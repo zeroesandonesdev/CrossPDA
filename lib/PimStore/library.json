@@ -1,0 +1,11 @@
+{
+  "name": "PimStore",
+  "version": "0.1.0",
+  "description": "CrossPDA organiser store (openspec/changes/core-data-model).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include"
+  },
+  "frameworks": "*",
+  "platforms": "*"
+}

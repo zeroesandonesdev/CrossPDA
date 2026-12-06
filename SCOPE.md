@@ -1,5 +1,13 @@
 # Project Vision & Scope: CrossPoint Reader
 
+> **CrossPDA fork note.** This repository is CrossPDA, a fork that deliberately
+> adds a Palm-style organiser (notes, tasks, calendar, contacts, and related
+> apps) on the Xteink X4 Pro. The organiser is not offered upstream. For PIM
+> work, the plan in `openspec/changes/` defines the scope, and the "not a PDA"
+> exclusions below do not apply. The rest of this document still applies to the
+> reader itself, and PIM code stays out of other boards' builds (behind
+> `CROSSPDA_PIM`, see `HANDOVER.md`).
+
 The goal of CrossPoint Reader is to create an efficient, open-source reading experience for ESP32-based e-reader devices. Xteink hardware (X3, X4) is where the project started and remains a primary target, but CrossPoint is explicitly broadening to support the wider ecosystem of small ESP32 e-ink readers. We believe a dedicated e-reader should do one thing exceptionally well: **facilitate focused reading.**
 
 ## 1. Core Mission

@@ -80,6 +80,12 @@ pio run -e x4pro -t upload       # flash over USB (owner does this; replaces dev
 - **The owner has no X4 Pro yet** (as of 2026-12-06). All testing is in the
   Windows emulator (below); every on-device check (hardware tasks 1.1-1.3, the
   on-device parts of 2.3 and 8.3) waits for the device.
+- **Size baseline (task 2.1, empty `lib/PimStore/`):** `pio run -e x4pro` RAM
+  113,140 B, flash **5,360,478 B** of 6,553,600 (81.8%). Compare later store
+  and UI work against this. The organiser is X4 Pro only: the `[crosspda]`
+  section of `platformio.ini` adds `PimStore` and `CROSSPDA_PIM=1` to `x4pro`
+  and both `x4pro-gh_release` envs; store-using code goes behind
+  `#if CROSSPDA_PIM` (design D11).
 - Task 2.3 done in code (updates off unless `CROSSPDA_RELEASES_URL` is set; see
   Gotchas). Owner accepted the behaviour on 2026-12-06. No PIM code yet.
   Planning for steps 1-2 is captured in OpenSpec (below).

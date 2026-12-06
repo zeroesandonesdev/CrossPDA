@@ -8,7 +8,7 @@
 
 ## 2. Library skeleton and file layer
 
-- [ ] 2.1 Create `lib/PimStore/` with a `library.json` and an empty store class, add it to the firmware build, and verify `pio run -e x4pro` still succeeds; record the firmware size as the baseline
+- [x] 2.1 Create `lib/PimStore/` with a `library.json` and an empty store class, add it to the firmware build, and verify `pio run -e x4pro` still succeeds; record the firmware size as the baseline
 - [ ] 2.2 Create `test/pim_store/` with CMake and GoogleTest wiring modelled on `test/clipping_store`, register it in `test/CMakeLists.txt`, and verify a trivial test runs on the PC
 - [ ] 2.3 Make the OTA release location a build flag (D15) pointing at CrossPDA releases, disabled when empty; verify on the X4 Pro that the update menu offers no CrossPoint release and makes no request when disabled
 - [ ] 2.4 Implement the file-access layer (D10) over `Storage`, plus an in-memory fake for host tests that can cut a write short at any byte; verify with host tests for append, read, rename and torn writes

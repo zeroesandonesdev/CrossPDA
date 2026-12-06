@@ -168,6 +168,10 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   found nothing blocking; accepted fixes applied, README and a power nit
   deferred. Owner accepted the behaviour, wants OTA from their GitHub later,
   and **has no X4 Pro yet**, so testing is emulator-only for now.
+- Task 2.1: empty `lib/PimStore/` library, X4 Pro only via a shared
+  `[crosspda]` section (reviews pointed out the release envs would otherwise
+  miss it, and that only a compile flag keeps other boards free of it).
+  Baseline flash 5,360,478 B.
 
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.

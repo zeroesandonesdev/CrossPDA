@@ -176,6 +176,14 @@ dependencies. Host tests go in `test/pim_store/`, `test/pim_recurrence/` and so
 on, registered in `test/CMakeLists.txt`. PIM screens later go in
 `src/activities/pim/`.
 
+Only X4 Pro builds include the organiser. A shared `[crosspda]` section in
+`platformio.ini`, used by `x4pro` and both `x4pro-gh_release` envs, adds
+`PimStore` to `lib_deps` and defines `CROSSPDA_PIM=1`. Firmware code that uses
+the store goes behind `#if CROSSPDA_PIM`. PlatformIO adds a `lib/` library to
+any env whose sources include its header, ignoring `#if`, so the flag (not
+`lib_deps`) is what keeps other boards free of it: when the first call site
+lands, check that the `default` env's size is unchanged.
+
 ### D12. Shared test files for the Kotlin apps
 
 `test/pim_fixtures/` holds small example logs with their expected contents as
