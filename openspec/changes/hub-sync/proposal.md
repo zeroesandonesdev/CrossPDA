@@ -7,7 +7,7 @@ its SD card: there is no backup, no way to type long notes on a real keyboard,
 and no route to Joplin, calendars or other services. This change adds the
 "Palm Desktop" equivalent: a desktop app holding its own copy of the same data,
 syncing with the device in the spirit of HotSync, and hosting the sync plugins
-that later connect CrossPalm to other services. It is step 3 of the roadmap. The
+that later connect CrossPDA to other services. It is step 3 of the roadmap. The
 decisions here were made in discussion on 2026-12-06; design and tasks are
 written when the step starts.
 
@@ -16,17 +16,17 @@ written when the step starts.
 - **A desktop app** ("Palm Desktop"): the same four apps (Notes, Tasks, Calendar,
   Contacts) with the same data model, notebooks, links and Link actions as the
   device, plus backup and restore of the whole store.
-- **CrossPalm sync** between copies of the store, device-to-desktop first, designed
+- **CrossPDA sync** between copies of the store, device-to-desktop first, designed
   so any copy can sync with any other (desktop, device, and later the Android
   app). The device only ever speaks this one protocol.
 - **Sync rules:** changes since the last sync are exchanged using the versions,
   origins and deletion markers already in the data model. Short fields: the
   newest version wins. Note text edited on both sides: both versions are kept.
 - **A plugin host** in the desktop (and later Android) app. Plugins translate
-  between CrossPalm's data model and external services. Each external service is
+  between CrossPDA's data model and external services. Each external service is
   synced by exactly one copy, and the record of which external record belongs
   to which item travels with the data so that job can move between copies.
-- **Share to CrossPalm** on the desktop: drag and drop, paste, or an optional
+- **Share to CrossPDA** on the desktop: drag and drop, paste, or an optional
   capture mailbox turn emails, web pages and text from the user's normal apps
   into notes with a source. There is deliberately no email client.
 - **Weather via the hub:** the desktop can fetch the forecast and deliver it on
@@ -36,13 +36,13 @@ written when the step starts.
 
 ### New Capabilities
 
-- `pim-sync`: syncing records between copies of a CrossPalm store: pairing,
+- `pim-sync`: syncing records between copies of a CrossPDA store: pairing,
   starting a sync, exchanging changes, conflicts, and deletion markers.
 - `hub-app`: the desktop app's own behaviour: its copy of the store, the four
   apps, and backup and restore.
 - `hub-plugins`: the plugin host, the one-owner rule for each external service,
   and the shared record of external IDs.
-- `share-to-crosspalm`: turning content shared from other applications into notes.
+- `share-to-crosspda`: turning content shared from other applications into notes.
 
 ### Modified Capabilities
 

@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the Android hub app: a full CrossPalm copy on the user's phone that can
+Defines the Android hub app: a full CrossPDA copy on the user's phone that can
 sync with the X4 Pro anywhere and with the desktop app, and hosts phone plugins.
 
 ## ADDED Requirements

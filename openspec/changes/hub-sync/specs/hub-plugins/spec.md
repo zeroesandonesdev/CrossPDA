@@ -2,21 +2,21 @@
 
 ## Purpose
 
-Defines how the hub apps connect CrossPalm to outside services through plugins,
+Defines how the hub apps connect CrossPDA to outside services through plugins,
 so the device firmware never needs to know about any service, and so the same
 service is never synced twice from two places.
 
 ## ADDED Requirements
 
-### Requirement: Plugins translate between CrossPalm and a service
-A plugin SHALL sync a chosen subset of CrossPalm data with one external service, translating between CrossPalm's data model and the service's. The device SHALL NOT contain plugin code or service credentials; plugins SHALL run only in hub apps.
+### Requirement: Plugins translate between CrossPDA and a service
+A plugin SHALL sync a chosen subset of CrossPDA data with one external service, translating between CrossPDA's data model and the service's. The device SHALL NOT contain plugin code or service credentials; plugins SHALL run only in hub apps.
 
 #### Scenario: Service credentials stay on the hub
 - **WHEN** a plugin that needs a password or token is set up
 - **THEN** the credentials are stored only on that hub copy and never synced to the device
 
 ### Requirement: Each service has exactly one owner
-Each configured external service SHALL be synced by exactly one hub copy, its owner. Other copies SHALL receive that service's data only through CrossPalm sync, and SHALL refuse to run the same plugin for the same account while another copy owns it.
+Each configured external service SHALL be synced by exactly one hub copy, its owner. Other copies SHALL receive that service's data only through CrossPDA sync, and SHALL refuse to run the same plugin for the same account while another copy owns it.
 
 #### Scenario: Second hub
 - **GIVEN** the desktop owns the Joplin plugin
@@ -24,18 +24,18 @@ Each configured external service SHALL be synced by exactly one hub copy, its ow
 - **THEN** the app explains the desktop owns it and offers to move ownership instead
 
 ### Requirement: External IDs travel with the data
-The record of which external record belongs to which CrossPalm item SHALL be stored as CrossPalm data and synced between copies, so ownership can move between copies without creating duplicates.
+The record of which external record belongs to which CrossPDA item SHALL be stored as CrossPDA data and synced between copies, so ownership can move between copies without creating duplicates.
 
 #### Scenario: Moving ownership
 - **GIVEN** the desktop owns Joplin and has synced 360 notes
 - **WHEN** ownership moves to the Android app and it syncs Joplin
-- **THEN** no note is duplicated in CrossPalm or in Joplin
+- **THEN** no note is duplicated in CrossPDA or in Joplin
 
 ### Requirement: Plugins only change what they own
-A plugin SHALL only create, change or delete items and fields in the parts of CrossPalm it syncs, and SHALL NOT remove links, roles or fields it does not understand.
+A plugin SHALL only create, change or delete items and fields in the parts of CrossPDA it syncs, and SHALL NOT remove links, roles or fields it does not understand.
 
 #### Scenario: Link kept
-- **GIVEN** a note synced with Joplin is attached to a CrossPalm task
+- **GIVEN** a note synced with Joplin is attached to a CrossPDA task
 - **WHEN** the note is edited in Joplin and synced
 - **THEN** the note's text changes and it is still attached to the task
 

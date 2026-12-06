@@ -2,7 +2,7 @@
 
 ## Why
 
-CrossPalm adds a Palm-style personal information manager (Notes, Tasks, Calendar,
+CrossPDA adds a Palm-style personal information manager (Notes, Tasks, Calendar,
 Contacts) to the Xteink X4 Pro running a CrossPoint fork. The four apps must share
 one store, so that a note can be attached to a task, the task can be put on the
 calendar with the note still attached, and a contact can be linked to notes.
@@ -59,7 +59,7 @@ None. CrossPoint has no OpenSpec specs, and no existing reader behaviour changes
 - **New code:** a PIM store library under `src/pim/` (or `lib/` if host testing
   needs it), with GoogleTest host tests under `test/pim_*`, following
   `test/clipping_store`.
-- **SD card:** a new top-level `/CrossPalm/` folder. Not under `/.crosspoint/`,
+- **SD card:** a new top-level `/CrossPDA/` folder. Not under `/.crosspoint/`,
   because CrossPoint documents deleting that folder as a safe cache reset.
 - **Memory:** the item index and, within a budget, note text are held in PSRAM
   (8 MB on the X4 Pro).

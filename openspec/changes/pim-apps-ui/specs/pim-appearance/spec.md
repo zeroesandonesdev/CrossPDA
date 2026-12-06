@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how CrossPalm looks and how it suits fingers on e-ink: a simple,
+Defines how CrossPDA looks and how it suits fingers on e-ink: a simple,
 Palm-inspired layout with finger-sized targets, a user density setting, and a
 user setting for how the screen clears ghosting.
 

@@ -16,7 +16,7 @@ roadmap. Design and tasks are written when the step starts.
 
 - A **Joplin plugin** for the desktop hub app (from `hub-sync`), syncing two ways
   with Joplin desktop through its Data API on the same computer.
-- **Notes and to-dos only:** contacts and calendar events stay in CrossPalm.
+- **Notes and to-dos only:** contacts and calendar events stay in CrossPDA.
 - **Text only:** attachments stay in Joplin; their links are kept untouched and
   shown on the device as placeholders.
 - **Notebooks and tags** map one-to-one with Joplin's notebook tree and tags.
@@ -28,7 +28,7 @@ roadmap. Design and tasks are written when the step starts.
 
 ### New Capabilities
 
-- `joplin-sync`: what is synced between CrossPalm and Joplin, how each field
+- `joplin-sync`: what is synced between CrossPDA and Joplin, how each field
   maps, and how differences between the two models are handled.
 
 ### Modified Capabilities

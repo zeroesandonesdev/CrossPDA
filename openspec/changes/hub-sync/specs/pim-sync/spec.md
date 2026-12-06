@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines how two copies of a CrossPalm store (the X4 Pro, the desktop app, and
+Defines how two copies of a CrossPDA store (the X4 Pro, the desktop app, and
 later the Android app) exchange changes, so that every copy ends up with the
 same items, notebooks, tags and links without losing anyone's edits.
 
@@ -86,8 +86,8 @@ A deletion marker SHALL be removed only after every copy paired with this one ha
 - **WHEN** only the desktop has synced since
 - **THEN** the device keeps the deletion marker until the Android app has also synced
 
-### Requirement: Private items sync between CrossPalm copies
-Private items SHALL sync between paired CrossPalm copies with their private flag, and SHALL be hidden behind the PIN on every copy.
+### Requirement: Private items sync between CrossPDA copies
+Private items SHALL sync between paired CrossPDA copies with their private flag, and SHALL be hidden behind the PIN on every copy.
 
 #### Scenario: Private contact
 - **WHEN** a private contact created on the device is synced
@@ -101,7 +101,7 @@ If a sync is interrupted, each copy SHALL keep only complete records, and the ne
 - **THEN** both copies end with the same records and no duplicates
 
 ### Requirement: Every implementation passes the shared fixtures
-Every CrossPalm implementation that reads, writes or syncs a store SHALL pass the shared fixtures of example stores, syncs and expected results.
+Every CrossPDA implementation that reads, writes or syncs a store SHALL pass the shared fixtures of example stores, syncs and expected results.
 
 #### Scenario: New implementation
 - **WHEN** the desktop app's store code is tested

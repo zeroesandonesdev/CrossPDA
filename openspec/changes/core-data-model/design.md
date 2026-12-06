@@ -7,7 +7,7 @@ See proposal.md for why. The constraints that shape the design:
 - **Hardware (X4 Pro):** ESP32-S3, 8 MB PSRAM, about 320 KB internal RAM
   (CrossPoint's stock build uses 34.5% of it), SD card over 1-bit SDMMC.
 - **Program space is the tight resource.** The `x4pro` app slot is 6.4 MB, and
-  stock CrossPoint uses 81.8% of it, leaving about 1.2 MB for everything CrossPalm
+  stock CrossPoint uses 81.8% of it, leaving about 1.2 MB for everything CrossPDA
   adds.
 - **Existing patterns to reuse:** `src/ClippingStore.cpp` (records in memory,
   text in a side file on SD, `.tmp`/`.bak` handling through `Storage`),
@@ -45,7 +45,7 @@ See proposal.md for why. The constraints that shape the design:
 
 ### D1. An append-only log of records, not SQLite
 
-All records are appended to `/CrossPalm/records.log`. Each entry is a complete new
+All records are appended to `/CrossPDA/records.log`. Each entry is a complete new
 version of one record (item, notebook, tag, link, settings) or a deletion
 marker. At open, the log is read once from start to end, and the latest version
 of each ID wins and is kept in PSRAM.
@@ -163,7 +163,7 @@ rather than half-supported. A repeating task stores its rule plus the
 
 ### D10. One file-access layer
 
-All reads and writes of `/CrossPalm/` go through a single class (working name
+All reads and writes of `/CrossPDA/` go through a single class (working name
 `PimFile`) that wraps `Storage`. Encryption can later be added inside it alone.
 Host tests swap it for an in-memory fake that can simulate a torn write at any
 byte, which is how the power-loss requirement is tested.
@@ -208,7 +208,7 @@ checked against the same examples.
 ## Migration Plan
 
 New feature, with no existing PIM data to migrate. The format version starts at
-1. Rollback means reflashing stock CrossPoint; the `/CrossPalm/` folder is ignored
+1. Rollback means reflashing stock CrossPoint; the `/CrossPDA/` folder is ignored
 by it and stays on the card.
 
 ## Open Questions

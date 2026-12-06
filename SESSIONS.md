@@ -1,4 +1,4 @@
-# CrossPalm (formerly InkPIM) — session log
+# CrossPDA (formerly CrossPalm, InkPIM) — session log
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
@@ -92,6 +92,11 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   in the specs. `.venv` was recreated because it stores absolute paths. Older
   log entries above keep the old name on purpose. First `gh repo rename` went
   to the upstream remote by default and was refused (404); no harm done.
+
+- **Renamed again, CrossPalm -> CrossPDA**, at the owner's request (avoids the
+  Palm trademark in the name): folder `/home/ben/CrossPDA`, GitHub repo
+  `zeroesandonesdev/CrossPDA`, branch `crosspda` (old `crosspalm` deleted), SD
+  folder `/CrossPDA/`, capability `share-to-crosspda`. `.venv` recreated.
 
 **Open**
 - Open-licence font (step 2).

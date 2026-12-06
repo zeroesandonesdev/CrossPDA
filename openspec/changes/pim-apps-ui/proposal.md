@@ -70,18 +70,18 @@ None.
 - **Depends on** `core-data-model` (the store and its queries) and on that
   change's hardware checks (alarm wake, Bluetooth keyboard).
 - **Changes CrossPoint's home screen and Home key behaviour.** This is the main
-  place where CrossPalm edits CrossPoint code rather than adding to it, so expect
+  place where CrossPDA edits CrossPoint code rather than adding to it, so expect
   merge conflicts with upstream there.
 - **Extends** CrossPoint's button remapping (`ButtonRemapActivity`,
   `MappedInputManager`) from buttons to actions.
 - **New screens** under `src/activities/pim/`, built with FreeInkUI
   (`UiListActivity`, `UiAppHost`) according to `docs/contributing/touch-and-ui.md`.
 - **Network:** a direct Open-Meteo request, only when the weather source
-  includes Device. It is the only internet request CrossPalm makes from the device,
+  includes Device. It is the only internet request CrossPDA makes from the device,
   and it carries no personal data apart from the chosen location.
 - **Program space:** the screens must fit in what is left after the store;
   budget to be set in this change's design.
 - **Out of scope:** sync, the desktop and Android apps, and the "Hub" weather
-  source until a hub exists. **"Share to CrossPalm"** (sending emails, web pages
+  source until a hub exists. **"Share to CrossPDA"** (sending emails, web pages
   or text from other apps to the device as notes) belongs to the hub apps in
   steps 3 and 5. There is deliberately **no email client** on the device.

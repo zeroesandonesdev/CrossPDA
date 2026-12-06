@@ -9,7 +9,7 @@ record carries so that later sync between copies needs no format change.
 ## ADDED Requirements
 
 ### Requirement: Store lives in its own folder on the SD card
-The store SHALL keep all of its files in the `/CrossPalm/` folder at the root of the SD card. It SHALL NOT keep data under `/.crosspoint/`, which CrossPoint treats as a disposable cache.
+The store SHALL keep all of its files in the `/CrossPDA/` folder at the root of the SD card. It SHALL NOT keep data under `/.crosspoint/`, which CrossPoint treats as a disposable cache.
 
 #### Scenario: Clearing the reader cache
 - **GIVEN** a store with items
@@ -30,7 +30,7 @@ If a store file is partly unreadable, the store SHALL open with every record it 
 #### Scenario: Corrupted record
 - **GIVEN** a store file where one record's bytes are damaged
 - **WHEN** the store is opened
-- **THEN** all other records load, damage is reported, and a copy of the original file is kept in `/CrossPalm/`
+- **THEN** all other records load, damage is reported, and a copy of the original file is kept in `/CrossPDA/`
 
 ### Requirement: Every record has a random 128-bit ID
 Every item, notebook, tag and link SHALL have an ID of 128 random bits, written as 32 lowercase hexadecimal characters. IDs SHALL never be reused, including after deletion.
@@ -62,7 +62,7 @@ Deleting a record SHALL replace it with a deletion marker keeping its ID, origin
 When the store reads a record containing fields it does not recognise, it SHALL keep those fields and write them back unchanged when that record is next saved.
 
 #### Scenario: Field from a newer app
-- **GIVEN** a record written by a newer CrossPalm version with an extra field
+- **GIVEN** a record written by a newer CrossPDA version with an extra field
 - **WHEN** this version edits the record's title and saves it
 - **THEN** the extra field is still present and unchanged
 

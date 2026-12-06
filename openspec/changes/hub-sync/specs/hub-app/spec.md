@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Defines the desktop app, the "Palm Desktop" of CrossPalm: a full copy of the
+Defines the desktop app, the "Palm Desktop" of CrossPDA: a full copy of the
 user's organiser on their computer, with the same four apps and organisation as
 the device, plus backup and restore.
 
 ## ADDED Requirements
 
 ### Requirement: The desktop app holds a full copy of the store
-The desktop app SHALL keep its own complete copy of the user's CrossPalm data, using the same data model as the device, so it works without the device present.
+The desktop app SHALL keep its own complete copy of the user's CrossPDA data, using the same data model as the device, so it works without the device present.
 
 #### Scenario: Device not present
 - **GIVEN** the desktop has synced with the device before

@@ -2,14 +2,14 @@
 
 ## Purpose
 
-Defines "Share to CrossPalm": getting emails, web pages and text from the
-user's normal apps into CrossPalm as notes, instead of building an email client
+Defines "Share to CrossPDA": getting emails, web pages and text from the
+user's normal apps into CrossPDA as notes, instead of building an email client
 into the device.
 
 ## ADDED Requirements
 
 ### Requirement: Shared content becomes a note with its source
-Content shared to CrossPalm SHALL become a new note whose body is the content as plain text or Markdown, and whose source records the kind (email, web page or text), who it is from, the original date and a reference where available.
+Content shared to CrossPDA SHALL become a new note whose body is the content as plain text or Markdown, and whose source records the kind (email, web page or text), who it is from, the original date and a reference where available.
 
 #### Scenario: Shared email
 - **WHEN** an email from Bob Smith, subject "Fence quote", sent 3 December, is shared
@@ -27,7 +27,7 @@ Shared HTML SHALL be converted to Markdown or plain text, keeping headings, para
 - **THEN** the note shows its text and headings, with no style or script code
 
 ### Requirement: Attachments are not copied
-Attachments of shared content SHALL NOT be copied into CrossPalm. The note SHALL list them by name.
+Attachments of shared content SHALL NOT be copied into CrossPDA. The note SHALL list them by name.
 
 #### Scenario: Email with a PDF
 - **WHEN** an email with an attached "quote.pdf" is shared
