@@ -139,3 +139,11 @@ The device SHALL write a backup of the whole store to a single dated file in `/C
 #### Scenario: Restore
 - **WHEN** the user restores last week's backup and confirms
 - **THEN** the current store is first saved as a backup, and the store then matches last week's file
+
+### Requirement: Items can be listed by time within a range
+The store SHALL list items whose created, changed or completed time falls within a given range, newest or oldest first, without reading every item, so a timeline page can be built on demand.
+
+#### Scenario: Yesterday's activity
+- **GIVEN** 1,000 items, of which 3 were changed yesterday and 1 task completed yesterday
+- **WHEN** items changed or completed yesterday are requested
+- **THEN** exactly those 4 are returned, in time order

@@ -111,6 +111,12 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   the built image). Added flashing requirements to `firmware-updates`,
   settings-in-the-store to `pim-store`, and tasks 4.7 and 8.3.
 
+- Owner asked for a **timeline view for Today**. Decided Today *becomes* the
+  timeline (widgets form its Now block) rather than adding a separate screen;
+  every past and future entry type is on by default and configurable; reach is
+  a setting. New spec `pim-timeline`; `pim-home` reworked; store gains a
+  time-range query (task 7.2) so pages are built on demand.
+
 **Open**
 - Open-licence font (step 2).
 - Only ~1.2 MB of app flash is free. Watch the binary size as the apps grow

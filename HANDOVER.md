@@ -161,6 +161,11 @@ building anything; they hold the agreed decisions and the reasons for them.**
   hidden gestures. **Link** opens a picker suited to the open record (on a
   note: Make it a task, Schedule it, Attach to a task...; on a contact: New note
   about..., New meeting with...), then recent items.
+- **Today is a timeline** (like Pebble's): a Now block of user-chosen widgets
+  in the middle, past above (events, completed tasks, edited notes, shared
+  items), future below (events, dated tasks, birthdays, forecasts on day
+  headers). Entry types, notebooks and reach (default 30 days back, 90 ahead)
+  are user settings. Undated tasks stay off it. Spec `pim-timeline`.
 - **Weather app** modelled on the owner's BigWeather (Pebble, `~/BigWeather`):
   now + quick answers, hourly, 7-day, details; saved places (Current from the
   phone later); coordinates rounded to 2 dp and nearest-hour readings, both

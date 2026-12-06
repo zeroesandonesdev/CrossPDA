@@ -22,19 +22,19 @@ The Launcher SHALL show Calendar, Contacts, Tasks, Notes, Weather, Books, Trash,
 - **WHEN** Books is tapped in the Launcher
 - **THEN** CrossPoint's library opens
 
-### Requirement: Today shows user-chosen widgets in a chosen order
-Today SHALL show a single column of widgets. The user SHALL be able to turn each widget on or off and change their order, and the choices SHALL persist.
+### Requirement: Today is a timeline with a Now block
+Today SHALL be the timeline defined in `pim-timeline`. Its Now block SHALL be made of user-chosen widgets in a user-chosen order; the user SHALL be able to turn each widget on or off and reorder them, and the choices SHALL persist.
 
-#### Scenario: Reordering
-- **WHEN** the user moves Due tasks above Schedule
-- **THEN** Today shows Due tasks first from then on
+#### Scenario: Reordering the Now block
+- **WHEN** the user moves Due tasks above Weather
+- **THEN** the Now block shows Due tasks first from then on
 
-#### Scenario: Overflow
-- **WHEN** the chosen widgets do not fit on one screen
-- **THEN** the rest are shown on a second page reached with Next
+#### Scenario: Waking the device
+- **WHEN** the device wakes with Today as the home screen
+- **THEN** Today opens at the Now block
 
 ### Requirement: Available widgets
-The widgets SHALL include: date, clock and battery; today's schedule or the next N days; due tasks (today, overdue or all); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; and rain warnings for outdoor events.
+The widgets SHALL include: date, clock and battery; today's schedule or the next N days; due tasks (today, overdue, or all open including undated); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; and rain warnings for outdoor events.
 
 #### Scenario: Due tasks widget
 - **GIVEN** a task due today and one overdue
@@ -46,7 +46,7 @@ The widgets SHALL include: date, clock and battery; today's schedule or the next
 - **THEN** that event's detail screen opens, and Back returns to Today
 
 ### Requirement: Today works offline
-Every widget except weather SHALL be drawn from data on the device, without a network connection.
+Every widget and timeline entry except weather SHALL be drawn from data on the device, without a network connection.
 
 #### Scenario: No Wi-Fi
 - **GIVEN** Wi-Fi is unavailable
