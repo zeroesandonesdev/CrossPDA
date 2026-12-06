@@ -74,7 +74,7 @@ Alternatives considered:
 ### D2. Compaction rewrites the log to its live set
 
 The log grows with every edit. When dead entries exceed both 50% of the file and
-1 MB, or when asked, the store compacts. Logs are numbered generations,
+1 MiB, or when asked, the store compacts. Logs are numbered generations,
 `records-<N>.log`; the live log is the highest-numbered complete one.
 
 1. Write the latest version of every record (including deletion markers) to
@@ -82,8 +82,15 @@ The log grows with every edit. When dead entries exceed both 50% of the file and
    record count and a checksum, and sync.
 2. From then on, append new edits to `records-<N+1>.log`.
 3. Delete every generation except `records-<N+1>.log` and `records-<N>.log`,
-   which stays as the backup until the next compaction. A damaged generation is
-   copied first if no copy of it exists yet.
+   which stays as the backup until the next compaction. Damaged generations
+   already have their copy: the open that found the damage made it, or refused
+   saves (and so compaction) if it could not.
+
+Each append syncs (D10), so the new file is on the card once the marker's
+append returns. Compaction keeps records only; meta entries other than the
+header and marker are not copied. If writing the new file fails, it is removed,
+or emptied if it can't be removed, since a complete-looking file would hide
+later saves; failing both, the store refuses saves.
 
 On open, the store appends to the highest-numbered log whose first section
 ends with a valid "compaction complete" entry (generation 1 needs none). Any

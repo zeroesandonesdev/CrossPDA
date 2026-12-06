@@ -33,6 +33,10 @@ class MemoryFileSystem final : public pim::FileSystem {
   void restorePower();
   bool powerIsOff() const { return powerOff; }
   void failNextAppendAfter(size_t bytes);
+  // The next append writes everything but still reports failure.
+  void misreportNextAppend() { misreportArmed = true; }
+  // The next remove fails, with the power on.
+  void failNextRemove() { removeFailArmed = true; }
   // The next copyFile writes `bytes` and then fails, with the power on.
   void failNextCopyAfter(size_t bytes) {
     copyFailArmed = true;
@@ -60,6 +64,8 @@ class MemoryFileSystem final : public pim::FileSystem {
   uint64_t bytesUntilCut = 0;
   bool powerOff = false;
   bool failArmed = false;
+  bool misreportArmed = false;
+  bool removeFailArmed = false;
   bool copyFailArmed = false;
   size_t copyKeepBytes = 0;
   std::string badPath;

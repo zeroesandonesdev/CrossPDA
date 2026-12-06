@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 #include "PimEntry.h"
 #include "PimFileSystem.h"
@@ -41,7 +42,8 @@ using SlotMap = std::unordered_map<RecordId, LogSlot, RecordIdHash, std::equal_t
 
 // Told about each record version that becomes the winner for its ID while
 // the log is opened. `entry` is the whole checked entry, valid only during the
-// call; an ID may be reported again when a newer version is found.
+// call; an ID may be reported again when a newer version is found. Slots move
+// when the log is compacted, so keep IDs and look slots up with Log::find().
 class RecordVisitor {
  public:
   virtual void onRecord(const LogSlot& slot, const RecordId& id, const uint8_t* entry) = 0;
@@ -80,6 +82,17 @@ class Log {
   // rolled back, it refuses further saves until reopened.
   bool append(Entry& entry);
 
+  // Writes the latest version of every record (deletion markers included) to a
+  // new generation, then deletes older ones except the one it replaced, which
+  // stays as a backup (design D2). Slots move to the new file. On failure the
+  // log is unchanged; a power cut at any point loses nothing. Only records are
+  // kept: meta entries other than the header and marker are dropped.
+  bool compact();
+  // True when dead entries exceed both half the loaded log and 1 MiB (D2).
+  bool shouldCompact() const;
+  uint64_t loadedBytes() const { return totalBytes; }
+  uint64_t liveRecordBytes() const { return recordBytes; }
+
   // Reads and decodes the stored version that `slot` points to.
   bool readEntry(const LogSlot& slot, Entry& out);
 
@@ -99,7 +112,9 @@ class Log {
   bool indexEntry(const EntryHeader& header, uint32_t generation, uint64_t offset);
   bool hasDamagedCopy(uint32_t generation);
   bool keepDamagedCopy(uint32_t generation, bool allowPartial, std::string& copyPath);
+  bool encodeHeader(uint32_t generation, std::vector<uint8_t>& bytes);
   bool writeHeader(uint32_t generation);
+  bool removeOldGenerations(uint32_t keepA, uint32_t keepB);
 
   FileSystem& fs;
   VersionClock& clock;
@@ -109,6 +124,8 @@ class Log {
   CopyId copy = 0;
   uint32_t liveGeneration = 0;
   uint64_t liveSize = 0;
+  uint64_t totalBytes = 0;   // all loaded log files
+  uint64_t recordBytes = 0;  // the winning version of every record
   bool isOpen = false;
   bool readOnly = false;
   bool failed = false;

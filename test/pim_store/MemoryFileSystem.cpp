@@ -29,6 +29,10 @@ bool MemoryFileSystem::makeDirs(const char* path) {
 
 bool MemoryFileSystem::remove(const char* path) {
   if (powerOff) return false;
+  if (removeFailArmed) {
+    removeFailArmed = false;
+    return false;
+  }
   return files.erase(path) > 0;
 }
 
@@ -70,6 +74,10 @@ bool MemoryFileSystem::append(const char* path, const uint8_t* data, size_t len)
     if (bytesUntilCut == 0 && keep < len) powerOff = true;
   }
   if (failArmed) failArmed = false;
+  if (misreportArmed) {
+    misreportArmed = false;
+    return false;
+  }
   return keep == len && !powerOff;
 }
 

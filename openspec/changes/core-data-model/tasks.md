@@ -20,7 +20,7 @@
 - [x] 3.3 Implement 128-bit IDs, the copy ID and hybrid-clock versions (D7, D8); verify host tests for ID format and uniqueness, and for versions increasing when the clock is set back
 - [x] 3.4 Implement opening the log (scan, latest version wins, skip damaged entries by finding the next magic, keep a copy of a damaged file) and appending; verify host tests for the `pim-store` scenarios on power cuts and corrupted records
 - [x] 3.5 Implement the format-version check and read-only mode for newer stores; verify the "newer format" scenario in a host test
-- [ ] 3.6 Implement compaction into numbered log generations, with no renames (D2); verify host tests that a cut during compaction at any step reopens with no lost records
+- [x] 3.6 Implement compaction into numbered log generations, with no renames (D2); verify host tests that a cut during compaction at any step reopens with no lost records
 
 ## 4. Items and roles
 
@@ -31,6 +31,7 @@
 - [ ] 4.5 Implement deletion markers for every record type and exclude deleted records from all queries; verify the `pim-store` deletion scenario
 - [ ] 4.6 Implement the trash (D13): trashed time, hidden from queries, restore with links, purge after 30 days or on request; verify the `pim-store` trash scenarios
 - [ ] 4.7 Implement CrossPDA settings as store records (included in backups, never in NVS or `/.crosspoint/`); verify the `pim-store` settings scenario
+- [ ] 4.8 Run compaction from the store when `Log::shouldCompact()` is true (after open, and after saves when idle), never inside `Log::append`; report its time over serial; verify a host test that a store over the thresholds is compacted on open
 
 ## 5. Notebooks, tags and links
 

@@ -13,6 +13,21 @@ constexpr size_t kReadChunk = 32 * 1024;  // a multiple of the 512-byte SD secto
 // once per megabyte scanned.
 constexpr size_t kWindowSize = 2 * size_t{kEntryMaxSize};
 constexpr size_t kTypicalEntrySize = 256;  // only sizes the index up front
+// Compaction appends in large batches: each append syncs, and only the final
+// sync matters, since the marker is what makes a generation valid.
+constexpr size_t kWriteBatch = 256 * 1024;
+constexpr uint64_t kCompactMinDeadBytes = 1024 * 1024;
+
+void putLe(std::vector<uint8_t>& out, uint32_t v, int bytes) {
+  for (int i = 0; i < bytes; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
+}
+
+Field uintField(uint16_t tag, uint32_t v, int bytes) {
+  Field f;
+  f.tag = tag;
+  putLe(f.value, v, bytes);
+  return f;
+}
 
 // Copies streamed data into a destination buffer.
 struct CopySink final : ReadSink {
@@ -101,6 +116,8 @@ Log::OpenReport Log::open(RecordVisitor* visitor) {
   copy = 0;
   liveGeneration = 0;
   liveSize = 0;
+  totalBytes = 0;
+  recordBytes = 0;
   isOpen = readOnly = failed = false;
 
   OpenReport report;
@@ -145,6 +162,7 @@ Log::OpenReport Log::open(RecordVisitor* visitor) {
   isOpen = true;
 
   if (readOnly) {
+    for (const auto& s : scanned) totalBytes += s.second.fileSize;
     report.status = OpenStatus::ReadOnlyNewer;
     return report;
   }
@@ -192,27 +210,31 @@ Log::OpenReport Log::open(RecordVisitor* visitor) {
     }
   }
 
+  for (const auto& s : scanned) totalBytes += s.first == live ? liveSize : s.second.fileSize;
   report.savesRefused = failed;
   return report;
 }
 
-bool Log::writeHeader(uint32_t generation) {
+bool Log::encodeHeader(uint32_t generation, std::vector<uint8_t>& bytes) {
   Entry header;
   header.type = kTypeLogHeader;
   header.origin = copy;
   header.version = clock.next();
-  header.fields.push_back(Field{1, {static_cast<uint8_t>(kFormatVersion), static_cast<uint8_t>(kFormatVersion >> 8)}});
-  header.fields.push_back(Field{2,
-                                {static_cast<uint8_t>(generation), static_cast<uint8_t>(generation >> 8),
-                                 static_cast<uint8_t>(generation >> 16), static_cast<uint8_t>(generation >> 24)}});
+  header.fields.push_back(uintField(1, kFormatVersion, 2));
+  header.fields.push_back(uintField(2, generation, 4));
+  return encodeEntry(header, bytes);
+}
+
+bool Log::writeHeader(uint32_t generation) {
   std::vector<uint8_t> bytes;
-  if (!encodeEntry(header, bytes)) return false;
+  if (!encodeHeader(generation, bytes)) return false;
   const std::string path = generationPath(generation);
   if (!fs.append(path.c_str(), bytes.data(), bytes.size())) {
     fs.truncate(path.c_str(), 0);
     return false;
   }
   liveSize = bytes.size();
+  totalBytes = liveSize;
   return true;
 }
 
@@ -309,7 +331,9 @@ bool Log::indexEntry(const EntryHeader& header, uint32_t generation, uint64_t of
     const LogSlot& old = it->second;
     const bool newer = header.version > old.version || (header.version == old.version && header.origin > old.origin);
     if (!newer) return false;
+    recordBytes -= old.size;
   }
+  recordBytes += header.size;
   LogSlot& slot = index[header.id];
   slot.offset = offset;
   slot.version = header.version;
@@ -371,7 +395,137 @@ bool Log::append(Entry& entry) {
     indexEntry(header, liveGeneration, liveSize);
   }
   liveSize += bytes.size();
+  totalBytes += bytes.size();
   return true;
+}
+
+bool Log::shouldCompact() const {
+  const uint64_t dead = totalBytes > recordBytes ? totalBytes - recordBytes : 0;
+  return writable() && dead > kCompactMinDeadBytes && dead * 2 > totalBytes;
+}
+
+bool Log::compact() {
+  if (!writable()) return false;
+  GenerationSink found;
+  if (!fs.listDir(dir.c_str(), found)) return false;
+  uint32_t highest = liveGeneration;
+  for (uint32_t g : found.generations) highest = std::max(highest, g);
+  if (highest == UINT32_MAX) return false;
+  const uint32_t next = highest + 1;  // numbers are never reused (D2)
+  const std::string path = generationPath(next);
+  if (fs.exists(path.c_str())) return false;
+
+  // Copy records in file order, reading spans of up to 1 MiB at a time.
+  struct Move {
+    LogSlot* slot;
+    uint32_t offsetLow;  // the new offset as two halves: PSRAM blocks are only 4-byte aligned
+    uint32_t offsetHigh;
+  };
+  const size_t count = index.size();
+  PsramBuffer orderBuf(std::max<size_t>(1, count) * sizeof(Move));
+  PsramBuffer span(kEntryMaxSize);
+  PsramBuffer chunk(kReadChunk);
+  PsramBuffer batch(kWriteBatch);
+  if (!orderBuf.ok() || !span.ok() || !chunk.ok() || !batch.ok()) return false;
+  Move* order = reinterpret_cast<Move*>(orderBuf.data());
+  size_t n = 0;
+  for (auto& entry : index) order[n++] = Move{&entry.second, 0, 0};
+  std::sort(order, order + n, [](const Move& a, const Move& b) {
+    return a.slot->generation != b.slot->generation ? a.slot->generation < b.slot->generation
+                                                    : a.slot->offset < b.slot->offset;
+  });
+
+  bool ok = true;
+  uint64_t written = 0;
+  uint32_t crc = 0;
+  size_t batchFill = 0;
+  auto flush = [&]() {
+    if (batchFill > 0) ok = ok && fs.append(path.c_str(), batch.data(), batchFill);
+    batchFill = 0;
+  };
+  auto emit = [&](const uint8_t* data, size_t len) {
+    crc = crc32(data, len, crc);
+    written += len;
+    if (batchFill + len > batch.size()) flush();
+    if (len > batch.size()) {
+      ok = ok && fs.append(path.c_str(), data, len);
+    } else {
+      std::memcpy(batch.data() + batchFill, data, len);
+      batchFill += len;
+    }
+  };
+
+  std::vector<uint8_t> meta;
+  ok = encodeHeader(next, meta);
+  if (ok) emit(meta.data(), meta.size());
+  for (size_t k = 0; ok && k < n;) {
+    const uint32_t generation = order[k].slot->generation;
+    const uint64_t start = order[k].slot->offset;
+    uint64_t end = start;
+    size_t j = k;
+    while (j < n && order[j].slot->generation == generation &&
+           order[j].slot->offset + order[j].slot->size - start <= span.size()) {
+      end = std::max<uint64_t>(end, order[j].slot->offset + order[j].slot->size);
+      ++j;
+    }
+    const std::string source = generationPath(generation);
+    CopySink sink(span.data(), static_cast<size_t>(end - start));
+    if (!fs.readRange(source.c_str(), start, end - start, chunk.data(), chunk.size(), sink) ||
+        sink.count != end - start) {
+      ok = false;
+      break;
+    }
+    for (; k < j; ++k) {
+      order[k].offsetLow = static_cast<uint32_t>(written);
+      order[k].offsetHigh = static_cast<uint32_t>(written >> 32);
+      emit(span.data() + (order[k].slot->offset - start), order[k].slot->size);
+    }
+  }
+
+  if (ok) {
+    Entry marker;
+    marker.type = kTypeCompactionComplete;
+    marker.origin = copy;
+    marker.version = clock.next();
+    marker.fields.push_back(uintField(1, static_cast<uint32_t>(n), 4));
+    marker.fields.push_back(uintField(2, crc, 4));
+    meta.clear();
+    ok = encodeEntry(marker, meta);
+    if (ok) emit(meta.data(), meta.size());
+    flush();
+  }
+  if (!ok) {
+    // The marker may have reached the card even though the write reported an
+    // error. A complete-looking file would hide later saves at the next open,
+    // so remove it, or at least empty it; failing both, refuse saves.
+    if (!fs.remove(path.c_str()) && !fs.truncate(path.c_str(), 0)) failed = true;
+    return false;
+  }
+
+  const uint32_t replaced = liveGeneration;
+  for (size_t k = 0; k < n; ++k) {
+    order[k].slot->generation = next;
+    order[k].slot->offset = (static_cast<uint64_t>(order[k].offsetHigh) << 32) | order[k].offsetLow;
+  }
+  liveGeneration = next;
+  liveSize = written;
+  totalBytes = written;
+  removeOldGenerations(next, replaced);
+  return true;
+}
+
+// Other generations are redundant once the new one is complete. Damaged ones
+// were copied by the open that found the damage (or saves were refused). A
+// failed delete leaves a file the next open ignores or reloads harmlessly.
+bool Log::removeOldGenerations(uint32_t keepA, uint32_t keepB) {
+  GenerationSink found;
+  if (!fs.listDir(dir.c_str(), found)) return false;
+  bool ok = true;
+  for (uint32_t g : found.generations) {
+    if (g == keepA || g == keepB) continue;
+    ok = fs.remove(generationPath(g).c_str()) && ok;
+  }
+  return ok;
 }
 
 bool Log::readEntry(const LogSlot& slot, Entry& out) {

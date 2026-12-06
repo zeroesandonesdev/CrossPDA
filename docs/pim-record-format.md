@@ -135,7 +135,9 @@ A floating (local) date-time is a `date` field plus a `time` field.
 
 Types `0x03`–`0x0F` are reserved for meta entries, `0x15` and up for future
 records. A reader keeps records of unknown types and writes them back during
-compaction.
+compaction. Compaction does not copy meta entries other than the log header
+and the "compaction complete" entry, so a new meta type must come with a new
+format version.
 
 ### `0x01` Log header
 

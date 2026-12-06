@@ -210,6 +210,16 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   that a read error refuses saves and trims nothing. Large buffers use checked
   PSRAM allocation (`HalMemory`) so running out fails the open, not the
   device. Added `FileSystem::listDir` and `copyFile`.
+- Task 3.6: `Log::compact()` writes the live records to `records-<N+1>.log`
+  with a header and a "compaction complete" marker (record count + CRC of all
+  earlier bytes), then deletes every other generation except the one it
+  replaced. Reads in file order in spans of up to 1 MiB and writes in 256 KB
+  batches (each append syncs; only the last matters). `shouldCompact()` uses
+  D2's thresholds. Review found that a final write which reaches the card but
+  reports failure could leave a complete-looking file hiding later saves;
+  such a file is now removed or emptied. Added task 4.8 (who triggers
+  compaction: the store, after open and when idle). Not yet measured on the
+  device: compaction time (task 8.1).
 
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.

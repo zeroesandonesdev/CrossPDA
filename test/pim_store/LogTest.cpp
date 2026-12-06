@@ -590,3 +590,249 @@ TEST(Log, FailedDamagedCopyTrimsNothingAndIsRetried) {
   ASSERT_EQ(s.report.damagedCopies, "/CrossPDA/damaged-1-1.log");
   EXPECT_EQ(d.card.contents("/CrossPDA/damaged-1-1.log"), damaged);
 }
+
+namespace {
+
+// A store whose log holds old versions and deletions: items 0-29 saved,
+// 0-9 edited twice, 20-24 deleted.
+void fillWithHistory(Device& d) {
+  Device::Session s(d);
+  for (int n = 0; n < 30; ++n) {
+    Entry e = item(n, "v1 " + std::to_string(n));
+    ASSERT_TRUE(s.log.append(e));
+  }
+  for (int round = 2; round <= 3; ++round) {
+    for (int n = 0; n < 10; ++n) {
+      Entry e = item(n, "v" + std::to_string(round) + " " + std::to_string(n));
+      ASSERT_TRUE(s.log.append(e));
+    }
+  }
+  for (int n = 20; n < 25; ++n) {
+    Entry marker;
+    marker.type = kItem;
+    marker.flags = pim::kFlagDeleted;
+    marker.id = idFor(n);
+    ASSERT_TRUE(s.log.append(marker));
+  }
+}
+
+std::string expectedTitle(int n) {
+  if (n < 10) return "v3 " + std::to_string(n);
+  if (n >= 20 && n < 25) return "<deleted>";
+  return "v1 " + std::to_string(n);
+}
+
+void expectHistoryIntact(Log& log, const std::string& where, size_t extraRecords = 0) {
+  ASSERT_EQ(log.slots().size(), 30u + extraRecords) << where;
+  for (int n = 0; n < 30; ++n) {
+    const pim::LogSlot* slot = log.find(idFor(n));
+    ASSERT_NE(slot, nullptr) << where << " item " << n;
+    if (slot->flags & pim::kFlagDeleted) {
+      EXPECT_EQ(expectedTitle(n), "<deleted>") << where << " item " << n;
+    } else {
+      EXPECT_EQ(titleOf(log, n), expectedTitle(n)) << where << " item " << n;
+    }
+  }
+}
+
+}  // namespace
+
+TEST(Compaction, KeepsTheLatestVersionsAndDeletionMarkers) {
+  Device d;
+  fillWithHistory(d);
+  Device::Session s(d);
+  const uint64_t before = s.log.loadedBytes();
+  ASSERT_TRUE(s.log.compact());
+  EXPECT_EQ(s.log.generation(), 2u);
+  EXPECT_LT(s.log.loadedBytes(), before);
+  expectHistoryIntact(s.log, "after compact");
+  EXPECT_TRUE(d.card.exists(kGen1));  // kept as the backup
+  EXPECT_TRUE(d.card.exists("/CrossPDA/records-2.log"));
+
+  Entry e = item(40, "After compaction");
+  ASSERT_TRUE(s.log.append(e));
+
+  Device::Session again(d);
+  EXPECT_EQ(again.report.damagedRegions, 0u);
+  EXPECT_EQ(again.log.generation(), 2u);
+  EXPECT_EQ(again.log.copyId(), s.log.copyId());
+  EXPECT_EQ(titleOf(again.log, 40), "After compaction");
+  ASSERT_EQ(again.log.slots().size(), 31u);
+}
+
+TEST(Compaction, KeepsOnlyTheNewAndThePreviousGeneration) {
+  Device d;
+  fillWithHistory(d);
+  {
+    Device::Session s(d);
+    ASSERT_TRUE(s.log.compact());
+    ASSERT_TRUE(s.log.compact());
+    EXPECT_EQ(s.log.generation(), 3u);
+  }
+  EXPECT_FALSE(d.card.exists(kGen1));
+  EXPECT_TRUE(d.card.exists("/CrossPDA/records-2.log"));
+  EXPECT_TRUE(d.card.exists("/CrossPDA/records-3.log"));
+  Device::Session s(d);
+  expectHistoryIntact(s.log, "two compactions");
+}
+
+// A cut at any byte of the compaction write, or during the deletes,
+// reopens with every record intact, and saving still works.
+TEST(Compaction, PowerCutAtAnyStepLosesNothing) {
+  Device base;
+  fillWithHistory(base);
+  // Measure how many bytes a compaction writes.
+  uint64_t compactBytes = 0;
+  {
+    Device probe;
+    ASSERT_TRUE(probe.card.makeDirs(kDir));
+    probe.card.putFile(kGen1, base.card.contents(kGen1));
+    Device::Session s(probe);
+    ASSERT_TRUE(s.log.compact());
+    ASSERT_TRUE(probe.card.fileSize("/CrossPDA/records-2.log", compactBytes));
+  }
+
+  for (uint64_t cut = 0; cut <= compactBytes; ++cut) {
+    Device d;
+    ASSERT_TRUE(d.card.makeDirs(kDir));
+    d.card.putFile(kGen1, base.card.contents(kGen1));
+    {
+      Device::Session s(d);
+      d.card.cutPowerAfter(cut);
+      s.log.compact();
+    }
+    d.card.restorePower();
+    const std::string where = "cut " + std::to_string(cut);
+    Device::Session s(d);
+    ASSERT_EQ(s.report.status, Log::OpenStatus::Ok) << where;
+    EXPECT_EQ(s.report.damagedRegions, 0u) << where;
+    ASSERT_TRUE(s.log.writable()) << where;
+    expectHistoryIntact(s.log, where);
+    Entry e = item(50, "After the cut");
+    ASSERT_TRUE(s.log.append(e)) << where;
+    Device::Session again(d);
+    EXPECT_EQ(titleOf(again.log, 50), "After the cut") << where;
+
+    // And the next compaction tidies up whatever the cut left behind.
+    ASSERT_TRUE(again.log.compact()) << where;
+    Device::Session last(d);
+    expectHistoryIntact(last.log, where + " then compacted", 1);
+    EXPECT_EQ(titleOf(last.log, 50), "After the cut") << where;
+  }
+}
+
+// Edits saved to a newer incomplete generation (no compaction-complete entry) survive
+// compaction, and the new generation number skips past it.
+TEST(Compaction, IncludesNewerIncompleteGenerations) {
+  Device d;
+  ASSERT_TRUE(d.card.makeDirs(kDir));
+  std::vector<uint8_t> gen1 = encoded(logHeader(1, 1, 0x55, 100));
+  appendBytes(gen1, encoded(stamped(item(1, "Old"), 0x55, 200)));
+  d.card.putFile(kGen1, gen1);
+  std::vector<uint8_t> gen2 = encoded(logHeader(1, 2, 0x55, 300));
+  appendBytes(gen2, encoded(stamped(item(1, "Newer"), 0x55, 350)));
+  d.card.putFile("/CrossPDA/records-2.log", gen2);
+
+  {
+    Device::Session s(d);
+    EXPECT_EQ(s.log.generation(), 1u);
+    ASSERT_TRUE(s.log.compact());
+    EXPECT_EQ(s.log.generation(), 3u);
+  }
+  EXPECT_TRUE(d.card.exists(kGen1));
+  EXPECT_FALSE(d.card.exists("/CrossPDA/records-2.log"));
+  Device::Session s(d);
+  EXPECT_EQ(s.log.generation(), 3u);
+  EXPECT_EQ(titleOf(s.log, 1), "Newer");
+}
+
+TEST(Compaction, FailedWriteLeavesTheLogAsItWas) {
+  Device d;
+  fillWithHistory(d);
+  Device::Session s(d);
+  d.card.failNextAppendAfter(10);
+  EXPECT_FALSE(s.log.compact());
+  EXPECT_EQ(s.log.generation(), 1u);
+  EXPECT_FALSE(d.card.exists("/CrossPDA/records-2.log"));
+  expectHistoryIntact(s.log, "failed compaction");
+  Entry e = item(60, "Still saving");
+  EXPECT_TRUE(s.log.append(e));
+}
+
+TEST(Compaction, ReadOnlyStoreIsNotCompacted) {
+  Device d;
+  ASSERT_TRUE(d.card.makeDirs(kDir));
+  std::vector<uint8_t> file = encoded(logHeader(2, 1, 0x77, 1000));
+  d.card.putFile(kGen1, file);
+  Device::Session s(d);
+  EXPECT_FALSE(s.log.compact());
+  EXPECT_FALSE(s.log.shouldCompact());
+}
+
+// Design D2: compact when dead entries exceed both half the file and 1 MiB.
+TEST(Compaction, ShouldCompactFollowsTheThresholds) {
+  Device d;
+  Device::Session s(d);
+  const std::string body(20 * 1024, 'x');
+  for (int round = 0; round < 40; ++round) {  // ~800 KB dead after this
+    Entry e = item(1, "Note");
+    e.fields.push_back(text(2, body));
+    ASSERT_TRUE(s.log.append(e));
+  }
+  EXPECT_FALSE(s.log.shouldCompact());  // under 1 MiB dead
+  for (int round = 0; round < 20; ++round) {
+    Entry e = item(1, "Note");
+    e.fields.push_back(text(2, body));
+    ASSERT_TRUE(s.log.append(e));
+  }
+  EXPECT_TRUE(s.log.shouldCompact());
+  ASSERT_TRUE(s.log.compact());
+  EXPECT_FALSE(s.log.shouldCompact());
+
+  Device::Session live(d);
+  for (int n = 2; n < 80; ++n) {  // lots of live data, little dead
+    Entry e = item(n, "Note");
+    e.fields.push_back(text(2, body));
+    ASSERT_TRUE(live.log.append(e));
+  }
+  for (int round = 0; round < 60; ++round) {
+    Entry e = item(1, "Note");
+    e.fields.push_back(text(2, body));
+    ASSERT_TRUE(live.log.append(e));
+  }
+  EXPECT_GT(live.log.loadedBytes() - live.log.liveRecordBytes(), 1024u * 1024);
+  EXPECT_FALSE(live.log.shouldCompact());  // dead is over 1 MiB but under half
+}
+
+// The last write reaches the card but reports an error, and the half-done file
+// can't be removed: it is emptied so it can't hide later saves at the next open.
+TEST(Compaction, MisreportedFinalWriteCannotHideLaterSaves) {
+  Device d;
+  fillWithHistory(d);
+  {
+    Device::Session s(d);
+    d.card.misreportNextAppend();  // the only batch: header, records and marker
+    d.card.failNextRemove();
+    EXPECT_FALSE(s.log.compact());
+    EXPECT_TRUE(s.log.writable());
+    Entry e = item(70, "Saved after the failed compaction");
+    ASSERT_TRUE(s.log.append(e));
+  }
+  Device::Session s(d);
+  EXPECT_EQ(s.log.generation(), 1u);
+  EXPECT_EQ(titleOf(s.log, 70), "Saved after the failed compaction");
+  expectHistoryIntact(s.log, "after misreported write", 1);
+}
+
+// Generation numbers are never reused, even for a file that appeared later.
+TEST(Compaction, SkipsPastExistingGenerationNumbers) {
+  Device d;
+  fillWithHistory(d);
+  Device::Session s(d);
+  d.card.putFile("/CrossPDA/records-2.log", {});  // appeared after the open
+  ASSERT_TRUE(s.log.compact());
+  EXPECT_EQ(s.log.generation(), 3u);
+  Device::Session again(d);
+  EXPECT_EQ(again.log.generation(), 3u);
+  expectHistoryIntact(again.log, "skipped number");
+}
