@@ -76,8 +76,13 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   `pim-appearance`; updated `pim-items`, `pim-store`, `pim-item-screens`,
   `pim-navigation`.
 
+- Bottom rows settled: record bar New / Edit / Link / Details, list bar New /
+  Search / Show..., five-slot app strip including Home, rows always open on
+  tap (no long-press). Link is context-aware and mixes role changes (Make it a
+  task, Schedule it) with linking other items, so the owner's note -> task ->
+  calendar workflow is one button. Owner wanted links never hidden in menus.
+
 **Open**
-- Layout of the two bottom rows (app strip + context-aware action bar).
 - Open-licence font (step 2).
 - Only ~1.2 MB of app flash is free. Watch the binary size as the apps grow
   (options in HANDOVER.md, Gotchas).

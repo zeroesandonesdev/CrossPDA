@@ -15,6 +15,13 @@ Every PIM screen SHALL have the same layout: a title tab at top left, the notebo
 - **WHEN** Notes, Tasks, Calendar and Contacts are opened in turn
 - **THEN** each shows its title tab top left, notebook top right, and action bar and app strip at the bottom in the same places
 
+### Requirement: Fixed screen frame
+In portrait, the title tab row SHALL be 56 px tall, the action bar 64 px and the app strip 64 px, in the same place on every PIM screen; the content area SHALL use the rest. An action bar SHALL hold at most four actions.
+
+#### Scenario: Content area
+- **WHEN** any PIM screen is shown in portrait
+- **THEN** the content area is 616 px tall between the title row and the action bar
+
 ### Requirement: Density is a user setting
 Lists SHALL offer three densities: Small (48 px rows, about 5 mm), Medium (64 px rows, about 7 mm) and Large (80 px rows, about 9 mm). Medium SHALL be the default. Every PIM screen SHALL work at all three without overlapping or clipped text.
 

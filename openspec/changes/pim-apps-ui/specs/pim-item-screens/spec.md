@@ -37,13 +37,30 @@ A record's view SHALL list every item linked to it in either direction, each mar
 - **WHEN** "Fencing ideas" is opened
 - **THEN** "Fix fence" is listed on the view and opens with one tap
 
-### Requirement: Link is a one-tap action on every record
-Every record view SHALL offer a Link action in its always-visible action bar. Link SHALL act on the record that is open.
+### Requirement: Record action bar
+Every record view SHALL show an always-visible action bar with New, Edit, Link and Details. New SHALL create a new item in the app the record was opened from and in the record's notebook.
 
-#### Scenario: Linking from a to-do
+#### Scenario: New from a task opened in Tasks
+- **GIVEN** "Fix fence" (task and event) was opened from Tasks and is in "Home"
+- **WHEN** New is tapped
+- **THEN** a new task in "Home" opens for editing
+
+#### Scenario: New from the same item opened in Calendar
+- **GIVEN** "Fix fence" was opened from Calendar
+- **WHEN** New is tapped
+- **THEN** a new event in "Home" opens for editing
+
+#### Scenario: Linking without a menu
 - **GIVEN** task "Fix fence" is open
 - **WHEN** Link is tapped
-- **THEN** the attach picker opens for "Fix fence" without opening any other menu first
+- **THEN** the Link picker for "Fix fence" opens directly
+
+### Requirement: List action bar and row taps
+Every list SHALL show an always-visible action bar with New, Search and Show... (the list's sort and display preferences). Tapping a row SHALL open that record; lists SHALL NOT depend on long-press or other hidden gestures.
+
+#### Scenario: Opening from a list
+- **WHEN** a row in the Tasks list is tapped outside its tick-box area
+- **THEN** that task's record view opens
 
 ### Requirement: Lists mark records with links and subtasks
 List rows SHALL show a small marker when the record has linked items and, for tasks with subtasks, the done/total count.
@@ -73,13 +90,33 @@ A note with a source SHALL show a short header naming the kind, who it was from 
 - **WHEN** it is opened
 - **THEN** a header such as "Email from Bob Smith, 3 Dec" is shown above the body
 
-### Requirement: The Link picker attaches existing or new items
-The Link picker SHALL offer recent items first, then search, then New note and New contact. Choosing a new one SHALL create it in the open record's notebook and link it in one step.
+### Requirement: The Link picker suits the open record
+The Link picker SHALL list, in order: actions suited to the open record, recent items to link with one tap, Search, and creating a new linked item. Actions that add a role (such as Make it a task or Schedule it) SHALL change the open record itself; the others SHALL create or attach other items. A new item SHALL be created in the open record's notebook.
+
+#### Scenario: Link on a note
+- **GIVEN** note "Fencing ideas" is open
+- **WHEN** Link is tapped
+- **THEN** the picker offers Make it a task, Schedule it, Attach to a task, Attach to an event and Link a contact, followed by recent items
+
+#### Scenario: Link on a task
+- **GIVEN** task "Fix fence" is open
+- **WHEN** Link is tapped
+- **THEN** the picker offers Schedule it, Add a subtask, Attach a note, Add a contact and New note for it, followed by recent items
+
+#### Scenario: Link on a contact
+- **GIVEN** contact "Bob Smith" is open
+- **WHEN** Link is tapped
+- **THEN** the picker offers New note about Bob, New task for Bob, New meeting with Bob and Link existing, followed by recent items
+
+#### Scenario: Make it a task keeps one item
+- **GIVEN** note "Fencing ideas" is open
+- **WHEN** Make it a task is chosen from Link
+- **THEN** "Fencing ideas" itself gains the task role and no new item is created
 
 #### Scenario: Attach a recent note
 - **GIVEN** "Fencing ideas" was edited a minute ago
 - **WHEN** Link is tapped on "Fix fence"
-- **THEN** "Fencing ideas" is near the top and one tap attaches it
+- **THEN** "Fencing ideas" is among the recent items and one tap attaches it
 
 ### Requirement: Notes list in Memo style
 The Notes list SHALL show each note's first line in a manual order that the user can change by moving notes up and down.

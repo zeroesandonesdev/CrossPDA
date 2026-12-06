@@ -146,6 +146,12 @@ building anything; they hold the agreed decisions and the reasons for them.**
   settings, but **linked items and Link always visible**, never in a menu.
   Rows 48/64/80 px (density setting, Medium default); Palm's 3x pixel scale
   (~33 px rows, ~3.8 mm) is too small for fingers.
+- **Bottom of every screen:** a context-aware action bar (record: New / Edit /
+  Link / Details; list: New / Search / Show...) above a 5-slot app strip (Home,
+  Calendar, Contacts, Tasks, Notes). Row taps always open the record; no
+  hidden gestures. **Link** opens a picker suited to the open record (on a
+  note: Make it a task, Schedule it, Attach to a task...; on a contact: New note
+  about..., New meeting with...), then recent items.
 - **Search** matches every word, in any order; title matches first.
 - **SD storage is unencrypted for now**, with all file access in one layer so
   encryption can be added later.
@@ -153,9 +159,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
 ## Next steps
 
 1. Owner flashes the stock build to prove the flash path.
-2. Finish the UI discussion (the two bottom rows: app strip + context-aware
-   action bar with Link), then start `core-data-model` tasks group 1 (hardware
-   checks). The open-licence font is chosen in step 2 with real screens.
+2. Start `core-data-model` tasks group 1 (hardware checks). The open-licence
+   font is chosen in step 2 with real screens.
 3. Work through `openspec/changes/core-data-model/tasks.md` in order.
 
 ## Gotchas

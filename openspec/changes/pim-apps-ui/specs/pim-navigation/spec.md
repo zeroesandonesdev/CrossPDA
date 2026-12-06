@@ -16,7 +16,12 @@ All PIM screens SHALL work in portrait. Week view, month view and text entry wit
 - **THEN** it is shown in portrait
 
 ### Requirement: App strip on every PIM screen
-Every PIM screen, including Today and the Launcher, SHALL show a strip with Calendar, Contacts, Tasks and Notes. Tapping one SHALL open that app's list.
+Every PIM screen, including Today and the Launcher, SHALL show a strip with five slots: Home, Calendar, Contacts, Tasks and Notes. Home SHALL go to the chosen home screen; the others SHALL open that app's list.
+
+#### Scenario: Home from the strip
+- **GIVEN** the home screen is Today and a note is open
+- **WHEN** Home is tapped in the strip
+- **THEN** Today is shown
 
 #### Scenario: Jumping between apps
 - **GIVEN** a contact's detail screen is open
@@ -31,7 +36,7 @@ Each of Home, Left and Right SHALL have a tap action and a hold action chosen fr
 - **THEN** holding Left on any PIM screen opens a new quick note
 
 ### Requirement: Default button actions
-By default, Home tap SHALL go to the chosen home screen and Home hold to the other one (Today or Launcher). Left and Right taps SHALL be Previous and Next: day in Calendar, page in lists, and in a detail screen, page through the body if it is longer than the screen, otherwise the previous or next item.
+By default, Home tap SHALL go to the chosen home screen and Home hold to the other one (Today or Launcher); because the strip also has Home, the Home key MAY be remapped to anything. Left and Right taps SHALL be Previous and Next: day in Calendar, page in lists, and in a detail screen, page through the body if it is longer than the screen, otherwise the previous or next item.
 
 #### Scenario: Calendar day
 - **GIVEN** the Calendar shows Saturday 2 January
