@@ -201,6 +201,15 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
 - Owner gave standing approval to finish step 1 (`core-data-model`), commit
   and push each task without asking; blockers are skipped and listed at the
   end (recorded in HANDOVER.md Next steps).
+- Tasks 3.4-3.5: `pim::Log` (`lib/PimStore/*/PimLog.*`) opens the store: loads
+  the newest complete generation plus any newer incomplete ones (latest version
+  wins), trims a save cut off by power loss, copies a damaged file once, and
+  opens newer-format stores read-only. Reviews found the first scan design
+  too slow for the 2 s open budget (1 MiB memmove per 16 KB) and unsafe on
+  read errors (could trim saved data); fixed with a 2 MiB window and a rule
+  that a read error refuses saves and trims nothing. Large buffers use checked
+  PSRAM allocation (`HalMemory`) so running out fails the open, not the
+  device. Added `FileSystem::listDir` and `copyFile`.
 
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.

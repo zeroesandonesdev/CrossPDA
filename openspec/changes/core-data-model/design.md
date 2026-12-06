@@ -81,24 +81,38 @@ The log grows with every edit. When dead entries exceed both 50% of the file and
    `records-<N+1>.log`, then append a "compaction complete" entry that holds the
    record count and a checksum, and sync.
 2. From then on, append new edits to `records-<N+1>.log`.
-3. Delete `records-<N-1>.log` if present. `records-<N>.log` stays as the backup
-   until the next compaction.
+3. Delete every generation except `records-<N+1>.log` and `records-<N>.log`,
+   which stays as the backup until the next compaction. A damaged generation is
+   copied first if no copy of it exists yet.
 
-On open, the store uses the highest-numbered log whose first section ends with a
-valid "compaction complete" entry (generation 1 needs none). A higher-numbered
-log without one is deleted only if nothing readable follows where its marker
-should be (a compaction cut short); if it holds readable entries (a damaged
-marker), it is kept and reported, never deleted. Generation numbers are never
-reused: the next one is the highest existing number plus 1, complete or not.
-Deletes happen at open, before the store writes anything. A power cut at any
-step therefore leaves either the old log or the complete new one in use.
+On open, the store appends to the highest-numbered log whose first section
+ends with a valid "compaction complete" entry (generation 1 needs none). Any
+higher-numbered logs without one (a compaction cut short, or a damaged marker)
+are loaded as well: the latest version of each record wins, so loading them can
+never lose an edit. They are not deleted at open; the next completed compaction
+writes their records into its new generation and then removes them. Generation
+numbers are never reused: the next one is the highest existing number plus 1,
+complete or not. A power cut at any step therefore leaves the old log in use
+(possibly with an incomplete newer one loaded alongside it) or the complete new
+one, with no lost records.
+
+A damaged file is copied to `damaged-<N>-<k>.log` the first time its damage is
+found (once per generation, not on every open), and again before a damaged end
+is trimmed. A save cut off at the end (an entry right after the last good one
+that runs past the end of the file) is not damage: it is trimmed without a copy.
+A complete entry with a bad checksum is damage, even at the end. A read error
+counts as damage, and since the unread part may hold saved records, the store
+then refuses saves rather than trimming anything. A log left empty by a power cut
+while it was created gets its header written again. The format is at version 1;
+there is no older format to upgrade yet.
 
 Why no renames: SdFat's rename writes the new directory entry, then removes the
 old one, so a power cut between the two leaves two names sharing one cluster
 chain; deleting either name would then free clusters the other still uses.
 Deletes are not atomic either: SdFat frees the clusters before it marks the
 name deleted, so a torn delete leaves a name pointing at freed clusters. That is
-why numbers are never reused and deletes run before anything else is written. This replaces the `.tmp`/`.bak`
+why numbers are never reused, and a generation is deleted only after a newer
+one is complete. This replaces the `.tmp`/`.bak`
 renames that `ClippingStore` uses.
 
 ### D3. Entry format: a fixed header plus tagged fields
@@ -197,10 +211,12 @@ All reads and writes of `/CrossPDA/` go through one interface, `pim::FileSystem`
 `Storage`. It has no rename (see D2). A failed append may leave a prefix even with
 the power on (card full), so the store truncates back to the last good size
 before writing again. If the truncate also fails, the store stops writing and
-reports the error; the next open rescans. The scan at open skips a torn entry
-anywhere, and treats a read error near the end of the file (as a torn truncate
-can leave) as a torn tail. The analysis above is for FAT32; exFAT cards (over
-32 GB) use a different SdFat path to be checked on hardware. Encryption can later be added inside it alone.
+reports the error; the next open rescans. The scan at open skips damage
+anywhere. A read error (which a torn truncate can leave at the end) makes the
+store refuse saves until the card is checked, rather than risk trimming saved
+data. The analysis above is for FAT32; exFAT cards (over
+32 GB) use a different SdFat path to be checked on hardware. Encryption can
+later be added inside this layer alone.
 Host tests swap it for an in-memory fake that can simulate a torn write at any
 byte, which is how the power-loss requirement is tested.
 

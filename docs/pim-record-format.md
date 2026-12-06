@@ -20,7 +20,8 @@ Rules that never change:
 
 | File | Contents |
 | --- | --- |
-| `/CrossPDA/records-<N>.log` | The log. `N` is the generation, a decimal number from 1. The live log is the highest complete generation (design D2). |
+| `/CrossPDA/records-<N>.log` | The log. `N` is the generation, a decimal number from 1 with no leading zeros. New entries go to the highest complete generation (design D2). A reader loads that one and every higher-numbered one (left by a compaction cut short); the latest version of each record wins. Lower ones are ignored. |
+| `/CrossPDA/damaged-<N>-<k>.log` | A copy of generation `N`, kept before a damaged file is changed or deleted; `k` counts from 1. Not read by the store. |
 | `/CrossPDA/backups/YYYY-MM-DD.log` | A backup: a compacted log in the same format (design D14). |
 
 A log is a sequence of entries. It starts with a log header entry. A log made by
@@ -62,7 +63,7 @@ restoring copy's own ID, never the backup's.
 - **Damage.** If the CRC is wrong, the length is out of range or the entry runs
   past the end of the file, the reader reports damage, then searches forward
   byte by byte for the next magic whose entry has a correct CRC, and continues
-  from there. A read error near the end of the file counts as a torn last entry.
+  from there. A read error counts as damage; the scan stops there.
 - **Damaged fields.** If the CRC is correct but the fields do not exactly fill
   the space between the header and the CRC, the entry counts as damaged too.
 - **Deletion marker:** flags bit 0 set, the record's own type and ID, the copy ID

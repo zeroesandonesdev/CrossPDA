@@ -1,0 +1,117 @@
+#pragma once
+
+#include <cstdint>
+#include <cstring>
+#include <functional>
+#include <string>
+#include <unordered_map>
+
+#include "PimEntry.h"
+#include "PimFileSystem.h"
+#include "PimIds.h"
+#include "PimMemory.h"
+
+namespace pim {
+
+constexpr uint8_t kTypeLogHeader = 0x01;
+constexpr uint8_t kTypeCompactionComplete = 0x02;
+constexpr uint16_t kFormatVersion = 1;
+
+// Where the winning version of one record is (docs/pim-record-format.md).
+struct LogSlot {
+  uint64_t offset = 0;
+  uint64_t version = 0;
+  CopyId origin = 0;
+  uint32_t generation = 0;
+  uint32_t size = 0;
+  uint8_t type = 0;
+  uint8_t flags = 0;
+};
+
+struct RecordIdHash {
+  size_t operator()(const RecordId& id) const {
+    size_t h;
+    std::memcpy(&h, id.data(), sizeof(h));
+    return h;
+  }
+};
+
+using SlotMap = std::unordered_map<RecordId, LogSlot, RecordIdHash, std::equal_to<RecordId>,
+                                   PsramAllocator<std::pair<const RecordId, LogSlot>>>;
+
+// Told about each record version that becomes the winner for its ID while
+// the log is opened. `entry` is the whole checked entry, valid only during the
+// call; an ID may be reported again when a newer version is found.
+class RecordVisitor {
+ public:
+  virtual void onRecord(const LogSlot& slot, const RecordId& id, const uint8_t* entry) = 0;
+
+ protected:
+  ~RecordVisitor() = default;
+};
+
+// The append-only log of design D1-D2: finds the live generation, loads the
+// latest version of every record into an index, and appends new versions.
+class Log {
+ public:
+  enum class OpenStatus : uint8_t {
+    Ok,
+    Created,        // no log existed; a new store was made
+    ReadOnlyNewer,  // written by a newer format: readable, saves refused
+    Failed,         // can't open, size or create a log file, or out of PSRAM
+  };
+
+  struct OpenReport {
+    OpenStatus status = OpenStatus::Failed;
+    uint32_t damagedRegions = 0;  // damage found, not counting a torn last save
+    bool tornTail = false;        // the last save was cut off and dropped
+    std::string damagedCopies;    // paths of copies made by this open, separated by ';'
+    bool savesRefused = false;    // damage could not be made safe; see writable()
+  };
+
+  Log(FileSystem& fs, VersionClock& clock, RandomSource& random, std::string dir = "/CrossPDA");
+  Log(const Log&) = delete;
+  Log& operator=(const Log&) = delete;
+
+  OpenReport open(RecordVisitor* visitor = nullptr);
+
+  // Stamps `entry` with this copy's origin and a new version, then appends it
+  // durably. On failure `entry` and the log are as before; if the log can't be
+  // rolled back, it refuses further saves until reopened.
+  bool append(Entry& entry);
+
+  // Reads and decodes the stored version that `slot` points to.
+  bool readEntry(const LogSlot& slot, Entry& out);
+
+  const LogSlot* find(const RecordId& id) const;
+  const SlotMap& slots() const { return index; }
+
+  CopyId copyId() const { return copy; }
+  uint32_t generation() const { return liveGeneration; }
+  bool writable() const { return isOpen && !readOnly && !failed; }
+
+  std::string generationPath(uint32_t generation) const;
+
+ private:
+  struct ScanResult;
+
+  bool scanFile(uint32_t generation, ScanResult& result, RecordVisitor* visitor);
+  bool indexEntry(const EntryHeader& header, uint32_t generation, uint64_t offset);
+  bool hasDamagedCopy(uint32_t generation);
+  bool keepDamagedCopy(uint32_t generation, bool allowPartial, std::string& copyPath);
+  bool writeHeader(uint32_t generation);
+
+  FileSystem& fs;
+  VersionClock& clock;
+  RandomSource& random;
+  std::string dir;
+  SlotMap index;
+  CopyId copy = 0;
+  uint32_t liveGeneration = 0;
+  uint64_t liveSize = 0;
+  bool isOpen = false;
+  bool readOnly = false;
+  bool failed = false;
+};
+
+}  // namespace pim
