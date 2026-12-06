@@ -11,7 +11,7 @@ See proposal.md for why. The constraints that shape the design:
   adds.
 - **Existing patterns to reuse:** `src/ClippingStore.cpp` (records in memory,
   text in a side file on SD, file access through `Storage`),
-  `lib/Serialization`, `esp_random`, `lib/TrustedTime` (a clock that never runs
+  `lib/Serialization`, `esp_fill_random`, `lib/TrustedTime` (a clock that never runs
   backwards, seeded from the BM8563 RTC), and GoogleTest host tests built with
   CMake from `test/` (see `test/clipping_store`).
 - **Measured target data:** the owner's Joplin library is 360 notes, 112
@@ -160,17 +160,25 @@ A version is 64 bits: 48 bits of milliseconds since 1970 plus a 16-bit counter.
 A new version is `max(now, last version's time part)`; if that equals the last
 time part, the counter is incremented. Versions therefore always increase on
 this copy even if the clock goes back, and sort roughly by real time across
-copies. `now` comes from `TrustedTime`, which already refuses to move backwards
-across reboots. The last version issued is recovered at open from the highest
+copies. `now` comes from `TrustedTime`, which says whether the time is known at
+all and never reports a time below one already seen; `VersionClock` alone
+guarantees that versions increase. A version from another copy with a clock far
+in the future raises this copy's versions to that time until real time catches
+up; order stays correct, so this is accepted (sync may later limit drift).
+Versions at the very top of the 48-bit range are ignored as bad data. The last version issued is recovered at open from the highest
 version in the log, so it needs no separate storage.
 
 ### D8. IDs from the hardware random generator
 
-IDs and the copy ID come from `esp_random()`. It is a true random source while
-Wi-Fi or Bluetooth is running, and pseudo-random otherwise. To avoid
-predictable IDs straight after a cold boot with no radio, the store mixes in
-`bootloader_random` output at first use. 128 bits makes collisions between
-copies negligible.
+IDs and the copy ID come from `esp_fill_random()`. It is a true random source
+while Wi-Fi or Bluetooth is running, and pseudo-random otherwise. IDs must be
+unique, not secret, so that is enough: record IDs are 128 bits and copy IDs 64
+bits, and the generator runs continuously, so two devices creating a store at
+human-timed moments will not draw the same stream. (Mixing in the Wi-Fi MAC
+was considered and not done: it would put a hardware ID into synced data.) The store does not call `bootloader_random_enable()`: ESP-IDF warns
+it is unsafe while anything else uses the ADC, and the battery monitor does.
+The store takes its random source and clock as interfaces (`PimIds.h`), so host
+tests use fakes; the device versions are in `src/device/PimDevice.cpp`.
 
 ### D9. Repeats are worked out on demand, never stored as occurrences
 
@@ -281,6 +289,3 @@ by it and stays on the card.
 
 - **Exact compaction thresholds:** tune on the device after measuring open and
   compaction times. They don't affect the format or the specs.
-- **Whether `bootloader_random` is reachable from the Arduino build:** if not,
-  fall back to enabling the RF random source briefly at first use. This only
-  affects D8's implementation.

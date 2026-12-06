@@ -283,9 +283,17 @@ building anything; they hold the agreed decisions and the reasons for them.**
 
 ## Next steps
 
-1. Continue `core-data-model` from task 2.1 (store library skeleton), then
-   2.2, 2.4 and groups 3-8, testing on the PC and in the emulator. Group 1
-   (hardware checks) waits for the device.
+1. Continue `core-data-model` from task 3.4 (open and append to the log), then
+   3.5-3.6 and groups 4-8, testing on the PC. Group 1 and other hardware
+   checks wait for the device.
+   - **Standing approval (2026-12-06):** for `core-data-model` only, the owner
+     asked for tasks to be finished, committed and pushed without asking each
+     time. The repo's agent guide (`CLAUDE.md`, inherited from CrossPoint) asks
+     for human sign-off per change; this approval replaces that for step 1.
+     Each task still gets its tests, builds and the four reviews. Hardware
+     tasks stay unticked; small choices get a recorded default; anything that
+     changes what the owner sees still stops for a question. Later steps go
+     back to asking.
 2. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 3. **Later (owner wants this):** a CrossPDA release process on GitHub, then set

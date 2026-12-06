@@ -8,6 +8,7 @@
 namespace pim {
 
 using RecordId = std::array<uint8_t, 16>;
+using CopyId = uint64_t;
 
 constexpr uint8_t kEntryMagic0 = 0xD7;
 constexpr uint8_t kEntryMagic1 = 0x3A;
@@ -32,7 +33,7 @@ struct EntryHeader {
   uint8_t type = 0;
   uint8_t flags = 0;
   RecordId id{};
-  uint64_t origin = 0;
+  CopyId origin = 0;
   uint64_t version = 0;
 };
 
@@ -72,7 +73,7 @@ struct Entry {
   uint8_t type = 0;
   uint8_t flags = 0;
   RecordId id{};
-  uint64_t origin = 0;
+  CopyId origin = 0;
   uint64_t version = 0;
   std::vector<Field> fields;
 };

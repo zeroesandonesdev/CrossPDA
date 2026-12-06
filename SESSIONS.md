@@ -191,6 +191,16 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   and a no-copy `checkEntry`/`FieldReader` path added so the log scan doesn't
   make many small allocations in internal RAM (anything under 4 KB goes
   there). Open in the doc: settings vs. sync, Joplin ID import.
+- Task 3.3: `PimIds.h` (record IDs, copy ID, `VersionClock` hybrid clock) with
+  `RandomSource`/`WallClock` interfaces; device versions in
+  `src/device/PimDevice.cpp` (`esp_fill_random`, TrustedTime). Design D8
+  changed: no `bootloader_random_enable()`, because ESP-IDF warns it is unsafe
+  while the ADC is in use (battery monitor); IDs need uniqueness, not secrecy.
+  Mixing the Wi-Fi MAC into the copy ID was rejected (hardware ID in synced
+  data). 1,220 tests pass.
+- Owner gave standing approval to finish step 1 (`core-data-model`), commit
+  and push each task without asking; blockers are skipped and listed at the
+  end (recorded in HANDOVER.md Next steps).
 
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.

@@ -77,7 +77,7 @@ None. CrossPoint has no OpenSpec specs, and no existing reader behaviour changes
   81.8% of its 6.4 MB slot). The store must stay small; see design.md.
 - **One change to inherited CrossPoint code:** the OTA release location in
   `src/network/OtaUpdater.cpp`. No other reader, settings or network changes. Existing CrossPoint `Storage` (`HalStorage`),
-  `Serialization`, `esp_random` and `TrustedTime` are reused.
+  `Serialization`, `esp_fill_random` and `TrustedTime` are reused.
 - **Out of scope:** all screens (see the `pim-apps-ui` change), sync between
   copies, the desktop and Android apps, Joplin and other plugins, encryption,
   and firing alarms (only alarm settings are stored here).
