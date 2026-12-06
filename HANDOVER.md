@@ -170,7 +170,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - **Notebooks are the categories** for all four apps: a nested tree, one
   notebook per item, a parent includes its children, and a default notebook for
   new items. **Tags** stay in the data model, with no device screens yet.
-- **Store:** an append-only, checksummed log in `/CrossPDA/records.log` on the SD
+- **Store:** an append-only, checksummed log in `/CrossPDA/records-<N>.log` on the SD
   card (not SQLite, for program space; not under `/.crosspoint/`, which is a
   disposable cache), loaded into PSRAM. Sync-ready from day one: 128-bit random
   IDs, origin copy ID, hybrid-clock versions, deletion markers, unknown fields
@@ -295,6 +295,12 @@ building anything; they hold the agreed decisions and the reasons for them.**
 
 ## Gotchas
 
+- **Store files: never rename, and deletes aren't safe either.** On the SD card
+  (SdFat, FAT32) a power cut mid-rename leaves two names on one data chain, and
+  a torn delete leaves a name pointing at freed space. So `pim::FileSystem` has
+  no rename, compaction writes numbered `records-<N>.log` generations, numbers
+  are never reused, and deletes run at open (design D2/D10). exFAT cards (over
+  32 GB) take a different SdFat path, still to be checked on hardware.
 - **Renamed twice on 2026-12-06: InkPIM -> CrossPalm -> CrossPDA** (folder,
   GitHub repo, branch). GitHub redirects the old repo URLs. SESSIONS.md entries
   from before each rename keep the old name, by design.

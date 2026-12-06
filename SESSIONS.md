@@ -177,6 +177,13 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   (glob of `lib/PimStore/src/*.cpp`; device code goes in `src/device/`, D11).
   Set up PC tests: cmake via pip, owner installed zlib/expat headers. Whole
   suite 1,183/1,183 passing.
+- Task 2.4: file layer `pim::FileSystem` (`lib/PimStore/include/PimFileSystem.h`),
+  SD version in `src/device/`, fake card in `test/pim_store/MemoryFileSystem.*`
+  (power cut at any byte, or a failed write with power on). Review found that
+  SdFat's rename is not atomic (a cut mid-rename leaves two names on one data
+  chain), so the layer has no rename and design D2 compaction now writes
+  numbered generations `records-<N>.log` instead of `.tmp`/`.bak` renames.
+  Added `truncate` so a failed append can be rolled back. 1,197 tests pass.
 
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.

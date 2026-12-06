@@ -11,7 +11,7 @@
 - [x] 2.1 Create `lib/PimStore/` with a `library.json` and an empty store class, add it to the firmware build, and verify `pio run -e x4pro` still succeeds; record the firmware size as the baseline
 - [x] 2.2 Create `test/pim_store/` with CMake and GoogleTest wiring modelled on `test/clipping_store`, register it in `test/CMakeLists.txt`, and verify a trivial test runs on the PC
 - [ ] 2.3 Make the OTA release location a build flag (D15) pointing at CrossPDA releases, disabled when empty; verify on the X4 Pro that the update menu offers no CrossPoint release and makes no request when disabled
-- [ ] 2.4 Implement the file-access layer (D10) over `Storage`, plus an in-memory fake for host tests that can cut a write short at any byte; verify with host tests for append, read, rename and torn writes
+- [x] 2.4 Implement the file-access layer (D10) over `Storage`, plus an in-memory fake for host tests that can cut a write short at any byte; verify with host tests for append, read, truncate and torn writes
 
 ## 3. Record format and log
 
@@ -20,7 +20,7 @@
 - [ ] 3.3 Implement 128-bit IDs, the copy ID and hybrid-clock versions (D7, D8); verify host tests for ID format and uniqueness, and for versions increasing when the clock is set back
 - [ ] 3.4 Implement opening the log (scan, latest version wins, skip damaged entries by finding the next magic, keep a copy of a damaged file) and appending; verify host tests for the `pim-store` scenarios on power cuts and corrupted records
 - [ ] 3.5 Implement the format-version check and read-only mode for newer stores; verify the "newer format" scenario in a host test
-- [ ] 3.6 Implement compaction with `.tmp`/`.bak` handling (D2); verify host tests that a cut during compaction at any step reopens with no lost records
+- [ ] 3.6 Implement compaction into numbered log generations, with no renames (D2); verify host tests that a cut during compaction at any step reopens with no lost records
 
 ## 4. Items and roles
 

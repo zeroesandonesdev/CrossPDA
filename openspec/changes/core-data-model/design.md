@@ -10,7 +10,7 @@ See proposal.md for why. The constraints that shape the design:
   stock CrossPoint uses 81.8% of it, leaving about 1.2 MB for everything CrossPDA
   adds.
 - **Existing patterns to reuse:** `src/ClippingStore.cpp` (records in memory,
-  text in a side file on SD, `.tmp`/`.bak` handling through `Storage`),
+  text in a side file on SD, file access through `Storage`),
   `lib/Serialization`, `esp_random`, `lib/TrustedTime` (a clock that never runs
   backwards, seeded from the BM8563 RTC), and GoogleTest host tests built with
   CMake from `test/` (see `test/clipping_store`).
@@ -45,7 +45,7 @@ See proposal.md for why. The constraints that shape the design:
 
 ### D1. An append-only log of records, not SQLite
 
-All records are appended to `/CrossPDA/records.log`. Each entry is a complete new
+All records are appended to `/CrossPDA/records-<N>.log` (D2). Each entry is a complete new
 version of one record (item, notebook, tag, link, settings) or a deletion
 marker. At open, the log is read once from start to end, and the latest version
 of each ID wins and is kept in PSRAM.
@@ -74,11 +74,32 @@ Alternatives considered:
 ### D2. Compaction rewrites the log to its live set
 
 The log grows with every edit. When dead entries exceed both 50% of the file and
-1 MB, or when asked, the store writes the latest version of every record
-(including deletion markers) to `records.log.tmp`, syncs it, renames the current
-log to `records.log.bak`, and renames `.tmp` into place. On open, if
-`records.log` is missing but `.bak` exists, the `.bak` is restored. This matches
-`ClippingStore`'s `.tmp`/`.bak` recovery.
+1 MB, or when asked, the store compacts. Logs are numbered generations,
+`records-<N>.log`; the live log is the highest-numbered complete one.
+
+1. Write the latest version of every record (including deletion markers) to
+   `records-<N+1>.log`, then append a "compaction complete" entry that holds the
+   record count and a checksum, and sync.
+2. From then on, append new edits to `records-<N+1>.log`.
+3. Delete `records-<N-1>.log` if present. `records-<N>.log` stays as the backup
+   until the next compaction.
+
+On open, the store uses the highest-numbered log whose first section ends with a
+valid "compaction complete" entry (generation 1 needs none). A higher-numbered
+log without one is deleted only if nothing readable follows where its marker
+should be (a compaction cut short); if it holds readable entries (a damaged
+marker), it is kept and reported, never deleted. Generation numbers are never
+reused: the next one is the highest existing number plus 1, complete or not.
+Deletes happen at open, before the store writes anything. A power cut at any
+step therefore leaves either the old log or the complete new one in use.
+
+Why no renames: SdFat's rename writes the new directory entry, then removes the
+old one, so a power cut between the two leaves two names sharing one cluster
+chain; deleting either name would then free clusters the other still uses.
+Deletes are not atomic either: SdFat frees the clusters before it marks the
+name deleted, so a torn delete leaves a name pointing at freed clusters. That is
+why numbers are never reused and deletes run before anything else is written. This replaces the `.tmp`/`.bak`
+renames that `ClippingStore` uses.
 
 ### D3. Entry format: a fixed header plus tagged fields
 
@@ -163,8 +184,15 @@ rather than half-supported. A repeating task stores its rule plus the
 
 ### D10. One file-access layer
 
-All reads and writes of `/CrossPDA/` go through a single class (working name
-`PimFile`) that wraps `Storage`. Encryption can later be added inside it alone.
+All reads and writes of `/CrossPDA/` go through one interface, `pim::FileSystem`
+(`lib/PimStore/include/PimFileSystem.h`); `pim::SdFileSystem` implements it over
+`Storage`. It has no rename (see D2). A failed append may leave a prefix even with
+the power on (card full), so the store truncates back to the last good size
+before writing again. If the truncate also fails, the store stops writing and
+reports the error; the next open rescans. The scan at open skips a torn entry
+anywhere, and treats a read error near the end of the file (as a torn truncate
+can leave) as a torn tail. The analysis above is for FAT32; exFAT cards (over
+32 GB) use a different SdFat path to be checked on hardware. Encryption can later be added inside it alone.
 Host tests swap it for an in-memory fake that can simulate a torn write at any
 byte, which is how the power-loss requirement is tested.
 
@@ -229,8 +257,9 @@ so no CrossPDA build ever ships pointing at stock CrossPoint.
   under 2 seconds. If the store grows tenfold, add a snapshot of the index next
   to the log. That isn't needed now.
 - **[SD write wear and FAT corruption on power loss]** → Appends touch the end of
-  one file. Compaction uses rename. The `.bak` copy limits loss to the last
-  compaction window even if FAT is damaged.
+  one file. Compaction creates and deletes files but never renames (D2). The
+  previous generation limits loss to the last compaction window even if FAT is
+  damaged.
 - **[PSRAM contention with the reader]** → The 4 MB text budget, and bodies
   dropped from memory when over it. Measure PSRAM use with a book open as part of
   the hardware tasks.
