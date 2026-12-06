@@ -37,3 +37,11 @@ Private items on the phone SHALL be hidden until the PIN is entered, as on the d
 #### Scenario: Private note on the phone
 - **WHEN** the Notes list is shown on the phone without the PIN
 - **THEN** private notes are not listed
+
+### Requirement: Phone location is delivered on sync
+If the user allows it, the phone SHALL send its current location, rounded to 2 decimal places, to the device on each sync, for the weather app's Current place. The location SHALL NOT be stored in any item.
+
+#### Scenario: Current place
+- **GIVEN** location sharing is allowed
+- **WHEN** the phone syncs with the device
+- **THEN** the device's weather app has a Current place with the sync time

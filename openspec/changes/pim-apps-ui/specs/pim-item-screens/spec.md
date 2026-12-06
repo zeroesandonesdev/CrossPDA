@@ -198,3 +198,18 @@ Deleting an item SHALL ask for confirmation, and SHALL say how many links will b
 - **GIVEN** "Fencing ideas" is attached to two tasks
 - **WHEN** delete is chosen
 - **THEN** the confirmation says the note will be removed from 2 tasks and the tasks kept
+
+### Requirement: New from a template
+The user SHALL choose a notebook whose items act as templates. New SHALL offer "From template", creating a copy of the chosen template's title, body, roles, priority and tags, with new copies of its subtasks, and linking the same attached items. Dates SHALL NOT be copied.
+
+#### Scenario: Training session plan
+- **GIVEN** a template task "Training session plan" with subtasks "Book pitch" and "Plan drills"
+- **WHEN** New, From template, Training session plan is chosen
+- **THEN** a new task with two new subtasks is created in the current notebook, and the template is unchanged
+
+### Requirement: Trash screen
+A Trash screen SHALL list trashed items newest first with the date each was deleted, and offer Restore, Delete now and Empty Trash. The delete confirmation SHALL say the item can be restored from Trash for 30 days.
+
+#### Scenario: Restoring
+- **WHEN** a trashed note is chosen and Restore is tapped
+- **THEN** the note is back in its notebook with its links

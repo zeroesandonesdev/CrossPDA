@@ -183,6 +183,30 @@ JSON, plus RRULE cases with their expected occurrences. The C++ tests use them
 now; the Kotlin apps will reuse them in step 3, so both implementations are
 checked against the same examples.
 
+### D13. Trash is a flag, not a move
+
+A trashed item keeps its notebook and links, and gains a `trashed at` time.
+Queries skip trashed items and links that touch them. Restoring clears the time.
+Purging (after 30 days, on Empty Trash, or on delete-from-trash) is the
+permanent deletion already defined, leaving deletion markers. Purge runs when
+the store opens. Joplin also has a trash with a deleted time, so this maps
+across later.
+
+### D14. A backup is a compacted log
+
+A backup is the compaction output (D2) written to
+`/CrossPDA/backups/YYYY-MM-DD.log` instead of replacing the live log. It is the
+same format, so restoring is "copy it into place and reopen", and no second
+format has to be maintained. The desktop app can later read the same file.
+
+### D15. OTA release location is a build setting
+
+The release URL in `src/network/OtaUpdater.cpp` becomes a build flag
+(`CROSSPDA_RELEASES_URL`) pointing at the CrossPDA fork's GitHub releases. If
+the flag is empty, the updater is disabled and says so. This is the one change
+to inherited CrossPoint code in this change; it is made early (task group 2)
+so no CrossPDA build ever ships pointing at stock CrossPoint.
+
 ## Risks / Trade-offs
 
 - **[Log growth on SD between compactions]** → The compaction thresholds bound

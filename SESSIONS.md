@@ -98,6 +98,13 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   `zeroesandonesdev/CrossPDA`, branch `crosspda` (old `crosspalm` deleted), SD
   folder `/CrossPDA/`, capability `share-to-crosspda`. `.venv` recreated.
 
+- Reviewed what else to consider and added it to the specs: a full **weather
+  app** (owner asked for it; modelled on BigWeather), **OTA retargeting** (found
+  `src/network/OtaUpdater.cpp:22` would install stock CrossPoint), **trash** and
+  **backups** (SD card is the only copy until step 3), **UK date/time defaults**,
+  **file import**, **book highlights to Notes**, **templates**. New specs:
+  `firmware-updates`, `pim-weather`, `pim-import`, `reader-to-notes`.
+
 **Open**
 - Open-licence font (step 2).
 - Only ~1.2 MB of app flash is free. Watch the binary size as the apps grow

@@ -78,6 +78,13 @@ The event role SHALL have a start and an end. An all-day event SHALL use dates w
 - **WHEN** an event end earlier than its start is saved
 - **THEN** the save fails and the stored event is unchanged
 
+### Requirement: Events can have a location
+The event role SHALL have an optional location, stored as free text, which MAY also name one of the user's saved weather places.
+
+#### Scenario: Training at the club
+- **WHEN** an event's location is set to "Club"
+- **THEN** the event is returned with location "Club"
+
 ### Requirement: Event times are local with an optional time zone
 Event times SHALL be stored as local (floating) times. Each event SHALL have a time zone field that MAY be empty. An empty zone SHALL mean the times are shown as stored, whatever zone the device is in.
 
@@ -120,7 +127,7 @@ Every item SHALL have a private flag, off by default. The flag SHALL be stored a
 - **THEN** the item is returned with its private flag set, and still appears in store queries
 
 ### Requirement: Items can record their source
-An item MAY record where it came from: a kind (email, web page, shared text or other), who it was from or written by, the original date, and a reference such as an email message ID or a web address. All parts SHALL be optional, and editing the item SHALL NOT change its source.
+An item MAY record where it came from: a kind (email, web page, shared text, book, import or other), who it was from or written by, the original date, and a reference such as an email message ID or a web address. All parts SHALL be optional, and editing the item SHALL NOT change its source.
 
 #### Scenario: Shared email
 - **WHEN** an email from "Bob Smith" sent on 3 December is shared to CrossPDA as a note

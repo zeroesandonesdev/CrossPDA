@@ -30,6 +30,14 @@ shape and its sync-readiness are settled now, before any screens exist.
 - Give every item a **private flag** (hidden by the screens behind a PIN) and an
   optional **source** (email, web page or shared text; from; date; reference),
   so things shared from other apps keep where they came from.
+- Add a **trash**: deleted items can be restored for 30 days.
+- Add **whole-store backups** on the SD card (on request, weekly, and before
+  any firmware update), because until the desktop app exists the SD card is
+  the only copy of the user's data.
+- Point **over-the-air updates** at CrossPDA's own releases. The inherited
+  CrossPoint updater (`src/network/OtaUpdater.cpp`) would otherwise install
+  stock CrossPoint and remove the organiser.
+- Give events an optional **location** (used later for weather).
 - Keep all reading and writing of store files in one layer, so that on-SD
   encryption can be added later without touching the rest.
 - Run two early hardware checks that later steps depend on: waking from deep
@@ -48,7 +56,9 @@ shape and its sync-readiness are settled now, before any screens exist.
 - `pim-recurrence`: repeat rules for events and tasks, deleted and changed
   occurrences, and missed-occurrence behaviour for tasks.
 - `pim-store`: keeping data on the SD card: durability across power loss, IDs,
-  versions, deletion markers, and the queries the apps rely on.
+  versions, deletion markers, trash, backups, and the queries the apps rely on.
+- `firmware-updates`: where over-the-air updates come from, and protecting the
+  store during an update.
 
 ### Modified Capabilities
 
@@ -65,8 +75,8 @@ None. CrossPoint has no OpenSpec specs, and no existing reader behaviour changes
   (8 MB on the X4 Pro).
 - **Program space:** the free space is about 1.2 MB (the stock `x4pro` build uses
   81.8% of its 6.4 MB slot). The store must stay small; see design.md.
-- **No changes** to the reader, the existing CrossPoint settings or network
-  features in this change. Existing CrossPoint `Storage` (`HalStorage`),
+- **One change to inherited CrossPoint code:** the OTA release location in
+  `src/network/OtaUpdater.cpp`. No other reader, settings or network changes. Existing CrossPoint `Storage` (`HalStorage`),
   `Serialization`, `esp_random` and `TrustedTime` are reused.
 - **Out of scope:** all screens (see the `pim-apps-ui` change), sync between
   copies, the desktop and Android apps, Joplin and other plugins, encryption,

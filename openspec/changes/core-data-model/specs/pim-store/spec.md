@@ -98,3 +98,36 @@ The store SHALL find items in which every word of the search appears somewhere i
 - **GIVEN** a note containing "fence" but not "posts"
 - **WHEN** "fence posts" is searched
 - **THEN** the note is not returned
+
+### Requirement: Deleting moves items to the trash first
+Deleting an item SHALL move it to the trash with the time it was deleted. Trashed items and their links SHALL be hidden from every query except listing the trash, and the user SHALL be able to restore them. Restoring SHALL bring back the item and its links.
+
+#### Scenario: Undo a mis-tap
+- **GIVEN** "Fencing ideas" is attached to "Fix fence"
+- **WHEN** "Fencing ideas" is deleted and then restored from the trash
+- **THEN** it is back in its notebook and attached to "Fix fence" again
+
+#### Scenario: Trashed parent
+- **GIVEN** "Fix fence" has subtask "Buy posts"
+- **WHEN** "Fix fence" is deleted
+- **THEN** "Buy posts" is listed as a top-level task until "Fix fence" is restored or permanently deleted
+
+### Requirement: Trash is emptied after 30 days
+Items SHALL be permanently deleted 30 days after being trashed, or earlier when the user empties the trash or deletes an item from it. Permanent deletion SHALL follow the deletion rules of `pim-links` and leave a deletion marker.
+
+#### Scenario: Thirty days later
+- **GIVEN** a note trashed on 1 March
+- **WHEN** the store is opened on 31 March or later
+- **THEN** the note is permanently deleted and a deletion marker is kept
+
+### Requirement: Whole-store backup and restore on the device
+The device SHALL write a backup of the whole store to a single dated file in `/CrossPDA/backups/` on request and automatically once a week, keeping the newest four. It SHALL restore from a chosen backup file after confirmation, keeping a backup of the current store first.
+
+#### Scenario: Weekly backup
+- **GIVEN** the last backup is 8 days old
+- **WHEN** the device next opens the store
+- **THEN** a new backup file is written and only the newest four are kept
+
+#### Scenario: Restore
+- **WHEN** the user restores last week's backup and confirms
+- **THEN** the current store is first saved as a backup, and the store then matches last week's file

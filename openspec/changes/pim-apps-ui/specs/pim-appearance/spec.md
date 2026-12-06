@@ -43,3 +43,10 @@ The user SHALL choose when PIM screens do a full (flashing) refresh: on app swit
 - **GIVEN** the refresh setting is on app switch
 - **WHEN** the user moves from Tasks to Calendar
 - **THEN** one full refresh happens, and changes within Calendar use fast refresh
+
+### Requirement: Date and time formats are user settings
+The user SHALL choose 24-hour or 12-hour time, the first day of the week, and the date order. The defaults SHALL be 24-hour time, weeks starting on Monday, and day-month-year order (for example "Sat 6 Dec"). Every PIM screen SHALL follow these settings.
+
+#### Scenario: Defaults
+- **WHEN** the week view is shown for the first time
+- **THEN** it starts on Monday and shows times such as 13:00

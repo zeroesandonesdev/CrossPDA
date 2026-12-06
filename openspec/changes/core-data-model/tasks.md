@@ -10,7 +10,8 @@
 
 - [ ] 2.1 Create `lib/PimStore/` with a `library.json` and an empty store class, add it to the firmware build, and verify `pio run -e x4pro` still succeeds; record the firmware size as the baseline
 - [ ] 2.2 Create `test/pim_store/` with CMake and GoogleTest wiring modelled on `test/clipping_store`, register it in `test/CMakeLists.txt`, and verify a trivial test runs on the PC
-- [ ] 2.3 Implement the file-access layer (D10) over `Storage`, plus an in-memory fake for host tests that can cut a write short at any byte; verify with host tests for append, read, rename and torn writes
+- [ ] 2.3 Make the OTA release location a build flag (D15) pointing at CrossPDA releases, disabled when empty; verify on the X4 Pro that the update menu offers no CrossPoint release and makes no request when disabled
+- [ ] 2.4 Implement the file-access layer (D10) over `Storage`, plus an in-memory fake for host tests that can cut a write short at any byte; verify with host tests for append, read, rename and torn writes
 
 ## 3. Record format and log
 
@@ -26,8 +27,9 @@
 - [ ] 4.1 Implement items (title, body, created and changed times) and the in-memory index with the 4 MB text budget (D4); verify the `pim-items` title and body scenarios and that over-budget bodies are read from SD in host tests
 - [ ] 4.2 Implement adding and removing roles in place, with role fields discarded on removal; verify the role scenarios in `pim-items`
 - [ ] 4.3 Implement note sort positions, task fields (priority 1-5, done, completion date), contact fields (labelled phones and emails, birthday without year, shared custom labels), the private flag and the optional source; verify the matching `pim-items` scenarios
-- [ ] 4.4 Implement event fields (all-day or timed, multi-day, empty time zone, alarm offsets, end-before-start rejected); verify the matching `pim-items` scenarios
+- [ ] 4.4 Implement event fields (all-day or timed, multi-day, location, empty time zone, alarm offsets, end-before-start rejected); verify the matching `pim-items` scenarios
 - [ ] 4.5 Implement deletion markers for every record type and exclude deleted records from all queries; verify the `pim-store` deletion scenario
+- [ ] 4.6 Implement the trash (D13): trashed time, hidden from queries, restore with links, purge after 30 days or on request; verify the `pim-store` trash scenarios
 
 ## 5. Notebooks, tags and links
 
@@ -48,6 +50,8 @@
 
 - [ ] 7.1 Implement words-in-any-order search over titles and bodies, including bodies over the budget, with title matches listed first; verify the `pim-store` search scenarios
 - [ ] 7.2 Create `test/pim_fixtures/` with example logs, their expected contents as JSON, and RRULE cases with expected occurrences (D12); verify the C++ tests load and pass every fixture
+
+- [ ] 7.3 Implement backups (D14): on request, weekly, before an update, keep the newest four, restore with a safety backup first; verify the `pim-store` backup scenarios and the `firmware-updates` pre-update backup scenario
 
 ## 8. On-device integration check
 

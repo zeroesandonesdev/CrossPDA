@@ -16,7 +16,7 @@ The user SHALL be able to choose the home screen: Today or Launcher. The choice 
 - **THEN** going home shows the Launcher
 
 ### Requirement: The launcher lists every app
-The Launcher SHALL show Calendar, Contacts, Tasks, Notes, Books, Settings, Sync and Files, each opening with one tap. Sync SHALL be shown but disabled until a sync partner exists.
+The Launcher SHALL show Calendar, Contacts, Tasks, Notes, Weather, Books, Trash, Settings, Sync and Files, each opening with one tap. Sync SHALL be shown but disabled until a sync partner exists.
 
 #### Scenario: Opening the e-reader
 - **WHEN** Books is tapped in the Launcher
@@ -34,7 +34,7 @@ Today SHALL show a single column of widgets. The user SHALL be able to turn each
 - **THEN** the rest are shown on a second page reached with Next
 
 ### Requirement: Available widgets
-The widgets SHALL include: date, clock and battery; today's schedule or the next N days; due tasks (today, overdue or all); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; and weather.
+The widgets SHALL include: date, clock and battery; today's schedule or the next N days; due tasks (today, overdue or all); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; and rain warnings for outdoor events.
 
 #### Scenario: Due tasks widget
 - **GIVEN** a task due today and one overdue
@@ -54,7 +54,7 @@ Every widget except weather SHALL be drawn from data on the device, without a ne
 - **THEN** every widget except weather shows current data, and weather shows its last forecast or "no forecast"
 
 ### Requirement: Weather source is a user setting
-The weather widget's source SHALL be one of Off, Device, Hub or Both. With Device, the device SHALL fetch the forecast from Open-Meteo for a location the user chose by place name. With Hub, it SHALL use a forecast delivered by a sync partner.
+The weather widget's source SHALL be one of Off, Device, Hub or Both. With Device, the device SHALL fetch the forecast from Open-Meteo for the saved places (see `pim-weather`). With Hub, it SHALL use a forecast delivered by a sync partner.
 
 #### Scenario: Off
 - **WHEN** the weather source is Off

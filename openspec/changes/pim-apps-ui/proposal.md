@@ -40,8 +40,14 @@ store is built. Design and tasks will be written when this step starts.
   `core-data-model` succeeds.
 - **Global search** across all four apps, and **quick capture** of a note into
   the default notebook.
-- **Weather widget** using Open-Meteo, with the source set by the user: Off,
-  Device, Hub or Both.
+- **A weather app** modelled on the owner's BigWeather: now with quick answers,
+  hourly, 7-day and details, for saved places from Open-Meteo, with forecasts
+  on calendar days, at event locations, and rain warnings on Today. Weather
+  source (Off, Device, Hub or Both) is set by the user.
+- **Import** of `.vcf`, `.ics` and Joplin Markdown exports from the SD card.
+- **Book highlights to Notes** from the reader.
+- **Templates** and a **Trash** screen.
+- **UK-style defaults:** 24-hour time, Monday first, day-month-year.
 - **Typing** with both the on-screen keyboard and a Bluetooth keyboard as
   first-class options, if the Bluetooth keyboard hardware check succeeds.
 
@@ -59,7 +65,12 @@ store is built. Design and tasks will be written when this step starts.
 - `pim-text-entry`: typing with the on-screen keyboard and a Bluetooth keyboard,
   and editing Markdown bodies.
 - `pim-appearance`: the Palm-inspired layout, finger-sized touch targets, the
-  density setting and the full-refresh setting.
+  density, full-refresh, and date and time format settings.
+- `pim-weather`: the weather app, saved places, and weather in the calendar,
+  event views and Today.
+- `pim-import`: importing vCard, iCalendar and Joplin Markdown files from the SD
+  card.
+- `reader-to-notes`: sending book highlights to Notes.
 
 ### Modified Capabilities
 

@@ -161,6 +161,17 @@ building anything; they hold the agreed decisions and the reasons for them.**
   hidden gestures. **Link** opens a picker suited to the open record (on a
   note: Make it a task, Schedule it, Attach to a task...; on a contact: New note
   about..., New meeting with...), then recent items.
+- **Weather app** modelled on the owner's BigWeather (Pebble, `~/BigWeather`):
+  now + quick answers, hourly, 7-day, details; saved places (Current from the
+  phone later); coordinates rounded to 2 dp and nearest-hour readings, both
+  lessons from BigWeather; forecasts on calendar days, event locations, and
+  rain warnings for outdoor notebooks on Today.
+- **Data safety from day one:** trash (30 days), automatic weekly backups in
+  `/CrossPDA/backups/`, a backup before any firmware update.
+- **Import** `.vcf`, `.ics` and Joplin Markdown exports from the SD card, so the
+  device is useful before sync exists. **Book highlights to Notes.**
+  **Templates** (a templates notebook). **UK defaults:** 24 h, Monday first,
+  day-month-year.
 - **Search** matches every word, in any order; title matches first.
 - **SD storage is unencrypted for now**, with all file access in one layer so
   encryption can be added later.
@@ -177,6 +188,11 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - **Renamed twice on 2026-12-06: InkPIM -> CrossPalm -> CrossPDA** (folder,
   GitHub repo, branch). GitHub redirects the old repo URLs. SESSIONS.md entries
   from before each rename keep the old name, by design.
+- **Inherited OTA updater points at stock CrossPoint**
+  (`src/network/OtaUpdater.cpp:22`, `crosspoint-reader/crosspoint-reader`
+  releases). Until task 2.3 of `core-data-model` retargets it, never accept an
+  over-the-air update on a CrossPDA device: it would install stock CrossPoint
+  and remove the organiser.
 - **`gh` defaults to the `upstream` remote** (CrossPoint) in this clone. Always
   pass `--repo zeroesandonesdev/CrossPDA` to `gh` commands that change a repo.
 - **`grep` here is ugrep**, which prints paths without a leading `./`.
