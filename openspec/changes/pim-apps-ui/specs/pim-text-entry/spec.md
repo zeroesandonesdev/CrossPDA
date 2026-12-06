@@ -32,12 +32,51 @@ While editing a body with a Bluetooth keyboard connected, the user SHALL be able
 - **THEN** the editor is shown in landscape with the cursor in the same place
 
 ### Requirement: Markdown is shown lightly formatted
-Bodies SHALL be stored as Markdown and shown with headings, bold, italic, bulleted and numbered lists, and checkboxes formatted, rather than as raw symbols. Other Markdown SHALL be shown as plain text.
+Bodies SHALL be stored as Markdown and shown with headings, bold, italic, underline, bulleted and numbered lists, and checkboxes formatted, rather than as raw symbols. Underline SHALL be stored as `<u>text</u>`, which Joplin also shows as underline. Other Markdown SHALL be shown as plain text.
 
 #### Scenario: Checklist
 - **GIVEN** a body containing "- [ ] Buy posts"
 - **WHEN** it is viewed
 - **THEN** an empty tick box followed by "Buy posts" is shown
+
+#### Scenario: Underline
+- **GIVEN** a body containing "<u>Keep it short</u>"
+- **WHEN** it is viewed in Notes
+- **THEN** "Keep it short" is shown underlined, without the tags
+
+### Requirement: Bodies are formatted while editing
+While a body is being edited, bold, italic, underline, headings, lists and checkboxes SHALL be shown formatted, with their Markdown markers hidden. The caret SHALL move over the visible text only, and text typed inside formatted text SHALL take that formatting.
+
+#### Scenario: Typing inside bold
+- **GIVEN** the body shows "Warm-up" in bold while editing
+- **WHEN** the caret is placed after "Warm" and "ing" is typed
+- **THEN** "Warming-up" is shown in bold and no markers are visible
+
+### Requirement: Formatting row in the editor
+While editing, a formatting row SHALL be shown above the word suggestions, with Bold, Italic, Underline, Bulleted list, Checkbox and Heading. Bold, Italic and Underline SHALL apply to the selected text; with no selection, to the word at the caret; otherwise they SHALL switch that style on or off for the text typed next, and the button SHALL show whether the style is on. Applying a style to text that already has it SHALL remove it.
+
+#### Scenario: Bold a word
+- **GIVEN** the caret is inside the word "Rondo" and nothing is selected
+- **WHEN** Bold is tapped
+- **THEN** "Rondo" is bold and the body stores "**Rondo**"
+
+#### Scenario: Bold as you type
+- **GIVEN** the caret is after a space
+- **WHEN** Bold is tapped, "Note" is typed, and Bold is tapped again
+- **THEN** only "Note" is bold
+
+#### Scenario: Removing underline
+- **GIVEN** "Keep it short" is underlined and selected
+- **WHEN** Underline is tapped
+- **THEN** it is no longer underlined and the `<u>` tags are removed
+
+### Requirement: Selecting text
+In the editor, a long press on a word SHALL select it, and dragging either end SHALL extend the selection. With a Bluetooth keyboard, Shift with the arrow keys SHALL select, and Ctrl+B, Ctrl+I and Ctrl+U SHALL apply Bold, Italic and Underline.
+
+#### Scenario: Keyboard shortcut
+- **GIVEN** a Bluetooth keyboard and a selected phrase
+- **WHEN** Ctrl+I is pressed
+- **THEN** the phrase is italic
 
 ### Requirement: Checkboxes in bodies can be ticked while viewing
 Tapping a Markdown checkbox while viewing a body SHALL toggle it and save the body, without entering edit mode.

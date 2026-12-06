@@ -49,6 +49,10 @@ store is built. Design and tasks will be written when this step starts.
   on calendar days, at event locations, and rain warnings on Today. Weather
   source (Off, Device, Hub or Both) is set by the user.
 - **Import** of `.vcf`, `.ics` and Joplin Markdown exports from the SD card.
+- **Export** of notes as `.txt` or plain `.md` files (one note, a notebook or
+  all notes).
+- **Bold, italic and underline** in notes, shown formatted while viewing and
+  while editing, from a formatting row above the keyboard.
 - **Book highlights to Notes** from the reader.
 - **Templates** and a **Trash** screen.
 - **UK-style defaults:** 24-hour time, Monday first, day-month-year.
@@ -85,6 +89,8 @@ store is built. Design and tasks will be written when this step starts.
   event views and Today.
 - `pim-import`: importing vCard, iCalendar and Joplin Markdown files from the SD
   card.
+- `pim-export`: exporting one note, a notebook or all notes as `.txt` or
+  `.md` files to the SD card.
 - `reader-to-notes`: sending book highlights to Notes.
 - `pim-offline`: the rule that everything works offline except a named list of
   network features, which show an offline state.

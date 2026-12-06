@@ -95,7 +95,7 @@ density setting), modelled on `UiListActivity`.
 
 Pure C++ with no display or Arduino dependencies lives in `lib/PimUi/`, tested
 on the PC with GoogleTest like `lib/PimStore/`:
-- the timeline builder and Markdown parser;
+- the timeline builder and Markdown parser (shared by viewer, editor and export);
 - the word suggester and weather parsing with quick answers;
 - the calculator engine;
 - the vCard, iCalendar and Joplin importers;
@@ -219,26 +219,51 @@ same page.
 - **Alternative rejected:** building the whole reach into a list on open. A
   365-day reach with weekly repeats is thousands of rows.
 
-### D10. Bodies: viewed as light Markdown, edited as text
+### D10. Bodies: Markdown underneath, formatted on screen
+
+**One parser for viewing and editing.** A small parser in `lib/PimUi` turns a
+body into styled runs. Each run is visible text plus style flags (bold, italic,
+underline, heading level, list or checkbox) and the source byte range it came
+from. It handles:
+- `**bold**`, `*italic*` or `_italic_`, and `<u>underline</u>`;
+- headings, bulleted and numbered lists, and checkboxes;
+- attachment placeholders.
+
+Everything else stays plain text. The same runs drive the viewer, the editor
+and the `.txt` export (D23).
 
 **Viewing:**
-- A small parser in `lib/PimUi` turns a body into styled lines:
-  - headings, bold and italic;
-  - bulleted and numbered lists, and checkboxes;
-  - attachment placeholders.
-- Everything else stays plain text.
-- Ticking a checkbox while viewing rewrites that one `[ ]` in the body and saves
-  a new version.
+- Runs are laid out with the built-in Noto Sans regular, bold, italic and
+  bold-italic, already in flash.
+- Underline is drawn as a line under the run.
+- Ticking a checkbox rewrites that one `[ ]` in the body and saves a new
+  version.
 
-**Editing:**
-- The raw Markdown goes into FreeInkUI's `text-area`.
-- The editor keeps the wrapped-line offsets and rewraps only from the edited
-  paragraph down. It redraws only the band of changed lines (D7), so long bodies
-  stay responsive.
+**Editing with markers hidden** (`pim-text-entry`):
+- The Markdown source stays the single source of truth.
+- The editor shows only the visible text of each run, and keeps a map between
+  visible caret positions and source offsets.
+- Typing inserts into the source at the mapped offset, inside the run's
+  markers, so new text takes the run's style.
+- Bold, Italic and Underline add or remove the markers around the selection, or
+  around the word at the caret. With nothing to act on, they set a pending style
+  that wraps the next text typed.
+- FreeInkUI's `text-area` assumes one source byte per visible character, so it
+  can't hide markers. The editor uses its own `StyledTextArea` in
+  `src/activities/pim/`, which reuses `text-area`'s caret and selection drawing
+  and lays out styled runs.
 
-- **Why:** a full Markdown library costs program space, and live formatting
-  while typing is slow on e-ink. The spec asks only for light formatting when
-  viewing.
+**Keeping long bodies responsive:** the editor keeps each paragraph's parsed
+runs and wrapped lines. On each key press it re-parses and rewraps only the
+edited paragraph and the ones below whose lines moved, and redraws only the
+band of changed lines (D7).
+
+- **Why:** the owner wants bold, italic and underline to look formatted while
+  editing, not only when viewing. Keeping Markdown underneath keeps files,
+  export and Joplin sync unchanged. Underline uses `<u>` because standard
+  Markdown has no underline and Joplin shows `<u>`.
+- **Alternative rejected:** storing rich text and converting to Markdown on
+  export. Every sync and import path would then need a converter.
 
 ### D11. The editor screen and keyboard
 
@@ -249,14 +274,20 @@ exception.
 
 **Layout, top to bottom:**
 - the text area;
+- a 48 px formatting row (Bold, Italic, Underline, Bulleted list, Checkbox,
+  Heading; six 80 px buttons), whose B/I/U buttons show when a pending style is
+  on;
 - a 64 px suggestion bar (three 160 px cells);
 - the keyboard.
+
+**Selecting:** a long press selects a word, and its ends can then be dragged.
 
 **Typing aids:**
 - auto-capitalise and double-space full stop run in the editor's key handler;
 - with a Bluetooth keyboard (SDK `BleKeyboardHost`, if hardware check 1.2
-  passes), the on-screen keyboard is hidden, landscape is offered, and Tab
-  accepts the first suggestion.
+  passes), the on-screen keyboard is hidden, landscape is offered, Tab
+  accepts the first suggestion, Shift with the arrows selects, and Ctrl+B,
+  Ctrl+I and Ctrl+U apply styles. The formatting row stays visible.
 
 ### D12. Word suggestions from three sources
 
@@ -479,23 +510,42 @@ other views once the first four run on the device.
 - **Alternative rejected:** one Calendar screen with a switch per view. Every
   new view would touch shared code paths.
 
-### D23. Build order
+### D23. Export writes files from the same parsed runs
+
+Export walks the chosen notes (one, a notebook subtree from D5, or all),
+skipping private notes unless private records are shown. It writes into
+`/CrossPDA/export/<YYYY-MM-DD HHMM>/`, with folders mirroring notebooks and
+file names made safe for FAT (`/ \ : * ? " < > |` replaced, length capped,
+" (2)" added on clashes).
+- **`.md`:** the title as `# Title`, then the stored body byte for byte.
+- **`.txt`:** produced from D10's runs with markers dropped; bullets keep
+  `- `, numbered items their numbers, and checkboxes become `[ ]` or `[x]`.
+
+Writing goes through `PimFile` (core D10), so a later encryption layer can
+decide whether exports are allowed. A progress screen runs it, like imports
+(D17).
+
+- **Why plain Markdown:** the owner chose files that open cleanly in any editor
+  over Joplin-style front matter. The trade-off is that re-importing an export
+  creates new notes rather than updating the originals.
+
+### D24. Build order
 
 The frame needs to exist first; after that, each item below adds one usable
 piece:
 
 1. frame, navigation, buttons and settings;
-2. Notes;
+2. Notes (viewer with formatting; the styled editor comes with step 7);
 3. Tasks;
 4. Calendar (the view framework, then Day, Week grid, Week boxes, Month);
 5. Contacts;
 6. the Link picker and Details;
-7. the editor and word suggestions;
+7. the styled editor, formatting row and word suggestions;
 8. the timeline;
 9. weather;
 10. Clock and alarms;
 11. lock and Private;
-12. import;
+12. import and export;
 13. highlights to Notes;
 14. Calculator.
 
@@ -525,6 +575,11 @@ piece:
 - **[Program space]** → The budget and build check in D21.
 - **[Internal heap for TLS]** Weather needs 40 KB of free internal heap. → Keep
   PIM data and caches in PSRAM, and fetch only from Today, never during an edit.
+- **[The styled editor is the hardest screen]** Hiding markers means mapping
+  caret positions to source offsets, which is easy to get wrong at run edges.
+  → Keep the mapping in `lib/PimUi` with PC tests for typing at run edges,
+  toggling styles and deleting across runs. Build the viewer first (D24 step
+  2), so formatted notes are readable before the editor exists.
 - **[The editor uses the guide's exception]** `PimEditorActivity` drives
   FreeInkUI directly, like `KeyboardEntryActivity`. → Keep it the only such
   screen, and reuse `KeyboardEntryActivity`'s routing code rather than copying
@@ -534,7 +589,7 @@ piece:
 
 There is no user data to migrate: the store's format belongs to
 `core-data-model`, and this change only reads and writes through it. Each build
-in D23's order is flashed with `pio run -e x4pro -t upload`, which keeps data
+in D24's order is flashed with `pio run -e x4pro -t upload`, which keeps data
 and settings (`firmware-updates`). Rollback is flashing the previous build;
 settings it doesn't know are kept, because unknown fields are preserved (core
 D3).

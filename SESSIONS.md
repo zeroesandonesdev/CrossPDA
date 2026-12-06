@@ -153,6 +153,13 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   default with progress, and added Continue reading / Library button actions.
   Declined a Books slot in the app strip.
 
+- Owner asked for note export and bold/italic/underline. Added spec
+  `pim-export` (.txt/.md, note/notebook/all, plain Markdown chosen over front
+  matter, so re-import makes new notes) and formatting in `pim-text-entry`.
+  Owner chose formatted-while-editing with markers hidden, which replaced
+  design D10's "edit raw Markdown" with a styled editor; underline stored as
+  `<u>` for Joplin compatibility.
+
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.
 - ~~Openly licensed word-frequency lists (step 2).~~ Settled 2026-12-06: SCOWL + wordfreq.

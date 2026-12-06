@@ -212,6 +212,12 @@ building anything; they hold the agreed decisions and the reasons for them.**
   actions Continue reading / Library. **Wake always opens Today** (owner's
   choice), even mid-book; the widget resumes the page. No Books slot in the
   app strip.
+- **Notes formatting:** bold, italic, underline (`<u>`, as Joplin uses) shown
+  formatted in the viewer **and while editing** (markers hidden; own
+  `StyledTextArea`, design D10), from a formatting row above the keyboard
+  (B/I/U/list/checkbox/heading). **Export** one note, a notebook or all notes
+  as `.txt` or plain `.md` (no front matter, owner's choice) to
+  `/CrossPDA/export/<date time>/` (spec `pim-export`, design D23).
 - **CrossPoint files CrossPDA will edit** (merge-conflict watch list):
   `ActivityManager`, `BaseTheme.cpp`, `main.cpp` boot path, `SleepActivity`,
   `EpubReaderActivity`. Keep each edit a small hook.
