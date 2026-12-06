@@ -8,41 +8,77 @@ added, plus each app's list and the calendar's views and alarms.
 
 ## ADDED Requirements
 
-### Requirement: One detail screen for every item
-Opening any item from any app SHALL show the same detail screen: title, notebook, a tick box for each of the four roles, the fields of each role that is on, the body, and the item's links.
+### Requirement: Opening a record shows its content first
+Opening any item from any app SHALL show a view screen led by its content: title, body (or a contact's fields), the fields of its roles that matter for reading (such as due date or event time), and its linked items. Rarely changed settings SHALL NOT take space on this screen.
 
 #### Scenario: Same item from two apps
 - **GIVEN** "Fix fence" has the task and event roles
 - **WHEN** it is opened from Tasks and then from Calendar
-- **THEN** both show the same screen with Task and Event ticked
+- **THEN** both show the same view, with its due date, event time and linked items
 
-### Requirement: Roles are switched with tick boxes
-Ticking a role SHALL add it and show its fields for editing; unticking SHALL remove it after confirmation, because its fields are discarded.
+### Requirement: Details popup for settings
+A Details action SHALL open a popup holding the item's settings: priority, notebook, due date, the "Also a" role choices (note, task, event, contact), Private, and Delete. Closing it with OK SHALL save; Cancel SHALL discard.
 
 #### Scenario: Note becomes a task
 - **GIVEN** note "Fencing ideas" is open
-- **WHEN** Task is ticked
-- **THEN** task fields appear and the item is listed in Tasks
+- **WHEN** Details is opened, Task is ticked under "Also a" and OK is tapped
+- **THEN** the item is listed in Tasks and still in Notes
 
 #### Scenario: Unticking asks first
 - **GIVEN** an item with an event on Saturday
-- **WHEN** Event is unticked
+- **WHEN** Event is unticked in Details and OK is tapped
 - **THEN** the user is asked to confirm that the time slot will be removed
 
-### Requirement: Linked items are listed and openable
-The detail screen SHALL list every item linked to this one in either direction, each marked with its main role, and each SHALL open with one tap.
+### Requirement: Linked items are on the view, never in a menu
+A record's view SHALL list every item linked to it in either direction, each marked with its main role and opening with one tap. Linked items SHALL NOT be reachable only through Details or another menu.
 
 #### Scenario: Seen from the note
 - **GIVEN** "Fencing ideas" is attached to "Fix fence"
 - **WHEN** "Fencing ideas" is opened
-- **THEN** "Fix fence" is listed under Linked
+- **THEN** "Fix fence" is listed on the view and opens with one tap
 
-### Requirement: Attaching existing or new items
-"+ Attach..." SHALL offer recent items first, then search, then New note and New contact. Choosing a new one SHALL create it in the current item's notebook and attach it in one step.
+### Requirement: Link is a one-tap action on every record
+Every record view SHALL offer a Link action in its always-visible action bar. Link SHALL act on the record that is open.
+
+#### Scenario: Linking from a to-do
+- **GIVEN** task "Fix fence" is open
+- **WHEN** Link is tapped
+- **THEN** the attach picker opens for "Fix fence" without opening any other menu first
+
+### Requirement: Lists mark records with links and subtasks
+List rows SHALL show a small marker when the record has linked items and, for tasks with subtasks, the done/total count.
+
+#### Scenario: Markers
+- **GIVEN** "Fix fence" has an attached note and 1 of 3 subtasks done
+- **WHEN** the Tasks list is shown
+- **THEN** its row shows the link marker and 1/3
+
+### Requirement: Private records are hidden until the PIN is entered
+Private items SHALL be hidden from lists, search, Today and linked-item lists until the PIN is entered, and SHALL be hidden again when the device sleeps. The user SHALL be able to set, change and remove the PIN.
+
+#### Scenario: Hidden by default
+- **GIVEN** a private contact and a PIN set
+- **WHEN** the Contacts list is shown without the PIN entered
+- **THEN** the private contact is not listed
+
+#### Scenario: Shown after PIN
+- **WHEN** the PIN is entered and the Contacts list is shown
+- **THEN** the private contact is listed until the device next sleeps
+
+### Requirement: Shared notes show their source
+A note with a source SHALL show a short header naming the kind, who it was from and the date, above its body.
+
+#### Scenario: Shared email
+- **GIVEN** a note shared from an email from Bob Smith on 3 December
+- **WHEN** it is opened
+- **THEN** a header such as "Email from Bob Smith, 3 Dec" is shown above the body
+
+### Requirement: The Link picker attaches existing or new items
+The Link picker SHALL offer recent items first, then search, then New note and New contact. Choosing a new one SHALL create it in the open record's notebook and link it in one step.
 
 #### Scenario: Attach a recent note
 - **GIVEN** "Fencing ideas" was edited a minute ago
-- **WHEN** "+ Attach..." is opened on "Fix fence"
+- **WHEN** Link is tapped on "Fix fence"
 - **THEN** "Fencing ideas" is near the top and one tap attaches it
 
 ### Requirement: Notes list in Memo style

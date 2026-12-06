@@ -66,9 +66,19 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   roughly 400-600 KB of program space) and over one file per item (slow on FAT).
   Store goes in `/InkPIM/`, not `/.crosspoint/` (a disposable cache).
 
+- Later still: Palm-faithful look; density and full-refresh are user settings;
+  search matches all words in any order. Reviewing Palm screenshots: kept
+  Palm's content-first view + Details popup, but rows sized for fingers
+  (Palm's 3x scale gives ~3.8 mm rows, too small), and links/Link never hidden
+  in a menu. Private records with a PIN. Decided **against an email client**
+  (too much mail, too complex): share from native mail apps to the hub
+  instead; added an optional item source for this. Added spec
+  `pim-appearance`; updated `pim-items`, `pim-store`, `pim-item-screens`,
+  `pim-navigation`.
+
 **Open**
-- Remaining UI choices: visual style and fonts, e-ink refresh strategy, search
-  details.
+- Layout of the two bottom rows (app strip + context-aware action bar).
+- Open-licence font (step 2).
 - Only ~1.2 MB of app flash is free. Watch the binary size as the apps grow
   (options in HANDOVER.md, Gotchas).
 - The owner needs to flash a stock build to prove the flash path works.

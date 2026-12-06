@@ -72,12 +72,17 @@ Opening a linked item from a detail screen SHALL push it onto the screen history
 - **THEN** "Fix fence" is shown again
 
 ### Requirement: Global search
-A single search SHALL find notes, tasks, events and contacts whose title or body matches, with results grouped by role. Search SHALL be reachable from the Launcher and a button action.
+A single search SHALL find notes, tasks, events and contacts in which every searched word appears in the title or body, in any order, with results grouped by role. Search SHALL be reachable from the Launcher and a button action.
 
 #### Scenario: Results across apps
 - **GIVEN** a note mentioning "gravel" and a task titled "Gravel delivery"
 - **WHEN** the user searches "gravel"
-- **THEN** both appear, under Notes and Tasks
+- **THEN** both appear, under Notes and Tasks, with title matches first
+
+#### Scenario: Words in any order
+- **GIVEN** a note containing "posts for the fence"
+- **WHEN** the user searches "fence posts"
+- **THEN** the note is found
 
 ### Requirement: Quick capture
 A Quick note action SHALL open a new, empty note in the default notebook ready for typing, from any PIM screen or from Today.

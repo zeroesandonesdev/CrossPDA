@@ -21,8 +21,15 @@ store is built. Design and tasks will be written when this step starts.
 - **User-remappable buttons** (tap and hold per button), with defaults: Home tap
   goes to the chosen home screen, Home hold to the other one, and Left/Right are
   previous/next.
-- **One detail screen for every item**, with role tick boxes, the body, a
-  two-way "Linked" list, and "+ Attach..." to attach existing or new items.
+- **Palm's record pattern:** opening a record shows its content first, with a
+  **Details** popup for settings (priority, notebook, due date, "Also a" roles,
+  Private). **Linked items and the Link action stay on the screen**, never
+  behind a menu.
+- **Palm-inspired look at finger size:** Palm's layout and ruled lines, with
+  rows of 48, 64 or 80 px (a density setting) and oversized touch areas, and a
+  setting for when the screen does a full refresh.
+- **Private records** hidden until a PIN is entered, and a **source header** on
+  notes shared from other apps.
 - **A notebook picker** used as the category selector in every app: recent,
   then pinned, then browse one level at a time. Choosing a parent includes
   everything below it.
@@ -46,10 +53,13 @@ store is built. Design and tasks will be written when this step starts.
   them, and the weather widget's data source.
 - `pim-navigation`: the app strip, button mapping, the notebook picker, moving
   between linked items with Back, global search and quick capture.
-- `pim-item-screens`: list and detail screens for the four apps, role tick
-  boxes, linked items and attaching, calendar views and alarms.
+- `pim-item-screens`: list and record screens for the four apps, the Details
+  popup, linked items and the Link action, private records, calendar views and
+  alarms.
 - `pim-text-entry`: typing with the on-screen keyboard and a Bluetooth keyboard,
   and editing Markdown bodies.
+- `pim-appearance`: the Palm-inspired layout, finger-sized touch targets, the
+  density setting and the full-refresh setting.
 
 ### Modified Capabilities
 
@@ -72,4 +82,6 @@ None.
 - **Program space:** the screens must fit in what is left after the store;
   budget to be set in this change's design.
 - **Out of scope:** sync, the desktop and Android apps, and the "Hub" weather
-  source until a hub exists.
+  source until a hub exists. **"Share to InkPIM"** (sending emails, web pages
+  or text from other apps to the device as notes) belongs to the hub apps in
+  steps 3 and 5. There is deliberately **no email client** on the device.

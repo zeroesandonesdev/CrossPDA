@@ -111,3 +111,22 @@ The labels of the four custom contact fields SHALL be stored once for the whole 
 - **GIVEN** contacts with values in custom field 1
 - **WHEN** the label of custom field 1 is changed from "Custom 1" to "Club"
 - **THEN** every contact's custom field 1 value is unchanged and is labelled "Club"
+
+### Requirement: Items can be marked private
+Every item SHALL have a private flag, off by default. The flag SHALL be stored and returned with the item and SHALL NOT change any query result in the store; hiding private items is the job of the screens.
+
+#### Scenario: Marking private
+- **WHEN** a contact is marked private
+- **THEN** the item is returned with its private flag set, and still appears in store queries
+
+### Requirement: Items can record their source
+An item MAY record where it came from: a kind (email, web page, shared text or other), who it was from or written by, the original date, and a reference such as an email message ID or a web address. All parts SHALL be optional, and editing the item SHALL NOT change its source.
+
+#### Scenario: Shared email
+- **WHEN** an email from "Bob Smith" sent on 3 December is shared to InkPIM as a note
+- **THEN** the note's source has kind email, from "Bob Smith", date 3 December and the email's message ID
+
+#### Scenario: Editing keeps the source
+- **GIVEN** a note with an email source
+- **WHEN** its body is edited
+- **THEN** its source is unchanged

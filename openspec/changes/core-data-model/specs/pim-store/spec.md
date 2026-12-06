@@ -82,9 +82,19 @@ The store SHALL accept bodies of at least 512 KB and titles of at least 255 byte
 - **THEN** the text read back is byte-for-byte identical
 
 ### Requirement: Text search across all items
-The store SHALL find items whose title or body contains a search string, ignoring case for ASCII letters, across all roles, and SHALL say for each result whether the match was in the title or the body.
+The store SHALL find items in which every word of the search appears somewhere in the title or body, in any order, ignoring case for ASCII letters, across all roles. Each result SHALL say whether the title matched, and title matches SHALL be listed before body-only matches.
 
-#### Scenario: Matching body text
+#### Scenario: Words in any order
+- **GIVEN** a note whose body contains "posts for the fence"
+- **WHEN** "fence posts" is searched
+- **THEN** the note is returned
+
+#### Scenario: Title matches first
 - **GIVEN** a note whose body contains "gravel board" and a task titled "Gravel delivery"
 - **WHEN** "gravel" is searched
-- **THEN** both are returned, the note marked as a body match and the task as a title match
+- **THEN** both are returned, the task first as a title match and the note as a body match
+
+#### Scenario: Every word required
+- **GIVEN** a note containing "fence" but not "posts"
+- **WHEN** "fence posts" is searched
+- **THEN** the note is not returned

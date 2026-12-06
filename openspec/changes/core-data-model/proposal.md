@@ -27,6 +27,9 @@ shape and its sync-readiness are settled now, before any screens exist.
 - Make every stored record **sync-ready from day one**: a random 128-bit ID, the
   copy that last changed it, a version that survives clock disagreements, and a
   deletion marker instead of outright removal. Nothing syncs in this change.
+- Give every item a **private flag** (hidden by the screens behind a PIN) and an
+  optional **source** (email, web page or shared text; from; date; reference),
+  so things shared from other apps keep where they came from.
 - Keep all reading and writing of store files in one layer, so that on-SD
   encryption can be added later without touching the rest.
 - Run two early hardware checks that later steps depend on: waking from deep

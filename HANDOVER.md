@@ -136,15 +136,26 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - **UI:** portrait main view (Palm's 160x160 at 3x = 480 px width); home is
   Today (widgets) or Launcher, by user choice; app strip on every screen;
   user-remappable buttons; one detail screen for every item.
+- **No email client.** Instead, "Share to InkPIM" in the hub apps (Android
+  share sheet; desktop drag and drop, paste, or an optional capture mailbox)
+  turns emails, web pages and text into notes. Items carry an optional
+  **source** (kind, from, date, reference) for this.
+- **Private records** (flag in the data model; hidden behind a PIN on screen,
+  not encryption).
+- **Palm's record pattern at finger size:** content first, Details popup for
+  settings, but **linked items and Link always visible**, never in a menu.
+  Rows 48/64/80 px (density setting, Medium default); Palm's 3x pixel scale
+  (~33 px rows, ~3.8 mm) is too small for fingers.
+- **Search** matches every word, in any order; title matches first.
 - **SD storage is unencrypted for now**, with all file access in one layer so
   encryption can be added later.
 
 ## Next steps
 
 1. Owner flashes the stock build to prove the flash path.
-2. Settle the remaining UI choices (visual style and fonts, refresh strategy,
-   search scope details), then start `core-data-model` tasks group 1 (hardware
-   checks).
+2. Finish the UI discussion (the two bottom rows: app strip + context-aware
+   action bar with Link), then start `core-data-model` tasks group 1 (hardware
+   checks). The open-licence font is chosen in step 2 with real screens.
 3. Work through `openspec/changes/core-data-model/tasks.md` in order.
 
 ## Gotchas
