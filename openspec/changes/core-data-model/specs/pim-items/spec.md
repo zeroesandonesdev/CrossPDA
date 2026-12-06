@@ -56,12 +56,17 @@ An item with the note role SHALL have a sort position, so notes can be kept in a
 - **THEN** listing that notebook's notes in manual order gives C, A, B
 
 ### Requirement: Task role fields
-The task role SHALL have: an optional due date, a priority from 1 (highest) to 5, a done flag, and the date it was completed. Marking a task done SHALL set its completion date; marking it not done SHALL clear it.
+The task role SHALL have: an optional due date, a priority from 1 (highest) to 5, a done flag, the date it was completed, and a floating flag. A floating task with a due date that is not done SHALL count as due on every day from its due date until it is done. Marking a task done SHALL set its completion date; marking it not done SHALL clear it.
 
 #### Scenario: Completing a task
 - **GIVEN** an open task with priority 2 and due date Friday
 - **WHEN** it is marked done on Thursday
 - **THEN** it is done with completion date Thursday, and its priority and due date are unchanged
+
+#### Scenario: Floating task carries forward
+- **GIVEN** a floating task due Monday that is not done
+- **WHEN** Wednesday's tasks are requested
+- **THEN** it is included, with its due date still Monday
 
 #### Scenario: Default priority
 - **WHEN** a task role is added without a priority

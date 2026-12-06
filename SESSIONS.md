@@ -141,6 +141,13 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   feels-like, rain amount, humidity, dew point, visibility and cloud cover;
   the alarm-wake hardware test stays as step 1 task 1.1.
 
+- Owner shared DateBk calendar mockups. Added Day/Week grid/Week boxes/Month
+  views with a one-tap view row, a modular view framework (owner wants to
+  try other views while testing), floating to-dos (new task flag in
+  `pim-items`), and a New menu for appointments and to-dos. Owner declined
+  status, advance notice, quick date buttons, day journal, linked
+  note/contact from New and an alarm list for now.
+
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.
 - ~~Openly licensed word-frequency lists (step 2).~~ Settled 2026-12-06: SCOWL + wordfreq.

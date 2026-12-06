@@ -153,16 +153,89 @@ A repeating task SHALL appear with at most one missed occurrence, marked as miss
 - **WHEN** the Tasks list is shown
 - **THEN** one missed "Bins" and the next "Bins" are shown, and nothing older
 
-### Requirement: Calendar day, week and month views
-The Calendar SHALL offer a day view (untimed and multi-day events at the top, then time slots, then tasks due that day), a week view and a month view marking days that have events.
+### Requirement: Calendar views and the view row
+The Calendar SHALL offer a Day view, a Week grid, Week boxes and a Month view. A 48 px row of view buttons above the action bar SHALL switch to any view with one tap and mark the current one. The Calendar SHALL reopen in the last view used. The user SHALL choose which views appear in the row and in what order.
+
+#### Scenario: One tap to month
+- **GIVEN** the Day view for Sunday 6 December is shown
+- **WHEN** the Month button in the view row is tapped
+- **THEN** December is shown with the 6th marked, without any menu
+
+#### Scenario: Reopening
+- **GIVEN** the Calendar was left in Week boxes
+- **WHEN** it is opened again
+- **THEN** it opens in Week boxes
+
+### Requirement: Calendar action bar
+The Calendar's action bar SHALL hold New (a menu, see "New in the Calendar"), Go to (pick a date), Today, and Show... (view options such as the day's hours, titles or marks in Month, and private records). Left and Right SHALL move by the current view's step: a day, a week or a month.
+
+#### Scenario: Next week
+- **GIVEN** the Week grid for week 49 is shown
+- **WHEN** Right is tapped
+- **THEN** week 50 is shown
+
+### Requirement: Day view
+The Day view SHALL show, top to bottom: a strip of the current week's days for one-tap moves within the week; the day's untimed items; then the day's hours with events in their slots. Untimed items SHALL include all-day and multi-day events, birthdays and anniversaries, and tasks due that day, including floating tasks carried forward. Rows SHALL show a mark when the item has a body or links.
+
+#### Scenario: Floating task at the top
+- **GIVEN** a floating to-do from Monday is not done
+- **WHEN** Wednesday's Day view is shown
+- **THEN** it is listed with the untimed items, marked with its date, Monday
+
+#### Scenario: Weekday strip
+- **GIVEN** the Day view for Monday 7 December
+- **WHEN** Thursday is tapped in the weekday strip
+- **THEN** the Day view shows Thursday 10 December
 
 #### Scenario: Multi-day event
 - **GIVEN** a holiday from 1 to 8 August
 - **WHEN** the day view for 3 August is shown
 - **THEN** the holiday appears at the top as an untimed event
 
+### Requirement: Day view hours are a user setting
+The Day view SHALL show the hours from a user-set start hour to end hour, defaulting to 08:00 to 18:00. Events outside those hours SHALL still be shown, before the start or after the end.
+
+#### Scenario: Early event
+- **GIVEN** the day starts at 08:00 and an event is at 06:30
+- **WHEN** the Day view is shown
+- **THEN** the 06:30 event is shown before 08:00
+
+### Requirement: Week grid
+The Week grid SHALL show seven day columns with the week number, timed events as blocks in their hours, and untimed items above the grid. Tapping a block SHALL open the event; tapping a day's header SHALL open that day.
+
+#### Scenario: Week number
+- **WHEN** the week of Monday 7 December 2026 is shown with weeks starting Monday
+- **THEN** the title shows week 50
+
+### Requirement: Week boxes
+Week boxes SHALL show the week as seven boxes in two columns, each with its date and its items' times and titles, and the week number. Tapping an item SHALL open it; tapping a box's date SHALL open that day.
+
+#### Scenario: Busy Saturday
+- **GIVEN** Saturday has three events
+- **WHEN** Week boxes is shown
+- **THEN** Saturday's box lists all three with times, or as many as fit and how many more
+
+### Requirement: Month view
+The Month view SHALL show the month as a grid with week numbers, days from the neighbouring months greyed, and today marked. Each day SHALL show either marks for its items or the start of their titles, chosen in Show.... Tapping a day SHALL open its Day view.
+
+#### Scenario: Titles in cells
+- **GIVEN** Show... is set to titles
+- **WHEN** the Month view is shown
+- **THEN** each day cell shows the beginning of its items' titles
+
+### Requirement: New in the Calendar
+New in the Calendar SHALL offer: Appointment, To-do due on the shown day, and Floating to-do on the shown day. Tapping an empty hour in the Day view SHALL start a new appointment at that hour. New items SHALL go into the current notebook.
+
+#### Scenario: Tap an empty hour
+- **WHEN** the empty 14:00 line in Tuesday's Day view is tapped
+- **THEN** a new appointment on Tuesday at 14:00 is opened for its title
+
+#### Scenario: Floating to-do
+- **WHEN** New, Floating to-do is chosen on Monday and the to-do is left undone
+- **THEN** on Wednesday it appears at the top of the Day view, marked with its original date, Monday
+
 ### Requirement: Birthdays and anniversaries appear in the calendar
-Contacts' birthdays and anniversaries SHALL appear every year as untimed entries in the day, week and month views, without creating event items. Tapping one SHALL open the contact.
+Contacts' birthdays and anniversaries SHALL appear every year as untimed entries in every calendar view, without creating event items. Tapping one SHALL open the contact.
 
 #### Scenario: Birthday in the day view
 - **GIVEN** Bob Smith's birthday is 14 March

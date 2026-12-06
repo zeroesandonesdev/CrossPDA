@@ -26,7 +26,7 @@
 
 - [ ] 4.1 Implement items (title, body, created and changed times) and the in-memory index with the 4 MB text budget (D4); verify the `pim-items` title and body scenarios and that over-budget bodies are read from SD in host tests
 - [ ] 4.2 Implement adding and removing roles in place, with role fields discarded on removal; verify the role scenarios in `pim-items`
-- [ ] 4.3 Implement note sort positions, task fields (priority 1-5, done, completion date), contact fields (labelled phones and emails, birthday without year, shared custom labels), the private flag and the optional source; verify the matching `pim-items` scenarios
+- [ ] 4.3 Implement note sort positions, task fields (priority 1-5, done, completion date, floating flag), contact fields (labelled phones and emails, birthday without year, shared custom labels), the private flag and the optional source; verify the matching `pim-items` scenarios
 - [ ] 4.4 Implement event fields (all-day or timed, multi-day, location, empty time zone, alarm offsets, end-before-start rejected); verify the matching `pim-items` scenarios
 - [ ] 4.5 Implement deletion markers for every record type and exclude deleted records from all queries; verify the `pim-store` deletion scenario
 - [ ] 4.6 Implement the trash (D13): trashed time, hidden from queries, restore with links, purge after 30 days or on request; verify the `pim-store` trash scenarios

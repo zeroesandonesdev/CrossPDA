@@ -102,7 +102,7 @@ on the PC with GoogleTest like `lib/PimStore/`:
 - the POSIX time zone evaluator;
 - the button action table.
 
-Screens in `src/activities/pim/` only lay out and route input.
+Screens in `src/activities/pim/` only lay out and route input. Calendar view layouts are part of this (D22).
 
 - **Why:** screens can only be checked on the device. Keeping logic out of them
   means most behaviour in the specs' scenarios can be tested automatically.
@@ -448,7 +448,38 @@ If the budget runs short, unused CrossPoint features are compiled out of the
 x4pro build first. Changing partitions is limited by the `firmware-updates`
 requirement that the NVS area and first app area stay in place.
 
-### D22. Build order
+### D22. Calendar views are modules behind one interface
+
+Each calendar view is a class implementing one `CalendarView` interface, which
+says:
+- its name and its icon for the view row;
+- the date range it shows around a given date;
+- its step for Left and Right (a day, a week or a month);
+- how to lay out a range's entries in the content area;
+- what a tap hits: a date, a time, or an entry.
+
+A shared `CalendarDataSource` builds each day's entries once for the visible
+range and hands the same lists to whichever view is active. The entries are:
+- event occurrences (task 6.2);
+- birthdays and anniversaries;
+- tasks due that day, and floating tasks carried forward.
+
+The views are listed in one registry table. The view row, the "which views and
+in what order" setting, and Left/Right stepping are all built from that table.
+Layout lives in `lib/PimUi` and is tested on the PC; the screen only draws the
+boxes it returns.
+
+**Adding a view** therefore means one new class and one line in the registry,
+with no change to data loading, navigation or settings. A List (agenda) view
+or a To-do view are the obvious next candidates, and the owner plans to try
+other views once the first four run on the device.
+
+- **Why:** the owner asked for views to be cheap to add, so new views can be
+  tried while testing on the device.
+- **Alternative rejected:** one Calendar screen with a switch per view. Every
+  new view would touch shared code paths.
+
+### D23. Build order
 
 The frame needs to exist first; after that, each item below adds one usable
 piece:
@@ -456,7 +487,7 @@ piece:
 1. frame, navigation, buttons and settings;
 2. Notes;
 3. Tasks;
-4. Calendar;
+4. Calendar (the view framework, then Day, Week grid, Week boxes, Month);
 5. Contacts;
 6. the Link picker and Details;
 7. the editor and word suggestions;
@@ -503,7 +534,7 @@ piece:
 
 There is no user data to migrate: the store's format belongs to
 `core-data-model`, and this change only reads and writes through it. Each build
-in D22's order is flashed with `pio run -e x4pro -t upload`, which keeps data
+in D23's order is flashed with `pio run -e x4pro -t upload`, which keeps data
 and settings (`firmware-updates`). Rollback is flashing the previous build;
 settings it doesn't know are kept, because unknown fields are preserved (core
 D3).
