@@ -184,6 +184,11 @@ any env whose sources include its header, ignoring `#if`, so the flag (not
 `lib_deps`) is what keeps other boards free of it: when the first call site
 lands, check that the `default` env's size is unchanged.
 
+Inside `lib/PimStore/`, `src/*.cpp` must build on the PC with no Arduino or SD
+headers: host tests compile exactly those files (`test/pim_store`). Code that
+touches the device (the `Storage` adapter of D10) goes in `src/device/`, which
+PlatformIO still builds into the firmware but the host tests leave out.
+
 ### D12. Shared test files for the Kotlin apps
 
 `test/pim_fixtures/` holds small example logs with their expected contents as

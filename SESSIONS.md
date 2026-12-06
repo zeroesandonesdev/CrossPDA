@@ -172,6 +172,11 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   `[crosspda]` section (reviews pointed out the release envs would otherwise
   miss it, and that only a compile flag keeps other boards free of it).
   Baseline flash 5,360,478 B.
+- Owner confirmed nothing may change the original CrossPoint GitHub repo:
+  disabled pushing to `upstream`. Task 2.2: PC test wiring `test/pim_store/`
+  (glob of `lib/PimStore/src/*.cpp`; device code goes in `src/device/`, D11).
+  Set up PC tests: cmake via pip, owner installed zlib/expat headers. Whole
+  suite 1,183/1,183 passing.
 
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.

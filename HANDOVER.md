@@ -63,6 +63,24 @@ pio run -e x4pro                 # build
 pio run -e x4pro -t upload       # flash over USB (owner does this; replaces device firmware)
 ```
 
+**PC tests** (GoogleTest; store tests in `test/pim_store/`):
+
+```sh
+source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
+cmake -S test -B build/test        # once; fetches GoogleTest
+cmake --build build/test --target PimStoreTest -j8
+ctest --test-dir build/test -R PimStoreTest --output-on-failure
+ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026-12-06)
+```
+
+- Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
+  font/XML tests). Install them from a normal WSL terminal: `sudo` can't ask
+  for a password through Claude Code's `!` prompt.
+- Formatting: `./bin/clang-format-fix -g` (changed tracked files); new
+  untracked files need `clang-format --dry-run --Werror <file>` or `-i`.
+- `upstream` push URL is set to `DISABLED-no-push-to-crosspoint`, so nothing
+  can be pushed to CrossPoint's repo by accident; fetching still works.
+
 - The venv was created with `uv venv --python 3.13 --seed .venv` because the
   system Python 3.14 lacks `python3-venv` (installing it needs sudo). Then
   `uv pip install 'https://github.com/pioarduino/platformio-core/archive/refs/tags/v6.1.19.zip'`.
