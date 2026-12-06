@@ -177,6 +177,13 @@ building anything; they hold the agreed decisions and the reasons for them.**
   English (UK, default) / English (US) word lists on the SD card (more
   installable), StarDict headwords. No auto-correct. Word-frequency lists must
   come from an openly licensed source (choose in step 2's design).
+- **Status strip** (date, time, battery, marks) on every PIM screen and, by
+  default, while reading. CrossPoint already draws battery (top right) and an
+  optional clock (top left) in every header (`src/components/themes/BaseTheme.cpp`
+  ~353-400) but **no date**, and the reader replaces it with its own bottom bar.
+  For step 2's design: extend that header strip rather than draw a new one;
+  tapping it opens CrossPoint's control centre (`ActivityManager.cpp` ~141-155,
+  top 44 px). Reuse `src/util/Timezones.cpp` for the world clock.
 - **Weather app** modelled on the owner's BigWeather (Pebble, `~/BigWeather`):
   now + quick answers, hourly, 7-day, details; saved places (Current from the
   phone later); coordinates rounded to 2 dp and nearest-hour readings, both

@@ -50,3 +50,41 @@ The user SHALL choose 24-hour or 12-hour time, the first day of the week, and th
 #### Scenario: Defaults
 - **WHEN** the week view is shown for the first time
 - **THEN** it starts on Monday and shows times such as 13:00
+
+### Requirement: Status strip with date, time and battery on every screen
+Every CrossPDA screen SHALL show a status strip at the top of the title row with the date and time (in the user's date and time formats) and the battery level as an icon with a percentage. It SHALL be in the same place on every screen and SHALL NOT be possible to turn off on PIM screens; the battery percentage MAY be hidden by a setting, leaving the icon.
+
+#### Scenario: Any screen
+- **WHEN** Tasks, a note, the Calendar or Settings is shown at 14:32 on Saturday 6 December with the battery at 82%
+- **THEN** the strip shows "14:32  Sat 6 Dec" and the battery icon with 82%
+
+### Requirement: Status marks show only when they apply
+The status strip SHALL show a small mark when, and only when: an alarm or timer is set, a sync is waiting or last failed, the device is offline while a network feature is waiting, or private records are shown.
+
+#### Scenario: Timer running
+- **GIVEN** a countdown timer is running
+- **WHEN** any screen is shown
+- **THEN** the strip shows the timer mark, and no mark once the timer ends and is dismissed
+
+### Requirement: Status strip stays current without flashing
+The status strip SHALL be updated on every redraw and at least once a minute while the device is awake, using a partial refresh of the strip alone.
+
+#### Scenario: Minute change
+- **GIVEN** a note is open at 14:32 and nothing is touched
+- **WHEN** the time reaches 14:33
+- **THEN** the strip shows 14:33 without a full-screen refresh
+
+### Requirement: Status strip while reading
+A reader setting, on by default, SHALL show the same status strip at the top of the page while reading, in addition to the book's own status bar.
+
+#### Scenario: Reading a book
+- **GIVEN** the setting is on
+- **WHEN** a book page is shown
+- **THEN** the date, time and battery are shown at the top of the page
+
+### Requirement: Tapping the status strip opens the control centre
+Tapping the status strip SHALL open the existing control centre (frontlight and quick settings), as in CrossPoint.
+
+#### Scenario: Frontlight
+- **WHEN** the status strip is tapped
+- **THEN** the control centre opens

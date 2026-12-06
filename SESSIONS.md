@@ -124,6 +124,11 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   US English and installable lists). FreeInkUI's keyboard has no suggestion
   support today, so this is new work. QR beaming and countdowns not chosen.
 
+- Owner wants a persistent battery and date indicator. Found CrossPoint has
+  battery + optional time in menu headers but no date, and the reader hides it.
+  Added a status strip to `pim-appearance` (always on for PIM screens, on by
+  default in the reader, status marks, minute updates by partial refresh).
+
 **Open**
 - Open-licence font (step 2).
 - Openly licensed word-frequency lists for English (UK) and (US) (step 2).

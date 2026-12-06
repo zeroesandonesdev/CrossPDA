@@ -52,6 +52,8 @@ store is built. Design and tasks will be written when this step starts.
 - **Book highlights to Notes** from the reader.
 - **Templates** and a **Trash** screen.
 - **UK-style defaults:** 24-hour time, Monday first, day-month-year.
+- **A status strip** with date, time and battery on every screen, and while
+  reading (on by default), with marks for timers, sync, offline and private.
 - **Works offline** except weather fetching, place search, Wi-Fi sync, update
   checks and clock correction.
 - **Clock** (world clock, stopwatch, timer, alarm clock; silent, on-screen with
