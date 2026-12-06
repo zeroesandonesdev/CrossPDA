@@ -16,7 +16,7 @@ The user SHALL be able to choose the home screen: Today or Launcher. The choice 
 - **THEN** going home shows the Launcher
 
 ### Requirement: The launcher lists every app
-The Launcher SHALL show Calendar, Contacts, Tasks, Notes, Weather, Books, Trash, Settings, Sync and Files, each opening with one tap. Sync SHALL be shown but disabled until a sync partner exists.
+The Launcher SHALL show Calendar, Contacts, Tasks, Notes, Weather, Clock, Calculator, Books, Trash, Settings, Sync and Files, each opening with one tap. Sync SHALL be shown but disabled until a sync partner exists.
 
 #### Scenario: Opening the e-reader
 - **WHEN** Books is tapped in the Launcher
@@ -34,7 +34,7 @@ Today SHALL be the timeline defined in `pim-timeline`. Its Now block SHALL be ma
 - **THEN** Today opens at the Now block
 
 ### Requirement: Available widgets
-The widgets SHALL include: date, clock and battery; today's schedule or the next N days; due tasks (today, overdue, or all open including undated); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; and rain warnings for outdoor events.
+The widgets SHALL include: date, clock and battery; today's schedule or the next N days; due tasks (today, overdue, or all open including undated); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; rain warnings for outdoor events; and alarm and timer notices that have not been dismissed.
 
 #### Scenario: Due tasks widget
 - **GIVEN** a task due today and one overdue

@@ -52,6 +52,13 @@ store is built. Design and tasks will be written when this step starts.
 - **Book highlights to Notes** from the reader.
 - **Templates** and a **Trash** screen.
 - **UK-style defaults:** 24-hour time, Monday first, day-month-year.
+- **Works offline** except weather fetching, place search, Wi-Fi sync, update
+  checks and clock correction.
+- **Clock** (world clock, stopwatch, timer, alarm clock; silent, on-screen with
+  frontlight flash), **Calculator**, owner info and **lock on wake**.
+- **Keyboard word suggestions** from the user's own words, English (UK/US) word
+  lists and StarDict headwords; no auto-correct; auto-capitalise and double-space
+  full stop.
 - **Typing** with both the on-screen keyboard and a Bluetooth keyboard as
   first-class options, if the Bluetooth keyboard hardware check succeeds.
 
@@ -77,6 +84,13 @@ store is built. Design and tasks will be written when this step starts.
 - `pim-import`: importing vCard, iCalendar and Joplin Markdown files from the SD
   card.
 - `reader-to-notes`: sending book highlights to Notes.
+- `pim-offline`: the rule that everything works offline except a named list of
+  network features, which show an offline state.
+- `pim-clock`: world clock, stopwatch, timer and alarm clock, notifying silently
+  on screen.
+- `pim-calculator`: a Palm-style calculator.
+- `pim-security`: owner information, optional lock on wake, and one PIN shared
+  with private records.
 
 ### Modified Capabilities
 

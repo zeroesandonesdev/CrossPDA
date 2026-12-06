@@ -166,6 +166,17 @@ building anything; they hold the agreed decisions and the reasons for them.**
   items), future below (events, dated tasks, birthdays, forecasts on day
   headers). Entry types, notebooks and reach (default 30 days back, 90 ahead)
   are user settings. Undated tasks stay off it. Spec `pim-timeline`.
+- **Offline first:** only weather fetch, place search, Wi-Fi sync, update checks
+  and clock correction may use the network (spec `pim-offline`).
+- **Clock** (world clock, stopwatch, timer, alarm clock). The X4 Pro has **no
+  audio**, so alarms and timers wake the device, show a full-screen notice and
+  can flash the frontlight; missed ones go to the Now block. **Calculator.**
+  **Owner info** on the sleep screen, optional **lock on wake**, one PIN shared
+  with private records.
+- **Keyboard word suggestions:** user's own words (never from private items),
+  English (UK, default) / English (US) word lists on the SD card (more
+  installable), StarDict headwords. No auto-correct. Word-frequency lists must
+  come from an openly licensed source (choose in step 2's design).
 - **Weather app** modelled on the owner's BigWeather (Pebble, `~/BigWeather`):
   now + quick answers, hourly, 7-day, details; saved places (Current from the
   phone later); coordinates rounded to 2 dp and nearest-hour readings, both

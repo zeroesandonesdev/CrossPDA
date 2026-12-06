@@ -117,8 +117,16 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   a setting. New spec `pim-timeline`; `pim-home` reworked; store gains a
   time-range query (task 7.2) so pages are built on demand.
 
+- Reviewed PDA expectations and offline use. Added specs `pim-offline`,
+  `pim-clock` (silent alarms/timers: on-screen + frontlight, as the device has
+  no audio), `pim-calculator`, `pim-security` (owner info, lock on wake, one
+  PIN), and keyboard word suggestions in `pim-text-entry` (owner wants UK and
+  US English and installable lists). FreeInkUI's keyboard has no suggestion
+  support today, so this is new work. QR beaming and countdowns not chosen.
+
 **Open**
 - Open-licence font (step 2).
+- Openly licensed word-frequency lists for English (UK) and (US) (step 2).
 - Only ~1.2 MB of app flash is free. Watch the binary size as the apps grow
   (options in HANDOVER.md, Gotchas).
 - The owner needs to flash a stock build to prove the flash path works.

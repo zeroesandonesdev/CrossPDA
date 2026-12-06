@@ -61,3 +61,55 @@ Bodies of any size the store accepts SHALL be viewable. Editing a long body SHAL
 - **GIVEN** a 100 KB note
 - **WHEN** text is typed at its end
 - **THEN** each key press appears without the screen fully refreshing
+
+### Requirement: Word suggestions while typing
+While typing a word with the on-screen keyboard or a Bluetooth keyboard, a bar of up to three suggestions SHALL show words starting with the letters typed so far. Tapping a suggestion SHALL replace the partial word with it followed by a space. With a Bluetooth keyboard, Tab SHALL accept the first suggestion.
+
+#### Scenario: Gravel
+- **WHEN** "grav" is typed
+- **THEN** the bar offers words such as "gravel", and tapping it gives "gravel " in the text
+
+#### Scenario: Tab on a Bluetooth keyboard
+- **WHEN** "grav" is typed on a Bluetooth keyboard and Tab is pressed
+- **THEN** the first suggestion is inserted
+
+### Requirement: Suggestions are ranked from three sources
+Suggestions SHALL come, in order of preference, from the user's own words, a common-words list with word frequencies, and the headwords of an installed StarDict dictionary. Within each source, more frequent words SHALL rank first.
+
+#### Scenario: A player's name
+- **GIVEN** the user's notes often mention "Kieran"
+- **WHEN** "Ki" is typed
+- **THEN** "Kieran" is the first suggestion
+
+### Requirement: Text is never changed automatically
+The keyboard SHALL NOT auto-correct. Typed words SHALL change only when the user picks a suggestion.
+
+#### Scenario: Unknown word
+- **WHEN** a word not in any list is typed and followed by a space
+- **THEN** it stays exactly as typed
+
+### Requirement: The user's words are learned, except private ones
+Words the user types and saves, and words in contacts and notebook names, SHALL be added to the user's own word list with use counts. Text in private items SHALL NOT be learned. The user's word list SHALL be kept in `/CrossPDA/`, included in backups, and the user SHALL be able to remove a word from it.
+
+#### Scenario: Private text
+- **WHEN** a word appears only in a private note
+- **THEN** it is never offered as a suggestion
+
+### Requirement: Installable word lists for English (UK), English (US) and more
+Common-word lists SHALL be files on the SD card, one per language. English (UK) and English (US) SHALL be provided, more SHALL be installable by copying files, and the user SHALL choose the active list. English (UK) SHALL be the default.
+
+#### Scenario: US spelling
+- **GIVEN** the active list is English (US)
+- **WHEN** "colo" is typed
+- **THEN** "color" is suggested before "colour"
+
+### Requirement: Auto-capitalise and double-space full stop
+The keyboard SHALL capitalise the first letter of a field, a note and each sentence, and tapping space twice SHALL insert a full stop and a space. Each SHALL be a setting that is on by default.
+
+#### Scenario: New sentence
+- **WHEN** "done." followed by a space is typed and then "next"
+- **THEN** the text reads "done. Next"
+
+#### Scenario: Double space
+- **WHEN** "done" is typed followed by two spaces
+- **THEN** the text reads "done. "
