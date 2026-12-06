@@ -295,6 +295,13 @@ building anything; they hold the agreed decisions and the reasons for them.**
 
 ## Gotchas
 
+- **Record format contract: `docs/pim-record-format.md`.** Tag numbers are never
+  reused; change the doc before the code. Largest entry 1 MiB.
+- **Small allocations land in internal RAM, not PSRAM.** On the X4 Pro, `malloc`
+  of under 4 KB goes to internal DRAM (`SPIRAM_MALLOC_ALWAYSINTERNAL=4096`), and
+  the firmware has no exceptions, so a failed `std::vector` allocation aborts.
+  Store code that touches many records uses the no-copy `pim::checkEntry` /
+  `pim::FieldReader` over a PSRAM buffer, not `pim::Entry`.
 - **Store files: never rename, and deletes aren't safe either.** On the SD card
   (SdFat, FAT32) a power cut mid-rename leaves two names on one data chain, and
   a torn delete leaves a name pointing at freed space. So `pim::FileSystem` has

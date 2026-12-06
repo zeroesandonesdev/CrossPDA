@@ -184,6 +184,13 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   chain), so the layer has no rename and design D2 compaction now writes
   numbered generations `records-<N>.log` instead of `.tmp`/`.bak` renames.
   Added `truncate` so a failed append can be rolled back. 1,197 tests pass.
+- Tasks 3.1-3.2: `docs/pim-record-format.md` (format version 1: entry header,
+  tag numbers for every spec field, value encodings, CRC, settings with fixed
+  IDs) and `lib/PimStore/*/PimEntry.*` (encode/decode, CRC32, unknown fields
+  kept). Reviews: max entry cut from 16 MiB to 1 MiB (must fit in 8 MB PSRAM),
+  and a no-copy `checkEntry`/`FieldReader` path added so the log scan doesn't
+  make many small allocations in internal RAM (anything under 4 KB goes
+  there). Open in the doc: settings vs. sync, Joplin ID import.
 
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.

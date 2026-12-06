@@ -15,8 +15,8 @@
 
 ## 3. Record format and log
 
-- [ ] 3.1 Write `docs/pim-record-format.md`: entry header, tag numbers for every field in specs `pim-items`, `pim-organisation`, `pim-links` and `pim-recurrence`, encodings and CRC; verify every spec field has a tag
-- [ ] 3.2 Implement entry encode and decode with CRC32 and preserved unknown fields; verify host tests for round trips, unknown-field preservation and rejection of a bad CRC
+- [x] 3.1 Write `docs/pim-record-format.md`: entry header, tag numbers for every field in specs `pim-items`, `pim-organisation`, `pim-links` and `pim-recurrence`, encodings and CRC; verify every spec field has a tag
+- [x] 3.2 Implement entry encode and decode with CRC32 and preserved unknown fields; verify host tests for round trips, unknown-field preservation and rejection of a bad CRC
 - [ ] 3.3 Implement 128-bit IDs, the copy ID and hybrid-clock versions (D7, D8); verify host tests for ID format and uniqueness, and for versions increasing when the clock is set back
 - [ ] 3.4 Implement opening the log (scan, latest version wins, skip damaged entries by finding the next magic, keep a copy of a damaged file) and appending; verify host tests for the `pim-store` scenarios on power cuts and corrupted records
 - [ ] 3.5 Implement the format-version check and read-only mode for newer stores; verify the "newer format" scenario in a host test

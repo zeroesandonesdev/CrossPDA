@@ -1,0 +1,334 @@
+# CrossPDA record format
+
+This is the byte-level format of the CrossPDA organiser store: the log files in
+`/CrossPDA/` on the SD card. The firmware (`lib/PimStore/`) and the later desktop
+and Android apps must all follow it. The design reasons are in
+`openspec/changes/core-data-model/design.md` (D1–D3, D6–D9, D13, D14).
+
+**Format version: 1.**
+
+Rules that never change:
+
+- **A tag number is assigned once and never reused,** even if its field is later
+  dropped. New fields get new numbers.
+- **A reader keeps fields it does not know** and writes them back unchanged when
+  it saves that record again.
+- **Integers are little-endian.** Text is UTF-8 with no terminator and no
+  byte-order mark, stored exactly as given.
+
+## Files
+
+| File | Contents |
+| --- | --- |
+| `/CrossPDA/records-<N>.log` | The log. `N` is the generation, a decimal number from 1. The live log is the highest complete generation (design D2). |
+| `/CrossPDA/backups/YYYY-MM-DD.log` | A backup: a compacted log in the same format (design D14). |
+
+A log is a sequence of entries. It starts with a log header entry. A log made by
+compaction (generation 2 and later) then holds the compacted records followed by
+a "compaction complete" entry; after that come the entries appended by later
+edits. Generation 1 has no "compaction complete" entry.
+
+Every entry is a complete record version, a deletion marker, or one of the two
+meta entries. When reading, the entry with the highest version for an ID wins;
+if two entries for an ID have the same version, the one with the higher origin
+(compared as unsigned bytes in stored order) wins. Meta entries are not records
+and take no part in this, but their versions count when finding the highest
+version in the log, which starts this copy's clock above it (design D7).
+
+**Store copy ID.** Each store copy (a device or an app) has its own copy ID. It
+is the origin of the live log's header. A backup's header carries the copy ID of
+the copy that wrote it; restoring a backup writes a new generation with the
+restoring copy's own ID, never the backup's.
+
+## Entry layout
+
+| Offset | Size | Field | Notes |
+| --- | --- | --- | --- |
+| 0 | 2 | magic | Bytes `0xD7 0x3A`. |
+| 2 | 4 | length | Total entry length in bytes, from the magic to the end of the CRC. |
+| 6 | 1 | type | Record type, see below. |
+| 7 | 1 | flags | Bit 0: deletion marker. New entries set the other bits to 0. An entry with a bit set that the reader doesn't know is kept unchanged (and written back by compaction) but not used. |
+| 8 | 16 | ID | Record ID: 128 random bits. All zeros for meta entries. |
+| 24 | 8 | origin | Copy ID of the store copy that wrote this version. |
+| 32 | 8 | version | Hybrid-clock version, see below. |
+| 40 | … | fields | Zero or more fields. |
+| length − 4 | 4 | CRC32 | Little-endian. Covers every byte from the magic to the end of the fields. |
+
+- The smallest entry is 44 bytes (no fields). The largest is 1 MiB (1,048,576
+  bytes), enough for a 512 KB body with room to spare.
+  Any other value in `length` means a damaged entry.
+- **CRC32** is the common IEEE one (as in zlib and PNG): reflected polynomial
+  `0xEDB88320`, start value `0xFFFFFFFF`, final XOR `0xFFFFFFFF`.
+- **Damage.** If the CRC is wrong, the length is out of range or the entry runs
+  past the end of the file, the reader reports damage, then searches forward
+  byte by byte for the next magic whose entry has a correct CRC, and continues
+  from there. A read error near the end of the file counts as a torn last entry.
+- **Damaged fields.** If the CRC is correct but the fields do not exactly fill
+  the space between the header and the CRC, the entry counts as damaged too.
+- **Deletion marker:** flags bit 0 set, the record's own type and ID, the copy ID
+  of the copy doing the deletion as origin, a new version, and no fields.
+
+### Field layout
+
+Each field is:
+
+| Size | Contents |
+| --- | --- |
+| 2 | tag |
+| 4 | value length in bytes |
+| n | value |
+
+- **Tags are numbered per record type**: tag 1 of an item and tag 1 of a
+  notebook are different fields.
+- Writers put fields in ascending tag order. A field marked *repeated* below may
+  appear several times; its order is kept. Any other field appears at most once;
+  if a reader finds it more than once, the last one counts.
+- **Absent fields.** A field that is absent has no value (for example, no due
+  date), and the tables give the default where there is one. For `text` fields,
+  absent and empty mean the same; writers leave empty text fields out.
+- Unknown fields are kept with their tag, length and bytes, and are written back
+  in the same order relative to each other.
+- **A known tag with a value of the wrong size** is ignored and reported as
+  damage, and is dropped when the record is next saved; the rest of the record
+  still loads.
+
+### IDs, copy IDs and versions
+
+- **Record ID:** 16 random bytes. As text it is 32 lowercase hexadecimal
+  characters, the bytes in stored order (`^[0-9a-f]{32}$`).
+- **Copy ID:** 8 random bytes, made once when a store is created. As text, 16
+  lowercase hexadecimal characters.
+- **Version:** a 64-bit number. The high 48 bits are milliseconds since
+  1970-01-01 UTC; the low 16 bits are a counter. Each new version on a copy is
+  higher than every version that copy has issued, even if the clock goes back
+  (design D7). If the counter would pass 65535, the time part is moved on by
+  1 ms and the counter restarts at 0. Versions compare as unsigned numbers.
+
+## Value types
+
+| Type | Size | Encoding |
+| --- | --- | --- |
+| `bool` | 1 | 0 = false; writers use 1 for true, and readers treat any other value as true. |
+| `u8`, `u16`, `u32` | 1, 2, 4 | Unsigned integer. |
+| `i64` | 8 | Signed integer, two's complement. |
+| `text` | any | UTF-8. |
+| `id` | 16 | A record ID. An all-zero ID means "none". |
+| `date` | 4 | `u32` holding YYYYMMDD, e.g. 20270116. A year of 0000 means no year (a birthday such as 00000314). |
+| `time` | 2 | `u16` minutes since local midnight, 0–1439. |
+| `timestamp` | 8 | `i64` milliseconds since 1970-01-01 UTC. |
+| `position` | 8 | `i64` sort key; lower comes first. Writers leave gaps so an item can be placed between two others. |
+
+A floating (local) date-time is a `date` field plus a `time` field.
+
+## Record types
+
+| Type | Record | Spec |
+| --- | --- | --- |
+| `0x01` | Log header (meta) | `pim-store` |
+| `0x02` | Compaction complete (meta) | design D2 |
+| `0x10` | Item | `pim-items` |
+| `0x11` | Notebook | `pim-organisation` |
+| `0x12` | Tag | `pim-organisation` |
+| `0x13` | Link | `pim-links` |
+| `0x14` | Settings | `pim-store`, `pim-items` |
+
+Types `0x03`–`0x0F` are reserved for meta entries, `0x15` and up for future
+records. A reader keeps records of unknown types and writes them back during
+compaction.
+
+### `0x01` Log header
+
+The first entry of every log file. ID is all zeros; origin is the copy that
+wrote the file.
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 1 | format version | `u16` | 1 for this document. A reader that finds a higher number opens the store read-only. |
+| 2 | generation | `u32` | Matches `N` in the file name; 0 in a backup. |
+
+### `0x02` Compaction complete
+
+Written once, after the compacted records of a new generation. ID is all zeros.
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 1 | record count | `u32` | Number of entries between the log header and this entry. |
+| 2 | checksum | `u32` | CRC32 of every byte of the file before this entry. |
+
+### `0x10` Item
+
+One item can carry any combination of the four roles. When a role is removed,
+every field in that role's tag range is removed, including fields this version
+does not know. Fields outside the role ranges are kept.
+
+**Common fields** (tags 1–31):
+
+| Tag | Field | Type | Spec requirement |
+| --- | --- | --- | --- |
+| 1 | title | `text` | Items have a title and a Markdown body |
+| 2 | body | `text` (Markdown) | Items have a title and a Markdown body |
+| 3 | created | `timestamp` | Items have a title and a Markdown body |
+| 4 | changed | `timestamp` | Items have a title and a Markdown body |
+| 5 | roles | `u8` bit set: 1 note, 2 task, 4 event, 8 contact | Items carry any combination of four roles. Unknown bits are kept. Absent = no roles. |
+| 6 | notebook | `id` | Every item is in exactly one notebook. Always written. If it names no existing notebook, the item is shown in the default notebook. |
+| 7 | private | `bool` | Items can be marked private. Absent = false. |
+| 8 | trashed at | `timestamp` | Deleting moves items to the trash first. Absent = not in the trash. |
+| 9 | repeat rule | `text`, RRULE | Supported repeat patterns; repeat rules use iCalendar form. See *Repeat rules* below. |
+| 10 | excluded date | `date`, repeated | Deleting one occurrence |
+
+**Source fields** (tags 32–47), all optional; spec *Items can record their
+source*:
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 32 | source kind | `u8` | 1 email, 2 web page, 3 shared text, 4 book, 5 import, 0 other. |
+| 33 | source from | `text` | Who it was from or written by. |
+| 34 | source date | `timestamp` | The original date. |
+| 35 | source reference | `text` | E.g. an email message ID or a web address. |
+
+**Note role** (tags 256–511):
+
+| Tag | Field | Type | Spec requirement |
+| --- | --- | --- | --- |
+| 256 | note position | `position` | Note role keeps a manual position |
+
+**Task role** (tags 512–767); spec *Task role fields* unless noted:
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 512 | due date | `date` | Absent = no due date. |
+| 513 | priority | `u8` | 1 (highest) to 5. Absent = 1, as the spec's *Default priority* scenario requires. |
+| 514 | done | `bool` | Absent = false. |
+| 515 | completed at | `timestamp` | Set when marked done, removed when marked not done. |
+| 516 | floating | `bool` | Absent = false. |
+| 517 | last handled occurrence | `date` | Repeating tasks: latest occurrence completed or skipped (spec *Repeating tasks follow a fixed schedule*). |
+
+**Event role** (tags 768–1023); spec *Event role fields* unless noted:
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 768 | all day | `bool` | Absent = false. All-day events have no time fields. |
+| 769 | start date | `date` | Required. |
+| 770 | start time | `time` | Required for timed events. |
+| 771 | end date | `date` | Absent = the start date. Not before the start date. For all-day events the end date is included: 1–8 August is stored as 20270801 to 20270808 (iCalendar's DTEND would be 9 August). |
+| 772 | end time | `time` | Timed events. Absent = the start time. The end is not before the start. |
+| 773 | time zone | `text` | IANA name such as `Europe/London`. Absent or empty = floating (spec *Event times are local with an optional time zone*). |
+| 774 | location | `text` | Spec *Events can have a location*. |
+| 775 | alarm | `u32`, repeated | Minutes before the start (spec *Events store alarm offsets*). |
+
+**Contact role** (tags 1024–1279); spec *Contact role fields*:
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 1024 | first name | `text` | |
+| 1025 | last name | `text` | |
+| 1026 | company | `text` | |
+| 1027 | job title | `text` | |
+| 1028 | phone | `u8` label + `text`, repeated | Labels: 0 other, 1 work, 2 home, 3 mobile, 4 main, 5 fax, 6 pager. In the order added. |
+| 1029 | email | `u8` label + `text`, repeated | Labels: 0 other, 1 work, 2 home. In the order added. |
+| 1030 | street | `text` | Postal address, may hold several lines. |
+| 1031 | city | `text` | |
+| 1032 | region | `text` | County or state. |
+| 1033 | postcode | `text` | |
+| 1034 | country | `text` | |
+| 1035 | birthday | `date` | Year 0000 = no year. |
+| 1036 | anniversary | `date` | Year 0000 = no year. |
+| 1037–1040 | custom 1–4 | `text` | Values only; the labels are store-wide (settings, below). |
+
+A reader treats an unknown phone or email label number as 0 (other) for display
+but keeps the stored number.
+
+### Repeat rules
+
+Tag 9 holds iCalendar RRULE text without the `RRULE:` prefix, using only
+`FREQ`, `INTERVAL`, `BYDAY`, `BYMONTHDAY` and `UNTIL`, for example
+`FREQ=WEEKLY;INTERVAL=2;BYDAY=SA;UNTIL=20270731`. `UNTIL` is a local date in
+`YYYYMMDD` form and is included. The series starts on the event's start date,
+or for a task without the event role, on its due date; a rule is only valid
+when that field is present. The rule is kept while the item has the task or
+event role, and removed with the last of them.
+
+### `0x11` Notebook
+
+Spec *Notebooks form a nested tree*.
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 1 | name | `text` | |
+| 2 | parent | `id` | Absent = top level. |
+| 3 | position | `position` | Order among siblings. |
+
+### `0x12` Tag
+
+Spec *Items can carry any number of tags*.
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 1 | name | `text` | Unique, ignoring case. |
+
+### `0x13` Link
+
+A link joins two different items, or an item and a tag (design D6). Spec
+*Links connect two items and are visible from both ends* unless noted.
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 1 | from | `id` | |
+| 2 | to | `id` | |
+| 3 | link type | `u8` | See below. |
+| 4 | position | `position` | Subtask order under its parent (spec *Subtasks are ordered items linked to a parent*). |
+| 5 | original date | `date` | Changed occurrences only: the date it replaces (spec *Changing one occurrence*). |
+
+| Link type | Meaning | from | to |
+| --- | --- | --- | --- |
+| 1 attached | A shared attachment | the item it is attached to (e.g. the task) | the attached item (e.g. the note) |
+| 2 subtask of | A subtask | the subtask | its parent |
+| 3 occurrence of | A changed occurrence | the changed occurrence item | the repeating series |
+| 4 has tag | Tagging | the item | the tag |
+
+A reader keeps links of unknown types but does not show them.
+
+### `0x14` Settings
+
+Settings records use fixed IDs, so every copy of a store agrees on which record
+holds which settings: bytes 0–14 are zero and byte 15 is the area number. Each
+area's fields are listed in its own section. Settings areas for the screens are
+added later by `pim-apps-ui` (design D13 there).
+
+| Area | Settings |
+| --- | --- |
+| 1 | Store (below) |
+| 2–15 | Reserved for the screens' settings areas. |
+
+**Area 1, store:**
+
+| Tag | Field | Type | Spec requirement |
+| --- | --- | --- | --- |
+| 1 | default notebook | `id` | A default notebook receives new items |
+| 2–5 | custom contact label 1–4 | `text` | Custom contact field labels are shared. Absent = "Custom 1" to "Custom 4". |
+
+## Spec coverage
+
+Every field the specs require has a tag above:
+
+- **`pim-items`:** title, body, created, changed, roles, note position, task
+  fields, event fields (start, end, all day, time zone, location, alarms),
+  contact fields, custom labels (settings area 1), private, source.
+- **`pim-organisation`:** notebook name, parent and position; item notebook;
+  default notebook (settings area 1); tag name; tagging (link type 4).
+- **`pim-links`:** link from, to and type; subtask position.
+- **`pim-recurrence`:** repeat rule (iCalendar RRULE text, items tag 9);
+  excluded dates (items tag 10); changed occurrences (link type 3 with its
+  original date); last handled occurrence of a repeating task (items tag 517).
+- **`pim-store`:** ID, origin and version in every entry header; deletion
+  markers (flag bit 0); format version (log header); trash time (items tag 8);
+  CrossPDA settings (type `0x14`).
+
+## Open points
+
+- **Settings and sync.** One record per area means that, once sync exists,
+  changes to two settings of the same area on two copies conflict, and one is
+  lost. Some settings (button map, PIN) may need to stay on one device. Decide
+  this before `pim-apps-ui` assigns its areas.
+- **Joplin import** (step 4) decides whether Joplin's own 32-character IDs
+  become record IDs, and how due times map, since tag 512 holds a date only.
