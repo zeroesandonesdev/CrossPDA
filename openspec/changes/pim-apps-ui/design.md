@@ -1,0 +1,498 @@
+# Design: pim-apps-ui
+
+## Context
+
+See `proposal.md` for why this change exists and what it adds; the specs under
+`specs/` hold the requirements. This document covers how to build it on top of
+CrossPoint and the `core-data-model` store. The facts below were checked in the
+code on 2026-12-06.
+
+- **UI toolkit.** New CrossPoint screens are built with FreeInkUI through the
+  firmware hosts in `src/`. `UiListActivity` is used for lists and `UiAppHost`
+  for custom layouts; the rules are in `docs/contributing/touch-and-ui.md`.
+  FreeInkUI provides these parts:
+  - virtualised lists with a `rowProvider`, popups, option dialogs and toasts;
+  - a status bar and a battery indicator;
+  - a multi-line `text-area`, which takes an external buffer and a caret;
+  - a Latin `keyboard`.
+
+  It has no word suggestions.
+- **Global gestures are already taken** (`ActivityManager::loop()`):
+  - an up-swipe from the bottom 14% (112 px) goes Home;
+  - a down-swipe from the top 14% is Menu;
+  - a right-swipe from the left 25% is Back;
+  - a tap in the top 44 px opens the control centre.
+
+  Screens must not reimplement these.
+- **Display.** The panel has full, half and fast refresh modes, plus an
+  experimental `displayWindow(x, y, w, h)` that updates only a rectangle
+  (`FreeInkDisplay.h`).
+- **Home.** `HomeActivity` (620 lines) is CrossPoint's theme-drawn home screen
+  and one of its two remaining hand-built screens. All roads home go through
+  `ActivityManager::goHome()`.
+- **Sleep is deep sleep.** Waking restarts the firmware through `main.cpp`'s
+  boot path (`BootResume`), so nothing in RAM survives sleep. Timer wake is
+  already used: `esp_sleep_enable_timer_wakeup` in `HalPowerManager.cpp`.
+- **Already in the firmware:**
+  - `HttpDownloader` (HTTPS checked against the CA bundle; it needs 40 KB of free
+    heap for TLS) and ArduinoJson 7;
+  - `src/util/Timezones.cpp`, an append-only table of POSIX time zone rules;
+  - StarDict lookup for the reader;
+  - `ClippingStore`, which saves highlights;
+  - `HalFrontlight`;
+  - the Noto Sans (12-18 px) and Ubuntu (8-12 px) fonts, both openly licensed.
+- **Program space.** The stock x4pro build uses 81.8% of the 6.4 MB app slot,
+  leaving about 1.19 MB for the store and all of this change.
+- **The store** (`core-data-model`) keeps its index in PSRAM. It offers:
+  - occurrence expansion for a date range (task 6.2);
+  - a time-range index (task 7.2);
+  - notebook subtree queries (D5);
+  - settings kept as store records (task 4.7).
+
+## Goals / Non-Goals
+
+**Goals:**
+- One shared screen frame and navigation model, so each app only supplies its
+  content.
+- Keep logic that can be tested on the PC out of the screens: timeline building,
+  Markdown, word suggestions, weather parsing, the calculator, importers and time
+  zones.
+- Keep edits to CrossPoint's own files few and small, so merging from upstream
+  stays manageable.
+- Fit in program space with headroom, and keep enough internal heap for TLS.
+
+**Non-Goals:**
+- Changing CrossPoint's reader, library or settings screens beyond the status
+  strip date, the reader's top strip and the highlight menu entry.
+- Encrypting the SD card. The lock screen and Private hide data on the device
+  but do not encrypt it (see Risks).
+- A WYSIWYG editor. Bodies are edited as Markdown text.
+- Landscape layouts other than the week and month views and Bluetooth keyboard
+  typing.
+
+## Decisions
+
+### D1. One PIM frame, drawn by a shared base class
+
+A `PimScreen` base (on `UiAppHost`) draws the fixed frame from `pim-appearance`:
+- the 32 px status strip;
+- the 56 px title row (title tab, notebook picker);
+- the 584 px content area;
+- the 64 px action bar (up to four actions);
+- the 64 px app strip.
+
+Subclasses fill the content area and declare their actions. `PimListScreen`
+adds the list protocol (selection, viewport, `rowProvider` rows sized by the
+density setting), modelled on `UiListActivity`.
+
+- **Why:** every PIM screen has the same frame, so drawing it once keeps the
+  apps consistent and small.
+- **Alternative rejected:** subclassing `UiListActivity` per app. Its header
+  chrome is CrossPoint's, not the Palm layout, and the action bar and app strip
+  would be repeated in every screen.
+
+### D2. Testable logic in `lib/PimUi/`, screens in `src/activities/pim/`
+
+Pure C++ with no display or Arduino dependencies lives in `lib/PimUi/`, tested
+on the PC with GoogleTest like `lib/PimStore/`:
+- the timeline builder and Markdown parser;
+- the word suggester and weather parsing with quick answers;
+- the calculator engine;
+- the vCard, iCalendar and Joplin importers;
+- the POSIX time zone evaluator;
+- the button action table.
+
+Screens in `src/activities/pim/` only lay out and route input.
+
+- **Why:** screens can only be checked on the device. Keeping logic out of them
+  means most behaviour in the specs' scenarios can be tested automatically.
+
+### D3. Home routing is one hook in `ActivityManager::goHome()`
+
+`goHome()` checks the CrossPDA home setting and opens Today or the Launcher.
+CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
+
+- **Why:** every path home already runs through `goHome()`, so one small edit
+  reroutes them all and keeps the conflict surface with upstream to a few lines.
+- **Alternative rejected:** rewriting `HomeActivity`. It is large, theme-driven
+  and actively changed upstream.
+
+### D4. Navigation: the app strip resets, links push
+
+- **App strip:** tapping an app replaces the screen history with Home and then
+  that app, so the history never grows.
+- **Links:** opening a linked item pushes it, and Back pops it.
+- **Depth limit:** history is capped at 16 screens, dropping the oldest above
+  Home.
+- **Saved state:** each history entry keeps only what it needs to rebuild: an
+  item ID and a scroll anchor (the first visible item's ID, or a timeline anchor
+  from D9). Screens rebuild from the store when returned to.
+
+- **Why:** the store is in memory, so rebuilding is fast. Keeping whole screens
+  alive would cost RAM for every level of history.
+
+### D5. Buttons map to actions, not to screens
+
+An action layer on top of `MappedInputManager` turns each physical button's tap
+or hold into an action from the `pim-navigation` list. Hold uses the existing
+long-press timing.
+- PIM screens react to actions, never to raw buttons.
+- The mapping table is a settings record (D13).
+- The reader keeps CrossPoint's own button remapping (`ButtonRemapActivity`)
+  unchanged.
+
+- **Why:** this keeps "what the buttons do" in one table that the user can edit,
+  and leaves the reader's established remapping alone.
+
+### D6. Living with the global gestures
+
+**Swipes:**
+- Timeline and list paging swipes are recognised only when they start inside
+  the content area (y 88-672), so they never collide with the edge gestures.
+- The bottom-edge up-swipe going Home matches the Home button, so it is kept.
+
+**The top band:**
+- The top-edge down-swipe opens the control centre on PIM screens, like tapping
+  the strip.
+- On PIM screens the control-centre tap band shrinks from 44 px to the 32 px
+  strip. `ActivityManager` asks the top activity for its band height; the
+  default is 44, so CrossPoint screens are unchanged. Taps on the title row then
+  reach the title tab and the notebook picker (`pim-appearance`).
+
+### D7. Refresh policy
+
+**Normal redraws:**
+- Navigation and list changes use fast refresh.
+- `PimScreen` counts screen changes and switches to half or full refresh
+  according to the ghosting setting.
+
+**Small updates:**
+- These are the status strip's minute tick, the suggestion bar and the line
+  being typed.
+- Each is redrawn into the framebuffer and pushed with `displayWindow` for just
+  that band.
+- `displayWindow` is marked experimental, so a build flag falls back to a fast
+  refresh of the whole buffer. Unchanged pixels don't visibly flicker under fast
+  refresh, so the fallback looks the same, only slower.
+
+The minute tick runs only while the device is awake.
+
+### D8. Status strip
+
+`PimScreen` draws the strip with FreeInkUI's `status-bar` and
+`battery-indicator`. It shows:
+- the date and time from `HalClock`, in the user's formats;
+- the battery level;
+- the marks from `pim-appearance`, read from a small status registry that the
+  timer, sync, network and private features update.
+
+**On CrossPoint's own screens** (Settings, Files), the existing header's clock
+text gains the date. This is one change in `BaseTheme.cpp`'s header status
+text.
+
+**In the reader**, a new setting draws the same strip at the top of the page
+through `reader-chrome`. The book's bottom bar stays.
+
+### D9. The timeline is built a page at a time
+
+The `lib/PimUi` timeline builder takes an anchor (a time plus an item ID to
+break ties) and a direction, and returns one page of entries and the anchors for
+the next and previous pages.
+
+**Building a page:**
+- It pulls candidates in time order from three sources and merges them:
+  - the store's time index (task 7.2), for edited notes, completed tasks and
+    shared items;
+  - occurrence expansion (task 6.2), for events, over a window that slides a week
+    at a time;
+  - the due-date and birthday indexes.
+- It inserts day headers and skips empty days.
+- It stops when the measured rows fill the content area at the current density.
+- It applies the entry-type and notebook settings while merging, so filtering
+  needs no extra pass.
+
+**Restoring position:** the anchor is what D4 stores, so Back returns to the
+same page.
+
+- **Why:** this keeps paging cost proportional to one page, whatever the reach
+  (the `pim-timeline` speed requirement).
+- **Alternative rejected:** building the whole reach into a list on open. A
+  365-day reach with weekly repeats is thousands of rows.
+
+### D10. Bodies: viewed as light Markdown, edited as text
+
+**Viewing:**
+- A small parser in `lib/PimUi` turns a body into styled lines:
+  - headings, bold and italic;
+  - bulleted and numbered lists, and checkboxes;
+  - attachment placeholders.
+- Everything else stays plain text.
+- Ticking a checkbox while viewing rewrites that one `[ ]` in the body and saves
+  a new version.
+
+**Editing:**
+- The raw Markdown goes into FreeInkUI's `text-area`.
+- The editor keeps the wrapped-line offsets and rewraps only from the edited
+  paragraph down. It redraws only the band of changed lines (D7), so long bodies
+  stay responsive.
+
+- **Why:** a full Markdown library costs program space, and live formatting
+  while typing is slow on e-ink. The spec asks only for light formatting when
+  viewing.
+
+### D11. The editor screen and keyboard
+
+`PimEditorActivity` is modelled on `KeyboardEntryActivity`. It drives the
+keyboard with its own `fui::Frame` and `TouchHoldRouter`, because key repeat on
+hold needs its own routing; the contributor guide names this as the one allowed
+exception.
+
+**Layout, top to bottom:**
+- the text area;
+- a 64 px suggestion bar (three 160 px cells);
+- the keyboard.
+
+**Typing aids:**
+- auto-capitalise and double-space full stop run in the editor's key handler;
+- with a Bluetooth keyboard (SDK `BleKeyboardHost`, if hardware check 1.2
+  passes), the on-screen keyboard is hidden, landscape is offered, and Tab
+  accepts the first suggestion.
+
+### D12. Word suggestions from three sources
+
+The `lib/PimUi` suggester takes the word being typed and returns up to three
+words. It starts from the second letter.
+
+**Sources, in order:**
+
+1. **The user's words.** These are a sorted list of words with use counts, held
+   in PSRAM and kept as a store record, so they are backed up and synced. On each
+   save of a non-private item, words that are new in that version add 1 to their
+   count. Words are not counted again just because they appear in a saved body.
+2. **The common-words list.** This is a file on the SD card, one per language
+   (`/CrossPDA/words/en-GB.txt`, `en-US.txt`), sorted, with `word<TAB>frequency`
+   lines.
+   - At load, a two-letter prefix table of file offsets is built in memory.
+   - A query reads only its prefix's block and keeps the three most frequent
+     words.
+3. **StarDict headwords.** The dictionary's sorted `.idx` is binary-searched with
+   the reader's existing code. These have no frequency, so shorter words come
+   first.
+
+**Merging results:**
+- The sources are merged in that order and de-duplicated ignoring case.
+- A suggestion copies the typed capitalisation ("Gr" suggests "Gravel").
+
+- **Why:** word lists stay on the SD card, so they cost no program space, and
+  adding a language means copying a file. Reading only one prefix block keeps
+  memory use flat.
+
+### D13. Settings are store records
+
+All CrossPDA settings live in a few settings records, one per area: home and
+timeline, navigation and buttons, appearance and formats, weather, clock,
+security and typing. They are read into a `PimSettings` struct at boot and
+written back on change (core task 4.7).
+
+- **Why:** settings survive flashing and clearing `/.crosspoint/`, and are
+  included in backups and sync (`firmware-updates`, `pim-store`).
+
+### D14. Weather
+
+**Fetching:**
+- `HttpDownloader` makes the requests. Each place gets one Open-Meteo
+  `/v1/forecast` request with these parameters:
+  - `latitude` and `longitude`, rounded to 2 decimal places;
+  - the hourly and daily fields the screens use;
+  - `forecast_days=7`;
+  - `timezone=auto`.
+- The response is parsed with an ArduinoJson filter as it streams, so only the
+  needed arrays are kept.
+- Place search uses Open-Meteo's geocoding API.
+- With the Device source, the fetch happens after Today is drawn on wake. It
+  brings Wi-Fi up only if a saved network is in range, is limited to 20
+  seconds, and turns Wi-Fi off afterwards.
+
+**Caching:**
+- Forecasts are cached per place in a compact binary file under
+  `/CrossPDA/cache/weather/`.
+- The cache is **not** in the store, so it is not synced or backed up and is
+  safe to delete. Hub-delivered forecasts later land in the same cache.
+
+**Using the forecast:** quick answers, the nearest-hour reading, day headers and
+rain warnings are all worked out in `lib/PimUi` from the cached arrays.
+
+### D15. Waking for alarms and timers
+
+A scheduler works out the next due time from:
+- event alarms;
+- the alarm clock;
+- running timers;
+- snoozes.
+
+It arms a wake before every deep sleep.
+
+**Choosing a wake method:** hardware check 1.1 chooses between two methods:
+- **BM8563 alarm interrupt**, if its INT pin reaches a GPIO that can wake the
+  chip. This is exact and is preferred.
+- **The ESP32-S3's own sleep timer, in hops**, otherwise. Its internal clock can
+  drift by a few percent, so the device:
+  - sleeps for 90% of the time remaining;
+  - wakes and re-reads the BM8563;
+  - repeats until less than a minute remains, then sleeps the rest.
+
+  Wakes grow fewer as the due time nears; an 8-hour wait takes about 8 hops.
+
+**Hop wakes stay invisible:** the boot path in `main.cpp` reads the wake cause.
+A hop wake that is not yet due re-arms and sleeps again without drawing or
+turning on the light.
+
+**When something is due:** the notice screen is pushed at boot. The frontlight
+flashes through `HalFrontlight` if the user has enabled flashing. Undismissed
+notices are kept in a state record for the Now block.
+
+**Stopwatch:** stores its start time and needs no wakes.
+
+- **Alternative rejected:** staying awake in light sleep while a timer runs. It
+  is simpler, but drains the battery during long timers.
+
+### D16. Lock, PIN and private items
+
+- **The PIN** is stored as a salted PBKDF2-SHA256 hash (mbedTLS) in the security
+  settings record.
+- **Lock on wake:** before deep sleep, the device stores the sleep time. On wake,
+  the boot path compares it with the clock and shows the PIN pad before any PIM
+  screen when the lock rule applies. Alarm notices draw over the lock screen and
+  show only their label.
+- **Owner information** is drawn over every sleep screen mode by
+  `SleepActivity`.
+- **Private visibility** is a flag in RAM, so deep sleep clears it by itself.
+
+### D17. Imports run in a progress screen
+
+Importers in `lib/PimUi` parse line by line (vCard 3 and 4, the iCalendar subset
+of `pim-recurrence`, Joplin front matter) and write to the store in batches.
+
+**Matching items already imported:**
+- At the start of an import, the importer builds a map in PSRAM from source
+  reference to item ID, taken from the store's in-memory index.
+- Re-imports then update matched items instead of duplicating them.
+
+The progress screen stays in front while it runs, so nothing else changes the
+store during an import.
+
+### D18. Highlights to Notes
+
+`EpubReaderActivity`'s highlight menu, next to the existing `ClippingStore`
+save, gains "Send to Notes".
+- It calls the store directly.
+- In one-note-per-book mode, the book's note is found by its source reference
+  (the book path) and the highlight is appended.
+- The reader stays on the same page, because nothing is pushed.
+
+This is the only edit to the reader apart from the status strip.
+
+### D19. Time zones without touching the global TZ
+
+The world clock and event time zones use the `src/util/Timezones.cpp` table's
+POSIX rules. A small evaluator in `lib/PimUi` applies those rules, tested on the
+PC against known daylight-saving dates.
+
+- **Why:** switching newlib's global `TZ` per row would race with other tasks
+  that format times.
+
+### D20. Fonts
+
+- PIM screens use the built-in **Noto Sans**: regular and bold 14-18 px for text
+  and titles, and Ubuntu 10-12 for small labels in the status strip and the
+  calendar grid.
+- A single extra large Noto Sans font of digits and a few symbols (`0-9 : . ° -
+  %`), about 64 px, is generated for the clock, timer and weather temperature.
+  It costs a few KB.
+
+- **Why:** both families are openly licensed and already in flash, so text costs
+  no program space. This settles the font question left open earlier.
+
+### D21. Program-space budget
+
+The roughly 1.19 MB that is free is split three ways:
+- **about 150 KB** for the store (`core-data-model`);
+- **about 700 KB** for this change;
+- **at least 300 KB** kept free for upstream growth and later steps.
+
+A build check reads PlatformIO's size report and fails when the app slot passes
+95%.
+
+If the budget runs short, unused CrossPoint features are compiled out of the
+x4pro build first. Changing partitions is limited by the `firmware-updates`
+requirement that the NVS area and first app area stay in place.
+
+### D22. Build order
+
+The frame needs to exist first; after that, each item below adds one usable
+piece:
+
+1. frame, navigation, buttons and settings;
+2. Notes;
+3. Tasks;
+4. Calendar;
+5. Contacts;
+6. the Link picker and Details;
+7. the editor and word suggestions;
+8. the timeline;
+9. weather;
+10. Clock and alarms;
+11. lock and Private;
+12. import;
+13. highlights to Notes;
+14. Calculator.
+
+## Risks / Trade-offs
+
+- **[Lock and Private do not encrypt]** Anyone who removes the SD card can read
+  `/CrossPDA/`. → State this in the security settings screen. Encryption can be
+  added later behind `PimFile` (core D10) without changing these screens.
+- **[`displayWindow` is experimental]** Partial updates may misbehave on the X4
+  Pro panel. → A build flag falls back to fast full-buffer refresh (D7). Test
+  both early, with the frame.
+- **[Hop wakes cost battery]** Each hop is a short boot. → Hops get fewer as the
+  due time nears, about 8 for an 8-hour wait. Prefer the BM8563 interrupt if
+  hardware check 1.1 finds it wired.
+- **[Wi-Fi on wake slows the first screen]** → Today is drawn from the cache
+  first, the fetch runs after it with a 20-second limit, and only the weather
+  band is redrawn.
+- **[Merge conflicts with upstream]** CrossPDA edits these CrossPoint files:
+  - `ActivityManager` (D3, D6);
+  - `BaseTheme.cpp` (D8);
+  - `main.cpp`'s boot path (D15, D16);
+  - `SleepActivity` (D16);
+  - `EpubReaderActivity` (D18).
+
+  → Keep each edit to a small hook that calls into `src/activities/pim/`, and list
+  them in HANDOVER.md.
+- **[Program space]** → The budget and build check in D21.
+- **[Internal heap for TLS]** Weather needs 40 KB of free internal heap. → Keep
+  PIM data and caches in PSRAM, and fetch only from Today, never during an edit.
+- **[The editor uses the guide's exception]** `PimEditorActivity` drives
+  FreeInkUI directly, like `KeyboardEntryActivity`. → Keep it the only such
+  screen, and reuse `KeyboardEntryActivity`'s routing code rather than copying
+  it.
+
+## Migration Plan
+
+There is no user data to migrate: the store's format belongs to
+`core-data-model`, and this change only reads and writes through it. Each build
+in D22's order is flashed with `pio run -e x4pro -t upload`, which keeps data
+and settings (`firmware-updates`). Rollback is flashing the previous build;
+settings it doesn't know are kept, because unknown fields are preserved (core
+D3).
+
+## Open Questions
+
+- **Which openly licensed English (UK) and English (US) word-frequency lists to
+  ship.** The file format and suggester (D12) work with any sorted list of words
+  with frequencies.
+- **Exact Open-Meteo hourly and daily fields.** They are chosen from the screens
+  in `pim-weather` when building D14, and don't change the cache design.
+- **Which wake method in D15.** This is decided by hardware check 1.1 in
+  `core-data-model`; both paths are designed.

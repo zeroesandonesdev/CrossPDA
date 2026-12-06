@@ -16,11 +16,11 @@ Every PIM screen SHALL have the same layout: a title tab at top left, the notebo
 - **THEN** each shows its title tab top left, notebook top right, and action bar and app strip at the bottom in the same places
 
 ### Requirement: Fixed screen frame
-In portrait, the title tab row SHALL be 56 px tall, the action bar 64 px and the app strip 64 px, in the same place on every PIM screen; the content area SHALL use the rest. An action bar SHALL hold at most four actions.
+In portrait, the status strip SHALL be 32 px tall, the title tab row below it 56 px, the action bar 64 px and the app strip 64 px, in the same place on every PIM screen; the content area SHALL use the rest. An action bar SHALL hold at most four actions.
 
 #### Scenario: Content area
 - **WHEN** any PIM screen is shown in portrait
-- **THEN** the content area is 616 px tall between the title row and the action bar
+- **THEN** the content area is 584 px tall between the title row and the action bar
 
 ### Requirement: Density is a user setting
 Lists SHALL offer three densities: Small (48 px rows, about 5 mm), Medium (64 px rows, about 7 mm) and Large (80 px rows, about 9 mm). Medium SHALL be the default. Every PIM screen SHALL work at all three without overlapping or clipped text.
@@ -52,7 +52,7 @@ The user SHALL choose 24-hour or 12-hour time, the first day of the week, and th
 - **THEN** it starts on Monday and shows times such as 13:00
 
 ### Requirement: Status strip with date, time and battery on every screen
-Every CrossPDA screen SHALL show a status strip at the top of the title row with the date and time (in the user's date and time formats) and the battery level as an icon with a percentage. It SHALL be in the same place on every screen and SHALL NOT be possible to turn off on PIM screens; the battery percentage MAY be hidden by a setting, leaving the icon.
+Every CrossPDA screen SHALL show a status strip in its own row above the title row with the date and time (in the user's date and time formats) and the battery level as an icon with a percentage. It SHALL be in the same place on every screen and SHALL NOT be possible to turn off on PIM screens; the battery percentage MAY be hidden by a setting, leaving the icon.
 
 #### Scenario: Any screen
 - **WHEN** Tasks, a note, the Calendar or Settings is shown at 14:32 on Saturday 6 December with the battery at 82%
@@ -83,7 +83,7 @@ A reader setting, on by default, SHALL show the same status strip at the top of 
 - **THEN** the date, time and battery are shown at the top of the page
 
 ### Requirement: Tapping the status strip opens the control centre
-Tapping the status strip SHALL open the existing control centre (frontlight and quick settings), as in CrossPoint.
+Tapping the status strip SHALL open the existing control centre (frontlight and quick settings), as in CrossPoint. Taps on the title row below it SHALL NOT open the control centre.
 
 #### Scenario: Frontlight
 - **WHEN** the status strip is tapped

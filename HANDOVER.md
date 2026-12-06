@@ -184,6 +184,19 @@ building anything; they hold the agreed decisions and the reasons for them.**
   For step 2's design: extend that header strip rather than draw a new one;
   tapping it opens CrossPoint's control centre (`ActivityManager.cpp` ~141-155,
   top 44 px). Reuse `src/util/Timezones.cpp` for the world clock.
+- **Step 2 design written** (`openspec/changes/pim-apps-ui/design.md`, D1-D22):
+  shared `PimScreen` frame; testable logic in `lib/PimUi/`, screens in
+  `src/activities/pim/`; home via one hook in `ActivityManager::goHome()`;
+  timeline built a page at a time; alarms wake by BM8563 INT if wired, else
+  ESP32 timer in hops; fonts = built-in Noto Sans/Ubuntu (font question
+  settled); flash budget ~150 KB store / ~700 KB UI / >=300 KB spare, build
+  fails above 95% of the app slot. Tasks for step 2 not yet written.
+- **Screen frame:** 32 px status strip, 56 px title row, 584 px content,
+  64 px action bar, 64 px app strip. The control-centre tap band shrinks to
+  32 px on PIM screens so the title row stays tappable.
+- **CrossPoint files CrossPDA will edit** (merge-conflict watch list):
+  `ActivityManager`, `BaseTheme.cpp`, `main.cpp` boot path, `SleepActivity`,
+  `EpubReaderActivity`. Keep each edit a small hook.
 - **Weather app** modelled on the owner's BigWeather (Pebble, `~/BigWeather`):
   now + quick answers, hourly, 7-day, details; saved places (Current from the
   phone later); coordinates rounded to 2 dp and nearest-hour readings, both

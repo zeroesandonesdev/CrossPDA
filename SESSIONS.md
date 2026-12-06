@@ -129,8 +129,16 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   Added a status strip to `pim-appearance` (always on for PIM screens, on by
   default in the reader, status marks, minute updates by partial refresh).
 
+- Wrote the step 2 design (`pim-apps-ui/design.md`) after checking FreeInkUI,
+  display refresh, gestures, sleep, HTTP, fonts and time zones in the code.
+  Found the status strip could not share the 56 px title row with
+  finger-sized buttons (and CrossPoint's 44 px control-centre tap band
+  overlapped it); owner chose a separate 32 px strip (content 616 -> 584 px,
+  same row counts at every density). Font question settled: built-in Noto
+  Sans and Ubuntu, both openly licensed.
+
 **Open**
-- Open-licence font (step 2).
+- ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.
 - Openly licensed word-frequency lists for English (UK) and (US) (step 2).
 - Only ~1.2 MB of app flash is free. Watch the binary size as the apps grow
   (options in HANDOVER.md, Gotchas).
