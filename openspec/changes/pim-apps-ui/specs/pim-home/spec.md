@@ -1,0 +1,76 @@
+# Spec Delta
+
+## Purpose
+
+Defines what the user sees when they go home: either a Today screen made of
+widgets they choose and order, or a Palm-style launcher, including where the
+weather widget gets its forecast.
+
+## ADDED Requirements
+
+### Requirement: The home screen is the user's choice
+The user SHALL be able to choose the home screen: Today or Launcher. The choice SHALL persist across restarts. Today SHALL be the default.
+
+#### Scenario: Choosing the launcher
+- **WHEN** the user sets the home screen to Launcher and restarts the device
+- **THEN** going home shows the Launcher
+
+### Requirement: The launcher lists every app
+The Launcher SHALL show Calendar, Contacts, Tasks, Notes, Books, Settings, Sync and Files, each opening with one tap. Sync SHALL be shown but disabled until a sync partner exists.
+
+#### Scenario: Opening the e-reader
+- **WHEN** Books is tapped in the Launcher
+- **THEN** CrossPoint's library opens
+
+### Requirement: Today shows user-chosen widgets in a chosen order
+Today SHALL show a single column of widgets. The user SHALL be able to turn each widget on or off and change their order, and the choices SHALL persist.
+
+#### Scenario: Reordering
+- **WHEN** the user moves Due tasks above Schedule
+- **THEN** Today shows Due tasks first from then on
+
+#### Scenario: Overflow
+- **WHEN** the chosen widgets do not fit on one screen
+- **THEN** the rest are shown on a second page reached with Next
+
+### Requirement: Available widgets
+The widgets SHALL include: date, clock and battery; today's schedule or the next N days; due tasks (today, overdue or all); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; and weather.
+
+#### Scenario: Due tasks widget
+- **GIVEN** a task due today and one overdue
+- **WHEN** Today is shown with the due tasks widget set to "today and overdue"
+- **THEN** both tasks are listed, the overdue one marked as overdue
+
+#### Scenario: Tapping a widget entry
+- **WHEN** an event in the schedule widget is tapped
+- **THEN** that event's detail screen opens, and Back returns to Today
+
+### Requirement: Today works offline
+Every widget except weather SHALL be drawn from data on the device, without a network connection.
+
+#### Scenario: No Wi-Fi
+- **GIVEN** Wi-Fi is unavailable
+- **WHEN** Today is shown
+- **THEN** every widget except weather shows current data, and weather shows its last forecast or "no forecast"
+
+### Requirement: Weather source is a user setting
+The weather widget's source SHALL be one of Off, Device, Hub or Both. With Device, the device SHALL fetch the forecast from Open-Meteo for a location the user chose by place name. With Hub, it SHALL use a forecast delivered by a sync partner.
+
+#### Scenario: Off
+- **WHEN** the weather source is Off
+- **THEN** the device makes no weather requests and the weather widget cannot be enabled
+
+### Requirement: Device weather fetches only when stale
+With the Device source, the device SHALL fetch a forecast only when it wakes with the saved Wi-Fi in range and the last forecast is older than a user-set number of hours, or when the user asks for a refresh. The widget SHALL show the forecast's age.
+
+#### Scenario: Recent forecast
+- **GIVEN** the stale age is 3 hours and the last forecast is 1 hour old
+- **WHEN** the device wakes
+- **THEN** no request is made and the widget shows the forecast as 1 hour old
+
+### Requirement: Weather requests carry no personal data
+A weather request SHALL contain only the location coordinates and the forecast fields wanted. It SHALL NOT include any PIM data or device identifier.
+
+#### Scenario: Request contents
+- **WHEN** the device fetches weather
+- **THEN** the request URL contains only latitude, longitude and forecast parameters

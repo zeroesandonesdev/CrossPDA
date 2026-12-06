@@ -1,0 +1,88 @@
+# Spec Delta
+
+## Purpose
+
+Defines how the user moves around InkPIM with few buttons: the app strip, the
+remappable buttons, the notebook picker used as the category selector, following
+links with Back, global search and quick capture.
+
+## ADDED Requirements
+
+### Requirement: Portrait is the main orientation
+All PIM screens SHALL work in portrait. Week view, month view and text entry with a Bluetooth keyboard SHALL also offer landscape.
+
+#### Scenario: Default orientation
+- **WHEN** any PIM app is opened for the first time
+- **THEN** it is shown in portrait
+
+### Requirement: App strip on every PIM screen
+Every PIM screen, including Today and the Launcher, SHALL show a strip with Calendar, Contacts, Tasks and Notes. Tapping one SHALL open that app's list.
+
+#### Scenario: Jumping between apps
+- **GIVEN** a contact's detail screen is open
+- **WHEN** Tasks is tapped in the strip
+- **THEN** the Tasks list opens
+
+### Requirement: Buttons map to actions chosen by the user
+Each of Home, Left and Right SHALL have a tap action and a hold action chosen from a fixed list: Today, Launcher, Calendar, Contacts, Tasks, Notes, Quick note, Previous, Next, Jump to today, Search, Sync and None. Mappings SHALL persist.
+
+#### Scenario: Remapping
+- **WHEN** the user maps Left-hold to Quick note
+- **THEN** holding Left on any PIM screen opens a new quick note
+
+### Requirement: Default button actions
+By default, Home tap SHALL go to the chosen home screen and Home hold to the other one (Today or Launcher). Left and Right taps SHALL be Previous and Next: day in Calendar, page in lists, and in a detail screen, page through the body if it is longer than the screen, otherwise the previous or next item.
+
+#### Scenario: Calendar day
+- **GIVEN** the Calendar shows Saturday 2 January
+- **WHEN** Right is tapped
+- **THEN** the Calendar shows Sunday 3 January
+
+#### Scenario: Long note
+- **GIVEN** a note's body is three screens long and the first screen is shown
+- **WHEN** Right is tapped
+- **THEN** the second screen of the same note is shown
+
+### Requirement: Notebook picker selects the category in every app
+Each app SHALL show the current notebook in its title bar. Tapping it SHALL open a picker listing All, recent notebooks, pinned notebooks, then the notebook tree one level at a time. Choosing a notebook SHALL include all notebooks below it.
+
+#### Scenario: Deep notebook
+- **WHEN** the user browses 02 LIFE, then Technology, then Servers & VPS, and picks VPS
+- **THEN** the app shows only items in VPS, using one screen per level with no scrolling within a level
+
+#### Scenario: Recent shortcut
+- **GIVEN** Football Coaching was picked recently
+- **WHEN** the picker opens
+- **THEN** Football Coaching is listed under recent and can be chosen with one tap
+
+### Requirement: New items go to the current notebook
+An item created in an app SHALL go into the notebook the app is showing. If the app is showing All, it SHALL go into the default notebook.
+
+#### Scenario: Creating inside a filter
+- **GIVEN** Tasks is filtered to Football Coaching
+- **WHEN** New is tapped and a task is saved
+- **THEN** the task is in Football Coaching
+
+### Requirement: Following a link and coming back
+Opening a linked item from a detail screen SHALL push it onto the screen history, and Back SHALL return to the previous screen at the same position.
+
+#### Scenario: Note from a task and back
+- **GIVEN** task "Fix fence" is open with "Fencing ideas" linked
+- **WHEN** "Fencing ideas" is opened and then Back is pressed
+- **THEN** "Fix fence" is shown again
+
+### Requirement: Global search
+A single search SHALL find notes, tasks, events and contacts whose title or body matches, with results grouped by role. Search SHALL be reachable from the Launcher and a button action.
+
+#### Scenario: Results across apps
+- **GIVEN** a note mentioning "gravel" and a task titled "Gravel delivery"
+- **WHEN** the user searches "gravel"
+- **THEN** both appear, under Notes and Tasks
+
+### Requirement: Quick capture
+A Quick note action SHALL open a new, empty note in the default notebook ready for typing, from any PIM screen or from Today.
+
+#### Scenario: Capture to Inbox
+- **GIVEN** the default notebook is 01 INBOX
+- **WHEN** Quick note is used and some text is typed and saved
+- **THEN** a note with that text is in 01 INBOX

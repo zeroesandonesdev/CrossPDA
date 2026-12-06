@@ -1,0 +1,60 @@
+# Tasks: core-data-model
+
+## 1. Hardware checks (early: results feed the pim-apps-ui change)
+
+- [ ] 1.1 Build a throwaway test firmware (branch `spike/wake-timer`, not merged) that draws a timestamp, enters deep sleep with `esp_sleep_enable_timer_wakeup` set to 2 minutes, wakes and draws again; verify on the X4 Pro that it wakes unattended and that the BM8563 time survives, and record the result and wake current, if measurable, in HANDOVER.md
+- [ ] 1.2 Build a throwaway test firmware (branch `spike/ble-keyboard`) using the SDK's `BleKeyboardHost` to pair a Bluetooth keyboard and echo typed text into a FreeInkUI text field; verify typing (including Shift, Backspace and Enter) works on the X4 Pro, and record the keyboard model and result in HANDOVER.md
+- [ ] 1.3 Measure free PSRAM on the stock `x4pro` build with a large EPUB open (serial log), and record it in HANDOVER.md as the ceiling for the store's 4 MB text budget
+
+## 2. Library skeleton and file layer
+
+- [ ] 2.1 Create `lib/PimStore/` with a `library.json` and an empty store class, add it to the firmware build, and verify `pio run -e x4pro` still succeeds; record the firmware size as the baseline
+- [ ] 2.2 Create `test/pim_store/` with CMake and GoogleTest wiring modelled on `test/clipping_store`, register it in `test/CMakeLists.txt`, and verify a trivial test runs on the PC
+- [ ] 2.3 Implement the file-access layer (D10) over `Storage`, plus an in-memory fake for host tests that can cut a write short at any byte; verify with host tests for append, read, rename and torn writes
+
+## 3. Record format and log
+
+- [ ] 3.1 Write `docs/pim-record-format.md`: entry header, tag numbers for every field in specs `pim-items`, `pim-organisation`, `pim-links` and `pim-recurrence`, encodings and CRC; verify every spec field has a tag
+- [ ] 3.2 Implement entry encode and decode with CRC32 and preserved unknown fields; verify host tests for round trips, unknown-field preservation and rejection of a bad CRC
+- [ ] 3.3 Implement 128-bit IDs, the copy ID and hybrid-clock versions (D7, D8); verify host tests for ID format and uniqueness, and for versions increasing when the clock is set back
+- [ ] 3.4 Implement opening the log (scan, latest version wins, skip damaged entries by finding the next magic, keep a copy of a damaged file) and appending; verify host tests for the `pim-store` scenarios on power cuts and corrupted records
+- [ ] 3.5 Implement the format-version check and read-only mode for newer stores; verify the "newer format" scenario in a host test
+- [ ] 3.6 Implement compaction with `.tmp`/`.bak` handling (D2); verify host tests that a cut during compaction at any step reopens with no lost records
+
+## 4. Items and roles
+
+- [ ] 4.1 Implement items (title, body, created and changed times) and the in-memory index with the 4 MB text budget (D4); verify the `pim-items` title and body scenarios and that over-budget bodies are read from SD in host tests
+- [ ] 4.2 Implement adding and removing roles in place, with role fields discarded on removal; verify the role scenarios in `pim-items`
+- [ ] 4.3 Implement note sort positions, task fields (priority 1-5, done, completion date) and contact fields (labelled phones and emails, birthday without year, shared custom labels); verify the matching `pim-items` scenarios
+- [ ] 4.4 Implement event fields (all-day or timed, multi-day, empty time zone, alarm offsets, end-before-start rejected); verify the matching `pim-items` scenarios
+- [ ] 4.5 Implement deletion markers for every record type and exclude deleted records from all queries; verify the `pim-store` deletion scenario
+
+## 5. Notebooks, tags and links
+
+- [ ] 5.1 Implement notebooks (tree, sort positions, cycle rejection, delete only when empty, default notebook, "Inbox" on a new store) and subtree queries filtered by role (D5); verify all `pim-organisation` notebook scenarios
+- [ ] 5.2 Implement link records with indexes from both ends (D6) and the `attached` type (no duplicates, no self-links); verify the `pim-links` attachment scenarios
+- [ ] 5.3 Implement `subtask-of` (one parent, ordered, nested, no cycles, progress counts); verify the `pim-links` subtask scenarios
+- [ ] 5.4 Implement tags as records with `has-tag` links and case-insensitive unique names; verify the `pim-organisation` tag scenarios
+- [ ] 5.5 Implement delete cascades (links removed, subtasks become top-level, other items untouched); verify the `pim-links` deletion scenarios
+
+## 6. Recurrence
+
+- [ ] 6.1 Implement the RRULE subset parser and writer (FREQ, INTERVAL, BYDAY with 1st-4th ordinals, BYMONTHDAY, UNTIL), rejecting anything else; verify round trips and rejections in `test/pim_recurrence/`
+- [ ] 6.2 Implement occurrence expansion for a date range, including multi-day events and excluded dates; verify the `pim-recurrence` pattern, end-date and range scenarios, with dates checked against a real calendar
+- [ ] 6.3 Implement changed occurrences (`occurrence-of` links with the original date) and deleting a series with them; verify the matching `pim-recurrence` scenarios
+- [ ] 6.4 Implement fixed-schedule repeating tasks with the last-handled date: next, latest missed, complete and skip; verify the `pim-recurrence` task scenarios
+
+## 7. Search and shared fixtures
+
+- [ ] 7.1 Implement text search over titles and bodies, including bodies over the budget, with title or body match reported; verify the `pim-store` search scenario
+- [ ] 7.2 Create `test/pim_fixtures/` with example logs, their expected contents as JSON, and RRULE cases with expected occurrences (D12); verify the C++ tests load and pass every fixture
+
+## 8. On-device integration check
+
+- [ ] 8.1 Add a temporary debug hook (serial command, compiled only into the `x4pro` debug environment) that creates sample data matching the measured Joplin size (360 items, 112 notebooks, 1.25 MB text) and reports open time, compaction time, PSRAM and firmware size; verify on the X4 Pro that open is under 2 s and that the store's added code is within the 120 KB budget, and record the figures in HANDOVER.md
+- [ ] 8.2 Power-cycle the device during repeated saves from the debug hook (at least 10 times), and verify every reopen loads cleanly with no lost saved records
+
+## Workflow follow-up
+
+- Update HANDOVER.md and SESSIONS.md with the results and commit and push them, per the owner's global instructions.
+- Archive the change once all tasks are done and reviewed.

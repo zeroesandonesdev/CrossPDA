@@ -44,8 +44,10 @@ From `platformio.ini` `[env:x4pro]` and `freeink-sdk/docs/xteink-x4pro-support.m
   `upstream` = crosspoint-reader/crosspoint-reader.
 - Branches: **`inkpim`** = our work. `develop` = untouched mirror of upstream;
   merge `upstream/develop` into `inkpim` to pick up CrossPoint fixes.
-- Planned: all PIM code under `src/pim/`, touching CrossPoint's own code as little
-  as possible (mainly the home screen), so upstream merges stay easy.
+- Planned: the store in `lib/PimStore/` (builds into firmware and host tests),
+  PIM screens in `src/activities/pim/`, host tests in `test/pim_*`. Touch
+  CrossPoint's own code as little as possible (mainly the home screen and Home
+  key), so upstream merges stay easy.
 - Upstream code: `src/activities/` (screens), `src/components/`, UI toolkit
   FreeInkUI in `freeink-sdk/libs/ui/FreeInkUI` (submodule `freeink-sdk`).
 - Upstream's `AGENTS.md` / `CLAUDE.md` and `.agents/rules/` describe CrossPoint's
@@ -76,35 +78,74 @@ pio run -e x4pro -t upload       # flash over USB (owner does this; replaces dev
   cache). RAM 34.5% (113,140 of 327,680 B internal DRAM, not counting PSRAM);
   **flash 81.8%** (5,362,782 of 6,553,600 B app partition).
 - Not yet flashed to the device.
-- No PIM code yet.
+- No PIM code yet. Planning for steps 1-2 is captured in OpenSpec (below).
 
-## Design decisions so far
+## Plan and specs (OpenSpec)
 
-- **Fork CrossPoint rather than write from scratch:** it already provides the
-  display driver, touch/buttons, sleep and battery, SD, Wi-Fi web server, OTA,
-  settings, UI toolkit and on-screen keyboard.
-- **Shared store, not SQLite:** probably a small custom record format on the SD
-  card (items + links + index), paged in like CrossPoint caches books. SQLite is
-  likely too heavy; revisit now that the X4 Pro has 8 MB PSRAM.
-- **Data model:** one `items` table (type = note/event/task/contact, title, body,
-  timestamps, category, private) + per-type detail + a `links` table
-  (from, to, relation). Each app is a filtered view; every detail screen shows
-  "Linked items".
-- **Alarms:** visual only (no buzzer). Plan to wake via the ESP32-S3's own
-  deep-sleep timer (`esp_sleep_enable_timer_wakeup`) set to the next alarm, since
-  the SDK's RTC wake timer doesn't support the BM8563. Unverified on hardware.
-- **Sync** with Google Calendar/Contacts is deferred. The Wi-Fi web UI is the
-  planned "HotSync": edit and back up from a PC browser.
+Planning is done with OpenSpec (`openspec` CLI 2.3.0, schema `spec-driven`,
+root `/home/ben/InkPIM/openspec/`). **Read the change documents before
+building anything; they hold the agreed decisions and the reasons for them.**
+
+- `openspec/changes/core-data-model/`: **step 1, ready to implement.** Proposal,
+  5 specs (`pim-items`, `pim-organisation`, `pim-links`, `pim-recurrence`,
+  `pim-store`), design and tasks. `openspec validate core-data-model --strict`
+  passes.
+- `openspec/changes/pim-apps-ui/`: **step 2, requirements only.** Proposal and 4
+  specs (`pim-home`, `pim-navigation`, `pim-item-screens`, `pim-text-entry`).
+  Design and tasks are written when step 2 starts.
+- `openspec list` shows changes; `openspec status --change <name>` shows progress.
+
+### Roadmap
+
+1. Device: core data model + store (`core-data-model`), including two hardware
+   checks (timer wake for alarms, Bluetooth keyboard).
+2. Device: the four apps, home screen, navigation (`pim-apps-ui`).
+3. Desktop app ("Palm Desktop") + device-to-desktop sync.
+4. Joplin plugin on the desktop, via Joplin desktop's Data API.
+5. Android app (shares the desktop's code) + phone sync + calendar/contacts
+   plugins.
+
+### Key decisions (details and reasons in the change documents)
+
+- **Fork CrossPoint** rather than write from scratch. The PIM is built into the
+  firmware, because CrossPoint's SD plugins can't run code on the device.
+- **Model B:** one item can carry several roles (note/task/event/contact), so a
+  note *becomes* a task by ticking a box, without copies. Existing notes attach
+  by **two-way shared links**. Scheduling a task adds the event role, so its
+  attachments come along.
+- **Notebooks are the categories** for all four apps: a nested tree, one
+  notebook per item, a parent includes its children, and a default notebook for
+  new items. **Tags** stay in the data model, with no device screens yet.
+- **Store:** an append-only, checksummed log in `/InkPIM/records.log` on the SD
+  card (not SQLite, for program space; not under `/.crosspoint/`, which is a
+  disposable cache), loaded into PSRAM. Sync-ready from day one: 128-bit random
+  IDs, origin copy ID, hybrid-clock versions, deletion markers, unknown fields
+  preserved.
+- **Repeats:** Palm-level event repeats as an iCalendar RRULE subset; tasks
+  repeat on a fixed schedule, showing only the latest missed occurrence.
+- **Sync architecture:** hub-based, like HotSync conduits. The device only
+  speaks InkPIM's own protocol to the desktop/Android app; plugins there
+  translate to Joplin, Google and so on. The device may fetch public, keyless
+  data directly (weather from Open-Meteo, as a user setting).
+- **Joplin:** owner uses E2EE with a self-hosted Joplin Server, so the device
+  never talks to Joplin directly. The plugin syncs **notes and to-dos only**
+  (not contacts or events), **text only** (no attachments). Owner's library,
+  measured 2026-12-06: 360 notes, 112 notebooks, 0 tags, 0 to-dos, 1.25 MB of
+  text, ~190 MB of attachments.
+- **Desktop + Android:** Kotlin Multiplatform (one codebase), from step 3.
+- **UI:** portrait main view (Palm's 160x160 at 3x = 480 px width); home is
+  Today (widgets) or Launcher, by user choice; app strip on every screen;
+  user-remappable buttons; one detail screen for every item.
+- **SD storage is unencrypted for now**, with all file access in one layer so
+  encryption can be added later.
 
 ## Next steps
 
-1. Confirm the stock `x4pro` build works, then the owner flashes it to check the
-   toolchain end to end.
-2. Read FreeInkUI and an existing activity (e.g. `src/activities/home`) to learn
-   how screens, navigation and the keyboard work.
-3. Design and host-test the storage layer (items + links) under `src/pim/`.
-4. Notes → Tasks → Calendar (day/week/month) → Contacts → linking UI → search
-   and categories → web UI editing and backup.
+1. Owner flashes the stock build to prove the flash path.
+2. Settle the remaining UI choices (visual style and fonts, refresh strategy,
+   search scope details), then start `core-data-model` tasks group 1 (hardware
+   checks).
+3. Work through `openspec/changes/core-data-model/tasks.md` in order.
 
 ## Gotchas
 

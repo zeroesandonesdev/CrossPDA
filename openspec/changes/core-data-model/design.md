@@ -1,0 +1,220 @@
+# Design: core-data-model
+
+## Context
+
+See proposal.md for why. The constraints that shape the design:
+
+- **Hardware (X4 Pro):** ESP32-S3, 8 MB PSRAM, about 320 KB internal RAM
+  (CrossPoint's stock build uses 34.5% of it), SD card over 1-bit SDMMC.
+- **Program space is the tight resource.** The `x4pro` app slot is 6.4 MB, and
+  stock CrossPoint uses 81.8% of it, leaving about 1.2 MB for everything InkPIM
+  adds.
+- **Existing patterns to reuse:** `src/ClippingStore.cpp` (records in memory,
+  text in a side file on SD, `.tmp`/`.bak` handling through `Storage`),
+  `lib/Serialization`, `esp_random`, `lib/TrustedTime` (a clock that never runs
+  backwards, seeded from the BM8563 RTC), and GoogleTest host tests built with
+  CMake from `test/` (see `test/clipping_store`).
+- **Measured target data:** the owner's Joplin library is 360 notes, 112
+  notebooks and 1.25 MB of note text. The median note is 0.6 KB, 90% are under
+  5.7 KB, and the largest is about 270 KB. Attachments are not synced.
+- **Later implementations:** the desktop and Android apps (Kotlin
+  Multiplatform) will hold copies of the same data. The C++ store and the Kotlin
+  code must agree on the meaning of every field, versions and deletion markers.
+
+## Goals / Non-Goals
+
+**Goals:**
+- One store behind all four apps, matching the specs in `specs/pim-*`.
+- Safe against power loss and partial SD writes, which are common on a
+  battery-powered device that sleeps aggressively.
+- Fast to open and query at the measured size, and acceptable at 10x that size.
+- Small: aim for under 120 KB of added program code for the store and
+  recurrence logic.
+- A record format that the Kotlin apps can read and write, documented and backed
+  by shared test files.
+
+**Non-Goals:**
+- Sync, conflict resolution and expiry of deletion markers (a later change).
+- Encryption. The file layer is kept in one place so it can be added later.
+- Screens, alarms firing, weather, and the Today widgets (the `pim-apps-ui`
+  change).
+- A general query language. The store answers the fixed set of questions the
+  apps need.
+
+## Decisions
+
+### D1. An append-only log of records, not SQLite
+
+All records are appended to `/InkPIM/records.log`. Each entry is a complete new
+version of one record (item, notebook, tag, link, settings) or a deletion
+marker. At open, the log is read once from start to end, and the latest version
+of each ID wins and is kept in PSRAM.
+
+Why:
+- **Power-loss safety for free.** Nothing is overwritten in place. A torn final
+  entry fails its checksum and is ignored, so the previous version stands. That
+  satisfies the "fully applied or not at all" requirement without a journal.
+- **It already looks like sync.** Each entry carries an ID, an origin and a
+  version, which is exactly what sync later exchanges.
+- **Small code.** An append, a scan and a compaction are a few hundred lines,
+  against hundreds of KB for SQLite.
+
+Alternatives considered:
+- *SQLite:* robust and queryable, but adds roughly 400-600 KB of program code
+  (about half the free space) and needs a VFS layer over `Storage`. Rejected for
+  program space.
+- *ClippingStore-style rewrite of a fixed-record file on every save:* simple, but
+  rewrites the whole file per change and needs `.tmp`/rename for safety. It
+  doesn't scale to variable-size contacts and links. The log keeps
+  ClippingStore's spirit (records in memory, text on SD) without the rewrites.
+- *One file per item (like Joplin's sync format):* easy to inspect, but FAT on an
+  SD card handles thousands of small files and renames slowly, and a save would
+  no longer be a single append.
+
+### D2. Compaction rewrites the log to its live set
+
+The log grows with every edit. When dead entries exceed both 50% of the file and
+1 MB, or when asked, the store writes the latest version of every record
+(including deletion markers) to `records.log.tmp`, syncs it, renames the current
+log to `records.log.bak`, and renames `.tmp` into place. On open, if
+`records.log` is missing but `.bak` exists, the `.bak` is restored. This matches
+`ClippingStore`'s `.tmp`/`.bak` recovery.
+
+### D3. Entry format: a fixed header plus tagged fields
+
+```
+ +--------+--------+----------+----------+-------------------------------+--------+
+ | magic  | length | type     | flags    | 16-byte ID | 8-byte origin    |        |
+ | 2 B    | 4 B    | 1 B      | 1 B      | 8-byte version                | ...    |
+ +--------+--------+----------+----------+-------------------------------+--------+
+ | fields: repeated [tag 2 B][length 4 B][bytes]                         | CRC32  |
+ +-----------------------------------------------------------------------+--------+
+```
+
+- **Tagged fields** (tag, length, value) let unknown fields be skipped and kept
+  as raw bytes, which the unknown-fields requirement needs. Different versions of
+  the firmware and the Kotlin apps can then read each other's records.
+- **Tag numbers are assigned once and never reused.** They are documented in
+  `docs/pim-record-format.md`, which is the contract for the Kotlin apps.
+- **Text is UTF-8, integers are little-endian.** Dates are `YYYYMMDD` as a
+  32-bit integer; local times are minutes since midnight. A floating date-time is
+  the pair. These are unambiguous and easy to compare, and need no time zone
+  library.
+- **The CRC32** covers the header and fields. `magic` lets the reader find the
+  next entry after a damaged one by scanning forward.
+
+### D4. Bodies live in the log; PSRAM holds the index and, within a budget, the text
+
+At open, every live record's fixed fields go into an in-PSRAM index. Bodies are
+loaded into PSRAM too while the total stays under a **4 MB text budget**, which
+is about 3x the owner's whole library. Above that budget, a body is recorded
+only as its offset in the log and read from the SD card on demand. Search then
+reads those bodies from SD, so it is slower but still correct.
+
+Why: at the measured size the whole store fits in memory, making search and
+listing instant. The budget keeps PSRAM available for CrossPoint's reader, which
+also uses it (fonts, cover grid).
+
+Estimated memory at 1,000 items: about 150 KB of index plus about 3.5 MB of
+text. At 10,000 items: about 1.5 MB of index, with most bodies on SD.
+
+### D5. Notebook subtree queries use the in-memory tree
+
+Notebooks are few (112 measured), so the tree is kept in memory with child
+lists. A subtree query collects the notebook IDs below the requested one, then
+filters the in-memory item index by notebook and role. No query reads the SD
+card except bodies that are over the budget.
+
+### D6. Links are their own records, indexed from both ends
+
+A link record holds `from`, `to`, `type` and a sort position. Two in-memory maps
+(item ID to its outgoing links, and item ID to its incoming links) give the
+two-way view. Tags use the same mechanism: a tag is a record, and tagging is a
+`has-tag` link. Tags therefore get IDs, versions and deletion markers without
+extra code. Link types: `attached`, `subtask-of`, `occurrence-of`, `has-tag`.
+
+### D7. Versions are hybrid logical clocks
+
+A version is 64 bits: 48 bits of milliseconds since 1970 plus a 16-bit counter.
+A new version is `max(now, last version's time part)`; if that equals the last
+time part, the counter is incremented. Versions therefore always increase on
+this copy even if the clock goes back, and sort roughly by real time across
+copies. `now` comes from `TrustedTime`, which already refuses to move backwards
+across reboots. The last version issued is recovered at open from the highest
+version in the log, so it needs no separate storage.
+
+### D8. IDs from the hardware random generator
+
+IDs and the copy ID come from `esp_random()`. It is a true random source while
+Wi-Fi or Bluetooth is running, and pseudo-random otherwise. To avoid
+predictable IDs straight after a cold boot with no radio, the store mixes in
+`bootloader_random` output at first use. 128 bits makes collisions between
+copies negligible.
+
+### D9. Repeats are worked out on demand, never stored as occurrences
+
+Rules are parsed from RRULE text into a small struct when the record loads. For
+a requested range, the expander walks forward from the rule's start (or from a
+cached last position for long-running series), drops excluded dates and dates
+replaced by changed occurrences, and adds the changed occurrences in the range.
+Only the subset in `pim-recurrence` is accepted; anything else is rejected
+rather than half-supported. A repeating task stores its rule plus the
+`last handled` date, and "missed" and "next" are calculated from those.
+
+### D10. One file-access layer
+
+All reads and writes of `/InkPIM/` go through a single class (working name
+`PimFile`) that wraps `Storage`. Encryption can later be added inside it alone.
+Host tests swap it for an in-memory fake that can simulate a torn write at any
+byte, which is how the power-loss requirement is tested.
+
+### D11. Code location
+
+The store goes in `lib/PimStore/`, not `src/`. Like other `lib/` libraries, it
+then builds both into the firmware and into host tests, with no reader
+dependencies. Host tests go in `test/pim_store/`, `test/pim_recurrence/` and so
+on, registered in `test/CMakeLists.txt`. PIM screens later go in
+`src/activities/pim/`.
+
+### D12. Shared test files for the Kotlin apps
+
+`test/pim_fixtures/` holds small example logs with their expected contents as
+JSON, plus RRULE cases with their expected occurrences. The C++ tests use them
+now; the Kotlin apps will reuse them in step 3, so both implementations are
+checked against the same examples.
+
+## Risks / Trade-offs
+
+- **[Log growth on SD between compactions]** → The compaction thresholds bound
+  the file to about twice the live size. At the measured size, a compaction
+  rewrites about 2 MB, which takes a second or two on SD.
+- **[Open time grows with the log]** → A full scan at 2-3 MB should be well
+  under 2 seconds. If the store grows tenfold, add a snapshot of the index next
+  to the log. That isn't needed now.
+- **[SD write wear and FAT corruption on power loss]** → Appends touch the end of
+  one file. Compaction uses rename. The `.bak` copy limits loss to the last
+  compaction window even if FAT is damaged.
+- **[PSRAM contention with the reader]** → The 4 MB text budget, and bodies
+  dropped from memory when over it. Measure PSRAM use with a book open as part of
+  the hardware tasks.
+- **[Kotlin and C++ disagreeing on the format]** → The record-format document
+  and the shared fixtures (D3, D12).
+- **[Program space]** → Measure the firmware size after each task group. If the
+  store goes over its 120 KB budget, review it before building more.
+- **[Alarm wake and Bluetooth keyboard may not work on this hardware]** → Both
+  are checked early (tasks group 1). If either fails, the `pim-apps-ui` change is
+  adjusted before its screens are designed, not after.
+
+## Migration Plan
+
+New feature, with no existing PIM data to migrate. The format version starts at
+1. Rollback means reflashing stock CrossPoint; the `/InkPIM/` folder is ignored
+by it and stays on the card.
+
+## Open Questions
+
+- **Exact compaction thresholds:** tune on the device after measuring open and
+  compaction times. They don't affect the format or the specs.
+- **Whether `bootloader_random` is reachable from the Arduino build:** if not,
+  fall back to enabling the RF random source briefly at first use. This only
+  affects D8's implementation.

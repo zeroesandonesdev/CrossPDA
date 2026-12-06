@@ -37,7 +37,38 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
 - The SDK includes `BleKeyboardHost`, so Bluetooth keyboard input may be an
   option for typing notes.
 
+**Design discussion (later the same day) — decided, and why**
+- **Model B** (one item, several roles) over separate linked copies: a note
+  becoming a task should be the same thing, edited once. Existing notes attach
+  by two-way shared links.
+- **Joplin:** E2EE + self-hosted Joplin Server rules out the device talking to
+  it directly (it would need the master password and Joplin's encryption on an
+  ESP32). Sync goes through a hub app instead. Measured the owner's Joplin
+  database read-only (counts only): 360 notes, 1.25 MB text, 112 notebooks,
+  0 tags, 0 to-dos, ~190 MB attachments. Size is not a concern if attachments
+  are left out.
+- **Hub with sync plugins** (the Palm Desktop/HotSync conduit idea), so the
+  firmware speaks one protocol and service API changes never need a reflash.
+  Order: device first, then desktop (where Joplin is easy via the Data API),
+  then Android (Kotlin Multiplatform shared with the desktop).
+- **Notebooks as categories** after seeing the owner's nested Joplin tree;
+  picker = recent, pinned, browse one level at a time. Tags kept in the model.
+- Calendar: Palm-level repeats, fixed-schedule repeating tasks (only the latest
+  missed shown), local times with an optional time zone, untimed and multi-day
+  events, alarms, week and month views. Subtasks are full items. Memo-style
+  notes. Palm contact fields + birthdays + 4 custom fields.
+- UI: portrait, Today/Launcher by choice with configurable widgets (incl.
+  weather from Open-Meteo, source Off/Device/Hub/Both), app strip, remappable
+  buttons, global search, quick note to Inbox, on-screen + BT keyboard.
+- Captured as OpenSpec changes `core-data-model` (complete, validated) and
+  `pim-apps-ui` (proposal + specs only).
+- Chose an append-only checksummed log for the store over SQLite (saves
+  roughly 400-600 KB of program space) and over one file per item (slow on FAT).
+  Store goes in `/InkPIM/`, not `/.crosspoint/` (a disposable cache).
+
 **Open**
+- Remaining UI choices: visual style and fonts, e-ink refresh strategy, search
+  details.
 - Only ~1.2 MB of app flash is free. Watch the binary size as the apps grow
   (options in HANDOVER.md, Gotchas).
 - The owner needs to flash a stock build to prove the flash path works.
