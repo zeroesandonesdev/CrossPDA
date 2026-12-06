@@ -148,6 +148,11 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   status, advance notice, quick date buttons, day journal, linked
   note/contact from New and an alarm list for now.
 
+- Owner asked how books are reached. Kept wake -> Today (owner chose this over
+  resuming the book, as CrossPoint does), made the reading widget on by
+  default with progress, and added Continue reading / Library button actions.
+  Declined a Books slot in the app strip.
+
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.
 - ~~Openly licensed word-frequency lists (step 2).~~ Settled 2026-12-06: SCOWL + wordfreq.

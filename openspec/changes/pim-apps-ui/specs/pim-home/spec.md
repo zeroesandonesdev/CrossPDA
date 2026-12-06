@@ -33,6 +33,11 @@ Today SHALL be the timeline defined in `pim-timeline`. Its Now block SHALL be ma
 - **WHEN** the device wakes with Today as the home screen
 - **THEN** Today opens at the Now block
 
+#### Scenario: Waking after reading
+- **GIVEN** the device went to sleep on page 112 of a book
+- **WHEN** it wakes with Today as the home screen
+- **THEN** Today opens at the Now block, and the reading widget resumes the book at page 112
+
 ### Requirement: Available widgets
 The widgets SHALL include: date, clock and battery; today's schedule or the next N days; due tasks (today, overdue, or all open including undated); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; rain warnings for outdoor events; and alarm and timer notices that have not been dismissed.
 
@@ -44,6 +49,14 @@ The widgets SHALL include: date, clock and battery; today's schedule or the next
 #### Scenario: Tapping a widget entry
 - **WHEN** an event in the schedule widget is tapped
 - **THEN** that event's detail screen opens, and Back returns to Today
+
+### Requirement: Reading widget is on by default
+The widget for the book currently being read SHALL be on by default in the Now block. It SHALL show the book's title and reading progress, and tapping it SHALL reopen the book at the saved position. When no book has been opened, it SHALL offer to open the library.
+
+#### Scenario: Resume from Today
+- **GIVEN** a book was last read at 43%
+- **WHEN** the reading widget is tapped
+- **THEN** the book opens at the position where reading stopped
 
 ### Requirement: Today works offline
 Every widget and timeline entry except weather SHALL be drawn from data on the device, without a network connection.

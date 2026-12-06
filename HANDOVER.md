@@ -207,6 +207,11 @@ building anything; they hold the agreed decisions and the reasons for them.**
   new views are cheap to try; List and To-do views are the next candidates.
   Not chosen: status, advance notice, quick date buttons, day journal,
   linked note/contact from New, alarm list.
+- **Books access:** Launcher -> Books (CrossPoint's library), Files, the
+  reading widget (on by default, shows progress, resumes the book), and button
+  actions Continue reading / Library. **Wake always opens Today** (owner's
+  choice), even mid-book; the widget resumes the page. No Books slot in the
+  app strip.
 - **CrossPoint files CrossPDA will edit** (merge-conflict watch list):
   `ActivityManager`, `BaseTheme.cpp`, `main.cpp` boot path, `SleepActivity`,
   `EpubReaderActivity`. Keep each edit a small hook.

@@ -29,11 +29,19 @@ Every PIM screen, including Today and the Launcher, SHALL show a strip with five
 - **THEN** the Tasks list opens
 
 ### Requirement: Buttons map to actions chosen by the user
-Each of Home, Left and Right SHALL have a tap action and a hold action chosen from a fixed list: Today, Launcher, Calendar, Contacts, Tasks, Notes, Quick note, Previous, Next, Jump to today, Search, Sync and None. Mappings SHALL persist.
+Each of Home, Left and Right SHALL have a tap action and a hold action chosen from a fixed list: Today, Launcher, Calendar, Contacts, Tasks, Notes, Quick note, Continue reading, Library, Previous, Next, Jump to today, Search, Sync and None. Mappings SHALL persist.
 
 #### Scenario: Remapping
 - **WHEN** the user maps Left-hold to Quick note
 - **THEN** holding Left on any PIM screen opens a new quick note
+
+### Requirement: Book actions for buttons
+Continue reading SHALL reopen the book last read at its saved position, or open the library if no book has been read. Library SHALL open CrossPoint's library.
+
+#### Scenario: Hold Right to read
+- **GIVEN** Right hold is mapped to Continue reading
+- **WHEN** Right is held on any PIM screen
+- **THEN** the last book opens where reading stopped
 
 ### Requirement: Default button actions
 By default, Home tap SHALL go to the chosen home screen and Home hold to the other one (Today or Launcher); because the strip also has Home, the Home key MAY be remapped to anything. Left and Right taps SHALL be Previous and Next: day in Calendar, page in lists, and in a detail screen, page through the body if it is longer than the screen, otherwise the previous or next item.
