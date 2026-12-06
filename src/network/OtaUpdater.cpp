@@ -18,11 +18,22 @@
 #include "FirmwareBoardTag.h"
 #include "FirmwareFlasher.h"
 
+// Release JSON URL (GitHub API releases/latest); empty disables update checks.
+#ifndef CROSSPDA_RELEASES_URL
+#define CROSSPDA_RELEASES_URL ""
+#endif
+
 namespace {
-constexpr char latestReleaseUrl[] = "https://api.github.com/repos/crosspoint-reader/crosspoint-reader/releases/latest";
+constexpr char latestReleaseUrl[] = CROSSPDA_RELEASES_URL;
 }  // namespace
 
+bool OtaUpdater::isConfigured() { return latestReleaseUrl[0] != '\0'; }
+
 OtaUpdater::OtaUpdaterError OtaUpdater::checkForUpdate() {
+  if (!isConfigured()) {
+    LOG_INF("OTA", "No release URL in this build; update check skipped");
+    return NO_UPDATE;
+  }
   LOG_DBG("OTA", "Checking for update (current: %s)", CROSSPOINT_VERSION);
 
   // Stream the ~32KB release JSON straight into the parser as it arrives.

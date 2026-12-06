@@ -77,8 +77,29 @@ pio run -e x4pro -t upload       # flash over USB (owner does this; replaces dev
 - Stock `pio run -e x4pro` **builds successfully** (about 4 minutes from a cold
   cache). RAM 34.5% (113,140 of 327,680 B internal DRAM, not counting PSRAM);
   **flash 81.8%** (5,362,782 of 6,553,600 B app partition).
-- Not yet flashed to the device.
-- No PIM code yet. Planning for steps 1-2 is captured in OpenSpec (below).
+- **The owner has no X4 Pro yet** (as of 2026-12-06). All testing is in the
+  Windows emulator (below); every on-device check (hardware tasks 1.1-1.3, the
+  on-device parts of 2.3 and 8.3) waits for the device.
+- Task 2.3 done in code (updates off unless `CROSSPDA_RELEASES_URL` is set; see
+  Gotchas). Owner accepted the behaviour on 2026-12-06. No PIM code yet.
+  Planning for steps 1-2 is captured in OpenSpec (below).
+
+### Emulator (Windows)
+
+`C:\Users\Ben\Documents\Codex\crosspoint-builder-test` (local git repo, no
+remote; its own HANDOVER.md). It runs the real firmware and SDK with the X4 Pro
+hardware faked. It builds **only from GitHub**, so work must be pushed to a
+branch first:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\Ben\Documents\Codex\crosspoint-builder-test\Run-Crosspoint.ps1" -Repository https://github.com/zeroesandonesdev/CrossPDA -Revision crosspda
+```
+
+`-RunLast` reopens the last build. Keys: arrows = side buttons, P = power,
+H/Esc = Home, mouse = touch. SD card = `data\sdcard`. Not emulated: Wi-Fi
+(always offline), Bluetooth, USB, OTA, e-ink timing/ghosting, real heap
+limits, timer wake. Tested with CrossPDA `1295311d`; new SDK use may need
+emulator additions.
 
 ## Plan and specs (OpenSpec)
 
@@ -238,21 +259,37 @@ building anything; they hold the agreed decisions and the reasons for them.**
 
 ## Next steps
 
-1. Owner flashes the stock build to prove the flash path.
-2. Start `core-data-model` tasks group 1 (hardware checks). The open-licence
-   font is chosen in step 2 with real screens.
-3. Work through `openspec/changes/core-data-model/tasks.md` in order.
+1. Continue `core-data-model` from task 2.1 (store library skeleton), then
+   2.2, 2.4 and groups 3-8, testing on the PC and in the emulator. Group 1
+   (hardware checks) waits for the device.
+2. When the device arrives: flash the stock build, run the hardware checks and
+   the on-device parts of 2.3.
+3. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
+   `CROSSPDA_RELEASES_URL` to the fork's `releases/latest` API URL so
+   over-the-air updates come from the owner's GitHub (tag format and asset name
+   `crosspoint-<tag>-x4pro.bin` in Gotchas).
 
 ## Gotchas
 
 - **Renamed twice on 2026-12-06: InkPIM -> CrossPalm -> CrossPDA** (folder,
   GitHub repo, branch). GitHub redirects the old repo URLs. SESSIONS.md entries
   from before each rename keep the old name, by design.
-- **Inherited OTA updater points at stock CrossPoint**
-  (`src/network/OtaUpdater.cpp:22`, `crosspoint-reader/crosspoint-reader`
-  releases). Until task 2.3 of `core-data-model` retargets it, never accept an
-  over-the-air update on a CrossPDA device: it would install stock CrossPoint
-  and remove the organiser.
+- **Over-the-air updates are off unless the build sets `CROSSPDA_RELEASES_URL`**
+  (task 2.3, `src/network/OtaUpdater.cpp`). With no value, Settings -> Check for
+  Updates says "Updates are not available for this build" and never turns on
+  Wi-Fi. Builds made before task 2.3 still point at stock CrossPoint: don't
+  accept an update on those. To enable, set it in `platformio.local.ini` or
+  `build_flags` as a **quoted C string** pointing at the GitHub **API** JSON
+  endpoint (not the releases web page):
+  `-DCROSSPDA_RELEASES_URL=\"https://api.github.com/repos/zeroesandonesdev/CrossPDA/releases/latest\"`.
+  Before enabling, a release process must exist: the updater compares the
+  release tag with `CROSSPOINT_VERSION` and downloads the asset named
+  `crosspoint-<tag>-<board>.bin` (`x4pro` here).
+- **Deferred from task 2.3's reviews:** README.md still describes stock
+  CrossPoint's GitHub-release updates (inherited text, for a later README
+  pass); `OtaUpdateActivity::skipLoopDelay()` returns true in every state, so
+  the result screens spin the main loop without idle delays until Back or
+  auto-sleep (inherited behaviour, small power cost).
 - **Flashing `firmware.factory.bin` wipes the NVS area** (0x9000-0xE000 is all
   0xFF in that image; checked 2026-12-06). That regenerates CrossPoint's device
   secret (`lib/DeviceSecret`), so DRM book passphrases may be needed again. To

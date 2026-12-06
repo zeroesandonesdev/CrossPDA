@@ -160,6 +160,15 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   design D10's "edit raw Markdown" with a styled editor; underline stored as
   `<u>` for Joplin compatibility.
 
+- Resumed in `~/CrossPDA`. Another chat had set up a Windows emulator that
+  builds the fork from GitHub; relaunched it. Implemented task 2.3: OTA
+  release URL is now build flag `CROSSPDA_RELEASES_URL`, empty by default, so
+  default builds show "Updates are not available for this build" and never
+  turn on Wi-Fi (no CrossPDA release process exists yet). Four review agents
+  found nothing blocking; accepted fixes applied, README and a power nit
+  deferred. Owner accepted the behaviour, wants OTA from their GitHub later,
+  and **has no X4 Pro yet**, so testing is emulator-only for now.
+
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.
 - ~~Openly licensed word-frequency lists (step 2).~~ Settled 2026-12-06: SCOWL + wordfreq.

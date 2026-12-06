@@ -29,6 +29,8 @@ class OtaUpdater {
   size_t getTotalSize() const { return totalSize; }
 
   OtaUpdater() = default;
+  // False when the build has no CROSSPDA_RELEASES_URL.
+  static bool isConfigured();
   bool isUpdateNewer() const;
   const std::string& getLatestVersion() const;
   OtaUpdaterError checkForUpdate();
