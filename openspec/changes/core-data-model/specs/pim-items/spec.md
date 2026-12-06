@@ -123,7 +123,7 @@ Every item SHALL have a private flag, off by default. The flag SHALL be stored a
 An item MAY record where it came from: a kind (email, web page, shared text or other), who it was from or written by, the original date, and a reference such as an email message ID or a web address. All parts SHALL be optional, and editing the item SHALL NOT change its source.
 
 #### Scenario: Shared email
-- **WHEN** an email from "Bob Smith" sent on 3 December is shared to InkPIM as a note
+- **WHEN** an email from "Bob Smith" sent on 3 December is shared to CrossPalm as a note
 - **THEN** the note's source has kind email, from "Bob Smith", date 3 December and the email's message ID
 
 #### Scenario: Editing keeps the source

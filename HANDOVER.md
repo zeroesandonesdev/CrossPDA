@@ -1,11 +1,11 @@
-# InkPIM — handover
+# CrossPalm — handover
 
 Current state of the project. Rewritten in place; the dated history is in
 [SESSIONS.md](SESSIONS.md).
 
 ## What this is
 
-InkPIM is a fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)
+CrossPalm is a fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)
 (open-source ESP32 e-reader firmware, MIT licence) that adds a Palm-Pilot-style
 personal information manager to the **Xteink X4 Pro**:
 
@@ -39,11 +39,11 @@ From `platformio.ini` `[env:x4pro]` and `freeink-sdk/docs/xteink-x4pro-support.m
 
 ## Repository layout
 
-- `/home/ben/InkPIM` (inside WSL, not `/mnt/c`, for build speed).
-- Remotes: `origin` = github.com/zeroesandonesdev/InkPIM (the fork),
+- `/home/ben/CrossPalm` (inside WSL, not `/mnt/c`, for build speed).
+- Remotes: `origin` = github.com/zeroesandonesdev/CrossPalm (the fork),
   `upstream` = crosspoint-reader/crosspoint-reader.
-- Branches: **`inkpim`** = our work. `develop` = untouched mirror of upstream;
-  merge `upstream/develop` into `inkpim` to pick up CrossPoint fixes.
+- Branches: **`crosspalm`** = our work. `develop` = untouched mirror of upstream;
+  merge `upstream/develop` into `crosspalm` to pick up CrossPoint fixes.
 - Planned: the store in `lib/PimStore/` (builds into firmware and host tests),
   PIM screens in `src/activities/pim/`, host tests in `test/pim_*`. Touch
   CrossPoint's own code as little as possible (mainly the home screen and Home
@@ -57,7 +57,7 @@ From `platformio.ini` `[env:x4pro]` and `freeink-sdk/docs/xteink-x4pro-support.m
 ## Build and flash
 
 ```sh
-cd /home/ben/InkPIM
+cd /home/ben/CrossPalm
 source .venv/bin/activate        # pioarduino PlatformIO Core 6.1.19, Python 3.13
 pio run -e x4pro                 # build
 pio run -e x4pro -t upload       # flash over USB (owner does this; replaces device firmware)
@@ -73,7 +73,7 @@ pio run -e x4pro -t upload       # flash over USB (owner does this; replaces dev
 
 ## Status
 
-- Version: unmodified upstream CrossPoint at `68d2bc00` on branch `inkpim`.
+- Version: unmodified upstream CrossPoint at `68d2bc00` on branch `crosspalm`.
 - Stock `pio run -e x4pro` **builds successfully** (about 4 minutes from a cold
   cache). RAM 34.5% (113,140 of 327,680 B internal DRAM, not counting PSRAM);
   **flash 81.8%** (5,362,782 of 6,553,600 B app partition).
@@ -83,7 +83,7 @@ pio run -e x4pro -t upload       # flash over USB (owner does this; replaces dev
 ## Plan and specs (OpenSpec)
 
 Planning is done with OpenSpec (`openspec` CLI 2.3.0, schema `spec-driven`,
-root `/home/ben/InkPIM/openspec/`). **Read the change documents before
+root `/home/ben/CrossPalm/openspec/`). **Read the change documents before
 building anything; they hold the agreed decisions and the reasons for them.**
 
 - `openspec/changes/core-data-model/`: **step 1, ready to implement.** Proposal,
@@ -93,7 +93,16 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - `openspec/changes/pim-apps-ui/`: **step 2, requirements only.** Proposal and 4
   specs (`pim-home`, `pim-navigation`, `pim-item-screens`, `pim-text-entry`).
   Design and tasks are written when step 2 starts.
+- `openspec/changes/hub-sync/`: **step 3, requirements only.** Desktop app,
+  sync protocol between copies, plugin host, Share to CrossPalm (specs
+  `pim-sync`, `hub-app`, `hub-plugins`, `share-to-crosspalm`).
+- `openspec/changes/joplin-plugin/`: **step 4, requirements only** (spec
+  `joplin-sync`).
+- `openspec/changes/android-hub/`: **step 5, requirements only** (specs
+  `hub-android`, `android-calendar-contacts`, `share-from-android`).
 - `openspec list` shows changes; `openspec status --change <name>` shows progress.
+  `openspec view` shows "0 specs" until a change is built and archived: specs
+  live inside their change until then.
 
 ### Roadmap
 
@@ -116,7 +125,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - **Notebooks are the categories** for all four apps: a nested tree, one
   notebook per item, a parent includes its children, and a default notebook for
   new items. **Tags** stay in the data model, with no device screens yet.
-- **Store:** an append-only, checksummed log in `/InkPIM/records.log` on the SD
+- **Store:** an append-only, checksummed log in `/CrossPalm/records.log` on the SD
   card (not SQLite, for program space; not under `/.crosspoint/`, which is a
   disposable cache), loaded into PSRAM. Sync-ready from day one: 128-bit random
   IDs, origin copy ID, hybrid-clock versions, deletion markers, unknown fields
@@ -124,7 +133,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - **Repeats:** Palm-level event repeats as an iCalendar RRULE subset; tasks
   repeat on a fixed schedule, showing only the latest missed occurrence.
 - **Sync architecture:** hub-based, like HotSync conduits. The device only
-  speaks InkPIM's own protocol to the desktop/Android app; plugins there
+  speaks CrossPalm's own protocol to the desktop/Android app; plugins there
   translate to Joplin, Google and so on. The device may fetch public, keyless
   data directly (weather from Open-Meteo, as a user setting).
 - **Joplin:** owner uses E2EE with a self-hosted Joplin Server, so the device
@@ -136,7 +145,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - **UI:** portrait main view (Palm's 160x160 at 3x = 480 px width); home is
   Today (widgets) or Launcher, by user choice; app strip on every screen;
   user-remappable buttons; one detail screen for every item.
-- **No email client.** Instead, "Share to InkPIM" in the hub apps (Android
+- **No email client.** Instead, "Share to CrossPalm" in the hub apps (Android
   share sheet; desktop drag and drop, paste, or an optional capture mailbox)
   turns emails, web pages and text into notes. Items carry an optional
   **source** (kind, from, date, reference) for this.
@@ -164,6 +173,15 @@ building anything; they hold the agreed decisions and the reasons for them.**
 3. Work through `openspec/changes/core-data-model/tasks.md` in order.
 
 ## Gotchas
+
+- **Renamed from InkPIM to CrossPalm on 2026-12-06** (folder, GitHub repo, branch
+  `inkpim` -> `crosspalm`). GitHub redirects the old repo URL. SESSIONS.md
+  entries from before the rename still say InkPIM, by design.
+- **`gh` defaults to the `upstream` remote** (CrossPoint) in this clone. Always
+  pass `--repo zeroesandonesdev/CrossPalm` to `gh` commands that change a repo.
+- **`grep` here is ugrep**, which prints paths without a leading `./`.
+- "Palm" is a trademark. Fine for a personal project; worth reconsidering the
+  name before distributing builds publicly.
 
 - **Flash space is the tight resource, not RAM.** `partitions.csv` gives each of
   the two OTA app slots (`app0`, `app1`) 0x640000 = 6.4 MB, and stock CrossPoint

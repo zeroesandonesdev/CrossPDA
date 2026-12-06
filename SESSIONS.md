@@ -1,4 +1,4 @@
-# InkPIM — session log
+# CrossPalm (formerly InkPIM) — session log
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
@@ -81,6 +81,17 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   tap (no long-press). Link is context-aware and mixes role changes (Make it a
   task, Schedule it) with linking other items, so the owner's note -> task ->
   calendar workflow is one button. Owner wanted links never hidden in menus.
+
+- Captured steps 3-5 as draft OpenSpec changes (proposal + specs):
+  `hub-sync`, `joplin-plugin`, `android-hub`, so everything decided in the
+  discussion is in a spec, not just in HANDOVER.md. Added birthdays and
+  anniversaries in the calendar to `pim-item-screens`.
+- **Renamed the project from InkPIM to CrossPalm** at the owner's request:
+  folder `/home/ben/CrossPalm`, GitHub repo `zeroesandonesdev/CrossPalm`,
+  branch `crosspalm` (old `inkpim` branch deleted), SD folder `/CrossPalm/`
+  in the specs. `.venv` was recreated because it stores absolute paths. Older
+  log entries above keep the old name on purpose. First `gh repo rename` went
+  to the upstream remote by default and was refused (404); no harm done.
 
 **Open**
 - Open-licence font (step 2).

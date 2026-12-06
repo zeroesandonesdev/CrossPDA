@@ -161,6 +161,14 @@ The Calendar SHALL offer a day view (untimed and multi-day events at the top, th
 - **WHEN** the day view for 3 August is shown
 - **THEN** the holiday appears at the top as an untimed event
 
+### Requirement: Birthdays and anniversaries appear in the calendar
+Contacts' birthdays and anniversaries SHALL appear every year as untimed entries in the day, week and month views, without creating event items. Tapping one SHALL open the contact.
+
+#### Scenario: Birthday in the day view
+- **GIVEN** Bob Smith's birthday is 14 March
+- **WHEN** the day view for 14 March of any year is shown
+- **THEN** "Bob Smith's birthday" appears at the top, and tapping it opens Bob's contact
+
 ### Requirement: Changing a repeating event asks what to change
 Editing or deleting an occurrence of a repeating event SHALL ask whether to change this occurrence only or the whole series.
 
