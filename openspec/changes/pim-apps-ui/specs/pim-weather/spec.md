@@ -25,25 +25,30 @@ Values described as current or "next" SHALL use the hourly reading nearest to th
 - **THEN** both show the 11:00 reading's temperature
 
 ### Requirement: Hourly forecast
-The app SHALL show the next 48 hours, one row per hour, with temperature, condition and rain chance, a page at a time with Next and Previous.
+The app SHALL show the next 48 hours, one row per hour, with temperature, feels-like temperature, condition, rain chance and rain amount in millimetres, a page at a time with Next and Previous.
 
 #### Scenario: Paging
 - **WHEN** Next is pressed on the first hourly page
 - **THEN** the following hours are shown
 
 ### Requirement: Seven-day forecast
-The app SHALL show 7 days with high and low, condition, rain chance and wind. Tapping a day SHALL show that day's hourly forecast.
+The app SHALL show 7 days with high and low, condition, rain chance, total rain in millimetres and wind. Tapping a day SHALL show that day's hourly forecast.
 
 #### Scenario: Saturday detail
 - **WHEN** Saturday is tapped in the 7-day view
 - **THEN** Saturday's hourly forecast is shown
 
 ### Requirement: Extra details
-For the selected place, the app SHALL show sunrise and sunset, wind speed, direction and gusts, UV index, and pressure.
+For the selected place, the app SHALL show sunrise and sunset, wind speed, direction and gusts, UV index, pressure, humidity, dew point, visibility and cloud cover.
 
 #### Scenario: Sunset
 - **WHEN** the details are shown
 - **THEN** today's sunrise and sunset times are listed
+
+#### Scenario: Fog
+- **GIVEN** visibility is forecast at 200 m at 08:00
+- **WHEN** the details for 08:00 are shown
+- **THEN** visibility 200 m and the cloud cover are listed
 
 ### Requirement: Saved places
 The user SHALL be able to search places by name, save several, rename and reorder them, and choose a default. The default place SHALL be used by the Today widget and the calendar. Saved places SHALL be kept in the store so they sync.

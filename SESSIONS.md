@@ -137,9 +137,13 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   same row counts at every density). Font question settled: built-in Noto
   Sans and Ubuntu, both openly licensed.
 
+- Settled step 2's open choices: word lists from SCOWL + wordfreq; weather adds
+  feels-like, rain amount, humidity, dew point, visibility and cloud cover;
+  the alarm-wake hardware test stays as step 1 task 1.1.
+
 **Open**
 - ~~Open-licence font (step 2).~~ Settled 2026-12-06: built-in Noto Sans / Ubuntu.
-- Openly licensed word-frequency lists for English (UK) and (US) (step 2).
+- ~~Openly licensed word-frequency lists (step 2).~~ Settled 2026-12-06: SCOWL + wordfreq.
 - Only ~1.2 MB of app flash is free. Watch the binary size as the apps grow
   (options in HANDOVER.md, Gotchas).
 - The owner needs to flash a stock build to prove the flash path works.

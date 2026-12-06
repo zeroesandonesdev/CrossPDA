@@ -272,6 +272,14 @@ words. It starts from the second letter.
 2. **The common-words list.** This is a file on the SD card, one per language
    (`/CrossPDA/words/en-GB.txt`, `en-US.txt`), sorted, with `word<TAB>frequency`
    lines.
+   - **Source:** the files are generated on the PC by a script in `tools/words/`.
+   - **SCOWL** decides which words are valid British or American spellings.
+   - **wordfreq** supplies how common each word is, and its English frequencies
+     are shared by both files.
+   - A `/CrossPDA/words/LICENSES.txt` notice ships with the files: SCOWL's
+     permissive licence, and wordfreq's CC BY-SA 4.0 with attribution. The
+     share-alike term covers only the generated list files, not the firmware.
+   - Other languages need only another generated file.
    - At load, a two-letter prefix table of file offsets is built in memory.
    - A query reads only its prefix's block and keeps the three most frequent
      words.
@@ -303,11 +311,24 @@ written back on change (core task 4.7).
 - `HttpDownloader` makes the requests. Each place gets one Open-Meteo
   `/v1/forecast` request with these parameters:
   - `latitude` and `longitude`, rounded to 2 decimal places;
-  - the hourly and daily fields the screens use;
+  - the hourly and daily fields listed below;
   - `forecast_days=7`;
   - `timezone=auto`.
 - The response is parsed with an ArduinoJson filter as it streams, so only the
   needed arrays are kept.
+- The fields requested are:
+  - **hourly:** `temperature_2m`, `apparent_temperature`, `weather_code`, `is_day`,
+    `precipitation_probability`, `precipitation`, `wind_speed_10m`,
+    `wind_direction_10m`, `wind_gusts_10m`, `uv_index`, `pressure_msl`,
+    `relative_humidity_2m`, `dew_point_2m`, `visibility` and `cloud_cover`;
+  - **daily:** `weather_code`, `temperature_2m_max`, `temperature_2m_min`,
+    `precipitation_probability_max`, `precipitation_sum`, `wind_speed_10m_max`,
+    `wind_gusts_10m_max`, `wind_direction_10m_dominant`, `uv_index_max`,
+    `sunrise` and `sunset`.
+
+  These field names match the requests in the owner's BigWeather, which already
+  work, plus the extras the spec asks for. All "now" values come from the hourly
+  arrays (nearest hour), so no `current` block is requested.
 - Place search uses Open-Meteo's geocoding API.
 - With the Device source, the fetch happens after Today is drawn on wake. It
   brings Wi-Fi up only if a saved network is in range, is limited to 20
@@ -489,10 +510,6 @@ D3).
 
 ## Open Questions
 
-- **Which openly licensed English (UK) and English (US) word-frequency lists to
-  ship.** The file format and suggester (D12) work with any sorted list of words
-  with frequencies.
-- **Exact Open-Meteo hourly and daily fields.** They are chosen from the screens
-  in `pim-weather` when building D14, and don't change the cache design.
 - **Which wake method in D15.** This is decided by hardware check 1.1 in
-  `core-data-model`; both paths are designed.
+  `core-data-model`, as planned (the owner chose not to test it early); both
+  paths are designed.
