@@ -105,6 +105,12 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   **file import**, **book highlights to Notes**, **templates**. New specs:
   `firmware-updates`, `pim-weather`, `pim-import`, `reader-to-notes`.
 
+- Checked that flashing keeps data: everything CrossPDA and CrossPoint keep is
+  on the SD card, except NVS (device secret, time floor, hardware cache).
+  App-image flashing keeps NVS; `firmware.factory.bin` wipes it (verified in
+  the built image). Added flashing requirements to `firmware-updates`,
+  settings-in-the-store to `pim-store`, and tasks 4.7 and 8.3.
+
 **Open**
 - Open-licence font (step 2).
 - Only ~1.2 MB of app flash is free. Watch the binary size as the apps grow

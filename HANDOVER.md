@@ -193,6 +193,14 @@ building anything; they hold the agreed decisions and the reasons for them.**
   releases). Until task 2.3 of `core-data-model` retargets it, never accept an
   over-the-air update on a CrossPDA device: it would install stock CrossPoint
   and remove the organiser.
+- **Flashing `firmware.factory.bin` wipes the NVS area** (0x9000-0xE000 is all
+  0xFF in that image; checked 2026-12-06). That regenerates CrossPoint's device
+  secret (`lib/DeviceSecret`), so DRM book passphrases may be needed again. To
+  update a device, use `pio run -e x4pro -t upload` or `firmware.bin` at
+  0x10000. The SD card (all CrossPDA data and settings, CrossPoint's
+  `/.crosspoint/` settings and Wi-Fi) is never touched by flashing.
+- **CrossPDA settings go in the store (`/CrossPDA/`)**, never in NVS or
+  `/.crosspoint/`, which CrossPoint documents as safe to delete.
 - **`gh` defaults to the `upstream` remote** (CrossPoint) in this clone. Always
   pass `--repo zeroesandonesdev/CrossPDA` to `gh` commands that change a repo.
 - **`grep` here is ugrep**, which prints paths without a leading `./`.

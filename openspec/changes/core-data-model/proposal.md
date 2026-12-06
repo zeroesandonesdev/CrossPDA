@@ -57,8 +57,8 @@ shape and its sync-readiness are settled now, before any screens exist.
   occurrences, and missed-occurrence behaviour for tasks.
 - `pim-store`: keeping data on the SD card: durability across power loss, IDs,
   versions, deletion markers, trash, backups, and the queries the apps rely on.
-- `firmware-updates`: where over-the-air updates come from, and protecting the
-  store during an update.
+- `firmware-updates`: where over-the-air updates come from, and making sure
+  updating or flashing a new build never loses data or settings.
 
 ### Modified Capabilities
 

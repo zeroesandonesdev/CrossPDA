@@ -8,6 +8,14 @@ record carries so that later sync between copies needs no format change.
 
 ## ADDED Requirements
 
+### Requirement: CrossPDA settings are kept with the store
+All CrossPDA settings (such as home screen, widgets, button mappings, density, refresh, date formats, weather places and the private PIN) SHALL be stored as records in the store in `/CrossPDA/`, and SHALL be included in backups. They SHALL NOT be stored in the internal settings area (NVS) or under `/.crosspoint/`.
+
+#### Scenario: Reader cache cleared
+- **GIVEN** the home screen is set to Launcher and two weather places are saved
+- **WHEN** the user deletes `/.crosspoint/` and restarts
+- **THEN** the home screen is still Launcher and both places are still saved
+
 ### Requirement: Store lives in its own folder on the SD card
 The store SHALL keep all of its files in the `/CrossPDA/` folder at the root of the SD card. It SHALL NOT keep data under `/.crosspoint/`, which CrossPoint treats as a disposable cache.
 

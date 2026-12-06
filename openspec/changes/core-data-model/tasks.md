@@ -30,6 +30,7 @@
 - [ ] 4.4 Implement event fields (all-day or timed, multi-day, location, empty time zone, alarm offsets, end-before-start rejected); verify the matching `pim-items` scenarios
 - [ ] 4.5 Implement deletion markers for every record type and exclude deleted records from all queries; verify the `pim-store` deletion scenario
 - [ ] 4.6 Implement the trash (D13): trashed time, hidden from queries, restore with links, purge after 30 days or on request; verify the `pim-store` trash scenarios
+- [ ] 4.7 Implement CrossPDA settings as store records (included in backups, never in NVS or `/.crosspoint/`); verify the `pim-store` settings scenario
 
 ## 5. Notebooks, tags and links
 
@@ -57,6 +58,7 @@
 
 - [ ] 8.1 Add a temporary debug hook (serial command, compiled only into the `x4pro` debug environment) that creates sample data matching the measured Joplin size (360 items, 112 notebooks, 1.25 MB text) and reports open time, compaction time, PSRAM and firmware size; verify on the X4 Pro that open is under 2 s and that the store's added code is within the 120 KB budget, and record the figures in HANDOVER.md
 - [ ] 8.2 Power-cycle the device during repeated saves from the debug hook (at least 10 times), and verify every reopen loads cleanly with no lost saved records
+- [ ] 8.3 Flash-over check: with sample data, changed CrossPDA settings, a saved Wi-Fi network and a book in progress, flash a newer build with `pio run -e x4pro -t upload`, then with the web installer's "Custom .bin" using `firmware.bin`; verify after each that all of them survive, and record in HANDOVER.md which offset the web installer writes
 
 ## Workflow follow-up
 
