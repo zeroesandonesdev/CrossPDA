@@ -6,6 +6,7 @@
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
+#include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <PimDateFormat.h>
@@ -15,6 +16,7 @@
 #include <utility>
 
 #include "CrossPointSettings.h"
+#include "CrossPointState.h"
 #include "PimService.h"
 #include "PimStatusIcons.h"
 #include "activities/ActivityManager.h"
@@ -111,7 +113,66 @@ void PimScreen::loop() {
   const auto route = routeTouch(mappedInput);
   if (route.routed && app.invalidated()) requestUpdate();
   if (route) return;
+  const pim::ui::ButtonAction action = pressedButtonAction();
+  if (action != pim::ui::ButtonAction::None) {
+    runButtonAction(action);
+    return;
+  }
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) finish();
+}
+
+pim::ui::ButtonAction PimScreen::pressedButtonAction() const {
+  using pim::ui::PimButton;
+  using pim::ui::Press;
+  using Button = MappedInputManager::Button;
+  // The X4 Pro's Left and Right keys are the side pair Up and Down, which the
+  // reader's front-button remapping doesn't touch.
+  PimButton button;
+  Press press;
+  if (mappedInput.wasOrganiserHomeTapped() || mappedInput.wasOrganiserHomeHeld()) {
+    button = PimButton::Home;
+    press = mappedInput.wasOrganiserHomeHeld() ? Press::Hold : Press::Tap;
+  } else if (mappedInput.wasLongPressed(Button::Up, pim::ui::kButtonHoldMs)) {
+    button = PimButton::Left;
+    press = Press::Hold;
+  } else if (mappedInput.wasLongPressed(Button::Down, pim::ui::kButtonHoldMs)) {
+    button = PimButton::Right;
+    press = Press::Hold;
+  } else if (mappedInput.wasReleased(Button::Up) || mappedInput.wasReleased(Button::Down)) {
+    button = mappedInput.wasReleased(Button::Up) ? PimButton::Left : PimButton::Right;
+    press = Press::Tap;
+  } else {
+    return pim::ui::ButtonAction::None;
+  }
+  const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
+  return pim::ui::buttonAction(settings.buttons, settings.home.home, button, press);
+}
+
+void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
+  using pim::ui::ButtonAction;
+  LOG_DBG("PIM", "Button action %u", static_cast<unsigned>(action));
+  if (onButtonAction(action)) return;
+  switch (action) {
+    case ButtonAction::Today:
+    case ButtonAction::Launcher:
+      onGoHome();  // until Today and the Launcher exist (tasks 1.13, 8.2)
+      return;
+    case ButtonAction::ContinueReading:
+      app.clearTapFlash();
+      if (!APP_STATE.openEpubPath.empty() && Storage.exists(APP_STATE.openEpubPath.c_str())) {
+        activityManager.goToReader(APP_STATE.openEpubPath);
+      } else {
+        activityManager.goToLibrary();
+      }
+      return;
+    case ButtonAction::Library:
+      app.clearTapFlash();
+      activityManager.goToLibrary();
+      return;
+    default:
+      LOG_DBG("PIM", "Button action %u not available here", static_cast<unsigned>(action));
+      return;
+  }
 }
 
 void PimScreen::requestUpdate(const bool immediate) {

@@ -2,6 +2,7 @@
 
 #if CROSSPDA_PIM
 
+#include <PimButtons.h>
 #include <PimFrameLayout.h>
 
 #include <atomic>
@@ -32,6 +33,7 @@ class PimScreen : public Activity, protected UiAppHost {
   void requestUpdateAndWait() override;
   // Only the status strip opens the control centre (design D6).
   int controlCentreTapBand() const override { return pim::ui::kStatusStripHeight; }
+  bool usesOrganiserButtons() const override { return true; }
 
  protected:
   PimScreen(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
@@ -49,11 +51,17 @@ class PimScreen : public Activity, protected UiAppHost {
   virtual void onAction(uint8_t index) {}  // clear the tap flash first if it leaves the screen
   // The picker arrives with task 1.14.
   virtual void onNotebookPicker() {}
+  // A button action (design D5). Return true if handled; otherwise the frame
+  // does what it can (going home, the book actions) and ignores the rest.
+  virtual bool onButtonAction(pim::ui::ButtonAction action) { return false; }
 
  private:
   // The same for every screen (design D4). Home goes to the home screen; the
   // apps open when they exist.
   void onAppSlot(pim::ui::AppSlot slot);
+  // The action for this frame's button presses, or None.
+  pim::ui::ButtonAction pressedButtonAction() const;
+  void runButtonAction(pim::ui::ButtonAction action);
   static void frameScreen(UiScreen& screen, void* user);
   void buildFrame(UiScreen& screen);
   void buildStatusStrip(UiScreen& screen, freeink::ui::Rect strip);

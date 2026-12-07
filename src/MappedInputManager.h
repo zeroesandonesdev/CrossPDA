@@ -133,6 +133,15 @@ class MappedInputManager {
     homeButtonInput.reset();
     deferredHomeAction = HomeButtonAction::Ignore;
   }
+#if CROSSPDA_PIM
+  // Set each frame by ActivityManager, so it applies from the frame after a
+  // screen change. While on, the Home key adds no
+  // CrossPoint action (so Home doesn't exit); its raw tap and hold are read
+  // below instead. Power-button actions are unchanged.
+  void setOrganiserButtons(bool on) const;
+  bool wasOrganiserHomeTapped() const { return organiserHomeTapped; }
+  bool wasOrganiserHomeHeld() const { return organiserHomeHeld; }
+#endif
   bool wasMenuGesture() const;
   // Bottom-edge up-swipe as the reader-menu gesture (SHOW_READER_MENU's Swipe
   // Up option). Only meaningful on home-key boards, where Home lives on the
@@ -192,6 +201,18 @@ class MappedInputManager {
   mutable bool deferredPowerSleepFrame = false;
   mutable HomeButtonAction homeAction = HomeButtonAction::Ignore;
   mutable HomeButtonAction deferredHomeAction = HomeButtonAction::Ignore;
+  bool organiserButtonsOn() const {
+#if CROSSPDA_PIM
+    return organiserButtons;
+#else
+    return false;
+#endif
+  }
+#if CROSSPDA_PIM
+  mutable bool organiserButtons = false;
+  mutable bool organiserHomeTapped = false;
+  mutable bool organiserHomeHeld = false;
+#endif
   mutable bool touchHeldOverrideValid = false;
   mutable unsigned long touchHeldOverrideMs = 0;
   mutable unsigned long touchHeldOverrideAt = 0;

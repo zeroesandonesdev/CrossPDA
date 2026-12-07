@@ -127,4 +127,11 @@ bool PimService::setHome(const pim::ui::HomeSettings& home) {
   return true;
 }
 
+bool PimService::setButtons(const pim::ui::ButtonSettings& buttons) {
+  if (!opened || !pim::ui::saveButtons(pimStore, buttons)) return false;
+  RenderLock lock;
+  currentSettings.buttons = buttons;
+  return true;
+}
+
 #endif  // CROSSPDA_PIM

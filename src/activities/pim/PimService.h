@@ -43,6 +43,7 @@ class PimService {
   // from a copy of settings() so fields from newer firmware are kept.
   bool setAppearance(const pim::ui::AppearanceSettings& appearance);
   bool setHome(const pim::ui::HomeSettings& home);
+  bool setButtons(const pim::ui::ButtonSettings& buttons);
 
   // Local date (YYYYMMDD) and seconds since midnight; false until the clock is
   // trusted. Any task.

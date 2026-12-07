@@ -14,7 +14,7 @@ namespace pim::ui {
 enum SettingsArea : uint8_t {
   kAreaAppearance = 2,  // appearance and formats
   kAreaHome = 3,        // home and timeline
-  kAreaNavigation = 4,  // navigation and buttons (not used yet)
+  kAreaNavigation = 4,  // navigation and buttons
   kAreaWeather = 5,     // not used yet
   kAreaClock = 6,       // not used yet
   kAreaSecurity = 7,    // security and typing (not used yet)
@@ -44,9 +44,22 @@ struct HomeSettings {
   PVector<RawField> unknown;
 };
 
+// Button choices (PimButtons.h), indexed [PimButton][Press]. kButtonDefault
+// means not chosen: the default applies.
+constexpr uint8_t kButtonDefault = 0xFF;
+constexpr uint8_t kLastButtonAction = 14;  // ButtonAction::Sync
+constexpr uint8_t kPimButtonCount = 3;     // Home, Left, Right
+constexpr uint8_t kPressCount = 2;         // tap, hold
+struct ButtonSettings {
+  uint8_t actions[kPimButtonCount][kPressCount] = {
+      {kButtonDefault, kButtonDefault}, {kButtonDefault, kButtonDefault}, {kButtonDefault, kButtonDefault}};
+  PVector<RawField> unknown;
+};
+
 struct PimSettings {
   AppearanceSettings appearance;
   HomeSettings home;
+  ButtonSettings buttons;
 };
 
 // A missing or out-of-range field keeps its default.
@@ -54,10 +67,13 @@ AppearanceSettings decodeAppearance(const PVector<RawField>& fields);
 PVector<RawField> encodeAppearance(const AppearanceSettings& settings);
 HomeSettings decodeHome(const PVector<RawField>& fields);
 PVector<RawField> encodeHome(const HomeSettings& settings);
+ButtonSettings decodeButtons(const PVector<RawField>& fields);
+PVector<RawField> encodeButtons(const ButtonSettings& settings);
 
 // Areas with no record get the defaults.
 PimSettings loadSettings(const PimStore& store);
 bool saveAppearance(PimStore& store, const AppearanceSettings& settings);
 bool saveHome(PimStore& store, const HomeSettings& settings);
+bool saveButtons(PimStore& store, const ButtonSettings& settings);
 
 }  // namespace pim::ui

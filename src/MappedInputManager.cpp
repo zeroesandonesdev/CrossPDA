@@ -30,7 +30,19 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
       SETTINGS.vibration == CrossPointSettings::VIBRATION_TOUCH_PAGE && gpio.wasCapacitivePagePressed();
   HalHaptics::feedback(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, pagePressed, SETTINGS.hapticIntensity);
   homeAction = HomeButtonAction::Ignore;
-  if (gpio.hasHomeKey()) {
+#if CROSSPDA_PIM
+  organiserHomeTapped = organiserHomeHeld = false;
+  if (organiserButtons && gpio.hasHomeKey()) {
+    // A swipe that crosses the key isn't a press, as in HomeButtonInput.
+    const bool swiped = wasSwipe() != SwipeDir::None;
+    organiserHomeTapped = !swiped && gpio.wasHomeKeyTapped();
+    organiserHomeHeld = !swiped && gpio.wasHomeKeyLongPressed();
+    const bool vibrate = SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF;
+    if (organiserHomeHeld) HalHaptics::longPress(vibrate, SETTINGS.hapticIntensity);
+    if (organiserHomeTapped) HalHaptics::feedback(vibrate, true, SETTINGS.hapticIntensity);
+  }
+#endif
+  if (gpio.hasHomeKey() && !organiserButtonsOn()) {
     homeAction = homeButtonInput.update(millis(), gpio.wasHomeKeyTapped(), gpio.wasHomeKeyLongPressed(),
                                         wasSwipe() != SwipeDir::None, gpio.wasHomeKeyPressed(),
                                         static_cast<HomeButtonAction>(SETTINGS.homeButtonTapAction),
@@ -128,6 +140,14 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
     if (!isPressed(static_cast<Button>(value))) longPressFiredButtons &= ~(1u << value);
   }
 }
+
+#if CROSSPDA_PIM
+void MappedInputManager::setOrganiserButtons(const bool on) const {
+  if (on == organiserButtons) return;
+  organiserButtons = on;
+  resetHomeButtonInput();  // a half-classified double tap mustn't fire later
+}
+#endif
 
 bool MappedInputManager::isNavDirectionSwapped() const {
   const auto orientation = renderer.getOrientation();

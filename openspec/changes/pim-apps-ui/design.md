@@ -139,9 +139,10 @@ CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
 ### D5. Buttons map to actions, not to screens
 
 An action layer on top of `MappedInputManager` turns each physical button's tap
-or hold into an action from the `pim-navigation` list. Hold uses the existing
-long-press timing.
-- PIM screens react to actions, never to raw buttons.
+or hold into an action from the `pim-navigation` list. Hold is 700 ms, the SDK's
+Home-key hold time (`kButtonHoldMs`).
+- PIM screens react to actions, never to raw buttons (Back, a touch
+  gesture on the X4 Pro, excepted).
 - The mapping table is a settings record (D13).
 - The reader keeps CrossPoint's own button remapping (`ButtonRemapActivity`)
   unchanged.

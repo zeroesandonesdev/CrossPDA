@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-07 (pim-apps-ui 1.12: button actions)
+
+**Changed**
+- `lib/PimUi/include/PimButtons.h`: the fixed action list of spec
+  `pim-navigation` (numbers stored in settings area 4), defaults and
+  lookup; only chosen actions are stored, so Home's defaults follow the home
+  screen. 5 PC tests; record format documented.
+- On organiser screens (`Activity::usesOrganiserButtons()`, CROSSPDA_PIM
+  only) `MappedInputManager` skips CrossPoint's Home-key classifier and
+  exposes the raw tap and hold; `PimScreen` maps Home and the X4 Pro side
+  keys (`Up`/`Down`, untouched by the reader's remapping) through the table.
+  Today/Launcher go to CrossPoint Home until those screens exist.
+- Why this seam: overriding `handleHomeGesture()` would only see Home after
+  CrossPoint's classifier (double-tap delay, frontlight/refresh actions on
+  Home still firing).
+- Emulator: Next/Previous on side taps, nothing on a side hold, Today and
+  Launcher on Home tap/hold, CrossPoint's Home handling unchanged elsewhere.
+  Default env size unchanged; x4pro +1.8 KB flash, +16 B RAM.
+
+**Open**
+- Whether picking the current default for Home should stick when the home
+  screen changes (decide with the settings screen, 1.15).
+
 ## 2026-12-07 (pim-apps-ui 1.11: screen history)
 
 **Changed**

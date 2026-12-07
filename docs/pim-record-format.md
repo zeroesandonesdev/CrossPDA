@@ -330,7 +330,7 @@ settings (`pim-apps-ui` design D13).
 | 1 | Store (below) |
 | 2 | Appearance and formats (below) |
 | 3 | Home and timeline (below) |
-| 4 | Navigation and buttons (fields added with those settings) |
+| 4 | Navigation and buttons (below) |
 | 5 | Weather (fields added later) |
 | 6 | Clock (fields added later) |
 | 7 | Security and typing (fields added later) |
@@ -365,6 +365,17 @@ choice for an existing setting needs a new tag.
 | Tag | Field | Type | Values (default first) |
 | --- | --- | --- | --- |
 | 1 | home screen | `u8` | 0 = Today, 1 = Launcher |
+
+**Area 4, navigation and buttons** (spec `pim-navigation`):
+
+| Tag | Field | Type | Values |
+| --- | --- | --- | --- |
+| 1–6 | button action: Home tap, Home hold, Left tap, Left hold, Right tap, Right hold | `u8` | 0 = None, 1 = Today, 2 = Launcher, 3 = Calendar, 4 = Contacts, 5 = Tasks, 6 = Notes, 7 = Quick note, 8 = Continue reading, 9 = Library, 10 = Previous, 11 = Next, 12 = Jump to today, 13 = Search, 14 = Sync |
+
+A field is written only when the user chose an action other than the
+default. Absent = the default: Home tap goes to the home screen (area 3) and
+Home hold to the other one, so these follow a change of home screen; Left
+and Right taps are Previous and Next; holds are None.
 
 ## Spec coverage
 

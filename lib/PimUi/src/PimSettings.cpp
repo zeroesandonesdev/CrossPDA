@@ -13,6 +13,9 @@ constexpr uint16_t kTagFirstWeekday = 5;
 constexpr uint16_t kTagDateOrder = 6;
 // Area 3, home and timeline.
 constexpr uint16_t kTagHomeScreen = 1;
+// Area 4, buttons: tags 1-6 are Home tap, Home hold, Left tap, Left hold,
+// Right tap, Right hold.
+constexpr uint16_t kTagFirstButton = 1;
 
 // The field's u8 value if it is one byte and in [low, high].
 bool readU8(const RawField& field, uint8_t low, uint8_t high, uint8_t& out) {
@@ -100,12 +103,39 @@ PVector<RawField> encodeHome(const HomeSettings& settings) {
   return fields;
 }
 
+ButtonSettings decodeButtons(const PVector<RawField>& fields) {
+  ButtonSettings settings;
+  uint8_t value = 0;
+  for (const RawField& field : fields) {
+    const unsigned slot = field.tag - kTagFirstButton;
+    if (field.tag >= kTagFirstButton && slot < kPimButtonCount * kPressCount) {
+      if (readU8(field, 0, kLastButtonAction, value)) settings.actions[slot / kPressCount][slot % kPressCount] = value;
+    } else {
+      settings.unknown.push_back(field);
+    }
+  }
+  return settings;
+}
+
+// Only chosen actions are written; a missing field means the default.
+PVector<RawField> encodeButtons(const ButtonSettings& settings) {
+  PVector<RawField> fields;
+  for (unsigned slot = 0; slot < kPimButtonCount * kPressCount; ++slot) {
+    const uint8_t value = settings.actions[slot / kPressCount][slot % kPressCount];
+    if (value <= kLastButtonAction) addU8(fields, static_cast<uint16_t>(kTagFirstButton + slot), value);
+  }
+  addUnknown(fields, settings.unknown);
+  return fields;
+}
+
 PimSettings loadSettings(const PimStore& store) {
   PimSettings settings;
   PVector<RawField> fields;
   if (store.readSettings(kAreaAppearance, fields)) settings.appearance = decodeAppearance(fields);
   fields.clear();
   if (store.readSettings(kAreaHome, fields)) settings.home = decodeHome(fields);
+  fields.clear();
+  if (store.readSettings(kAreaNavigation, fields)) settings.buttons = decodeButtons(fields);
   return settings;
 }
 
@@ -115,6 +145,10 @@ bool saveAppearance(PimStore& store, const AppearanceSettings& settings) {
 
 bool saveHome(PimStore& store, const HomeSettings& settings) {
   return store.writeSettings(kAreaHome, encodeHome(settings));
+}
+
+bool saveButtons(PimStore& store, const ButtonSettings& settings) {
+  return store.writeSettings(kAreaNavigation, encodeButtons(settings));
 }
 
 }  // namespace pim::ui

@@ -58,6 +58,9 @@ class Activity {
   // Height of the top band whose taps open the control centre; -1 keeps
   // ActivityManager's default (44 px on its listed screens).
   virtual int controlCentreTapBand() const { return -1; }
+  // True for organiser screens: the Home key skips CrossPoint's Home-button
+  // actions and reaches the screen's own button table (design D5).
+  virtual bool usesOrganiserButtons() const { return false; }
 #endif
   virtual ScreenshotInfo getScreenshotInfo() const { return {}; }
 

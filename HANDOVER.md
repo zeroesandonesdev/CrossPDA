@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026-12-07)
+ctest --test-dir build/test -j8    # whole suite: 1,447 tests, all passing (2026-12-07)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.11 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.12 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -225,8 +225,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     use one tap area per row or grid and work out the part from the tap
     position, or raise the shared capacity (about 300 B RAM per open screen).
     An overflow logs `too many tap areas or handlers`.
-    **Later tasks:** Back currently calls `finish()`; the button-action task
-    should replace that line. Emulator check: a test screen kept in the builder repo
+    **Later tasks:** Back currently calls `finish()`; 1.13 replaces it with
+    the screen history. Emulator check: a test screen kept in the builder repo
     (`tools/crosspda-checks/pim-frame/`, never committed here) with scripted
     taps confirmed the bands, every tap target and the layout area.
   - Status strip (1.8, design D8): `PimScreen::buildStatusStrip()` draws
@@ -281,6 +281,34 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     puts the one instance in `PimService`, moves PIM screens with
     `replaceActivity()` (design D4) and replaces `PimScreen`'s `finish()` on
     Back; it also decides what Back does at Home.
+  - Button actions (1.12, design D5): `lib/PimUi/include/PimButtons.h`
+    has the fixed action list (numbers stored in settings area 4, never
+    renumber), the defaults and `buttonAction()`. Only chosen actions are
+    stored, so Home's defaults follow the home screen. On organiser screens
+    (`Activity::usesOrganiserButtons()`, under `CROSSPDA_PIM`)
+    `ActivityManager` tells `MappedInputManager`, which then skips
+    CrossPoint's Home-button classifier: Home no longer exits by itself, and
+    the Home key's CrossPoint actions (for example frontlight or refresh set
+    on Home) don't fire; power-button actions still do.
+    `PimScreen::pressedButtonAction()` reads Home tap/hold raw and the X4 Pro
+    Left/Right keys as `Button::Up`/`Down` (fixed side pair, untouched by the
+    reader's front-button remapping), hold 700 ms like the Home key.
+    Screens override `onButtonAction()`; otherwise Today and Launcher go to
+    CrossPoint Home (until 1.13/8.2), Continue reading opens
+    `APP_STATE.openEpubPath` or the library, Library opens the library, the
+    rest log "not available here". Emulator (builder test screen): Right/
+    Left taps give Next/Previous, Left hold gives nothing, Home tap and hold
+    give Today and Launcher, and CrossPoint's control centre still closes
+    on Home. Known gaps: the mode switches one frame after a screen change
+    (a Home tap in that frame uses the old handling); picking the current
+    default for Home stores nothing, so it keeps following the home screen
+    (decide before 1.15 whether an explicit pick should stick); a blocking
+    transfer started from an organiser screen (Sync, later) can't be
+    cancelled with Home yet. Hardware checks: a Left hold with action None
+    must not turn the page on release; a Right hold mapped to Library opens
+    it without moving its selection; two quick Home taps land on Home once. That the reader's remapping is unchanged rests on the code:
+    `Up`/`Down` are the fixed side pair, and the classifier is skipped only
+    while an organiser screen is current. Settings screen for the table: 1.15.
   - Control-centre tap band (1.10, design D6): `Activity::controlCentreTapBand()`
     (only in `CROSSPDA_PIM` builds, so other boards are byte-for-byte
     unchanged) returns -1 for CrossPoint's rule (44 px on its listed
