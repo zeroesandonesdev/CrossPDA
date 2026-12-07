@@ -1,0 +1,68 @@
+{
+ "about": "A weekly event with a deleted and a changed occurrence, and a handled repeating task.",
+ "items": [
+  {
+   "allDay": false,
+   "changed": 1798804800000,
+   "created": 1798804800000,
+   "endTime": 1140,
+   "excludedDates": [20270107],
+   "id": "214c1ff0074a0bf4ed258c9639ff05d2",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "repeatRule": "FREQ=WEEKLY;BYDAY=TU,TH",
+   "roles": ["event"],
+   "startDate": 20270105,
+   "startTime": 1080,
+   "title": "Training"
+  },
+  {
+   "changed": 1798804800000,
+   "completedAt": 1798804800000,
+   "created": 1798804800000,
+   "done": false,
+   "dueDate": 20270105,
+   "id": "7d3dba489c44dcceaaea756dc3f90117",
+   "lastHandled": 20270105,
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "priority": 1,
+   "repeatRule": "FREQ=WEEKLY",
+   "roles": ["task"],
+   "title": "Bins out"
+  },
+  {
+   "allDay": false,
+   "changed": 1798804800000,
+   "created": 1798804800000,
+   "endTime": 1140,
+   "id": "ffb6a7bb1819f4574a21d811666ffc7e",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "roles": ["event"],
+   "startDate": 20270112,
+   "startTime": 1020,
+   "title": "Training"
+  }
+ ],
+ "links": [
+  {
+   "from": "ffb6a7bb1819f4574a21d811666ffc7e",
+   "id": "4a281c9e93f6a1f4b4db3284c009ef04",
+   "originalDate": 20270112,
+   "to": "214c1ff0074a0bf4ed258c9639ff05d2",
+   "type": "occurrenceOf"
+  }
+ ],
+ "notebooks": [
+  {
+   "id": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "name": "Inbox",
+   "parent": "00000000000000000000000000000000"
+  }
+ ],
+ "open": {
+  "damagedRegions": 0,
+  "status": "ok",
+  "tornTail": false,
+  "writable": true
+ },
+ "tags": []
+}

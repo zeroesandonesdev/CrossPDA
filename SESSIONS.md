@@ -58,6 +58,37 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   (`deleteOccurrence` passed a field of a link that `deleteItem` frees);
   `deleteItem` now copies the ID, and a sanitizer run is clean.
 
+- Group 7 (tasks 7.1-7.4):
+  - `PimSearch.cpp`: word search over titles and bodies; ASCII case only,
+    title matches first. A sorted time index (created, changed, completed)
+    serves `itemsByTime()` without touching items out of range.
+  - `PimBackup.cpp`: backups `backups/YYYY-MM-DD-HHMMSS.log` (time in the
+    name so a manual and a pre-update backup on one day don't collide),
+    weekly via `backupIfDue()`, newest four kept, restore with a safety
+    backup first. The compaction writer was factored into `writeSnapshot()`
+    so backups reuse it (design D14). A `restore.pending` marker makes a
+    restore cut by a power cut safe.
+  - `test/pim_fixtures/`: five example logs with expected JSON (made by
+    `FixtureTest.cpp`), and 26 RRULE cases plus 22 invalid rules whose dates
+    come from a separate Python calendar walk. The C++ engine agreed with the
+    Python oracle on every case the first time.
+  - Reviews found:
+    - partial backups (power cut) counted as real;
+    - pruning could delete the newest backup (clock set back) or the chosen
+      one (failed restore);
+    - a failed delete let a partial restore copy load;
+    - read-only stores were backed up under this format number.
+    A second review found that a leftover `restore.pending` could later drop
+    a good restore, and that a failed reopen could still prune the chosen
+    backup. All are fixed and tested (BackupTest.cpp).
+  - Defaults chosen:
+    - Restore keeps the backup's copy ID, which was documented instead of
+      changing the code: it is right for a device's own backups, and the
+      cross-copy case belongs to sync.
+    - Task 7.4 tests the pre-update backup only on the store side; the OTA
+      call is wired in step 2.
+    - `LinkView` gained `originalDate`.
+
 **Left open**
 - Task 4.6's link scenarios moved to the new task 5.6. Task 4.8 reworded:
   serial logging of the compaction time and compacting after saves when idle

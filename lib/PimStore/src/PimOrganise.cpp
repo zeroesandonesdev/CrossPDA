@@ -251,7 +251,7 @@ PVector<PimStore::LinkView> PimStore::linksOf(const RecordId& id) const {
       const Link& link = links.at(linkId);
       const RecordId& other = outgoing ? link.to : link.from;
       if (!knownLinkType(link.type) || !visible(other)) continue;
-      out.push_back(LinkView{linkId, other, static_cast<LinkType>(link.type), outgoing});
+      out.push_back(LinkView{linkId, other, static_cast<LinkType>(link.type), outgoing, link.originalDate});
     }
   }
   return out;

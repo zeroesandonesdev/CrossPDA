@@ -1,0 +1,28 @@
+{
+ "about": "A header from format version 2: readable, saves refused.",
+ "items": [
+  {
+   "changed": 1798804800000,
+   "created": 1798804800000,
+   "id": "214c1ff0074a0bf4ed258c9639ff05d2",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "roles": ["note"],
+   "title": "Written by a newer version"
+  }
+ ],
+ "links": [],
+ "notebooks": [
+  {
+   "id": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "name": "Inbox",
+   "parent": "00000000000000000000000000000000"
+  }
+ ],
+ "open": {
+  "damagedRegions": 0,
+  "status": "readOnlyNewer",
+  "tornTail": false,
+  "writable": false
+ },
+ "tags": []
+}

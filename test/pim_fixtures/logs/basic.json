@@ -1,0 +1,130 @@
+{
+ "about": "Notebooks, one item of each role, a note-and-task, an attachment, a subtask and a tag.",
+ "items": [
+  {
+   "body": "Need 12 posts.\nTreated, 2.4 m.",
+   "changed": 1798804800000,
+   "created": 1798804800000,
+   "id": "4a281c9e93f6a1f4b4db3284c009ef04",
+   "notebook": "ffb6a7bb1819f4574a21d811666ffc7e",
+   "roles": ["note"],
+   "title": "Fence posts"
+  },
+  {
+   "changed": 1798804800000,
+   "created": 1798804800000,
+   "done": false,
+   "dueDate": 20270112,
+   "id": "7d3dba489c44dcceaaea756dc3f90117",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "priority": 2,
+   "roles": ["task"],
+   "title": "Order gravel"
+  },
+  {
+   "changed": 1798804800000,
+   "created": 1798804800000,
+   "done": false,
+   "id": "8565770680762d226d58645d21d07b62",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "priority": 1,
+   "roles": ["task"],
+   "title": "Measure the path"
+  },
+  {
+   "changed": 1798804800000,
+   "created": 1798804800000,
+   "firstName": "Sam",
+   "id": "ba2ba45784d277d5c241d354abd56d06",
+   "lastName": "Field",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "phones": [
+    {
+     "label": 1,
+     "text": "+44 20 7946 0000"
+    }
+   ],
+   "roles": ["contact"],
+   "title": "Sam Field"
+  },
+  {
+   "allDay": false,
+   "changed": 1798804800000,
+   "created": 1798804800000,
+   "endTime": 630,
+   "id": "cc474e25305dff2f06d868ee6b196047",
+   "location": "High Street",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "roles": ["event"],
+   "startDate": 20270109,
+   "startTime": 570,
+   "title": "Builders' merchant"
+  },
+  {
+   "body": "Ask about a base.",
+   "changed": 1798804800000,
+   "created": 1798804800000,
+   "done": false,
+   "id": "ff92660c3df101d6cbcf4a8a159c6b42",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "priority": 1,
+   "roles": ["note", "task"],
+   "title": "Plan the shed"
+  }
+ ],
+ "links": [
+  {
+   "from": "7d3dba489c44dcceaaea756dc3f90117",
+   "id": "71f1528d1a4fa378b78b4ae89cb6a99a",
+   "to": "ce953a4ff454379d9b12117787556c55",
+   "type": "hasTag"
+  },
+  {
+   "from": "7d3dba489c44dcceaaea756dc3f90117",
+   "id": "77b3916b74fa3f97ec6a17f8d540f175",
+   "to": "4a281c9e93f6a1f4b4db3284c009ef04",
+   "type": "attached"
+  },
+  {
+   "from": "8565770680762d226d58645d21d07b62",
+   "id": "abe79b32907742efd2631a98d11df20a",
+   "to": "7d3dba489c44dcceaaea756dc3f90117",
+   "type": "subtaskOf"
+  },
+  {
+   "from": "4a281c9e93f6a1f4b4db3284c009ef04",
+   "id": "bc08d65edaf6e59c4a15eb3c1dd25b62",
+   "to": "ce953a4ff454379d9b12117787556c55",
+   "type": "hasTag"
+  }
+ ],
+ "notebooks": [
+  {
+   "id": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "name": "Inbox",
+   "parent": "00000000000000000000000000000000"
+  },
+  {
+   "id": "214c1ff0074a0bf4ed258c9639ff05d2",
+   "name": "Garden",
+   "parent": "00000000000000000000000000000000"
+  },
+  {
+   "id": "ffb6a7bb1819f4574a21d811666ffc7e",
+   "name": "Fence",
+   "parent": "214c1ff0074a0bf4ed258c9639ff05d2"
+  }
+ ],
+ "open": {
+  "damagedRegions": 0,
+  "status": "ok",
+  "tornTail": false,
+  "writable": true
+ },
+ "tags": [
+  {
+   "id": "ce953a4ff454379d9b12117787556c55",
+   "name": "garden"
+  }
+ ]
+}

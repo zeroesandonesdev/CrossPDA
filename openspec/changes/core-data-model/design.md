@@ -302,9 +302,21 @@ across later.
 ### D14. A backup is a compacted log
 
 A backup is the compaction output (D2) written to
-`/CrossPDA/backups/YYYY-MM-DD.log` instead of replacing the live log. It is the
-same format, so restoring is "copy it into place and reopen", and no second
-format has to be maintained. The desktop app can later read the same file.
+`/CrossPDA/backups/YYYY-MM-DD-HHMMSS.log` instead of replacing the live log.
+The time is in the name so two backups on one day (a manual one and a
+pre-update one) don't collide, and names sort oldest first. The store has no
+time zone, so the caller passes the local date and time. A backup's header
+says generation 0. It is the same format, so restoring is "copy it into place
+as a new generation and reopen", and no second format has to be maintained.
+A `restore.pending` file names the generation being copied in; if a power cut
+leaves it partial, the next open deletes it and loads the store as it was. A
+backup cut short by a power cut has no final "compaction complete" entry, so
+it is not listed and is deleted at the next prune; a restore first reads the
+whole file and checks it. The newest backup is never pruned, even if a clock
+set back makes its name sort oldest. Risks of names from the local clock: a
+clock set far ahead pauses weekly backups until that date, and a repeated
+second (a DST change) makes `backupNow()` fail on the name clash.
+The desktop app can later read the same file.
 
 ### D15. OTA release location is a build setting
 

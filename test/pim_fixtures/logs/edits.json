@@ -1,0 +1,65 @@
+{
+ "about": "An edited item, a deleted one, a trashed one, a done task and an unknown field.",
+ "items": [
+  {
+   "body": "Second version",
+   "changed": 1798804860000,
+   "created": 1798804800000,
+   "id": "214c1ff0074a0bf4ed258c9639ff05d2",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "roles": ["note"],
+   "title": "Final"
+  },
+  {
+   "changed": 1798804860000,
+   "created": 1798804860000,
+   "done": false,
+   "id": "4a281c9e93f6a1f4b4db3284c009ef04",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "priority": 1,
+   "roles": ["task"],
+   "title": "In the trash",
+   "trashedAt": 1798804860000
+  },
+  {
+   "changed": 1798804860000,
+   "completedAt": 1798804860000,
+   "created": 1798804860000,
+   "done": true,
+   "id": "7d3dba489c44dcceaaea756dc3f90117",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "priority": 1,
+   "roles": ["task"],
+   "title": "Done task"
+  },
+  {
+   "changed": 1798804860000,
+   "created": 1798804860000,
+   "id": "8565770680762d226d58645d21d07b62",
+   "notebook": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "roles": ["note"],
+   "title": "From a newer version",
+   "unknownFields": [
+    {
+     "bytes": [9, 8, 7],
+     "tag": 60
+    }
+   ]
+  }
+ ],
+ "links": [],
+ "notebooks": [
+  {
+   "id": "e1e43ef16ffe18c96d81eb16f94c54cf",
+   "name": "Inbox",
+   "parent": "00000000000000000000000000000000"
+  }
+ ],
+ "open": {
+  "damagedRegions": 0,
+  "status": "ok",
+  "tornTail": false,
+  "writable": true
+ },
+ "tags": []
+}

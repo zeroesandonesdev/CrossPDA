@@ -70,7 +70,8 @@ class PimStore {
     RecordId link{};
     RecordId other{};  // the item or tag at the other end
     LinkType type = LinkType::Attached;
-    bool outgoing = false;  // the item is the link's `from`
+    bool outgoing = false;      // the item is the link's `from`
+    uint32_t originalDate = 0;  // OccurrenceOf: the date this occurrence replaces
   };
 
   // One occurrence of an event on the calendar (spec pim-recurrence).
@@ -88,6 +89,18 @@ class PimStore {
   struct TaskDue {
     uint32_t missed = 0;  // the latest due date before today not yet handled
     uint32_t next = 0;    // the first due date from today on
+  };
+
+  struct SearchHit {
+    RecordId item{};
+    bool titleMatch = false;  // every word is in the title
+  };
+
+  enum TimeKind : uint8_t { kCreatedTime = 1, kChangedTime = 2, kCompletedTime = 4 };
+  struct TimedItem {
+    RecordId item{};
+    int64_t time = 0;  // the latest matching time
+    uint8_t kind = 0;  // the TimeKind of `time`
   };
 
   struct Progress {
@@ -208,6 +221,37 @@ class PimStore {
   PVector<RecordId> tagsOf(const RecordId& item) const;
   PVector<RecordId> itemsWithTag(const RecordId& tag) const;
 
+  // Finds items with every word of `query` in the title or body, in any
+  // order (spec pim-store). Words are split on ASCII spaces, tabs and line
+  // breaks; ASCII letters ignore case, other text is compared byte for byte
+  // (no Unicode case folding or normalisation). Title matches come first,
+  // then body matches; each group newest change first. Bodies outside the
+  // cache are read from the card, so with many of them this is slow: run it
+  // off the UI task.
+  PVector<SearchHit> search(const PString& query);
+  // Items with a created, changed or completed time (`kinds`, TimeKind bits)
+  // in [from, to], each once, in time order. Uses a sorted index, so only
+  // entries in the range are visited; `visited` reports how many, for tests.
+  PVector<TimedItem> itemsByTime(uint8_t kinds, int64_t from, int64_t to, bool newestFirst,
+                                 size_t* visited = nullptr) const;
+
+  // Backups (spec pim-store, design D14): compacted copies of the log in
+  // <dir>/backups/, named YYYY-MM-DD-HHMMSS.log from the caller's local date
+  // and time, so names sort oldest first. The newest kMaxBackups are kept.
+  static constexpr size_t kMaxBackups = 4;
+  // Writes a backup and removes the oldest beyond four. Fails if a backup
+  // with the same name exists. An update must not install if this fails.
+  bool backupNow(uint32_t localDate, uint32_t localSeconds);
+  // Call after open(): writes a backup unless the newest is less than 7 days
+  // older than `localDate`, or dated later. False only if a needed backup failed.
+  bool backupIfDue(uint32_t localDate, uint32_t localSeconds);
+  // File names of the complete backups, newest first.
+  PVector<PString> backups();
+  // Checks `name` (one of backups()) is undamaged, saves the current store as
+  // a backup, then replaces the store with `name` and reopens. True only if
+  // the restored copy is now the live log. Call ensureDefaultNotebook() again.
+  bool restoreBackup(const PString& name, uint32_t localDate, uint32_t localSeconds);
+
   // Repeats (spec pim-recurrence, design D9). Occurrences overlapping
   // [from, to], single events included, ordered by date then time; a series
   // leaves out excluded dates and dates replaced by changed occurrences.
@@ -274,6 +318,21 @@ class PimStore {
     PVector<uint32_t> excluded;
   };
   void rememberRepeat(const Item& item);
+  // The time index: up to three entries per item, sorted by time. Built in
+  // one go after open, then kept up to date item by item. Summary times must
+  // change only through remember() and forgetItem(), which update it.
+  struct TimeEntry {
+    int64_t time;
+    const ItemSummary* item;  // map nodes don't move, so the pointer is stable
+    uint8_t kind;
+  };
+  void indexTimes(const ItemSummary& s);
+  void unindexTimes(const ItemSummary& s);
+  void rebuildTimeIndex();
+  bool writeBackupFile(uint32_t localDate, uint32_t localSeconds, PString& name);
+  // Deletes incomplete backups and the oldest beyond four; never `keepA` or `keepB`.
+  void pruneBackups(const PString& keepA, const PString& keepB);
+  PVector<PString> backupFiles(bool completeOnly);
   const RepeatInfo* repeatOf(const RecordId& id) const;
   // Takes the ID by value: callers often pass a field of a link this deletes.
   bool deleteItem(RecordId id, bool seriesGoing);
@@ -288,6 +347,7 @@ class PimStore {
   Log log;
   WallClock& clock;
   RandomSource& random;
+  FileSystem& fs;  // for backups; the log owns the record files
   IdMap<ItemSummary> items;
   IdMap<Notebook> notebooks;
   IdMap<Tag> tags;
@@ -296,6 +356,8 @@ class PimStore {
   IdMap<PVector<RecordId>> linksTo;
   IdMap<PString> bodies;  // within textBudget
   IdMap<RepeatInfo> repeats;
+  PVector<TimeEntry> times;
+  bool loading = false;  // the time index is rebuilt after open, not per record
   SettingsMap settings;
   size_t textBudget = kDefaultTextBudget;
   size_t bodyBytes = 0;

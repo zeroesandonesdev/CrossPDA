@@ -22,7 +22,8 @@ Rules that never change:
 | --- | --- |
 | `/CrossPDA/records-<N>.log` | The log. `N` is the generation, a decimal number from 1 with no leading zeros. New entries go to the highest complete generation (design D2). A reader loads that one and every higher-numbered one (left by a compaction cut short); the latest version of each record wins. Lower ones are ignored. |
 | `/CrossPDA/damaged-<N>-<k>.log` | A copy of generation `N`, kept before a damaged file is changed or deleted; `k` counts from 1. Not read by the store. |
-| `/CrossPDA/backups/YYYY-MM-DD.log` | A backup: a compacted log in the same format (design D14). |
+| `/CrossPDA/backups/YYYY-MM-DD-HHMMSS.log` | A backup: a compacted log in the same format, header generation 0, ending with a "compaction complete" entry (design D14). Named from the device's local date and time (no zone) when written. A file without that last entry is a partial backup and is ignored, then deleted; the newest four complete ones are kept. |
+| `/CrossPDA/restore.pending` | Present only while a backup is being copied in as a new generation: 4 bytes, that generation number (u32, little-endian). At open, if the named generation has no header or no matching "compaction complete" entry (a partial copy), it is not loaded and is deleted; then this file is deleted. If that delete fails, or the generation can't be read, this file stays, the generation is not loaded, and the check runs again at the next open; while it can't be read, saves are refused. |
 
 A log is a sequence of entries. It starts with a log header entry. A log made by
 compaction (generation 2 and later) then holds the compacted records followed by
@@ -38,8 +39,11 @@ version in the log, which starts this copy's clock above it (design D7).
 
 **Store copy ID.** Each store copy (a device or an app) has its own copy ID. It
 is the origin of the live log's header. A backup's header carries the copy ID of
-the copy that wrote it; restoring a backup writes a new generation with the
-restoring copy's own ID, never the backup's.
+the copy that wrote it. Restoring copies the backup byte for byte as a new
+generation, so the restored store takes the backup's copy ID. That is right for
+a device restoring its own backup. Restoring another copy's backup would give
+two copies one ID; the sync change must handle this before the apps write
+backups (open point in `HANDOVER.md`).
 
 ## Entry layout
 
@@ -147,7 +151,7 @@ wrote the file.
 | Tag | Field | Type | Notes |
 | --- | --- | --- | --- |
 | 1 | format version | `u16` | 1 for this document. A reader that finds a higher number opens the store read-only. |
-| 2 | generation | `u32` | Matches `N` in the file name; 0 in a backup. |
+| 2 | generation | `u32` | Matches `N` in the file name; 0 in a backup, and in a generation restored from one. Readers use the file name. |
 
 ### `0x02` Compaction complete
 

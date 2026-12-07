@@ -88,6 +88,20 @@ class Log {
   // log is unchanged; a power cut at any point loses nothing. Only records are
   // kept: meta entries other than the header and marker are dropped.
   bool compact();
+  // Writes the same content as compact() to `path` (a backup, design D14),
+  // leaving the log as it is. Refused while read-only: the header would claim
+  // this version's format for a newer version's records. A failed write
+  // removes the file; a power cut can leave a partial one (see below).
+  bool writeBackup(const std::string& path);
+  // Cheap check for listing: the file ends with a "compaction complete" entry.
+  bool endsWithMarker(const std::string& path);
+  // Full check before a restore: reads the whole file and checks every entry
+  // and the marker's checksum.
+  bool isCompleteSnapshot(const std::string& path);
+  // Copies a backup in as generation `target`. The caller must then reopen:
+  // open() keeps the copy only if it is complete; a partial copy from a power
+  // cut is deleted. A file `restore.pending` marks the copy until that check.
+  bool restoreFrom(const std::string& backupPath, uint32_t& target);
   // True when dead entries exceed both half the loaded log and 1 MiB (D2).
   bool shouldCompact() const;
   uint64_t loadedBytes() const { return totalBytes; }
@@ -108,17 +122,32 @@ class Log {
   bool writable() const { return isOpen && !readOnly && !failed; }
 
   std::string generationPath(uint32_t generation) const;
+  const std::string& directory() const { return dir; }
 
  private:
   struct ScanResult;
 
   bool scanFile(uint32_t generation, ScanResult& result, RecordVisitor* visitor);
+  // Generation 0 checks a file without adding its records to the index.
+  bool scanPath(const std::string& path, uint32_t generation, ScanResult& result, RecordVisitor* visitor);
   bool indexEntry(const EntryHeader& header, uint32_t generation, uint64_t offset);
   bool hasDamagedCopy(uint32_t generation);
   bool keepDamagedCopy(uint32_t generation, bool allowPartial, std::string& copyPath);
   bool encodeHeader(uint32_t generation, std::vector<uint8_t>& bytes);
   bool writeHeader(uint32_t generation);
   bool removeOldGenerations(uint32_t keepA, uint32_t keepB);
+  // One record's place in a snapshot: its slot and its offset in the new file.
+  struct Move {
+    LogSlot* slot;
+    uint32_t offsetLow;  // two halves: PSRAM blocks are only 4-byte aligned
+    uint32_t offsetHigh;
+  };
+  // Writes header, every record in file order and the marker to `path`.
+  // `order` (index.size() entries) gets each record's new offset.
+  bool writeSnapshot(const std::string& path, uint32_t headerGeneration, Move* order, uint64_t& written);
+  bool nextGeneration(uint32_t& next);
+  void finishPendingRestore(std::vector<uint32_t>& generations);
+  std::string pendingPath() const { return dir + "/restore.pending"; }
 
   FileSystem& fs;
   VersionClock& clock;

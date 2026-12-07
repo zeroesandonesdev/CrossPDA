@@ -125,6 +125,7 @@ Log::OpenReport Log::open(RecordVisitor* visitor) {
 
   GenerationSink found;
   if (!fs.listDir(dir.c_str(), found)) return report;
+  finishPendingRestore(found.generations);
   if (found.generations.empty()) {
     copy = newCopyId(random);
     if (!writeHeader(1)) return report;
@@ -239,12 +240,15 @@ bool Log::writeHeader(uint32_t generation) {
 }
 
 bool Log::scanFile(uint32_t generation, ScanResult& result, RecordVisitor* visitor) {
-  const std::string path = generationPath(generation);
+  return scanPath(generationPath(generation), generation, result, visitor);
+}
+
+bool Log::scanPath(const std::string& path, uint32_t generation, ScanResult& result, RecordVisitor* visitor) {
   if (!fs.fileSize(path.c_str(), result.fileSize)) return false;
   PsramBuffer window(kWindowSize);
   PsramBuffer chunk(kReadChunk);
   if (!window.ok() || !chunk.ok()) return false;
-  index.reserve(index.size() + static_cast<size_t>(result.fileSize / kTypicalEntrySize));
+  if (generation != 0) index.reserve(index.size() + static_cast<size_t>(result.fileSize / kTypicalEntrySize));
 
   uint64_t end = result.fileSize;  // moves back to a read error
   uint64_t pos = 0;                // file offset of window[0]
@@ -292,7 +296,8 @@ bool Log::scanFile(uint32_t generation, ScanResult& result, RecordVisitor* visit
       } else if (header.type == kTypeCompactionComplete) {
         uint32_t checksum = 0;
         if (fieldUint(p, header.size, 2, 4, checksum) && checksum == crcBefore) result.complete = true;
-      } else if (header.type > 0x0F && indexEntry(header, generation, offset) && visitor != nullptr) {
+      } else if (header.type > 0x0F && generation != 0 && indexEntry(header, generation, offset) &&
+                 visitor != nullptr) {
         visitor->onRecord(*find(header.id), header.id, p);
       }
       crcBefore = crc32(p, header.size, crcBefore);
@@ -404,39 +409,32 @@ bool Log::shouldCompact() const {
   return writable() && dead > kCompactMinDeadBytes && dead * 2 > totalBytes;
 }
 
-bool Log::compact() {
-  if (!writable()) return false;
+bool Log::nextGeneration(uint32_t& next) {
   GenerationSink found;
   if (!fs.listDir(dir.c_str(), found)) return false;
   uint32_t highest = liveGeneration;
   for (uint32_t g : found.generations) highest = std::max(highest, g);
   if (highest == UINT32_MAX) return false;
-  const uint32_t next = highest + 1;  // numbers are never reused (D2)
-  const std::string path = generationPath(next);
-  if (fs.exists(path.c_str())) return false;
+  next = highest + 1;  // numbers are never reused (D2)
+  return !fs.exists(generationPath(next).c_str());
+}
 
+bool Log::writeSnapshot(const std::string& path, uint32_t headerGeneration, Move* order, uint64_t& written) {
   // Copy records in file order, reading spans of up to 1 MiB at a time.
-  struct Move {
-    LogSlot* slot;
-    uint32_t offsetLow;  // the new offset as two halves: PSRAM blocks are only 4-byte aligned
-    uint32_t offsetHigh;
-  };
-  const size_t count = index.size();
-  PsramBuffer orderBuf(std::max<size_t>(1, count) * sizeof(Move));
+  const size_t n = index.size();
   PsramBuffer span(kEntryMaxSize);
   PsramBuffer chunk(kReadChunk);
   PsramBuffer batch(kWriteBatch);
-  if (!orderBuf.ok() || !span.ok() || !chunk.ok() || !batch.ok()) return false;
-  Move* order = reinterpret_cast<Move*>(orderBuf.data());
-  size_t n = 0;
-  for (auto& entry : index) order[n++] = Move{&entry.second, 0, 0};
+  if (!span.ok() || !chunk.ok() || !batch.ok()) return false;
+  size_t filled = 0;
+  for (auto& entry : index) order[filled++] = Move{&entry.second, 0, 0};
   std::sort(order, order + n, [](const Move& a, const Move& b) {
     return a.slot->generation != b.slot->generation ? a.slot->generation < b.slot->generation
                                                     : a.slot->offset < b.slot->offset;
   });
 
   bool ok = true;
-  uint64_t written = 0;
+  written = 0;
   uint32_t crc = 0;
   size_t batchFill = 0;
   auto flush = [&]() {
@@ -456,7 +454,7 @@ bool Log::compact() {
   };
 
   std::vector<uint8_t> meta;
-  ok = encodeHeader(next, meta);
+  ok = encodeHeader(headerGeneration, meta);
   if (ok) emit(meta.data(), meta.size());
   for (size_t k = 0; ok && k < n;) {
     const uint32_t generation = order[k].slot->generation;
@@ -494,7 +492,19 @@ bool Log::compact() {
     if (ok) emit(meta.data(), meta.size());
     flush();
   }
-  if (!ok) {
+  return ok;
+}
+
+bool Log::compact() {
+  if (!writable()) return false;
+  uint32_t next = 0;
+  if (!nextGeneration(next)) return false;
+  const std::string path = generationPath(next);
+  PsramBuffer orderBuf(std::max<size_t>(1, index.size()) * sizeof(Move));
+  if (!orderBuf.ok()) return false;
+  Move* order = reinterpret_cast<Move*>(orderBuf.data());
+  uint64_t written = 0;
+  if (!writeSnapshot(path, next, order, written)) {
     // The marker may have reached the card even though the write reported an
     // error. A complete-looking file would hide later saves at the next open,
     // so remove it, or at least empty it; failing both, refuse saves.
@@ -503,7 +513,7 @@ bool Log::compact() {
   }
 
   const uint32_t replaced = liveGeneration;
-  for (size_t k = 0; k < n; ++k) {
+  for (size_t k = 0; k < index.size(); ++k) {
     order[k].slot->generation = next;
     order[k].slot->offset = (static_cast<uint64_t>(order[k].offsetHigh) << 32) | order[k].offsetLow;
   }
@@ -512,6 +522,98 @@ bool Log::compact() {
   totalBytes = written;
   removeOldGenerations(next, replaced);
   return true;
+}
+
+bool Log::writeBackup(const std::string& path) {
+  if (!isOpen || readOnly || fs.exists(path.c_str())) return false;
+  PsramBuffer orderBuf(std::max<size_t>(1, index.size()) * sizeof(Move));
+  if (!orderBuf.ok()) return false;
+  uint64_t written = 0;
+  // A backup's header says generation 0 (docs/pim-record-format.md).
+  if (writeSnapshot(path, 0, reinterpret_cast<Move*>(orderBuf.data()), written)) return true;
+  fs.remove(path.c_str());
+  return false;
+}
+
+bool Log::endsWithMarker(const std::string& path) {
+  // A marker's size doesn't depend on its values, so encode one to learn it.
+  Entry marker;
+  marker.type = kTypeCompactionComplete;
+  marker.fields.push_back(uintField(1, 0, 4));
+  marker.fields.push_back(uintField(2, 0, 4));
+  std::vector<uint8_t> bytes;
+  uint64_t size = 0;
+  if (!encodeEntry(marker, bytes) || !fs.fileSize(path.c_str(), size) || size < bytes.size()) return false;
+  std::vector<uint8_t> chunk(bytes.size());
+  CopySink sink(bytes.data(), bytes.size());
+  if (!fs.readRange(path.c_str(), size - bytes.size(), bytes.size(), chunk.data(), chunk.size(), sink) ||
+      sink.count != bytes.size()) {
+    return false;
+  }
+  EntryHeader header;
+  return checkEntry(bytes.data(), bytes.size(), header) == DecodeResult::Ok && header.type == kTypeCompactionComplete &&
+         header.size == bytes.size();
+}
+
+bool Log::isCompleteSnapshot(const std::string& path) {
+  ScanResult result;
+  return scanPath(path, 0, result, nullptr) && result.haveHeader && result.complete && result.damaged == 0 &&
+         !result.tornTail && result.goodEnd == result.fileSize;
+}
+
+bool Log::restoreFrom(const std::string& backupPath, uint32_t& target) {
+  uint32_t next = 0;
+  if (!writable() || fs.exists(pendingPath().c_str()) || !fs.exists(backupPath.c_str()) || !nextGeneration(next)) {
+    return false;
+  }
+  // The marker must be on the card before the copy starts (see open()).
+  const uint8_t number[4] = {static_cast<uint8_t>(next), static_cast<uint8_t>(next >> 8),
+                             static_cast<uint8_t>(next >> 16), static_cast<uint8_t>(next >> 24)};
+  if (!fs.append(pendingPath().c_str(), number, sizeof(number))) {
+    fs.remove(pendingPath().c_str());
+    return false;
+  }
+  PsramBuffer buffer(kReadChunk);
+  const std::string path = generationPath(next);
+  if (buffer.ok() && fs.copyFile(backupPath.c_str(), path.c_str(), buffer.data(), buffer.size())) {
+    target = next;
+    return true;
+  }
+  if (fs.remove(path.c_str()) || !fs.exists(path.c_str())) fs.remove(pendingPath().c_str());
+  return false;
+}
+
+// A restore copy that a power cut left partial must not be merged with the
+// store as a "newer incomplete generation": drop it before loading. A marker
+// shorter than 4 bytes was cut before the copy began, so it names nothing.
+void Log::finishPendingRestore(std::vector<uint32_t>& generations) {
+  const std::string pending = pendingPath();
+  if (!fs.exists(pending.c_str())) return;
+  uint8_t bytes[4] = {};
+  CopySink sink(bytes, sizeof(bytes));
+  uint64_t size = 0;
+  uint32_t target = 0;
+  if (fs.fileSize(pending.c_str(), size) && size == sizeof(bytes) &&
+      fs.readRange(pending.c_str(), 0, sizeof(bytes), bytes, sizeof(bytes), sink) && sink.count == sizeof(bytes)) {
+    target = bytes[0] | bytes[1] << 8 | bytes[2] << 16 | static_cast<uint32_t>(bytes[3]) << 24;
+  }
+  auto it = std::find(generations.begin(), generations.end(), target);
+  if (target != 0 && it != generations.end()) {
+    // Only a complete copy ends with the backup's marker. Saves after the
+    // restore may follow it (and may be torn), so don't ask for more.
+    ScanResult result;
+    if (!scanPath(generationPath(target), 0, result, nullptr) || result.readError) {
+      // Can't tell: load neither and refuse saves, so nothing is lost; retry.
+      generations.erase(it);
+      failed = true;
+      return;
+    }
+    if (!result.haveHeader || !result.complete) {
+      generations.erase(it);                                   // never load it, even if the delete fails
+      if (!fs.remove(generationPath(target).c_str())) return;  // keep the marker; retry at the next open
+    }
+  }
+  fs.remove(pending.c_str());
 }
 
 // Other generations are redundant once the new one is complete. Damaged ones

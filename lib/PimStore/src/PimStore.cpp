@@ -136,12 +136,13 @@ struct PimStore::Loader final : RecordVisitor {
 };
 
 PimStore::PimStore(FileSystem& fs, WallClock& clock, RandomSource& random, std::string dir)
-    : versions(clock), log(fs, versions, random, std::move(dir)), clock(clock), random(random) {}
+    : versions(clock), log(fs, versions, random, std::move(dir)), clock(clock), random(random), fs(fs) {}
 
 void PimStore::clearMemory() {
   items.clear();
   bodies.clear();
   repeats.clear();
+  times.clear();
   notebooks.clear();
   tags.clear();
   links.clear();
@@ -155,12 +156,15 @@ PimStore::OpenResult PimStore::open() {
   clearMemory();
   OpenResult result;
   Loader loader(*this);
+  loading = true;
   result.log = log.open(&loader);
+  loading = false;
   result.damagedFields = loader.damagedFields;
   if (result.log.status == Log::OpenStatus::Failed) {
     clearMemory();  // the scan may have stopped part way
     return result;
   }
+  rebuildTimeIndex();
   if (writable()) {
     result.purged = purgeTrash();
     result.compacted = compactIfNeeded(&result.compactMs);
@@ -169,6 +173,8 @@ PimStore::OpenResult PimStore::open() {
 }
 
 void PimStore::forgetItem(const RecordId& id) {
+  auto it = items.find(id);
+  if (it != items.end() && !loading) unindexTimes(it->second);
   items.erase(id);
   repeats.erase(id);
   forgetBody(id);
@@ -183,7 +189,11 @@ void PimStore::forgetBody(const RecordId& id) {
 
 void PimStore::remember(const Item& item) {
   forgetBody(item.id);
-  items[item.id] = summarise(item, static_cast<uint32_t>(item.body.size()));
+  auto old = items.find(item.id);
+  if (old != items.end()) unindexTimes(old->second);
+  ItemSummary& s = items[item.id];
+  s = summarise(item, static_cast<uint32_t>(item.body.size()));
+  indexTimes(s);
   rememberRepeat(item);
   if (!item.body.empty() && bodyBytes + item.body.size() <= textBudget) {
     bodies[item.id] = item.body;

@@ -106,16 +106,18 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
   `#if CROSSPDA_PIM` (design D11).
 - Task 2.3 done in code (updates off unless `CROSSPDA_RELEASES_URL` is set; see
   Gotchas). Owner accepted the behaviour on 2026-12-06.
-- **Store progress (step 1, `core-data-model`):** groups 2-6 done (2.3 on-device
+- **Store progress (step 1, `core-data-model`):** groups 2-7 done (2.3 on-device
   check open). `lib/PimStore/` has the log (`PimLog`: generations, open, append,
   compaction), the item codec (`PimItem`) and the store (`PimStore`: items,
   roles, trash, settings, simple queries), plus `PimRecords` and
   `PimOrganise.cpp` (notebooks, links, subtasks, tags), `PimRecurrence`
   (RRULE subset, date maths, occurrence walker) and `PimRepeats.cpp`
-  (occurrences, changed occurrences, repeating tasks). No firmware code calls
-  it yet, so flash size is unchanged. Host tests: `ctest --test-dir build/test
-  -R 'PimStoreTest|PimRecurrenceTest'` (151 tests). Next: group 7 (search,
-  time index, shared fixtures, backups).
+  (occurrences, changed occurrences, repeating tasks), `PimSearch.cpp` (text
+  search, time index) and `PimBackup.cpp` (backups, restore). Shared fixtures
+  for the Kotlin apps are in `test/pim_fixtures/` (see its README). No
+  firmware code calls the store yet, so flash size is unchanged. Host tests:
+  `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
+  tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
 
 ### Emulator (Windows)
@@ -293,8 +295,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
 
 ## Next steps
 
-1. Continue `core-data-model` with group 7 (task 7.1, search), then group 8, testing on the PC. Group 1 and other hardware checks wait for the
-   device.
+1. `core-data-model` is done on the PC. Left: groups 1 and 8 and the
+   on-device part of 2.3, which need the X4 Pro; then archive the change.
    - **Standing approval (2026-12-06):** for `core-data-model` only, the owner
      asked for tasks to be finished, committed and pushed without asking each
      time. The repo's agent guide (`CLAUDE.md`, inherited from CrossPoint) asks
@@ -311,8 +313,21 @@ building anything; they hold the agreed decisions and the reasons for them.**
        from the stored RRULE subset (recorded in the format doc).
      - Sync (step 3): links added on another copy to an item deleted here are
        hidden but kept forever; add an orphan sweep at open or compaction.
-     - Before group 7: consider moving the link maps into a separate
+     - Before step 2: consider moving the link maps into a separate
        `LinkIndex` class, as `PimStore` keeps growing.
+     - 8.1 (group 7 reviews): measure PSRAM free and largest block after
+       open with 10,000 items and 4 MB of bodies, and during `backupNow()`
+       and `restoreBackup()` (about 1.7 MB of buffers); time
+       `rebuildTimeIndex()`, a save at 10,000 items (the time index moves
+       up to ~0.5 MB per save), search with all bodies cached and with
+       5,000 on the card, and `backupIfDue()` with a 5-10 MB log; heap
+       after 100 searches.
+     - Sync (step 3): a bulk import must rebuild the time index once at the
+       end (as open does), not per item, or it is O(n²). Restoring copies a
+       backup byte for byte, so the store takes the backup's copy ID; before
+       the apps write backups, decide how a copy restoring another copy's
+       backup gets its own ID (format doc, "Store copy ID"). Restored records
+       keep their old versions, so a sync with a newer copy undoes a restore.
      - 6.x: a small side map (rule, excluded dates, last handled) for
        repeating items, so agenda queries don't read each rule from SD.
      - 7.2: the time index can use `ItemSummary::completedAt`.
@@ -328,7 +343,14 @@ building anything; they hold the agreed decisions and the reasons for them.**
      names for the four custom contact fields (`customLabel()` returns empty
      when unset); call `ensureDefaultNotebook(tr("Inbox"))` after `open()`;
      a month view calls `eventOccurrences()` once for its whole range, and
-     Today uses `repeatingTasksDue()`; keep a contact's title equal to its display name (design D4).
+     Today uses `repeatingTasksDue()`; keep a contact's title equal to its display name (design D4);
+     call `backupIfDue(localDate, localSeconds)` after `open()`; before an
+     OTA install call `backupNow()` and stop the install if it fails
+     (spec `firmware-updates`; task 7.4 tested only the store side); call
+     `ensureDefaultNotebook()` again after `restoreBackup()`. Search,
+     backup and restore can run for seconds (search reads bodies that are
+     not cached from the card), so the owning task must not trip the
+     watchdog: yield between steps or run them while showing progress.
 2. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 3. **Later (owner wants this):** a CrossPDA release process on GitHub, then set

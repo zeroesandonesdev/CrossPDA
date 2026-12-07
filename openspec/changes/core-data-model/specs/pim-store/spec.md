@@ -90,7 +90,7 @@ The store SHALL accept bodies of at least 512 KB and titles of at least 255 byte
 - **THEN** the text read back is byte-for-byte identical
 
 ### Requirement: Text search across all items
-The store SHALL find items in which every word of the search appears somewhere in the title or body, in any order, ignoring case for ASCII letters, across all roles. Each result SHALL say whether the title matched, and title matches SHALL be listed before body-only matches.
+The store SHALL find items in which every word of the search appears somewhere in the title or body, in any order, ignoring case for ASCII letters, across all roles. Words are separated by ASCII spaces, tabs and line breaks only; other text, including non-ASCII letters, is compared byte for byte, without Unicode case folding or normalisation. Each result SHALL say whether the title matched, and title matches SHALL be listed before body-only matches.
 
 #### Scenario: Words in any order
 - **GIVEN** a note whose body contains "posts for the fence"

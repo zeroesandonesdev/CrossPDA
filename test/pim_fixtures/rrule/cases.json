@@ -1,0 +1,541 @@
+{
+ "about": "RRULE subset cases (docs/pim-record-format.md). Each case lists the start dates of occurrences whose days [date, date + spanDays] overlap [from, to]. Made by make_rrule_cases.py.",
+ "cases": [
+  {
+   "name": "daily",
+   "rule": "FREQ=DAILY",
+   "start": 20270101,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20270110,
+   "occurrences": [
+    20270101,
+    20270102,
+    20270103,
+    20270104,
+    20270105,
+    20270106,
+    20270107,
+    20270108,
+    20270109,
+    20270110
+   ]
+  },
+  {
+   "name": "daily every 3 days",
+   "rule": "FREQ=DAILY;INTERVAL=3",
+   "start": 20270105,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20270131,
+   "occurrences": [
+    20270105,
+    20270108,
+    20270111,
+    20270114,
+    20270117,
+    20270120,
+    20270123,
+    20270126,
+    20270129
+   ]
+  },
+  {
+   "name": "daily until",
+   "rule": "FREQ=DAILY;UNTIL=20270104",
+   "start": 20270101,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20270131,
+   "occurrences": [
+    20270101,
+    20270102,
+    20270103,
+    20270104
+   ]
+  },
+  {
+   "name": "daily with excluded dates",
+   "rule": "FREQ=DAILY",
+   "start": 20270101,
+   "spanDays": 0,
+   "excluded": [
+    20270103,
+    20270105
+   ],
+   "from": 20270101,
+   "to": 20270107,
+   "occurrences": [
+    20270101,
+    20270102,
+    20270104,
+    20270106,
+    20270107
+   ]
+  },
+  {
+   "name": "daily from long ago",
+   "rule": "FREQ=DAILY;INTERVAL=7",
+   "start": 19700101,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20991201,
+   "to": 20991231,
+   "occurrences": [
+    20991203,
+    20991210,
+    20991217,
+    20991224,
+    20991231
+   ]
+  },
+  {
+   "name": "weekly on the start's day",
+   "rule": "FREQ=WEEKLY",
+   "start": 20270106,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20270228,
+   "occurrences": [
+    20270106,
+    20270113,
+    20270120,
+    20270127,
+    20270203,
+    20270210,
+    20270217,
+    20270224
+   ]
+  },
+  {
+   "name": "weekly on weekdays",
+   "rule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+   "start": 20270104,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20270117,
+   "occurrences": [
+    20270104,
+    20270105,
+    20270106,
+    20270107,
+    20270108,
+    20270111,
+    20270112,
+    20270113,
+    20270114,
+    20270115
+   ]
+  },
+  {
+   "name": "fortnightly, weeks start Monday",
+   "rule": "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,SU",
+   "start": 20270103,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20270215,
+   "occurrences": [
+    20270103,
+    20270111,
+    20270117,
+    20270125,
+    20270131,
+    20270208,
+    20270214
+   ]
+  },
+  {
+   "name": "weekly, start not a rule day",
+   "rule": "FREQ=WEEKLY;BYDAY=TU,TH",
+   "start": 20270104,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20270117,
+   "occurrences": [
+    20270105,
+    20270107,
+    20270112,
+    20270114
+   ]
+  },
+  {
+   "name": "every 99 weeks, all days",
+   "rule": "FREQ=WEEKLY;INTERVAL=99;BYDAY=MO,TU,WE,TH,FR,SA,SU;UNTIL=20290731",
+   "start": 20270104,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20291231,
+   "occurrences": [
+    20270104,
+    20270105,
+    20270106,
+    20270107,
+    20270108,
+    20270109,
+    20270110,
+    20281127,
+    20281128,
+    20281129,
+    20281130,
+    20281201,
+    20281202,
+    20281203
+   ]
+  },
+  {
+   "name": "weekly across a year end",
+   "rule": "FREQ=WEEKLY;INTERVAL=3;BYDAY=FR",
+   "start": 20261204,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20261201,
+   "to": 20270301,
+   "occurrences": [
+    20261204,
+    20261225,
+    20270115,
+    20270205,
+    20270226
+   ]
+  },
+  {
+   "name": "monthly on the start's day",
+   "rule": "FREQ=MONTHLY",
+   "start": 20270115,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20271231,
+   "occurrences": [
+    20270115,
+    20270215,
+    20270315,
+    20270415,
+    20270515,
+    20270615,
+    20270715,
+    20270815,
+    20270915,
+    20271015,
+    20271115,
+    20271215
+   ]
+  },
+  {
+   "name": "monthly on the 31st skips short months",
+   "rule": "FREQ=MONTHLY;BYMONTHDAY=31",
+   "start": 20270131,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20271231,
+   "occurrences": [
+    20270131,
+    20270331,
+    20270531,
+    20270731,
+    20270831,
+    20271031,
+    20271231
+   ]
+  },
+  {
+   "name": "every 2 months on the 31st",
+   "rule": "FREQ=MONTHLY;INTERVAL=2;BYMONTHDAY=31",
+   "start": 20270131,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20281231,
+   "occurrences": [
+    20270131,
+    20270331,
+    20270531,
+    20270731,
+    20280131,
+    20280331,
+    20280531,
+    20280731
+   ]
+  },
+  {
+   "name": "monthly on the 30th in February",
+   "rule": "FREQ=MONTHLY;BYMONTHDAY=30",
+   "start": 20270130,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20270430,
+   "occurrences": [
+    20270130,
+    20270330,
+    20270430
+   ]
+  },
+  {
+   "name": "second Tuesday",
+   "rule": "FREQ=MONTHLY;BYDAY=2TU",
+   "start": 20270112,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20271231,
+   "occurrences": [
+    20270112,
+    20270209,
+    20270309,
+    20270413,
+    20270511,
+    20270608,
+    20270713,
+    20270810,
+    20270914,
+    20271012,
+    20271109,
+    20271214
+   ]
+  },
+  {
+   "name": "fourth Sunday every 3 months",
+   "rule": "FREQ=MONTHLY;INTERVAL=3;BYDAY=4SU",
+   "start": 20270124,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20281231,
+   "occurrences": [
+    20270124,
+    20270425,
+    20270725,
+    20271024,
+    20280123,
+    20280423,
+    20280723,
+    20281022
+   ]
+  },
+  {
+   "name": "first Monday until",
+   "rule": "FREQ=MONTHLY;BYDAY=1MO;UNTIL=20270601",
+   "start": 20270104,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20271231,
+   "occurrences": [
+    20270104,
+    20270201,
+    20270301,
+    20270405,
+    20270503
+   ]
+  },
+  {
+   "name": "yearly",
+   "rule": "FREQ=YEARLY",
+   "start": 20270315,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20311231,
+   "occurrences": [
+    20270315,
+    20280315,
+    20290315,
+    20300315,
+    20310315
+   ]
+  },
+  {
+   "name": "yearly on 29 February",
+   "rule": "FREQ=YEARLY",
+   "start": 20280229,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20280101,
+   "to": 20361231,
+   "occurrences": [
+    20280229,
+    20320229,
+    20360229
+   ]
+  },
+  {
+   "name": "every 4 years",
+   "rule": "FREQ=YEARLY;INTERVAL=4",
+   "start": 20000101,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20000101,
+   "to": 20301231,
+   "occurrences": [
+    20000101,
+    20040101,
+    20080101,
+    20120101,
+    20160101,
+    20200101,
+    20240101,
+    20280101
+   ]
+  },
+  {
+   "name": "three-day event overlapping the range",
+   "rule": "FREQ=WEEKLY;BYDAY=SA",
+   "start": 20270102,
+   "spanDays": 2,
+   "excluded": [],
+   "from": 20270111,
+   "to": 20270120,
+   "occurrences": [
+    20270109,
+    20270116
+   ]
+  },
+  {
+   "name": "multi-day event with an excluded date",
+   "rule": "FREQ=WEEKLY;BYDAY=SA",
+   "start": 20270102,
+   "spanDays": 2,
+   "excluded": [
+    20270109
+   ],
+   "from": 20270104,
+   "to": 20270120,
+   "occurrences": [
+    20270102,
+    20270116
+   ]
+  },
+  {
+   "name": "monthly multi-day near a month end",
+   "rule": "FREQ=MONTHLY;BYMONTHDAY=30",
+   "start": 20270130,
+   "spanDays": 3,
+   "excluded": [],
+   "from": 20270201,
+   "to": 20270205,
+   "occurrences": [
+    20270130
+   ]
+  },
+  {
+   "name": "range before the start",
+   "rule": "FREQ=DAILY",
+   "start": 20270201,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270101,
+   "to": 20270131,
+   "occurrences": []
+  },
+  {
+   "name": "range after the end",
+   "rule": "FREQ=DAILY;UNTIL=20270110",
+   "start": 20270101,
+   "spanDays": 0,
+   "excluded": [],
+   "from": 20270201,
+   "to": 20270228,
+   "occurrences": []
+  }
+ ],
+ "invalid": [
+  {
+   "rule": "",
+   "why": "empty"
+  },
+  {
+   "rule": "FREQ=HOURLY",
+   "why": "unsupported frequency"
+  },
+  {
+   "rule": "FREQ=DAILY;COUNT=5",
+   "why": "COUNT is not in the subset"
+  },
+  {
+   "rule": "FREQ=DAILY;",
+   "why": "empty last part"
+  },
+  {
+   "rule": "freq=daily",
+   "why": "names are upper case"
+  },
+  {
+   "rule": "INTERVAL=2",
+   "why": "no FREQ"
+  },
+  {
+   "rule": "FREQ=DAILY;FREQ=WEEKLY",
+   "why": "repeated part"
+  },
+  {
+   "rule": "FREQ=DAILY;INTERVAL=0",
+   "why": "interval below 1"
+  },
+  {
+   "rule": "FREQ=DAILY;INTERVAL=100",
+   "why": "interval above 99"
+  },
+  {
+   "rule": "FREQ=DAILY;BYDAY=MO",
+   "why": "BYDAY needs WEEKLY or MONTHLY"
+  },
+  {
+   "rule": "FREQ=YEARLY;BYMONTHDAY=1",
+   "why": "BYMONTHDAY needs MONTHLY"
+  },
+  {
+   "rule": "FREQ=WEEKLY;BYDAY=1MO",
+   "why": "no ordinals in a weekly rule"
+  },
+  {
+   "rule": "FREQ=MONTHLY;BYDAY=MO",
+   "why": "monthly BYDAY needs an ordinal"
+  },
+  {
+   "rule": "FREQ=MONTHLY;BYDAY=5MO",
+   "why": "ordinal above 4"
+  },
+  {
+   "rule": "FREQ=MONTHLY;BYDAY=-1MO",
+   "why": "negative ordinal"
+  },
+  {
+   "rule": "FREQ=MONTHLY;BYDAY=1MO,3MO",
+   "why": "more than one ordinal day"
+  },
+  {
+   "rule": "FREQ=MONTHLY;BYDAY=2TU;BYMONTHDAY=9",
+   "why": "both BYDAY and BYMONTHDAY"
+  },
+  {
+   "rule": "FREQ=MONTHLY;BYMONTHDAY=32",
+   "why": "day above 31"
+  },
+  {
+   "rule": "FREQ=MONTHLY;BYMONTHDAY=-1",
+   "why": "negative day"
+  },
+  {
+   "rule": "FREQ=DAILY;UNTIL=20270230",
+   "why": "not a real date"
+  },
+  {
+   "rule": "FREQ=DAILY;UNTIL=20270101T000000Z",
+   "why": "UNTIL with a time"
+  },
+  {
+   "rule": "FREQ=WEEKLY;BYSETPOS=1",
+   "why": "unsupported part"
+  }
+ ]
+}
