@@ -2,6 +2,22 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-07 (pim-apps-ui 1.11: screen history)
+
+**Changed**
+- `pim::ui::ScreenHistory` (`lib/PimUi/include/PimHistory.h`): fixed array
+  of 16 entries (screen kind, app, subject item, scroll anchor), 776 B, no
+  heap. Reset by the app strip, push for links, pop for Back, cap keeps
+  Home. 8 PC tests.
+- Design D4 now says PIM screens move with `replaceActivity()` and the
+  history is the only record of Back (a parallel history, because keeping
+  whole activities on the stack costs RAM per level). Task 1.13 now
+  includes wiring it in.
+
+**Open**
+- What Back does at Home (nothing, or leave to CrossPoint) is decided in 1.13.
+- A search query doesn't fit an entry; the search screen (6.3) keeps it.
+
 ## 2026-12-07 (separate pre-install backups; start of 1.11-1.16)
 
 **Decided (owner)**

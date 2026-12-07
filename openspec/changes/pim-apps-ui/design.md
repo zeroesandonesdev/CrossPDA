@@ -124,10 +124,15 @@ CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
 - **Links:** opening a linked item pushes it, and Back pops it.
 - **Depth limit:** history is capped at 16 screens, dropping the oldest above
   Home.
-- **Saved state:** each history entry keeps only what it needs to rebuild: an
-  item ID and a scroll anchor (the first visible item's ID, or a timeline anchor
+- **Saved state:** each history entry keeps only what it needs to rebuild: the
+  screen kind and app, an item ID and a scroll anchor (the first visible item's ID, or a timeline anchor
   from D9). Screens rebuild from the store when returned to.
 
+- **Screens and the activity stack:** PIM screens move with
+  `replaceActivity()`, so `ActivityManager`'s stack holds only one PIM screen
+  and the history is the only record of where Back goes. CrossPoint screens
+  opened over a PIM screen still push and pop as before. Home (D3) resets
+  the history.
 - **Why:** the store is in memory, so rebuilding is fast. Keeping whole screens
   alive would cost RAM for every level of history.
 

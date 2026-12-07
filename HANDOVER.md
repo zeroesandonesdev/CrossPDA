@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.10 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.11 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -271,6 +271,16 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     CrossPoint screen pushed over an organiser screen and popped back (none
     yet) returns without a clean. Every-N and only-when-asked are checked by
     PC tests only until the settings screen (1.15).
+  - Screen history (1.11, design D4): `pim::ui::ScreenHistory`
+    (`lib/PimUi/include/PimHistory.h`, PC tests) is a fixed array of 16
+    entries (screen kind, app, item ID, scroll anchor; about 0.8 KB, no
+    heap). `resetTo(home, app)` for the app strip, `push()` for links
+    (above 16 the oldest entry after Home is dropped), `pop()` for Back
+    (false at Home), `setAnchor()` before leaving a screen. Screen kinds are
+    numbers owned by `src/activities/pim`. Not wired yet: 1.13 (Launcher)
+    puts the one instance in `PimService`, moves PIM screens with
+    `replaceActivity()` (design D4) and replaces `PimScreen`'s `finish()` on
+    Back; it also decides what Back does at Home.
   - Control-centre tap band (1.10, design D6): `Activity::controlCentreTapBand()`
     (only in `CROSSPDA_PIM` builds, so other boards are byte-for-byte
     unchanged) returns -1 for CrossPoint's rule (44 px on its listed
