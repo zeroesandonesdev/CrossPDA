@@ -1,0 +1,37 @@
+#include "PimFrameLayout.h"
+
+namespace pim::ui {
+
+namespace {
+
+FrameRect equalSlot(const FrameRect& bar, uint8_t count, uint8_t index) {
+  if (count == 0 || index >= count) return {};
+  const int16_t width = static_cast<int16_t>(bar.width / count);
+  const int16_t x = static_cast<int16_t>(bar.x + width * index);
+  const int16_t last = static_cast<int16_t>(bar.x + bar.width - x);
+  return {x, bar.y, index + 1 == count ? last : width, bar.height};
+}
+
+}  // namespace
+
+PimFrame pimFrame(int16_t width, int16_t height) {
+  PimFrame frame;
+  frame.status = {0, 0, width, kStatusStripHeight};
+  frame.title = {0, kStatusStripHeight, width, kTitleRowHeight};
+  frame.appStrip = {0, static_cast<int16_t>(height - kAppStripHeight), width, kAppStripHeight};
+  frame.actionBar = {0, static_cast<int16_t>(frame.appStrip.y - kActionBarHeight), width, kActionBarHeight};
+  const int16_t contentTop = kStatusStripHeight + kTitleRowHeight;
+  const int16_t contentHeight = static_cast<int16_t>(frame.actionBar.y - contentTop);
+  frame.content = {0, contentTop, width, contentHeight > 0 ? contentHeight : static_cast<int16_t>(0)};
+  return frame;
+}
+
+FrameRect actionSlot(const PimFrame& frame, uint8_t count, uint8_t index) {
+  return equalSlot(frame.actionBar, count > kMaxActions ? kMaxActions : count, index);
+}
+
+FrameRect appSlot(const PimFrame& frame, AppSlot slot) {
+  return equalSlot(frame.appStrip, kAppSlotCount, static_cast<uint8_t>(slot));
+}
+
+}  // namespace pim::ui

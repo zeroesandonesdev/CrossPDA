@@ -37,6 +37,11 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
 - Task 1.6: `PimDateFormat` in `lib/PimUi`: time and date text for every
   combination of clock, first weekday and date order (42 parameterised PC
   tests plus edges). Not called by the firmware yet, so sizes are unchanged.
+- Task 1.7: `PimScreen` frame and `PimFrameLayout`; five new strings for
+  the app strip and the notebook slot (+312 B on `default`). Verified in the
+  emulator with a scratch test screen and the builder's new scripted input
+  (`data/emulator-input.txt`), because SDL ignores posted mouse messages
+  and focus-stealing input fails while the PC is in use.
 
 **Decided, and why**
 - Store open after the first frame, not in `setup()`: the embedded review
@@ -67,6 +72,14 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   The review found CrossPoint's own 12/24-hour setting duplicates
   `PimSettings::clock24h` (added in 1.5); which one owns it is left to the
   owner before 1.8.
+- `PimScreen` after review: one frame handler instead of three, frame taps
+  registered before the content, and the SDK layout area narrowed to the
+  content band; both the embedded and architecture reviews found that
+  content filling the 24 tap areas would otherwise silently drop the
+  navigation taps, and that SDK lists would draw over the title row.
+- App strip labels use the small font so "Calendar" fits a fifth of the
+  width; the test screen stays out of the repo (scratch only) rather than
+  shipping a debug activity.
 - Hooked the SD-card updater too, not just OTA: the spec says "an update".
 - Flash budget: the 95% limit lives only in the script, with an environment
   variable to test a failure. Reviewers found a per-env ini option repeated

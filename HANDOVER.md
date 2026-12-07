@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,415 tests, all passing (2026-12-07)
+ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026-12-07)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,415 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.6 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.7 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -205,6 +205,37 @@ ctest --test-dir build/test -j8    # whole suite: 1,415 tests, all passing (2026
     `HalClock` writes them,
     leading zero on 24-hour hours, year-month-day short dates as "Sat
     12-06", and dates with no year (birthdays) shown without weekday.
+  - Screen frame (1.7, design D1): `src/activities/pim/PimScreen` is the
+    base of every organiser screen (an `Activity` plus `UiAppHost`). It
+    draws the status strip band (empty until 1.8), a black title tab with
+    `title()`, the notebook slot ("All" until the picker in 1.14), ruled
+    lines, the action bar (`actionCount()`/`actionLabel()`, capped at four,
+    48 px minimum touch areas) and the app strip (Home, Calendar, Contacts,
+    Tasks, Notes; the current app inverted). Strip labels get 96 px in the
+    small font and end in "..." if longer: keep translations short. Home
+    reuses `STR_HOME_SHORTCUT`, already translated and long in some
+    languages (Polish "Ekran główny"); a separate short key is an option. Subclasses draw
+    `buildContent()` and use action ids from `kFirstScreenAction`. Home in
+    the strip goes to CrossPoint's Home until Today/Launcher exist; the other
+    slots log until their apps exist; app-strip handling is not virtual, so
+    every screen navigates the same way (design D4). Band sizes are in
+    `lib/PimUi/include/PimFrameLayout.h` (PC tests). The frame narrows the
+    SDK layout area to the content band before `buildContent()`, so
+    `screen.list()` and friends stay inside it.
+    **Tap budget:** `UiAppHost` allows 24 tap areas and 6 handlers per
+    screen. The frame uses 1 handler (one action id, the value says which
+    control) and up to 10 tap areas, registered before the content so the
+    navigation never loses its taps; content gets 14. Task rows with a tick
+    area at Small density (12 rows x 2) or a month grid (42 cells) won't fit:
+    use one tap area per row or grid and work out the part from the tap
+    position, or raise the shared capacity (about 300 B RAM per open screen).
+    An overflow logs `too many tap areas or handlers`.
+    **Later tasks:** Back currently calls `finish()`; the button-action task
+    should replace that line. Every redraw is a fast refresh; the refresh
+    policy (D7) should use `app.lastRenderRefreshHint()` rather than add a
+    second policy. Emulator check: a test screen kept in the builder repo
+    (`tools/crosspda-checks/pim-frame/`, never committed here) with scripted
+    taps confirmed the bands, every tap target and the layout area.
   - Hardware checks for 1.3 (with task 15.3): time from wake to first page and
     then the store open time with ~10,000 items; free internal heap after the
     silent reboot into Join Network (the store now opens there too); a short
@@ -214,6 +245,9 @@ ctest --test-dir build/test -j8    # whole suite: 1,415 tests, all passing (2026
     +368 B over the pre-UI baseline (three strings and the frame counter), RAM
     unchanged: PlatformIO lists PimStore and PimUi in its dependency graph (it
     ignores `#if` when scanning), but nothing from them is linked.
+  - Organiser strings so far (1.3-1.7): 8 keys, about 680 B on every
+    board's flash (the `default` env is 5,454,503 B, +680 B over the pre-UI
+    5,453,823 B, which also includes the 24 B frame counter).
   - **Watch: translated strings cost every board.** Each `STR_*` key adds its
     English text plus about 2 bytes per language (35 languages) to all
     builds, PIM or not. Hundreds of PIM strings could add 20-30 KB to other
@@ -223,8 +257,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,415 tests, all passing (2026
 
 `C:\Users\Ben\Documents\Codex\crosspoint-builder-test` (git repo, private
 remote github.com/zeroesandonesdev/crosspoint-builder; its own HANDOVER.md). It runs the real firmware and SDK with the X4 Pro
-hardware faked. It builds **only from GitHub**, so work must be pushed to a
-branch first:
+hardware faked. `Run-Crosspoint.ps1` builds from GitHub, so work must be
+pushed to a branch first:
 
 ```
 powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\Ben\Documents\Codex\crosspoint-builder-test\Run-Crosspoint.ps1" -Repository https://github.com/zeroesandonesdev/CrossPDA -Revision crosspda
@@ -235,6 +269,15 @@ H/Esc = Home, mouse = touch. SD card = `data\sdcard`. Not emulated: Wi-Fi
 (always offline), Bluetooth, USB, OTA, e-ink timing/ghosting, real heap
 limits, timer wake. Tested with CrossPDA `1295311d` and `8381fc7b`; new SDK
 use may need emulator additions.
+
+For unpushed work, `tools/devlocal.sh /home/ben/CrossPDA [configure]` (in
+the builder, run from WSL) copies this checkout and builds
+`data\builds\dev-local\Release\crosspoint_emulator.exe`; use `configure`
+after adding source files or strings. For checks without touching the
+mouse, write commands to `data\emulator-input.txt` (`tap X Y`, `hold X Y
+MS`, `key left|right|power|home [MS]`, `wait MS`, one per line, portrait
+pixels); the emulator runs and deletes the file. Scratch test screens go in
+the copied source only, never in this repo.
 
 ## Plan and specs (OpenSpec)
 
@@ -454,7 +497,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
    - **Standing approval (2026-12-07):** the owner asked for tasks 1.1-1.7 to
      be done, committed and pushed without asking, on the same terms as step 1
      (tests, builds and four reviews per task; stop only for a visible choice
-     the specs don't settle). From 1.8 on, ask again. 1.1-1.6 are done.
+     the specs don't settle). From 1.8 on, ask again. 1.1-1.7 are done.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
