@@ -9,6 +9,7 @@
 #include "PimIds.h"
 #include "PimItem.h"
 #include "PimLog.h"
+#include "PimRecords.h"
 
 namespace pim {
 
@@ -62,12 +63,30 @@ class PimStore {
     int64_t compactMs = 0;  // how long compaction took; the caller logs it
   };
 
+  // One end of a link, as seen from an item (spec pim-links).
+  struct LinkView {
+    RecordId link{};
+    RecordId other{};  // the item or tag at the other end
+    LinkType type = LinkType::Attached;
+    bool outgoing = false;  // the item is the link's `from`
+  };
+
+  struct Progress {
+    uint32_t subtasks = 0;
+    uint32_t done = 0;
+  };
+
   PimStore(FileSystem& fs, WallClock& clock, RandomSource& random, std::string dir = "/CrossPDA");
   PimStore(const PimStore&) = delete;
   PimStore& operator=(const PimStore&) = delete;
 
   // Loads the store, purges old trash and compacts when worthwhile (D2, D13).
   OpenResult open();
+  // Call after open(): makes sure the default notebook exists. If it doesn't,
+  // the first top-level notebook becomes the default, or, with no notebooks
+  // at all, one named `inboxName` is created (the screens pass the translated
+  // "Inbox"). Returns false if there is no default notebook.
+  bool ensureDefaultNotebook(const PString& inboxName);
   bool writable() const { return log.writable(); }
   CopyId copyId() const { return log.copyId(); }
   const Log& storeLog() const { return log; }
@@ -124,7 +143,49 @@ class PimStore {
   PString customLabel(int index) const;  // index 0-3
   bool setCustomLabel(int index, const PString& label);
   RecordId defaultNotebook() const;
-  bool setDefaultNotebook(const RecordId& notebook);
+  bool setDefaultNotebook(const RecordId& notebook);  // must exist
+
+  // Notebooks (spec pim-organisation, design D5). An item whose notebook no
+  // longer exists counts as being in the default notebook.
+  bool createNotebook(const PString& name, const RecordId& parent, RecordId& outId);
+  bool renameNotebook(const RecordId& id, const PString& name);
+  // Moves a notebook under `parent` (all zeros = top level), just before the
+  // sibling `before` or last if `before` is all zeros. Refuses a cycle. Like
+  // moveNoteBefore(), a failed write while spacing out may leave order changed.
+  bool moveNotebook(const RecordId& id, const RecordId& parent, const RecordId& before);
+  // Only an empty notebook that is not the default can be deleted. Trashed
+  // items don't count; restored, they show in the default notebook.
+  bool deleteNotebook(const RecordId& id);
+  const Notebook* notebook(const RecordId& id) const;
+  PVector<RecordId> childNotebooks(const RecordId& parent) const;  // in order
+  PVector<RecordId> notebookPath(const RecordId& id) const;        // top level first
+  // Items in a notebook and, unless `onlyThis`, every notebook below it.
+  PVector<RecordId> itemsInNotebook(const RecordId& id, uint8_t roleMask = 0xFF, bool onlyThis = false) const;
+  RecordId notebookOf(const ItemSummary& item) const;
+
+  // Links (spec pim-links, design D6). Queries leave out links whose other
+  // end is missing or trashed, and links of unknown types. Where synced
+  // copies disagree (two parents, two tags of one name), the lowest record
+  // ID wins, so every copy chooses the same.
+  bool attach(const RecordId& to, const RecordId& attached);
+  bool removeLink(const RecordId& link);
+  PVector<LinkView> linksOf(const RecordId& id) const;
+  // Makes `child` a subtask of `parent`, just before the subtask `before` or
+  // last; a subtask already under another parent moves. Both must be tasks.
+  // A failed write while spacing out may leave the order partly changed.
+  bool addSubtask(const RecordId& parent, const RecordId& child, const RecordId& before);
+  bool removeFromParent(const RecordId& child);
+  PVector<RecordId> subtasks(const RecordId& parent) const;  // in order
+  RecordId parentOf(const RecordId& child) const;            // all zeros if none
+  Progress progress(const RecordId& parent) const;
+
+  // Tags (spec pim-organisation): names are unique ignoring ASCII case.
+  bool tagItem(const RecordId& item, const PString& name);
+  bool untagItem(const RecordId& item, const RecordId& tag);
+  const Tag* tag(const RecordId& id) const;
+  RecordId findTag(const PString& name) const;  // all zeros if none
+  PVector<RecordId> tagsOf(const RecordId& item) const;
+  PVector<RecordId> itemsWithTag(const RecordId& tag) const;
 
   // Compacts if the log's thresholds say so (D2). Returns true if it ran.
   bool compactIfNeeded(int64_t* tookMs = nullptr);
@@ -142,10 +203,22 @@ class PimStore {
   bool readItem(const RecordId& id, bool withBody, Item& out);
   bool writeItem(Item& item, bool validate);
   void remember(const Item& item);
+  void clearMemory();
   void forgetItem(const RecordId& id);
   void forgetBody(const RecordId& id);
   bool deleteRecord(uint8_t type, const RecordId& id);
   bool setTrashed(const RecordId& id, bool trashed, int64_t at);
+  bool appendRecord(Entry& entry);
+  bool writeNotebook(const Notebook& notebook);
+  bool writeLink(const Link& link);
+  void rememberLink(const Link& link);
+  void forgetLink(const RecordId& id);
+  bool deleteLink(const RecordId& id);
+  // True if `id` names an item that isn't trashed, or a tag.
+  bool visible(const RecordId& id) const;
+  const Link* linkBetween(const RecordId& from, const RecordId& to, LinkType type) const;
+  const Link* parentLink(const RecordId& child) const;
+  RecordId notebookOf(const ItemSummary& item, const RecordId& fallback) const;
   int64_t now() { return clock.nowMs(); }
   int64_t nextNotePosition(const RecordId& notebook) const;
 
@@ -154,6 +227,11 @@ class PimStore {
   WallClock& clock;
   RandomSource& random;
   IdMap<ItemSummary> items;
+  IdMap<Notebook> notebooks;
+  IdMap<Tag> tags;
+  IdMap<Link> links;
+  IdMap<PVector<RecordId>> linksFrom;  // item or tag ID -> link IDs
+  IdMap<PVector<RecordId>> linksTo;
   IdMap<PString> bodies;  // within textBudget
   SettingsMap settings;
   size_t textBudget = kDefaultTextBudget;

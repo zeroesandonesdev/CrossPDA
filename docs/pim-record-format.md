@@ -258,7 +258,7 @@ Spec *Notebooks form a nested tree*.
 | Tag | Field | Type | Notes |
 | --- | --- | --- | --- |
 | 1 | name | `text` | |
-| 2 | parent | `id` | Absent = top level. |
+| 2 | parent | `id` | Absent, or names no existing notebook = top level. |
 | 3 | position | `position` | Order among siblings. |
 
 ### `0x12` Tag
@@ -267,7 +267,7 @@ Spec *Items can carry any number of tags*.
 
 | Tag | Field | Type | Notes |
 | --- | --- | --- | --- |
-| 1 | name | `text` | Unique, ignoring case. |
+| 1 | name | `text` | Unique, ignoring ASCII case (A–Z only); other characters must match exactly. If synced copies made two tags of one name, the lowest ID is used. |
 
 ### `0x13` Link
 
@@ -279,7 +279,7 @@ A link joins two different items, or an item and a tag (design D6). Spec
 | 1 | from | `id` | |
 | 2 | to | `id` | |
 | 3 | link type | `u8` | See below. |
-| 4 | position | `position` | Subtask order under its parent (spec *Subtasks are ordered items linked to a parent*). |
+| 4 | position | `position` | Subtask order under its parent (spec *Subtasks are ordered items linked to a parent*). Absent = 0. |
 | 5 | original date | `date` | Changed occurrences only: the date it replaces (spec *Changing one occurrence*). |
 
 | Link type | Meaning | from | to |

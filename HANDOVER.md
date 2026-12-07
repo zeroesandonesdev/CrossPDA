@@ -106,12 +106,13 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
   `#if CROSSPDA_PIM` (design D11).
 - Task 2.3 done in code (updates off unless `CROSSPDA_RELEASES_URL` is set; see
   Gotchas). Owner accepted the behaviour on 2026-12-06.
-- **Store progress (step 1, `core-data-model`):** groups 2-4 done (2.3 on-device
+- **Store progress (step 1, `core-data-model`):** groups 2-5 done (2.3 on-device
   check open). `lib/PimStore/` has the log (`PimLog`: generations, open, append,
   compaction), the item codec (`PimItem`) and the store (`PimStore`: items,
-  roles, trash, settings, simple queries). No firmware code calls it yet, so
-  flash size is unchanged. Host tests: `ctest --test-dir build/test -R
-  PimStoreTest` (102 tests). Next: group 5 (notebooks, links, tags).
+  roles, trash, settings, simple queries), plus `PimRecords` and
+  `PimOrganise.cpp` (notebooks, links, subtasks, tags). No firmware code calls
+  it yet, so flash size is unchanged. Host tests: `ctest --test-dir build/test
+  -R PimStoreTest` (124 tests). Next: group 6 (recurrence).
   Planning for steps 1-2 is captured in OpenSpec (below).
 
 ### Emulator (Windows)
@@ -289,8 +290,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
 
 ## Next steps
 
-1. Continue `core-data-model` with group 5 (task 5.1, notebooks), then groups
-   6-8, testing on the PC. Group 1 and other hardware checks wait for the
+1. Continue `core-data-model` with group 6 (task 6.1, the RRULE parser),
+   then groups 7-8, testing on the PC. Group 1 and other hardware checks wait for the
    device.
    - **Standing approval (2026-12-06):** for `core-data-model` only, the owner
      asked for tasks to be finished, committed and pushed without asking each
@@ -301,7 +302,13 @@ building anything; they hold the agreed decisions and the reasons for them.**
      changes what the owner sees still stops for a question. Later steps go
      back to asking.
    - **Carry-overs from reviews, to do in the named task:**
-     - 5.6: hide links touching trashed items.
+     - 6.3: deleting a series needs its own path that deletes changed
+       occurrences *before* `deleteItem()` removes the `occurrence-of` links,
+       or they are left as orphans.
+     - Sync (step 3): links added on another copy to an item deleted here are
+       hidden but kept forever; add an orphan sweep at open or compaction.
+     - Before group 7: consider moving the link maps into a separate
+       `LinkIndex` class, as `PimStore` keeps growing.
      - 6.x: a small side map (rule, excluded dates, last handled) for
        repeating items, so agenda queries don't read each rule from SD.
      - 7.2: the time index can use `ItemSummary::completedAt`.
@@ -315,7 +322,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
      on the main loop task only; log `OpenResult::compactMs` over serial; call
      `compactIfNeeded()` after saves when idle; supply translated default
      names for the four custom contact fields (`customLabel()` returns empty
-     when unset); keep a contact's title equal to its display name (design D4).
+     when unset); call `ensureDefaultNotebook(tr("Inbox"))` after `open()`; keep a contact's title equal to its display name (design D4).
 2. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 3. **Later (owner wants this):** a CrossPDA release process on GitHub, then set

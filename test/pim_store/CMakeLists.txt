@@ -1,6 +1,6 @@
 # Host-safe store sources only; device adapters live in src/device/ (D11).
 file(GLOB PIM_STORE_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/lib/PimStore/src/*.cpp)
-add_executable(PimStoreTest PimStoreTest.cpp EntryTest.cpp FileSystemTest.cpp IdsTest.cpp LogTest.cpp HostMemory.cpp MemoryFileSystem.cpp ${PIM_STORE_SOURCES})
+add_executable(PimStoreTest PimStoreTest.cpp OrganiseTest.cpp EntryTest.cpp FileSystemTest.cpp IdsTest.cpp LogTest.cpp HostMemory.cpp MemoryFileSystem.cpp ${PIM_STORE_SOURCES})
 target_link_libraries(PimStoreTest PRIVATE crosspoint_test_common GTest::gtest_main)
 target_include_directories(PimStoreTest PRIVATE ${REPO_ROOT}/lib/PimStore/include ${REPO_ROOT}/lib/PimStore/src)
 gtest_discover_tests(PimStoreTest TEST_PREFIX "PimStoreTest.")

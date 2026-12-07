@@ -5,69 +5,12 @@
 #include <string>
 #include <type_traits>
 
-#include "MemoryFileSystem.h"
-#include "PimStore.h"
+#include "StoreFixture.h"
 
 using pim::Item;
 using pim::PimStore;
 using pim::PString;
 using pim::RecordId;
-
-namespace {
-
-class SeededRandom final : public pim::RandomSource {
- public:
-  void fill(uint8_t* buf, size_t len) override {
-    for (size_t i = 0; i < len; ++i) buf[i] = static_cast<uint8_t>(engine());
-  }
-
- private:
-  std::mt19937_64 engine{7};
-};
-
-// A clock the test sets; 0 means the time is unknown.
-class SetClock final : public pim::WallClock {
- public:
-  int64_t nowMs() override { return now; }
-  int64_t now = 1798804800000;  // 2027-01-01 00:00 UTC
-};
-
-constexpr int64_t kDay = 24LL * 60 * 60 * 1000;
-
-// One device; each Session is the store as after a restart.
-struct Device {
-  MemoryFileSystem card;
-  SetClock clock;
-  SeededRandom random;
-
-  struct Session {
-    PimStore store;
-    PimStore::OpenResult opened;
-    explicit Session(Device& d, size_t budget = PimStore::kDefaultTextBudget) : store(d.card, d.clock, d.random) {
-      store.setTextBudget(budget);
-      opened = store.open();
-    }
-  };
-};
-
-Item withRoles(const char* title, uint8_t roles) {
-  Item item;
-  item.title = title;
-  item.roles = roles;
-  return item;
-}
-
-bool contains(const pim::PVector<RecordId>& ids, const RecordId& id) {
-  return std::find(ids.begin(), ids.end(), id) != ids.end();
-}
-
-Item fetch(PimStore& store, const RecordId& id) {
-  Item out;
-  EXPECT_TRUE(store.getItem(id, out));
-  return out;
-}
-
-}  // namespace
 
 // One store owns the log file, so copies must not exist.
 TEST(PimStore, IsNotCopyable) {
@@ -234,9 +177,9 @@ TEST(Notes, MovingANoteUp) {
   expected.push_back(c.id);
   expected.push_back(a.id);
   expected.push_back(b.id);
-  EXPECT_EQ(s.store.notesInNotebook(RecordId{}), expected);
+  EXPECT_EQ(s.store.notesInNotebook(s.store.defaultNotebook()), expected);
   Device::Session again(d);
-  EXPECT_EQ(again.store.notesInNotebook(RecordId{}), expected);
+  EXPECT_EQ(again.store.notesInNotebook(again.store.defaultNotebook()), expected);
 }
 
 TEST(Notes, RepeatedMovesRespaceTheNotebook) {
@@ -250,7 +193,7 @@ TEST(Notes, RepeatedMovesRespaceTheNotebook) {
     // notebook has to be spaced out again along the way.
     ASSERT_TRUE(s.store.moveNoteBefore(i % 2 ? a.id : b.id, i % 2 ? b.id : a.id));
   }
-  pim::PVector<RecordId> order = s.store.notesInNotebook(RecordId{});
+  pim::PVector<RecordId> order = s.store.notesInNotebook(s.store.defaultNotebook());
   ASSERT_EQ(order.size(), 2u);
   EXPECT_EQ(order[0], a.id);  // the last move (i = 39) put A first
   EXPECT_GT(s.store.summary(a.id)->notePosition, 0);
@@ -482,7 +425,7 @@ TEST(Trash, TrashedItemsAreHiddenAndRestored) {
   ASSERT_TRUE(s.store.trashItem(task.id));
   EXPECT_TRUE(s.store.itemsWithRole(0xFF).empty());
   EXPECT_TRUE(s.store.tasksDueOn(20270104).empty());
-  EXPECT_TRUE(s.store.notesInNotebook(RecordId{}).empty());
+  EXPECT_TRUE(s.store.notesInNotebook(s.store.defaultNotebook()).empty());
   EXPECT_TRUE(contains(s.store.trash(), task.id));
   {
     Device::Session again(d);
@@ -532,14 +475,16 @@ TEST(Trash, UnknownTimeNeverPurges) {
 
 TEST(Settings, KeptInTheStoreFolder) {
   Device d;
+  RecordId filed;
   {
     Device::Session s(d);
     pim::PVector<pim::RawField> home;
     home.push_back({1, {2}});  // home screen = Launcher, for example
     ASSERT_TRUE(s.store.writeSettings(7, home));
-    RecordId notebook{};
-    notebook[0] = 0xAB;
+    RecordId notebook;
+    ASSERT_TRUE(s.store.createNotebook("Filed", RecordId{}, notebook));
     ASSERT_TRUE(s.store.setDefaultNotebook(notebook));
+    filed = notebook;
   }
   d.card.remove("/.crosspoint/settings.json");  // the reader cache going away changes nothing
   Device::Session s(d);
@@ -547,13 +492,13 @@ TEST(Settings, KeptInTheStoreFolder) {
   ASSERT_TRUE(s.store.readSettings(7, home));
   ASSERT_EQ(home.size(), 1u);
   EXPECT_EQ(home[0].value, (pim::PVector<uint8_t>{2}));
-  EXPECT_EQ(s.store.defaultNotebook()[0], 0xAB);
+  EXPECT_EQ(s.store.defaultNotebook(), filed);
   for (const auto& name : d.card.fileNames()) EXPECT_EQ(name.rfind("/CrossPDA/", 0), 0u) << name;
 
   // New items go to the default notebook.
   Item note = withRoles("Filed", pim::kRoleNote);
   ASSERT_TRUE(s.store.createItem(note));
-  EXPECT_EQ(note.notebook[0], 0xAB);
+  EXPECT_EQ(note.notebook, filed);
 }
 
 TEST(Store, NewerFormatRefusesSaves) {

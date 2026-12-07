@@ -35,12 +35,12 @@
 
 ## 5. Notebooks, tags and links
 
-- [ ] 5.1 Implement notebooks (tree, sort positions, cycle rejection, delete only when empty, default notebook, "Inbox" on a new store) and subtree queries filtered by role (D5); verify all `pim-organisation` notebook scenarios
-- [ ] 5.2 Implement link records with indexes from both ends (D6) and the `attached` type (no duplicates, no self-links); verify the `pim-links` attachment scenarios
-- [ ] 5.3 Implement `subtask-of` (one parent, ordered, nested, no cycles, progress counts); verify the `pim-links` subtask scenarios
-- [ ] 5.4 Implement tags as records with `has-tag` links and case-insensitive unique names; verify the `pim-organisation` tag scenarios
-- [ ] 5.5 Implement delete cascades (links removed, subtasks become top-level, other items untouched); verify the `pim-links` deletion scenarios
-- [ ] 5.6 Hide links that touch trashed items and bring them back on restore; verify the `pim-store` trash scenarios "Undo a mis-tap" and "Trashed parent"
+- [x] 5.1 Implement notebooks (tree, sort positions, cycle rejection, delete only when empty, default notebook, "Inbox" on a new store) and subtree queries filtered by role (D5); verify all `pim-organisation` notebook scenarios
+- [x] 5.2 Implement link records with indexes from both ends (D6) and the `attached` type (no duplicates, no self-links); verify the `pim-links` attachment scenarios
+- [x] 5.3 Implement `subtask-of` (one parent, ordered, nested, no cycles, progress counts); verify the `pim-links` subtask scenarios
+- [x] 5.4 Implement tags as records with `has-tag` links and case-insensitive unique names; verify the `pim-organisation` tag scenarios
+- [x] 5.5 Implement delete cascades (links removed, subtasks become top-level, other items untouched); verify the `pim-links` deletion scenarios
+- [x] 5.6 Hide links that touch trashed items and bring them back on restore; verify the `pim-store` trash scenarios "Undo a mis-tap" and "Trashed parent"
 
 ## 6. Recurrence
 

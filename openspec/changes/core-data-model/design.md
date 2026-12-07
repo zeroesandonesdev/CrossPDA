@@ -177,6 +177,19 @@ lists. A subtree query collects the notebook IDs below the requested one, then
 filters the in-memory item index by notebook and role. No query reads the SD
 card except bodies that are over the budget.
 
+Rules the specs leave open:
+- A notebook is "empty" if it has no child notebooks and no items outside the
+  trash. A trashed item in a deleted notebook shows in the default notebook
+  when restored.
+- An item whose notebook no longer exists counts as being in the default
+  notebook; a notebook whose parent no longer exists shows at the top level.
+- The store never holds English text: the firmware calls
+  `ensureDefaultNotebook()` after open with the translated "Inbox" name. It
+  also repairs a store left with no valid default (a cut during setup). The
+  name is stored once, in the language in use at the time.
+- Notebook walks stop at a repeat, so a loop made by two synced moves can't
+  hang a query.
+
 ### D6. Links are their own records, indexed from both ends
 
 A link record holds `from`, `to`, `type` and a sort position. Two in-memory maps
@@ -184,6 +197,15 @@ A link record holds `from`, `to`, `type` and a sort position. Two in-memory maps
 two-way view. Tags use the same mechanism: a tag is a record, and tagging is a
 `has-tag` link. Tags therefore get IDs, versions and deletion markers without
 extra code. Link types: `attached`, `subtask-of`, `occurrence-of`, `has-tag`.
+
+Where synced copies disagree, the store chooses so that every copy gets the
+same answer: of two subtask-of links from one child, the one with the lower
+link ID is the parent; of two tags with the same name, the lower tag ID is
+used. Moving a subtask rewrites its link (same ID), so the last move wins.
+Attachment is one link per pair, whichever way round it was made.
+
+Memory: about 250-330 B per link (the link, the log's index entry and two
+index lists), so about 1.5 MB at 5,000 links; task 8.1 measures it.
 
 ### D7. Versions are hybrid logical clocks
 

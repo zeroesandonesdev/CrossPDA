@@ -33,6 +33,17 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
 - A contact's title is its display name (D4), so the contact list sorts
   without reading the card.
 
+- Group 5 (tasks 5.1-5.6): notebooks, links, subtasks and tags
+  (`PimRecords.h/.cpp`, `PimOrganise.cpp`), with 22 host tests in
+  `test/pim_store/OrganiseTest.cpp` covering every `pim-organisation` and
+  `pim-links` scenario plus the two trash-with-links scenarios. Defaults chosen
+  under the standing approval: tag names ignore ASCII case only; trashed items
+  don't block deleting their notebook; the Inbox name comes from the caller
+  (`ensureDefaultNotebook()`, which also repairs a store with no valid
+  default); where synced copies disagree the lowest record ID wins, so all
+  copies agree. Review also found notebook loops (two synced moves) could
+  stall queries; walks now stop at a repeat.
+
 **Left open**
 - Task 4.6's link scenarios moved to the new task 5.6. Task 4.8 reworded:
   serial logging of the compaction time and compacting after saves when idle

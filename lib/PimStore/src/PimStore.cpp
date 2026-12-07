@@ -11,13 +11,6 @@ constexpr uint16_t kDefaultNotebookTag = 1;
 constexpr uint16_t kCustomLabelTag = 2;  // to 5
 constexpr int64_t kNoteGap = 1024;       // room to place notes between others
 
-bool isZero(const RecordId& id) {
-  for (uint8_t b : id) {
-    if (b != 0) return false;
-  }
-  return true;
-}
-
 EntryHeader headerOf(const LogSlot& slot, const RecordId& id) {
   EntryHeader h;
   h.size = slot.size;
@@ -102,6 +95,24 @@ struct PimStore::Loader final : RecordVisitor {
         store.bodyBytes += item.body.size();
         store.bodies[id] = std::move(item.body);
       }
+    } else if (slot.type == kTypeNotebook) {
+      store.notebooks.erase(id);
+      if (slot.flags != 0) return;
+      Notebook notebook;
+      damagedFields += decodeNotebook(entry, header, notebook);
+      store.notebooks[id] = std::move(notebook);
+    } else if (slot.type == kTypeTag) {
+      store.tags.erase(id);
+      if (slot.flags != 0) return;
+      Tag tag;
+      damagedFields += decodeTag(entry, header, tag);
+      store.tags[id] = std::move(tag);
+    } else if (slot.type == kTypeLink) {
+      store.forgetLink(id);
+      if (slot.flags != 0) return;
+      Link link;
+      damagedFields += decodeLink(entry, header, link);
+      store.rememberLink(link);
     } else if (slot.type == kTypeSettings && id == settingsId(id[15])) {
       store.settings.erase(id[15]);
       if (slot.flags != 0) return;
@@ -125,20 +136,26 @@ struct PimStore::Loader final : RecordVisitor {
 PimStore::PimStore(FileSystem& fs, WallClock& clock, RandomSource& random, std::string dir)
     : versions(clock), log(fs, versions, random, std::move(dir)), clock(clock), random(random) {}
 
-PimStore::OpenResult PimStore::open() {
+void PimStore::clearMemory() {
   items.clear();
   bodies.clear();
+  notebooks.clear();
+  tags.clear();
+  links.clear();
+  linksFrom.clear();
+  linksTo.clear();
   settings.clear();
   bodyBytes = 0;
+}
+
+PimStore::OpenResult PimStore::open() {
+  clearMemory();
   OpenResult result;
   Loader loader(*this);
   result.log = log.open(&loader);
   result.damagedFields = loader.damagedFields;
   if (result.log.status == Log::OpenStatus::Failed) {
-    items.clear();
-    bodies.clear();
-    settings.clear();
-    bodyBytes = 0;
+    clearMemory();  // the scan may have stopped part way
     return result;
   }
   if (writable()) {
@@ -204,7 +221,7 @@ bool PimStore::createItem(Item& item) {
   item.id = newRecordId(random);
   item.created = item.changed = now();
   item.trashedAt.reset();
-  if (isZero(item.notebook)) item.notebook = defaultNotebook();
+  if (isZeroId(item.notebook)) item.notebook = defaultNotebook();
   if (item.has(kRoleNote) && item.notePosition == 0) item.notePosition = nextNotePosition(item.notebook);
   if (writeItem(item, true)) return true;
   item.id = RecordId{};
@@ -273,6 +290,8 @@ bool PimStore::restoreItem(const RecordId& id) {
   return setTrashed(id, false, 0);
 }
 
+bool PimStore::appendRecord(Entry& entry) { return writable() && log.append(entry); }
+
 bool PimStore::deleteRecord(uint8_t type, const RecordId& id) {
   if (!writable()) return false;
   Entry marker;
@@ -282,8 +301,19 @@ bool PimStore::deleteRecord(uint8_t type, const RecordId& id) {
   return log.append(marker);
 }
 
+// Links at either end go first, so a cut part way never leaves a link to a
+// deleted item; other items are never deleted (spec pim-links).
 bool PimStore::deleteItem(const RecordId& id) {
-  if (summary(id) == nullptr || !deleteRecord(kTypeItem, id)) return false;
+  if (summary(id) == nullptr || !writable()) return false;
+  PVector<RecordId> touching;
+  for (const IdMap<PVector<RecordId>>* index : {&linksFrom, &linksTo}) {
+    auto it = index->find(id);
+    if (it != index->end()) touching.insert(touching.end(), it->second.begin(), it->second.end());
+  }
+  for (const RecordId& link : touching) {
+    if (links.count(link) != 0 && !deleteLink(link)) return false;
+  }
+  if (!deleteRecord(kTypeItem, id)) return false;
   forgetItem(id);
   return true;
 }
@@ -357,9 +387,10 @@ PVector<RecordId> PimStore::eventsOn(uint32_t date) const {
 }
 
 PVector<RecordId> PimStore::notesInNotebook(const RecordId& notebook) const {
+  const RecordId fallback = defaultNotebook();
   PVector<const ItemSummary*> notes;
   forEachItem([&](const ItemSummary& s) {
-    if (s.has(kRoleNote) && s.notebook == notebook) notes.push_back(&s);
+    if (s.has(kRoleNote) && notebookOf(s, fallback) == notebook) notes.push_back(&s);
   });
   std::sort(notes.begin(), notes.end(), [](const ItemSummary* a, const ItemSummary* b) {
     if (a->notePosition != b->notePosition) return a->notePosition < b->notePosition;
@@ -371,9 +402,10 @@ PVector<RecordId> PimStore::notesInNotebook(const RecordId& notebook) const {
 }
 
 int64_t PimStore::nextNotePosition(const RecordId& notebook) const {
+  const RecordId fallback = defaultNotebook();
   int64_t highest = 0;
   forEachItem([&](const ItemSummary& s) {
-    if (s.has(kRoleNote) && s.notebook == notebook) highest = std::max(highest, s.notePosition);
+    if (s.has(kRoleNote) && notebookOf(s, fallback) == notebook) highest = std::max(highest, s.notePosition);
   });
   return highest + kNoteGap;
 }
@@ -383,10 +415,10 @@ bool PimStore::moveNoteBefore(const RecordId& id, const RecordId& before) {
   if (moving == nullptr || !moving->has(kRoleNote) || moving->is(ItemSummary::kTrashed) || id == before) {
     return false;
   }
-  PVector<RecordId> order = notesInNotebook(moving->notebook);
+  PVector<RecordId> order = notesInNotebook(notebookOf(*moving));
   order.erase(std::remove(order.begin(), order.end(), id), order.end());
-  auto at = isZero(before) ? order.end() : std::find(order.begin(), order.end(), before);
-  if (!isZero(before) && at == order.end()) return false;
+  auto at = isZeroId(before) ? order.end() : std::find(order.begin(), order.end(), before);
+  if (!isZeroId(before) && at == order.end()) return false;
 
   auto setPosition = [&](const RecordId& note, int64_t position) {
     Item item;
@@ -462,10 +494,11 @@ RecordId PimStore::defaultNotebook() const {
   return id;
 }
 
-bool PimStore::setDefaultNotebook(const RecordId& notebook) {
+bool PimStore::setDefaultNotebook(const RecordId& id) {
+  if (notebook(id) == nullptr) return false;
   PVector<RawField> fields;
   readSettings(kStoreSettingsArea, fields);
-  setField(fields, kDefaultNotebookTag, notebook.data(), notebook.size());
+  setField(fields, kDefaultNotebookTag, id.data(), id.size());
   return writeSettings(kStoreSettingsArea, fields);
 }
 
