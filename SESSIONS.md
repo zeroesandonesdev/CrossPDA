@@ -34,6 +34,9 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
 - Task 1.5: `PimSettings` in `lib/PimUi` (appearance and home areas, spec
   defaults), loaded by `PimService` after open and saved per area. Settings
   area numbers fixed in `docs/pim-record-format.md`.
+- Task 1.6: `PimDateFormat` in `lib/PimUi`: time and date text for every
+  combination of clock, first weekday and date order (42 parameterised PC
+  tests plus edges). Not called by the firmware yet, so sizes are unchanged.
 
 **Decided, and why**
 - Store open after the first frame, not in `setup()`: the embedded review
@@ -56,6 +59,14 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   to the log, and a future stepper (N, 1-99) must not write on every tap.
 - A new value for an existing setting needs a new tag: older firmware reads
   an unknown value as the default and writes the default back.
+- Day and month names are passed in (`DateNames`, English only for now)
+  rather than translated, so the strings-cost question can be settled
+  before 1.8 instead of adding 21 keys to every board now. The spec's
+  "Sat 6 Dec" example is 2025 (6 Dec 2026 is a Sunday); tests use 2025.
+- 12-hour time uses "AM"/"PM" to match CrossPoint's `HalClock::formatTime`.
+  The review found CrossPoint's own 12/24-hour setting duplicates
+  `PimSettings::clock24h` (added in 1.5); which one owns it is left to the
+  owner before 1.8.
 - Hooked the SD-card updater too, not just OTA: the spec says "an update".
 - Flash budget: the 95% limit lives only in the script, with an environment
   variable to test a failure. Reviewers found a per-env ini option repeated

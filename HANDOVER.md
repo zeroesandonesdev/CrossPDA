@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026-12-06)
+ctest --test-dir build/test -j8    # whole suite: 1,415 tests, all passing (2026-12-07)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.5 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.6 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -184,6 +184,27 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
     CrossPoint's own refresh-frequency default. Tests: `PimUiTest` (now links
     PimStore and its in-memory card). Emulator: a scratch build saved
     12-hour and Launcher, and a restart read them back.
+  - Date and time text (1.6): `lib/PimUi/include/PimDateFormat.h` formats
+    times (24-hour "09:05", 12-hour "9:05 AM") and dates in four styles for
+    each date order (table in the header: Short "Sat 6 Dec", DayMonth,
+    Long, Numeric), plus `startOfWeek()` / `weekdayInColumn()` for the first
+    day of the week. It writes into a caller's buffer (no allocation). Day
+    and month names come in a `DateNames` table; only English exists. **Open
+    for the owner (decide by 1.8, when the strip first shows a date):**
+    translate the names with 21 `STR_*` keys (cost on every board, see the
+    watch item below), or keep English names. Translated names alone
+    only swap words: word order and punctuation are fixed per date order, so
+    German "Sa. 6. Dez." or Japanese "12月6日(土)" would also need a pattern
+    per language, and 12-hour time always puts am/pm after the time. Also for the owner by 1.8:
+    CrossPoint already has a 12/24-hour setting (`SETTINGS.clockFormat`,
+    used by `HalClock::formatTime` and the CrossPoint header) and
+    `PimSettings` has its own `clock24h`, so one should own the clock mode;
+    and view titles such as "Saturday 2 January" would need full day and
+    month names too (about 40 keys, not 21). Styles chosen where the spec
+    gives only "Sat 6 Dec" and "14:32": "AM"/"PM" after a space as
+    `HalClock` writes them,
+    leading zero on 24-hour hours, year-month-day short dates as "Sat
+    12-06", and dates with no year (birthdays) shown without weekday.
   - Hardware checks for 1.3 (with task 15.3): time from wake to first page and
     then the store open time with ~10,000 items; free internal heap after the
     silent reboot into Join Network (the store now opens there too); a short
@@ -433,7 +454,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
    - **Standing approval (2026-12-07):** the owner asked for tasks 1.1-1.7 to
      be done, committed and pushed without asking, on the same terms as step 1
      (tests, builds and four reviews per task; stop only for a visible choice
-     the specs don't settle). From 1.8 on, ask again. 1.1-1.5 are done.
+     the specs don't settle). From 1.8 on, ask again. 1.1-1.6 are done.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
