@@ -237,15 +237,22 @@ class PimStore {
 
   // Backups (spec pim-store, design D14): compacted copies of the log in
   // <dir>/backups/, named YYYY-MM-DD-HHMMSS.log from the caller's local date
-  // and time, so names sort oldest first. The newest kMaxBackups are kept.
+  // and time, so names sort by time; backups taken before a firmware
+  // install end in -update.log. Regular backups keep the newest kMaxBackups
+  // and update backups the newest kMaxUpdateBackups, so repeated install
+  // attempts can't push out regular ones.
+  enum class BackupKind : uint8_t { Regular, BeforeUpdate };
   static constexpr size_t kMaxBackups = 4;
-  // Writes a backup and removes the oldest beyond four. Fails if a backup
-  // with the same name exists. An update must not install if this fails.
-  bool backupNow(uint32_t localDate, uint32_t localSeconds);
-  // Call after open(): writes a backup unless the newest is less than 7 days
-  // older than `localDate`, or dated later. False only if a needed backup failed.
+  static constexpr size_t kMaxUpdateBackups = 2;
+  // Writes a backup and removes the oldest of its kind beyond the limit.
+  // Fails if a backup with the same name exists. An update must not install
+  // if this fails.
+  bool backupNow(uint32_t localDate, uint32_t localSeconds, BackupKind kind = BackupKind::Regular);
+  // Call after open(): writes a regular backup unless the newest regular one
+  // is less than 7 days older than `localDate`, or dated later. False only if
+  // a needed backup failed.
   bool backupIfDue(uint32_t localDate, uint32_t localSeconds);
-  // File names of the complete backups, newest first.
+  // File names of the complete backups of both kinds, newest first.
   PVector<PString> backups();
   // Checks `name` (one of backups()) is undamaged, saves the current store as
   // a backup, then replaces the store with `name` and reopens. True only if
@@ -329,8 +336,9 @@ class PimStore {
   void indexTimes(const ItemSummary& s);
   void unindexTimes(const ItemSummary& s);
   void rebuildTimeIndex();
-  bool writeBackupFile(uint32_t localDate, uint32_t localSeconds, PString& name);
-  // Deletes incomplete backups and the oldest beyond four; never `keepA` or `keepB`.
+  bool writeBackupFile(uint32_t localDate, uint32_t localSeconds, BackupKind kind, PString& name);
+  // Deletes incomplete backups and the oldest of each kind beyond its limit;
+  // never `keepA` or `keepB`.
   void pruneBackups(const PString& keepA, const PString& keepB);
   PVector<PString> backupFiles(bool completeOnly);
   const RepeatInfo* repeatOf(const RecordId& id) const;

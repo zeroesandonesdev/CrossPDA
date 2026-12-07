@@ -316,6 +316,13 @@ whole file and checks it. The newest backup is never pruned, even if a clock
 set back makes its name sort oldest. Risks of names from the local clock: a
 clock set far ahead pauses weekly backups until that date, and a repeated
 second (a DST change) makes `backupNow()` fail on the name clash.
+A backup written before a firmware install is named `...-HHMMSS-update.log`
+and counted separately: the newest two are kept, they don't push out regular
+backups (weekly, on request, the safety copy before a restore), and they
+don't count as the weekly backup. Decided 2026-12-07 because a few failed
+install attempts in a row would otherwise push out every weekly backup. The
+kind is in the name rather than a subfolder (one list for the restore screen)
+or the header (pruning would have to open every file).
 The desktop app can later read the same file.
 
 ### D15. OTA release location is a build setting

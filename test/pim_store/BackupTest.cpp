@@ -33,6 +33,50 @@ TEST(Backup, WeeklyBackup) {
   EXPECT_FALSE(d.card.exists("/CrossPDA/backups/2027-01-01-120000.log"));
 }
 
+// Spec "Update backups": install backups keep their own newest two and never
+// push out regular ones.
+TEST(Backup, UpdateBackupsKeptSeparately) {
+  Device d;
+  Device::Session s(d);
+  addNote(s.store, "Fence");
+  using Kind = pim::PimStore::BackupKind;
+  for (uint32_t date : {20270101u, 20270108u, 20270115u, 20270122u}) ASSERT_TRUE(s.store.backupNow(date, kNoon));
+  for (uint32_t seconds : {kNoon + 1, kNoon + 2, kNoon + 3}) {
+    ASSERT_TRUE(s.store.backupNow(20270123, seconds, Kind::BeforeUpdate));
+  }
+  const pim::PVector<pim::PString> names = s.store.backups();
+  ASSERT_EQ(names.size(), 6u);
+  EXPECT_EQ(names[0], "2027-01-23-120003-update.log");
+  EXPECT_EQ(names[1], "2027-01-23-120002-update.log");
+  EXPECT_EQ(names[2], "2027-01-22-120000.log");
+  EXPECT_EQ(names[5], "2027-01-01-120000.log");
+  EXPECT_FALSE(d.card.exists("/CrossPDA/backups/2027-01-23-120001-update.log"));
+  // An update backup doesn't count as the weekly one.
+  EXPECT_TRUE(s.store.backupIfDue(20270130, kNoon));
+  EXPECT_EQ(s.store.backups()[0], "2027-01-30-120000.log");
+  EXPECT_FALSE(d.card.exists("/CrossPDA/backups/2027-01-01-120000.log"));
+  // An update backup can be restored like any other; the safety copy is regular.
+  EXPECT_TRUE(s.store.restoreBackup("2027-01-23-120003-update.log", 20270131, kNoon));
+  const pim::PVector<pim::PString> after = s.store.backups();
+  ASSERT_EQ(after.size(), 6u);
+  EXPECT_EQ(after[0], "2027-01-31-120000.log");
+  EXPECT_EQ(after[1], "2027-01-30-120000.log");
+  EXPECT_EQ(after[2], "2027-01-23-120003-update.log");
+  EXPECT_EQ(after[3], "2027-01-23-120002-update.log");
+  EXPECT_FALSE(d.card.exists("/CrossPDA/backups/2027-01-08-120000.log"));
+}
+
+TEST(Backup, UpdateBackupsDontCountAsWeekly) {
+  Device d;
+  Device::Session s(d);
+  ASSERT_TRUE(s.store.backupNow(20270101, kNoon, pim::PimStore::BackupKind::BeforeUpdate));
+  EXPECT_TRUE(s.store.backupIfDue(20270101, kNoon));  // the same second: no name clash
+  const pim::PVector<pim::PString> names = s.store.backups();
+  ASSERT_EQ(names.size(), 2u);
+  EXPECT_EQ(names[0], "2027-01-01-120000.log");
+  EXPECT_EQ(names[1], "2027-01-01-120000-update.log");
+}
+
 TEST(Backup, FirstBackupIsDueAtOnceAndNamesMustBeNew) {
   Device d;
   Device::Session s(d);

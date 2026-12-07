@@ -168,8 +168,9 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     the date; a device that has never been online (no saved time floor in
     NVS) therefore can't install from SD until it connects once. Both
     defaults are also scenarios in the `firmware-updates` spec delta. Each
-    install attempt writes a backup and only the newest four are kept, so
-    repeated failed attempts push out the weekly ones. Neither install runs in the emulator (no network, no flash
+    install attempt writes a `-update.log` backup; the newest two of those
+    are kept separately from the four regular ones, so failed attempts can't
+    push out weekly backups. Neither install runs in the emulator (no network, no flash
     partitions), so the backup call was checked with a throwaway emulator
     build that called it after opening: it wrote a backup and returned true.
   - Settings (1.5, design D13): `lib/PimUi/include/PimSettings.h` holds the
@@ -553,7 +554,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
      a month view calls `eventOccurrences()` once for its whole range, and
      Today uses `repeatingTasksDue()`; keep a contact's title equal to its display name (design D4);
      call `backupIfDue(localDate, localSeconds)` after `open()`; before an
-     OTA install call `backupNow()` and stop the install if it fails
+     OTA install call `backupNow(..., BackupKind::BeforeUpdate)` (done in
+     `PimService::backupBeforeUpdate()`) and stop the install if it fails
      (spec `firmware-updates`; task 7.4 tested only the store side); call
      `ensureDefaultNotebook()` again after `restoreBackup()`. Search,
      backup and restore can run for seconds (search reads bodies that are

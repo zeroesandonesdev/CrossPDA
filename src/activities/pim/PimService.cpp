@@ -97,7 +97,7 @@ const char* PimService::backupBeforeUpdate() {
     return tr(STR_PIM_UPDATE_CLOCK_NOT_SET);
   }
   const unsigned long start = millis();
-  if (!pimStore.backupNow(date, seconds)) {
+  if (!pimStore.backupNow(date, seconds, pim::PimStore::BackupKind::BeforeUpdate)) {
     LOG_ERR("PIM", "Backup before update failed");
     return tr(STR_PIM_UPDATE_BACKUP_FAILED);
   }

@@ -129,12 +129,17 @@ Items SHALL be permanently deleted 30 days after being trashed, or earlier when 
 - **THEN** the note is permanently deleted and a deletion marker is kept
 
 ### Requirement: Whole-store backup and restore on the device
-The device SHALL write a backup of the whole store to a single dated file in `/CrossPDA/backups/` on request and automatically once a week, keeping the newest four. It SHALL restore from a chosen backup file after confirmation, keeping a backup of the current store first.
+The device SHALL write a backup of the whole store to a single dated file in `/CrossPDA/backups/` on request and automatically once a week, keeping the newest four. Backups written before a firmware install SHALL be counted separately: the newest two are kept, and they SHALL NOT push out other backups or count as the weekly one. It SHALL restore from a chosen backup file after confirmation, keeping a backup of the current store first.
 
 #### Scenario: Weekly backup
 - **GIVEN** the last backup is 8 days old
 - **WHEN** the device next opens the store
-- **THEN** a new backup file is written and only the newest four are kept
+- **THEN** a new backup file is written and only the newest four regular backups are kept
+
+#### Scenario: Update backups
+- **GIVEN** four regular backups and two written before installs
+- **WHEN** another install writes a backup
+- **THEN** the oldest install backup is deleted and all four regular ones are kept
 
 #### Scenario: Restore
 - **WHEN** the user restores last week's backup and confirms

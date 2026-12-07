@@ -54,7 +54,7 @@
 - [x] 7.1 Implement words-in-any-order search over titles and bodies, including bodies over the budget, with title matches listed first; verify the `pim-store` search scenarios
 - [x] 7.2 Implement listing items by created, changed or completed time within a range, using an in-memory time index; verify the `pim-store` time-range scenario and that a query touches only items in range
 - [x] 7.3 Create `test/pim_fixtures/` with example logs, their expected contents as JSON, and RRULE cases with expected occurrences (D12); verify the C++ tests load and pass every fixture
-- [x] 7.4 Implement backups (D14): on request, weekly, before an update, keep the newest four, restore with a safety backup first; verify the `pim-store` backup scenarios and, for the `firmware-updates` pre-update backup scenario, that a failed backup is reported (the OTA call is added when the firmware first opens the store, step 2)
+- [x] 7.4 Implement backups (D14): on request, weekly, before an update, keep the newest four (install backups counted separately, newest two), restore with a safety backup first; verify the `pim-store` backup scenarios and, for the `firmware-updates` pre-update backup scenario, that a failed backup is reported (the OTA call is added when the firmware first opens the store, step 2)
 
 ## 8. On-device integration check
 

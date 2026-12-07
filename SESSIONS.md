@@ -2,6 +2,22 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-07 (separate pre-install backups; start of 1.11-1.16)
+
+**Decided (owner)**
+- Before 1.11-1.16, approved to commit and push without asking: Home goes
+  to the Launcher until Today exists; apps not built yet are greyed out in
+  the Launcher and the app strip and do nothing when tapped; the strip gets
+  its own short Home label; pre-install backups are kept separately.
+
+**Changed**
+- `PimStore::backupNow(..., BackupKind::BeforeUpdate)` writes
+  `...-update.log`; the newest two are kept apart from the four regular
+  backups and don't count as the weekly one (the reason: a few failed
+  install attempts would push out every weekly backup). Design D14, the
+  `pim-store` spec (new "Update backups" scenario) and the record-format doc
+  updated. Four reviews, no blockers.
+
 ## 2026-12-07 (refresh policy and tap band, pim-apps-ui 1.9-1.10)
 
 **Changed**
