@@ -4,6 +4,8 @@
 
 #include <PimFrameLayout.h>
 
+#include <atomic>
+
 #include "activities/Activity.h"
 #include "components/UiAppHost.h"
 
@@ -15,11 +17,19 @@
 // task; change what they read under RenderLock and return pointers that stay
 // valid. The frame takes 1 of the 6 handlers and up to 10 of the 24 tap
 // areas (UiAppHost), leaving 14 for the content.
+//
+// The status strip redraws on its own when the minute or a mark changes
+// (design D7, D8): the whole screen is rebuilt but only the strip is pushed
+// to the panel. Any other update request redraws the whole screen. The
+// battery level is redrawn with the minute, not when it changes. A new day
+// redraws the whole screen.
 class PimScreen : public Activity, protected UiAppHost {
  public:
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
+  void requestUpdate(bool immediate = false) override;
+  void requestUpdateAndWait() override;
 
  protected:
   PimScreen(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
@@ -44,9 +54,26 @@ class PimScreen : public Activity, protected UiAppHost {
   void onAppSlot(pim::ui::AppSlot slot);
   static void frameScreen(UiScreen& screen, void* user);
   void buildFrame(UiScreen& screen);
+  void buildStatusStrip(UiScreen& screen, freeink::ui::Rect strip);
+  // What the strip would show now, as pim::ui::statusStripKey.
+  static uint32_t currentStripKey();
   static void onFrameEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::ui::AppSlot currentApp;
+  // Loop task: when it last compared the strip with the clock.
+  unsigned long lastStripCheck = 0;
+  // The key last asked for, so a slow refresh isn't requested twice.
+  uint32_t requestedStripKey = 0;
+  // Set by the loop's strip check; a render with only this pushes the strip.
+  std::atomic<bool> stripTick{false};
+  // Set by requestUpdate(), so a tick can't hide this screen's own changes.
+  std::atomic<bool> fullRedraw{true};
+  // Render task: the strip key being drawn, and the screen visit drawn last
+  // (ActivityManager::visit(); a change means another screen was shown).
+  uint32_t buildingStripKey = 0;
+  uint32_t renderedVisit = 0;
+  // Written by the render task once the strip is on the panel.
+  std::atomic<uint32_t> drawnStripKey{0};
 };
 
 #endif  // CROSSPDA_PIM

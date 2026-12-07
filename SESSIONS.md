@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-07 (status strip, pim-apps-ui 1.8)
+
+**Changed**
+- Task 1.8: the organiser status strip (time, date, marks, battery) drawn by
+  `PimScreen`, with a once-a-second check that pushes only the strip through a
+  new `GfxRenderer::displayWindow()` when the minute or a mark changes.
+  Status mark registry in `PimService`; strip text and key in `lib/PimUi`
+  (PC tests, `PimUiTest` 70). Builder: the emulator logs every refresh and a
+  window updates only its rectangle; the frame test screen toggles marks.
+
+**Decided**
+- Owner: day and month names stay English for now; CrossPoint's 12/24-hour
+  setting decides; hiding the percentage reuses CrossPoint's setting. One
+  switch each, so organiser and CrossPoint can't disagree.
+- Owner approved 1.8-1.10 to be committed and pushed without asking.
+- After review (all four reviewers found it): a strip-only push happens only
+  for the loop's own tick. First version pushed only the strip for any
+  request not made through `PimScreen`, so the slide switch, USB or font
+  recovery could leave the content stale. A new day redraws everything.
+
+**Open**
+- 1.9 should decide whether strip pushes count toward ghosting cleanup.
+- Hardware checks listed in HANDOVER (controller type decides whether the
+  window is real).
+
 ## 2026-12-07 (emulator, start of step 2)
 
 **Changed**

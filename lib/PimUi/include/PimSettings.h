@@ -32,7 +32,7 @@ struct AppearanceSettings {
   Density density = Density::Medium;
   FullRefresh fullRefresh = FullRefresh::OnAppSwitch;
   uint8_t refreshEveryN = 15;  // used by EveryNChanges; 1-99
-  bool clock24h = true;
+  bool clock24h = true;        // Not read: SETTINGS.clockFormat decides. Kept so the record round-trips.
   Weekday firstWeekday = Weekday::Monday;
   DateOrder dateOrder = DateOrder::DayMonthYear;
   // Fields with tags this firmware doesn't know, written back unchanged.

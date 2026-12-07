@@ -356,7 +356,7 @@ choice for an existing setting needs a new tag.
 | 1 | density | `u8` | 1 = Medium, 0 = Small, 2 = Large |
 | 2 | full refresh | `u8` | 0 = on app switch, 1 = every N screen changes, 2 = only when asked |
 | 3 | N for full refresh | `u8` | 15 (default), 1–99; used only when tag 2 is 1 |
-| 4 | 24-hour clock | `bool` | true; false = 12-hour |
+| 4 | 24-hour clock | `bool` | true; false = 12-hour. Not read: CrossPoint's own clock format setting decides, so the two can't disagree (owner decision, 2026-12-07). Still written with its default, so older and newer copies read it. |
 | 5 | first day of the week | `u8` | 1 = Monday ... 7 = Sunday |
 | 6 | date order | `u8` | 0 = day-month-year, 1 = month-day-year, 2 = year-month-day |
 

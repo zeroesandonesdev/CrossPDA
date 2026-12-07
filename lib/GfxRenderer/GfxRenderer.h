@@ -229,6 +229,10 @@ class GfxRenderer {
   int getScreenHeight() const;
   void tapToLogical(float nx, float ny, int& outX, int& outY) const;
   void displayBuffer(HalDisplay::RefreshMode refreshMode = HalDisplay::FAST_REFRESH) const;
+  // Fast-refresh only a screen rectangle (widened to whole bytes); the rest of
+  // the panel keeps its image. A pending promoted refresh or an off-panel
+  // rectangle refreshes the whole buffer.
+  void displayWindow(int x, int y, int width, int height) const;
   // One-shot: the next displayBuffer(), displayBufferAsync(), or
   // displayGrayscaleBase() call uses `mode`
   // instead of what its caller asked for, then the override clears itself.

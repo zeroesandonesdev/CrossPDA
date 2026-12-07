@@ -45,14 +45,14 @@ The user SHALL choose when PIM screens do a full (flashing) refresh: on app swit
 - **THEN** one full refresh happens, and changes within Calendar use fast refresh
 
 ### Requirement: Date and time formats are user settings
-The user SHALL choose 24-hour or 12-hour time, the first day of the week, and the date order. The defaults SHALL be 24-hour time, weeks starting on Monday, and day-month-year order (for example "Sat 6 Dec"). Every PIM screen SHALL follow these settings.
+The user SHALL choose 24-hour or 12-hour time, the first day of the week, and the date order. The defaults SHALL be 24-hour time, weeks starting on Monday, and day-month-year order (for example "Sat 6 Dec"). Every PIM screen SHALL follow these settings. 12-hour or 24-hour time SHALL use CrossPoint's clock format setting, so the device has one switch for it.
 
 #### Scenario: Defaults
 - **WHEN** the week view is shown for the first time
 - **THEN** it starts on Monday and shows times such as 13:00
 
 ### Requirement: Status strip with date, time and battery on every screen
-Every CrossPDA screen SHALL show a status strip in its own row above the title row with the date and time (in the user's date and time formats) and the battery level as an icon with a percentage. It SHALL be in the same place on every screen and SHALL NOT be possible to turn off on PIM screens; the battery percentage MAY be hidden by a setting, leaving the icon.
+Every CrossPDA screen SHALL show a status strip in its own row above the title row with the date and time (in the user's date and time formats) and the battery level as an icon with a percentage. It SHALL be in the same place on every screen and SHALL NOT be possible to turn off on PIM screens; the battery percentage MAY be hidden by CrossPoint's battery percentage setting, leaving the icon.
 
 #### Scenario: Any screen
 - **WHEN** Tasks, a note, the Calendar or Settings is shown at 14:32 on Saturday 6 December with the battery at 82%

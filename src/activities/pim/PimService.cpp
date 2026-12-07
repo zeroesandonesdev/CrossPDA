@@ -8,6 +8,8 @@
 
 #include <ctime>
 
+#include "activities/RenderLock.h"
+
 namespace {
 const char* statusName(pim::Log::OpenStatus status) {
   switch (status) {
@@ -39,7 +41,11 @@ void PimService::begin() {
   if (result.compacted) {
     LOG_INF("PIM", "Store compacted in %lld ms", static_cast<long long>(result.compactMs));
   }
-  currentSettings = pim::ui::loadSettings(pimStore);
+  pim::ui::PimSettings loaded = pim::ui::loadSettings(pimStore);
+  {
+    RenderLock lock;
+    currentSettings = std::move(loaded);
+  }
   if (!pimStore.writable()) {
     LOG_ERR("PIM", "Store is read-only; saves are refused");
     return;
@@ -108,6 +114,7 @@ bool PimService::setAppearance(const pim::ui::AppearanceSettings& appearance) {
     return true;
   }
   if (!opened || !pim::ui::saveAppearance(pimStore, appearance)) return false;
+  RenderLock lock;
   currentSettings.appearance = appearance;
   return true;
 }
@@ -115,6 +122,7 @@ bool PimService::setAppearance(const pim::ui::AppearanceSettings& appearance) {
 bool PimService::setHome(const pim::ui::HomeSettings& home) {
   if (home.home == currentSettings.home.home) return true;
   if (!opened || !pim::ui::saveHome(pimStore, home)) return false;
+  RenderLock lock;
   currentSettings.home = home;
   return true;
 }

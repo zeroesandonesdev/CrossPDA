@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.7 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.8 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -189,25 +189,19 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     each date order (table in the header: Short "Sat 6 Dec", DayMonth,
     Long, Numeric), plus `startOfWeek()` / `weekdayInColumn()` for the first
     day of the week. It writes into a caller's buffer (no allocation). Day
-    and month names come in a `DateNames` table; only English exists. **Open
-    for the owner (decide by 1.8, when the strip first shows a date):**
-    translate the names with 21 `STR_*` keys (cost on every board, see the
-    watch item below), or keep English names. Translated names alone
-    only swap words: word order and punctuation are fixed per date order, so
-    German "Sa. 6. Dez." or Japanese "12月6日(土)" would also need a pattern
-    per language, and 12-hour time always puts am/pm after the time. Also for the owner by 1.8:
-    CrossPoint already has a 12/24-hour setting (`SETTINGS.clockFormat`,
-    used by `HalClock::formatTime` and the CrossPoint header) and
-    `PimSettings` has its own `clock24h`, so one should own the clock mode;
-    and view titles such as "Saturday 2 January" would need full day and
-    month names too (about 40 keys, not 21). Styles chosen where the spec
+    and month names come in a `DateNames` table; only English exists.
+    **Owner decisions (2026-12-07):** names stay English for now (no
+    strings; translated names would also need a word-order pattern per
+    language, e.g. German "Sa. 6. Dez."); 12/24-hour time follows CrossPoint's
+    `SETTINGS.clockFormat`, and `PimSettings::clock24h` is stored but not
+    read. Styles chosen where the spec
     gives only "Sat 6 Dec" and "14:32": "AM"/"PM" after a space as
     `HalClock` writes them,
     leading zero on 24-hour hours, year-month-day short dates as "Sat
     12-06", and dates with no year (birthdays) shown without weekday.
   - Screen frame (1.7, design D1): `src/activities/pim/PimScreen` is the
     base of every organiser screen (an `Activity` plus `UiAppHost`). It
-    draws the status strip band (empty until 1.8), a black title tab with
+    draws the status strip (below), a black title tab with
     `title()`, the notebook slot ("All" until the picker in 1.14), ruled
     lines, the action bar (`actionCount()`/`actionLabel()`, capped at four,
     48 px minimum touch areas) and the app strip (Home, Calendar, Contacts,
@@ -236,6 +230,39 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     second policy. Emulator check: a test screen kept in the builder repo
     (`tools/crosspda-checks/pim-frame/`, never committed here) with scripted
     taps confirmed the bands, every tap target and the layout area.
+  - Status strip (1.8, design D8): `PimScreen::buildStatusStrip()` draws
+    "14:32  Sat 6 Dec" (`lib/PimUi/include/PimStatusStrip.h`, PC tests), the
+    marks that are on, and the battery on the right, always left to right
+    like CrossPoint's header. Percentage hidden only by CrossPoint's
+    battery-percentage setting "always" ("in reader" still shows it here; the
+    reading strip in 13.2 must honour it). Marks: features call
+    `PIM_SERVICE.setStatusMark(StatusMark::..., on)` from any task; icons are
+    Lucide via `src/activities/pim/PimStatusIcons.manifest` (the generator
+    needs `rsvg-convert` and Pillow; with neither installed, a cairosvg shim
+    works). `loop()` checks once a second; when the minute or a mark changes
+    it rebuilds the screen but pushes only the 32 px strip with the new
+    `GfxRenderer::displayWindow()` (wrapping the SDK's experimental
+    `displayWindow`). Any other update request, a screen change or a new day
+    redraws the whole screen. Battery changes show with the next minute.
+    Build flag `CROSSPDA_NO_DISPLAY_WINDOW=1` pushes the whole buffer
+    instead (noted in `platformio.ini` `[crosspda]`). The emulator now logs
+    `[SIM] refresh fast|half|full` and `[SIM] refresh window x,y wxh`, and a
+    window copies only that rectangle, so the check is real: a mark change
+    and the 21:48 tick each gave one `refresh window 0,0 32x480` and changed
+    55 pixels; with the flag, a fast refresh. `setAppearance`/`setHome` take
+    `RenderLock` (the strip reads settings on the render task): never call
+    them while holding it. **For 1.9:** about 1,440 strip pushes a day are
+    not counted toward ghosting cleanup; decide whether they count, or add a
+    periodic half refresh.
+  - Hardware checks for 1.8: which controller the unit has (SSD1677,
+    UC8179 or UC8279; UC8179 has no window, so every tick is a whole-panel
+    fast refresh); the strip changes with no flash elsewhere; time per tick
+    against `CROSSPDA_NO_DISPLAY_WINDOW=1`; strip ghosting after 2+ hours;
+    after a tick, a tapped button's grey highlight clears on the next screen
+    change (UC8279 re-syncs its old plane from the whole framebuffer, so it
+    may not); night mode (every tick becomes a whole fast refresh) and the
+    sunlight fading fix; USB plug and slide switch redraw everything; idle
+    current and auto-sleep unchanged; the date changes at midnight.
   - Hardware checks for 1.3 (with task 15.3): time from wake to first page and
     then the store open time with ~10,000 items; free internal heap after the
     silent reboot into Join Network (the store now opens there too); a short
@@ -245,7 +272,10 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     +368 B over the pre-UI baseline (three strings and the frame counter), RAM
     unchanged: PlatformIO lists PimStore and PimUi in its dependency graph (it
     ignores `#if` when scanning), but nothing from them is linked.
-  - Organiser strings so far (1.3-1.7): 8 keys, about 680 B on every
+  - 1.8 added no strings; x4pro flash 5,422,478 B before review fixes (most
+    strip code links only once a real organiser screen exists), `default`
+    env unchanged.
+  - Organiser strings so far (1.3-1.8): 8 keys, about 680 B on every
     board's flash (the `default` env is 5,454,503 B, +680 B over the pre-UI
     5,453,823 B, which also includes the 24 B frame counter).
   - **Watch: translated strings cost every board.** Each `STR_*` key adds its
@@ -380,7 +410,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
   default, while reading. CrossPoint already draws battery (top right) and an
   optional clock (top left) in every header (`src/components/themes/BaseTheme.cpp`
   ~353-400) but **no date**, and the reader replaces it with its own bottom bar.
-  For step 2's design: extend that header strip rather than draw a new one;
+  Built in 1.8 as the organiser's own strip (`PimScreen`); the date in
+  CrossPoint's header and the reading strip come with task 13.2;
   tapping it opens CrossPoint's control centre (`ActivityManager.cpp` ~141-155,
   top 44 px). Reuse `src/util/Timezones.cpp` for the world clock.
 - **Step 2 design written** (`openspec/changes/pim-apps-ui/design.md`, D1-D22):
@@ -419,7 +450,9 @@ building anything; they hold the agreed decisions and the reasons for them.**
   `/CrossPDA/export/<date time>/` (spec `pim-export`, design D23).
 - **CrossPoint files CrossPDA will edit** (merge-conflict watch list):
   `ActivityManager`, `BaseTheme.cpp`, `main.cpp` boot path, `SleepActivity`,
-  `EpubReaderActivity`, `OtaUpdateActivity`, `SdFirmwareUpdateActivity`. Keep each edit a small hook.
+  `EpubReaderActivity`, `OtaUpdateActivity`, `SdFirmwareUpdateActivity`,
+  `lib/GfxRenderer` and `lib/hal/HalDisplay.h` (`displayWindow`, generic
+  enough to offer upstream). Keep each edit a small hook.
 - **Weather app** modelled on the owner's BigWeather (Pebble, `~/BigWeather`):
   now + quick answers, hourly, 7-day, details; saved places (Current from the
   phone later); coordinates rounded to 2 dp and nearest-hour readings, both
@@ -497,7 +530,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
    - **Standing approval (2026-12-07):** the owner asked for tasks 1.1-1.7 to
      be done, committed and pushed without asking, on the same terms as step 1
      (tests, builds and four reviews per task; stop only for a visible choice
-     the specs don't settle). From 1.8 on, ask again. 1.1-1.7 are done.
+     the specs don't settle). 1.1-1.7 are done. The owner then approved
+     1.8-1.10 on the same terms (same day); ask again before 1.11.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set

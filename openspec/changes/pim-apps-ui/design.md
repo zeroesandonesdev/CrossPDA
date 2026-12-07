@@ -179,12 +179,25 @@ The minute tick runs only while the device is awake.
 
 ### D8. Status strip
 
-`PimScreen` draws the strip with FreeInkUI's `status-bar` and
-`battery-indicator`. It shows:
-- the date and time from `HalClock`, in the user's formats;
+`PimScreen` draws the strip with plain text and FreeInkUI's
+`battery-indicator`, left to right as CrossPoint's header does. It shows:
+- the date and time from the trusted system clock
+  (`PimService::localNow()`), in the user's formats;
 - the battery level;
 - the marks from `pim-appearance`, read from a small status registry that the
   timer, sync, network and private features update.
+
+Decided by the owner (2026-12-07):
+- Day and month names stay English for now, so the strip adds no strings.
+  Translating them later changes no stored data.
+- 12/24-hour time follows CrossPoint's clock format setting, and hiding the
+  percentage follows its battery-percentage setting ("always"). The organiser
+  adds no second switch for either, so they can't disagree.
+
+The strip is checked once a second from the loop. When the minute or a mark
+changes, the whole screen is rebuilt but only the strip band goes to the panel
+with `displayWindow`. `CROSSPDA_NO_DISPLAY_WINDOW=1` refreshes the whole
+buffer instead (D7).
 
 **On CrossPoint's own screens** (Settings, Files), the existing header's clock
 text gains the date. This is one change in `BaseTheme.cpp`'s header status

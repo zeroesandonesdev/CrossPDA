@@ -1,0 +1,11 @@
+# Status strip marks (spec pim-appearance). Regenerate from the repository root with:
+#   python3 freeink-sdk/libs/assets/Icons/tools/gen_icons.py \
+#     --manifest src/activities/pim/PimStatusIcons.manifest \
+#     --svgdir freeink-sdk/libs/assets/Icons/lucide/icons \
+#     --sizes 20 --out src/activities/pim/PimStatusIcons.h
+# Needs rsvg-convert (librsvg) and Pillow.
+pim-alarm = alarm-clock
+pim-sync = refresh-cw
+pim-sync-failed = refresh-cw-off
+pim-offline = wifi-off
+pim-private = lock

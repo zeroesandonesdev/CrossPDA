@@ -2,12 +2,27 @@
 
 #if CROSSPDA_PIM
 
+#include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
+#include <HalGPIO.h>
+#include <HalPowerManager.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <PimStatusStrip.h>
 
 #include <algorithm>
 #include <utility>
+
+#include "CrossPointSettings.h"
+#include "PimService.h"
+#include "PimStatusIcons.h"
+#include "activities/ActivityManager.h"
+
+// Pushing just the strip uses the SDK's experimental displayWindow. Build with
+// CROSSPDA_NO_DISPLAY_WINDOW=1 to refresh the whole buffer instead (design D7).
+#ifndef CROSSPDA_NO_DISPLAY_WINDOW
+#define CROSSPDA_NO_DISPLAY_WINDOW 0
+#endif
 
 namespace fui = freeink::ui;
 using pim::ui::AppSlot;
@@ -25,6 +40,15 @@ constexpr int16_t kTitleTabPadding = 16;
 constexpr int16_t kNotebookWidth = 160;
 constexpr int16_t kActionInset = 4;
 constexpr uint8_t kRuleWidth = 2;
+constexpr int16_t kStripPadding = 8;
+constexpr int16_t kStripGap = 8;
+constexpr int16_t kMarkSize = 20;
+constexpr unsigned long kStripCheckMs = 1000;
+
+// In pim::ui::StatusMark order.
+const freeink::Icon* const kMarkIcons[] = {&icon_pim_alarm_20, &icon_pim_sync_20, &icon_pim_sync_failed_20,
+                                           &icon_pim_offline_20, &icon_pim_private_20};
+static_assert(sizeof(kMarkIcons) / sizeof(kMarkIcons[0]) == pim::ui::kStatusMarkCount, "one icon per status mark");
 
 fui::Rect toRect(const pim::ui::FrameRect& r) { return fui::Rect{r.x, r.y, r.width, r.height}; }
 
@@ -64,19 +88,71 @@ void PimScreen::onEnter() {
 }
 
 void PimScreen::loop() {
+  const unsigned long now = millis();
+  if (now - lastStripCheck >= kStripCheckMs) {
+    lastStripCheck = now;
+    const uint32_t key = currentStripKey();
+    const uint32_t drawn = drawnStripKey.load();
+    if (key != drawn && key != requestedStripKey) {
+      requestedStripKey = key;
+      if (pim::ui::sameStripDay(key, drawn)) {
+        stripTick = true;
+        Activity::requestUpdate();
+      } else {
+        requestUpdate();  // a new day: content may show "today"
+      }
+    }
+  }
+
   const auto route = routeTouch(mappedInput);
   if (route.routed && app.invalidated()) requestUpdate();
   if (route) return;
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) finish();
 }
 
+void PimScreen::requestUpdate(const bool immediate) {
+  fullRedraw = true;
+  Activity::requestUpdate(immediate);
+}
+
+void PimScreen::requestUpdateAndWait() {
+  fullRedraw = true;
+  Activity::requestUpdateAndWait();
+}
+
 void PimScreen::render(RenderLock&&) {
+  // Strip only for the tick alone: not when this screen asked for a redraw,
+  // and not when another screen was shown since the last render. Requests
+  // made straight to ActivityManager carry no tick, so they redraw in full,
+  // unless one lands in the same render as a tick.
+  const uint32_t visit = activityManager.visit();
+  const bool tick = stripTick.exchange(false);
+  const bool full = fullRedraw.exchange(false);
+  const bool stripOnly = tick && !full && visit == renderedVisit;
+  renderedVisit = visit;
+
   renderer.clearScreen();
   renderUi();
   if (app.interactionOverflowed() || app.handlerOverflowed()) {
     LOG_ERR("PIM", "%s: too many tap areas or handlers; some taps are dropped", name.c_str());
   }
-  renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  // A strip-only push assumes the rest of the framebuffer matches the panel;
+  // the only expected difference is a tap flash that this render cleared.
+  if (stripOnly && !CROSSPDA_NO_DISPLAY_WINDOW) {
+    const pim::ui::PimFrame frame = pim::ui::pimFrame(renderer.getScreenWidth(), renderer.getScreenHeight());
+    renderer.displayWindow(frame.status.x, frame.status.y, frame.status.width, frame.status.height);
+  } else {
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  }
+  drawnStripKey = buildingStripKey;
+}
+
+uint32_t PimScreen::currentStripKey() {
+  uint32_t date = 0;
+  uint32_t seconds = 0;
+  const uint8_t marks = PIM_SERVICE.statusMarks();
+  return PIM_SERVICE.localNow(date, seconds) ? pim::ui::statusStripKey(date, seconds, marks)
+                                             : pim::ui::statusStripKey(0, 0, marks);
 }
 
 void PimScreen::onAppSlot(AppSlot slot) {
@@ -95,7 +171,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
   fui::DrawTarget& target = screen.target();
   const fui::ThemeTokens& theme = screen.theme();
 
-  // Status strip: drawn by task 1.8; for now only its rule.
+  buildStatusStrip(screen, toRect(frame.status));
   ruleAbove(target, toRect(frame.title));
 
   // Title row: a black tab with the screen title on the left, the notebook on the right.
@@ -177,6 +253,54 @@ void PimScreen::buildFrame(UiScreen& screen) {
       fui::Insets{content.y, 0, static_cast<int16_t>(full.height - content.y - content.height), 0});
   buildContent(screen, content);
   ruleAbove(target, content);  // after the content, so a filled first row can't cover it
+}
+
+// Time and date, then the marks that apply, on the left; battery on the right.
+void PimScreen::buildStatusStrip(UiScreen& screen, const fui::Rect strip) {
+  fui::DrawTarget& target = screen.target();
+  const fui::Rect inner = strip.inset(fui::Insets{0, kStripPadding, 0, kStripPadding});
+  int16_t x = inner.x;
+
+  uint32_t date = 0;
+  uint32_t seconds = 0;
+  const bool clockSet = PIM_SERVICE.localNow(date, seconds);
+  const uint8_t marks = PIM_SERVICE.statusMarks();
+  buildingStripKey = clockSet ? pim::ui::statusStripKey(date, seconds, marks) : pim::ui::statusStripKey(0, 0, marks);
+
+  fui::TextStyle text;
+  text.font = fui::GfxRendererTarget::FONT_LABEL;  // as CrossPoint's header status
+  text.align = fui::TextAlign::Left;
+  if (clockSet) {
+    // English day and month names; 12/24-hour follows SETTINGS.clockFormat.
+    char clock[pim::ui::kStatusClockTextSize];
+    pim::ui::formatStatusClock(clock, sizeof(clock), date, seconds, SETTINGS.clockFormat != 1,
+                               PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
+    const int16_t width = target.measureText(text.font, clock, text).width;
+    target.text(fui::Rect{x, inner.y, width, inner.height}, clock, text);
+    x = static_cast<int16_t>(x + width + kStripGap);
+  }
+  for (uint8_t i = 0; i < pim::ui::kStatusMarkCount; ++i) {
+    if (!(marks & pim::ui::markBit(static_cast<pim::ui::StatusMark>(i)))) continue;
+    const fui::Rect icon{x, static_cast<int16_t>(inner.y + (inner.height - kMarkSize) / 2), kMarkSize, kMarkSize};
+    target.bitmap(icon, fui::bitmapFromIcon(*kMarkIcons[i]), fui::BitmapMode::Contain,
+                  fui::Paint::solid(fui::Color::Black));
+    x = static_cast<int16_t>(x + kMarkSize + kStripGap);
+  }
+
+  fui::BatteryIndicatorProps battery;
+  const uint16_t percent = powerManager.getBatteryPercentage();
+  battery.percent = static_cast<uint8_t>(std::min<uint16_t>(percent, 100));
+  battery.charging = gpio.isUsbConnected();
+  char percentText[8];
+  if (SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_ALWAYS) {
+    snprintf(percentText, sizeof(percentText), "%u%%", static_cast<unsigned>(battery.percent));
+    battery.label = percentText;
+  }
+  battery.text = text;
+  battery.glyphWidth = 16;
+  battery.glyphHeight = 12;
+  fui::batteryIndicator(screen.frame(), fui::Rect{x, inner.y, static_cast<int16_t>(inner.right() - x), inner.height},
+                        battery);
 }
 
 void PimScreen::onFrameEvent(const fui::ActionEvent& event, void* user) {

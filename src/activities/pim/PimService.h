@@ -5,9 +5,13 @@
 #include <PimDevice.h>
 #include <PimSdFileSystem.h>
 #include <PimSettings.h>
+#include <PimStatusStrip.h>
 #include <PimStore.h>
 
-// Owns the one organiser store. Use it from the main loop task only.
+#include <atomic>
+
+// Owns the one organiser store. Use it from the main loop task only, except
+// where a member says otherwise.
 class PimService {
  public:
   static PimService& getInstance() {
@@ -31,18 +35,32 @@ class PimService {
   pim::PimStore& store() { return pimStore; }
   // Defaults until the store has opened (design D13). Change settings only
   // through the setters below; reload after a backup restore, or the next save
-  // writes the old values back.
+  // writes the old values back. The render task may read it under RenderLock,
+  // which the setters take while they change it: don't call them holding it.
   const pim::ui::PimSettings& settings() const { return currentSettings; }
   // Save one area; the in-memory copy changes only if the save worked. Start
   // from a copy of settings() so fields from newer firmware are kept.
   bool setAppearance(const pim::ui::AppearanceSettings& appearance);
   bool setHome(const pim::ui::HomeSettings& home);
 
+  // Local date (YYYYMMDD) and seconds since midnight; false until the clock is
+  // trusted. Any task.
+  bool localNow(uint32_t& date, uint32_t& seconds);
+
+  // The status strip's marks (pim::ui::markBit). Any task; screens redraw the
+  // strip within a second of a change.
+  void setStatusMark(pim::ui::StatusMark mark, bool on) {
+    if (on) {
+      marks.fetch_or(pim::ui::markBit(mark));
+    } else {
+      marks.fetch_and(static_cast<uint8_t>(~pim::ui::markBit(mark)));
+    }
+  }
+  uint8_t statusMarks() const { return marks.load(); }
+
  private:
   PimService() : pimStore(fs, clock, random) {}
   void backupIfDue();
-  // Local date (YYYYMMDD) and seconds since midnight; false until the clock is trusted.
-  bool localNow(uint32_t& date, uint32_t& seconds);
 
   // Declared before pimStore, which keeps references to them.
   pim::SdFileSystem fs;
@@ -51,6 +69,7 @@ class PimService {
   pim::PimStore pimStore;
   pim::ui::PimSettings currentSettings;
   bool opened = false;
+  std::atomic<uint8_t> marks{0};
 };
 
 #define PIM_SERVICE PimService::getInstance()
