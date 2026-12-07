@@ -13,8 +13,19 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
 - `pim-apps-ui` task 1.1: `lib/PimUi/` with a `PimUiTest` host target, added
   to the `[crosspda]` `lib_deps`. Four reviews, no blocking findings; two
   comment wording fixes applied.
+- Task 1.2: `scripts/check_flash_budget.py`, a post script on the X4 Pro
+  envs that fails the build (and `-t upload`) above 95% of the app slot,
+  using PlatformIO's own size figure. Checked: x4pro passes (5,360,530 of
+  6,225,920 B), `CROSSPDA_FLASH_BUDGET_PERCENT=50` fails before
+  `firmware.bin` and before upload, x4pro-gh_release passes. Four reviews, no
+  blocking findings.
 
 **Decided, and why**
+- Flash budget: the 95% limit lives only in the script, with an environment
+  variable to test a failure. Reviewers found a per-env ini option repeated
+  the value in four places for no gain (`pio run` cannot override options).
+  The command is split before paths are substituted, as PlatformIO does, so
+  a Windows profile path with a space still works.
 - The owner gave standing approval for tasks 1.1-1.7 (commit and push each,
   no check-ins), on the same terms as step 1, so progress doesn't wait on them.
 

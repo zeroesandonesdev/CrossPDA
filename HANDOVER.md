@@ -63,6 +63,17 @@ pio run -e x4pro                 # build
 pio run -e x4pro -t upload       # flash over USB (owner does this; replaces device firmware)
 ```
 
+**Flash budget (design D21):** every X4 Pro build ends with a line like
+`Flash budget: 5,360,530 of 6,225,920 B (95% of the 6,553,600 B app slot)`
+(figures as of task 1.2) and fails if the program passes 95% of the app slot.
+It uses the same figure as PlatformIO's `Flash:` line; the real
+`firmware.bin` is a few KB bigger (headers and padding), which the 5% margin
+covers. The check is `scripts/check_flash_budget.py`, added to the X4 Pro envs
+through the `[crosspda]` section of `platformio.ini`. To see it fail, run
+`CROSSPDA_FLASH_BUDGET_PERCENT=50 pio run -e x4pro`. A failed check stops the
+build and `-t upload` before `firmware.bin` is written, but an older
+`firmware.bin` from an earlier build stays in `.pio/build/x4pro/`.
+
 **PC tests** (GoogleTest; store tests in `test/pim_store/`):
 
 ```sh
@@ -119,7 +130,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** task 1.1 done. `lib/PimUi/`
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.2 done (1.2: the flash
+  budget check, see "Build and flash"). `lib/PimUi/`
   (namespace `pim::ui`) is the host-safe library for the organiser's UI logic
   (design D2): no display, input or Arduino code. Screens will go in
   `src/activities/pim/`. It is in `[crosspda]` `lib_deps` next to `PimStore`.
@@ -362,7 +374,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
    - **Standing approval (2026-12-07):** the owner asked for tasks 1.1-1.7 to
      be done, committed and pushed without asking, on the same terms as step 1
      (tests, builds and four reviews per task; stop only for a visible choice
-     the specs don't settle). From 1.8 on, ask again. 1.1 is done.
+     the specs don't settle). From 1.8 on, ask again. 1.1-1.2 are done.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
