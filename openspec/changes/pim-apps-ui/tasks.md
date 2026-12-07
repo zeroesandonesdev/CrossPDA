@@ -1,0 +1,118 @@
+# Tasks: pim-apps-ui
+
+Groups follow the build order in design D24: each one after the first adds a
+usable piece. Logic goes in `lib/PimUi/` with PC tests (D2); screens go in
+`src/activities/pim/` behind `CROSSPDA_PIM`. "Emulator check" means a check in
+the Windows emulator (`HANDOVER.md`, Emulator), which builds from the pushed
+`crosspda` branch; the owner runs it. Tasks marked **(device)** need the X4 Pro
+or a `core-data-model` hardware check.
+
+## 1. Foundation: store service, settings, frame and navigation
+
+- [ ] 1.1 Create `lib/PimUi/` (host-safe, no Arduino) with a `test/pim_ui/` GoogleTest target, and add it to the `[crosspda]` env; verify `ctest -R PimUiTest` runs and `pio run -e x4pro` builds
+- [ ] 1.2 Add the flash budget check (D21): a build step that reads PlatformIO's size report and fails above 95% of the app slot; verify it passes on the current build and fails when the limit is set below the current size
+- [ ] 1.3 Add a device `PimService` in `src/activities/pim/` that owns the one `PimStore` (SD file system, clock, random), opens it at boot, calls `ensureDefaultNotebook(tr(STR_PIM_INBOX))` and `backupIfDue()` from the local clock, and logs open and compaction times over serial; verify in the emulator that `/CrossPDA/records-1.log` and a backup appear on first boot, and that serial shows the open time
+- [ ] 1.4 Make the OTA updater write a store backup before installing and stop with a message if it fails (spec `firmware-updates` in `core-data-model`); verify by code review and an emulator check that the update path calls `backupNow()` first (OTA itself isn't emulated)
+- [ ] 1.5 Add `PimSettings` (D13): one settings record per area, read at boot and written on change, with the defaults from the specs (Medium density, refresh on app switch, 24-hour, Monday, day-month-year, Home = Today); verify PC tests for encode, decode, defaults and unknown fields kept
+- [ ] 1.6 Add date and time formatting in `lib/PimUi` that follows the settings (24/12-hour, first weekday, date order; "Sat 6 Dec", "14:32"); verify PC tests for every combination in `pim-appearance` "Date and time formats"
+- [ ] 1.7 Build `PimScreen` (D1) on `UiAppHost`: 32 px status strip, 56 px title row (title tab, notebook picker slot), 584 px content, 64 px action bar (up to four actions, 48 px minimum touch areas), 64 px app strip; verify the `pim-appearance` frame scenarios in the emulator with a test screen
+- [ ] 1.8 Draw the status strip (D8): date, time, battery icon and percentage (setting to hide the percentage), and marks from a small status registry; redraw on every screen change and each minute while awake, pushing only the strip band through `displayWindow` with the fast-refresh fallback flag (D7); verify in the emulator that the minute changes without a full refresh, and with the flag set
+- [ ] 1.9 Add the refresh policy (D7): fast refresh for changes, full refresh by the ghosting setting (on app switch, every N changes, only when asked); verify the `pim-appearance` "Ghosting refresh" scenario in the emulator
+- [ ] 1.10 Shrink the control-centre tap band on PIM screens to the 32 px strip (D6): `ActivityManager` asks the top activity for its band height, default 44; verify in the emulator that the strip opens the control centre and the title row doesn't, and that CrossPoint screens are unchanged
+- [ ] 1.11 Add screen history (D4): the app strip replaces history with Home then the app, links push, Back pops, a 16-screen cap, entries keep an item ID and scroll anchor; verify PC tests of the history rules in `lib/PimUi`
+- [ ] 1.12 Add the button action layer (D5) in `lib/PimUi` (tap and hold of Home, Left and Right to the `pim-navigation` action list, with the defaults) and wire it on `MappedInputManager` for PIM screens only; verify PC tests for the table and defaults, and in the emulator that Home tap/hold and Left/Right reach the actions while the reader's remapping is unchanged
+- [ ] 1.13 Add the home hook (D3) in `ActivityManager::goHome()` and a Launcher screen listing every app, with CrossPoint's home as Books; Continue reading and Library actions; verify in the emulator that every path home reaches the chosen home screen, and the `pim-home` launcher and `pim-navigation` book-action scenarios
+- [ ] 1.14 Build the notebook picker (All, recent, pinned, then the tree one level at a time; choosing a parent includes its subtree) and new-item notebook choice (current, or the default notebook under All); verify the `pim-navigation` picker scenarios in the emulator and PC tests for the recent and pinned lists
+- [ ] 1.15 Add the "Settings > CrossPDA" screens for the settings so far (home, density, refresh, formats, buttons); add every new string through the translation workflow; verify in the emulator that changes persist across a restart
+- [ ] 1.16 List CrossPoint files edited by this change in `HANDOVER.md` (merge-conflict watch list), with what each hook does; verify the list matches `git diff develop --stat` for files outside `src/activities/pim/` and `lib/Pim*`
+
+## 2. Notes
+
+- [ ] 2.1 Write the Markdown run parser (D10) in `lib/PimUi`: bold, italic, `<u>` underline, headings, bulleted and numbered lists, checkboxes, attachment placeholders, each run with its source range; verify PC tests for every construct, nesting, unclosed markers and plain text
+- [ ] 2.2 Build `PimListScreen` (D1 list protocol: selection, viewport, rows by density) and the Notes list in Memo style (manual order, move up/down, link marks); verify the `pim-item-screens` Notes list scenarios in the emulator at all three densities
+- [ ] 2.3 Build the note view: formatted body (Noto Sans styles, underline line), source header for shared notes, paging with Left/Right, ticking a checkbox saves a new version; verify the `pim-text-entry` "lightly formatted" and checkbox scenarios in the emulator, and PC tests for the checkbox rewrite
+- [ ] 2.4 Add plain-text editing for notes (title and body) with the existing keyboard until group 7 replaces it, and Quick note (`pim-navigation`); verify in the emulator that a quick note lands in the default notebook
+- [ ] 2.5 Add delete with confirmation naming the effect, and the Trash screen (restore, delete, empty); verify the `pim-item-screens` delete and Trash scenarios in the emulator
+
+## 3. Tasks
+
+- [ ] 3.1 Build the Tasks list: priority, due date, subtask progress, a tick area across the left of the row, two levels of subtasks, repeating tasks with latest missed and next (`repeatingTasksDue()`); verify the `pim-item-screens` Tasks scenarios in the emulator
+- [ ] 3.2 Build the task view and editing (title, due date, priority, done, repeat rule with a simple rule picker); verify in the emulator that a repeating task's complete and skip move it to the next date
+
+## 4. Calendar
+
+- [ ] 4.1 Add the `CalendarView` interface, registry and `CalendarDataSource` (D22) in `lib/PimUi`: one build of each day's entries for the range (occurrences, birthdays and anniversaries, due and floating tasks); verify PC tests for the data source and registry stepping
+- [ ] 4.2 Add the Day view layout (hours setting, untimed and multi-day rows); verify PC layout tests and the `pim-item-screens` Day view scenarios in the emulator
+- [ ] 4.3 Add the Week grid and Week boxes layouts, with landscape; verify PC layout tests and the emulator scenarios
+- [ ] 4.4 Add the Month view layout, with landscape; verify PC layout tests and the emulator scenarios
+- [ ] 4.5 Build the Calendar screen: view row from the registry, action bar, Left/Right by the view's step, Jump to today, New (event at the tapped time), and the event view and editing; verify the `pim-item-screens` Calendar scenarios in the emulator
+- [ ] 4.6 Ask "this one, this and later, or all" when changing or deleting a repeating event, using `changeOccurrence()` and `deleteOccurrence()`; verify the scenario in the emulator
+
+## 5. Contacts
+
+- [ ] 5.1 Build the Contacts list (sorted by display name, letter jump) and the contact view and editing with Palm's fields and custom labels; verify the `pim-item-screens` Contacts scenarios in the emulator, and PC tests for the sort and display-name rule (core D4: title = display name)
+
+## 6. Links, Details, search and templates
+
+- [ ] 6.1 Show linked items on every record view and add the Link picker suited to the open record; following a link pushes, Back returns to the same position; verify the `pim-item-screens` link scenarios and `pim-navigation` "Following a link" in the emulator
+- [ ] 6.2 Add the Details popup (priority, notebook, due date, "Also a" roles, Private); verify the `pim-item-screens` Details scenarios in the emulator
+- [ ] 6.3 Add global search (results grouped by role, title matches first) from the Launcher and a button action; verify the `pim-navigation` search scenarios in the emulator
+- [ ] 6.4 Add New from a template; verify the `pim-item-screens` template scenario in the emulator
+
+## 7. Styled editor and word suggestions
+
+- [ ] 7.1 Add the caret map between visible text and Markdown source (D10) in `lib/PimUi`: typing inside runs, toggling styles on a selection or word, pending styles, deleting across runs; verify PC tests for each case named in the design's editor risk
+- [ ] 7.2 Build `StyledTextArea` and `PimEditorActivity` (D11) with the formatting row, selection by long press, per-paragraph rewrap and band redraws; replace the plain editor from 2.4; verify the `pim-text-entry` editing, formatting row, selecting and long-body scenarios in the emulator
+- [ ] 7.3 Add `tools/words/` to generate `en-GB.txt`, `en-US.txt` and `LICENSES.txt` from SCOWL and wordfreq (D12); verify the script's output format and that the licence notice names both sources
+- [ ] 7.4 Add the suggester (user's words learned from non-private saves, common-words file by prefix block, StarDict headwords, merged and de-duplicated, capitalisation copied) with the suggestion bar, auto-capitalise and double-space full stop; verify PC tests for every `pim-text-entry` suggestion scenario and that private items teach nothing
+- [ ] 7.5 **(device)** Bluetooth keyboard typing (hidden on-screen keyboard, landscape, Tab, Shift+arrows, Ctrl+B/I/U), after `core-data-model` hardware check 1.2; verify the `pim-text-entry` Bluetooth scenarios on the device
+
+## 8. Today and the timeline
+
+- [ ] 8.1 Write the timeline page builder (D9) in `lib/PimUi`: anchor and direction in, one page and the next/previous anchors out, merging the time index, occurrences and due/birthday sources, day headers, settings filters; verify PC tests for every `pim-timeline` scenario and that building a page touches only nearby entries
+- [ ] 8.2 Build Today: the timeline around the Now block with user-chosen widgets (reading widget on by default), paging, returning to Now, entries opening their record; verify the `pim-home` and `pim-timeline` scenarios in the emulator
+
+## 9. Weather
+
+- [ ] 9.1 Add Open-Meteo parsing with quick answers, nearest-hour "now", day summaries and rain warnings in `lib/PimUi`, and the binary cache format; verify PC tests against saved example responses
+- [ ] 9.2 Add fetching (D14: rounded coordinates, 20-second limit, Wi-Fi only for a saved network, only when stale, after Today is drawn) and place search; verify by code review that requests carry only rounded coordinates, and the offline scenarios in the emulator (Wi-Fi isn't emulated)
+- [ ] 9.3 Build the weather screens (Now, hourly, seven-day, details, saved places, units) and weather on calendar days, event locations and Today; verify the `pim-weather` scenarios in the emulator from a cached forecast
+- [ ] 9.4 **(device)** Check a real fetch on Wi-Fi with 40 KB of free internal heap kept for TLS; record the heap figures in `HANDOVER.md`
+
+## 10. Clock and alarms
+
+- [ ] 10.1 Add the POSIX time zone evaluator (D19) in `lib/PimUi`; verify PC tests against known daylight-saving dates for several zones in `src/util/Timezones.cpp`
+- [ ] 10.2 Build the Clock app: world clock, stopwatch (start time stored), countdown timer, alarm clock; verify the `pim-clock` scenarios in the emulator that don't need waking
+- [ ] 10.3 Add the wake scheduler (D15) in `lib/PimUi` (event alarms, alarm clock, timers, snoozes; hop plan for the ESP32 timer); verify PC tests for the next-due time and the hop sequence
+- [ ] 10.4 **(device)** Arm the wake before deep sleep by the method `core-data-model` check 1.1 chose, show due notices at boot with the optional frontlight flash, keep undismissed ones for the Now block, and make hop wakes silent; verify the `pim-clock` and `pim-item-screens` alarm scenarios on the device
+
+## 11. Lock, PIN and Private
+
+- [ ] 11.1 Add the PIN (salted PBKDF2-SHA256 in the security settings), the PIN pad, Private records shown only after the PIN (flag in RAM), and the private status mark; verify PC tests for the hash check and the `pim-item-screens` Private scenarios in the emulator
+- [ ] 11.2 Add lock on wake and owner information on every sleep screen mode (hooks in the boot path and `SleepActivity`); state in the security screen that the SD card isn't encrypted; verify the `pim-security` scenarios in the emulator
+
+## 12. Import and export
+
+- [ ] 12.1 Write the vCard, iCalendar and Joplin Markdown importers (D17) in `lib/PimUi`, with matching by source reference so re-imports update; verify PC tests for every `pim-import` scenario using sample files under `test/pim_ui/`
+- [ ] 12.2 Build the import screen (choose files on the SD card, progress screen in front); verify in the emulator with the sample files
+- [ ] 12.3 Write export (D23): `.md` (title plus stored body) and `.txt` (from the parsed runs), notebook folders, FAT-safe names with " (2)" on clashes, private notes only when shown; verify PC tests for every `pim-export` scenario and an emulator export of a notebook
+
+## 13. Reader
+
+- [ ] 13.1 Add "Send to Notes" to the reader's highlight menu (D18), one note per book or per highlight, without leaving the page; verify the `reader-to-notes` scenarios in the emulator
+- [ ] 13.2 Add the status strip while reading (setting, on by default) and the date in CrossPoint's own headers (D8); verify the `pim-appearance` reading scenario in the emulator
+
+## 14. Calculator
+
+- [ ] 14.1 Write the calculator engine in `lib/PimUi` and the Calculator screen with memory and copy into a note; verify PC tests for the `pim-calculator` arithmetic and memory scenarios and an emulator check of copying into a note
+
+## 15. Offline and integration
+
+- [ ] 15.1 Show an offline state on every network feature (weather, place search, sync, update checks, clock correction) and the offline status mark; verify the `pim-offline` scenarios in the emulator, which is always offline
+- [ ] 15.2 Run every PIM screen at all three densities and both orientations where offered, looking for clipped or overlapping text; verify in the emulator and record the results in `HANDOVER.md`
+- [ ] 15.3 **(device)** Check refresh quality (`displayWindow` against the fallback), wake-to-Today time, and PSRAM and internal heap with 10,000 items; record the figures in `HANDOVER.md`
+
+## Workflow follow-up
+
+- Update HANDOVER.md and SESSIONS.md with the results and commit and push them, per the owner's global instructions.
+- Archive the change once all tasks are done and reviewed.
