@@ -9,7 +9,7 @@ or a `core-data-model` hardware check.
 
 ## 1. Foundation: store service, settings, frame and navigation
 
-- [ ] 1.1 Create `lib/PimUi/` (host-safe, no Arduino) with a `test/pim_ui/` GoogleTest target, and add it to the `[crosspda]` env; verify `ctest -R PimUiTest` runs and `pio run -e x4pro` builds
+- [x] 1.1 Create `lib/PimUi/` (host-safe, no Arduino) with a `test/pim_ui/` GoogleTest target, and add it to the `[crosspda]` env; verify `ctest -R PimUiTest` runs and `pio run -e x4pro` builds
 - [ ] 1.2 Add the flash budget check (D21): a build step that reads PlatformIO's size report and fails above 95% of the app slot; verify it passes on the current build and fails when the limit is set below the current size
 - [ ] 1.3 Add a device `PimService` in `src/activities/pim/` that owns the one `PimStore` (SD file system, clock, random), opens it at boot, calls `ensureDefaultNotebook(tr(STR_PIM_INBOX))` and `backupIfDue()` from the local clock, and logs open and compaction times over serial; verify in the emulator that `/CrossPDA/records-1.log` and a backup appear on first boot, and that serial shows the open time
 - [ ] 1.4 Make the OTA updater write a store backup before installing and stop with a message if it fails (spec `firmware-updates` in `core-data-model`); verify by code review and an emulator check that the update path calls `backupNow()` first (OTA itself isn't emulated)

@@ -119,11 +119,18 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
+- **UI progress (step 2, `pim-apps-ui`):** task 1.1 done. `lib/PimUi/`
+  (namespace `pim::ui`) is the host-safe library for the organiser's UI logic
+  (design D2): no display, input or Arduino code. Screens will go in
+  `src/activities/pim/`. It is in `[crosspda]` `lib_deps` next to `PimStore`.
+  Host tests: `cmake --build build/test --target PimUiTest -j8` then
+  `ctest --test-dir build/test -R PimUiTest` (one wiring test so far). With
+  the empty library, x4pro RAM 113,140 B and flash 5,360,530 B (81.8%).
 
 ### Emulator (Windows)
 
-`C:\Users\Ben\Documents\Codex\crosspoint-builder-test` (local git repo, no
-remote; its own HANDOVER.md). It runs the real firmware and SDK with the X4 Pro
+`C:\Users\Ben\Documents\Codex\crosspoint-builder-test` (git repo, private
+remote github.com/zeroesandonesdev/crosspoint-builder; its own HANDOVER.md). It runs the real firmware and SDK with the X4 Pro
 hardware faked. It builds **only from GitHub**, so work must be pushed to a
 branch first:
 
@@ -351,9 +358,14 @@ building anything; they hold the agreed decisions and the reasons for them.**
      backup and restore can run for seconds (search reads bodies that are
      not cached from the card), so the owning task must not trip the
      watchdog: yield between steps or run them while showing progress.
-2. When the device arrives: flash the stock build, run the hardware checks and
+2. `pim-apps-ui` (step 2, the apps), following `tasks.md` in order.
+   - **Standing approval (2026-12-07):** the owner asked for tasks 1.1-1.7 to
+     be done, committed and pushed without asking, on the same terms as step 1
+     (tests, builds and four reviews per task; stop only for a visible choice
+     the specs don't settle). From 1.8 on, ask again. 1.1 is done.
+3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
-3. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
+4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
    `CROSSPDA_RELEASES_URL` to the fork's `releases/latest` API URL so
    over-the-air updates come from the owner's GitHub (tag format and asset name
    `crosspoint-<tag>-x4pro.bin` in Gotchas).

@@ -2,6 +2,22 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-07 (emulator, start of step 2)
+
+**Changed**
+- Windows emulator: a new `emulator-freeink` port in crosspoint-builder (now a
+  private GitHub repo) builds and runs CrossPDA. Checked by hand at `1295311d`
+  and `8381fc7b`: boot, Home, keys, touch, file browser, EPUB reading, page
+  turn, sleep and wake. It also defines `CROSSPDA_PIM=1`, as the x4pro envs do.
+- Committed `openspec/changes/pim-apps-ui/tasks.md` (`564caf85`).
+- `pim-apps-ui` task 1.1: `lib/PimUi/` with a `PimUiTest` host target, added
+  to the `[crosspda]` `lib_deps`. Four reviews, no blocking findings; two
+  comment wording fixes applied.
+
+**Decided, and why**
+- The owner gave standing approval for tasks 1.1-1.7 (commit and push each,
+  no check-ins), on the same terms as step 1, so progress doesn't wait on them.
+
 ## 2026-12-07
 
 **Changed**
