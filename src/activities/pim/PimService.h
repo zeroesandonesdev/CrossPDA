@@ -3,6 +3,7 @@
 #if CROSSPDA_PIM
 
 #include <PimDevice.h>
+#include <PimRefreshPolicy.h>
 #include <PimSdFileSystem.h>
 #include <PimSettings.h>
 #include <PimStatusStrip.h>
@@ -58,6 +59,9 @@ class PimService {
   }
   uint8_t statusMarks() const { return marks.load(); }
 
+  // Shared by every organiser screen, so app switches are seen. Render task only.
+  pim::ui::RefreshPolicy& refreshPolicy() { return policy; }
+
  private:
   PimService() : pimStore(fs, clock, random) {}
   void backupIfDue();
@@ -70,6 +74,7 @@ class PimService {
   pim::ui::PimSettings currentSettings;
   bool opened = false;
   std::atomic<uint8_t> marks{0};
+  pim::ui::RefreshPolicy policy;
 };
 
 #define PIM_SERVICE PimService::getInstance()

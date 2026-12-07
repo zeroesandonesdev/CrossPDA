@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.8 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.10 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -180,7 +180,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     missing or out-of-range field means the default; unknown tags are kept
     when a setting is saved. `PIM_SERVICE.settings()` holds them after the
     store opens (defaults before); `setAppearance()` / `setHome()` save one
-    area. Default chosen: full refresh "every N changes" uses N = 15, as
+    area. Default chosen: cleaning refresh "every N changes" uses N = 15, as
     CrossPoint's own refresh-frequency default. Tests: `PimUiTest` (now links
     PimStore and its in-memory card). Emulator: a scratch build saved
     12-hour and Launcher, and a restart read them back.
@@ -225,15 +225,16 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     position, or raise the shared capacity (about 300 B RAM per open screen).
     An overflow logs `too many tap areas or handlers`.
     **Later tasks:** Back currently calls `finish()`; the button-action task
-    should replace that line. Every redraw is a fast refresh; the refresh
-    policy (D7) should use `app.lastRenderRefreshHint()` rather than add a
-    second policy. Emulator check: a test screen kept in the builder repo
+    should replace that line. Emulator check: a test screen kept in the builder repo
     (`tools/crosspda-checks/pim-frame/`, never committed here) with scripted
     taps confirmed the bands, every tap target and the layout area.
   - Status strip (1.8, design D8): `PimScreen::buildStatusStrip()` draws
-    "14:32  Sat 6 Dec" (`lib/PimUi/include/PimStatusStrip.h`, PC tests), the
-    marks that are on, and the battery on the right, always left to right
-    like CrossPoint's header. Percentage hidden only by CrossPoint's
+    the date on the left (`formatDate`, Short), the time centred
+    (`formatTime`), the battery on the right and the marks that are on to its
+    left, always left to right (layout chosen by the owner, 2026-12-07).
+    Marks stop before they reach the time (only four or more marks with
+    12-hour time get that close). Redraw key: `lib/PimUi/include/PimStatusStrip.h`
+    (PC tests). Percentage hidden only by CrossPoint's
     battery-percentage setting "always" ("in reader" still shows it here; the
     reading strip in 13.2 must honour it). Marks: features call
     `PIM_SERVICE.setStatusMark(StatusMark::..., on)` from any task; icons are
@@ -251,9 +252,34 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     and the 21:48 tick each gave one `refresh window 0,0 32x480` and changed
     55 pixels; with the flag, a fast refresh. `setAppearance`/`setHome` take
     `RenderLock` (the strip reads settings on the render task): never call
-    them while holding it. **For 1.9:** about 1,440 strip pushes a day are
-    not counted toward ghosting cleanup; decide whether they count, or add a
-    periodic half refresh.
+    them while holding it.
+  - Refresh policy (1.9, design D7): `pim::ui::RefreshPolicy`
+    (`lib/PimUi/include/PimRefreshPolicy.h`, PC tests), one instance in
+    `PimService`, used on the render task. "Clean" is CrossPoint's half
+    refresh, as its refresh button uses. On app switch (default): a newly
+    opened screen of another app, or any newly opened organiser screen after
+    a non-organiser screen, cleans; returning to a screen (closing the
+    control centre) doesn't. Every N counts every screen change, including
+    closing the control centre. Only when asked never cleans by itself;
+    CrossPoint's refresh button and the control centre's tile still do (and
+    don't reset the policy's counts). After 60 strip pushes (an hour) the
+    next whole-screen redraw cleans, except with only when asked; idle
+    screens never flash on their own. A screen can ask with a Full or Clean
+    hint, except on its first draw: a new FreeInkApp always reports Full
+    then, and `setScreen()` can't lower it (worth an SDK issue). Known gap: a
+    CrossPoint screen pushed over an organiser screen and popped back (none
+    yet) returns without a clean. Every-N and only-when-asked are checked by
+    PC tests only until the settings screen (1.15).
+  - Control-centre tap band (1.10, design D6): `Activity::controlCentreTapBand()`
+    (only in `CROSSPDA_PIM` builds, so other boards are byte-for-byte
+    unchanged) returns -1 for CrossPoint's rule (44 px on its listed
+    screens); `PimScreen` returns 32, so the title row stays tappable.
+  - Emulator checks for 1.9/1.10 (builder test screen, which can open the
+    other app's screen and a same-app screen): first organiser screen after
+    Home, and Tasks to Calendar, half; Calendar to a new Calendar screen,
+    taps, and closing the control centre, fast; tap at y=16 opens the
+    control centre, the title row doesn't, CrossPoint Home at y=40 still
+    does.
   - Hardware checks for 1.8: which controller the unit has (SSD1677,
     UC8179 or UC8279; UC8179 has no window, so every tick is a whole-panel
     fast refresh); the strip changes with no flash elsewhere; time per tick
@@ -263,6 +289,13 @@ ctest --test-dir build/test -j8    # whole suite: 1,421 tests, all passing (2026
     may not); night mode (every tick becomes a whole fast refresh) and the
     sunlight fading fix; USB plug and slide switch redraw everything; idle
     current and auto-sleep unchanged; the date changes at midnight.
+    For 1.9/1.10: time a half refresh on app switch against fast on the
+    unit's controller; ghosting after Tasks to Calendar; a strip push then an
+    app-switch half leaves nothing stale; ghosting after a book page and back
+    to the same app; strip ghosting after an idle hour, and the clean on the
+    next tap; strip taps at y=16 on the real touch panel open the control
+    centre, y=40 on an organiser screen doesn't, CrossPoint Home still does;
+    all marks with 12-hour time don't touch the time.
   - Hardware checks for 1.3 (with task 15.3): time from wake to first page and
     then the store open time with ~10,000 items; free internal heap after the
     silent reboot into Join Network (the store now opens there too); a short
@@ -412,8 +445,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
   ~353-400) but **no date**, and the reader replaces it with its own bottom bar.
   Built in 1.8 as the organiser's own strip (`PimScreen`); the date in
   CrossPoint's header and the reading strip come with task 13.2;
-  tapping it opens CrossPoint's control centre (`ActivityManager.cpp` ~141-155,
-  top 44 px). Reuse `src/util/Timezones.cpp` for the world clock.
+  tapping it opens CrossPoint's control centre (`ActivityManager.cpp` ~141-160:
+  top 44 px on CrossPoint screens, the 32 px strip on organiser screens). Reuse `src/util/Timezones.cpp` for the world clock.
 - **Step 2 design written** (`openspec/changes/pim-apps-ui/design.md`, D1-D22):
   shared `PimScreen` frame; testable logic in `lib/PimUi/`, screens in
   `src/activities/pim/`; home via one hook in `ActivityManager::goHome()`;
@@ -422,8 +455,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
   settled); flash budget ~150 KB store / ~700 KB UI / >=300 KB spare, build
   fails above 95% of the app slot. Tasks for step 2 not yet written.
 - **Screen frame:** 32 px status strip, 56 px title row, 584 px content,
-  64 px action bar, 64 px app strip. The control-centre tap band shrinks to
-  32 px on PIM screens so the title row stays tappable.
+  64 px action bar, 64 px app strip. The control-centre tap band is the
+  32 px strip on PIM screens (built in 1.10) so the title row stays tappable.
 - **Word lists:** SCOWL (UK/US spelling) + wordfreq (frequencies, CC BY-SA
   4.0), generated by `tools/words/` into `/CrossPDA/words/*.txt` with a
   `LICENSES.txt`. **Weather fields** listed in design D14 (BigWeather's plus
@@ -531,7 +564,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
      be done, committed and pushed without asking, on the same terms as step 1
      (tests, builds and four reviews per task; stop only for a visible choice
      the specs don't settle). 1.1-1.7 are done. The owner then approved
-     1.8-1.10 on the same terms (same day); ask again before 1.11.
+     1.8-1.10 on the same terms (same day), now done; ask again before 1.11.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set

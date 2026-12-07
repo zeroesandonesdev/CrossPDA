@@ -37,12 +37,12 @@ Every tappable control SHALL have a touch area at least 48 px in each direction,
 - **THEN** the task is ticked and its detail view does not open
 
 ### Requirement: Ghosting refresh is a user setting
-The user SHALL choose when PIM screens do a full (flashing) refresh: on app switch (default), every N screen changes, or only when asked. Other redraws SHALL use fast refresh.
+The user SHALL choose when PIM screens do a cleaning (flashing) refresh: on app switch (default), every N screen changes, or only when asked. Other redraws SHALL use fast refresh, except that after an hour of status strip updates the next screen redraw also cleans, unless the setting is only when asked.
 
 #### Scenario: Default
 - **GIVEN** the refresh setting is on app switch
 - **WHEN** the user moves from Tasks to Calendar
-- **THEN** one full refresh happens, and changes within Calendar use fast refresh
+- **THEN** one cleaning refresh happens, and changes within Calendar use fast refresh
 
 ### Requirement: Date and time formats are user settings
 The user SHALL choose 24-hour or 12-hour time, the first day of the week, and the date order. The defaults SHALL be 24-hour time, weeks starting on Monday, and day-month-year order (for example "Sat 6 Dec"). Every PIM screen SHALL follow these settings. 12-hour or 24-hour time SHALL use CrossPoint's clock format setting, so the device has one switch for it.
@@ -52,11 +52,11 @@ The user SHALL choose 24-hour or 12-hour time, the first day of the week, and th
 - **THEN** it starts on Monday and shows times such as 13:00
 
 ### Requirement: Status strip with date, time and battery on every screen
-Every CrossPDA screen SHALL show a status strip in its own row above the title row with the date and time (in the user's date and time formats) and the battery level as an icon with a percentage. It SHALL be in the same place on every screen and SHALL NOT be possible to turn off on PIM screens; the battery percentage MAY be hidden by CrossPoint's battery percentage setting, leaving the icon.
+Every CrossPDA screen SHALL show a status strip in its own row above the title row with the date and time (in the user's date and time formats) and the battery level as an icon with a percentage: the date on the left, the time in the centre and the battery on the right, with any marks to the left of the battery. It SHALL be in the same place on every screen and SHALL NOT be possible to turn off on PIM screens; the battery percentage MAY be hidden by CrossPoint's battery percentage setting, leaving the icon.
 
 #### Scenario: Any screen
 - **WHEN** Tasks, a note, the Calendar or Settings is shown at 14:32 on Saturday 6 December with the battery at 82%
-- **THEN** the strip shows "14:32  Sat 6 Dec" and the battery icon with 82%
+- **THEN** the strip shows "Sat 6 Dec" on the left, "14:32" in the centre, and the battery icon with 82% on the right
 
 ### Requirement: Status marks show only when they apply
 The status strip SHALL show a small mark when, and only when: an alarm or timer is set, a sync is waiting or last failed, the device is offline while a network feature is waiting, or private records are shown.

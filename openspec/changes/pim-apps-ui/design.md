@@ -155,16 +155,33 @@ long-press timing.
 - The top-edge down-swipe opens the control centre on PIM screens, like tapping
   the strip.
 - On PIM screens the control-centre tap band shrinks from 44 px to the 32 px
-  strip. `ActivityManager` asks the top activity for its band height; the
-  default is 44, so CrossPoint screens are unchanged. Taps on the title row then
+  strip. `ActivityManager` asks the top activity
+  (`Activity::controlCentreTapBand()`, -1 by default). -1 keeps CrossPoint's
+  rule (44 px, and only on its listed top-level screens), so CrossPoint
+  screens are unchanged. PIM screens aren't on that list, so they set their
+  own band. Taps on the title row then
   reach the title tab and the notebook picker (`pim-appearance`).
 
 ### D7. Refresh policy
 
 **Normal redraws:**
 - Navigation and list changes use fast refresh.
-- `PimScreen` counts screen changes and switches to half or full refresh
-  according to the ghosting setting.
+- `PimScreen` decides with `pim::ui::RefreshPolicy` (`lib/PimUi`, PC
+  tests), one instance in `PimService` so it sees app switches across
+  screens. The cleaning refresh is CrossPoint's half refresh, as its manual
+  refresh uses (FreeInkUI would map Full and Clean to a full refresh; here
+  a screen asking for either gets the half refresh). On app switch: a newly
+  opened screen of another app cleans, and so does a newly opened organiser
+  screen after any other screen (a book, CrossPoint's Home); returning to a
+  screen, such as closing the control centre, doesn't. Every N: N screen
+  changes, counting every push, pop and replace (closing the control
+  centre counts). CrossPoint's own cleans don't reset these counts. Only when asked: never on its own; CrossPoint's refresh button
+  and the control centre's refresh tile still clean.
+- A screen can ask by invalidating with a Full or Clean hint (not on its
+  first draw, where FreeInkApp always reports Full).
+- Strip pushes don't clean by themselves (no flash while idle), but after 60
+  of them (an hour) the next whole-screen redraw cleans, except with "only
+  when asked".
 
 **Small updates:**
 - These are the status strip's minute tick, the suggestion bar and the line
@@ -180,7 +197,10 @@ The minute tick runs only while the device is awake.
 ### D8. Status strip
 
 `PimScreen` draws the strip with plain text and FreeInkUI's
-`battery-indicator`, left to right as CrossPoint's header does. It shows:
+`battery-indicator`, always left to right: the date on the left, the time
+centred, the battery on the right and the marks to its left (the owner's
+choice, 2026-12-07). Marks sit on the right so they rarely reach the centred
+time: only four or more marks with 12-hour time can touch it. It shows:
 - the date and time from the trusted system clock
   (`PimService::localNow()`), in the user's formats;
 - the battery level;

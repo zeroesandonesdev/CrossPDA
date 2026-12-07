@@ -2,6 +2,33 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-07 (refresh policy and tap band, pim-apps-ui 1.9-1.10)
+
+**Changed**
+- Strip layout at the owner's request: date left, time centred, battery
+  right with the marks to its left (they can't reach the time).
+- 1.9: `pim::ui::RefreshPolicy` decides fast or cleaning (half) refresh for
+  organiser screens; PC tests cover all three settings.
+- 1.10: organiser screens open the control centre only from the 32 px strip,
+  through a new `Activity::controlCentreTapBand()` (PIM builds only).
+- Builder test screen can open the other app and a same-app screen.
+
+**Decided**
+- Cleaning uses CrossPoint's half refresh (its refresh button's waveform,
+  and the drivers' "scrub" on UC81xx).
+- Strip pushes never flash by themselves; after an hour of them the next
+  whole-screen redraw cleans (except "only when asked").
+- From review: the tap-band virtual first cost other boards 282 B, so it is
+  behind `CROSSPDA_PIM` (default env back to 5,454,503 B). Coming back from
+  a CrossPoint screen first never cleaned after the first time; now any newly
+  opened organiser screen after another screen counts as an app switch,
+  while closing the control centre does not. The SDK's first-draw Full hint
+  is ignored, or every new screen would clean.
+
+**Open**
+- An SDK note: `setScreen(..., Fast)` can't lower a new FreeInkApp's Full hint.
+- Hardware checks for 1.9/1.10 in HANDOVER.
+
 ## 2026-12-07 (status strip, pim-apps-ui 1.8)
 
 **Changed**

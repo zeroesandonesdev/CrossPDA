@@ -4,16 +4,6 @@
 
 namespace pim::ui {
 
-size_t formatStatusClock(char* out, size_t size, uint32_t date, uint32_t seconds, bool clock24h, DateOrder order,
-                         const DateNames& names) {
-  if (size == 0) return 0;
-  size_t length = formatTime(out, size, static_cast<uint16_t>(seconds / 60), clock24h, names);
-  if (length + 3 >= size) return length;
-  out[length++] = ' ';
-  out[length++] = ' ';
-  return length + formatDate(out + length, size - length, date, DateStyle::Short, order, names);
-}
-
 uint32_t statusStripKey(uint32_t date, uint32_t seconds, uint8_t marks) {
   // Minutes since 1 January 2000 fit in 26 bits until 2127; the marks take 5.
   const uint32_t mask = (1u << kStatusMarkCount) - 1;

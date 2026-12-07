@@ -30,6 +30,8 @@ class PimScreen : public Activity, protected UiAppHost {
   void render(RenderLock&&) override;
   void requestUpdate(bool immediate = false) override;
   void requestUpdateAndWait() override;
+  // Only the status strip opens the control centre (design D6).
+  int controlCentreTapBand() const override { return pim::ui::kStatusStripHeight; }
 
  protected:
   PimScreen(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
@@ -72,6 +74,7 @@ class PimScreen : public Activity, protected UiAppHost {
   // (ActivityManager::visit(); a change means another screen was shown).
   uint32_t buildingStripKey = 0;
   uint32_t renderedVisit = 0;
+  bool drawnBefore = false;
   // Written by the render task once the strip is on the panel.
   std::atomic<uint32_t> drawnStripKey{0};
 };

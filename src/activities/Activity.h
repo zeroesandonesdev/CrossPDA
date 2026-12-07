@@ -54,6 +54,11 @@ class Activity {
   virtual bool handleForcedRefresh() { return false; }
   virtual bool isHomeActivity() const { return false; }
   virtual bool handleHomeGesture() { return false; }
+#if CROSSPDA_PIM
+  // Height of the top band whose taps open the control centre; -1 keeps
+  // ActivityManager's default (44 px on its listed screens).
+  virtual int controlCentreTapBand() const { return -1; }
+#endif
   virtual ScreenshotInfo getScreenshotInfo() const { return {}; }
 
   // Start a new activity without destroying the current one
