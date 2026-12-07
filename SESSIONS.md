@@ -19,8 +19,21 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   6,225,920 B), `CROSSPDA_FLASH_BUDGET_PERCENT=50` fails before
   `firmware.bin` and before upload, x4pro-gh_release passes. Four reviews, no
   blocking findings.
+- Task 1.3: `src/activities/pim/PimService` owns the store as `PIM_SERVICE`;
+  `loop()` opens it once the first frame is painted (new
+  `ActivityManager::renderedFrameCount()`), then makes the Inbox notebook and
+  checks the weekly backup. Emulator: first boot creates
+  `/CrossPDA/records-1.log` and a backup, serial shows the open time, a wake
+  paints Home before opening and writes no second backup. New string
+  `STR_PIM_INBOX`.
 
 **Decided, and why**
+- Store open after the first frame, not in `setup()`: the embedded review
+  found that screens are only painted from `loop()`, so opening in `setup()`
+  would hold every wake (reading included) until the store had loaded.
+- Translated strings go into every board's tables (+144 B on `default` for
+  one string). Accepted for now because the task asks for `tr()`; a separate
+  PIM string table is worth deciding before strings arrive in bulk.
 - Flash budget: the 95% limit lives only in the script, with an environment
   variable to test a failure. Reviewers found a per-env ini option repeated
   the value in four places for no gain (`pio run` cannot override options).

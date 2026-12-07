@@ -1,0 +1,73 @@
+#include "PimService.h"
+
+#if CROSSPDA_PIM
+
+#include <Arduino.h>
+#include <I18n.h>
+#include <Logging.h>
+
+#include <ctime>
+
+namespace {
+const char* statusName(pim::Log::OpenStatus status) {
+  switch (status) {
+    case pim::Log::OpenStatus::Ok:
+      return "opened";
+    case pim::Log::OpenStatus::Created:
+      return "created";
+    case pim::Log::OpenStatus::ReadOnlyNewer:
+      return "read-only (newer format)";
+    case pim::Log::OpenStatus::Failed:
+      break;
+  }
+  return "failed";
+}
+}  // namespace
+
+void PimService::begin() {
+  const unsigned long start = millis();
+  const pim::PimStore::OpenResult result = pimStore.open();
+  const unsigned long openMs = millis() - start;
+  if (result.log.status == pim::Log::OpenStatus::Failed) {
+    LOG_ERR("PIM", "Store open failed after %lu ms", openMs);
+    return;
+  }
+  opened = true;
+  LOG_INF("PIM", "Store %s in %lu ms: damaged regions %u, damaged fields %u, purged %u", statusName(result.log.status),
+          openMs, static_cast<unsigned>(result.log.damagedRegions), static_cast<unsigned>(result.damagedFields),
+          static_cast<unsigned>(result.purged));
+  if (result.compacted) {
+    LOG_INF("PIM", "Store compacted in %lld ms", static_cast<long long>(result.compactMs));
+  }
+  if (!pimStore.writable()) {
+    LOG_ERR("PIM", "Store is read-only; saves are refused");
+    return;
+  }
+  if (!pimStore.ensureDefaultNotebook(pim::PString(tr(STR_PIM_INBOX)))) {
+    LOG_ERR("PIM", "No default notebook");
+  }
+  backupIfDue();
+}
+
+void PimService::backupIfDue() {
+  // Backup names and the 7-day rule use the local date, so wait for a trusted clock.
+  const int64_t nowMs = clock.nowMs();
+  if (nowMs == 0) {
+    LOG_INF("PIM", "Backup check skipped: clock not set");
+    return;
+  }
+  const time_t now = static_cast<time_t>(nowMs / 1000);
+  tm local{};
+  localtime_r(&now, &local);
+  const uint32_t date =
+      static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday);
+  const uint32_t seconds = static_cast<uint32_t>(local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec);
+  const unsigned long start = millis();
+  if (!pimStore.backupIfDue(date, seconds)) {
+    LOG_ERR("PIM", "Backup failed");
+    return;
+  }
+  LOG_INF("PIM", "Backup check took %lu ms", millis() - start);
+}
+
+#endif  // CROSSPDA_PIM

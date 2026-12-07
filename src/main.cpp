@@ -55,6 +55,9 @@
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimService.h"
+#endif
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "platform/UsbSerialJtagHandoff.h"
@@ -82,6 +85,10 @@ FontDecompressor fontDecompressor;
 SdCardFontSystem sdFontSystem;
 FontCacheManager fontCacheManager(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
 static unsigned long allowSleepAt = 0;
+#if CROSSPDA_PIM
+// Set by setup(); loop() opens the store once the first screen has been painted.
+static bool pimOpenPending = false;
+#endif
 
 // Fonts
 EpdFont notosans14RegularFont(&notosans_14_regular);
@@ -975,6 +982,11 @@ void setup() {
     gpio.update();
   }
 
+#if CROSSPDA_PIM
+  // Skipped after a panic or in recovery, so a store that crashes on open can't crash every boot.
+  pimOpenPending = !recoveryFirmwareMode && !rebootedFromPanic;
+#endif
+
   mappedInputManager.beginPowerInput(!isSilentReboot || suppressRestartPower, mappedInputManager.isPowerHeld());
   allowSleepAt = millis() + (isSilentReboot ? 0 : 2000);
 }
@@ -1266,6 +1278,16 @@ void loop() {
   // Time blocked in the activity (e.g. a synchronous download) is not idle
   // time, so it is not counted toward auto-sleep.
   lastActivityTime += activityDuration;
+
+#if CROSSPDA_PIM
+  // Screens are painted from loop(), so the store waits for the first frame: a wake shows its page first.
+  if (pimOpenPending && activityManager.renderedFrameCount() > 0) {
+    pimOpenPending = false;
+    const unsigned long pimStart = millis();
+    PIM_SERVICE.begin();
+    lastActivityTime += millis() - pimStart;  // not idle time
+  }
+#endif
 
   const unsigned long loopDuration = millis() - loopStartTime;
   if (loopDuration > maxLoopDuration) {

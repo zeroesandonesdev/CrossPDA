@@ -130,14 +130,42 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.2 done (1.2: the flash
-  budget check, see "Build and flash"). `lib/PimUi/`
-  (namespace `pim::ui`) is the host-safe library for the organiser's UI logic
-  (design D2): no display, input or Arduino code. Screens will go in
-  `src/activities/pim/`. It is in `[crosspda]` `lib_deps` next to `PimStore`.
-  Host tests: `cmake --build build/test --target PimUiTest -j8` then
-  `ctest --test-dir build/test -R PimUiTest` (one wiring test so far). With
-  the empty library, x4pro RAM 113,140 B and flash 5,360,530 B (81.8%).
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.3 done.
+  - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
+    organiser's UI logic (design D2): no display, input or Arduino code. It is
+    in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
+    `cmake --build build/test --target PimUiTest -j8` then
+    `ctest --test-dir build/test -R PimUiTest`.
+  - Flash budget check (1.2): see "Build and flash".
+  - `src/activities/pim/PimService` (1.3) owns the one `PimStore` (SD file
+    system, trusted clock, hardware random) as `PIM_SERVICE`. Activity screens
+    are painted from `loop()`, not `setup()`, so `loop()` calls
+    `PIM_SERVICE.begin()` once the render task has finished its first frame
+    (`ActivityManager::renderedFrameCount()`): a wake shows its page first,
+    then opens the store. Input waits while it opens. `setup()` skips it after
+    a panic and in recovery mode; a store that crashes on open therefore
+    alternates crash boots with crash-report boots instead of crashing every
+    boot. `begin()` opens the store, calls
+    `ensureDefaultNotebook(tr(STR_PIM_INBOX))` and `backupIfDue()` (only when
+    the clock is trusted; not retried later in the same session), and logs
+    e.g. `[PIM] Store created in 3 ms: ...` (`opened` on later boots) and any
+    compaction time. Callers check `isOpen()`, and `writable()` before edits.
+    Today as Home (task 1.13) needs the store before its first paint and
+    will have to change this order; Today must read the store on the main
+    task, not from `render()`.
+  - Hardware checks for 1.3 (with task 15.3): time from wake to first page and
+    then the store open time with ~10,000 items; free internal heap after the
+    silent reboot into Join Network (the store now opens there too); a short
+    button press during a long open is missed, so see how long that window is.
+  - Sizes with the store linked (1.3): x4pro RAM 113,604 B (+464 B, mostly
+    the static `PimService`), flash 5,419,934 B (82.7%, +59 KB). The `default`
+    env grows by 168 B flash (the new string and the frame counter), RAM
+    unchanged: PlatformIO lists PimStore in its dependency graph (it ignores
+    `#if` when scanning), but nothing from it is linked.
+  - **Watch: translated strings cost every board.** Each `STR_*` key adds its
+    English text plus about 2 bytes per language (35 languages) to all
+    builds, PIM or not. Hundreds of PIM strings could add 20-30 KB to other
+    boards. The English blob is 11.6 KB of a 32 KB limit (15-bit offsets).
 
 ### Emulator (Windows)
 
@@ -153,8 +181,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\Ben\Documents\Code
 `-RunLast` reopens the last build. Keys: arrows = side buttons, P = power,
 H/Esc = Home, mouse = touch. SD card = `data\sdcard`. Not emulated: Wi-Fi
 (always offline), Bluetooth, USB, OTA, e-ink timing/ghosting, real heap
-limits, timer wake. Tested with CrossPDA `1295311d`; new SDK use may need
-emulator additions.
+limits, timer wake. Tested with CrossPDA `1295311d` and `8381fc7b`; new SDK
+use may need emulator additions.
 
 ## Plan and specs (OpenSpec)
 
@@ -374,7 +402,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
    - **Standing approval (2026-12-07):** the owner asked for tasks 1.1-1.7 to
      be done, committed and pushed without asking, on the same terms as step 1
      (tests, builds and four reviews per task; stop only for a visible choice
-     the specs don't settle). From 1.8 on, ask again. 1.1-1.2 are done.
+     the specs don't settle). From 1.8 on, ask again. 1.1-1.3 are done.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
