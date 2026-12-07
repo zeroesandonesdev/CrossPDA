@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.3 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.4 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -153,6 +153,25 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
     Today as Home (task 1.13) needs the store before its first paint and
     will have to change this order; Today must read the store on the main
     task, not from `render()`.
+  - Backup before updates (1.4): both install paths, OTA
+    (`OtaUpdateActivity::runUpdateInstall`) and SD card
+    (`SdFirmwareUpdateActivity::performUpdate`), call
+    `PIM_SERVICE.backupBeforeUpdate()` first and stop with "Update failed"
+    and the message it returns: "Backup failed, not installed"
+    (`STR_PIM_UPDATE_BACKUP_FAILED`) or "Clock not set: connect to Wi-Fi"
+    (`STR_PIM_UPDATE_CLOCK_NOT_SET`). Defaults chosen (the spec doesn't say): if the store isn't
+    open (skipped after a panic, in recovery mode, or failed to open) or
+    isn't writable (read-only newer format, or a write failed this session)
+    the update installs without a backup, so an update can still fix a store that
+    won't open; an update only rewrites the app area, never the SD card. If
+    the clock isn't trusted the update is refused, because backup names need
+    the date; a device that has never been online (no saved time floor in
+    NVS) therefore can't install from SD until it connects once. Both
+    defaults are also scenarios in the `firmware-updates` spec delta. Each
+    install attempt writes a backup and only the newest four are kept, so
+    repeated failed attempts push out the weekly ones. Neither install runs in the emulator (no network, no flash
+    partitions), so the backup call was checked with a throwaway emulator
+    build that called it after opening: it wrote a backup and returned true.
   - Hardware checks for 1.3 (with task 15.3): time from wake to first page and
     then the store open time with ~10,000 items; free internal heap after the
     silent reboot into Join Network (the store now opens there too); a short
@@ -324,7 +343,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
   `/CrossPDA/export/<date time>/` (spec `pim-export`, design D23).
 - **CrossPoint files CrossPDA will edit** (merge-conflict watch list):
   `ActivityManager`, `BaseTheme.cpp`, `main.cpp` boot path, `SleepActivity`,
-  `EpubReaderActivity`. Keep each edit a small hook.
+  `EpubReaderActivity`, `OtaUpdateActivity`, `SdFirmwareUpdateActivity`. Keep each edit a small hook.
 - **Weather app** modelled on the owner's BigWeather (Pebble, `~/BigWeather`):
   now + quick answers, hourly, 7-day, details; saved places (Current from the
   phone later); coordinates rounded to 2 dp and nearest-hour readings, both
@@ -402,7 +421,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
    - **Standing approval (2026-12-07):** the owner asked for tasks 1.1-1.7 to
      be done, committed and pushed without asking, on the same terms as step 1
      (tests, builds and four reviews per task; stop only for a visible choice
-     the specs don't settle). From 1.8 on, ask again. 1.1-1.3 are done.
+     the specs don't settle). From 1.8 on, ask again. 1.1-1.4 are done.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set

@@ -26,6 +26,11 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   `/CrossPDA/records-1.log` and a backup, serial shows the open time, a wake
   paints Home before opening and writes no second backup. New string
   `STR_PIM_INBOX`.
+- Task 1.4: OTA and SD-card firmware installs call
+  `PIM_SERVICE.backupBeforeUpdate()` first and stop with its message
+  ("Backup failed, not installed" or "Clock not set: connect to Wi-Fi").
+  Neither install runs in the emulator; a throwaway build that called it after
+  opening wrote a backup and returned "go ahead".
 
 **Decided, and why**
 - Store open after the first frame, not in `setup()`: the embedded review
@@ -34,6 +39,12 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
 - Translated strings go into every board's tables (+144 B on `default` for
   one string). Accepted for now because the task asks for `tr()`; a separate
   PIM string table is worth deciding before strings arrive in bulk.
+- Backup before update, defaults the spec didn't give (now spec scenarios):
+  a store that isn't open or isn't writable installs without a backup, so
+  an update can still fix it (the correctness review found the first version
+  refused every update on a read-only store); an untrusted clock refuses,
+  because backup names need the date, and says so on screen.
+- Hooked the SD-card updater too, not just OTA: the spec says "an update".
 - Flash budget: the 95% limit lives only in the script, with an environment
   variable to test a failure. Reviewers found a per-env ini option repeated
   the value in four places for no gain (`pio run` cannot override options).

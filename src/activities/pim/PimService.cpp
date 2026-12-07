@@ -49,25 +49,53 @@ void PimService::begin() {
   backupIfDue();
 }
 
-void PimService::backupIfDue() {
-  // Backup names and the 7-day rule use the local date, so wait for a trusted clock.
+bool PimService::localNow(uint32_t& date, uint32_t& seconds) {
   const int64_t nowMs = clock.nowMs();
-  if (nowMs == 0) {
-    LOG_INF("PIM", "Backup check skipped: clock not set");
-    return;
-  }
+  if (nowMs == 0) return false;
   const time_t now = static_cast<time_t>(nowMs / 1000);
   tm local{};
   localtime_r(&now, &local);
-  const uint32_t date =
-      static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday);
-  const uint32_t seconds = static_cast<uint32_t>(local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec);
+  date = static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday);
+  seconds = static_cast<uint32_t>(local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec);
+  return true;
+}
+
+void PimService::backupIfDue() {
+  // Backup names and the 7-day rule use the local date, so wait for a trusted clock.
+  uint32_t date = 0;
+  uint32_t seconds = 0;
+  if (!localNow(date, seconds)) {
+    LOG_INF("PIM", "Backup check skipped: clock not set");
+    return;
+  }
   const unsigned long start = millis();
   if (!pimStore.backupIfDue(date, seconds)) {
     LOG_ERR("PIM", "Backup failed");
     return;
   }
   LOG_INF("PIM", "Backup check took %lu ms", millis() - start);
+}
+
+const char* PimService::backupBeforeUpdate() {
+  // A store this firmware can't write hasn't changed, and a read-only store
+  // (newer format) must not block the update that can read it.
+  if (!opened || !pimStore.writable()) {
+    LOG_ERR("PIM", "Store not open or not writable; installing without a backup");
+    return nullptr;
+  }
+  uint32_t date = 0;
+  uint32_t seconds = 0;
+  if (!localNow(date, seconds)) {
+    LOG_ERR("PIM", "Backup before update refused: clock not set");
+    return tr(STR_PIM_UPDATE_CLOCK_NOT_SET);
+  }
+  const unsigned long start = millis();
+  if (!pimStore.backupNow(date, seconds)) {
+    LOG_ERR("PIM", "Backup before update failed");
+    return tr(STR_PIM_UPDATE_BACKUP_FAILED);
+  }
+  LOG_INF("PIM", "Backup before update took %lu ms", millis() - start);
+  return nullptr;
 }
 
 #endif  // CROSSPDA_PIM

@@ -20,6 +20,11 @@ class PimService {
   // the default notebook exists and writes a backup when one is due. Times go
   // to the serial log.
   void begin();
+  // Before a firmware install (spec firmware-updates): writes a backup.
+  // Returns nullptr to go ahead, or the message to show when the install must
+  // stop (backup failed, or clock not set). A store that isn't open or isn't
+  // writable is skipped and the install proceeds, so an update can still fix it.
+  const char* backupBeforeUpdate();
   bool isOpen() const { return opened; }
   // Check isOpen() first, and writable() before offering edits.
   pim::PimStore& store() { return pimStore; }
@@ -27,6 +32,8 @@ class PimService {
  private:
   PimService() : pimStore(fs, clock, random) {}
   void backupIfDue();
+  // Local date (YYYYMMDD) and seconds since midnight; false until the clock is trusted.
+  bool localNow(uint32_t& date, uint32_t& seconds);
 
   // Declared before pimStore, which keeps references to them.
   pim::SdFileSystem fs;

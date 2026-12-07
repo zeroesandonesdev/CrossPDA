@@ -31,6 +31,16 @@ Before installing an update, the device SHALL write a backup of the store, and S
 - **WHEN** an update is accepted
 - **THEN** a store backup is written to `/CrossPDA/backups/` before the new firmware is installed
 
+#### Scenario: Store not open or read-only
+- **GIVEN** the store was not opened (recovery mode, after a crash, or it failed to open), or is read-only or its saves were refused after a card error
+- **WHEN** an update is accepted
+- **THEN** it installs without a backup, so an update can still fix a store that won't open
+
+#### Scenario: Clock not set
+- **GIVEN** the device has never had a trusted time
+- **WHEN** an update is accepted
+- **THEN** it is not installed, and the screen says the clock is not set and to connect to Wi-Fi
+
 ### Requirement: Flashing an app image keeps data and settings
 Installing a new CrossPDA build as an app image (over the air, `pio run -t upload`, or `firmware.bin` written at the app offset) SHALL keep all CrossPDA data and settings, CrossPoint settings, Wi-Fi networks, reading progress and the internal settings area (NVS).
 

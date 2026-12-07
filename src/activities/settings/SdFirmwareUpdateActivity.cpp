@@ -13,6 +13,9 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/FirmwareFlasher.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimService.h"
+#endif
 
 void SdFirmwareUpdateActivity::onEnter() {
   Activity::onEnter();
@@ -152,6 +155,15 @@ void SdFirmwareUpdateActivity::onConfirmationResult(const ActivityResult& result
 
 void SdFirmwareUpdateActivity::performUpdate() {
   LOG_INF("FW", "SD update: %s (%u bytes)", firmwarePath.c_str(), static_cast<unsigned>(firmwareSize));
+#if CROSSPDA_PIM
+  if (const char* backupError = PIM_SERVICE.backupBeforeUpdate()) {
+    errorMessage = backupError;
+    RenderLock lock(*this);
+    state = State::FAILED;
+    requestUpdate();
+    return;
+  }
+#endif
 
   auto progressCb = +[](size_t written, size_t total, void* ctx) {
     auto* self = static_cast<SdFirmwareUpdateActivity*>(ctx);

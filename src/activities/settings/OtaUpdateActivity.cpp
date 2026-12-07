@@ -10,6 +10,9 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/OtaUpdater.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimService.h"
+#endif
 
 void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
   if (!success) {
@@ -197,6 +200,17 @@ void OtaUpdateActivity::runUpdateInstall() {
     state = UPDATE_IN_PROGRESS;
   }
   requestUpdateAndWait();
+#if CROSSPDA_PIM
+  if (const char* backupError = PIM_SERVICE.backupBeforeUpdate()) {
+    {
+      RenderLock lock(*this);
+      failedDetail = backupError;
+      state = FAILED;
+    }
+    requestUpdate();
+    return;
+  }
+#endif
   const auto res = updater.installUpdate(
       [](void* ctx) {
         // immediate=true notifies the render task directly. The default deferred path only
