@@ -2,6 +2,33 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-07 (pim-apps-ui 1.13: Launcher and home routing)
+
+**Changed**
+- `ActivityManager::goHome()` with no item opens the organiser home
+  (`PimNavigation::homeScreen()`), so boot, wake and every CrossPoint "go
+  home" land there; `goToBooks()` opens CrossPoint's home, which on CrossPDA
+  is no longer "the home activity". Today opens the Launcher until it exists
+  (owner decision).
+- `PimNavigation` moves between organiser screens with `replaceActivity()`
+  and the screen history; Back pops it. `appBuilt()` is false for every app
+  yet, so unbuilt apps are greyed in the strip and the Launcher and do
+  nothing (owner decision). Strip Home has its own `STR_PIM_HOME`.
+- `LauncherScreen`: 12 Lucide tiles (Books, Settings, Files work), Continue
+  Reading and Library. Spec `pim-home` "Opening the e-reader" now says Books
+  opens CrossPoint's home, matching D3 and the task text.
+- Greying: the SDK adapter draws dithered text and bitmaps black on
+  CrossPoint's renderer, so `PimScreen::greyOut()` clears every other pixel.
+- After waking, the home screen's first draw is a cleaning refresh whatever
+  the refresh setting (review finding).
+- Emulator: boot, wake and Home from Books, Files, Library, the reader and
+  Settings all reach the Launcher. x4pro +12.9 KB flash, +776 B RAM; default
+  env +616 B (strings).
+
+**Open**
+- Owner to confirm: Back on Books opens the last book as in CrossPoint.
+- Not checked: Continue Reading with no book, and the saved position.
+
 ## 2026-12-07 (pim-apps-ui 1.12: button actions)
 
 **Changed**

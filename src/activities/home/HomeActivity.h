@@ -100,5 +100,10 @@ class HomeActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
+#if CROSSPDA_PIM
+  // Books in the organiser: the Home gesture leaves it for the organiser's home.
+  bool isHomeActivity() const override { return false; }
+#else
   bool isHomeActivity() const override { return true; }
+#endif
 };

@@ -34,6 +34,9 @@ class PimScreen : public Activity, protected UiAppHost {
   // Only the status strip opens the control centre (design D6).
   int controlCentreTapBand() const override { return pim::ui::kStatusStripHeight; }
   bool usesOrganiserButtons() const override { return true; }
+  // Call before the screen is shown: its first draw is a cleaning refresh
+  // whatever the refresh setting (after waking, to clear the sleep image).
+  void cleanFirstDraw() { cleanFirst = true; }
 
  protected:
   PimScreen(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
@@ -51,17 +54,20 @@ class PimScreen : public Activity, protected UiAppHost {
   virtual void onAction(uint8_t index) {}  // clear the tap flash first if it leaves the screen
   // The picker arrives with task 1.14.
   virtual void onNotebookPicker() {}
+  // Greys what is drawn in `rect` by clearing every other pixel: the SDK
+  // draws disabled icons and labels black on this renderer. Render task.
+  void greyOut(freeink::ui::Rect rect) const;
+  // Runs a button action, or an action bar entry that means the same.
+  void runButtonAction(pim::ui::ButtonAction action);
   // A button action (design D5). Return true if handled; otherwise the frame
   // does what it can (going home, the book actions) and ignores the rest.
   virtual bool onButtonAction(pim::ui::ButtonAction action) { return false; }
 
  private:
-  // The same for every screen (design D4). Home goes to the home screen; the
-  // apps open when they exist.
+  // The same for every screen (design D4): Home, or an app's list if it exists.
   void onAppSlot(pim::ui::AppSlot slot);
   // The action for this frame's button presses, or None.
   pim::ui::ButtonAction pressedButtonAction() const;
-  void runButtonAction(pim::ui::ButtonAction action);
   static void frameScreen(UiScreen& screen, void* user);
   void buildFrame(UiScreen& screen);
   void buildStatusStrip(UiScreen& screen, freeink::ui::Rect strip);
@@ -83,6 +89,7 @@ class PimScreen : public Activity, protected UiAppHost {
   uint32_t buildingStripKey = 0;
   uint32_t renderedVisit = 0;
   bool drawnBefore = false;
+  bool cleanFirst = false;
   // Written by the render task once the strip is on the panel.
   std::atomic<uint32_t> drawnStripKey{0};
 };

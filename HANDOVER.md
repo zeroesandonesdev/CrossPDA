@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,447 tests, all passing (2026-12-07)
+ctest --test-dir build/test -j8    # whole suite: 1,449 tests, all passing (2026-12-07)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,447 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.12 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.13 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -281,6 +281,39 @@ ctest --test-dir build/test -j8    # whole suite: 1,447 tests, all passing (2026
     puts the one instance in `PimService`, moves PIM screens with
     `replaceActivity()` (design D4) and replaces `PimScreen`'s `finish()` on
     Back; it also decides what Back does at Home.
+  - Launcher and home (1.13, design D3, D4): `ActivityManager::goHome()`
+    with no item opens `PimNavigation::homeScreen()` (under `CROSSPDA_PIM`),
+    so boot, wake and every CrossPoint "go home" land on the organiser home.
+    `goToBooks()` opens CrossPoint's `HomeActivity`, which on CrossPDA is
+    not "the home activity", so Home leaves it. Until Today exists (8.2) a
+    Today home opens the Launcher. `src/activities/pim/PimNavigation.*`
+    owns moving between organiser screens: screens replace each other,
+    `PimService::history()` records Back (Back at Home does nothing), and
+    `appBuilt()` says which apps exist: none of Calendar, Contacts, Tasks,
+    Notes yet, so the strip and the Launcher grey them and taps do nothing.
+    **Each app group (2-5) must flip `appBuilt()` and add its screen kind to
+    `makeScreen()`.** `LauncherScreen` shows 12 tiles (`lib/PimUi`
+    `PimLauncher.h` grid, PC tests; icons `PimLauncherIcons.h`, Lucide 40 px,
+    regenerate from its manifest): Books, Settings (CrossPoint's for now) and
+    Files work; Weather, Clock, Calculator, Trash and Sync are greyed. Its
+    action bar has Continue reading and Library. Greying: the SDK draws
+    disabled icons and labels black on CrossPoint's renderer (no dithered
+    text or bitmaps), so `PimScreen::greyOut()` clears every other pixel
+    after drawing (about 94k pixel writes, 15-30 ms per render); drop it when
+    CrossPoint's `GfxRenderer` gains `drawTextDither` (the SDK already uses
+    it if present) and the SDK draws dithered bitmaps. A greyed item must
+    never be drawn selected: the clearing would break its black fill. The strip's Home label is `STR_PIM_HOME`. Emulator: all
+    paths above, plus sleep/wake, land on the Launcher; Books, Files,
+    Library, "Continue Reading" (a book was open: the reader opened) and
+    Settings each return with Home. Not checked yet: Continue Reading with
+    no book (should open the library) and that the book reopens at its
+    saved position (`goToReader()` restores it, as from CrossPoint Home).
+    The Launcher counts as the home activity (Home there does nothing)
+    until Today exists; Back there does nothing too. After waking,
+    `goHome(..., clean)` makes the home screen's first draw a cleaning
+    refresh whatever the refresh setting. Owner to confirm: Back on Books
+    (CrossPoint's home) still opens the last book, as in CrossPoint; only
+    Home returns to the Launcher.
   - Button actions (1.12, design D5): `lib/PimUi/include/PimButtons.h`
     has the fixed action list (numbers stored in settings area 4, never
     renumber), the defaults and `buttonAction()`. Only chosen actions are
@@ -354,6 +387,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,447 tests, all passing (2026
     English text plus about 2 bytes per language (35 languages) to all
     builds, PIM or not. Hundreds of PIM strings could add 20-30 KB to other
     boards. The English blob is 11.6 KB of a 32 KB limit (15-bit offsets).
+    Measured: the 8 Launcher strings (1.13) added 616 B to the default env.
 
 ### Emulator (Windows)
 

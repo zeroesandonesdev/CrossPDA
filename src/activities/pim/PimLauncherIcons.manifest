@@ -1,0 +1,18 @@
+# Launcher tiles (spec pim-home). Regenerate from the repository root with:
+#   python3 freeink-sdk/libs/assets/Icons/tools/gen_icons.py \
+#     --manifest src/activities/pim/PimLauncherIcons.manifest \
+#     --svgdir freeink-sdk/libs/assets/Icons/lucide/icons \
+#     --sizes 40 --out src/activities/pim/PimLauncherIcons.h
+# Needs rsvg-convert (librsvg) and Pillow.
+pim-calendar = calendar
+pim-contacts = contact-round
+pim-tasks = list-checks
+pim-notes = notebook-pen
+pim-weather = cloud-sun
+pim-clock = clock
+pim-calculator = calculator
+pim-books = book-open
+pim-trash = trash-2
+pim-settings = settings
+pim-sync-app = refresh-cw
+pim-files = folder

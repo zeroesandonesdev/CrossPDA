@@ -3,6 +3,7 @@
 #if CROSSPDA_PIM
 
 #include <PimDevice.h>
+#include <PimHistory.h>
 #include <PimRefreshPolicy.h>
 #include <PimSdFileSystem.h>
 #include <PimSettings.h>
@@ -62,6 +63,8 @@ class PimService {
 
   // Shared by every organiser screen, so app switches are seen. Render task only.
   pim::ui::RefreshPolicy& refreshPolicy() { return policy; }
+  // Where Back goes (design D4); see PimNavigation. Loop task only.
+  pim::ui::ScreenHistory& history() { return screenHistory; }
 
  private:
   PimService() : pimStore(fs, clock, random) {}
@@ -76,6 +79,7 @@ class PimService {
   bool opened = false;
   std::atomic<uint8_t> marks{0};
   pim::ui::RefreshPolicy policy;
+  pim::ui::ScreenHistory screenHistory;
 };
 
 #define PIM_SERVICE PimService::getInstance()

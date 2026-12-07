@@ -114,6 +114,11 @@ CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
 
 - **Why:** every path home already runs through `goHome()`, so one small edit
   reroutes them all and keeps the conflict surface with upstream to a few lines.
+- **Details:** a caller that names a CrossPoint home item (`goHome(item)`)
+  still gets CrossPoint's home; `goToBooks()` opens it from the Launcher.
+  On CrossPDA builds `HomeActivity` is not "the home activity", so the Home
+  gesture (key or swipe) leaves Books for the organiser's home. Until Today exists (task 8.2)
+  a Today home opens the Launcher (owner decision, 2026-12-07).
 - **Alternative rejected:** rewriting `HomeActivity`. It is large, theme-driven
   and actively changed upstream.
 

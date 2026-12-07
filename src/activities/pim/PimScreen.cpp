@@ -17,6 +17,7 @@
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "PimNavigation.h"
 #include "PimService.h"
 #include "PimStatusIcons.h"
 #include "activities/ActivityManager.h"
@@ -60,7 +61,7 @@ fui::Rect toRect(const pim::ui::FrameRect& r) { return fui::Rect{r.x, r.y, r.wid
 const char* appSlotLabel(AppSlot slot) {
   switch (slot) {
     case AppSlot::Home:
-      return tr(STR_HOME_SHORTCUT);
+      return tr(STR_PIM_HOME);  // the organiser's own key, not STR_HOME_SHORTCUT
     case AppSlot::Calendar:
       return tr(STR_PIM_CALENDAR);
     case AppSlot::Contacts:
@@ -118,7 +119,10 @@ void PimScreen::loop() {
     runButtonAction(action);
     return;
   }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) finish();
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    app.clearTapFlash();
+    PimNavigation::back(renderer, mappedInput);
+  }
 }
 
 pim::ui::ButtonAction PimScreen::pressedButtonAction() const {
@@ -155,8 +159,24 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
   switch (action) {
     case ButtonAction::Today:
     case ButtonAction::Launcher:
-      onGoHome();  // until Today and the Launcher exist (tasks 1.13, 8.2)
+      // Until Today exists (task 8.2), both open the Launcher.
+      if (isHomeActivity()) return;
+      app.clearTapFlash();
+      PimNavigation::openApp(renderer, mappedInput, AppSlot::Home);
       return;
+    case ButtonAction::Calendar:
+    case ButtonAction::Contacts:
+    case ButtonAction::Tasks:
+    case ButtonAction::Notes: {
+      constexpr AppSlot kApps[] = {AppSlot::Calendar, AppSlot::Contacts, AppSlot::Tasks, AppSlot::Notes};
+      static_assert(static_cast<uint8_t>(ButtonAction::Notes) - static_cast<uint8_t>(ButtonAction::Calendar) == 3,
+                    "Calendar to Notes are in kApps order");
+      const AppSlot slot = kApps[static_cast<uint8_t>(action) - static_cast<uint8_t>(ButtonAction::Calendar)];
+      if (!PimNavigation::openApp(renderer, mappedInput, slot)) {
+        LOG_DBG("PIM", "App %u not built yet", static_cast<unsigned>(slot));
+      }
+      return;
+    }
     case ButtonAction::ContinueReading:
       app.clearTapFlash();
       if (!APP_STATE.openEpubPath.empty() && Storage.exists(APP_STATE.openEpubPath.c_str())) {
@@ -216,7 +236,8 @@ void PimScreen::render(RenderLock&&) {
     const fui::RefreshHint hint = app.lastRenderRefreshHint();
     // A new FreeInkApp starts with a Full hint that setScreen() can't lower,
     // so the hint counts only after the screen's first draw.
-    const bool asked = !newScreen && (hint == fui::RefreshHint::Full || hint == fui::RefreshHint::Clean);
+    const bool asked = (!newScreen && (hint == fui::RefreshHint::Full || hint == fui::RefreshHint::Clean)) ||
+                       (cleanFirst && !drawnBefore);
     const bool clean = PIM_SERVICE.refreshPolicy().onScreenRedraw(PIM_SERVICE.settings().appearance, currentApp, visit,
                                                                   !drawnBefore, asked) == pim::ui::PanelRefresh::Clean;
     drawnBefore = true;
@@ -234,11 +255,8 @@ uint32_t PimScreen::currentStripKey() {
 }
 
 void PimScreen::onAppSlot(AppSlot slot) {
-  if (slot == AppSlot::Home) {
-    onGoHome();
-    return;
-  }
-  LOG_INF("PIM", "App slot %u has no app yet", static_cast<unsigned>(slot));
+  if (slot == AppSlot::Home && isHomeActivity()) return;  // already home: no redraw
+  PimNavigation::openApp(renderer, mappedInput, slot);
 }
 
 void PimScreen::frameScreen(UiScreen& screen, void* user) { static_cast<PimScreen*>(user)->buildFrame(screen); }
@@ -306,6 +324,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
   slotStyles.selected.background = fui::Paint::solid(fui::Color::Black);
   slotStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
   slotStyles.active = slotStyles.selected;  // pressed
+  slotStyles.disabled = slotStyles.normal;  // greyOut() greys; a disabled slot is never currentApp
   for (uint8_t i = 0; i < pim::ui::kAppSlotCount; ++i) {
     const auto slot = static_cast<AppSlot>(i);
     fui::ButtonProps button;
@@ -313,6 +332,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
     button.action = kActionFrame;
     button.value = static_cast<int16_t>(kValueFirstAppSlot + i);
     button.state = slot == currentApp ? fui::StateSelected : fui::StateNormal;
+    button.enabled = PimNavigation::appBuilt(slot);
     button.styles = slotStyles;
     button.borderEdges = fui::EdgesNone;
     button.minTouchSize = pim::ui::kMinTouchSize;
@@ -321,6 +341,10 @@ void PimScreen::buildFrame(UiScreen& screen) {
     const fui::Rect rect = toRect(pim::ui::appSlot(frame, slot));
     screen.button(button, fui::Rect{rect.x, static_cast<int16_t>(rect.y + kRuleWidth), rect.width,
                                     static_cast<int16_t>(rect.height - kRuleWidth)});
+    if (!button.enabled) {
+      greyOut(fui::Rect{rect.x, static_cast<int16_t>(rect.y + kRuleWidth), rect.width,
+                        static_cast<int16_t>(rect.height - kRuleWidth)});  // not the rule above
+    }
   }
 
   // Content last, so the frame's taps are registered even if the content
@@ -331,6 +355,12 @@ void PimScreen::buildFrame(UiScreen& screen) {
       fui::Insets{content.y, 0, static_cast<int16_t>(full.height - content.y - content.height), 0});
   buildContent(screen, content);
   ruleAbove(target, content);  // after the content, so a filled first row can't cover it
+}
+
+void PimScreen::greyOut(const fui::Rect rect) const {
+  for (int16_t y = rect.y; y < rect.bottom(); ++y) {
+    for (int16_t x = static_cast<int16_t>(rect.x + (y & 1)); x < rect.right(); x += 2) renderer.drawPixel(x, y, false);
+  }
 }
 
 // Date on the left, time centred, battery on the right with the marks that

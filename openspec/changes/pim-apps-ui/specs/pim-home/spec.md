@@ -20,7 +20,7 @@ The Launcher SHALL show Calendar, Contacts, Tasks, Notes, Weather, Clock, Calcul
 
 #### Scenario: Opening the e-reader
 - **WHEN** Books is tapped in the Launcher
-- **THEN** CrossPoint's library opens
+- **THEN** CrossPoint's own home screen opens, with its recent books and library
 
 ### Requirement: Today is a timeline with a Now block
 Today SHALL be the timeline defined in `pim-timeline`. Its Now block SHALL be made of user-chosen widgets in a user-chosen order; the user SHALL be able to turn each widget on or off and reorder them, and the choices SHALL persist.

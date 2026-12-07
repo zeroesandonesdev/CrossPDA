@@ -1,0 +1,36 @@
+#pragma once
+
+#if CROSSPDA_PIM
+
+#include <PimFrameLayout.h>
+
+#include <memory>
+
+class Activity;
+class GfxRenderer;
+class MappedInputManager;
+
+// Moving between organiser screens (design D3, D4). Organiser screens
+// replace each other, so ActivityManager's stack holds one of them, and
+// PimService's history records where Back goes. Loop task only.
+class PimNavigation {
+ public:
+  // Screen kinds stored in pim::ui::HistoryEntry::screen.
+  enum ScreenKind : uint8_t { kScreenLauncher = 1 };
+
+  // Whether an app's screens exist yet; the strip and the Launcher grey out
+  // the others, and taps on them do nothing.
+  static bool appBuilt(pim::ui::AppSlot app);
+  // The chosen home screen, with the history reset to it. Today opens the
+  // Launcher until Today exists. Called by ActivityManager::goHome(); `clean`
+  // makes its first draw a cleaning refresh.
+  static std::unique_ptr<Activity> homeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                              bool clean = false);
+  // App strip and app actions: Home, then the app's list. False, and
+  // nothing changes, unless the app's screen exists.
+  static bool openApp(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
+  // Back: the previous screen. False at Home, where Back does nothing.
+  static bool back(GfxRenderer& renderer, MappedInputManager& mappedInput);
+};
+
+#endif  // CROSSPDA_PIM

@@ -27,6 +27,9 @@
 #include "library/LibraryListActivity.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/UsbDriveActivity.h"
+#if CROSSPDA_PIM
+#include "pim/PimNavigation.h"
+#endif
 #include "plugins/PluginCatalogActivity.h"
 #include "reader/ReaderActivity.h"
 #include "reader/RemoteTurnGate.h"
@@ -384,6 +387,14 @@ void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::
 }
 
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefresh) {
+#if CROSSPDA_PIM
+  // Home is the organiser's home screen (design D3); CrossPoint's home is
+  // Books in the Launcher, still used when a caller names one of its items.
+  if (initialMenuItem == HomeMenuItem::NONE) {
+    replaceActivity(PimNavigation::homeScreen(renderer, mappedInput, cleanInitialRefresh));
+    return;
+  }
+#endif
   if (initialMenuItem == HomeMenuItem::NONE && currentActivity) {
     const auto& activityName = currentActivity->name;
     if (activityName == "FileBrowser") {
@@ -405,6 +416,11 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
   if (BoardConfig::isEegoA4() && isReaderActivity()) cleanInitialRefresh = true;
   replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
 }
+#if CROSSPDA_PIM
+void ActivityManager::goToBooks() {
+  replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, HomeMenuItem::NONE, false));
+}
+#endif
 void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
 
 void ActivityManager::pushActivity(std::unique_ptr<Activity>&& activity) {
