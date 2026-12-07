@@ -1,1 +1,480 @@
 #include "PimStore.h"
+
+#include <algorithm>
+
+namespace pim {
+
+namespace {
+
+constexpr uint8_t kStoreSettingsArea = 1;
+constexpr uint16_t kDefaultNotebookTag = 1;
+constexpr uint16_t kCustomLabelTag = 2;  // to 5
+constexpr int64_t kNoteGap = 1024;       // room to place notes between others
+
+bool isZero(const RecordId& id) {
+  for (uint8_t b : id) {
+    if (b != 0) return false;
+  }
+  return true;
+}
+
+EntryHeader headerOf(const LogSlot& slot, const RecordId& id) {
+  EntryHeader h;
+  h.size = slot.size;
+  h.type = slot.type;
+  h.flags = slot.flags;
+  h.id = id;
+  h.origin = slot.origin;
+  h.version = slot.version;
+  return h;
+}
+
+const RawField* findField(const PVector<RawField>& fields, uint16_t tag) {
+  const RawField* found = nullptr;
+  for (const RawField& f : fields) {
+    if (f.tag == tag) found = &f;  // the last one counts
+  }
+  return found;
+}
+
+void setField(PVector<RawField>& fields, uint16_t tag, const uint8_t* data, size_t len) {
+  fields.erase(std::remove_if(fields.begin(), fields.end(), [&](const RawField& f) { return f.tag == tag; }),
+               fields.end());
+  if (len == 0) return;  // empty text is left out
+  RawField f;
+  f.tag = tag;
+  f.value.assign(data, data + len);
+  fields.push_back(std::move(f));
+}
+
+ItemSummary summarise(const Item& item, uint32_t bodyLength) {
+  ItemSummary s;
+  s.id = item.id;
+  s.notebook = item.notebook;
+  s.title = item.title;
+  s.created = item.created;
+  s.changed = item.changed;
+  s.notePosition = item.notePosition;
+  s.completedAt = item.completedAt.value_or(0);
+  s.dueDate = item.dueDate.value_or(0);
+  s.startDate = item.has(kRoleEvent) ? item.startDate : 0;
+  s.endDate = item.has(kRoleEvent) ? item.endDate.value_or(item.startDate) : 0;
+  s.bodyLength = bodyLength;
+  s.startTime = item.startTime.value_or(ItemSummary::kNoTime);
+  s.roles = item.roles;
+  s.priority = item.priority;
+  if (item.done) s.flags |= ItemSummary::kDone;
+  if (item.floating) s.flags |= ItemSummary::kFloating;
+  if (item.allDay) s.flags |= ItemSummary::kAllDay;
+  if (item.isPrivate) s.flags |= ItemSummary::kPrivate;
+  if (!item.repeatRule.empty()) s.flags |= ItemSummary::kRepeats;
+  if (item.trashedAt) {
+    s.flags |= ItemSummary::kTrashed;
+    s.trashedAt = *item.trashedAt;
+  }
+  return s;
+}
+
+}  // namespace
+
+RecordId settingsId(uint8_t area) {
+  RecordId id{};
+  id[15] = area;
+  return id;
+}
+
+// Builds the in-memory indexes from the log scan, without a second read.
+struct PimStore::Loader final : RecordVisitor {
+  explicit Loader(PimStore& store) : store(store) {}
+
+  // A newer version of an ID replaces the one seen before it; a deletion
+  // marker (or flags this version doesn't know) removes it.
+  void onRecord(const LogSlot& slot, const RecordId& id, const uint8_t* entry) override {
+    const EntryHeader header = headerOf(slot, id);
+    if (slot.type == kTypeItem) {
+      store.forgetItem(id);
+      if (slot.flags != 0) return;
+      const uint32_t length = bodyLength(entry, header);
+      Item item;
+      damagedFields += decodeItem(entry, header, store.bodyBytes + length <= store.textBudget, item);
+      store.items[id] = summarise(item, length);
+      if (!item.body.empty()) {
+        store.bodyBytes += item.body.size();
+        store.bodies[id] = std::move(item.body);
+      }
+    } else if (slot.type == kTypeSettings && id == settingsId(id[15])) {
+      store.settings.erase(id[15]);
+      if (slot.flags != 0) return;
+      PVector<RawField> fields;
+      FieldReader reader(entry, header.size);
+      FieldRef ref;
+      while (reader.next(ref)) {
+        RawField f;
+        f.tag = ref.tag;
+        f.value.assign(entry + ref.offset, entry + ref.offset + ref.length);
+        fields.push_back(std::move(f));
+      }
+      store.settings[id[15]] = std::move(fields);
+    }
+  }
+
+  PimStore& store;
+  uint32_t damagedFields = 0;
+};
+
+PimStore::PimStore(FileSystem& fs, WallClock& clock, RandomSource& random, std::string dir)
+    : versions(clock), log(fs, versions, random, std::move(dir)), clock(clock), random(random) {}
+
+PimStore::OpenResult PimStore::open() {
+  items.clear();
+  bodies.clear();
+  settings.clear();
+  bodyBytes = 0;
+  OpenResult result;
+  Loader loader(*this);
+  result.log = log.open(&loader);
+  result.damagedFields = loader.damagedFields;
+  if (result.log.status == Log::OpenStatus::Failed) {
+    items.clear();
+    bodies.clear();
+    settings.clear();
+    bodyBytes = 0;
+    return result;
+  }
+  if (writable()) {
+    result.purged = purgeTrash();
+    result.compacted = compactIfNeeded(&result.compactMs);
+  }
+  return result;
+}
+
+void PimStore::forgetItem(const RecordId& id) {
+  items.erase(id);
+  forgetBody(id);
+}
+
+void PimStore::forgetBody(const RecordId& id) {
+  auto body = bodies.find(id);
+  if (body == bodies.end()) return;
+  bodyBytes -= body->second.size();
+  bodies.erase(body);
+}
+
+void PimStore::remember(const Item& item) {
+  forgetBody(item.id);
+  items[item.id] = summarise(item, static_cast<uint32_t>(item.body.size()));
+  if (!item.body.empty() && bodyBytes + item.body.size() <= textBudget) {
+    bodies[item.id] = item.body;
+    bodyBytes += item.body.size();
+  }
+}
+
+bool PimStore::readItem(const RecordId& id, bool withBody, Item& out) {
+  const LogSlot* slot = log.find(id);
+  if (slot == nullptr || slot->type != kTypeItem || slot->flags != 0) return false;
+  PsramBuffer bytes(slot->size);
+  if (!bytes.ok() || !log.readRaw(*slot, bytes.data())) return false;
+  decodeItem(bytes.data(), headerOf(*slot, id), withBody, out);
+  return true;
+}
+
+// Trash, restore and note moves change only fields the store manages, so they
+// skip validation: an old record with a bad value can still be moved.
+bool PimStore::writeItem(Item& item, bool validate) {
+  error = ItemError::None;
+  if (!writable()) return false;
+  normaliseItem(item);
+  if (validate) {
+    error = validateItem(item);
+    if (error != ItemError::None) return false;
+  }
+  {
+    Entry entry;  // freed before remember() copies the body into the cache
+    if (!encodeItem(item, entry)) {
+      error = ItemError::TooLarge;
+      return false;
+    }
+    if (!log.append(entry)) return false;
+  }
+  remember(item);
+  return true;
+}
+
+bool PimStore::createItem(Item& item) {
+  item.id = newRecordId(random);
+  item.created = item.changed = now();
+  item.trashedAt.reset();
+  if (isZero(item.notebook)) item.notebook = defaultNotebook();
+  if (item.has(kRoleNote) && item.notePosition == 0) item.notePosition = nextNotePosition(item.notebook);
+  if (writeItem(item, true)) return true;
+  item.id = RecordId{};
+  return false;
+}
+
+bool PimStore::saveItem(Item& item) {
+  const ItemSummary* current = summary(item.id);
+  if (current == nullptr) return false;
+  item.created = current->created;
+  item.changed = now();
+  // The trash state changes only through trashItem() and restoreItem().
+  if (current->is(ItemSummary::kTrashed)) {
+    item.trashedAt = current->trashedAt;
+  } else {
+    item.trashedAt.reset();
+  }
+  return writeItem(item, true);
+}
+
+bool PimStore::getItem(const RecordId& id, Item& out) { return summary(id) != nullptr && readItem(id, true, out); }
+
+const ItemSummary* PimStore::summary(const RecordId& id) const {
+  auto it = items.find(id);
+  return it == items.end() ? nullptr : &it->second;
+}
+
+bool PimStore::getBody(const RecordId& id, PString& out) {
+  auto cached = bodies.find(id);
+  if (cached != bodies.end()) {
+    out = cached->second;
+    return true;
+  }
+  const ItemSummary* s = summary(id);
+  if (s == nullptr) return false;
+  if (s->bodyLength == 0) {
+    out.clear();
+    return true;
+  }
+  Item item;
+  if (!readItem(id, true, item)) return false;
+  out = std::move(item.body);
+  return true;
+}
+
+bool PimStore::setTrashed(const RecordId& id, bool trashed, int64_t at) {
+  Item item;
+  if (!readItem(id, true, item)) return false;
+  if (trashed) {
+    item.trashedAt = at;
+  } else {
+    item.trashedAt.reset();
+  }
+  return writeItem(item, false);
+}
+
+bool PimStore::trashItem(const RecordId& id) {
+  const ItemSummary* s = summary(id);
+  if (s == nullptr || s->is(ItemSummary::kTrashed)) return false;
+  return setTrashed(id, true, now());  // 0 if the time is unknown; see purgeTrash
+}
+
+bool PimStore::restoreItem(const RecordId& id) {
+  const ItemSummary* s = summary(id);
+  if (s == nullptr || !s->is(ItemSummary::kTrashed)) return false;
+  return setTrashed(id, false, 0);
+}
+
+bool PimStore::deleteRecord(uint8_t type, const RecordId& id) {
+  if (!writable()) return false;
+  Entry marker;
+  marker.type = type;
+  marker.flags = kFlagDeleted;
+  marker.id = id;
+  return log.append(marker);
+}
+
+bool PimStore::deleteItem(const RecordId& id) {
+  if (summary(id) == nullptr || !deleteRecord(kTypeItem, id)) return false;
+  forgetItem(id);
+  return true;
+}
+
+uint32_t PimStore::emptyTrash() {
+  PVector<RecordId> trashed = trash();
+  uint32_t n = 0;
+  for (const RecordId& id : trashed) n += deleteItem(id) ? 1 : 0;
+  return n;
+}
+
+uint32_t PimStore::purgeTrash() {
+  const int64_t t = now();
+  if (t <= 0) return 0;  // time unknown: never purge early
+  PVector<RecordId> due;
+  PVector<RecordId> undated;  // trashed while the time was unknown
+  for (const auto& entry : items) {
+    const ItemSummary& s = entry.second;
+    if (!s.is(ItemSummary::kTrashed)) continue;
+    if (s.trashedAt <= 0) {
+      undated.push_back(entry.first);
+    } else if (s.trashedAt + kTrashKeepMs <= t) {
+      due.push_back(entry.first);
+    }
+  }
+  for (const RecordId& id : undated) setTrashed(id, true, t);  // the 30 days start now
+  uint32_t n = 0;
+  for (const RecordId& id : due) n += deleteItem(id) ? 1 : 0;
+  return n;
+}
+
+void PimStore::forEachItem(const std::function<void(const ItemSummary&)>& visit) const {
+  for (const auto& entry : items) {
+    if (!entry.second.is(ItemSummary::kTrashed)) visit(entry.second);
+  }
+}
+
+PVector<RecordId> PimStore::itemsWithRole(uint8_t roleMask) const {
+  PVector<RecordId> out;
+  forEachItem([&](const ItemSummary& s) {
+    if (s.roles & roleMask) out.push_back(s.id);
+  });
+  return out;
+}
+
+PVector<RecordId> PimStore::trash() const {
+  PVector<RecordId> out;
+  for (const auto& entry : items) {
+    if (entry.second.is(ItemSummary::kTrashed)) out.push_back(entry.first);
+  }
+  return out;
+}
+
+PVector<RecordId> PimStore::tasksDueOn(uint32_t date) const {
+  PVector<RecordId> out;
+  forEachItem([&](const ItemSummary& s) {
+    if (!s.has(kRoleTask) || s.dueDate == 0) return;
+    const bool carried = s.is(ItemSummary::kFloating) && !s.is(ItemSummary::kDone) && s.dueDate <= date;
+    if (carried || s.dueDate == date) out.push_back(s.id);
+  });
+  return out;
+}
+
+PVector<RecordId> PimStore::eventsOn(uint32_t date) const {
+  PVector<RecordId> out;
+  forEachItem([&](const ItemSummary& s) {
+    if (!s.has(kRoleEvent) || s.is(ItemSummary::kRepeats)) return;
+    if (s.startDate <= date && date <= s.endDate) out.push_back(s.id);
+  });
+  return out;
+}
+
+PVector<RecordId> PimStore::notesInNotebook(const RecordId& notebook) const {
+  PVector<const ItemSummary*> notes;
+  forEachItem([&](const ItemSummary& s) {
+    if (s.has(kRoleNote) && s.notebook == notebook) notes.push_back(&s);
+  });
+  std::sort(notes.begin(), notes.end(), [](const ItemSummary* a, const ItemSummary* b) {
+    if (a->notePosition != b->notePosition) return a->notePosition < b->notePosition;
+    return a->created != b->created ? a->created < b->created : a->id < b->id;
+  });
+  PVector<RecordId> out;
+  for (const ItemSummary* n : notes) out.push_back(n->id);
+  return out;
+}
+
+int64_t PimStore::nextNotePosition(const RecordId& notebook) const {
+  int64_t highest = 0;
+  forEachItem([&](const ItemSummary& s) {
+    if (s.has(kRoleNote) && s.notebook == notebook) highest = std::max(highest, s.notePosition);
+  });
+  return highest + kNoteGap;
+}
+
+bool PimStore::moveNoteBefore(const RecordId& id, const RecordId& before) {
+  const ItemSummary* moving = summary(id);
+  if (moving == nullptr || !moving->has(kRoleNote) || moving->is(ItemSummary::kTrashed) || id == before) {
+    return false;
+  }
+  PVector<RecordId> order = notesInNotebook(moving->notebook);
+  order.erase(std::remove(order.begin(), order.end(), id), order.end());
+  auto at = isZero(before) ? order.end() : std::find(order.begin(), order.end(), before);
+  if (!isZero(before) && at == order.end()) return false;
+
+  auto setPosition = [&](const RecordId& note, int64_t position) {
+    Item item;
+    if (!readItem(note, true, item)) return false;
+    item.notePosition = position;
+    return writeItem(item, false);
+  };
+  const int64_t low = at == order.begin() ? 0 : summary(*(at - 1))->notePosition;
+  const int64_t high = at == order.end() ? low + 2 * kNoteGap : summary(*at)->notePosition;
+  if (high - low < 2) {
+    // No room left between them: space the whole notebook out again.
+    int64_t position = kNoteGap;
+    for (const RecordId& other : order) {
+      if (!setPosition(other, position)) return false;
+      position += kNoteGap;
+    }
+    return moveNoteBefore(id, before);  // there is room now
+  }
+  return setPosition(id, low + (high - low) / 2);
+}
+
+bool PimStore::readSettings(uint8_t area, PVector<RawField>& out) const {
+  auto it = settings.find(area);
+  if (it == settings.end()) return false;
+  out = it->second;
+  return true;
+}
+
+bool PimStore::writeSettings(uint8_t area, const PVector<RawField>& fields) {
+  if (!writable() || area == 0) return false;
+  Entry entry;
+  entry.type = kTypeSettings;
+  entry.id = settingsId(area);
+  for (const RawField& f : fields) {
+    Field field;
+    field.tag = f.tag;
+    field.value.assign(f.value.begin(), f.value.end());
+    entry.fields.push_back(std::move(field));
+  }
+  std::stable_sort(entry.fields.begin(), entry.fields.end(),
+                   [](const Field& a, const Field& b) { return a.tag < b.tag; });
+  if (!log.append(entry)) return false;
+  settings[area] = fields;
+  return true;
+}
+
+PString PimStore::customLabel(int index) const {
+  if (index < 0 || index > 3) return PString();
+  PVector<RawField> fields;
+  if (readSettings(kStoreSettingsArea, fields)) {
+    const RawField* f = findField(fields, static_cast<uint16_t>(kCustomLabelTag + index));
+    if (f != nullptr) return PString(f->value.begin(), f->value.end());
+  }
+  return PString();
+}
+
+bool PimStore::setCustomLabel(int index, const PString& label) {
+  if (index < 0 || index > 3) return false;
+  PVector<RawField> fields;
+  readSettings(kStoreSettingsArea, fields);
+  setField(fields, static_cast<uint16_t>(kCustomLabelTag + index), reinterpret_cast<const uint8_t*>(label.data()),
+           label.size());
+  return writeSettings(kStoreSettingsArea, fields);
+}
+
+RecordId PimStore::defaultNotebook() const {
+  RecordId id{};
+  PVector<RawField> fields;
+  if (readSettings(kStoreSettingsArea, fields)) {
+    const RawField* f = findField(fields, kDefaultNotebookTag);
+    if (f != nullptr && f->value.size() == id.size()) std::copy(f->value.begin(), f->value.end(), id.begin());
+  }
+  return id;
+}
+
+bool PimStore::setDefaultNotebook(const RecordId& notebook) {
+  PVector<RawField> fields;
+  readSettings(kStoreSettingsArea, fields);
+  setField(fields, kDefaultNotebookTag, notebook.data(), notebook.size());
+  return writeSettings(kStoreSettingsArea, fields);
+}
+
+bool PimStore::compactIfNeeded(int64_t* tookMs) {
+  if (!log.shouldCompact()) return false;
+  const int64_t start = now();
+  const bool ok = log.compact();
+  if (tookMs != nullptr) *tookMs = now() - start;
+  return ok;
+}
+
+}  // namespace pim

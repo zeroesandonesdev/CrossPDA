@@ -2,6 +2,43 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-07
+
+**Changed**
+- Task 3.6 committed (`c3adee3d`, compaction; details in the 2026-12-06 entry).
+- Group 4 (tasks 4.1-4.8): `lib/PimStore/include/PimItem.h` (the `Item` with
+  all four roles' fields, encode/decode, validation, add/remove role,
+  normalise) and `PimStore.h` (items, trash, settings, simple queries,
+  compaction at open). 36 new host tests cover the `pim-items` scenarios, the
+  deletion, unknown-field, large-body, trash and settings scenarios of
+  `pim-store`, and compaction on open.
+
+**Decided, and why**
+- **Memory: a summary per item, not the whole item.** Round-1 review estimated
+  a full `Item` at about 700 B, so 10,000 items would need 7-9 MB and could
+  abort at boot. The store now keeps a 120 B `ItemSummary` per item and reads
+  the full item from the card on `getItem()`. Bodies are cached separately up
+  to the 4 MB budget, for search. D4 rewritten (about 2.2 MB at 10,000 items).
+- `saveItem()` writes the whole item, so edits start from `getItem()`; the
+  item is normalised first (fields of absent roles, all-day times, a repeat
+  rule without a task or event role are cleared) so memory matches the card.
+- An item trashed while the time is unknown gets its 30 days counted from the
+  first open with a known time (review found it would be purged at once).
+- Trash, restore and note moves skip validation, so an old record with a bad
+  value can still be trashed. An out-of-range priority reads as 1.
+- A repeat rule needs a start (event start or task due date).
+- Custom contact field names: the store returns empty when unset and the
+  screens supply a translated default (the format doc changed to match), to
+  keep English strings out of the library.
+- A contact's title is its display name (D4), so the contact list sorts
+  without reading the card.
+
+**Left open**
+- Task 4.6's link scenarios moved to the new task 5.6. Task 4.8 reworded:
+  serial logging of the compaction time and compacting after saves when idle
+  belong to the firmware code that owns the store (step 2).
+- Review carry-overs listed in HANDOVER Next steps.
+
 ## 2026-12-06
 
 **Changed**

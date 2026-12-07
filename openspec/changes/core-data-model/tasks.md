@@ -24,14 +24,14 @@
 
 ## 4. Items and roles
 
-- [ ] 4.1 Implement items (title, body, created and changed times) and the in-memory index with the 4 MB text budget (D4); verify the `pim-items` title and body scenarios and that over-budget bodies are read from SD in host tests
-- [ ] 4.2 Implement adding and removing roles in place, with role fields discarded on removal; verify the role scenarios in `pim-items`
-- [ ] 4.3 Implement note sort positions, task fields (priority 1-5, done, completion date, floating flag), contact fields (labelled phones and emails, birthday without year, shared custom labels), the private flag and the optional source; verify the matching `pim-items` scenarios
-- [ ] 4.4 Implement event fields (all-day or timed, multi-day, location, empty time zone, alarm offsets, end-before-start rejected); verify the matching `pim-items` scenarios
-- [ ] 4.5 Implement deletion markers for every record type and exclude deleted records from all queries; verify the `pim-store` deletion scenario
-- [ ] 4.6 Implement the trash (D13): trashed time, hidden from queries, restore with links, purge after 30 days or on request; verify the `pim-store` trash scenarios
-- [ ] 4.7 Implement CrossPDA settings as store records (included in backups, never in NVS or `/.crosspoint/`); verify the `pim-store` settings scenario
-- [ ] 4.8 Run compaction from the store when `Log::shouldCompact()` is true (after open, and after saves when idle), never inside `Log::append`; report its time over serial; verify a host test that a store over the thresholds is compacted on open
+- [x] 4.1 Implement items (title, body, created and changed times) and the in-memory index with the 4 MB text budget (D4); verify the `pim-items` title and body scenarios and that over-budget bodies are read from SD in host tests
+- [x] 4.2 Implement adding and removing roles in place, with role fields discarded on removal; verify the role scenarios in `pim-items`
+- [x] 4.3 Implement note sort positions, task fields (priority 1-5, done, completion date, floating flag), contact fields (labelled phones and emails, birthday without year, shared custom labels), the private flag and the optional source; verify the matching `pim-items` scenarios
+- [x] 4.4 Implement event fields (all-day or timed, multi-day, location, empty time zone, alarm offsets, end-before-start rejected); verify the matching `pim-items` scenarios
+- [x] 4.5 Implement deletion markers for items, read markers for every record type, and exclude deleted records from all queries; verify the `pim-store` deletion scenario (notebooks, tags and links are deleted in section 5)
+- [x] 4.6 Implement the trash (D13): trashed time, hidden from queries, restore, purge after 30 days or on request; verify the `pim-store` "Thirty days later" scenario (the link scenarios are task 5.6)
+- [x] 4.7 Implement CrossPDA settings as store records (included in backups, never in NVS or `/.crosspoint/`); verify the `pim-store` settings scenario
+- [x] 4.8 Run compaction from the store when `Log::shouldCompact()` is true, at open, never inside `Log::append`, and return how long it took; verify a host test that a store over the thresholds is compacted on open. The firmware code that owns the store (step 2) logs the time over serial and calls `compactIfNeeded()` after saves when idle
 
 ## 5. Notebooks, tags and links
 
@@ -40,6 +40,7 @@
 - [ ] 5.3 Implement `subtask-of` (one parent, ordered, nested, no cycles, progress counts); verify the `pim-links` subtask scenarios
 - [ ] 5.4 Implement tags as records with `has-tag` links and case-insensitive unique names; verify the `pim-organisation` tag scenarios
 - [ ] 5.5 Implement delete cascades (links removed, subtasks become top-level, other items untouched); verify the `pim-links` deletion scenarios
+- [ ] 5.6 Hide links that touch trashed items and bring them back on restore; verify the `pim-store` trash scenarios "Undo a mis-tap" and "Trashed parent"
 
 ## 6. Recurrence
 

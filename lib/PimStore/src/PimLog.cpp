@@ -528,14 +528,19 @@ bool Log::removeOldGenerations(uint32_t keepA, uint32_t keepB) {
   return ok;
 }
 
-bool Log::readEntry(const LogSlot& slot, Entry& out) {
-  PsramBuffer bytes(slot.size);
+bool Log::readRaw(const LogSlot& slot, uint8_t* dest) {
   PsramBuffer chunk(std::min<size_t>(kReadChunk, slot.size));
-  if (!bytes.ok() || !chunk.ok()) return false;
-  CopySink sink(bytes.data(), bytes.size());
+  if (!chunk.ok()) return false;
+  CopySink sink(dest, slot.size);
   const std::string path = generationPath(slot.generation);
   if (!fs.readRange(path.c_str(), slot.offset, slot.size, chunk.data(), chunk.size(), sink)) return false;
-  if (sink.count != slot.size) return false;
+  EntryHeader header;
+  return sink.count == slot.size && checkEntry(dest, slot.size, header) == DecodeResult::Ok;
+}
+
+bool Log::readEntry(const LogSlot& slot, Entry& out) {
+  PsramBuffer bytes(slot.size);
+  if (!bytes.ok() || !readRaw(slot, bytes.data())) return false;
   return decodeEntry(bytes.data(), bytes.size(), out) == DecodeResult::Ok;
 }
 

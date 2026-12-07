@@ -52,6 +52,11 @@ class MemoryFileSystem final : public pim::FileSystem {
   const std::vector<uint8_t>& contents(const std::string& path) const { return files.at(path); }
   // For tests that damage a file; throws std::out_of_range if it is missing.
   std::vector<uint8_t>& mutableContents(const std::string& path) { return files.at(path); }
+  std::vector<std::string> fileNames() const {
+    std::vector<std::string> names;
+    for (const auto& f : files) names.push_back(f.first);
+    return names;
+  }
   // For tests that plant a file; the parent directory must exist.
   void putFile(const std::string& path, std::vector<uint8_t> bytes) { files[path] = std::move(bytes); }
 

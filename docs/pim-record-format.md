@@ -308,7 +308,7 @@ added later by `pim-apps-ui` (design D13 there).
 | Tag | Field | Type | Spec requirement |
 | --- | --- | --- | --- |
 | 1 | default notebook | `id` | A default notebook receives new items |
-| 2–5 | custom contact label 1–4 | `text` | Custom contact field labels are shared. Absent = "Custom 1" to "Custom 4". |
+| 2–5 | custom contact label 1–4 | `text` | Custom contact field labels are shared. Absent = the app shows its own (translated) default label. |
 
 ## Spec coverage
 

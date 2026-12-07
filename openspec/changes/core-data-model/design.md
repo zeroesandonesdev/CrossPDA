@@ -147,18 +147,28 @@ renames that `ClippingStore` uses.
 
 ### D4. Bodies live in the log; PSRAM holds the index and, within a budget, the text
 
-At open, every live record's fixed fields go into an in-PSRAM index. Bodies are
-loaded into PSRAM too while the total stays under a **4 MB text budget**, which
-is about 3x the owner's whole library. Above that budget, a body is recorded
-only as its offset in the log and read from the SD card on demand. Search then
-reads those bodies from SD, so it is slower but still correct.
+At open, each live item gets a short summary in PSRAM: ID, notebook, title,
+roles, times, dates, priority, flags and body length (`pim::ItemSummary`).
+Lists and queries use only summaries. Opening an item reads the full record
+from the SD card. Bodies are also cached in PSRAM, for search, while the total
+stays under a **4 MB text budget**, which is about 3x the owner's whole
+library. Search reads other bodies from SD, so it is slower but still correct.
+
+Why summaries, not whole items: a whole item with every role's fields is about
+700 B in memory before any text, which would be about 7 MB at 10,000 items.
 
 Why: at the measured size the whole store fits in memory, making search and
 listing instant. The budget keeps PSRAM available for CrossPoint's reader, which
 also uses it (fonts, cover grid).
 
-Estimated memory at 1,000 items: about 150 KB of index plus about 3.5 MB of
-text. At 10,000 items: about 1.5 MB of index, with most bodies on SD.
+Estimated memory per item: a 120 B summary, about 32 B of map node and bucket,
+the log's own index entry (about 64 B) and any title over 15 bytes. That is
+about 220 KB at 1,000 items (plus up to 4 MB of cached text) and about 2.2 MB
+at 10,000 items. Task 8.1 measures the real figure on the device.
+
+A contact's title is its display name, so the contact list sorts on the
+summary without reading the card. The Contacts screen (step 2) keeps the title
+in step with the name fields.
 
 ### D5. Notebook subtree queries use the in-memory tree
 

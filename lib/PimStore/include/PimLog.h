@@ -30,7 +30,7 @@ struct LogSlot {
 };
 
 struct RecordIdHash {
-  size_t operator()(const RecordId& id) const {
+  size_t operator()(const RecordId& id) const noexcept {
     size_t h;
     std::memcpy(&h, id.data(), sizeof(h));
     return h;
@@ -92,6 +92,10 @@ class Log {
   bool shouldCompact() const;
   uint64_t loadedBytes() const { return totalBytes; }
   uint64_t liveRecordBytes() const { return recordBytes; }
+
+  // Reads the raw bytes of the entry `slot` points to into `dest` (slot.size
+  // bytes) and checks them.
+  bool readRaw(const LogSlot& slot, uint8_t* dest);
 
   // Reads and decodes the stored version that `slot` points to.
   bool readEntry(const LogSlot& slot, Entry& out);
