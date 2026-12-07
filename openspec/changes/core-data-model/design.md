@@ -236,9 +236,12 @@ tests use fakes; the device versions are in `src/device/PimDevice.cpp`.
 ### D9. Repeats are worked out on demand, never stored as occurrences
 
 Rules are parsed from RRULE text into a small struct when the record loads. For
-a requested range, the expander walks forward from the rule's start (or from a
-cached last position for long-running series), drops excluded dates and dates
+a requested range, the expander works out the first period (day, week, month
+or year) that can overlap the range and walks only through the range, so an
+old series costs no more than a new one. It drops excluded dates and dates
 replaced by changed occurrences, and adds the changed occurrences in the range.
+The engine (`lib/PimStore/include/PimRecurrence.h`) is pure functions with no
+store dependency, which is what the shared RRULE fixtures of D12 test.
 Only the subset in `pim-recurrence` is accepted; anything else is rejected
 rather than half-supported. A repeating task stores its rule plus the
 `last handled` date, and "missed" and "next" are calculated from those.

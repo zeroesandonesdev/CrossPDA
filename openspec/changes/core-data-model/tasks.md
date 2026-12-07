@@ -44,10 +44,10 @@
 
 ## 6. Recurrence
 
-- [ ] 6.1 Implement the RRULE subset parser and writer (FREQ, INTERVAL, BYDAY with 1st-4th ordinals, BYMONTHDAY, UNTIL), rejecting anything else; verify round trips and rejections in `test/pim_recurrence/`
-- [ ] 6.2 Implement occurrence expansion for a date range, including multi-day events and excluded dates; verify the `pim-recurrence` pattern, end-date and range scenarios, with dates checked against a real calendar
-- [ ] 6.3 Implement changed occurrences (`occurrence-of` links with the original date) and deleting a series with them; verify the matching `pim-recurrence` scenarios
-- [ ] 6.4 Implement fixed-schedule repeating tasks with the last-handled date: next, latest missed, complete and skip; verify the `pim-recurrence` task scenarios
+- [x] 6.1 Implement the RRULE subset parser and writer (FREQ, INTERVAL, BYDAY with 1st-4th ordinals, BYMONTHDAY, UNTIL), rejecting anything else; verify round trips and rejections in `test/pim_recurrence/`
+- [x] 6.2 Implement occurrence expansion for a date range, including multi-day events and excluded dates; verify the `pim-recurrence` pattern, end-date and range scenarios, with dates checked against a real calendar
+- [x] 6.3 Implement changed occurrences (`occurrence-of` links with the original date) and deleting a series with them; verify the matching `pim-recurrence` scenarios
+- [x] 6.4 Implement fixed-schedule repeating tasks with the last-handled date: next, latest missed, complete and skip; verify the `pim-recurrence` task scenarios
 
 ## 7. Search and shared fixtures
 

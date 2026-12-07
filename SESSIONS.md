@@ -44,6 +44,20 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   copies agree. Review also found notebook loops (two synced moves) could
   stall queries; walks now stop at a repeat.
 
+- Group 6 (tasks 6.1-6.4): repeats. `PimRecurrence.h/.cpp` holds the RRULE
+  subset parser/writer, date maths and an occurrence walker that jumps to the
+  first period of a range (so an old series costs no more than a new one).
+  `PimRepeats.cpp` adds occurrences for a range, deleting or changing one
+  occurrence, and repeating tasks (missed/next, complete, skip). Tests:
+  `test/pim_recurrence/` checks date maths against `std::chrono` for
+  1900-2400 and every rule shape against a brute-force calendar walk;
+  `test/pim_store/RepeatStoreTest.cpp` covers every `pim-recurrence` scenario.
+  Defaults chosen (RFC 5545 behaviour, now in the format doc): weeks start on
+  Monday; a day a month lacks is skipped; a changed occurrence is an event-only
+  item; repeating tasks are never "done". Review found a use-after-free
+  (`deleteOccurrence` passed a field of a link that `deleteItem` frees);
+  `deleteItem` now copies the ID, and a sanitizer run is clean.
+
 **Left open**
 - Task 4.6's link scenarios moved to the new task 5.6. Task 4.8 reworded:
   serial logging of the compaction time and compacting after saves when idle

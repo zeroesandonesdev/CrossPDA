@@ -10,6 +10,7 @@
 #include "PimItem.h"
 #include "PimLog.h"
 #include "PimRecords.h"
+#include "PimRecurrence.h"
 
 namespace pim {
 
@@ -39,6 +40,7 @@ struct ItemSummary {
   uint32_t endDate = 0;     // inclusive; equals startDate for one day
   uint32_t bodyLength = 0;
   uint16_t startTime = kNoTime;
+  uint16_t endTime = kNoTime;
   uint8_t roles = 0;
   uint8_t priority = 1;
   uint8_t flags = 0;
@@ -69,6 +71,23 @@ class PimStore {
     RecordId other{};  // the item or tag at the other end
     LinkType type = LinkType::Attached;
     bool outgoing = false;  // the item is the link's `from`
+  };
+
+  // One occurrence of an event on the calendar (spec pim-recurrence).
+  struct Occurrence {
+    RecordId item{};
+    uint32_t date = 0;     // start date of this occurrence
+    uint32_t endDate = 0;  // inclusive
+    uint16_t startTime = ItemSummary::kNoTime;
+    uint16_t endTime = ItemSummary::kNoTime;
+    bool repeating = false;  // from a series, not a single event
+    RecordId series{};       // the series of a repeat or a changed occurrence; zero for a single event
+  };
+
+  // A repeating task's outstanding dates; 0 = none.
+  struct TaskDue {
+    uint32_t missed = 0;  // the latest due date before today not yet handled
+    uint32_t next = 0;    // the first due date from today on
   };
 
   struct Progress {
@@ -123,8 +142,10 @@ class PimStore {
   PVector<RecordId> itemsWithRole(uint8_t roleMask) const;
   PVector<RecordId> trash() const;
   // Tasks due on `date`, including floating tasks not done and due earlier.
+  // A repeating task is due on each date its rule gives after the last one
+  // completed or skipped; repeatingTasksDue() also gives its missed date.
   PVector<RecordId> tasksDueOn(uint32_t date) const;
-  // Events (without repeats) that cover `date`.
+  // Events, single or repeating, with an occurrence covering `date`.
   PVector<RecordId> eventsOn(uint32_t date) const;
   // Notes in one notebook in manual order.
   PVector<RecordId> notesInNotebook(const RecordId& notebook) const;
@@ -187,6 +208,31 @@ class PimStore {
   PVector<RecordId> tagsOf(const RecordId& item) const;
   PVector<RecordId> itemsWithTag(const RecordId& tag) const;
 
+  // Repeats (spec pim-recurrence, design D9). Occurrences overlapping
+  // [from, to], single events included, ordered by date then time; a series
+  // leaves out excluded dates and dates replaced by changed occurrences.
+  // Call it once per view (a month, not each day); the result grows with
+  // the range, so keep ranges to weeks or months.
+  PVector<Occurrence> eventOccurrences(uint32_t from, uint32_t to) const;
+  // Deletes one occurrence: its date is excluded from the series (and a
+  // changed occurrence on that date is deleted).
+  bool deleteOccurrence(const RecordId& series, uint32_t date);
+  // A copy of the series as a single event on `date`, to edit and pass to
+  // changeOccurrence().
+  bool occurrenceTemplate(const RecordId& series, uint32_t date, Item& out);
+  // Creates `changed` as a separate event linked to the series in place of
+  // its occurrence on `date`.
+  bool changeOccurrence(const RecordId& series, uint32_t date, Item& changed);
+  TaskDue taskDue(const RecordId& task, uint32_t today) const;
+  struct RepeatingTask {
+    RecordId task{};
+    TaskDue due;
+  };
+  // Every repeating task that isn't trashed, with its missed and next dates.
+  PVector<RepeatingTask> repeatingTasksDue(uint32_t today) const;
+  // Completes or skips the missed occurrence if there is one, else the next.
+  bool handleTaskOccurrence(const RecordId& task, uint32_t today, bool completed);
+
   // Compacts if the log's thresholds say so (D2). Returns true if it ran.
   bool compactIfNeeded(int64_t* tookMs = nullptr);
 
@@ -219,6 +265,22 @@ class PimStore {
   const Link* linkBetween(const RecordId& from, const RecordId& to, LinkType type) const;
   const Link* parentLink(const RecordId& child) const;
   RecordId notebookOf(const ItemSummary& item, const RecordId& fallback) const;
+  // What the store keeps for a repeating item whose rule parses.
+  struct RepeatInfo {
+    RepeatRule rule;
+    uint32_t start = 0;     // event start date, or else the task due date
+    uint32_t spanDays = 0;  // an event's extra days
+    uint32_t lastHandled = 0;
+    PVector<uint32_t> excluded;
+  };
+  void rememberRepeat(const Item& item);
+  const RepeatInfo* repeatOf(const RecordId& id) const;
+  // Takes the ID by value: callers often pass a field of a link this deletes.
+  bool deleteItem(RecordId id, bool seriesGoing);
+  const Link* occurrenceLinkOf(const RecordId& changed) const;
+  bool producesDate(const RecordId& series, uint32_t date) const;
+  // Appends the series' dates replaced by changed occurrences to `out`.
+  void replacedDates(const RecordId& series, PVector<uint32_t>& out) const;
   int64_t now() { return clock.nowMs(); }
   int64_t nextNotePosition(const RecordId& notebook) const;
 
@@ -233,6 +295,7 @@ class PimStore {
   IdMap<PVector<RecordId>> linksFrom;  // item or tag ID -> link IDs
   IdMap<PVector<RecordId>> linksTo;
   IdMap<PString> bodies;  // within textBudget
+  IdMap<RepeatInfo> repeats;
   SettingsMap settings;
   size_t textBudget = kDefaultTextBudget;
   size_t bodyBytes = 0;

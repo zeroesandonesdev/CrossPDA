@@ -54,6 +54,7 @@ ItemSummary summarise(const Item& item, uint32_t bodyLength) {
   s.endDate = item.has(kRoleEvent) ? item.endDate.value_or(item.startDate) : 0;
   s.bodyLength = bodyLength;
   s.startTime = item.startTime.value_or(ItemSummary::kNoTime);
+  s.endTime = item.endTime.value_or(ItemSummary::kNoTime);
   s.roles = item.roles;
   s.priority = item.priority;
   if (item.done) s.flags |= ItemSummary::kDone;
@@ -91,6 +92,7 @@ struct PimStore::Loader final : RecordVisitor {
       Item item;
       damagedFields += decodeItem(entry, header, store.bodyBytes + length <= store.textBudget, item);
       store.items[id] = summarise(item, length);
+      store.rememberRepeat(item);
       if (!item.body.empty()) {
         store.bodyBytes += item.body.size();
         store.bodies[id] = std::move(item.body);
@@ -139,6 +141,7 @@ PimStore::PimStore(FileSystem& fs, WallClock& clock, RandomSource& random, std::
 void PimStore::clearMemory() {
   items.clear();
   bodies.clear();
+  repeats.clear();
   notebooks.clear();
   tags.clear();
   links.clear();
@@ -167,6 +170,7 @@ PimStore::OpenResult PimStore::open() {
 
 void PimStore::forgetItem(const RecordId& id) {
   items.erase(id);
+  repeats.erase(id);
   forgetBody(id);
 }
 
@@ -180,6 +184,7 @@ void PimStore::forgetBody(const RecordId& id) {
 void PimStore::remember(const Item& item) {
   forgetBody(item.id);
   items[item.id] = summarise(item, static_cast<uint32_t>(item.body.size()));
+  rememberRepeat(item);
   if (!item.body.empty() && bodyBytes + item.body.size() <= textBudget) {
     bodies[item.id] = item.body;
     bodyBytes += item.body.size();
@@ -303,8 +308,38 @@ bool PimStore::deleteRecord(uint8_t type, const RecordId& id) {
 
 // Links at either end go first, so a cut part way never leaves a link to a
 // deleted item; other items are never deleted (spec pim-links).
-bool PimStore::deleteItem(const RecordId& id) {
+bool PimStore::deleteItem(const RecordId& id) { return deleteItem(id, false); }
+
+bool PimStore::deleteItem(RecordId id, bool seriesGoing) {
   if (summary(id) == nullptr || !writable()) return false;
+  // A series takes its changed occurrences with it (spec pim-recurrence).
+  {
+    PVector<RecordId> changed;
+    auto incoming = linksTo.find(id);
+    if (incoming != linksTo.end()) {
+      for (const RecordId& linkId : incoming->second) {
+        const Link& link = links.at(linkId);
+        if (link.type == static_cast<uint8_t>(LinkType::OccurrenceOf)) changed.push_back(link.from);
+      }
+    }
+    for (const RecordId& occurrence : changed) {
+      if (summary(occurrence) != nullptr && !deleteItem(occurrence, true)) return false;
+    }
+  }
+  // A deleted changed occurrence must not bring the series' date back.
+  if (!seriesGoing) {
+    const Link* link = occurrenceLinkOf(id);
+    if (link != nullptr && repeatOf(link->to) != nullptr) {
+      Item series;
+      if (!readItem(link->to, true, series)) return false;
+      if (std::find(series.excludedDates.begin(), series.excludedDates.end(), link->originalDate) ==
+          series.excludedDates.end()) {
+        series.excludedDates.push_back(link->originalDate);
+      }
+      series.changed = now();
+      if (!writeItem(series, false)) return false;
+    }
+  }
   PVector<RecordId> touching;
   for (const IdMap<PVector<RecordId>>* index : {&linksFrom, &linksTo}) {
     auto it = index->find(id);
@@ -371,6 +406,12 @@ PVector<RecordId> PimStore::tasksDueOn(uint32_t date) const {
   PVector<RecordId> out;
   forEachItem([&](const ItemSummary& s) {
     if (!s.has(kRoleTask) || s.dueDate == 0) return;
+    const RepeatInfo* repeat = repeatOf(s.id);
+    if (repeat != nullptr) {
+      // A repeating task is due on each date its rule gives, until handled.
+      if (date > repeat->lastHandled && nextOccurrence(repeat->rule, repeat->start, date) == date) out.push_back(s.id);
+      return;
+    }
     const bool carried = s.is(ItemSummary::kFloating) && !s.is(ItemSummary::kDone) && s.dueDate <= date;
     if (carried || s.dueDate == date) out.push_back(s.id);
   });
@@ -379,10 +420,9 @@ PVector<RecordId> PimStore::tasksDueOn(uint32_t date) const {
 
 PVector<RecordId> PimStore::eventsOn(uint32_t date) const {
   PVector<RecordId> out;
-  forEachItem([&](const ItemSummary& s) {
-    if (!s.has(kRoleEvent) || s.is(ItemSummary::kRepeats)) return;
-    if (s.startDate <= date && date <= s.endDate) out.push_back(s.id);
-  });
+  for (const Occurrence& o : eventOccurrences(date, date)) {
+    if (std::find(out.begin(), out.end(), o.item) == out.end()) out.push_back(o.item);
+  }
   return out;
 }
 

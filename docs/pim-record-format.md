@@ -202,7 +202,7 @@ source*:
 | 512 | due date | `date` | Absent = no due date. |
 | 513 | priority | `u8` | 1 (highest) to 5. Absent = 1, as the spec's *Default priority* scenario requires. |
 | 514 | done | `bool` | Absent = false. |
-| 515 | completed at | `timestamp` | Set when marked done, removed when marked not done. |
+| 515 | completed at | `timestamp` | Set when marked done, removed when marked not done. A repeating task is never marked done: completing an occurrence sets this and tag 517. |
 | 516 | floating | `bool` | Absent = false. |
 | 517 | last handled occurrence | `date` | Repeating tasks: latest occurrence completed or skipped (spec *Repeating tasks follow a fixed schedule*). |
 
@@ -246,7 +246,23 @@ but keeps the stored number.
 Tag 9 holds iCalendar RRULE text without the `RRULE:` prefix, using only
 `FREQ`, `INTERVAL`, `BYDAY`, `BYMONTHDAY` and `UNTIL`, for example
 `FREQ=WEEKLY;INTERVAL=2;BYDAY=SA;UNTIL=20270731`. `UNTIL` is a local date in
-`YYYYMMDD` form and is included. The series starts on the event's start date,
+`YYYYMMDD` form and is included. Writers put the parts in the order FREQ,
+INTERVAL, BYDAY, BYMONTHDAY, UNTIL, and leave out `INTERVAL=1`. The meaning
+follows RFC 5545:
+
+- Weeks start on Monday (this matters for `INTERVAL` above 1 with several
+  days).
+- `WEEKLY` without `BYDAY` repeats on the start's weekday; `MONTHLY` without
+  `BYDAY` or `BYMONTHDAY` repeats on the start's day of the month.
+- `MONTHLY` takes either one `BYMONTHDAY` (1–31) or one `BYDAY` with an
+  ordinal 1–4 (such as `2TU`). A day a month lacks (the 31st, or 29 February
+  for `YEARLY`) is skipped, not moved.
+- A stored rule outside this subset (for example from a newer version) makes
+  the item a single event or task, and the item can't be saved until the rule
+  is changed.
+- Repeating tasks ignore excluded dates; they use tag 517 instead.
+- The hub converts other calendar forms (`COUNT`, `UNTIL` with a time) to
+  and from this subset. The series starts on the event's start date,
 or for a task without the event role, on its due date; a rule is only valid
 when that field is present. The rule is kept while the item has the task or
 event role, and removed with the last of them.
@@ -287,6 +303,13 @@ A link joins two different items, or an item and a tag (design D6). Spec
 | 1 attached | A shared attachment | the item it is attached to (e.g. the task) | the attached item (e.g. the note) |
 | 2 subtask of | A subtask | the subtask | its parent |
 | 3 occurrence of | A changed occurrence | the changed occurrence item | the repeating series |
+
+A changed occurrence is an event-only item with no repeat rule. Its link's
+original date (tag 5) is not produced by the series while the item exists,
+even in the trash. Deleting it adds that date to the series' excluded dates
+(tag 10), so the date stays free. Deleting the series deletes its changed
+occurrences. If one item has several occurrence-of links, the lowest link ID
+counts.
 | 4 has tag | Tagging | the item | the tag |
 
 A reader keeps links of unknown types but does not show them.

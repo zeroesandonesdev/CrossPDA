@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <type_traits>
 
+#include "PimRecurrence.h"
+
 namespace pim {
 
 namespace {
@@ -204,8 +206,10 @@ ItemError validateItem(const Item& item) {
     if (!isValidDate(d)) return ItemError::BadDate;
   }
   // A rule repeats from the event start, or else from the task due date.
-  if (!item.repeatRule.empty() && !item.has(kRoleEvent) && !(item.has(kRoleTask) && item.dueDate)) {
-    return ItemError::RepeatWithoutStart;
+  if (!item.repeatRule.empty()) {
+    if (!item.has(kRoleEvent) && !(item.has(kRoleTask) && item.dueDate)) return ItemError::RepeatWithoutStart;
+    RepeatRule rule;
+    if (!parseRule(item.repeatRule.data(), item.repeatRule.size(), rule)) return ItemError::BadRepeatRule;
   }
   if (item.has(kRoleTask)) {
     if (item.priority < 1 || item.priority > 5) return ItemError::BadPriority;

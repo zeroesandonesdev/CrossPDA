@@ -118,6 +118,7 @@ enum class ItemError : uint8_t {
   EventWithoutStart,
   EndBeforeStart,
   RepeatWithoutStart,
+  BadRepeatRule,  // outside the subset of spec pim-recurrence
   TooLarge,
 };
 // Checks the rules a saved item must meet (spec pim-items).

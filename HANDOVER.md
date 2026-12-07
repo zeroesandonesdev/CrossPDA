@@ -106,13 +106,16 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
   `#if CROSSPDA_PIM` (design D11).
 - Task 2.3 done in code (updates off unless `CROSSPDA_RELEASES_URL` is set; see
   Gotchas). Owner accepted the behaviour on 2026-12-06.
-- **Store progress (step 1, `core-data-model`):** groups 2-5 done (2.3 on-device
+- **Store progress (step 1, `core-data-model`):** groups 2-6 done (2.3 on-device
   check open). `lib/PimStore/` has the log (`PimLog`: generations, open, append,
   compaction), the item codec (`PimItem`) and the store (`PimStore`: items,
   roles, trash, settings, simple queries), plus `PimRecords` and
-  `PimOrganise.cpp` (notebooks, links, subtasks, tags). No firmware code calls
+  `PimOrganise.cpp` (notebooks, links, subtasks, tags), `PimRecurrence`
+  (RRULE subset, date maths, occurrence walker) and `PimRepeats.cpp`
+  (occurrences, changed occurrences, repeating tasks). No firmware code calls
   it yet, so flash size is unchanged. Host tests: `ctest --test-dir build/test
-  -R PimStoreTest` (124 tests). Next: group 6 (recurrence).
+  -R 'PimStoreTest|PimRecurrenceTest'` (151 tests). Next: group 7 (search,
+  time index, shared fixtures, backups).
   Planning for steps 1-2 is captured in OpenSpec (below).
 
 ### Emulator (Windows)
@@ -290,8 +293,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
 
 ## Next steps
 
-1. Continue `core-data-model` with group 6 (task 6.1, the RRULE parser),
-   then groups 7-8, testing on the PC. Group 1 and other hardware checks wait for the
+1. Continue `core-data-model` with group 7 (task 7.1, search), then group 8, testing on the PC. Group 1 and other hardware checks wait for the
    device.
    - **Standing approval (2026-12-06):** for `core-data-model` only, the owner
      asked for tasks to be finished, committed and pushed without asking each
@@ -302,9 +304,11 @@ building anything; they hold the agreed decisions and the reasons for them.**
      changes what the owner sees still stops for a question. Later steps go
      back to asking.
    - **Carry-overs from reviews, to do in the named task:**
-     - 6.3: deleting a series needs its own path that deletes changed
-       occurrences *before* `deleteItem()` removes the `occurrence-of` links,
-       or they are left as orphans.
+     - 8.1: time `eventOccurrences()` for a 42-day range and 42 `eventsOn()`
+       calls with 10,000 items and 200 series; check internal heap around
+       `forEachItem`'s `std::function`.
+     - Hub sync (step 3): convert `COUNT` and `UNTIL` with a time to and
+       from the stored RRULE subset (recorded in the format doc).
      - Sync (step 3): links added on another copy to an item deleted here are
        hidden but kept forever; add an orphan sweep at open or compaction.
      - Before group 7: consider moving the link maps into a separate
@@ -322,7 +326,9 @@ building anything; they hold the agreed decisions and the reasons for them.**
      on the main loop task only; log `OpenResult::compactMs` over serial; call
      `compactIfNeeded()` after saves when idle; supply translated default
      names for the four custom contact fields (`customLabel()` returns empty
-     when unset); call `ensureDefaultNotebook(tr("Inbox"))` after `open()`; keep a contact's title equal to its display name (design D4).
+     when unset); call `ensureDefaultNotebook(tr("Inbox"))` after `open()`;
+     a month view calls `eventOccurrences()` once for its whole range, and
+     Today uses `repeatingTasksDue()`; keep a contact's title equal to its display name (design D4).
 2. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 3. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
@@ -334,6 +340,12 @@ building anything; they hold the agreed decisions and the reasons for them.**
 
 - **Record format contract: `docs/pim-record-format.md`.** Tag numbers are never
   reused; change the doc before the code. Largest entry 1 MiB.
+- **Sanitizer build for the store tests** (catches memory bugs the normal
+  run passes by luck; it found none after a use-after-free fix in group 6):
+  `cmake -S test -B build/test-asan -DCMAKE_BUILD_TYPE=Debug
+  -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+  -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined"`, then build and run
+  `PimStoreTest` and `PimRecurrenceTest` from `build/test-asan/`.
 - **Edit items via `PimStore::getItem()`.** The store keeps only an
   `ItemSummary` per item in memory; `saveItem()` writes every field, so an item
   built by hand would wipe the fields it leaves empty.
