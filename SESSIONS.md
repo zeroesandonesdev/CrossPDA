@@ -31,6 +31,9 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   ("Backup failed, not installed" or "Clock not set: connect to Wi-Fi").
   Neither install runs in the emulator; a throwaway build that called it after
   opening wrote a backup and returned "go ahead".
+- Task 1.5: `PimSettings` in `lib/PimUi` (appearance and home areas, spec
+  defaults), loaded by `PimService` after open and saved per area. Settings
+  area numbers fixed in `docs/pim-record-format.md`.
 
 **Decided, and why**
 - Store open after the first frame, not in `setup()`: the embedded review
@@ -44,6 +47,15 @@ Newest first. Append-only: add a new dated entry at the top, never rewrite old o
   an update can still fix it (the correctness review found the first version
   refused every update on a read-only store); an untrusted clock refuses,
   because backup names need the date, and says so on screen.
+- Settings areas: buttons (4) and security (7) have areas of their own so
+  sync (step 3) can keep them on one device; this settles the record-format
+  doc's open point on area numbering, not which areas sync.
+- Full refresh "every N screen changes" defaults to N = 15, CrossPoint's own
+  refresh-frequency default (`REFRESH_15`); the spec gives no number.
+- Settings saves that change nothing are skipped: each save appends a record
+  to the log, and a future stepper (N, 1-99) must not write on every tap.
+- A new value for an existing setting needs a new tag: older firmware reads
+  an unknown value as the default and writes the default back.
 - Hooked the SD-card updater too, not just OTA: the spec says "an update".
 - Flash budget: the 95% limit lives only in the script, with an environment
   variable to test a failure. Reviewers found a per-env ini option repeated

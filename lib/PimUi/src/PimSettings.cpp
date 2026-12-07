@@ -1,0 +1,120 @@
+#include "PimSettings.h"
+
+namespace pim::ui {
+
+namespace {
+
+// Area 2, appearance and formats.
+constexpr uint16_t kTagDensity = 1;
+constexpr uint16_t kTagFullRefresh = 2;
+constexpr uint16_t kTagRefreshEveryN = 3;
+constexpr uint16_t kTagClock24h = 4;
+constexpr uint16_t kTagFirstWeekday = 5;
+constexpr uint16_t kTagDateOrder = 6;
+// Area 3, home and timeline.
+constexpr uint16_t kTagHomeScreen = 1;
+
+// The field's u8 value if it is one byte and in [low, high].
+bool readU8(const RawField& field, uint8_t low, uint8_t high, uint8_t& out) {
+  if (field.value.size() != 1) return false;
+  const uint8_t value = field.value[0];
+  if (value < low || value > high) return false;
+  out = value;
+  return true;
+}
+
+void addU8(PVector<RawField>& fields, uint16_t tag, uint8_t value) {
+  RawField field;
+  field.tag = tag;
+  field.value.push_back(value);
+  fields.push_back(std::move(field));
+}
+
+void addUnknown(PVector<RawField>& fields, const PVector<RawField>& unknown) {
+  for (const RawField& field : unknown) fields.push_back(field);
+}
+
+}  // namespace
+
+AppearanceSettings decodeAppearance(const PVector<RawField>& fields) {
+  AppearanceSettings settings;
+  uint8_t value = 0;
+  for (const RawField& field : fields) {
+    switch (field.tag) {
+      case kTagDensity:
+        if (readU8(field, 0, 2, value)) settings.density = static_cast<Density>(value);
+        break;
+      case kTagFullRefresh:
+        if (readU8(field, 0, 2, value)) settings.fullRefresh = static_cast<FullRefresh>(value);
+        break;
+      case kTagRefreshEveryN:
+        if (readU8(field, 1, 99, value)) settings.refreshEveryN = value;
+        break;
+      case kTagClock24h:
+        // bool: any non-zero value is true (docs/pim-record-format.md).
+        if (field.value.size() == 1) settings.clock24h = field.value[0] != 0;
+        break;
+      case kTagFirstWeekday:
+        if (readU8(field, 1, 7, value)) settings.firstWeekday = static_cast<Weekday>(value);
+        break;
+      case kTagDateOrder:
+        if (readU8(field, 0, 2, value)) settings.dateOrder = static_cast<DateOrder>(value);
+        break;
+      default:
+        settings.unknown.push_back(field);
+        break;
+    }
+  }
+  return settings;
+}
+
+PVector<RawField> encodeAppearance(const AppearanceSettings& settings) {
+  PVector<RawField> fields;
+  addU8(fields, kTagDensity, static_cast<uint8_t>(settings.density));
+  addU8(fields, kTagFullRefresh, static_cast<uint8_t>(settings.fullRefresh));
+  addU8(fields, kTagRefreshEveryN, settings.refreshEveryN);
+  addU8(fields, kTagClock24h, settings.clock24h ? 1 : 0);
+  addU8(fields, kTagFirstWeekday, static_cast<uint8_t>(settings.firstWeekday));
+  addU8(fields, kTagDateOrder, static_cast<uint8_t>(settings.dateOrder));
+  addUnknown(fields, settings.unknown);
+  return fields;
+}
+
+HomeSettings decodeHome(const PVector<RawField>& fields) {
+  HomeSettings settings;
+  uint8_t value = 0;
+  for (const RawField& field : fields) {
+    if (field.tag == kTagHomeScreen) {
+      if (readU8(field, 0, 1, value)) settings.home = static_cast<HomeScreen>(value);
+    } else {
+      settings.unknown.push_back(field);
+    }
+  }
+  return settings;
+}
+
+PVector<RawField> encodeHome(const HomeSettings& settings) {
+  PVector<RawField> fields;
+  addU8(fields, kTagHomeScreen, static_cast<uint8_t>(settings.home));
+  addUnknown(fields, settings.unknown);
+  return fields;
+}
+
+PimSettings loadSettings(const PimStore& store) {
+  PimSettings settings;
+  PVector<RawField> fields;
+  if (store.readSettings(kAreaAppearance, fields)) settings.appearance = decodeAppearance(fields);
+  fields.clear();
+  if (store.readSettings(kAreaHome, fields)) settings.home = decodeHome(fields);
+  return settings;
+}
+
+bool saveAppearance(PimStore& store, const AppearanceSettings& settings) {
+  return store.writeSettings(kAreaAppearance, encodeAppearance(settings));
+}
+
+bool saveHome(PimStore& store, const HomeSettings& settings) {
+  return store.writeSettings(kAreaHome, encodeHome(settings));
+}
+
+}  // namespace pim::ui

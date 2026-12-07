@@ -2,6 +2,7 @@
   "name": "PimUi",
   "version": "0.1.0",
   "description": "CrossPDA organiser UI logic with no display or Arduino code (openspec/changes/pim-apps-ui, D2).",
+  "dependencies": [{ "name": "PimStore" }],
   "build": {
     "srcDir": "src",
     "includeDir": "include"

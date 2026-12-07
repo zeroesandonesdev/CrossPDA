@@ -39,6 +39,7 @@ void PimService::begin() {
   if (result.compacted) {
     LOG_INF("PIM", "Store compacted in %lld ms", static_cast<long long>(result.compactMs));
   }
+  currentSettings = pim::ui::loadSettings(pimStore);
   if (!pimStore.writable()) {
     LOG_ERR("PIM", "Store is read-only; saves are refused");
     return;
@@ -96,6 +97,26 @@ const char* PimService::backupBeforeUpdate() {
   }
   LOG_INF("PIM", "Backup before update took %lu ms", millis() - start);
   return nullptr;
+}
+
+bool PimService::setAppearance(const pim::ui::AppearanceSettings& appearance) {
+  const pim::ui::AppearanceSettings& now = currentSettings.appearance;
+  // Each save appends a record, so skip saves that change nothing.
+  if (appearance.density == now.density && appearance.fullRefresh == now.fullRefresh &&
+      appearance.refreshEveryN == now.refreshEveryN && appearance.clock24h == now.clock24h &&
+      appearance.firstWeekday == now.firstWeekday && appearance.dateOrder == now.dateOrder) {
+    return true;
+  }
+  if (!opened || !pim::ui::saveAppearance(pimStore, appearance)) return false;
+  currentSettings.appearance = appearance;
+  return true;
+}
+
+bool PimService::setHome(const pim::ui::HomeSettings& home) {
+  if (home.home == currentSettings.home.home) return true;
+  if (!opened || !pim::ui::saveHome(pimStore, home)) return false;
+  currentSettings.home = home;
+  return true;
 }
 
 #endif  // CROSSPDA_PIM

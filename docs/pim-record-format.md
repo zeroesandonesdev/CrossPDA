@@ -322,13 +322,25 @@ A reader keeps links of unknown types but does not show them.
 
 Settings records use fixed IDs, so every copy of a store agrees on which record
 holds which settings: bytes 0–14 are zero and byte 15 is the area number. Each
-area's fields are listed in its own section. Settings areas for the screens are
-added later by `pim-apps-ui` (design D13 there).
+area's fields are listed in its own section. Areas 2 and up hold the screens'
+settings (`pim-apps-ui` design D13).
 
 | Area | Settings |
 | --- | --- |
 | 1 | Store (below) |
-| 2–15 | Reserved for the screens' settings areas. |
+| 2 | Appearance and formats (below) |
+| 3 | Home and timeline (below) |
+| 4 | Navigation and buttons (fields added with those settings) |
+| 5 | Weather (fields added later) |
+| 6 | Clock (fields added later) |
+| 7 | Security and typing (fields added later) |
+| 8–15 | Reserved. |
+
+Settings that may need to stay on one device (buttons, security) have areas
+of their own, so sync can leave those areas out. A missing field, or a value
+outside its range, means the default. Fields with unknown tags are kept when
+a setting is changed, but an unknown value of a known tag is not: a new
+choice for an existing setting needs a new tag.
 
 **Area 1, store:**
 
@@ -336,6 +348,23 @@ added later by `pim-apps-ui` (design D13 there).
 | --- | --- | --- | --- |
 | 1 | default notebook | `id` | A default notebook receives new items |
 | 2–5 | custom contact label 1–4 | `text` | Custom contact field labels are shared. Absent = the app shows its own (translated) default label. |
+
+**Area 2, appearance and formats** (spec `pim-appearance`):
+
+| Tag | Field | Type | Values (default first) |
+| --- | --- | --- | --- |
+| 1 | density | `u8` | 1 = Medium, 0 = Small, 2 = Large |
+| 2 | full refresh | `u8` | 0 = on app switch, 1 = every N screen changes, 2 = only when asked |
+| 3 | N for full refresh | `u8` | 15 (default), 1–99; used only when tag 2 is 1 |
+| 4 | 24-hour clock | `bool` | true; false = 12-hour |
+| 5 | first day of the week | `u8` | 1 = Monday ... 7 = Sunday |
+| 6 | date order | `u8` | 0 = day-month-year, 1 = month-day-year, 2 = year-month-day |
+
+**Area 3, home and timeline** (spec `pim-home`):
+
+| Tag | Field | Type | Values (default first) |
+| --- | --- | --- | --- |
+| 1 | home screen | `u8` | 0 = Today, 1 = Launcher |
 
 ## Spec coverage
 
@@ -353,12 +382,14 @@ Every field the specs require has a tag above:
 - **`pim-store`:** ID, origin and version in every entry header; deletion
   markers (flag bit 0); format version (log header); trash time (items tag 8);
   CrossPDA settings (type `0x14`).
+- **`pim-appearance`, `pim-home`:** settings areas 2 and 3.
 
 ## Open points
 
 - **Settings and sync.** One record per area means that, once sync exists,
   changes to two settings of the same area on two copies conflict, and one is
-  lost. Some settings (button map, PIN) may need to stay on one device. Decide
-  this before `pim-apps-ui` assigns its areas.
+  lost. Areas are kept small for this reason, and the button and security
+  areas (4 and 7) are separate so sync can leave them on the device. Which
+  areas sync is decided with sync (`hub-sync`, step 3).
 - **Joplin import** (step 4) decides whether Joplin's own 32-character IDs
   become record IDs, and how due times map, since tag 512 holds a date only.

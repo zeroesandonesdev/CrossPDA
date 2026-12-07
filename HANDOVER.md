@@ -112,7 +112,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
 - **Size baseline (task 2.1, empty `lib/PimStore/`):** `pio run -e x4pro` RAM
   113,140 B, flash **5,360,478 B** of 6,553,600 (81.8%). Compare later store
   and UI work against this. The organiser is X4 Pro only: the `[crosspda]`
-  section of `platformio.ini` adds `PimStore` and `CROSSPDA_PIM=1` to `x4pro`
+  section of `platformio.ini` adds `PimStore`, `PimUi` and `CROSSPDA_PIM=1` to `x4pro`
   and both `x4pro-gh_release` envs; store-using code goes behind
   `#if CROSSPDA_PIM` (design D11).
 - Task 2.3 done in code (updates off unless `CROSSPDA_RELEASES_URL` is set; see
@@ -125,12 +125,12 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
   (RRULE subset, date maths, occurrence walker) and `PimRepeats.cpp`
   (occurrences, changed occurrences, repeating tasks), `PimSearch.cpp` (text
   search, time index) and `PimBackup.cpp` (backups, restore). Shared fixtures
-  for the Kotlin apps are in `test/pim_fixtures/` (see its README). No
-  firmware code calls the store yet, so flash size is unchanged. Host tests:
+  for the Kotlin apps are in `test/pim_fixtures/` (see its README). Firmware
+  code uses the store through `PimService` (step 2, below). Host tests:
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.4 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.5 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -172,15 +172,27 @@ ctest --test-dir build/test -j8    # whole suite: 1,183 tests, all passing (2026
     repeated failed attempts push out the weekly ones. Neither install runs in the emulator (no network, no flash
     partitions), so the backup call was checked with a throwaway emulator
     build that called it after opening: it wrote a backup and returned true.
+  - Settings (1.5, design D13): `lib/PimUi/include/PimSettings.h` holds the
+    appearance and home settings with the spec defaults, and encodes and
+    decodes them as store settings records. Areas and tags are listed in
+    `docs/pim-record-format.md` ("0x14 Settings"): 2 appearance and formats,
+    3 home, 4-7 reserved for navigation, weather, clock and security. A
+    missing or out-of-range field means the default; unknown tags are kept
+    when a setting is saved. `PIM_SERVICE.settings()` holds them after the
+    store opens (defaults before); `setAppearance()` / `setHome()` save one
+    area. Default chosen: full refresh "every N changes" uses N = 15, as
+    CrossPoint's own refresh-frequency default. Tests: `PimUiTest` (now links
+    PimStore and its in-memory card). Emulator: a scratch build saved
+    12-hour and Launcher, and a restart read them back.
   - Hardware checks for 1.3 (with task 15.3): time from wake to first page and
     then the store open time with ~10,000 items; free internal heap after the
     silent reboot into Join Network (the store now opens there too); a short
     button press during a long open is missed, so see how long that window is.
-  - Sizes with the store linked (1.3): x4pro RAM 113,604 B (+464 B, mostly
-    the static `PimService`), flash 5,419,934 B (82.7%, +59 KB). The `default`
-    env grows by 168 B flash (the new string and the frame counter), RAM
-    unchanged: PlatformIO lists PimStore in its dependency graph (it ignores
-    `#if` when scanning), but nothing from it is linked.
+  - Sizes after 1.5: x4pro RAM 113,636 B, flash 5,421,962 B (82.7%; the
+    store itself added 59 KB in 1.3). The `default` env is 5,454,191 B flash,
+    +368 B over the pre-UI baseline (three strings and the frame counter), RAM
+    unchanged: PlatformIO lists PimStore and PimUi in its dependency graph (it
+    ignores `#if` when scanning), but nothing from them is linked.
   - **Watch: translated strings cost every board.** Each `STR_*` key adds its
     English text plus about 2 bytes per language (35 languages) to all
     builds, PIM or not. Hundreds of PIM strings could add 20-30 KB to other
@@ -421,7 +433,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
    - **Standing approval (2026-12-07):** the owner asked for tasks 1.1-1.7 to
      be done, committed and pushed without asking, on the same terms as step 1
      (tests, builds and four reviews per task; stop only for a visible choice
-     the specs don't settle). From 1.8 on, ask again. 1.1-1.4 are done.
+     the specs don't settle). From 1.8 on, ask again. 1.1-1.5 are done.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
