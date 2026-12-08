@@ -17,6 +17,7 @@
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "NotebookPickerScreen.h"
 #include "PimNavigation.h"
 #include "PimService.h"
 #include "PimStatusIcons.h"
@@ -111,7 +112,7 @@ void PimScreen::loop() {
     }
   }
 
-  const auto route = routeTouch(mappedInput);
+  const auto route = routeTouch(mappedInput, usesLongPress());
   if (route.routed && app.invalidated()) requestUpdate();
   if (route) return;
   const pim::ui::ButtonAction action = pressedButtonAction();
@@ -119,7 +120,7 @@ void PimScreen::loop() {
     runButtonAction(action);
     return;
   }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back) && !onBack()) {
     app.clearTapFlash();
     PimNavigation::back(renderer, mappedInput);
   }
@@ -149,7 +150,7 @@ pim::ui::ButtonAction PimScreen::pressedButtonAction() const {
     return pim::ui::ButtonAction::None;
   }
   const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
-  return pim::ui::buttonAction(settings.buttons, settings.home.home, button, press);
+  return pim::ui::buttonAction(settings.navigation, settings.home.home, button, press);
 }
 
 void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
@@ -254,6 +255,12 @@ uint32_t PimScreen::currentStripKey() {
                                              : pim::ui::statusStripKey(0, 0, marks);
 }
 
+void PimScreen::onNotebookPicker() {
+  app.clearTapFlash();
+  startActivityForResult(std::make_unique<NotebookPickerScreen>(renderer, mappedInput, currentApp),
+                         [this](const ActivityResult&) { onNotebookChanged(); });
+}
+
 void PimScreen::onAppSlot(AppSlot slot) {
   if (slot == AppSlot::Home && isHomeActivity()) return;  // already home: no redraw
   PimNavigation::openApp(renderer, mappedInput, slot);
@@ -287,16 +294,19 @@ void PimScreen::buildFrame(UiScreen& screen) {
                         static_cast<int16_t>(tab.width - 2 * kTitleTabPadding), tab.height},
               titleLabel, titleText);
 
-  fui::ButtonProps notebook;
-  notebook.label = tr(STR_PIM_ALL);
-  notebook.action = kActionFrame;
-  notebook.value = kValueNotebook;
-  notebook.minTouchSize = pim::ui::kMinTouchSize;
-  notebook.borderEdges = fui::EdgesNone;
-  notebook.text.font = theme.fontBody;
-  screen.button(notebook, fui::Rect{static_cast<int16_t>(full.width - kNotebookWidth),
-                                    static_cast<int16_t>(frame.title.y + kRuleWidth), kNotebookWidth,
-                                    static_cast<int16_t>(frame.title.height - kRuleWidth)});
+  if (filtersByNotebook()) {
+    fui::ButtonProps notebook;
+    const pim::PString& notebookName = PIM_SERVICE.currentNotebookName(currentApp);
+    notebook.label = notebookName.empty() ? tr(STR_PIM_ALL) : notebookName.c_str();
+    notebook.action = kActionFrame;
+    notebook.value = kValueNotebook;
+    notebook.minTouchSize = pim::ui::kMinTouchSize;
+    notebook.borderEdges = fui::EdgesNone;
+    notebook.text.font = theme.fontBody;
+    screen.button(notebook, fui::Rect{static_cast<int16_t>(full.width - kNotebookWidth),
+                                      static_cast<int16_t>(frame.title.y + kRuleWidth), kNotebookWidth,
+                                      static_cast<int16_t>(frame.title.height - kRuleWidth)});
+  }
 
   // Action bar: up to four equal buttons.
   ruleAbove(target, toRect(frame.actionBar));

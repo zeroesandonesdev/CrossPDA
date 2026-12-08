@@ -1,5 +1,7 @@
 #include "PimSettings.h"
 
+#include <algorithm>
+
 namespace pim::ui {
 
 namespace {
@@ -13,9 +15,11 @@ constexpr uint16_t kTagFirstWeekday = 5;
 constexpr uint16_t kTagDateOrder = 6;
 // Area 3, home and timeline.
 constexpr uint16_t kTagHomeScreen = 1;
+constexpr uint16_t kTagPinnedNotebook = 2;  // repeated
 // Area 4, buttons: tags 1-6 are Home tap, Home hold, Left tap, Left hold,
 // Right tap, Right hold.
 constexpr uint16_t kTagFirstButton = 1;
+constexpr uint16_t kTagRecentNotebook = 7;  // repeated
 
 // The field's u8 value if it is one byte and in [low, high].
 bool readU8(const RawField& field, uint8_t low, uint8_t high, uint8_t& out) {
@@ -31,6 +35,26 @@ void addU8(PVector<RawField>& fields, uint16_t tag, uint8_t value) {
   field.tag = tag;
   field.value.push_back(value);
   fields.push_back(std::move(field));
+}
+
+bool readId(const RawField& field, RecordId& out) {
+  if (field.value.size() != out.size()) return false;
+  for (size_t i = 0; i < out.size(); ++i) out[i] = field.value[i];
+  return true;
+}
+
+// Adds a decoded ID unless it is a duplicate or the list is full.
+void addDecodedId(PVector<RecordId>& ids, const RecordId& id, const size_t cap) {
+  if (ids.size() < cap && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+}
+
+void addIds(PVector<RawField>& fields, uint16_t tag, const PVector<RecordId>& ids) {
+  for (const RecordId& id : ids) {
+    RawField field;
+    field.tag = tag;
+    field.value.assign(id.begin(), id.end());
+    fields.push_back(std::move(field));
+  }
 }
 
 void addUnknown(PVector<RawField>& fields, const PVector<RawField>& unknown) {
@@ -87,8 +111,11 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
   HomeSettings settings;
   uint8_t value = 0;
   for (const RawField& field : fields) {
+    RecordId id{};
     if (field.tag == kTagHomeScreen) {
       if (readU8(field, 0, 1, value)) settings.home = static_cast<HomeScreen>(value);
+    } else if (field.tag == kTagPinnedNotebook) {
+      if (readId(field, id)) addDecodedId(settings.pinnedNotebooks, id, kMaxPinnedNotebooks);
     } else {
       settings.unknown.push_back(field);
     }
@@ -99,17 +126,21 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
 PVector<RawField> encodeHome(const HomeSettings& settings) {
   PVector<RawField> fields;
   addU8(fields, kTagHomeScreen, static_cast<uint8_t>(settings.home));
+  addIds(fields, kTagPinnedNotebook, settings.pinnedNotebooks);
   addUnknown(fields, settings.unknown);
   return fields;
 }
 
-ButtonSettings decodeButtons(const PVector<RawField>& fields) {
-  ButtonSettings settings;
+NavigationSettings decodeNavigation(const PVector<RawField>& fields) {
+  NavigationSettings settings;
   uint8_t value = 0;
   for (const RawField& field : fields) {
     const unsigned slot = field.tag - kTagFirstButton;
     if (field.tag >= kTagFirstButton && slot < kPimButtonCount * kPressCount) {
       if (readU8(field, 0, kLastButtonAction, value)) settings.actions[slot / kPressCount][slot % kPressCount] = value;
+    } else if (field.tag == kTagRecentNotebook) {
+      RecordId id{};
+      if (readId(field, id)) addDecodedId(settings.recentNotebooks, id, kMaxRecentNotebooks);
     } else {
       settings.unknown.push_back(field);
     }
@@ -118,12 +149,13 @@ ButtonSettings decodeButtons(const PVector<RawField>& fields) {
 }
 
 // Only chosen actions are written; a missing field means the default.
-PVector<RawField> encodeButtons(const ButtonSettings& settings) {
+PVector<RawField> encodeNavigation(const NavigationSettings& settings) {
   PVector<RawField> fields;
   for (unsigned slot = 0; slot < kPimButtonCount * kPressCount; ++slot) {
     const uint8_t value = settings.actions[slot / kPressCount][slot % kPressCount];
     if (value <= kLastButtonAction) addU8(fields, static_cast<uint16_t>(kTagFirstButton + slot), value);
   }
+  addIds(fields, kTagRecentNotebook, settings.recentNotebooks);
   addUnknown(fields, settings.unknown);
   return fields;
 }
@@ -135,7 +167,7 @@ PimSettings loadSettings(const PimStore& store) {
   fields.clear();
   if (store.readSettings(kAreaHome, fields)) settings.home = decodeHome(fields);
   fields.clear();
-  if (store.readSettings(kAreaNavigation, fields)) settings.buttons = decodeButtons(fields);
+  if (store.readSettings(kAreaNavigation, fields)) settings.navigation = decodeNavigation(fields);
   return settings;
 }
 
@@ -147,8 +179,8 @@ bool saveHome(PimStore& store, const HomeSettings& settings) {
   return store.writeSettings(kAreaHome, encodeHome(settings));
 }
 
-bool saveButtons(PimStore& store, const ButtonSettings& settings) {
-  return store.writeSettings(kAreaNavigation, encodeButtons(settings));
+bool saveNavigation(PimStore& store, const NavigationSettings& settings) {
+  return store.writeSettings(kAreaNavigation, encodeNavigation(settings));
 }
 
 }  // namespace pim::ui

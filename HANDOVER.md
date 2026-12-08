@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,449 tests, all passing (2026-12-07)
+ctest --test-dir build/test -j8    # whole suite: 1,456 tests, all passing (2026-12-08)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,449 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.13 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.14 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -281,6 +281,36 @@ ctest --test-dir build/test -j8    # whole suite: 1,449 tests, all passing (2026
     puts the one instance in `PimService`, moves PIM screens with
     `replaceActivity()` (design D4) and replaces `PimScreen`'s `finish()` on
     Back; it also decides what Back does at Home.
+  - Notebook picker (1.14, spec `pim-navigation`, design D4): `lib/PimUi`
+    `PimNotebookPicker.h` builds the rows (All, Recent, Pinned, then the
+    tree one level at a time: Up, "All in X" picks X with its subtree, a
+    notebook with children opens its level) and keeps the lists: recent
+    (3, newest first, settings area 4 tag 7, device only) and pinned (8,
+    area 3 tag 2, as Today's widget uses them). Decoding drops duplicates
+    and extras; deleted notebooks are dropped from a list when it next
+    changes. `newItemNotebook()` gives the notebook for new items (the one
+    shown, or the default under All); nothing creates items yet. PC tests.
+    `NotebookPickerScreen` opens over the app's screen with
+    `startActivityForResult()` (not in the history); a pick or Back at the
+    top pops it and the caller's `onNotebookChanged()` runs on the loop
+    task. Back inside goes up a level. Rows are drawn with the SDK `list`
+    (headings the same height as rows, so a page fits); rows per page come
+    from the panel, at most 12 to stay within UiAppHost's 24 tap areas.
+    Pages turn with Left/Right or the action bar. A long press on a
+    notebook row pins or unpins it (`PimScreen::usesLongPress()`); with 8
+    pinned, Pin silently does nothing. The store is loop-task only
+    (`PimStore.h`), so rows are built on the loop task and swapped in under
+    `RenderLock`; row taps wait for the new rows to be drawn (`rowsDrawn`).
+    `PimService` keeps each app's notebook and a copy of its name for the
+    title row (RAM only, All after a restart; not refreshed on rename,
+    which nothing does yet). Screens that don't filter return false from
+    `filtersByNotebook()` (Launcher, the picker). Area 4's struct is now
+    `NavigationSettings` (buttons and recent notebooks). Emulator: levels,
+    Up, "All in", long-press pinning of a leaf, Recent/Pinned after a
+    restart, Right to page, title after a pick, and Home from the picker
+    clearing the stack all checked. Not checked: Back (a touch gesture the
+    emulator script can't make). Owner to confirm: long press to pin, and
+    the 3/8 caps.
   - Launcher and home (1.13, design D3, D4): `ActivityManager::goHome()`
     with no item opens `PimNavigation::homeScreen()` (under `CROSSPDA_PIM`),
     so boot, wake and every CrossPoint "go home" land on the organiser home.
@@ -387,7 +417,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,449 tests, all passing (2026
     English text plus about 2 bytes per language (35 languages) to all
     builds, PIM or not. Hundreds of PIM strings could add 20-30 KB to other
     boards. The English blob is 11.6 KB of a 32 KB limit (15-bit offsets).
-    Measured: the 8 Launcher strings (1.13) added 616 B to the default env.
+    Measured: the 8 Launcher strings (1.13) added 616 B and the 6 picker strings (1.14) 336 B to the default env.
 
 ### Emulator (Windows)
 

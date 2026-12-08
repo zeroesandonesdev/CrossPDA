@@ -2,6 +2,37 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 1.14: notebook picker)
+
+**Changed**
+- `lib/PimUi` `PimNotebookPicker`: picker rows (All, Recent, Pinned, the
+  tree one level at a time with Up and "All in X"), recent (3) and pinned
+  (8) lists, `newItemNotebook()`. Recent is settings area 4 tag 7 (device
+  only); pinned is area 3 tag 2 because Today's pinned widget shows them.
+  Area 4's struct renamed `ButtonSettings` -> `NavigationSettings`.
+- `NotebookPickerScreen` opens over the app with `startActivityForResult()`
+  rather than as a history entry: it is modal and returns a choice (D4 now
+  records this exception). Each app's notebook lives in `PimService`, RAM
+  only, with a cached name because the store is loop-task only.
+- Review fixes: leaf notebooks could not be pinned (Pin acted on the level
+  shown), so pinning is now a long press on any notebook row; stale taps
+  before a redraw are ignored; the tap flash is cleared on level change;
+  rows per page capped at 12 (tap-area limit); decoding drops duplicates
+  and extras; deleted notebooks leave the lists; rows use the SDK `list`
+  (the SDK button always centres its label).
+- Strings: 6 new (`STR_PIM_ALL_IN_FORMAT` named so translators see the
+  `%s`); paging reuses `STR_PREV_PAGE`/`STR_NEXT_PAGE`. Default env +336 B;
+  x4pro +10.0 KB flash, +224 B RAM.
+- Emulator (builder test screen, now seeds the spec's notebook tree):
+  levels, pick, long-press pin, Recent/Pinned across a restart, paging,
+  and Home from the picker all behave as the spec says.
+
+**Open**
+- Owner to confirm: long press to pin; caps of 3 recent and 8 pinned; the
+  current notebook resets to All after a restart.
+- Not checked: Back inside the picker (touch gesture); feedback when 8
+  notebooks are already pinned (none yet).
+
 ## 2026-12-07 (pim-apps-ui 1.13: Launcher and home routing)
 
 **Changed**

@@ -52,8 +52,18 @@ class PimScreen : public Activity, protected UiAppHost {
   virtual uint8_t actionCount() const { return 0; }
   virtual const char* actionLabel(uint8_t index) const { return ""; }
   virtual void onAction(uint8_t index) {}  // clear the tap flash first if it leaves the screen
-  // The picker arrives with task 1.14.
-  virtual void onNotebookPicker() {}
+  // Whether the title row shows the notebook picker (spec pim-navigation).
+  virtual bool filtersByNotebook() const { return true; }
+  // Opens the notebook picker over this screen. It changes
+  // PIM_SERVICE.currentNotebook(appSlot()); onNotebookChanged() then runs on
+  // the loop task and this screen redraws.
+  virtual void onNotebookPicker();
+  virtual void onNotebookChanged() {}
+  // True if content rows take long presses (they need fui::InputLongPress).
+  virtual bool usesLongPress() const { return false; }
+  // Back: return true if handled; otherwise the screen history goes back.
+  virtual bool onBack() { return false; }
+  pim::ui::AppSlot appSlot() const { return currentApp; }
   // Greys what is drawn in `rect` by clearing every other pixel: the SDK
   // draws disabled icons and labels black on this renderer. Render task.
   void greyOut(freeink::ui::Rect rect) const;

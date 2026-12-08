@@ -17,6 +17,7 @@ class LauncherScreen final : public PimScreen {
 
  protected:
   const char* title() const override;
+  bool filtersByNotebook() const override { return false; }
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void onEnterScreen() override;
   uint8_t actionCount() const override { return 2; }

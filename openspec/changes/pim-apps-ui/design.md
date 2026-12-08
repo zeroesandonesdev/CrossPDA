@@ -138,6 +138,17 @@ CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
   and the history is the only record of where Back goes. CrossPoint screens
   opened over a PIM screen still push and pop as before. Home (D3) resets
   the history.
+- **Pickers are the exception:** the notebook picker is pushed over the
+  app's screen with `startActivityForResult()` and is not in the history. It
+  is modal and returns a choice, so a pick, or Back at its top level, pops it and the caller
+  updates on the loop task. Home or a strip tap from it still replaces the
+  whole stack.
+- **Notebook choice:** each app's notebook is kept in RAM only (All after a
+  restart). The picker keeps the 3 most recent picks (settings area 4,
+  device only) and up to 8 pinned notebooks (area 3, because Today's
+  pinned-notebooks widget shows them). A long press on a notebook row pins
+  or unpins it, so leaf notebooks can be pinned too. The caps are this
+  design's choice, not the spec's.
 - **Why:** the store is in memory, so rebuilding is fast. Keeping whole screens
   alive would cost RAM for every level of history.
 

@@ -44,7 +44,17 @@ class PimService {
   // from a copy of settings() so fields from newer firmware are kept.
   bool setAppearance(const pim::ui::AppearanceSettings& appearance);
   bool setHome(const pim::ui::HomeSettings& home);
-  bool setButtons(const pim::ui::ButtonSettings& buttons);
+  bool setNavigation(const pim::ui::NavigationSettings& navigation);
+
+  // The notebook each app shows (spec pim-navigation), zero = All. Kept in
+  // RAM only: All after a restart. The render task may read both getters
+  // under RenderLock; pickNotebook() changes them under it.
+  const pim::RecordId& currentNotebook(pim::ui::AppSlot app) const;
+  const pim::PString& currentNotebookName(pim::ui::AppSlot app) const;  // empty = All
+  // Shows `notebook` in `app` and records it as recently picked.
+  void pickNotebook(pim::ui::AppSlot app, const pim::RecordId& notebook);
+  // Pins or unpins a notebook; false if it couldn't be changed or saved.
+  bool togglePinnedNotebook(const pim::RecordId& notebook);
 
   // Local date (YYYYMMDD) and seconds since midnight; false until the clock is
   // trusted. Any task.
@@ -80,6 +90,8 @@ class PimService {
   std::atomic<uint8_t> marks{0};
   pim::ui::RefreshPolicy policy;
   pim::ui::ScreenHistory screenHistory;
+  pim::RecordId notebooks[pim::ui::kAppSlotCount]{};
+  pim::PString notebookNames[pim::ui::kAppSlotCount];
 };
 
 #define PIM_SERVICE PimService::getInstance()

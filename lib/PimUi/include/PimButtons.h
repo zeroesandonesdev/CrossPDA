@@ -36,10 +36,10 @@ constexpr unsigned long kButtonHoldMs = 700;
 
 // The action for a button and press: the user's choice, or the default.
 // Home's defaults follow the home screen: tap goes to it, hold to the other.
-ButtonAction buttonAction(const ButtonSettings& settings, HomeScreen home, PimButton button, Press press);
+ButtonAction buttonAction(const NavigationSettings& settings, HomeScreen home, PimButton button, Press press);
 ButtonAction defaultButtonAction(HomeScreen home, PimButton button, Press press);
 // Stores a choice; choosing the default stores nothing, so it keeps
 // following the home screen.
-void setButtonAction(ButtonSettings& settings, HomeScreen home, PimButton button, Press press, ButtonAction action);
+void setButtonAction(NavigationSettings& settings, HomeScreen home, PimButton button, Press press, ButtonAction action);
 
 }  // namespace pim::ui

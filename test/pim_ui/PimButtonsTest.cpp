@@ -8,7 +8,7 @@ using namespace pim::ui;
 
 // Spec "Default button actions".
 TEST(PimButtons, Defaults) {
-  const ButtonSettings none;
+  const NavigationSettings none;
   EXPECT_EQ(buttonAction(none, HomeScreen::Today, PimButton::Home, Press::Tap), ButtonAction::Today);
   EXPECT_EQ(buttonAction(none, HomeScreen::Today, PimButton::Home, Press::Hold), ButtonAction::Launcher);
   EXPECT_EQ(buttonAction(none, HomeScreen::Launcher, PimButton::Home, Press::Tap), ButtonAction::Launcher);
@@ -21,7 +21,7 @@ TEST(PimButtons, Defaults) {
 
 // Spec "Remapping": Left-hold to Quick note.
 TEST(PimButtons, ChosenActionWins) {
-  ButtonSettings settings;
+  NavigationSettings settings;
   setButtonAction(settings, HomeScreen::Today, PimButton::Left, Press::Hold, ButtonAction::QuickNote);
   setButtonAction(settings, HomeScreen::Today, PimButton::Home, Press::Tap, ButtonAction::None);
   EXPECT_EQ(buttonAction(settings, HomeScreen::Today, PimButton::Left, Press::Hold), ButtonAction::QuickNote);
@@ -30,11 +30,11 @@ TEST(PimButtons, ChosenActionWins) {
 
 // Choosing the default stores nothing, so Home keeps following the home screen.
 TEST(PimButtons, DefaultChoiceFollowsHomeScreen) {
-  ButtonSettings settings;
+  NavigationSettings settings;
   setButtonAction(settings, HomeScreen::Today, PimButton::Home, Press::Tap, ButtonAction::Today);
   EXPECT_EQ(settings.actions[0][0], kButtonDefault);
   EXPECT_EQ(buttonAction(settings, HomeScreen::Launcher, PimButton::Home, Press::Tap), ButtonAction::Launcher);
-  EXPECT_TRUE(encodeButtons(settings).empty());
+  EXPECT_TRUE(encodeNavigation(settings).empty());
 }
 
 TEST(PimButtons, DecodeIgnoresBadValuesAndKeepsUnknownTags) {
@@ -49,11 +49,11 @@ TEST(PimButtons, DecodeIgnoresBadValuesAndKeepsUnknownTags) {
   f.tag = 9;  // unknown
   f.value[0] = 3;
   fields.push_back(f);
-  const ButtonSettings decoded = decodeButtons(fields);
+  const NavigationSettings decoded = decodeNavigation(fields);
   EXPECT_EQ(buttonAction(decoded, HomeScreen::Today, PimButton::Left, Press::Hold), ButtonAction::Search);
   EXPECT_EQ(buttonAction(decoded, HomeScreen::Today, PimButton::Right, Press::Tap), ButtonAction::Next);
   ASSERT_EQ(decoded.unknown.size(), 1u);
-  const PVector<RawField> out = encodeButtons(decoded);
+  const PVector<RawField> out = encodeNavigation(decoded);
   ASSERT_EQ(out.size(), 2u);
   EXPECT_EQ(out[0].tag, 4);
   EXPECT_EQ(out[1].tag, 9);
@@ -65,12 +65,13 @@ TEST(PimButtons, SavedButtonsSurviveRestart) {
   {
     store_test::Device::Session s(device);
     PimSettings settings = loadSettings(s.store);
-    setButtonAction(settings.buttons, settings.home.home, PimButton::Right, Press::Hold, ButtonAction::ContinueReading);
-    ASSERT_TRUE(saveButtons(s.store, settings.buttons));
+    setButtonAction(settings.navigation, settings.home.home, PimButton::Right, Press::Hold,
+                    ButtonAction::ContinueReading);
+    ASSERT_TRUE(saveNavigation(s.store, settings.navigation));
   }
   store_test::Device::Session s(device);
   const PimSettings loaded = loadSettings(s.store);
-  EXPECT_EQ(buttonAction(loaded.buttons, loaded.home.home, PimButton::Right, Press::Hold),
+  EXPECT_EQ(buttonAction(loaded.navigation, loaded.home.home, PimButton::Right, Press::Hold),
             ButtonAction::ContinueReading);
-  EXPECT_EQ(buttonAction(loaded.buttons, loaded.home.home, PimButton::Home, Press::Tap), ButtonAction::Today);
+  EXPECT_EQ(buttonAction(loaded.navigation, loaded.home.home, PimButton::Home, Press::Tap), ButtonAction::Today);
 }

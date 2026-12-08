@@ -39,27 +39,34 @@ struct AppearanceSettings {
   PVector<RawField> unknown;
 };
 
+constexpr size_t kMaxPinnedNotebooks = 8;
+constexpr size_t kMaxRecentNotebooks = 3;
+
 struct HomeSettings {
   HomeScreen home = HomeScreen::Today;
+  // Notebooks pinned in the picker, in pin order; Today's widget shows them too.
+  PVector<RecordId> pinnedNotebooks;
   PVector<RawField> unknown;
 };
 
-// Button choices (PimButtons.h), indexed [PimButton][Press]. kButtonDefault
-// means not chosen: the default applies.
+// Area 4, kept on this device. Button choices (PimButtons.h) are indexed
+// [PimButton][Press]; kButtonDefault means not chosen: the default applies.
 constexpr uint8_t kButtonDefault = 0xFF;
 constexpr uint8_t kLastButtonAction = 14;  // ButtonAction::Sync
 constexpr uint8_t kPimButtonCount = 3;     // Home, Left, Right
 constexpr uint8_t kPressCount = 2;         // tap, hold
-struct ButtonSettings {
+struct NavigationSettings {
   uint8_t actions[kPimButtonCount][kPressCount] = {
       {kButtonDefault, kButtonDefault}, {kButtonDefault, kButtonDefault}, {kButtonDefault, kButtonDefault}};
+  // Picked in the notebook picker, newest first.
+  PVector<RecordId> recentNotebooks;
   PVector<RawField> unknown;
 };
 
 struct PimSettings {
   AppearanceSettings appearance;
   HomeSettings home;
-  ButtonSettings buttons;
+  NavigationSettings navigation;
 };
 
 // A missing or out-of-range field keeps its default.
@@ -67,13 +74,13 @@ AppearanceSettings decodeAppearance(const PVector<RawField>& fields);
 PVector<RawField> encodeAppearance(const AppearanceSettings& settings);
 HomeSettings decodeHome(const PVector<RawField>& fields);
 PVector<RawField> encodeHome(const HomeSettings& settings);
-ButtonSettings decodeButtons(const PVector<RawField>& fields);
-PVector<RawField> encodeButtons(const ButtonSettings& settings);
+NavigationSettings decodeNavigation(const PVector<RawField>& fields);
+PVector<RawField> encodeNavigation(const NavigationSettings& settings);
 
 // Areas with no record get the defaults.
 PimSettings loadSettings(const PimStore& store);
 bool saveAppearance(PimStore& store, const AppearanceSettings& settings);
 bool saveHome(PimStore& store, const HomeSettings& settings);
-bool saveButtons(PimStore& store, const ButtonSettings& settings);
+bool saveNavigation(PimStore& store, const NavigationSettings& settings);
 
 }  // namespace pim::ui

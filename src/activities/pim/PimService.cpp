@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <PimNotebookPicker.h>
 
 #include <ctime>
 
@@ -120,18 +121,51 @@ bool PimService::setAppearance(const pim::ui::AppearanceSettings& appearance) {
 }
 
 bool PimService::setHome(const pim::ui::HomeSettings& home) {
-  if (home.home == currentSettings.home.home) return true;
+  if (home.home == currentSettings.home.home && home.pinnedNotebooks == currentSettings.home.pinnedNotebooks) {
+    return true;
+  }
   if (!opened || !pim::ui::saveHome(pimStore, home)) return false;
   RenderLock lock;
   currentSettings.home = home;
   return true;
 }
 
-bool PimService::setButtons(const pim::ui::ButtonSettings& buttons) {
-  if (!opened || !pim::ui::saveButtons(pimStore, buttons)) return false;
+bool PimService::setNavigation(const pim::ui::NavigationSettings& navigation) {
+  if (!opened || !pim::ui::saveNavigation(pimStore, navigation)) return false;
   RenderLock lock;
-  currentSettings.buttons = buttons;
+  currentSettings.navigation = navigation;
   return true;
+}
+
+const pim::RecordId& PimService::currentNotebook(const pim::ui::AppSlot app) const {
+  return notebooks[static_cast<uint8_t>(app)];
+}
+
+const pim::PString& PimService::currentNotebookName(const pim::ui::AppSlot app) const {
+  return notebookNames[static_cast<uint8_t>(app)];
+}
+
+void PimService::pickNotebook(const pim::ui::AppSlot app, const pim::RecordId& notebook) {
+  const pim::Notebook* found = opened ? pimStore.notebook(notebook) : nullptr;
+  const pim::RecordId shown = found ? notebook : pim::RecordId{};
+  pim::PString name = found ? found->name : pim::PString();
+  {
+    RenderLock lock;
+    notebooks[static_cast<uint8_t>(app)] = shown;
+    notebookNames[static_cast<uint8_t>(app)] = std::move(name);
+  }
+  if (!found) return;
+  pim::ui::NavigationSettings navigation = currentSettings.navigation;
+  pim::ui::dropMissingNotebooks(navigation.recentNotebooks, pimStore);
+  pim::ui::notePickedNotebook(navigation.recentNotebooks, shown);
+  if (navigation.recentNotebooks != currentSettings.navigation.recentNotebooks) setNavigation(navigation);
+}
+
+bool PimService::togglePinnedNotebook(const pim::RecordId& notebook) {
+  if (!opened || !pimStore.notebook(notebook)) return false;
+  pim::ui::HomeSettings home = currentSettings.home;
+  pim::ui::dropMissingNotebooks(home.pinnedNotebooks, pimStore);  // frees slots of deleted notebooks
+  return pim::ui::togglePinnedNotebook(home.pinnedNotebooks, notebook) && setHome(home);
 }
 
 #endif  // CROSSPDA_PIM
