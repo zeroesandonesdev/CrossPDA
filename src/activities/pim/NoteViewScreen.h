@@ -6,7 +6,7 @@
 
 #include <string>
 
-#include "PimScreen.h"
+#include "PimRecordScreen.h"
 
 // One note (spec pim-item-screens "Opening a record shows its
 // content first", pim-text-entry "Markdown is shown lightly formatted"): the
@@ -15,18 +15,15 @@
 // or unticks its box and saves the note. The page is kept in the history as
 // a source offset, so Back returns to the same text after an edit. Edit
 // changes the title or adds a line with the keyboard (until task 7.2).
-class NoteViewScreen final : public PimScreen {
+class NoteViewScreen final : public PimRecordScreen {
  public:
   NoteViewScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::RecordId& item,
                  pim::ui::AppSlot app);
 
  protected:
   const char* title() const override;
-  bool filtersByNotebook() const override { return false; }
-  uint8_t actionCount() const override { return 4; }
-  const char* actionLabel(uint8_t index) const override;
-  bool actionEnabled(uint8_t index) const override;
-  void onAction(uint8_t index) override;
+  void onNew() override;
+  void onEdit() override;
   void onEnterScreen() override;
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   bool onButtonAction(pim::ui::ButtonAction action) override;
@@ -48,10 +45,7 @@ class NoteViewScreen final : public PimScreen {
   void drawMarker(const pim::ui::LaidLine& line, int16_t left, int16_t top) const;
   static void onBoxEvent(const freeink::ui::ActionEvent& event, void* user);
 
-  pim::RecordId item;
-  pim::RecordId notebook;  // loop task: where New puts a note
   // Read by the render task under RenderLock.
-  bool found = false;
   pim::PString noteTitle;
   pim::PString body;
   char source[96] = "";

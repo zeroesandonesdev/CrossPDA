@@ -670,6 +670,15 @@ Delete sits inside the record's Details popup (spec "Details popup for settings"
 - **Last subtask:** ticking the last open subtask of an open, non-repeating parent offers "Mark done" / "Leave open"; the parent is never ticked on its own. A repeating subtask is never done, so its parent is not offered.
 - **Show...:** Open tasks / All tasks, and the sort not in use (priority or due date). Kept in RAM like the shown notebook, not in settings: it is a view choice, and open tasks sorted by priority is a sensible start after a restart.
 
+### D27. Task view and editing
+
+- **Shared base:** `PimRecordScreen` sits between `PimScreen` and the note and task views. It owns the record action bar (New / Edit / Link / Details), the Delete-only Details popup and `confirmDelete()`. Each view supplies New and Edit. `newNote()` stays in `PimScreen`, because list New and Quick note use it too. Rows and ticking are shared with the Tasks list: `TaskRows.*` fills and draws a row, and `PimScreen::tickTask()` holds the tick and the "Mark it done too?" offer.
+- **Layout:** title (with a tick box unless it repeats), then the due date and priority. For a repeating task the repeat ("Every week") replaces the due date, followed by the missed date (if any) and the next date. Done and Skip sit on the first of these and act on the missed date first (the store's `handleTaskOccurrence`). Then up to 3 lines of the task's notes as plain text (7.x renders them), then the subtasks two levels deep, each tickable and openable, paged with Previous/Next at up to 8 rows. A third level is reached by opening its parent. Linked items wait for 6.1.
+- **Interim Edit popup:** Title, Due date, Priority, Repeat. The spec puts priority and due date in Details; task 6.2 moves Due date, Priority and Repeat there (Repeat depends on the due date), and Edit keeps title and body for 7.2's editor.
+- **Due date:** Today, Tomorrow, In a week, Other date..., and No due date (not offered for a repeating task: a repeat needs a start). Other date... is typed on the keyboard, which starts with the due date (or today) in the user's date order so the order shows. Parsing is in `lib/PimUi` `PimTaskEdit.*`: day and month with an optional year, two-digit years are 20xx, no year means the next such date. The Calendar's Go to and 6.2 replace it with a real date picker.
+- **Repeat:** Does not repeat, every day, week, 2 weeks, month or year, all counted from the due date (a task with none gets today). The rules name no weekday or month day, so they follow the due date when it moves. Any other rule (from a sync) shows as "Custom repeat", is listed last in the picker, and is kept unless another choice is picked. A rule the firmware can't read counts as no repeat, so the task can still be ticked.
+- **Changing a repeat:** a new rule or due date on a repeating task counts it from today (`lastHandled` = yesterday), so no old date shows as missed and no date after today stays hidden by an older handled date.
+
 ## Risks / Trade-offs
 
 - **[Lock and Private do not encrypt]** Anyone who removes the SD card can read

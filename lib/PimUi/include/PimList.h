@@ -71,6 +71,15 @@ struct TaskRow {
 // level.
 PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, TaskShow show, TaskSort sort, uint32_t today);
 
+// The subtasks of `parent` for its detail screen (spec "Subtasks are shown
+// two levels deep"): done ones included, in their order, each followed by
+// its own subtasks; depth 1 or 2.
+PVector<TaskRow> subtaskRows(const PimStore& store, const RecordId& parent, uint32_t today);
+
+// Whether a row's box can be ticked: a repeating task's next date waits for
+// its missed one, and an ended rule or an unknown date leaves nothing to tick.
+bool taskTickable(const TaskRow& task);
+
 // True when no subtask of `child`'s parent other than `child` is open, under
 // a parent that is open and does not repeat (spec "Last subtask done": then
 // the parent is offered, never ticked).

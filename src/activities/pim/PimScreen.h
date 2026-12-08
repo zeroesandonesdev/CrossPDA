@@ -4,6 +4,7 @@
 
 #include <PimButtons.h>
 #include <PimFrameLayout.h>
+#include <PimList.h>
 
 #include <atomic>
 
@@ -38,6 +39,9 @@ class PimScreen : public Activity, protected UiAppHost {
   // Call before the screen is shown: its first draw is a cleaning refresh
   // whatever the refresh setting (after waking, to clear the sleep image).
   void cleanFirstDraw() { cleanFirst = true; }
+  // Greys what is drawn in `rect` by clearing every other pixel: the SDK
+  // draws disabled icons and labels black on this renderer. Render task.
+  void greyOut(freeink::ui::Rect rect) const;
 
  protected:
   PimScreen(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
@@ -72,6 +76,8 @@ class PimScreen : public Activity, protected UiAppHost {
   // open it takes every input; onSelect runs on the loop task. Loop task.
   void showOptions(const char* title, const char* const* labels, int count, int current,
                    std::function<void(int)> onSelect);
+  // A wrapped message of up to six lines with an OK button. Loop task.
+  void showMessage(const char* title, const char* message);
   // A Cancel (or `cancelLabel`) / `confirmLabel` popup with a wrapped
   // message of up to six lines; `onConfirm` runs on the loop task.
   void confirmAction(const char* title, const char* message, const char* confirmLabel, std::function<void()> onConfirm,
@@ -79,17 +85,15 @@ class PimScreen : public Activity, protected UiAppHost {
   // New and Quick note: the keyboard, then the typed note in `notebook`,
   // opened in its view. Nothing is created if the keyboard is cancelled.
   void newNote(const pim::RecordId& notebook);
-  // Delete from a record view: asks first, naming what happens to linked
-  // items and the 30 days in Trash, then moves the item to Trash and goes Back.
-  void confirmDelete(const pim::RecordId& id);
+  // Ticks or unticks `task` (for a repeating task, completes its missed or
+  // next date), then calls `reload`. After the last open subtask, offers to
+  // tick the parent (spec "Last subtask done"). Loop task.
+  void tickTask(const pim::ui::TaskRow& task, std::function<void()> reload);
   // True if content rows take long presses (they need fui::InputLongPress).
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.
   virtual bool onBack() { return false; }
   pim::ui::AppSlot appSlot() const { return currentApp; }
-  // Greys what is drawn in `rect` by clearing every other pixel: the SDK
-  // draws disabled icons and labels black on this renderer. Render task.
-  void greyOut(freeink::ui::Rect rect) const;
   // Runs a button action, or an action bar entry that means the same.
   void runButtonAction(pim::ui::ButtonAction action);
   // A button action (design D5). Return true if handled; otherwise the frame

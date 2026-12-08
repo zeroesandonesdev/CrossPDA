@@ -2,9 +2,8 @@
 
 #if CROSSPDA_PIM
 
-#include <PimDateFormat.h>
-
 #include "PimListScreen.h"
+#include "TaskRows.h"
 
 // The Tasks list (spec pim-item-screens "Tasks list shows priority, due date
 // and progress"): a tick box, priority, title, link mark, subtask progress
@@ -34,24 +33,13 @@ class TasksListScreen final : public PimListScreen {
  private:
   static constexpr freeink::ui::ActionId kBoxAction = kFirstListAction;
 
-  struct Row {
-    pim::ui::TaskRow task;
-    pim::PString title;
-    char due[pim::ui::kDateTextSize + 32] = "";  // "4 Dec" or "Missed 2 Dec"
-    char progress[16] = "";                       // "1/3"
-    bool linked = false;
-  };
-
   // Loop task: reads the store, then swaps the rows in under RenderLock.
   void loadTasks(bool restorePage);
-  // Ticks or unticks a row's task; a repeating task's occurrence is completed.
   void tick(uint32_t index);
-  static bool tickable(const pim::ui::TaskRow& task);
-  void drawRow(UiScreen& screen, const Row& row, freeink::ui::Rect rect) const;
   static void onBoxEvent(const freeink::ui::ActionEvent& event, void* user);
 
   // Read by the render task under RenderLock.
-  pim::PVector<Row> rows;
+  pim::PVector<TaskRowView> rows;
   bool showingOpen = true;
 };
 

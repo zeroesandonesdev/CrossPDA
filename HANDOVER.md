@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) in progress: 3.1 done, 3.2 next.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.2). Next: group 4 (Calendar), which needs the owner's approval.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -320,8 +320,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     greyed. Emulator: formatting, underline, lists, placeholders, long-word
     breaking, headings moved to the next page, ticking on the first and last
     page and the tick after a restart, all checked. Not checked: Back to the
-    same page (gesture). A shared `PimRecordScreen` base is due when the task
-    view (3.2) arrives.
+    same page (gesture). The view derives from `PimRecordScreen` (3.2).
   - Interim note editing and Quick note (2.4, design D11 "Interim editor"):
     `PimScreen::newNote()` (list New, view New, and the Quick note button
     action, into the default notebook) opens CrossPoint's keyboard and
@@ -342,20 +341,31 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     note, Back to the list, Trash, Restore with its link, Delete now and
     Empty Trash, all checked. Note: the emulator test screen re-seeds its
     linked notes when "Warm-up drills" is missing, so a deleted one comes
-    back after a restart. `PimScreen` now holds `showOptions`,
-    `confirmAction`, `newNote` and `confirmDelete`; the last two move to the
-    `PimRecordScreen` base when the task view (3.2) arrives.
+    back after a restart. `PimScreen` holds `showOptions`, `showMessage`,
+    `confirmAction`, `newNote` (also used by list New and Quick note) and
+    `tickTask`; `confirmDelete` is in the `PimRecordScreen` base.
   - Tasks list (3.1, design D26): `TasksListScreen` draws its own rows (tick
     box, priority, title, link mark, done/total subtasks, due date) with a
     row tap area and a tick-box tap area registered after it, so the box
     wins. Logic in `lib/PimUi` `PimList.*` `taskRows()` and
     `lastOpenSubtask()` (6 PC tests). Show... (open/all, sort) is kept in RAM
-    in `PimService`. Row taps open nothing until the task view (3.2); New
-    asks for a title and shows the new task in the list. Emulator: sorting,
+    in `PimService`. Row taps and New open the task view. Emulator: sorting,
     progress, link mark, two levels with the third hidden, missed and next
     "Bins", ticking, the "Mark it done too?" offer, Open/All, untick, New,
     all checked. The emulator test screen seeds tasks once (when there are
     none).
+  - Task view and editing (3.2, design D27): `TaskViewScreen` (history kind
+    `kScreenTaskView`) derives from `PimRecordScreen` (record action bar,
+    Delete-only Details until 6.2). Rows come from `TaskRows.*`, shared with
+    the list; ticking is `PimScreen::tickTask`. Edit popup: Title, Due date
+    (quick choices or a typed date), Priority, Repeat (simple choices); 6.2
+    moves the last three into Details. Logic in `lib/PimUi` `PimTaskEdit.*`
+    (6 PC tests) and `PimList` `subtaskRows()`. Emulator: Done 8 -> 15 Dec
+    and Skip 15 -> 22 Dec on the weekly "Bins", Done 24 Dec -> 24 Jan on a
+    monthly task, two levels of subtasks and the third by opening, tick,
+    "Mark done" and untick in the view, priority, typed date "24 12", the
+    "not a date" message, repeat monthly, and the note view's Delete after
+    the refactor, all checked. Tap areas: 10 + 1 + 2 + 8 x 2 = 29 of 36.
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

@@ -2,6 +2,32 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 3.2: task view and editing)
+
+- Task view: title with a tick box, due date and priority, a repeating
+  task's repeat line with its missed and next dates and Done/Skip buttons,
+  3 lines of notes, subtasks two levels deep (tick and open), paged. Tasks
+  list rows and New now open it. Design D27.
+- Edit popup: Title, Due date (Today, Tomorrow, In a week, a typed date,
+  No due date), Priority 1-5, Repeat (none, day, week, 2 weeks, month,
+  year). `lib/PimUi` `PimTaskEdit.*` with 6 PC tests.
+- Decisions: a `PimRecordScreen` base now holds the record action bar and
+  Delete for the note and task views. Due date, priority and repeat sit in
+  Edit for now; 6.2 moves them into Details as the spec says. The typed date
+  is a stopgap until the Calendar brings a date picker. Repeat rules name
+  no weekday or month day, so they follow the due date.
+- Review fixes: monthly repeats no longer keep an old day when the due date
+  moves; changing a repeat or its due date counts it from today; a rule the
+  firmware can't read counts as no repeat so the task can be ticked; a
+  custom rule is kept unless another choice is picked; subtask pages stay on
+  page boundaries; the "not a date" message wraps; the typed date always
+  starts filled in; subtask dates are worked out only for the shown
+  subtasks.
+- Sizes: x4pro flash 5,527,094 B, RAM 114,692 B; default flash 5,464,391
+  B (+1.8 KB of strings), RAM 67,920 B; 1,521 PC tests pass.
+- Open: New in the view always makes a task (events and contacts can't
+  open this view yet); linked items wait for 6.1.
+
 ## 2026-12-08 (pim-apps-ui 3.1: Tasks list)
 
 - The owner approved group 3 (3.1 and 3.2) on the same terms as group 2:

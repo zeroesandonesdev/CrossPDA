@@ -248,6 +248,30 @@ PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, const Tas
   return out;
 }
 
+PVector<TaskRow> subtaskRows(const PimStore& store, const RecordId& parent, const uint32_t today) {
+  TreeOrder notebooks;  // not used by add()
+  DueMap due;           // only for the two levels shown
+  const auto addDue = [&](const RecordId& id) {
+    const ItemSummary* s = store.summary(id);
+    if (s != nullptr && s->is(ItemSummary::kRepeats)) due.emplace(id, store.taskDue(id, today));
+  };
+  for (const RecordId& child : store.subtasks(parent)) {
+    addDue(child);
+    for (const RecordId& grandchild : store.subtasks(child)) addDue(grandchild);
+  }
+  TaskLister lister{store, TaskShow::All, due, notebooks, today, {}, {}};
+  lister.placed.insert(parent);  // a loop back to the parent stops there
+  for (const RecordId& id : store.subtasks(parent)) {
+    const ItemSummary* child = store.summary(id);
+    if (child != nullptr && child->has(kRoleTask)) lister.add(*child, 1);
+  }
+  return std::move(lister.rows);
+}
+
+bool taskTickable(const TaskRow& task) {
+  return !task.repeating || (!task.waitsMissed && !task.done && !task.dateUnknown);
+}
+
 bool lastOpenSubtask(const PimStore& store, const RecordId& child) {
   const RecordId parentId = store.parentOf(child);
   const ItemSummary* parent = store.summary(parentId);

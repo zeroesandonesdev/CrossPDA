@@ -168,3 +168,31 @@ TEST(PimTaskList, RepeatingTaskWithUnknownDate) {
   EXPECT_FALSE(rows[0].done);
   EXPECT_EQ(rows[0].due, 0u);
 }
+
+// Spec pim-item-screens "Nested step".
+TEST(PimTaskList, DetailShowsTwoLevelsOfSubtasks) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  const RecordId fence = task(s.store, "Fix fence");
+  const RecordId posts = task(s.store, "Buy posts");
+  const RecordId quote = task(s.store, "Get quote");
+  const RecordId yard = task(s.store, "Ring yard");
+  const RecordId paint = task(s.store, "Paint", 1, 0, true);
+  ASSERT_TRUE(s.store.addSubtask(fence, posts, RecordId{}));
+  ASSERT_TRUE(s.store.addSubtask(fence, paint, RecordId{}));
+  ASSERT_TRUE(s.store.addSubtask(posts, quote, RecordId{}));
+  ASSERT_TRUE(s.store.addSubtask(quote, yard, RecordId{}));
+  const PVector<TaskRow> rows = subtaskRows(s.store, fence, 20270101);
+  ASSERT_EQ(rows.size(), 3u);  // "Ring yard" is reached by opening "Get quote"
+  EXPECT_EQ(rows[0].id, posts);
+  EXPECT_EQ(rows[0].depth, 1);
+  EXPECT_EQ(rows[1].id, quote);
+  EXPECT_EQ(rows[1].depth, 2);
+  EXPECT_EQ(rows[2].id, paint);  // done subtasks are shown
+  EXPECT_TRUE(rows[2].done);
+  EXPECT_TRUE(taskTickable(rows[2]));
+  TaskRow waiting;
+  waiting.repeating = true;
+  waiting.waitsMissed = true;
+  EXPECT_FALSE(taskTickable(waiting));
+}

@@ -84,6 +84,13 @@ void ruleAbove(fui::DrawTarget& target, const fui::Rect& rect) {
   target.fill(fui::Rect{rect.x, rect.y, rect.width, kRuleWidth}, fui::Paint::solid(fui::Color::Black));
 }
 
+// Without a trusted clock the completion time is left out, not saved as 0.
+void markDone(pim::Item& item, const bool done) {
+  const int64_t now = PIM_SERVICE.nowMs();
+  pim::setDone(item, done, now);
+  if (now == 0) item.completedAt.reset();
+}
+
 }  // namespace
 
 PimScreen::PimScreen(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput, AppSlot app)
@@ -154,51 +161,61 @@ void PimScreen::newNote(const pim::RecordId& notebook) {
   });
 }
 
-namespace {
-
-// One whole sentence per role and count, so translators can agree the words.
-StrId linkSentence(const uint8_t role, const bool many) {
-  switch (role) {
-    case pim::kRoleTask:
-      return many ? StrId::STR_PIM_DELETE_LINKS_TASKS : StrId::STR_PIM_DELETE_LINKS_TASK;
-    case pim::kRoleEvent:
-      return many ? StrId::STR_PIM_DELETE_LINKS_EVENTS : StrId::STR_PIM_DELETE_LINKS_EVENT;
-    case pim::kRoleContact:
-      return many ? StrId::STR_PIM_DELETE_LINKS_CONTACTS : StrId::STR_PIM_DELETE_LINKS_CONTACT;
-    case pim::kRoleNote:
-      return many ? StrId::STR_PIM_DELETE_LINKS_NOTES : StrId::STR_PIM_DELETE_LINKS_NOTE;
-    default:
-      return many ? StrId::STR_PIM_DELETE_LINKS_ITEMS : StrId::STR_PIM_DELETE_LINKS_ITEM;
+void PimScreen::tickTask(const pim::ui::TaskRow& row, std::function<void()> reload) {
+  if (!PIM_SERVICE.isOpen() || !pim::ui::taskTickable(row)) return;
+  const pim::ui::TaskRow task = row;  // `reload` may replace the caller's rows
+  pim::PimStore& store = PIM_SERVICE.store();
+  if (task.repeating) {
+    uint32_t today = 0;
+    uint32_t seconds = 0;
+    if (!PIM_SERVICE.localNow(today, seconds)) return;  // "missed" needs today's date
+    if (!store.handleTaskOccurrence(task.id, today, true)) LOG_ERR("PIM", "Occurrence not completed");
+    reload();
+    return;
   }
+  pim::Item item;
+  if (!store.getItem(task.id, item)) return;
+  const bool done = !item.done;
+  markDone(item, done);
+  if (!store.saveItem(item)) {
+    LOG_ERR("PIM", "Task not saved: %u", static_cast<unsigned>(store.lastError()));
+    return;
+  }
+  reload();
+  // Spec "Last subtask done": offer the parent, never tick it.
+  if (!done || !pim::ui::lastOpenSubtask(store, task.id)) return;
+  const pim::RecordId parent = store.parentOf(task.id);
+  const pim::ItemSummary* summary = store.summary(parent);
+  if (summary == nullptr) return;
+  char title[48];
+  pim::ui::shortTitle(summary->title.empty() ? tr(STR_PIM_UNTITLED) : summary->title.c_str(), title, sizeof(title), 40);
+  char message[200];
+  snprintf(message, sizeof(message), tr(STR_PIM_PARENT_DONE_FORMAT), title);
+  confirmAction(
+      "", message, tr(STR_PIM_MARK_DONE),
+      [parent, reload] {
+        if (!PIM_SERVICE.isOpen()) return;
+        pim::PimStore& store = PIM_SERVICE.store();
+        const pim::ItemSummary* now = store.summary(parent);  // it may have changed meanwhile
+        if (now == nullptr || now->is(pim::ItemSummary::kDone) || now->is(pim::ItemSummary::kRepeats)) return;
+        pim::Item item;
+        if (!store.getItem(parent, item)) return;
+        markDone(item, true);
+        if (!store.saveItem(item)) LOG_ERR("PIM", "Task not saved: %u", static_cast<unsigned>(store.lastError()));
+        reload();
+      },
+      tr(STR_PIM_LEAVE_OPEN));
 }
 
-}  // namespace
-
-void PimScreen::confirmDelete(const pim::RecordId& id) {
-  if (!PIM_SERVICE.isOpen()) return;
-  pim::PimStore& store = PIM_SERVICE.store();
-  const pim::ItemSummary* item = store.summary(id);
-  if (!item) return;
-  // Spec pim-item-screens "Deleting asks for confirmation and names the effect"
-  // and "Trash screen". The title is shortened so both sentences fit the popup.
-  char title[48];
-  pim::ui::shortTitle(item->title.empty() ? tr(STR_PIM_UNTITLED) : item->title.c_str(), title, sizeof(title), 40);
-  char message[320];
-  int n = snprintf(message, sizeof(message), tr(STR_PIM_DELETE_TRASH_FORMAT), title);
-  const pim::ui::DeleteEffect effect = pim::ui::deleteEffect(store, id);
-  if (effect.linked > 0 && n >= 0 && static_cast<size_t>(n) < sizeof(message)) {
-    snprintf(message + n, sizeof(message) - n, " ");
-    ++n;
-    snprintf(message + n, sizeof(message) - n, I18N.get(linkSentence(effect.role, effect.linked > 1)),
-             static_cast<unsigned>(effect.linked));
+void PimScreen::showMessage(const char* title, const char* message) {
+  app.clearTapFlash();
+  const char* options[] = {tr(STR_OK_BUTTON)};
+  {
+    RenderLock lock;  // render() reads the popup's strings
+    if (!popup) popup = std::make_unique<OptionPopup>();
+    popup->showMessage(title, message, options, 1, 0, [](int) {});
   }
-  confirmAction(tr(STR_DELETE), message, tr(STR_DELETE), [this, id] {
-    if (!PIM_SERVICE.store().trashItem(id)) {
-      LOG_ERR("PIM", "Not moved to Trash");
-      return;
-    }
-    if (!PimNavigation::back(renderer, mappedInput)) PimNavigation::openApp(renderer, mappedInput, currentApp);
-  });
+  requestUpdate();
 }
 
 void PimScreen::confirmAction(const char* title, const char* message, const char* confirmLabel,

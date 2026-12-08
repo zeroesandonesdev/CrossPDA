@@ -10,6 +10,7 @@
 #include "NotesListScreen.h"
 #include "PimService.h"
 #include "PimSettingsScreen.h"
+#include "TaskViewScreen.h"
 #include "TasksListScreen.h"
 #include "TrashScreen.h"
 #include "activities/ActivityManager.h"
@@ -36,6 +37,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<NoteViewScreen>(renderer, mappedInput, entry.item, entry.app);
     case PimNavigation::kScreenTasks:
       return std::make_unique<TasksListScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenTaskView:
+      return std::make_unique<TaskViewScreen>(renderer, mappedInput, entry.item, entry.app);
     case PimNavigation::kScreenTrash:
       return std::make_unique<TrashScreen>(renderer, mappedInput);
     case PimNavigation::kScreenLauncher:

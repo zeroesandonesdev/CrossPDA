@@ -25,8 +25,6 @@ using pim::ui::TextFont;
 
 namespace {
 
-enum RecordAction : uint8_t { kNew, kEdit, kLink, kDetails };
-
 constexpr int16_t kSide = 16;  // left and right margin of the text
 constexpr int16_t kTop = 8;
 constexpr int16_t kHeaderGap = 12;
@@ -158,41 +156,14 @@ void formatSource(const pim::Item& note, char* out, const size_t size) {
 
 NoteViewScreen::NoteViewScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::RecordId& item,
                                const pim::ui::AppSlot app)
-    : PimScreen("PimNoteView", renderer, mappedInput, app), item(item) {}
+    : PimRecordScreen("PimNoteView", renderer, mappedInput, app, item) {}
 
 const char* NoteViewScreen::title() const { return tr(STR_PIM_NOTES); }
 
-const char* NoteViewScreen::actionLabel(const uint8_t index) const {
-  switch (index) {
-    case kNew:
-      return tr(STR_PIM_NEW);
-    case kEdit:
-      return tr(STR_PIM_EDIT);
-    case kLink:
-      return tr(STR_PIM_LINK);
-    default:
-      return tr(STR_DETAILS);
-  }
-}
+// Spec pim-item-screens "Record action bar": in the record's notebook (or the default, if it is gone).
+void NoteViewScreen::onNew() { newNote(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store())); }
 
-// Link arrives with task 6.1. Details holds only Delete until task 6.2.
-bool NoteViewScreen::actionEnabled(const uint8_t index) const { return found && index != kLink; }
-
-void NoteViewScreen::onAction(const uint8_t index) {
-  if (!found) return;
-  if (index == kNew) {
-    // Spec pim-item-screens "Record action bar": in the record's notebook (or the default, if it is gone).
-    newNote(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store()));
-    return;
-  }
-  if (index == kDetails) {
-    const char* options[] = {tr(STR_DELETE)};
-    showOptions(tr(STR_DETAILS), options, 1, 0, [this](const int choice) {
-      if (choice == 0) confirmDelete(item);
-    });
-    return;
-  }
-  if (index != kEdit) return;
+void NoteViewScreen::onEdit() {
   const char* options[3] = {tr(STR_PIM_TITLE), tr(STR_PIM_ADD_LINE), tr(STR_PIM_NOTE_TEXT)};
   // The keyboard has no line breaks: only a short one-line body is edited whole.
   const int count = pim::ui::bodyEditableInKeyboard(body) ? 3 : 2;
