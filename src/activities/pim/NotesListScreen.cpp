@@ -6,6 +6,7 @@
 #include <Logging.h>
 
 #include "PimListIcons.h"
+#include "PimNavigation.h"
 #include "PimService.h"
 
 namespace fui = freeink::ui;
@@ -98,7 +99,9 @@ void NotesListScreen::onRow(const uint32_t index) {
     requestUpdate();
     return;
   }
-  LOG_DBG("PIM", "Note %u tapped; no note view yet", static_cast<unsigned>(index));
+  app.clearTapFlash();
+  PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, pim::ui::AppSlot::Notes,
+                          rows[index].id);
 }
 
 const char* NotesListScreen::actionLabel(const uint8_t index) const {

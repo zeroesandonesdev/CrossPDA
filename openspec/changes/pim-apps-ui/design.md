@@ -314,7 +314,16 @@ and the `.txt` export (D23).
   bold-italic, already in flash.
 - Underline is drawn as a line under the run.
 - Ticking a checkbox rewrites that one `[ ]` in the body and saves a new
-  version.
+  version. The whole first line of a checklist item is the tap area (easier
+  to hit than the box); a page holds at most 12 items, within the screen's
+  tap areas.
+- `lib/PimUi` `PimNoteLayout.h` wraps the runs into lines and pages, page by
+  page as they are shown, so a long note costs only the pages read. The note
+  view keeps its page in the history as a source offset (the anchor's time),
+  so Back finds the same text after an edit. The layout keeps source ranges
+  per piece, as the editor (7.2) will need: expose per-block wrapping then,
+  rather than writing it twice.
+- Images and attachments show as "[image: name]" or "[file: name]".
 
 **Editing with markers hidden** (`pim-text-entry`):
 - The Markdown source stays the single source of truth.

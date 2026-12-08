@@ -2,6 +2,7 @@
 
 #if CROSSPDA_PIM
 
+#include <PimEntry.h>
 #include <PimFrameLayout.h>
 
 #include <memory>
@@ -16,7 +17,13 @@ class MappedInputManager;
 class PimNavigation {
  public:
   // Screen kinds stored in pim::ui::HistoryEntry::screen.
-  enum ScreenKind : uint8_t { kScreenLauncher = 1, kScreenSettings = 2, kScreenButtonSettings = 3, kScreenNotes = 4 };
+  enum ScreenKind : uint8_t {
+    kScreenLauncher = 1,
+    kScreenSettings = 2,
+    kScreenButtonSettings = 3,
+    kScreenNotes = 4,
+    kScreenNoteView = 5
+  };
 
   // Whether an app's screens exist yet; the strip and the Launcher grey out
   // the others, and taps on them do nothing.
@@ -32,6 +39,10 @@ class PimNavigation {
   // Opens a screen with no app of its own (shown under Home), adding it to
   // the history.
   static void openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen);
+  // Opens a record's view from `app` (a list row or a link), adding it to
+  // the history.
+  static void openItem(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen, pim::ui::AppSlot app,
+                       const pim::RecordId& item);
   // Back: the previous screen. False at Home, where Back does nothing.
   static bool back(GfxRenderer& renderer, MappedInputManager& mappedInput);
 };

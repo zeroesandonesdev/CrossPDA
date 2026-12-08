@@ -6,6 +6,7 @@
 #include <PimHistory.h>
 
 #include "LauncherScreen.h"
+#include "NoteViewScreen.h"
 #include "NotesListScreen.h"
 #include "PimService.h"
 #include "PimSettingsScreen.h"
@@ -29,6 +30,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Buttons);
     case PimNavigation::kScreenNotes:
       return std::make_unique<NotesListScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenNoteView:
+      return std::make_unique<NoteViewScreen>(renderer, mappedInput, entry.item, entry.app);
     case PimNavigation::kScreenLauncher:
       break;
     default:
@@ -76,6 +79,16 @@ void PimNavigation::openScreen(GfxRenderer& renderer, MappedInputManager& mapped
   pim::ui::HistoryEntry entry;
   entry.screen = screen;
   entry.app = pim::ui::AppSlot::Home;
+  PIM_SERVICE.history().push(entry);
+  activityManager.replaceActivity(makeScreen(entry, renderer, mappedInput));
+}
+
+void PimNavigation::openItem(GfxRenderer& renderer, MappedInputManager& mappedInput, const ScreenKind screen,
+                             const pim::ui::AppSlot app, const pim::RecordId& item) {
+  pim::ui::HistoryEntry entry;
+  entry.screen = screen;
+  entry.app = app;
+  entry.item = item;
   PIM_SERVICE.history().push(entry);
   activityManager.replaceActivity(makeScreen(entry, renderer, mappedInput));
 }

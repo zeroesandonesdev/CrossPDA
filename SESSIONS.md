@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 2.3: note view)
+
+- Added `lib/PimUi` `PimNoteLayout.*` (wrapping, list indents, pages,
+  checkbox toggle; 13 PC tests) and `NoteViewScreen`; Notes list rows open it.
+- Decisions: the layout measures through a `TextMeasure` interface, so it is
+  tested on the PC and the screen measures with `getTextAdvanceX` (Rendered),
+  because `getTextWidth` gives ink width only (spaces measured 0 and words
+  ran together). Layout runs on the render task, page by page, since the
+  renderer's SD font cache is not safe to use from the loop task. The whole
+  first line of a checklist item is the tap area; at most 12 per page.
+  Placeholders follow the spec: "[image: name]".
+- Review fixes: lazy layout instead of the whole body under RenderLock; a
+  linear, always-advancing long-word break (malformed UTF-8 could loop);
+  widths kept as int (a 3,000-character word wrapped int16_t); the box cap
+  moved into pagination so every shown box can be tapped; page kept in the
+  history as a source offset; a tick re-reads the card once, refuses a
+  trashed note, and non-notes show "no longer here"; date and book source
+  wording translatable.
+- Sizes: x4pro flash 5,481,662 B, RAM 114,684 B; default 5,459,247 B. 1,498
+  PC tests pass.
+- Open: Back to the same page not checked (gesture). Linked items (6.1) will
+  need the layout to report where the body ends.
+
 ## 2026-12-08 (pim-apps-ui 2.2: Notes list)
 
 - Added the list base `PimListScreen` and the Notes list in Memo style

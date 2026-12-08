@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) in progress: 2.1 and 2.2 done.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) in progress: 2.1 to 2.3 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -308,7 +308,20 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     Emulator: the three densities, paging, link marks, Untitled, truncated
     titles, Up/Down/To top keeping the selection on the moved note, and
     the order after a restart, all checked. Not checked: Back (gesture).
-    Row taps do nothing until the note view (2.3).
+    A row tap opens the note view.
+  - Note view (2.3, design D10 "Viewing"): `NoteViewScreen` (history kind
+    `kScreenNoteView`, opened with `PimNavigation::openItem()`) shows the
+    title, the source line ("Email from Bob Smith, 4 Dec"), then the body in
+    Noto Sans 14 (headings 18/16/14 bold), one page at a time with
+    Previous/Next. Layout runs on the render task (only it measures with the
+    renderer) and lazily, so the page count shows once the last page is
+    reached ("2", then "7/7"). Tapping a checklist item's first line ticks it
+    and saves the item. New, Edit (2.4), Link (6.1) and Details (6.2) are
+    greyed. Emulator: formatting, underline, lists, placeholders, long-word
+    breaking, headings moved to the next page, ticking on the first and last
+    page and the tick after a restart, all checked. Not checked: Back to the
+    same page (gesture). A shared `PimRecordScreen` base is due when the task
+    view (3.2) arrives.
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
