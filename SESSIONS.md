@@ -2,6 +2,23 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 1.16: merge-conflict watch list)
+
+**Changed**
+- `HANDOVER.md` has a "Merge-conflict watch list": every CrossPoint file the
+  fork edits (14 entries, from the diff against `origin/develop`'s merge
+  base) and what each hook does. The old planned list became a pointer;
+  `BaseTheme.cpp`, `SleepActivity` and `EpubReaderActivity` are still
+  expected later.
+- Group 1 of `pim-apps-ui` is done (1.1-1.16). Stopped before group 2, as the
+  standing approval asked.
+
+**Open**
+- Not guarded by `CROSSPDA_PIM`: `renderedFrames`, the OTA "not in this
+  build" message and release URL, `displayWindow()`, `organiserButtonsOn()`
+  and its `if`, and the rewritten status-bar tap condition; all small. The
+  upstream update URL is removed for every board.
+
 ## 2026-12-08 (pim-apps-ui 1.15: organiser settings)
 
 **Changed**

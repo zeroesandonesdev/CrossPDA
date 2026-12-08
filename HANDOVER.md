@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,462 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.15 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.16 done; next is group 2 (Notes), which needs the owner's go-ahead.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -601,11 +601,9 @@ building anything; they hold the agreed decisions and the reasons for them.**
   (B/I/U/list/checkbox/heading). **Export** one note, a notebook or all notes
   as `.txt` or plain `.md` (no front matter, owner's choice) to
   `/CrossPDA/export/<date time>/` (spec `pim-export`, design D23).
-- **CrossPoint files CrossPDA will edit** (merge-conflict watch list):
-  `ActivityManager`, `BaseTheme.cpp`, `main.cpp` boot path, `SleepActivity`,
-  `EpubReaderActivity`, `OtaUpdateActivity`, `SdFirmwareUpdateActivity`,
-  `lib/GfxRenderer` and `lib/hal/HalDisplay.h` (`displayWindow`, generic
-  enough to offer upstream). Keep each edit a small hook.
+- **CrossPoint files CrossPDA edits:** see "Merge-conflict watch list"
+  below. Still expected later: `BaseTheme.cpp`, `SleepActivity`,
+  `EpubReaderActivity`. Keep each edit a small hook.
 - **Weather app** modelled on the owner's BigWeather (Pebble, `~/BigWeather`):
   now + quick answers, hourly, 7-day, details; saved places (Current from the
   phone later); coordinates rounded to 2 dp and nearest-hour readings, both
@@ -620,6 +618,32 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - **Search** matches every word, in any order; title matches first.
 - **SD storage is unencrypted for now**, with all file access in one layer so
   encryption can be added later.
+
+## Merge-conflict watch list
+
+CrossPoint files this fork edits, checked against
+`git diff $(git merge-base HEAD origin/develop) HEAD --stat` on 2026-12-08
+(everything else is new: `src/activities/pim/`, `lib/Pim*`, `test/pim_*`,
+`docs/pim-record-format.md`, `openspec/`). When merging from upstream, these
+are where conflicts will appear. Each hook is small and, in C++, behind
+`CROSSPDA_PIM` unless noted.
+
+| File | Hook |
+| --- | --- |
+| `src/main.cpp` | Includes `PimService`; opens the store once the first frame is drawn (`pimOpenPending`, `renderedFrameCount()`), counting that time as not idle; skipped in recovery mode and after a panic. |
+| `src/activities/ActivityManager.{h,cpp}` | `renderedFrames` counter (not guarded; used by `main.cpp`); `goHome()` with no item opens the organiser home; `goToBooks()` opens CrossPoint's home; each frame tells `MappedInputManager` whether the screen uses organiser buttons; the control-centre tap band can come from the screen (`controlCentreTapBand()`; the upstream status-bar tap condition was rewritten outside the guard, same behaviour). |
+| `src/activities/Activity.h` | Virtuals `controlCentreTapBand()` and `usesOrganiserButtons()`. |
+| `src/activities/home/HomeActivity.h` | `isHomeActivity()` is false, as the organiser home is home. |
+| `src/MappedInputManager.{h,cpp}` | Organiser Home-key tap and hold (with haptics), and CrossPoint's Home-button actions skipped while an organiser screen has the buttons (the `organiserButtonsOn()` helper and that `if` are not guarded; false without the flag). |
+| `src/activities/settings/OtaUpdateActivity.{h,cpp}` | Backup before installing (`PIM_SERVICE.backupBeforeUpdate()`); "updates not in this build" message when no release URL is set (not guarded). |
+| `src/activities/settings/SdFirmwareUpdateActivity.cpp` | Backup before installing from the SD card. |
+| `src/network/OtaUpdater.{h,cpp}` | Release URL from `CROSSPDA_RELEASES_URL` and `isConfigured()` (not guarded). The upstream GitHub URL is gone for every board, so without the define no build checks for updates. |
+| `lib/GfxRenderer/GfxRenderer.{h,cpp}`, `lib/hal/HalDisplay.h` | `displayWindow()` for status-strip-only pushes (not guarded; generic enough to offer upstream). |
+| `lib/I18n/translations/english.yaml` | `STR_PIM_*` strings and `STR_UPDATES_NOT_IN_BUILD` (in every build: about 80 B of flash per key on the default env). |
+| `platformio.ini` | `[crosspda]` section (flag, `PimStore`/`PimUi`, flash budget script) used by the three X4 Pro envs; the comment there documents `-DCROSSPDA_NO_DISPLAY_WINDOW=1`. |
+| `scripts/check_flash_budget.py` | New file, but run by the X4 Pro envs. |
+| `test/CMakeLists.txt` | Adds `pim_store`, `pim_ui`, `pim_recurrence`. |
+| `SCOPE.md`, `USER_GUIDE.md` | Fork note; the update-check line. |
 
 ## Next steps
 
