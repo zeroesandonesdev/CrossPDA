@@ -1,9 +1,8 @@
 #pragma once
 
-// Plain-text note editing with CrossPoint's one-field keyboard, until the
-// formatted editor (design D11, task 7.2) replaces it. The keyboard has no
-// line break key, so a body is changed by adding lines to it, and only a
-// short one-line body is edited in place.
+// Plain-text note editing with CrossPoint's keyboard in its line-break mode,
+// until the formatted editor (design D11, task 7.2) replaces it. A body up to
+// kBodyEditMax is edited whole; a longer one is changed by adding lines.
 #include <PimItem.h>
 
 #include <cstddef>
@@ -12,9 +11,11 @@ namespace pim::ui {
 
 // Longest title made from typed text; longer text also becomes the body.
 constexpr size_t kTypedTitleMax = 60;
-// Longest text typed at once, and longest body edited in the keyboard: the
-// keyboard's field does not scroll, and this fits above the keys.
+// Longest text typed at once for a new note or an added line.
 constexpr size_t kTypedTextMax = 300;
+// Longest body edited whole in the keyboard. The keyboard re-wraps its text on
+// every key, so this bounds the work per key as well as the copy it holds.
+constexpr size_t kBodyEditMax = 2000;
 // Longest title typed in Edit > Title.
 constexpr size_t kTitleEditMax = 120;
 

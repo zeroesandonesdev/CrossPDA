@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 3.4: record bar, tap-to-edit, Enter key)
+
+- The owner, testing the 3.3 build, asked why notes still needed Edit and
+  could only be changed a line at a time, and why New in a task made a
+  plain task. Those were 3.4-3.6, not yet built. The keyboard could only edit
+  one line (no Enter key), so the owner was asked how a multi-line body
+  should be edited and chose adding Enter to the keyboard (over tapping a
+  line to edit it, or append-only).
+- Record views are Back / New / Delete / Details. Notes: tap the title or the
+  body to edit; the body is edited whole with line breaks up to 2000 bytes;
+  dotted ruled lines. Tasks: tap the title; New from Tasks makes a subtask;
+  Details holds the old Edit list until 3.5.
+- `KeyboardEntryActivity` gained an opt-in `newLines` mode (Enter key,
+  line-aware wrap, scrolling field), compiled only with `CROSSPDA_PIM` so
+  other builds and callers are unchanged. Chosen over a new organiser editor
+  now, because 7.2's editor replaces keyboard editing anyway; recorded in the
+  design's merge list as a larger-than-hook upstream edit.
+- Reviews: a trailing line break hung the render loop (also seen in the
+  emulator); fixed. Wrapping a long paragraph was quadratic; measuring is now
+  capped at the field width in bytes. The mode cost flash and RAM in non-PIM
+  builds; now compiled out (+204 B left from the helpers). Docs updated.
+- Open: time a key press in a 2000-byte note on the device; the owner's
+  comment on the shortened labels from 3.3; the label "Enter" (a reviewer
+  suggested "New line", as "Enter" sits beside OK).
+
 ## 2026-12-08 (pim-apps-ui 3.3: Back on every screen)
 
 - Back is the first action-bar button on every organiser screen, drawn by

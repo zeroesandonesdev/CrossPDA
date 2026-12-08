@@ -78,6 +78,7 @@ void TaskViewScreen::onEnterScreen() {
   app.on(kTickAction, &TaskViewScreen::onEvent, this);
   app.on(kOpenAction, &TaskViewScreen::onEvent, this);
   app.on(kOccurrenceAction, &TaskViewScreen::onEvent, this);
+  app.on(kTitleAction, &TaskViewScreen::onEvent, this);
   load();
 }
 
@@ -101,8 +102,7 @@ void TaskViewScreen::load() {
     row.done = task.done;
     // A rule this firmware can't read is treated as none, so the task can still be ticked.
     pim::RepeatRule rule;
-    row.repeating =
-        !task.repeatRule.empty() && pim::parseRule(task.repeatRule.data(), task.repeatRule.size(), rule);
+    row.repeating = !task.repeatRule.empty() && pim::parseRule(task.repeatRule.data(), task.repeatRule.size(), rule);
     dueDate = task.dueDate ? *task.dueDate : 0;
     repeat = pim::ui::repeatChoiceOf(task.repeatRule, dueDate);
     if (dueDate != 0) {
@@ -154,10 +154,13 @@ void TaskViewScreen::load() {
   requestUpdate();
 }
 
-// Spec pim-item-screens "Record action bar": a new task in this task's notebook, opened for editing.
+// Spec pim-item-screens "Record action bar": a new task in this task's notebook,
+// then opened; opened from Tasks, it is made a subtask of this task.
 void TaskViewScreen::onNew() {
   if (!PIM_SERVICE.isOpen()) return;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
+  const bool subtask = appSlot() == pim::ui::AppSlot::Tasks;
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput,
+                                                           subtask ? tr(STR_PIM_NEW_SUBTASK) : tr(STR_PIM_NEW_TASK), "",
                                                            pim::ui::kTitleEditMax, InputType::Text);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: new task keyboard");
@@ -165,24 +168,27 @@ void TaskViewScreen::onNew() {
   }
   app.clearTapFlash();
   const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
-  startActivityForResult(std::move(keyboard), [this, into](const ActivityResult& result) {
+  startActivityForResult(std::move(keyboard), [this, into, subtask](const ActivityResult& result) {
     if (result.isCancelled) return;
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     pim::Item task;
     task.roles = pim::kRoleTask;
     task.notebook = into;
     if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;
-    if (!PIM_SERVICE.store().createItem(task)) {
-      LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(PIM_SERVICE.store().lastError()));
+    pim::PimStore& store = PIM_SERVICE.store();
+    if (!store.createItem(task)) {
+      LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
       return;
     }
+    // Last among the subtasks. If this task went meanwhile, the new one stays a plain task.
+    if (subtask && !store.addSubtask(item, task.id, pim::RecordId{})) LOG_ERR("PIM", "Not made a subtask");
     PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, appSlot(), task.id);
   });
 }
 
-void TaskViewScreen::onEdit() {
+void TaskViewScreen::onDetails() {
   const char* options[] = {tr(STR_PIM_TITLE), tr(STR_PIM_DUE_DATE), tr(STR_PIM_PRIORITY), tr(STR_PIM_REPEAT)};
-  showOptions(tr(STR_PIM_EDIT), options, 4, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
+  showOptions(tr(STR_DETAILS), options, 4, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
 }
 
 void TaskViewScreen::edit(const EditPart part) {
@@ -211,7 +217,7 @@ void TaskViewScreen::edit(const EditPart part) {
     }
     case EditPart::Repeat: {
       static constexpr pim::ui::RepeatChoice kChoices[] = {
-          pim::ui::RepeatChoice::None,    pim::ui::RepeatChoice::Daily,  pim::ui::RepeatChoice::Weekly,
+          pim::ui::RepeatChoice::None,        pim::ui::RepeatChoice::Daily,   pim::ui::RepeatChoice::Weekly,
           pim::ui::RepeatChoice::Fortnightly, pim::ui::RepeatChoice::Monthly, pim::ui::RepeatChoice::Yearly,
           pim::ui::RepeatChoice::Other};
       // A rule set elsewhere is listed last and kept if chosen.
@@ -261,7 +267,8 @@ void TaskViewScreen::editDueDate() {
       return;
     }
     static constexpr pim::ui::QuickDue kQuick[] = {pim::ui::QuickDue::Today, pim::ui::QuickDue::Tomorrow,
-                                                   pim::ui::QuickDue::InAWeek, pim::ui::QuickDue::None, pim::ui::QuickDue::None};
+                                                   pim::ui::QuickDue::InAWeek, pim::ui::QuickDue::None,
+                                                   pim::ui::QuickDue::None};
     if (choice < 0 || choice > 4) return;
     const uint32_t date = pim::ui::quickDueDate(kQuick[choice], today());
     if (choice != 4 && date == 0) return;  // today is unknown
@@ -286,8 +293,8 @@ void TaskViewScreen::typeDueDate() {
     pim::ui::formatDate(start, sizeof(start), shown, pim::ui::DateStyle::Numeric,
                         PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
   }
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_DUE_DATE), start, 20,
-                                                           InputType::Text);
+  auto keyboard =
+      makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_DUE_DATE), start, 20, InputType::Text);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: date keyboard");
     return;
@@ -336,6 +343,10 @@ void TaskViewScreen::onEvent(const fui::ActionEvent& event, void* user) {
   if (!self->rowsDrawn || !self->found) return;
   if (event.action == kOccurrenceAction) {
     self->handleOccurrence(event.value == 1);
+    return;
+  }
+  if (event.action == kTitleAction) {
+    self->editTitle();
     return;
   }
   if (event.action == kTickAction && event.value < 0) {
@@ -407,6 +418,8 @@ void TaskViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   }
   const char* shownTitle = taskTitle.empty() ? tr(STR_PIM_UNTITLED) : taskTitle.c_str();
   const auto titleWidth = static_cast<int16_t>(left + width - titleX);
+  screen.frame().hit(fui::Rect{titleX, y, static_cast<int16_t>(content.x + content.width - titleX), headingHeight},
+                     kTitleAction, 0, fui::InputTouch);
   renderer.drawText(kTitleFont, titleX, y,
                     renderer.truncatedText(kTitleFont, shownTitle, titleWidth, EpdFontFamily::BOLD).c_str(), true,
                     EpdFontFamily::BOLD);
@@ -469,8 +482,7 @@ void TaskViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const auto perPage = static_cast<uint8_t>(std::min<int>(fit, kMaxSubtaskRows));
   subtasksShown = perPage;
   // On a page boundary, even if the page size changed since it was set.
-  const uint32_t top =
-      std::min<uint32_t>(subtaskTop, static_cast<uint32_t>(subtasks.size() - 1)) / perPage * perPage;
+  const uint32_t top = std::min<uint32_t>(subtaskTop, static_cast<uint32_t>(subtasks.size() - 1)) / perPage * perPage;
   drawnTop = top;
   const uint32_t end = std::min<uint32_t>(static_cast<uint32_t>(subtasks.size()), top + perPage);
   if (subtasks.size() > perPage) {
@@ -487,7 +499,8 @@ void TaskViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
                          kSubtaskRowHeight};
     screen.frame().hit(rect, kOpenAction, value, fui::InputTouch);
     // Subtasks start at depth 1; the first level is drawn without an indent.
-    const fui::Rect box = drawTaskRow(*this, screen, subtasks[i], rect, static_cast<uint8_t>(subtasks[i].task.depth - 1));
+    const fui::Rect box =
+        drawTaskRow(*this, screen, subtasks[i], rect, static_cast<uint8_t>(subtasks[i].task.depth - 1));
     if (box.width > 0) screen.frame().hit(box, kTickAction, value, fui::InputTouch);
   }
 }

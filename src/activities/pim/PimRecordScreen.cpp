@@ -19,8 +19,8 @@ const char* PimRecordScreen::actionLabel(const uint8_t index) const {
   switch (index) {
     case kNew:
       return tr(STR_PIM_NEW);
-    case kEdit:
-      return tr(STR_PIM_EDIT);
+    case kDelete:
+      return tr(STR_DELETE);
     default:
       return tr(STR_DETAILS);
   }
@@ -34,16 +34,12 @@ void PimRecordScreen::onAction(const uint8_t index) {
     case kNew:
       onNew();
       return;
-    case kEdit:
-      onEdit();
+    case kDelete:
+      confirmDelete();
       return;
-    case kDetails: {
-      const char* options[] = {tr(STR_DELETE)};
-      showOptions(tr(STR_DETAILS), options, 1, 0, [this](const int choice) {
-        if (choice == 0) confirmDelete();
-      });
+    case kDetails:
+      onDetails();
       return;
-    }
     default:
       return;
   }

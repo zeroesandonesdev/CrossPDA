@@ -54,11 +54,13 @@ TEST(PimNoteEdit, AddingLines) {
   EXPECT_EQ(body, "- [ ] Buy posts\nDig holes\nDone");
 }
 
-TEST(PimNoteEdit, OnlyShortOneLineBodiesAreEditedWhole) {
+TEST(PimNoteEdit, BodiesUpToTheLimitAreEditedWhole) {
   EXPECT_TRUE(bodyEditableInKeyboard(PString("One line")));
   EXPECT_TRUE(bodyEditableInKeyboard(PString()));
-  EXPECT_FALSE(bodyEditableInKeyboard(PString("Two\nlines")));
-  EXPECT_FALSE(bodyEditableInKeyboard(PString(kTypedTextMax + 1, 'x')));
+  EXPECT_TRUE(bodyEditableInKeyboard(PString("Two\nlines")));
+  EXPECT_TRUE(bodyEditableInKeyboard(PString(kBodyEditMax, 'x')));
+  EXPECT_FALSE(bodyEditableInKeyboard(PString(kBodyEditMax + 1, 'x')));
+  EXPECT_FALSE(bodyEditableInKeyboard(PString("Windows\r\nlines")));
 }
 
 TEST(PimNoteEdit, AnEmptyTitleKeepsTheOldOne) {

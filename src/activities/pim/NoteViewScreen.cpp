@@ -163,12 +163,13 @@ const char* NoteViewScreen::title() const { return tr(STR_PIM_NOTES); }
 // Spec pim-item-screens "Record action bar": in the record's notebook (or the default, if it is gone).
 void NoteViewScreen::onNew() { newNote(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store())); }
 
-void NoteViewScreen::onEdit() {
+void NoteViewScreen::onDetails() {
   const char* options[3] = {tr(STR_PIM_TITLE), tr(STR_PIM_ADD_LINE), tr(STR_PIM_NOTE_TEXT)};
-  // The keyboard has no line breaks: only a short one-line body is edited whole.
   const int count = pim::ui::bodyEditableInKeyboard(body) ? 3 : 2;
-  showOptions(tr(STR_PIM_EDIT), options, count, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
+  showOptions(tr(STR_DETAILS), options, count, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
 }
+
+void NoteViewScreen::editBody() { edit(pim::ui::bodyEditableInKeyboard(body) ? EditPart::Body : EditPart::AddLine); }
 
 void NoteViewScreen::edit(const EditPart part) {
   const char* label = part == EditPart::Title     ? tr(STR_PIM_TITLE)
@@ -177,10 +178,11 @@ void NoteViewScreen::edit(const EditPart part) {
   std::string start;
   if (part == EditPart::Title) start.assign(noteTitle.c_str(), noteTitle.size());
   if (part == EditPart::Body) start.assign(body.c_str(), body.size());
-  const size_t limit =
-      part == EditPart::Title ? std::max(pim::ui::kTitleEditMax, start.size()) : pim::ui::kTypedTextMax;
-  auto keyboard =
-      makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, label, std::move(start), limit, InputType::Text);
+  const size_t limit = part == EditPart::Title  ? std::max(pim::ui::kTitleEditMax, start.size())
+                       : part == EditPart::Body ? pim::ui::kBodyEditMax
+                                                : pim::ui::kTypedTextMax;
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, label, std::move(start), limit,
+                                                           InputType::Text, part != EditPart::Title);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: note keyboard");
     return;
@@ -223,6 +225,8 @@ void NoteViewScreen::saveEdit(const EditPart part, const std::string& text) {
 
 void NoteViewScreen::onEnterScreen() {
   app.on(kBoxAction, &NoteViewScreen::onBoxEvent, this);
+  app.on(kTitleAction, &NoteViewScreen::onTitleEvent, this);
+  app.on(kBodyAction, &NoteViewScreen::onBodyEvent, this);
   const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
   if (!history.empty() && history.top().item == item) {
     restoreOffset = static_cast<uint32_t>(std::max<int64_t>(0, history.top().anchor.time));
@@ -277,6 +281,14 @@ void NoteViewScreen::toggleBox(const uint32_t block) {
 void NoteViewScreen::onBoxEvent(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<NoteViewScreen*>(user);
   if (event.value >= 0) self->toggleBox(static_cast<uint32_t>(event.value));
+}
+
+void NoteViewScreen::onTitleEvent(const fui::ActionEvent&, void* user) {
+  static_cast<NoteViewScreen*>(user)->edit(EditPart::Title);
+}
+
+void NoteViewScreen::onBodyEvent(const fui::ActionEvent&, void* user) {
+  static_cast<NoteViewScreen*>(user)->editBody();
 }
 
 bool NoteViewScreen::onButtonAction(const pim::ui::ButtonAction action) {
@@ -345,6 +357,16 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const uint32_t pageCount = static_cast<uint32_t>(layout.pageStarts.size());
   page = std::min(page, pageCount - 1);
   const int16_t top = static_cast<int16_t>(content.y + kTop);
+  const auto bodyTop = static_cast<int16_t>(page == 0 ? top + header : top);
+  const auto bodyBottom = static_cast<int16_t>(content.y + content.height - footer);
+
+  // Tap areas: the title, then the body under it. Checklist lines are
+  // registered after the body's and win where they overlap.
+  if (page == 0) {
+    screen.frame().hit(fui::Rect{content.x, top, content.width, titleHeight}, kTitleAction, 0, fui::InputTouch);
+  }
+  screen.frame().hit(fui::Rect{content.x, bodyTop, content.width, static_cast<int16_t>(bodyBottom - bodyTop)},
+                     kBodyAction, 0, fui::InputTouch);
 
   if (page == 0) {
     const char* shown = noteTitle.empty() ? tr(STR_PIM_UNTITLED) : noteTitle.c_str();
@@ -360,8 +382,12 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const uint32_t first = layout.pageStarts[page];
   const uint32_t end = page + 1 < pageCount ? layout.pageStarts[page + 1] : layout.nextLine;
   uint8_t boxes = 0;
+  // Ruled like lined paper: under each line, then on down the page at the body's spacing.
+  int ruleY = bodyTop - 2;
   for (uint32_t i = first; i < end; ++i) {
     const LaidLine& line = layout.lines[i];
+    ruleY = top + line.y + line.height - 2;
+    drawRule(left, width, ruleY);
     drawLine(line, left, top);
     if (line.firstOfBlock) drawMarker(line, left, top);
     const pim::ui::MarkdownBlock& block = parsed.blocks[line.block];
@@ -373,6 +399,9 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
       ++boxes;
     }
   }
+
+  const int ruleGap = measure.lineHeight(TextFont::Body);
+  for (ruleY += ruleGap; ruleY < bodyBottom; ruleY += ruleGap) drawRule(left, width, ruleY);
 
   if (pageCount > 1 || !layout.complete) {
     char text[24];  // the page count is known once the last page is laid out
@@ -406,6 +435,10 @@ void NoteViewScreen::drawLine(const LaidLine& line, const int16_t left, const in
     renderer.drawText(fontId, x, y, text, true, fontStyle(piece.style));
     if (piece.style & pim::ui::kStyleUnderline) renderer.drawLine(x, underlineY, x + piece.width, underlineY);
   }
+}
+
+void NoteViewScreen::drawRule(const int16_t left, const int16_t width, const int y) const {
+  for (int x = left; x < left + width; x += 4) renderer.drawPixel(x, y);  // dotted, so it reads as faint
 }
 
 void NoteViewScreen::drawMarker(const LaidLine& line, const int16_t left, const int16_t top) const {

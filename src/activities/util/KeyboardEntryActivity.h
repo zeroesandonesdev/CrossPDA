@@ -20,12 +20,20 @@ class KeyboardEntryActivity : public Activity {
  public:
   explicit KeyboardEntryActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                  std::string title = "Enter Text", std::string initialText = "",
-                                 const size_t maxLength = 0, InputType inputType = InputType::Text)
+                                 const size_t maxLength = 0, InputType inputType = InputType::Text,
+                                 const bool newLines = false)
       : Activity("KeyboardEntry", renderer, mappedInput),
         title(std::move(title)),
         text(std::move(initialText)),
         maxLength(maxLength),
-        inputType(inputType) {}
+        inputType(inputType)
+#if CROSSPDA_PIM
+        ,
+        newLines(newLines && inputType == InputType::Text)
+#endif
+  {
+    (void)newLines;
+  }
 
   void onEnter() override;
   void onExit() override;
@@ -38,6 +46,14 @@ class KeyboardEntryActivity : public Activity {
   std::string text;
   size_t maxLength;
   InputType inputType;
+  // Text with line breaks: the bottom row gains an Enter key and the field
+  // scrolls to keep the cursor line in view. Only the organiser asks for it,
+  // so other builds compile it out.
+#if CROSSPDA_PIM
+  bool newLines;
+#else
+  static constexpr bool newLines = false;
+#endif
   bool passwordVisible = false;
 
   ButtonNavigator buttonNavigator;
@@ -55,6 +71,21 @@ class KeyboardEntryActivity : public Activity {
   bool shifted = false;
   bool symbols = false;
   bool urlPanel = false;  // URL snippet panel replaces the letter layer
+
+#if CROSSPDA_PIM
+  // The widest built-in bottom row has five keys; Enter makes six.
+  static constexpr int kEnterRowKeys = 6;
+  // The current layer with Enter added to its bottom row (newLines only).
+  // Rebuilt by the loop task under the render lock when the layer changes.
+  freeink::ui::KeyboardRow enterRows[freeink::ui::KeyboardLayoutBuffer::MAX_ROWS];
+  freeink::ui::KeyboardKey enterBottomRow[kEnterRowKeys];
+  freeink::ui::KeyboardLayout enterLayout;
+#endif
+
+  // First field line drawn by the last render: the field scrolls when the
+  // text has more lines than fit above the keys. Read by taps on the loop
+  // task, which map against the last drawn window until the next render.
+  std::atomic<int> drawnFirstLine{0};
 
   // Key hit rects registered by the keyboard component during render(); loop()
   // routes touch snapshots against them. The 5-row EN layout registers 41 keys,
@@ -118,6 +149,19 @@ class KeyboardEntryActivity : public Activity {
   int lineBreakEnd(std::string& s, int start, int maxWidth) const;
 
   const freeink::ui::KeyboardLayout& currentLayout() const;
+  const freeink::ui::KeyboardLayout& builtinLayout() const;
+  // Call after shift, symbols or script change: rebuilds the Enter layer and
+  // keeps the selection on the grid.
+  void layerChanged();
+  void buildEnterLayout();
+  // End of a field line's text: a line ending in a line break stops before it.
+  int lineTextEnd(const std::string& s, int start, int end) const;
+  // True when the line [start, end) is followed by another (possibly empty) line.
+  bool lineContinues(const std::string& s, int start, int end) const;
+  // Field lines that fit above the keys (no limit without newLines).
+  int fieldLineCount(int inputStartY, int lineHeight) const;
+  // Index of the field line holding byte `pos`, and the number of lines.
+  int lineOfPosition(std::string& s, size_t pos, int maxWidth, int& lineCount) const;
   const freeink::ui::KeyboardKey* selectedKey() const;
   int selectedLogicalIndex() const;
   void clampSelection();
@@ -143,4 +187,6 @@ class KeyboardEntryActivity : public Activity {
 
   // App-specific key id: toggles the URL snippet panel (URL fields only).
   static constexpr int16_t URL_PANEL_KEY = -3;
+  // Enter key in the newLines layer; inserts "\n" through its output.
+  static constexpr int16_t NEW_LINE_KEY = '\n';
 };

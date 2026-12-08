@@ -28,7 +28,7 @@ void noteFromTyping(const char* text, size_t length, PString& title, PString& bo
   body.assign(text, length);
   size_t cut = kTypedTitleMax;
   while (cut > 0 && text[cut] != ' ') --cut;  // the last whole word
-  if (cut == 0) {                              // one long word: cut between characters
+  if (cut == 0) {                             // one long word: cut between characters
     cut = kTypedTitleMax;
     while (cut > 0 && isContinuation(text[cut])) --cut;
   }
@@ -51,7 +51,8 @@ void appendLine(PString& body, const char* line, size_t length) {
 }
 
 bool bodyEditableInKeyboard(const PString& body) {
-  return body.size() <= kTypedTextMax && body.find('\n') == PString::npos && body.find('\r') == PString::npos;
+  // The keyboard shows a carriage return as a glyph; only LF line breaks are kept intact.
+  return body.size() <= kBodyEditMax && body.find('\r') == PString::npos;
 }
 
 }  // namespace pim::ui
