@@ -4,6 +4,7 @@
 
 #include <I18n.h>
 #include <Logging.h>
+#include <PimNotebookPicker.h>
 
 #include "PimListIcons.h"
 #include "PimNavigation.h"
@@ -129,12 +130,16 @@ const char* NotesListScreen::actionLabel(const uint8_t index) const {
 
 bool NotesListScreen::actionEnabled(const uint8_t index) const {
   if (arranging) return index == kDone || selectedRow >= 0;
-  return index == kShow;  // New arrives with task 2.4, Search with task 6.3
+  return index != kSearch;  // Search arrives with task 6.3
 }
 
 void NotesListScreen::onAction(const uint8_t index) {
   app.clearTapFlash();
   if (!arranging) {
+    if (index == kNew && PIM_SERVICE.isOpen()) {
+      newNote(pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Notes), PIM_SERVICE.store()));
+      return;
+    }
     if (index != kShow) return;
     const char* options[] = {tr(STR_PIM_MOVE_NOTES)};
     showOptions(tr(STR_PIM_SHOW), options, 1, 0, [this](const int choice) {

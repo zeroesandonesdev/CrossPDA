@@ -2,6 +2,24 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 2.4: plain note editing, Quick note)
+
+- New (list and view), Edit (Title / Add a line / Note text) and the Quick
+  note button action, all through CrossPoint's `KeyboardEntryActivity`, with
+  `lib/PimUi` `PimNoteEdit.*` (5 PC tests).
+- Decisions: the keyboard cannot type line breaks and its field does not
+  scroll, so bodies change by added lines, and only a one-line body of up to
+  300 bytes is edited whole (300 checked in the emulator to fill the field
+  to the keys). Short typed text is the title; long text is kept as the body.
+  Quick note opens the new note's view; cancel creates nothing.
+- Review fixes: the 2,000-byte limit cut to 300; keyboards made with
+  `makeUniqueNoThrow`; titles trimmed and an empty one ignored; New from a
+  note whose notebook is gone uses the default; "Whole text" renamed
+  "Note text".
+- Sizes: x4pro flash 5,487,414 B; 1,503 PC tests pass.
+- Open: `newNote` will become a per-app New flow when Tasks and Calendar
+  arrive; the store part could move to a helper then.
+
 ## 2026-12-08 (pim-apps-ui 2.3: note view)
 
 - Added `lib/PimUi` `PimNoteLayout.*` (wrapping, list indents, pages,

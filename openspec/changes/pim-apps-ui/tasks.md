@@ -31,7 +31,7 @@ or a `core-data-model` hardware check.
 - [x] 2.1 Write the Markdown run parser (D10) in `lib/PimUi`: bold, italic, `<u>` underline, headings, bulleted and numbered lists, checkboxes, attachment placeholders, each run with its source range; verify PC tests for every construct, nesting, unclosed markers and plain text
 - [x] 2.2 Build `PimListScreen` (D1 list protocol: selection, viewport, rows by density) and the Notes list in Memo style (manual order, move up/down, link marks); verify the `pim-item-screens` Notes list scenarios in the emulator at all three densities
 - [x] 2.3 Build the note view: formatted body (Noto Sans styles, underline line), source header for shared notes, paging with Left/Right, ticking a checkbox saves a new version; verify the `pim-text-entry` "lightly formatted" and checkbox scenarios in the emulator, and PC tests for the checkbox rewrite
-- [ ] 2.4 Add plain-text editing for notes (title and body) with the existing keyboard until group 7 replaces it, and Quick note (`pim-navigation`); verify in the emulator that a quick note lands in the default notebook
+- [x] 2.4 Add plain-text editing for notes (title and body; body changes are added lines, or the whole of a short one-line body) with the existing keyboard until group 7 replaces it, and Quick note (`pim-navigation`); verify in the emulator that a quick note lands in the default notebook
 - [ ] 2.5 Add delete with confirmation naming the effect, and the Trash screen (restore, delete, empty); verify the `pim-item-screens` delete and Trash scenarios in the emulator
 
 ## 3. Tasks

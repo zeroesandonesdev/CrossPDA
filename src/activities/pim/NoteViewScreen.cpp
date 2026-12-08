@@ -4,7 +4,10 @@
 
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <PimDateFormat.h>
+#include <PimNoteEdit.h>
+#include <PimNotebookPicker.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -12,6 +15,7 @@
 #include <ctime>
 
 #include "PimService.h"
+#include "activities/util/KeyboardEntryActivity.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -145,8 +149,8 @@ void formatSource(const pim::Item& note, char* out, const size_t size) {
   const uint32_t date =
       static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday);
   char day[pim::ui::kDateTextSize];
-  pim::ui::formatDate(day, sizeof(day), date, pim::ui::DateStyle::DayMonth,
-                      PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
+  pim::ui::formatDate(day, sizeof(day), date, pim::ui::DateStyle::DayMonth, PIM_SERVICE.settings().appearance.dateOrder,
+                      pim::ui::kEnglishDateNames);
   snprintf(out, size, tr(STR_PIM_SOURCE_DATE_FORMAT), text, day);
 }
 
@@ -171,8 +175,73 @@ const char* NoteViewScreen::actionLabel(const uint8_t index) const {
   }
 }
 
-// New and Edit arrive with task 2.4, Link with 6.1, Details with 6.2.
-bool NoteViewScreen::actionEnabled(const uint8_t /*index*/) const { return false; }
+// Link arrives with task 6.1, Details with 6.2.
+bool NoteViewScreen::actionEnabled(const uint8_t index) const { return found && (index == kNew || index == kEdit); }
+
+void NoteViewScreen::onAction(const uint8_t index) {
+  if (!found) return;
+  if (index == kNew) {
+    // Spec pim-item-screens "Record action bar": in the record's notebook (or the default, if it is gone).
+    newNote(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store()));
+    return;
+  }
+  if (index != kEdit) return;
+  const char* options[3] = {tr(STR_PIM_TITLE), tr(STR_PIM_ADD_LINE), tr(STR_PIM_NOTE_TEXT)};
+  // The keyboard has no line breaks: only a short one-line body is edited whole.
+  const int count = pim::ui::bodyEditableInKeyboard(body) ? 3 : 2;
+  showOptions(tr(STR_PIM_EDIT), options, count, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
+}
+
+void NoteViewScreen::edit(const EditPart part) {
+  const char* label = part == EditPart::Title     ? tr(STR_PIM_TITLE)
+                      : part == EditPart::AddLine ? tr(STR_PIM_ADD_LINE)
+                                                  : tr(STR_PIM_NOTE_TEXT);
+  std::string start;
+  if (part == EditPart::Title) start.assign(noteTitle.c_str(), noteTitle.size());
+  if (part == EditPart::Body) start.assign(body.c_str(), body.size());
+  const size_t limit =
+      part == EditPart::Title ? std::max(pim::ui::kTitleEditMax, start.size()) : pim::ui::kTypedTextMax;
+  auto keyboard =
+      makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, label, std::move(start), limit, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: note keyboard");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard), [this, part](const ActivityResult& result) {
+    if (!result.isCancelled) saveEdit(part, std::get<KeyboardResult>(result.data).text);
+  });
+}
+
+void NoteViewScreen::saveEdit(const EditPart part, const std::string& text) {
+  pim::Item note;
+  pim::PimStore& store = PIM_SERVICE.store();
+  if (!store.getItem(item, note) || note.trashedAt) {
+    load();
+    return;
+  }
+  switch (part) {
+    case EditPart::Title:
+      if (!pim::ui::titleFromTyping(text.c_str(), text.size(), note.title)) return;  // emptied: keep the title
+      break;
+    case EditPart::AddLine:
+      pim::ui::appendLine(note.body, text.c_str(), text.size());
+      break;
+    case EditPart::Body:
+      if (!pim::ui::bodyEditableInKeyboard(note.body)) {  // changed elsewhere meanwhile: show it, keep it
+        LOG_INF("PIM", "Note changed while editing; not saved");
+        load();
+        return;
+      }
+      note.body.assign(text.c_str(), text.size());
+      break;
+  }
+  if (!store.saveItem(note)) {
+    LOG_ERR("PIM", "Note not saved: %u", static_cast<unsigned>(store.lastError()));
+    return;
+  }
+  show(note, true);
+}
 
 void NoteViewScreen::onEnterScreen() {
   app.on(kBoxAction, &NoteViewScreen::onBoxEvent, this);
@@ -191,6 +260,7 @@ void NoteViewScreen::load() {
 }
 
 void NoteViewScreen::show(pim::Item& note, const bool ok) {
+  notebook = note.notebook;
   pim::ui::ParsedMarkdown fresh;
   char header[sizeof(source)] = "";
   if (ok) {
@@ -285,9 +355,10 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   }
   pim::ui::layoutNoteUntil(body.c_str(), parsed, params, measure, 0, layout);
   if (restoreOffset > 0) {  // Back: lay out up to the saved text
-    while (!layout.complete && !layout.lines.empty() && layout.lines[layout.pageStarts.back()].source <= restoreOffset) {
-      pim::ui::layoutNoteUntil(body.c_str(), parsed, params, measure,
-                               static_cast<uint32_t>(layout.pageStarts.size()), layout);
+    while (!layout.complete && !layout.lines.empty() &&
+           layout.lines[layout.pageStarts.back()].source <= restoreOffset) {
+      pim::ui::layoutNoteUntil(body.c_str(), parsed, params, measure, static_cast<uint32_t>(layout.pageStarts.size()),
+                               layout);
     }
     page = pim::ui::notePageOf(layout, restoreOffset);
     restoreOffset = 0;
@@ -299,8 +370,9 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
 
   if (page == 0) {
     const char* shown = noteTitle.empty() ? tr(STR_PIM_UNTITLED) : noteTitle.c_str();
-    renderer.drawText(kTitleFont, left, top, renderer.truncatedText(kTitleFont, shown, width, EpdFontFamily::BOLD).c_str(),
-                      true, EpdFontFamily::BOLD);
+    renderer.drawText(kTitleFont, left, top,
+                      renderer.truncatedText(kTitleFont, shown, width, EpdFontFamily::BOLD).c_str(), true,
+                      EpdFontFamily::BOLD);
     if (source[0]) {
       renderer.drawText(SMALL_FONT_ID, left, top + titleHeight,
                         renderer.truncatedText(SMALL_FONT_ID, source, width).c_str());
@@ -318,8 +390,8 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
     // The whole first line of a checklist item ticks it: easier to hit than the box.
     if (line.firstOfBlock && block.kind == pim::ui::BlockKind::Checkbox && line.block <= INT16_MAX &&
         boxes < kMaxBoxes) {
-      screen.frame().hit(fui::Rect{content.x, static_cast<int16_t>(top + line.y), content.width, line.height}, kBoxAction,
-                 static_cast<int16_t>(line.block), fui::InputTouch);
+      screen.frame().hit(fui::Rect{content.x, static_cast<int16_t>(top + line.y), content.width, line.height},
+                         kBoxAction, static_cast<int16_t>(line.block), fui::InputTouch);
       ++boxes;
     }
   }

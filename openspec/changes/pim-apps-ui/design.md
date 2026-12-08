@@ -353,6 +353,16 @@ band of changed lines (D7).
 
 ### D11. The editor screen and keyboard
 
+**Interim editor (task 2.4, until 7.2):** CrossPoint's `KeyboardEntryActivity`
+has one field, no line-break key, and a field that does not scroll. So:
+- New and Quick note type the note: up to 60 bytes become the title; longer
+  text is kept whole as the body, with a title cut at a word
+  (`lib/PimUi` `PimNoteEdit.h`). Cancelling creates nothing; after saving
+  the note view opens.
+- Edit offers Title, Add a line (appends, so Markdown in the body is never
+  flattened) and Note text (only for a one-line body of up to 300 bytes,
+  what fits above the keys). An emptied title keeps the old one.
+
 `PimEditorActivity` is modelled on `KeyboardEntryActivity`. It drives the
 keyboard with its own `fui::Frame` and `TouchHoldRouter`, because key repeat on
 hold needs its own routing; the contributor guide names this as the one allowed

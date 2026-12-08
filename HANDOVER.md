@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) in progress: 2.1 to 2.3 done.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) in progress: 2.1 to 2.4 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -300,7 +300,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     (history kind `kScreenNotes`; the Launcher tile and app strip open it)
     shows each note's title (standing in for the spec's "first line"), "Untitled"
     when empty, and a link mark only for attached items (not tags or
-    subtasks). New (task 2.4) and Search (6.3) are greyed: `PimScreen`
+    subtasks). Search (6.3) is greyed: `PimScreen`
     `actionEnabled()` greys an action and ignores its taps. Moving notes:
     Show... > Move notes, tap a note, then Up / Down / To top / Done; Back
     also ends it. In the All view a note only moves within its own
@@ -316,12 +316,20 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     Previous/Next. Layout runs on the render task (only it measures with the
     renderer) and lazily, so the page count shows once the last page is
     reached ("2", then "7/7"). Tapping a checklist item's first line ticks it
-    and saves the item. New, Edit (2.4), Link (6.1) and Details (6.2) are
+    and saves the item. Link (6.1) and Details (6.2) are
     greyed. Emulator: formatting, underline, lists, placeholders, long-word
     breaking, headings moved to the next page, ticking on the first and last
     page and the tick after a restart, all checked. Not checked: Back to the
     same page (gesture). A shared `PimRecordScreen` base is due when the task
     view (3.2) arrives.
+  - Interim note editing and Quick note (2.4, design D11 "Interim editor"):
+    `PimScreen::newNote()` (list New, view New, and the Quick note button
+    action, into the default notebook) opens CrossPoint's keyboard and
+    creates the note; the view's Edit offers Title / Add a line / Note text.
+    Limits: 300 bytes typed (the keyboard field does not scroll; 300 fills it
+    to the keys), titles up to 120. Emulator: Quick note by Left hold landed
+    "buy milk" in Inbox and opened it; Add a line; New then cancel created
+    nothing; a 300-byte body fits. 7.2 replaces all of this.
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

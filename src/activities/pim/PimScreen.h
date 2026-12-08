@@ -72,6 +72,9 @@ class PimScreen : public Activity, protected UiAppHost {
   // open it takes every input; onSelect runs on the loop task. Loop task.
   void showOptions(const char* title, const char* const* labels, int count, int current,
                    std::function<void(int)> onSelect);
+  // New and Quick note: the keyboard, then the typed note in `notebook`,
+  // opened in its view. Nothing is created if the keyboard is cancelled.
+  void newNote(const pim::RecordId& notebook);
   // True if content rows take long presses (they need fui::InputLongPress).
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.

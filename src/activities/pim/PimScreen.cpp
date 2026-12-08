@@ -9,7 +9,9 @@
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <PimDateFormat.h>
+#include <PimNoteEdit.h>
 #include <PimStatusStrip.h>
 
 #include <algorithm>
@@ -22,6 +24,7 @@
 #include "PimService.h"
 #include "PimStatusIcons.h"
 #include "activities/ActivityManager.h"
+#include "activities/util/KeyboardEntryActivity.h"
 
 // Pushing just the strip uses the SDK's experimental displayWindow. Build with
 // CROSSPDA_NO_DISPLAY_WINDOW=1 to refresh the whole buffer instead (design D7).
@@ -124,6 +127,32 @@ void PimScreen::showOptions(const char* title, const char* const* labels, const 
   requestUpdate();
 }
 
+void PimScreen::newNote(const pim::RecordId& notebook) {
+  if (!PIM_SERVICE.isOpen()) return;
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_NOTE), "",
+                                                           pim::ui::kTypedTextMax, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: new note keyboard");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard), [this, notebook](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    pim::Item note;
+    note.roles = pim::kRoleNote;
+    note.notebook = notebook;
+    pim::ui::noteFromTyping(text.c_str(), text.size(), note.title, note.body);
+    if (note.title.empty()) return;  // nothing typed
+    pim::PimStore& store = PIM_SERVICE.store();
+    if (!store.createItem(note)) {
+      LOG_ERR("PIM", "Note not created: %u", static_cast<unsigned>(store.lastError()));
+      return;
+    }
+    PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, AppSlot::Notes, note.id);
+  });
+}
+
 void PimScreen::loop() {
   checkStrip();
   if (popup && popup->handleInput(mappedInput, [this] { requestUpdate(); })) return;
@@ -193,6 +222,9 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       }
       return;
     }
+    case ButtonAction::QuickNote:
+      if (PIM_SERVICE.isOpen()) newNote(PIM_SERVICE.store().defaultNotebook());
+      return;
     case ButtonAction::ContinueReading:
       app.clearTapFlash();
       if (!APP_STATE.openEpubPath.empty() && Storage.exists(APP_STATE.openEpubPath.c_str())) {
