@@ -2,6 +2,32 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 1.15: organiser settings)
+
+**Changed**
+- `PimSettingsScreen` (Launcher > Settings) with a Buttons page, both in the
+  screen history. Design D13 now says where settings are changed: an
+  organiser screen, not a section in CrossPoint's settings (a non-goal), so
+  "Reader and device settings" opens CrossPoint's settings one way.
+- `lib/PimUi` `PimSettingsRows`: rows, choices and which area to save; PC
+  tests including a restart. `PimService::setNavigation` skips unchanged
+  saves (each save appends a record).
+- Choices use CrossPoint's `OptionPopup` via a new
+  `PimScreen::renderOverlay()`; `PimScreen::checkStrip()` split out so the
+  clock keeps ticking while the popup has the input.
+- Review fixes: popup `show()` under `RenderLock`; smaller stack buffers;
+  release-safe index check; `static_assert` on the button row order;
+  "Every N changes" became "After some changes"; a sentence-case
+  "Continue reading" string.
+- Strings: 26 added, `STR_PIM_PIN`/`STR_PIM_UNPIN` removed (unused since
+  pinning became a long press). Default env +2,192 B; x4pro +8.0 KB flash,
+  RAM unchanged.
+
+**Open**
+- Owner to confirm: settings reached from the Launcher only; the refresh
+  choice list; offering actions whose apps aren't built yet.
+- The C3 default env pays ~80 B per new string key.
+
 ## 2026-12-08 (pim-apps-ui 1.14: notebook picker)
 
 **Changed**

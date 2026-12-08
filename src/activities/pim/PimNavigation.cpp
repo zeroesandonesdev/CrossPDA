@@ -7,6 +7,7 @@
 
 #include "LauncherScreen.h"
 #include "PimService.h"
+#include "PimSettingsScreen.h"
 #include "activities/ActivityManager.h"
 
 namespace {
@@ -20,10 +21,18 @@ pim::ui::HistoryEntry homeEntry() {
 
 std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRenderer& renderer,
                                       MappedInputManager& mappedInput) {
-  if (entry.screen != PimNavigation::kScreenLauncher) {
-    LOG_ERR("PIM", "Unknown screen kind %u", static_cast<unsigned>(entry.screen));
+  switch (entry.screen) {
+    case PimNavigation::kScreenSettings:
+      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Main);
+    case PimNavigation::kScreenButtonSettings:
+      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Buttons);
+    case PimNavigation::kScreenLauncher:
+      break;
+    default:
+      LOG_ERR("PIM", "Unknown screen kind %u", static_cast<unsigned>(entry.screen));
+      break;
   }
-  return std::make_unique<LauncherScreen>(renderer, mappedInput);  // the only kind so far
+  return std::make_unique<LauncherScreen>(renderer, mappedInput);
 }
 
 }  // namespace
@@ -45,6 +54,14 @@ bool PimNavigation::openApp(GfxRenderer& renderer, MappedInputManager& mappedInp
     return true;
   }
   return false;  // no app is built yet; groups 2-5 add their lists here
+}
+
+void PimNavigation::openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const ScreenKind screen) {
+  pim::ui::HistoryEntry entry;
+  entry.screen = screen;
+  entry.app = pim::ui::AppSlot::Home;
+  PIM_SERVICE.history().push(entry);
+  activityManager.replaceActivity(makeScreen(entry, renderer, mappedInput));
 }
 
 bool PimNavigation::back(GfxRenderer& renderer, MappedInputManager& mappedInput) {

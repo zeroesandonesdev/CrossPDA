@@ -95,7 +95,7 @@ void PimScreen::onEnter() {
   requestUpdate();
 }
 
-void PimScreen::loop() {
+void PimScreen::checkStrip() {
   const unsigned long now = millis();
   if (now - lastStripCheck >= kStripCheckMs) {
     lastStripCheck = now;
@@ -111,7 +111,10 @@ void PimScreen::loop() {
       }
     }
   }
+}
 
+void PimScreen::loop() {
+  checkStrip();
   const auto route = routeTouch(mappedInput, usesLongPress());
   if (route.routed && app.invalidated()) requestUpdate();
   if (route) return;
@@ -220,6 +223,7 @@ void PimScreen::render(RenderLock&&) {
 
   renderer.clearScreen();
   renderUi();
+  renderOverlay();
   if (app.interactionOverflowed() || app.handlerOverflowed()) {
     LOG_ERR("PIM", "%s: too many tap areas or handlers; some taps are dropped", name.c_str());
   }

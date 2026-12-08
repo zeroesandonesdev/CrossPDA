@@ -7,6 +7,7 @@
 #include <Logging.h>
 #include <PimNotebookPicker.h>
 
+#include <cstring>
 #include <ctime>
 
 #include "activities/RenderLock.h"
@@ -131,6 +132,11 @@ bool PimService::setHome(const pim::ui::HomeSettings& home) {
 }
 
 bool PimService::setNavigation(const pim::ui::NavigationSettings& navigation) {
+  const pim::ui::NavigationSettings& now = currentSettings.navigation;
+  if (std::memcmp(navigation.actions, now.actions, sizeof(now.actions)) == 0 &&
+      navigation.recentNotebooks == now.recentNotebooks) {
+    return true;  // each save appends a record, so skip saves that change nothing
+  }
   if (!opened || !pim::ui::saveNavigation(pimStore, navigation)) return false;
   RenderLock lock;
   currentSettings.navigation = navigation;

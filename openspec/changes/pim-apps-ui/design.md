@@ -390,6 +390,13 @@ written back on change (core task 4.7).
 
 - **Why:** settings survive flashing and clearing `/.crosspoint/`, and are
   included in backups and sync (`firmware-updates`, `pim-store`).
+- **Where they are changed:** an organiser Settings screen, opened from the
+  Launcher's Settings tile, with a Buttons page. Its last row opens
+  CrossPoint's settings, which keep 12/24-hour time and everything for the
+  reader. CrossPoint's settings screens are not changed (a non-goal), so
+  they don't link back, and Back there goes Home. Choices are shown in
+  CrossPoint's option popup. "Full refresh after" offers 5, 10, 15, 20, 30
+  or 50 changes; another stored value shows as the nearest choice.
 
 ### D14. Weather
 

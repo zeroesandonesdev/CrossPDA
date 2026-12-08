@@ -59,6 +59,11 @@ class PimScreen : public Activity, protected UiAppHost {
   // the loop task and this screen redraws.
   virtual void onNotebookPicker();
   virtual void onNotebookChanged() {}
+  // Asks for a strip redraw when the minute or marks change; loop() calls it
+  // first. A screen whose loop() returns early calls it itself.
+  void checkStrip();
+  // Drawn over the finished frame (a popup), on the render task.
+  virtual void renderOverlay() {}
   // True if content rows take long presses (they need fui::InputLongPress).
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.

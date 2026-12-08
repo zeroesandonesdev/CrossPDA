@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,456 tests, all passing (2026-12-08)
+ctest --test-dir build/test -j8    # whole suite: 1,462 tests, all passing (2026-12-08)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,456 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.14 done.
+- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.15 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -281,6 +281,23 @@ ctest --test-dir build/test -j8    # whole suite: 1,456 tests, all passing (2026
     puts the one instance in `PimService`, moves PIM screens with
     `replaceActivity()` (design D4) and replaces `PimScreen`'s `finish()` on
     Back; it also decides what Back does at Home.
+  - Organiser settings (1.15, design D13 "Where they are changed"): the
+    Launcher's Settings tile opens `PimSettingsScreen` (history kinds
+    `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
+    pushes them). Rows: home screen, row size (density), full refresh,
+    "full refresh after" (5/10/15/20/30/50 changes, shown only with "after
+    some changes"), first day of week (English names), date order (sample
+    dates), Buttons (six tap/hold rows, all 15 actions offered: Quick note,
+    Jump to today, Search and Sync do nothing until their apps exist), and
+    "Reader and device settings", which opens CrossPoint's settings (12/24-
+    hour time lives there; Back there goes Home, as CrossPoint's settings
+    are unchanged). Row and choice logic is `lib/PimUi` `PimSettingsRows.h`
+    (PC tests); choices use CrossPoint's `OptionPopup`, drawn through
+    `PimScreen::renderOverlay()`, and `show()` is called under `RenderLock`.
+    The home screen choice is saved but Home opens the Launcher until Today
+    exists. Emulator: screen, popups, the extra refresh row, Buttons page,
+    Left hold -> Quick note and both choices surviving a restart, and the
+    reader-settings row opening CrossPoint's settings, all checked.
   - Notebook picker (1.14, spec `pim-navigation`, design D4): `lib/PimUi`
     `PimNotebookPicker.h` builds the rows (All, Recent, Pinned, then the
     tree one level at a time: Up, "All in X" picks X with its subtree, a
@@ -417,7 +434,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,456 tests, all passing (2026
     English text plus about 2 bytes per language (35 languages) to all
     builds, PIM or not. Hundreds of PIM strings could add 20-30 KB to other
     boards. The English blob is 11.6 KB of a 32 KB limit (15-bit offsets).
-    Measured: the 8 Launcher strings (1.13) added 616 B and the 6 picker strings (1.14) 336 B to the default env.
+    Measured: the 8 Launcher strings (1.13) added 616 B the 6 picker strings (1.14) 336 B, and the 1.15 settings strings (26 added, 2 unused picker strings removed) 2,192 B to the default env: about 80 B per key, as each key has a slot in every language table.
 
 ### Emulator (Windows)
 

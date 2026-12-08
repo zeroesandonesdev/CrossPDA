@@ -25,12 +25,12 @@ struct TileInfo {
 
 // In LauncherApp order.
 const TileInfo kTiles[] = {
-    {StrId::STR_PIM_CALENDAR, &icon_pim_calendar_40}, {StrId::STR_PIM_CONTACTS, &icon_pim_contacts_40},
-    {StrId::STR_PIM_TASKS, &icon_pim_tasks_40},       {StrId::STR_PIM_NOTES, &icon_pim_notes_40},
-    {StrId::STR_PIM_WEATHER, &icon_pim_weather_40},   {StrId::STR_CLOCK, &icon_pim_clock_40},
+    {StrId::STR_PIM_CALENDAR, &icon_pim_calendar_40},     {StrId::STR_PIM_CONTACTS, &icon_pim_contacts_40},
+    {StrId::STR_PIM_TASKS, &icon_pim_tasks_40},           {StrId::STR_PIM_NOTES, &icon_pim_notes_40},
+    {StrId::STR_PIM_WEATHER, &icon_pim_weather_40},       {StrId::STR_CLOCK, &icon_pim_clock_40},
     {StrId::STR_PIM_CALCULATOR, &icon_pim_calculator_40}, {StrId::STR_PIM_BOOKS, &icon_pim_books_40},
-    {StrId::STR_PIM_TRASH, &icon_pim_trash_40},       {StrId::STR_SETTINGS_TITLE, &icon_pim_settings_40},
-    {StrId::STR_PIM_SYNC, &icon_pim_sync_app_40},     {StrId::STR_PIM_FILES, &icon_pim_files_40},
+    {StrId::STR_PIM_TRASH, &icon_pim_trash_40},           {StrId::STR_SETTINGS_TITLE, &icon_pim_settings_40},
+    {StrId::STR_PIM_SYNC, &icon_pim_sync_app_40},         {StrId::STR_PIM_FILES, &icon_pim_files_40},
 };
 static_assert(sizeof(kTiles) / sizeof(kTiles[0]) == pim::ui::kLauncherAppCount, "one tile per launcher app");
 
@@ -90,9 +90,10 @@ void LauncherScreen::buildContent(UiScreen& screen, const fui::Rect content) {
     fui::TextStyle label;
     label.font = theme.fontBody;
     label.align = fui::TextAlign::Center;
-    screen.target().text(fui::Rect{static_cast<int16_t>(rect.x + 4), static_cast<int16_t>(rect.bottom() - kLabelHeight - 8),
-                                   static_cast<int16_t>(rect.width - 8), kLabelHeight},
-                         I18n::getInstance().get(kTiles[i].label), label);
+    screen.target().text(
+        fui::Rect{static_cast<int16_t>(rect.x + 4), static_cast<int16_t>(rect.bottom() - kLabelHeight - 8),
+                  static_cast<int16_t>(rect.width - 8), kLabelHeight},
+        I18n::getInstance().get(kTiles[i].label), label);
     if (!enabled) greyOut(rect);  // icon and label
   }
 }
@@ -120,7 +121,7 @@ void LauncherScreen::openTile(const LauncherApp tile) {
       activityManager.goToBooks();
       return;
     case LauncherApp::Settings:
-      activityManager.goToSettings();
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSettings);
       return;
     case LauncherApp::Files:
       activityManager.goToFileBrowser();

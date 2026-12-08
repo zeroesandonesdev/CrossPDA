@@ -16,7 +16,7 @@ class MappedInputManager;
 class PimNavigation {
  public:
   // Screen kinds stored in pim::ui::HistoryEntry::screen.
-  enum ScreenKind : uint8_t { kScreenLauncher = 1 };
+  enum ScreenKind : uint8_t { kScreenLauncher = 1, kScreenSettings = 2, kScreenButtonSettings = 3 };
 
   // Whether an app's screens exist yet; the strip and the Launcher grey out
   // the others, and taps on them do nothing.
@@ -29,6 +29,9 @@ class PimNavigation {
   // App strip and app actions: Home, then the app's list. False, and
   // nothing changes, unless the app's screen exists.
   static bool openApp(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
+  // Opens a screen with no app of its own (shown under Home), adding it to
+  // the history.
+  static void openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen);
   // Back: the previous screen. False at Home, where Back does nothing.
   static bool back(GfxRenderer& renderer, MappedInputManager& mappedInput);
 };
