@@ -2,6 +2,24 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 2.1: Markdown parser)
+
+**Changed**
+- Owner approved group 2 (2.1-2.5) with commit and push per task; stop
+  before group 3. The untracked `openspec/changes/private-encryption/` is
+  the owner's, for a future build (likely needs an Android app): leave it.
+- `lib/PimUi` `PimMarkdown`: line blocks and styled runs with source
+  ranges (design D10 now lists the parser rules). PC tests.
+- Review fixes: linear-time scanning (a failed closer search is remembered
+  per marker kind; link scans stop at brackets), a nesting cap of 8,
+  fenced code via line state (an API change better made now), backslash
+  escapes, one `reserve` for whole-body parses, comment corrections.
+- Firmware size unchanged: nothing calls the parser yet.
+
+**Open**
+- For the editor (group 7): marker ranges for removing a style, link
+  targets, code spans.
+
 ## 2026-12-08 (pim-apps-ui 1.16: merge-conflict watch list)
 
 **Changed**

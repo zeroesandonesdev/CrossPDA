@@ -287,6 +287,20 @@ from. It handles:
 Everything else stays plain text. The same runs drive the viewer, the editor
 and the `.txt` export (D23).
 
+**Parser rules** (`lib/PimUi` `PimMarkdown.h`):
+- A marker counts only if it is closed on the same line, by the same marker
+  with the same count; `***x***` is bold italic, and 4 or more markers stay
+  text. `__x__` is also bold.
+- `_` touching a letter or digit stays text, so `snake_case` is not italic.
+- `![name](target)` is an image with any target; `[name](:/id)` is a Joplin
+  attachment; other links stay text.
+- A backslash before a Markdown character hides itself, as in Joplin.
+- Fenced code (```` ``` ```` or `~~~`) is plain text, so the parser carries a
+  "inside a fence" state from line to line.
+- A Windows line ending's `\r` is not part of the line.
+- Scanning is linear in the line length, however many markers are left
+  unclosed, and nesting deeper than 8 is shown as text.
+
 **Viewing:**
 - Runs are laid out with the built-in Noto Sans regular, bold, italic and
   bold-italic, already in flash.

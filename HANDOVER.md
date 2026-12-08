@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,462 tests, all passing (2026-12-08)
+ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026-12-08)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,462 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** tasks 1.1-1.16 done; next is group 2 (Notes), which needs the owner's go-ahead.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) in progress: 2.1 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -281,6 +281,17 @@ ctest --test-dir build/test -j8    # whole suite: 1,462 tests, all passing (2026
     puts the one instance in `PimService`, moves PIM screens with
     `replaceActivity()` (design D4) and replaces `PimScreen`'s `finish()` on
     Back; it also decides what Back does at Home.
+  - Markdown parser (2.1, design D10 "Parser rules"): `lib/PimUi`
+    `PimMarkdown.h` turns a body into one block per line (paragraph,
+    heading, bullet, numbered, checkbox, code) and styled runs with source
+    ranges; text runs are exact source ranges, so the editor can map
+    visible text back. `parseMarkdownLine()` takes a `MarkdownLineState`
+    (fenced code), so lines are parsed in order. `checkOffset` is the byte
+    to rewrite when a box is ticked. Not linked into firmware until 2.3.
+    PC tests cover every construct, nesting, unclosed markers, escapes,
+    fences and a 100 KB line of unclosed markers (linear time). Known gaps,
+    for group 7: marker ranges for removing a style, link targets, code
+    spans (`` `x` ``), titles in links (`![a](:/id "t")` stays text).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
