@@ -16,7 +16,7 @@ class MappedInputManager;
 class PimNavigation {
  public:
   // Screen kinds stored in pim::ui::HistoryEntry::screen.
-  enum ScreenKind : uint8_t { kScreenLauncher = 1, kScreenSettings = 2, kScreenButtonSettings = 3 };
+  enum ScreenKind : uint8_t { kScreenLauncher = 1, kScreenSettings = 2, kScreenButtonSettings = 3, kScreenNotes = 4 };
 
   // Whether an app's screens exist yet; the strip and the Launcher grey out
   // the others, and taps on them do nothing.

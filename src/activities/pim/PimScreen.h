@@ -8,6 +8,7 @@
 #include <atomic>
 
 #include "activities/Activity.h"
+#include "components/OptionPopup.h"
 #include "components/UiAppHost.h"
 
 // Base of every organiser screen (design D1): draws the fixed frame from
@@ -51,6 +52,8 @@ class PimScreen : public Activity, protected UiAppHost {
   virtual void onEnterScreen() {}
   virtual uint8_t actionCount() const { return 0; }
   virtual const char* actionLabel(uint8_t index) const { return ""; }
+  // A disabled action is greyed and ignores taps.
+  virtual bool actionEnabled(uint8_t /*index*/) const { return true; }
   virtual void onAction(uint8_t index) {}  // clear the tap flash first if it leaves the screen
   // Whether the title row shows the notebook picker (spec pim-navigation).
   virtual bool filtersByNotebook() const { return true; }
@@ -62,8 +65,13 @@ class PimScreen : public Activity, protected UiAppHost {
   // Asks for a strip redraw when the minute or marks change; loop() calls it
   // first. A screen whose loop() returns early calls it itself.
   void checkStrip();
-  // Drawn over the finished frame (a popup), on the render task.
+  // Drawn over the finished frame, on the render task (after the popup's
+  // owner screen has drawn; the popup itself is drawn last).
   virtual void renderOverlay() {}
+  // A choice popup over this screen (CrossPoint's OptionPopup). While it is
+  // open it takes every input; onSelect runs on the loop task. Loop task.
+  void showOptions(const char* title, const char* const* labels, int count, int current,
+                   std::function<void(int)> onSelect);
   // True if content rows take long presses (they need fui::InputLongPress).
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.
@@ -79,6 +87,8 @@ class PimScreen : public Activity, protected UiAppHost {
   virtual bool onButtonAction(pim::ui::ButtonAction action) { return false; }
 
  private:
+  // Created on first use, so screens without choices don't pay for it.
+  std::unique_ptr<OptionPopup> popup;
   // The same for every screen (design D4): Home, or an app's list if it exists.
   void onAppSlot(pim::ui::AppSlot slot);
   // The action for this frame's button presses, or None.

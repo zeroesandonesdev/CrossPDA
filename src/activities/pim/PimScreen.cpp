@@ -113,8 +113,20 @@ void PimScreen::checkStrip() {
   }
 }
 
+void PimScreen::showOptions(const char* title, const char* const* labels, const int count, const int current,
+                            std::function<void(int)> onSelect) {
+  app.clearTapFlash();
+  {
+    RenderLock lock;  // render() reads the popup's strings
+    if (!popup) popup = std::make_unique<OptionPopup>();
+    popup->show(title, labels, count, current, std::move(onSelect));
+  }
+  requestUpdate();
+}
+
 void PimScreen::loop() {
   checkStrip();
+  if (popup && popup->handleInput(mappedInput, [this] { requestUpdate(); })) return;
   const auto route = routeTouch(mappedInput, usesLongPress());
   if (route.routed && app.invalidated()) requestUpdate();
   if (route) return;
@@ -224,6 +236,7 @@ void PimScreen::render(RenderLock&&) {
   renderer.clearScreen();
   renderUi();
   renderOverlay();
+  if (popup) popup->render(renderer);
   if (app.interactionOverflowed() || app.handlerOverflowed()) {
     LOG_ERR("PIM", "%s: too many tap areas or handlers; some taps are dropped", name.c_str());
   }
@@ -315,9 +328,13 @@ void PimScreen::buildFrame(UiScreen& screen) {
   // Action bar: up to four equal buttons.
   ruleAbove(target, toRect(frame.actionBar));
   const uint8_t actions = std::min<uint8_t>(actionCount(), pim::ui::kMaxActions);
+  fui::StyleSet actionStyles = fui::defaultButtonStyles();
+  actionStyles.disabled = actionStyles.normal;  // greyOut() does the greying
   for (uint8_t i = 0; i < actions; ++i) {
     fui::ButtonProps button;
     button.label = actionLabel(i);
+    button.enabled = actionEnabled(i);
+    button.styles = actionStyles;
     button.action = kActionFrame;
     button.value = static_cast<int16_t>(kValueFirstAction + i);
     button.minTouchSize = pim::ui::kMinTouchSize;
@@ -329,6 +346,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
                   fui::Rect{static_cast<int16_t>(slot.x + kActionInset), static_cast<int16_t>(slot.y + kActionInset),
                             static_cast<int16_t>(slot.width - 2 * kActionInset),
                             static_cast<int16_t>(slot.height - 2 * kActionInset)});
+    if (!button.enabled) greyOut(slot);
   }
 
   // App strip: the current app is shown inverted.
@@ -447,7 +465,8 @@ void PimScreen::onFrameEvent(const fui::ActionEvent& event, void* user) {
     self->app.clearTapFlash();  // the tap leaves this screen
     self->onAppSlot(static_cast<AppSlot>(value - kValueFirstAppSlot));
   } else if (value >= kValueFirstAction && value < kValueFirstAction + pim::ui::kMaxActions &&
-             value - kValueFirstAction < self->actionCount()) {
+             value - kValueFirstAction < self->actionCount() &&
+             self->actionEnabled(static_cast<uint8_t>(value - kValueFirstAction))) {
     self->onAction(static_cast<uint8_t>(value - kValueFirstAction));
   }
 }

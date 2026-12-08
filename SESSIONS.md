@@ -2,6 +2,30 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 2.2: Notes list)
+
+- Added the list base `PimListScreen` and the Notes list in Memo style
+  (`NotesListScreen`), with `lib/PimUi` `PimList.*` and `PimListTest.cpp`
+  (rows by density, paging, move targets, reorder persisting, tree order).
+  The Launcher's Notes tile and the app strip's Notes now open it.
+- Decisions: moving notes lives under Show... > Move notes (tap a note, then
+  Up / Down / To top / Done), because the spec forbids hidden gestures and
+  Show... holds sort and display preferences. New and Search are shown
+  greyed until 2.4 and 6.3. The title stands in for the "first line". The
+  link mark counts attached items only.
+- Review fixes: the choice popup moved into `PimScreen` (`showOptions()`,
+  created on first use) instead of a copy per screen; the list page is
+  saved in the history for Back; the selection follows the moved note and
+  is cleared on a notebook change; Back ends move mode; a cycle guard in
+  the notebook walk; old rows freed after RenderLock is released; row taps
+  accepted only after the new rows are drawn; `PimStore::itemCount()` added
+  to reserve the scan buffer.
+- Sizes: x4pro flash 5,469,766 B (+14.0 KB), RAM 114,684 B. 1,485 PC tests
+  pass. Emulator checks listed in HANDOVER; Back not checked (gesture).
+- Open: row taps open nothing until the note view (2.3). Tasks (3.1) will
+  need its own row drawing for the tick box. Each move reloads the list
+  from the store (fine for hundreds of notes; reorder in place if slow).
+
 ## 2026-12-08 (pim-apps-ui 2.1: Markdown parser)
 
 **Changed**

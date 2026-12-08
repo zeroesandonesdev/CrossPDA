@@ -5,7 +5,6 @@
 #include <PimSettingsRows.h>
 
 #include "PimScreen.h"
-#include "components/OptionPopup.h"
 
 // The organiser's own settings (Launcher > Settings), saved in the store.
 // Rows with choices open a popup; Buttons opens the
@@ -14,14 +13,12 @@
 class PimSettingsScreen final : public PimScreen {
  public:
   PimSettingsScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::SettingsPage page);
-  void loop() override;
 
  protected:
   const char* title() const override;
   bool filtersByNotebook() const override { return false; }
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void onEnterScreen() override;
-  void renderOverlay() override { popup.render(renderer); }
 
  private:
   static constexpr freeink::ui::ActionId kRowAction = kFirstScreenAction;
@@ -31,7 +28,6 @@ class PimSettingsScreen final : public PimScreen {
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::ui::SettingsPage page;
-  OptionPopup popup;
 };
 
 #endif  // CROSSPDA_PIM

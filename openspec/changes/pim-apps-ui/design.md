@@ -82,8 +82,16 @@ A `PimScreen` base (on `UiAppHost`) draws the fixed frame from `pim-appearance`:
 - the 64 px app strip.
 
 Subclasses fill the content area and declare their actions. `PimListScreen`
-adds the list protocol (selection, viewport, `rowProvider` rows sized by the
-density setting), modelled on `UiListActivity`.
+adds the list protocol: the subclass keeps its rows and answers `listCount`,
+`fillRow` (one SDK `ListItem`), `onRow` and `rowId`; the base sizes rows by
+the density setting, shows one page at a time (Previous and Next turn
+pages), and saves the page's first record in the history so Back returns to
+that page. Selection, where a screen has one (moving notes), stays in the
+subclass. A list whose row shows several values plus a tick box (Tasks)
+will need its own row drawing and a separate tap area for the box, as an SDK
+`ListItem` has one value slot and a row tap carries only the row.
+Choice popups (Show..., settings) are CrossPoint's `OptionPopup`, owned by
+`PimScreen` and opened with `showOptions()`.
 
 - **Why:** every PIM screen has the same frame, so drawing it once keeps the
   apps consistent and small.

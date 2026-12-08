@@ -168,6 +168,7 @@ class PimStore {
   bool moveNoteBefore(const RecordId& id, const RecordId& before);
   // `visit` must not change the store.
   void forEachItem(const std::function<void(const ItemSummary&)>& visit) const;
+  size_t itemCount() const { return items.size(); }  // including deleted ones
 
   // Settings records (docs/pim-record-format.md, "0x14 Settings"): one per
   // area, fields kept as raw tagged values.

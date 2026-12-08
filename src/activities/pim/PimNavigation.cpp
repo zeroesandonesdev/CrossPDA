@@ -6,6 +6,7 @@
 #include <PimHistory.h>
 
 #include "LauncherScreen.h"
+#include "NotesListScreen.h"
 #include "PimService.h"
 #include "PimSettingsScreen.h"
 #include "activities/ActivityManager.h"
@@ -26,6 +27,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Main);
     case PimNavigation::kScreenButtonSettings:
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Buttons);
+    case PimNavigation::kScreenNotes:
+      return std::make_unique<NotesListScreen>(renderer, mappedInput);
     case PimNavigation::kScreenLauncher:
       break;
     default:
@@ -37,7 +40,9 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
 
 }  // namespace
 
-bool PimNavigation::appBuilt(const pim::ui::AppSlot app) { return app == pim::ui::AppSlot::Home; }
+bool PimNavigation::appBuilt(const pim::ui::AppSlot app) {
+  return app == pim::ui::AppSlot::Home || app == pim::ui::AppSlot::Notes;
+}
 
 std::unique_ptr<Activity> PimNavigation::homeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                     const bool clean) {
@@ -53,7 +58,18 @@ bool PimNavigation::openApp(GfxRenderer& renderer, MappedInputManager& mappedInp
     activityManager.replaceActivity(homeScreen(renderer, mappedInput));
     return true;
   }
-  return false;  // no app is built yet; groups 2-5 add their lists here
+  pim::ui::HistoryEntry list;
+  list.app = app;
+  switch (app) {
+    case pim::ui::AppSlot::Notes:
+      list.screen = kScreenNotes;
+      break;
+    default:
+      return false;  // not built yet; groups 3-5 add their lists here
+  }
+  PIM_SERVICE.history().resetTo(homeEntry(), &list);
+  activityManager.replaceActivity(makeScreen(list, renderer, mappedInput));
+  return true;
 }
 
 void PimNavigation::openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const ScreenKind screen) {

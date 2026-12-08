@@ -1,0 +1,7 @@
+# Organiser list row marks (spec pim-item-screens). Regenerate from the repository root with:
+#   python3 freeink-sdk/libs/assets/Icons/tools/gen_icons.py \
+#     --manifest src/activities/pim/PimListIcons.manifest \
+#     --svgdir freeink-sdk/libs/assets/Icons/lucide/icons \
+#     --sizes 20 --out src/activities/pim/PimListIcons.h
+# Needs rsvg-convert (librsvg) and Pillow.
+pim-link = link

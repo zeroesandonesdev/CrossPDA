@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) in progress: 2.1 done.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) in progress: 2.1 and 2.2 done.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -292,6 +292,23 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     fences and a 100 KB line of unclosed markers (linear time). Known gaps,
     for group 7: marker ranges for removing a style, link targets, code
     spans (`` `x` ``), titles in links (`![a](:/id "t")` stays text).
+  - Lists and the Notes list (2.2, design D1): `PimListScreen` is the list
+    base (see D1); `lib/PimUi` `PimList.h` has row heights by density
+    (48/64/80 px, so 12/9/7 rows), paging, `notesUnder()` (every note under
+    a notebook in tree then manual order, one store pass, safe against a
+    synced parent loop) and `noteMoveTarget()`. `NotesListScreen`
+    (history kind `kScreenNotes`; the Launcher tile and app strip open it)
+    shows each note's title (standing in for the spec's "first line"), "Untitled"
+    when empty, and a link mark only for attached items (not tags or
+    subtasks). New (task 2.4) and Search (6.3) are greyed: `PimScreen`
+    `actionEnabled()` greys an action and ignores its taps. Moving notes:
+    Show... > Move notes, tap a note, then Up / Down / To top / Done; Back
+    also ends it. In the All view a note only moves within its own
+    notebook. Private notes are listed until the PIN exists (11.1).
+    Emulator: the three densities, paging, link marks, Untitled, truncated
+    titles, Up/Down/To top keeping the selection on the moved note, and
+    the order after a restart, all checked. Not checked: Back (gesture).
+    Row taps do nothing until the note view (2.3).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

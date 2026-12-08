@@ -1,0 +1,58 @@
+#pragma once
+
+#if CROSSPDA_PIM
+
+#include <PimList.h>
+
+#include <atomic>
+
+#include "PimScreen.h"
+
+// A list in the content area (design D1): rows sized by the density
+// setting, one page at a time (Previous and Next turn pages), and a tap on
+// a row passed to onRow(). Subclasses keep the rows, built on the loop task
+// and swapped in under RenderLock, and fill each visible row when drawn.
+// The page is saved in the screen history, so Back returns to it.
+class PimListScreen : public PimScreen {
+ public:
+  using PimScreen::PimScreen;
+
+ protected:
+  // The row count; read on the render task under RenderLock.
+  virtual uint32_t listCount() const = 0;
+  // Fills one visible row on the render task, under RenderLock. Strings
+  // must stay valid until the list is drawn (keep them in the rows).
+  virtual void fillRow(uint32_t index, freeink::ui::ListItem& item) const = 0;
+  virtual void onRow(uint32_t index) = 0;
+  // The record shown in a row; the history keeps the page's first one.
+  virtual pim::RecordId rowId(uint32_t index) const = 0;
+  // Shown when there are no rows.
+  virtual const char* emptyText() const = 0;
+
+  // Call under RenderLock after replacing the rows: keeps the page in
+  // range, and ignores row taps until the new rows are drawn. With
+  // `restorePage`, shows the page the history recorded for this screen.
+  void rowsChanged(bool restorePage = false);
+  // Shows the page holding `index` (loop task).
+  void showRow(uint32_t index);
+  uint8_t rowsPerPage() const;
+
+  void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
+  void onEnterScreen() override;
+  bool onButtonAction(pim::ui::ButtonAction action) override;
+  // Subclasses that override this call it: it marks the rows as drawn.
+  void renderOverlay() override { rowsDrawn = true; }
+
+  // The first row shown; written on the loop task under RenderLock.
+  uint32_t listTop = 0;
+
+ private:
+  static constexpr freeink::ui::ActionId kRowAction = kFirstScreenAction;
+  static constexpr uint8_t kMaxRows = 12;  // the Small density; one tap area each
+
+  static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
+
+  std::atomic<bool> rowsDrawn{false};
+};
+
+#endif  // CROSSPDA_PIM

@@ -135,13 +135,6 @@ const char* PimSettingsScreen::title() const {
 
 void PimSettingsScreen::onEnterScreen() { app.on(kRowAction, &PimSettingsScreen::onRowEvent, this); }
 
-void PimSettingsScreen::loop() {
-  checkStrip();
-  // While the popup is open it takes every input.
-  if (popup.handleInput(mappedInput, [this] { requestUpdate(); })) return;
-  PimScreen::loop();
-}
-
 void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content*/) {
   const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
   SettingRow rows[pim::ui::kMaxSettingRows];
@@ -191,12 +184,8 @@ void PimSettingsScreen::openRow(const SettingRow row) {
   for (uint8_t i = 0; i < count; ++i) {
     labels[i] = choiceLabel(row, i, buffers[i < pim::ui::kRefreshEveryChoiceCount ? i : 0]);
   }
-  {
-    RenderLock lock;  // render() reads the popup's strings
-    popup.show(rowLabel(row), labels, count, pim::ui::settingChoice(row, PIM_SERVICE.settings()),
-               [this, row](const int index) { choose(row, index); });
-  }
-  requestUpdate();
+  showOptions(rowLabel(row), labels, count, pim::ui::settingChoice(row, PIM_SERVICE.settings()),
+              [this, row](const int index) { choose(row, index); });
 }
 
 void PimSettingsScreen::choose(const SettingRow row, const int index) {
