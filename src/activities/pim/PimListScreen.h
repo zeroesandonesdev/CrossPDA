@@ -33,6 +33,8 @@ class PimListScreen : public PimScreen {
   // range, and ignores row taps until the new rows are drawn. With
   // `restorePage`, shows the page the history recorded for this screen.
   void rowsChanged(bool restorePage = false);
+  // False from rowsChanged() until the new rows are drawn: ignore row taps.
+  bool rowsReady() const { return rowsDrawn; }
   // Shows the page holding `index` (loop task).
   void showRow(uint32_t index);
   uint8_t rowsPerPage() const;
@@ -46,10 +48,14 @@ class PimListScreen : public PimScreen {
   // The first row shown; written on the loop task under RenderLock.
   uint32_t listTop = 0;
 
- private:
+  // A subclass drawing its own rows registers each with this action and the
+  // row's index on the page as the value.
   static constexpr freeink::ui::ActionId kRowAction = kFirstScreenAction;
+  // Subclasses add their own actions from here.
+  static constexpr freeink::ui::ActionId kFirstListAction = kFirstScreenAction + 1;
   static constexpr uint8_t kMaxRows = 12;  // the Small density; one tap area each
 
+ private:
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
 
   std::atomic<bool> rowsDrawn{false};

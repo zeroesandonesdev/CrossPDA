@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace pim::ui {
 
@@ -93,6 +94,169 @@ bool noteMoveTarget(const PVector<OrderedNote>& notes, const size_t index, const
   }
   if (target == index) return false;  // first in its notebook
   before = notes[target].id;
+  return true;
+}
+
+namespace {
+
+using IdSet = std::unordered_set<RecordId, RecordIdHash, std::equal_to<RecordId>, PsramAllocator<RecordId>>;
+using DueMap = std::unordered_map<RecordId, PimStore::TaskDue, RecordIdHash, std::equal_to<RecordId>,
+                                  PsramAllocator<std::pair<const RecordId, PimStore::TaskDue>>>;
+
+constexpr uint32_t kNoDue = 0xFFFFFFFF;  // sorts after every date
+
+struct TaskLister {
+  const PimStore& store;
+  TaskShow show;
+  const DueMap& due;
+  const TreeOrder& notebooks;
+  uint32_t today;  // 0 = unknown
+  IdSet placed;    // each task once, even if synced copies made a loop
+  PVector<TaskRow> rows;
+
+  // A repeating task is open while it has a missed or next date.
+  bool open(const ItemSummary& task) const {
+    if (!task.is(ItemSummary::kRepeats)) return !task.is(ItemSummary::kDone);
+    if (today == 0) return true;  // its dates can't be worked out
+    const auto at = due.find(task.id);
+    return at != due.end() && (at->second.missed != 0 || at->second.next != 0);
+  }
+  bool listed(const ItemSummary& task) const {
+    return task.has(kRoleTask) && (show == TaskShow::All || open(task)) && notebooks.count(store.notebookOf(task)) != 0;
+  }
+
+  void add(const ItemSummary& task, const uint8_t depth) {
+    if (!placed.insert(task.id).second) return;
+    TaskRow row;
+    row.id = task.id;
+    row.depth = depth;
+    row.priority = task.priority;
+    // Progress is counted from the same list the subtasks are added from.
+    const PVector<RecordId> children = store.subtasks(task.id);
+    PVector<const ItemSummary*> kids;
+    kids.reserve(children.size());
+    for (const RecordId& childId : children) {
+      const ItemSummary* child = store.summary(childId);
+      if (child == nullptr) continue;
+      kids.push_back(child);
+      ++row.progress.subtasks;
+      if (child->is(ItemSummary::kDone)) ++row.progress.done;
+    }
+    if (task.is(ItemSummary::kRepeats) && today == 0) {
+      row.repeating = true;
+      row.dateUnknown = true;
+      rows.push_back(row);
+    } else if (task.is(ItemSummary::kRepeats)) {
+      row.repeating = true;
+      const auto at = due.find(task.id);
+      const PimStore::TaskDue d = at != due.end() ? at->second : PimStore::TaskDue{};
+      if (d.missed != 0) {
+        TaskRow missed = row;
+        missed.due = d.missed;
+        missed.missed = true;
+        rows.push_back(missed);
+      }
+      if (d.next != 0) {
+        row.due = d.next;
+        row.waitsMissed = d.missed != 0;
+        rows.push_back(row);
+      } else if (d.missed == 0) {
+        row.done = true;  // the rule has ended
+        rows.push_back(row);
+      }
+    } else {
+      row.due = task.dueDate;
+      row.done = task.is(ItemSummary::kDone);
+      rows.push_back(row);
+    }
+    if (depth >= kMaxTaskDepth) return;
+    for (const ItemSummary* child : kids) {
+      // Subtasks show under their parent whatever their own notebook.
+      if (child->has(kRoleTask) && (show == TaskShow::All || open(*child))) add(*child, depth + 1);
+    }
+  }
+};
+
+struct TaskGroup {
+  const ItemSummary* task;
+  uint32_t due;  // of the group's first row
+  size_t first;
+  size_t count;
+};
+
+}  // namespace
+
+PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, const TaskShow show, const TaskSort sort,
+                          const uint32_t today) {
+  TreeOrder notebooks;
+  if (root != RecordId{}) notebooks.emplace(root, 0);
+  addTree(store, root, notebooks);
+  DueMap due;
+  for (const PimStore::RepeatingTask& r : store.repeatingTasksDue(today)) due.emplace(r.task, r.due);
+  TaskLister lister{store, show, due, notebooks, today, {}, {}};
+  lister.rows.reserve(store.itemCount());
+
+  // Top level: listed tasks whose parent is not listed. Private tasks are
+  // listed: the PIN that hides them comes with task 11.1.
+  PVector<const ItemSummary*> top;
+  PVector<const ItemSummary*> listed;
+  store.forEachItem([&](const ItemSummary& item) {
+    if (!lister.listed(item)) return;
+    listed.push_back(&item);
+    const ItemSummary* parent = store.summary(store.parentOf(item.id));
+    if (parent == nullptr || !lister.listed(*parent)) top.push_back(&item);
+  });
+  PVector<TaskGroup> groups;
+  groups.reserve(top.size());
+  const auto addGroup = [&](const ItemSummary* task) {
+    const size_t first = lister.rows.size();
+    lister.add(*task, 0);
+    if (lister.rows.size() == first) return;
+    const uint32_t d = lister.rows[first].due;
+    groups.push_back({task, d == 0 ? kNoDue : d, first, lister.rows.size() - first});
+  };
+  for (const ItemSummary* task : top) addGroup(task);
+  // A loop of parents has no top: list each loop member not yet placed at
+  // the top level (its subtasks come with it). Tasks hidden only by the
+  // depth limit stay hidden.
+  for (const ItemSummary* task : listed) {
+    if (lister.placed.count(task->id) != 0) continue;
+    IdSet seen;
+    RecordId up = store.parentOf(task->id);
+    while (up != RecordId{} && up != task->id && seen.insert(up).second) up = store.parentOf(up);
+    if (up == task->id) addGroup(task);
+  }
+  std::sort(groups.begin(), groups.end(), [sort](const TaskGroup& a, const TaskGroup& b) {
+    const uint8_t pa = a.task->priority;
+    const uint8_t pb = b.task->priority;
+    if (sort == TaskSort::Priority) {
+      if (pa != pb) return pa < pb;
+      if (a.due != b.due) return a.due < b.due;
+    } else {
+      if (a.due != b.due) return a.due < b.due;
+      if (pa != pb) return pa < pb;
+    }
+    if (a.task->title != b.task->title) return a.task->title < b.task->title;
+    return a.task->id < b.task->id;
+  });
+  PVector<TaskRow> out;
+  out.reserve(lister.rows.size());
+  for (const TaskGroup& g : groups) {
+    out.insert(out.end(), lister.rows.begin() + static_cast<std::ptrdiff_t>(g.first),
+               lister.rows.begin() + static_cast<std::ptrdiff_t>(g.first + g.count));
+  }
+  return out;
+}
+
+bool lastOpenSubtask(const PimStore& store, const RecordId& child) {
+  const RecordId parentId = store.parentOf(child);
+  const ItemSummary* parent = store.summary(parentId);
+  if (parent == nullptr || parent->is(ItemSummary::kDone) || parent->is(ItemSummary::kRepeats)) return false;
+  for (const RecordId& sibling : store.subtasks(parentId)) {
+    if (sibling == child) continue;
+    const ItemSummary* s = store.summary(sibling);
+    if (s != nullptr && !s->is(ItemSummary::kDone)) return false;
+  }
   return true;
 }
 

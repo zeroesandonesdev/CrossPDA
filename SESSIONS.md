@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 3.1: Tasks list)
+
+- The owner approved group 3 (3.1 and 3.2) on the same terms as group 2:
+  commit and push each task, stop before group 4.
+- Tasks list with its own row drawing: tick box, priority, title, link
+  mark, done/total subtasks, due date; subtasks two levels deep; a
+  repeating task's missed and next dates; the "Mark it done too?" offer
+  after the last subtask; Show... for open/all and the sort. `lib/PimUi`
+  `taskRows()` and `lastOpenSubtask()` with 6 PC tests. Design D26.
+- Decision: `UiAppHost`'s tap areas go from 24 to 36 on organiser builds
+  only, so each row can have a row and a tick-box area (384 B RAM per open
+  screen on the X4 Pro; default build unchanged). Show... choices are kept
+  in RAM, not settings.
+- Review fixes: repeating tasks with an unknown clock stay listed with no
+  date instead of vanishing or showing as done; tasks in a synced loop of
+  parents are listed instead of lost; the "Mark done" offer re-checks the
+  parent; an unknown time is not saved as a completion time; Show... names
+  the sort not in use; subtasks are read once per task.
+- Sizes: x4pro flash 5,512,506 B, RAM 114,692 B; default flash 5,462,591
+  B, RAM 67,920 B (unchanged); 1,514 PC tests pass.
+- Open: row taps open nothing until 3.2; a loop of parents has no PC test
+  (the store refuses to make one).
+
 ## 2026-12-08 (pim-apps-ui 2.5: delete and Trash)
 
 - Delete from the note view's Details (a Delete-only popup until 6.2), with

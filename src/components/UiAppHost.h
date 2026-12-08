@@ -26,7 +26,13 @@ class UiAppHost {
   // capacity-templated, so per-screen capacities each minted a fresh copy of
   // that code in flash. The wider interaction buffer costs ~300 bytes of RAM
   // per live host, bounded by the activity stack depth.
+#if CROSSPDA_PIM
+  // The organiser's Tasks list needs two tap areas per row (row and tick
+  // box) on top of its frame. 32 B per slot: 384 B more per live host.
+  using UiApp = freeink::ui::FreeInkApp<36, 6>;
+#else
   using UiApp = freeink::ui::FreeInkApp<24, 6>;
+#endif
   using UiScreen = UiApp::ScreenType;
 
   explicit UiAppHost(const GfxRenderer& renderer);

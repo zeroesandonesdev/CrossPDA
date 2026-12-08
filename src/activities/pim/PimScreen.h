@@ -17,8 +17,8 @@
 //
 // title(), actionCount(), actionLabel() and buildContent() run on the render
 // task; change what they read under RenderLock and return pointers that stay
-// valid. The frame takes 1 of the 6 handlers and up to 10 of the 24 tap
-// areas (UiAppHost), leaving 14 for the content.
+// valid. The frame takes 1 of the 6 handlers and up to 10 of the 36 tap
+// areas (UiAppHost), leaving 26 for the content.
 //
 // The status strip redraws on its own when the minute or a mark changes
 // (design D7, D8): the whole screen is rebuilt but only the strip is pushed
@@ -72,9 +72,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // open it takes every input; onSelect runs on the loop task. Loop task.
   void showOptions(const char* title, const char* const* labels, int count, int current,
                    std::function<void(int)> onSelect);
-  // A Cancel / `confirmLabel` popup with a wrapped message of up to six
-  // lines; `onConfirm` runs on the loop task.
-  void confirmAction(const char* title, const char* message, const char* confirmLabel, std::function<void()> onConfirm);
+  // A Cancel (or `cancelLabel`) / `confirmLabel` popup with a wrapped
+  // message of up to six lines; `onConfirm` runs on the loop task.
+  void confirmAction(const char* title, const char* message, const char* confirmLabel, std::function<void()> onConfirm,
+                     const char* cancelLabel = nullptr);
   // New and Quick note: the keyboard, then the typed note in `notebook`,
   // opened in its view. Nothing is created if the keyboard is cancelled.
   void newNote(const pim::RecordId& notebook);

@@ -4,6 +4,7 @@
 
 #include <PimDevice.h>
 #include <PimHistory.h>
+#include <PimList.h>
 #include <PimRefreshPolicy.h>
 #include <PimSdFileSystem.h>
 #include <PimSettings.h>
@@ -59,6 +60,13 @@ class PimService {
   // Local date (YYYYMMDD) and seconds since midnight; false until the clock is
   // trusted. Any task.
   bool localNow(uint32_t& date, uint32_t& seconds);
+  // UTC ms since 1970, 0 while the clock is not trusted. Any task.
+  int64_t nowMs() { return clock.nowMs(); }
+
+  // The Tasks list's Show... choices, kept in RAM like the notebooks.
+  // Loop task only.
+  pim::ui::TaskShow taskShow = pim::ui::TaskShow::Open;
+  pim::ui::TaskSort taskSort = pim::ui::TaskSort::Priority;
 
   // The status strip's marks (pim::ui::markBit). Any task; screens redraw the
   // strip within a second of a change.

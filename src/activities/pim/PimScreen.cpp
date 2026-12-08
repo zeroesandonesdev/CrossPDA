@@ -202,9 +202,9 @@ void PimScreen::confirmDelete(const pim::RecordId& id) {
 }
 
 void PimScreen::confirmAction(const char* title, const char* message, const char* confirmLabel,
-                              std::function<void()> onConfirm) {
+                              std::function<void()> onConfirm, const char* cancelLabel) {
   app.clearTapFlash();
-  const char* options[] = {tr(STR_CANCEL), confirmLabel};
+  const char* options[] = {cancelLabel ? cancelLabel : tr(STR_CANCEL), confirmLabel};
   {
     RenderLock lock;  // render() reads the popup's strings
     if (!popup) popup = std::make_unique<OptionPopup>();

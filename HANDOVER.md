@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); next is group 3 (Tasks), which waits for the owner.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) in progress: 3.1 done, 3.2 next.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -217,13 +217,13 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     `lib/PimUi/include/PimFrameLayout.h` (PC tests). The frame narrows the
     SDK layout area to the content band before `buildContent()`, so
     `screen.list()` and friends stay inside it.
-    **Tap budget:** `UiAppHost` allows 24 tap areas and 6 handlers per
-    screen. The frame uses 1 handler (one action id, the value says which
-    control) and up to 10 tap areas, registered before the content so the
-    navigation never loses its taps; content gets 14. Task rows with a tick
-    area at Small density (12 rows x 2) or a month grid (42 cells) won't fit:
-    use one tap area per row or grid and work out the part from the tap
-    position, or raise the shared capacity (about 300 B RAM per open screen).
+    **Tap budget:** `UiAppHost` allows 36 tap areas (24 on builds without
+    `CROSSPDA_PIM`) and 6 handlers per screen. The frame uses 1 handler (one
+    action id, the value says which control) and up to 10 tap areas,
+    registered before the content so the navigation never loses its taps;
+    content gets 26. The Tasks list uses 2 per row (12 rows x 2 at Small
+    density). A month grid (42 cells) won't fit: use one tap area for the
+    grid and work out the cell from the tap position.
     An overflow logs `too many tap areas or handlers`.
     **Later tasks:** Back currently calls `finish()`; 1.13 replaces it with
     the screen history. Emulator check: a test screen kept in the builder repo
@@ -345,6 +345,17 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     back after a restart. `PimScreen` now holds `showOptions`,
     `confirmAction`, `newNote` and `confirmDelete`; the last two move to the
     `PimRecordScreen` base when the task view (3.2) arrives.
+  - Tasks list (3.1, design D26): `TasksListScreen` draws its own rows (tick
+    box, priority, title, link mark, done/total subtasks, due date) with a
+    row tap area and a tick-box tap area registered after it, so the box
+    wins. Logic in `lib/PimUi` `PimList.*` `taskRows()` and
+    `lastOpenSubtask()` (6 PC tests). Show... (open/all, sort) is kept in RAM
+    in `PimService`. Row taps open nothing until the task view (3.2); New
+    asks for a title and shows the new task in the list. Emulator: sorting,
+    progress, link mark, two levels with the third hidden, missed and next
+    "Bins", ticking, the "Mark it done too?" offer, Open/All, untick, New,
+    all checked. The emulator test screen seeds tasks once (when there are
+    none).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
@@ -376,7 +387,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     top pops it and the caller's `onNotebookChanged()` runs on the loop
     task. Back inside goes up a level. Rows are drawn with the SDK `list`
     (headings the same height as rows, so a page fits); rows per page come
-    from the panel, at most 12 to stay within UiAppHost's 24 tap areas.
+    from the panel, at most 12 to stay within UiAppHost's tap areas.
     Pages turn with Left/Right or the action bar. A long press on a
     notebook row pins or unpins it (`PimScreen::usesLongPress()`); with 8
     pinned, Pin silently does nothing. The store is loop-task only
@@ -697,6 +708,7 @@ are where conflicts will appear. Each hook is small and, in C++, behind
 | `src/main.cpp` | Includes `PimService`; opens the store once the first frame is drawn (`pimOpenPending`, `renderedFrameCount()`), counting that time as not idle; skipped in recovery mode and after a panic. |
 | `src/activities/ActivityManager.{h,cpp}` | `renderedFrames` counter (not guarded; used by `main.cpp`); `goHome()` with no item opens the organiser home; `goToBooks()` opens CrossPoint's home; each frame tells `MappedInputManager` whether the screen uses organiser buttons; the control-centre tap band can come from the screen (`controlCentreTapBand()`; the upstream status-bar tap condition was rewritten outside the guard, same behaviour). |
 | `src/activities/Activity.h` | Virtuals `controlCentreTapBand()` and `usesOrganiserButtons()`. |
+| `src/components/UiAppHost.h` | `FreeInkApp<36, 6>` under `CROSSPDA_PIM` (upstream 24): the Tasks list needs a row and a tick-box tap area per row. 384 B more RAM per open screen on the X4 Pro; other builds unchanged. |
 | `src/activities/home/HomeActivity.h` | `isHomeActivity()` is false, as the organiser home is home. |
 | `src/MappedInputManager.{h,cpp}` | Organiser Home-key tap and hold (with haptics), and CrossPoint's Home-button actions skipped while an organiser screen has the buttons (the `organiserButtonsOn()` helper and that `if` are not guarded; false without the flag). |
 | `src/activities/settings/OtaUpdateActivity.{h,cpp}` | Backup before installing (`PIM_SERVICE.backupBeforeUpdate()`); "updates not in this build" message when no release URL is set (not guarded). |

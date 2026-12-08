@@ -36,7 +36,7 @@ or a `core-data-model` hardware check.
 
 ## 3. Tasks
 
-- [ ] 3.1 Build the Tasks list: priority, due date, subtask progress, a tick area across the left of the row, two levels of subtasks, repeating tasks with latest missed and next (`repeatingTasksDue()`); verify the `pim-item-screens` Tasks scenarios in the emulator
+- [x] 3.1 Build the Tasks list: priority, due date, subtask progress, a tick area across the left of the row, two levels of subtasks, repeating tasks with latest missed and next (`repeatingTasksDue()`); verify the `pim-item-screens` Tasks scenarios in the emulator
 - [ ] 3.2 Build the task view and editing (title, due date, priority, done, repeat rule with a simple rule picker); verify in the emulator that a repeating task's complete and skip move it to the next date
 
 ## 4. Calendar

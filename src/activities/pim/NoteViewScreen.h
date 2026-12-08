@@ -33,7 +33,7 @@ class NoteViewScreen final : public PimScreen {
 
  private:
   static constexpr freeink::ui::ActionId kBoxAction = kFirstScreenAction;
-  static constexpr uint8_t kMaxBoxes = 12;  // checklist items per page, within UiAppHost's 24 tap areas
+  static constexpr uint8_t kMaxBoxes = 12;  // checklist items per page, within UiAppHost's tap areas
 
   // Loop task: reads the note, then swaps it in under RenderLock.
   void load();

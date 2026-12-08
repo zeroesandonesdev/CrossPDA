@@ -1,8 +1,8 @@
 #pragma once
 
-// Organiser lists (design D1): row heights by density, paging, and the
-// Notes list's manual order (spec pim-item-screens "Notes list in Memo
-// style"). The screens in src/activities/pim draw the rows.
+// Organiser lists (design D1): row heights by density, paging, the Notes
+// list's manual order (spec pim-item-screens "Notes list in Memo style") and
+// the Tasks list's rows. The screens in src/activities/pim draw the rows.
 #include <PimStore.h>
 
 #include <cstddef>
@@ -11,6 +11,8 @@
 #include "PimSettings.h"
 
 namespace pim::ui {
+
+using Progress = PimStore::Progress;
 
 // Spec pim-appearance "Density is a user setting": 48, 64 or 80 px rows.
 int16_t listRowHeight(Density density);
@@ -37,5 +39,41 @@ enum class NoteMove : uint8_t { Up, Down, ToTop };
 // For moving notes[index]: the note to put it before (PimStore::moveNoteBefore),
 // all zeros for the end of its notebook. False if it can't move that way.
 bool noteMoveTarget(const PVector<OrderedNote>& notes, size_t index, NoteMove move, RecordId& before);
+
+// Tasks list (spec pim-item-screens "Tasks list shows priority, due date and
+// progress", "Repeating tasks show the latest missed and next"); subtasks
+// nest two levels as on the task's detail screen.
+enum class TaskShow : uint8_t { Open = 0, All = 1 };
+enum class TaskSort : uint8_t { Priority = 0, DueDate = 1 };
+constexpr uint8_t kMaxTaskDepth = 2;  // subtasks and their subtasks
+
+struct TaskRow {
+  RecordId id{};
+  uint32_t due = 0;  // YYYYMMDD, 0 = none; a repeating task's occurrence
+  Progress progress;
+  uint8_t depth = 0;     // 0 = top level
+  uint8_t priority = 1;  // 1 = highest
+  bool done = false;     // for a repeating task: its rule has ended
+  bool repeating = false;
+  bool missed = false;       // a repeating task's latest missed occurrence
+  bool waitsMissed = false;  // the next occurrence, behind a missed one
+  bool dateUnknown = false;  // repeating, but today's date is not known
+};
+
+// The tasks in `root` and every notebook below it (all zeros = every
+// notebook), top-level tasks sorted by `sort`, each followed by its
+// subtasks in their order, two levels deep. A subtask whose parent is not
+// listed (another notebook, or done with Open) is listed at the top level,
+// and so are tasks in a loop of parents (synced copies can make one).
+// A repeating task gives a row for its latest missed date before `today`
+// and one for its next date; with `today` 0 (unknown), one row with no date.
+// With Open, done tasks are left out; their open subtasks move to the top
+// level.
+PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, TaskShow show, TaskSort sort, uint32_t today);
+
+// True when no subtask of `child`'s parent other than `child` is open, under
+// a parent that is open and does not repeat (spec "Last subtask done": then
+// the parent is offered, never ticked).
+bool lastOpenSubtask(const PimStore& store, const RecordId& child);
 
 }  // namespace pim::ui

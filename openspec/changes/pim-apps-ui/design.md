@@ -662,6 +662,14 @@ Delete sits inside the record's Details popup (spec "Details popup for settings"
 - **Trash:** a list screen of the Home app, opened from the Launcher tile, newest deletion first with the deleted date. It has its own action bar, Restore / Delete now / Empty Trash, instead of the list bar. A row tap selects the row; Restore and Delete now act on the selection. Empty Trash shows "Emptying Trash..." first, because each item writes its own markers to the card and many items take seconds.
 - **Shared code:** `lib/PimUi` `PimTrash.*` holds `deleteEffect`, `shortTitle` and `trashNewestFirst`, tested on the PC. The trash rules themselves are core-data-model design D13.
 
+### D26. Tasks list
+
+- **Rows drawn here:** each row has a tick box, priority, title, link mark, done/total subtasks and due date, so `TasksListScreen` draws them itself (D1) and registers two tap areas per row: the row, then the tick box over its left part. The newest tap area wins where they overlap. At Small density that is 24 areas plus the frame's 10, so organiser builds raise `UiAppHost`'s capacity from 24 to 36 (32 B a slot, 384 B more per open screen; other builds unchanged). Rejected: one area per row reading the tap's x from `InputDrag` (it also fires on every frame while the finger is held), and fewer rows than the density setting gives.
+- **Which tasks are listed:** top-level tasks in the shown notebooks, each followed by its subtasks in their order, two levels deep (a third level is reached by opening its parent, from 3.2). A subtask shows under its parent whatever its own notebook. A subtask whose parent is not listed (another notebook, or done under Open) is listed at the top level, so nothing open is lost. Tasks in a loop of parents (synced copies can make one) are listed at the top level.
+- **Repeating tasks:** a row for the latest missed date, marked "Missed", and one for the next date, kept together when sorting. Ticking completes the missed date first (the store's `handleTaskOccurrence`), so the next row's box is greyed while a missed one waits. A rule that has ended gives one ticked row under All. With no trusted clock the dates can't be worked out: one row, no date, not tickable. Skip is in the task view (3.2).
+- **Last subtask:** ticking the last open subtask of an open, non-repeating parent offers "Mark done" / "Leave open"; the parent is never ticked on its own. A repeating subtask is never done, so its parent is not offered.
+- **Show...:** Open tasks / All tasks, and the sort not in use (priority or due date). Kept in RAM like the shown notebook, not in settings: it is a view choice, and open tasks sorted by priority is a sensible start after a restart.
+
 ## Risks / Trade-offs
 
 - **[Lock and Private do not encrypt]** Anyone who removes the SD card can read
