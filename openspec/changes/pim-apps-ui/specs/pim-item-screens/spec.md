@@ -56,7 +56,7 @@ Every record view SHALL show an always-visible action bar with New, Edit, Link a
 - **THEN** the Link picker for "Fix fence" opens directly
 
 ### Requirement: List action bar and row taps
-Every list SHALL show an always-visible action bar with New, Search and Show... (the list's sort and display preferences). Tapping a row SHALL open that record; lists SHALL NOT depend on long-press or other hidden gestures.
+Every record list SHALL show an always-visible action bar with New, Search and Show... (the list's sort and display preferences). The Trash screen has its own actions instead (see "Trash screen"). Tapping a row SHALL open that record; lists SHALL NOT depend on long-press or other hidden gestures.
 
 #### Scenario: Opening from a list
 - **WHEN** a row in the Tasks list is tapped outside its tick-box area

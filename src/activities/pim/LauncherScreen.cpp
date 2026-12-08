@@ -56,8 +56,9 @@ bool LauncherScreen::tileEnabled(const LauncherApp tile) {
     case LauncherApp::Books:
     case LauncherApp::Settings:
     case LauncherApp::Files:
+    case LauncherApp::Trash:
       return true;
-    default:  // Weather, Clock, Calculator, Trash: later groups; Sync: no partner yet
+    default:  // Weather, Clock, Calculator: later groups; Sync: no partner yet
       return false;
   }
 }
@@ -122,6 +123,9 @@ void LauncherScreen::openTile(const LauncherApp tile) {
       return;
     case LauncherApp::Settings:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSettings);
+      return;
+    case LauncherApp::Trash:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTrash);
       return;
     case LauncherApp::Files:
       activityManager.goToFileBrowser();

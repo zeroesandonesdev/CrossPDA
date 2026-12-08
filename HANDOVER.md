@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) in progress: 2.1 to 2.4 done.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); next is group 3 (Tasks), which waits for the owner.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -330,6 +330,21 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     to the keys), titles up to 120. Emulator: Quick note by Left hold landed
     "buy milk" in Inbox and opened it; Add a line; New then cancel created
     nothing; a 300-byte body fits. 7.2 replaces all of this.
+  - Delete and Trash (2.5, design D25): the note view's Details is a popup
+    with only Delete until 6.2 builds the real Details popup.
+    `PimScreen::confirmDelete()` names the effect (one whole sentence per
+    role and count, for translators) through `PimScreen::confirmAction()`,
+    which shows the screen's `OptionPopup` in message mode (CrossPoint's
+    `ConfirmationActivity` cuts its body at 3 lines). `TrashScreen` (history
+    kind `kScreenTrash`, Home app, Launcher Trash tile): newest first with the
+    deleted date; tap selects; Restore / Delete now / Empty Trash. Logic in
+    `lib/PimUi` `PimTrash.*` (5 PC tests). Emulator: delete with a linked
+    note, Back to the list, Trash, Restore with its link, Delete now and
+    Empty Trash, all checked. Note: the emulator test screen re-seeds its
+    linked notes when "Warm-up drills" is missing, so a deleted one comes
+    back after a restart. `PimScreen` now holds `showOptions`,
+    `confirmAction`, `newNote` and `confirmDelete`; the last two move to the
+    `PimRecordScreen` base when the task view (3.2) arrives.
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
@@ -391,7 +406,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     `makeScreen()`.** `LauncherScreen` shows 12 tiles (`lib/PimUi`
     `PimLauncher.h` grid, PC tests; icons `PimLauncherIcons.h`, Lucide 40 px,
     regenerate from its manifest): Books, Settings (CrossPoint's for now) and
-    Files work; Weather, Clock, Calculator, Trash and Sync are greyed. Its
+    Files, Notes and Trash work; Weather, Clock, Calculator and Sync are greyed. Its
     action bar has Continue reading and Library. Greying: the SDK draws
     disabled icons and labels black on CrossPoint's renderer (no dithered
     text or bitmaps), so `PimScreen::greyOut()` clears every other pixel

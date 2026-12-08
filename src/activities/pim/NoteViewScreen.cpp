@@ -175,14 +175,21 @@ const char* NoteViewScreen::actionLabel(const uint8_t index) const {
   }
 }
 
-// Link arrives with task 6.1, Details with 6.2.
-bool NoteViewScreen::actionEnabled(const uint8_t index) const { return found && (index == kNew || index == kEdit); }
+// Link arrives with task 6.1. Details holds only Delete until task 6.2.
+bool NoteViewScreen::actionEnabled(const uint8_t index) const { return found && index != kLink; }
 
 void NoteViewScreen::onAction(const uint8_t index) {
   if (!found) return;
   if (index == kNew) {
     // Spec pim-item-screens "Record action bar": in the record's notebook (or the default, if it is gone).
     newNote(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store()));
+    return;
+  }
+  if (index == kDetails) {
+    const char* options[] = {tr(STR_DELETE)};
+    showOptions(tr(STR_DETAILS), options, 1, 0, [this](const int choice) {
+      if (choice == 0) confirmDelete(item);
+    });
     return;
   }
   if (index != kEdit) return;

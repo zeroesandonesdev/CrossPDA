@@ -2,6 +2,28 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 2.5: delete and Trash)
+
+- Delete from the note view's Details (a Delete-only popup until 6.2), with
+  a confirmation that names the effect ("It will be removed from 1 note. The
+  note is kept."), and the Trash screen from the Launcher tile: Restore,
+  Delete now, Empty Trash. `lib/PimUi` `PimTrash.*` with 5 PC tests. Design
+  D25 records the choices; the spec's list action bar rule now names Trash
+  as the exception.
+- Decisions: CrossPoint's `ConfirmationActivity` was dropped for the
+  screen's own message popup, because it cut the body at 3 lines and lost
+  the link sentence (seen in the emulator). Titles are shortened to 40
+  bytes so the sentence always fits.
+- Review fixes: one whole sentence per role and count instead of a
+  separately translated noun (agreement breaks in other languages);
+  `STR_DELETE` reused; "All 1 items" wording replaced; "Emptying Trash..."
+  shown while many items are written; D13 references corrected.
+- Sizes: x4pro flash 5,494,638 B, RAM 114,684 B; 1,508 PC tests pass.
+- Open: Empty Trash still writes one log entry per marker (batching like
+  compaction would make it fast); deleting a repeating series also removes
+  its changed occurrences, which the confirmation does not say yet (matters
+  once tasks and events can be deleted); Back gestures not checked.
+
 ## 2026-12-08 (pim-apps-ui 2.4: plain note editing, Quick note)
 
 - New (list and view), Edit (Title / Add a line / Note text) and the Quick

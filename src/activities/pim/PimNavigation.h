@@ -22,7 +22,8 @@ class PimNavigation {
     kScreenSettings = 2,
     kScreenButtonSettings = 3,
     kScreenNotes = 4,
-    kScreenNoteView = 5
+    kScreenNoteView = 5,
+    kScreenTrash = 6
   };
 
   // Whether an app's screens exist yet; the strip and the Launcher grey out

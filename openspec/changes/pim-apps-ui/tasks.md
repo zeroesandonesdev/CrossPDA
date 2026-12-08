@@ -32,7 +32,7 @@ or a `core-data-model` hardware check.
 - [x] 2.2 Build `PimListScreen` (D1 list protocol: selection, viewport, rows by density) and the Notes list in Memo style (manual order, move up/down, link marks); verify the `pim-item-screens` Notes list scenarios in the emulator at all three densities
 - [x] 2.3 Build the note view: formatted body (Noto Sans styles, underline line), source header for shared notes, paging with Left/Right, ticking a checkbox saves a new version; verify the `pim-text-entry` "lightly formatted" and checkbox scenarios in the emulator, and PC tests for the checkbox rewrite
 - [x] 2.4 Add plain-text editing for notes (title and body; body changes are added lines, or the whole of a short one-line body) with the existing keyboard until group 7 replaces it, and Quick note (`pim-navigation`); verify in the emulator that a quick note lands in the default notebook
-- [ ] 2.5 Add delete with confirmation naming the effect, and the Trash screen (restore, delete, empty); verify the `pim-item-screens` delete and Trash scenarios in the emulator
+- [x] 2.5 Add delete with confirmation naming the effect, and the Trash screen (restore, delete, empty); verify the `pim-item-screens` delete and Trash scenarios in the emulator
 
 ## 3. Tasks
 
@@ -55,7 +55,7 @@ or a `core-data-model` hardware check.
 ## 6. Links, Details, search and templates
 
 - [ ] 6.1 Show linked items on every record view and add the Link picker suited to the open record; following a link pushes, Back returns to the same position; verify the `pim-item-screens` link scenarios and `pim-navigation` "Following a link" in the emulator
-- [ ] 6.2 Add the Details popup (priority, notebook, due date, "Also a" roles, Private); verify the `pim-item-screens` Details scenarios in the emulator
+- [ ] 6.2 Add the Details popup (priority, notebook, due date, "Also a" roles, Private); verify the `pim-item-screens` Details scenarios in the emulator. Move Delete into it: the note view's Details is a Delete-only popup until then (D25)
 - [ ] 6.3 Add global search (results grouped by role, title matches first) from the Launcher and a button action; verify the `pim-navigation` search scenarios in the emulator
 - [ ] 6.4 Add New from a template; verify the `pim-item-screens` template scenario in the emulator
 

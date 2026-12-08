@@ -13,6 +13,7 @@
 #include <PimDateFormat.h>
 #include <PimNoteEdit.h>
 #include <PimStatusStrip.h>
+#include <PimTrash.h>
 
 #include <algorithm>
 #include <utility>
@@ -151,6 +152,67 @@ void PimScreen::newNote(const pim::RecordId& notebook) {
     }
     PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, AppSlot::Notes, note.id);
   });
+}
+
+namespace {
+
+// One whole sentence per role and count, so translators can agree the words.
+StrId linkSentence(const uint8_t role, const bool many) {
+  switch (role) {
+    case pim::kRoleTask:
+      return many ? StrId::STR_PIM_DELETE_LINKS_TASKS : StrId::STR_PIM_DELETE_LINKS_TASK;
+    case pim::kRoleEvent:
+      return many ? StrId::STR_PIM_DELETE_LINKS_EVENTS : StrId::STR_PIM_DELETE_LINKS_EVENT;
+    case pim::kRoleContact:
+      return many ? StrId::STR_PIM_DELETE_LINKS_CONTACTS : StrId::STR_PIM_DELETE_LINKS_CONTACT;
+    case pim::kRoleNote:
+      return many ? StrId::STR_PIM_DELETE_LINKS_NOTES : StrId::STR_PIM_DELETE_LINKS_NOTE;
+    default:
+      return many ? StrId::STR_PIM_DELETE_LINKS_ITEMS : StrId::STR_PIM_DELETE_LINKS_ITEM;
+  }
+}
+
+}  // namespace
+
+void PimScreen::confirmDelete(const pim::RecordId& id) {
+  if (!PIM_SERVICE.isOpen()) return;
+  pim::PimStore& store = PIM_SERVICE.store();
+  const pim::ItemSummary* item = store.summary(id);
+  if (!item) return;
+  // Spec pim-item-screens "Deleting asks for confirmation and names the effect"
+  // and "Trash screen". The title is shortened so both sentences fit the popup.
+  char title[48];
+  pim::ui::shortTitle(item->title.empty() ? tr(STR_PIM_UNTITLED) : item->title.c_str(), title, sizeof(title), 40);
+  char message[320];
+  int n = snprintf(message, sizeof(message), tr(STR_PIM_DELETE_TRASH_FORMAT), title);
+  const pim::ui::DeleteEffect effect = pim::ui::deleteEffect(store, id);
+  if (effect.linked > 0 && n >= 0 && static_cast<size_t>(n) < sizeof(message)) {
+    snprintf(message + n, sizeof(message) - n, " ");
+    ++n;
+    snprintf(message + n, sizeof(message) - n, I18N.get(linkSentence(effect.role, effect.linked > 1)),
+             static_cast<unsigned>(effect.linked));
+  }
+  confirmAction(tr(STR_DELETE), message, tr(STR_DELETE), [this, id] {
+    if (!PIM_SERVICE.store().trashItem(id)) {
+      LOG_ERR("PIM", "Not moved to Trash");
+      return;
+    }
+    if (!PimNavigation::back(renderer, mappedInput)) PimNavigation::openApp(renderer, mappedInput, currentApp);
+  });
+}
+
+void PimScreen::confirmAction(const char* title, const char* message, const char* confirmLabel,
+                              std::function<void()> onConfirm) {
+  app.clearTapFlash();
+  const char* options[] = {tr(STR_CANCEL), confirmLabel};
+  {
+    RenderLock lock;  // render() reads the popup's strings
+    if (!popup) popup = std::make_unique<OptionPopup>();
+    popup->showMessage(title, message, options, 2, 0, [onConfirm = std::move(onConfirm)](const int choice) {
+      if (choice == 1) onConfirm();
+    });
+  }
+  requestUpdate();
 }
 
 void PimScreen::loop() {

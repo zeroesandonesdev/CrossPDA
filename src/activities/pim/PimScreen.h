@@ -72,9 +72,15 @@ class PimScreen : public Activity, protected UiAppHost {
   // open it takes every input; onSelect runs on the loop task. Loop task.
   void showOptions(const char* title, const char* const* labels, int count, int current,
                    std::function<void(int)> onSelect);
+  // A Cancel / `confirmLabel` popup with a wrapped message of up to six
+  // lines; `onConfirm` runs on the loop task.
+  void confirmAction(const char* title, const char* message, const char* confirmLabel, std::function<void()> onConfirm);
   // New and Quick note: the keyboard, then the typed note in `notebook`,
   // opened in its view. Nothing is created if the keyboard is cancelled.
   void newNote(const pim::RecordId& notebook);
+  // Delete from a record view: asks first, naming what happens to linked
+  // items and the 30 days in Trash, then moves the item to Trash and goes Back.
+  void confirmDelete(const pim::RecordId& id);
   // True if content rows take long presses (they need fui::InputLongPress).
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.

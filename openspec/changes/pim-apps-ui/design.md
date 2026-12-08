@@ -652,6 +652,16 @@ piece:
 13. highlights to Notes;
 14. Calculator.
 
+### D25. Delete and Trash screens
+
+Delete sits inside the record's Details popup (spec "Details popup for settings"). Until task 6.2 builds the full popup, Details in the note view is a popup with Delete as its only option.
+
+- **Confirmation:** `PimScreen::confirmAction` shows the screen's own `OptionPopup` in message mode (Cancel and a confirm label, up to six wrapped lines). CrossPoint's `ConfirmationActivity` was tried first, but it cuts its body at three lines, which loses the "removed from N notes" sentence the spec requires. Titles are shortened to 40 bytes, cut between characters, so the effect sentence always fits.
+- **Effect wording:** one whole sentence per role and count (`STR_PIM_DELETE_LINKS_TASK`, `..._TASKS`, and the same for event, contact, note and linked item). CrossPoint has no plural system, and joining a separately translated noun into a sentence breaks gender, case and plural agreement in other languages.
+- **After deleting:** the item goes to Trash and Back returns to the previous screen (or the app's main screen if there is none).
+- **Trash:** a list screen of the Home app, opened from the Launcher tile, newest deletion first with the deleted date. It has its own action bar, Restore / Delete now / Empty Trash, instead of the list bar. A row tap selects the row; Restore and Delete now act on the selection. Empty Trash shows "Emptying Trash..." first, because each item writes its own markers to the card and many items take seconds.
+- **Shared code:** `lib/PimUi` `PimTrash.*` holds `deleteEffect`, `shortTitle` and `trashNewestFirst`, tested on the PC. The trash rules themselves are core-data-model design D13.
+
 ## Risks / Trade-offs
 
 - **[Lock and Private do not encrypt]** Anyone who removes the SD card can read
