@@ -14,13 +14,14 @@ class NotesListScreen final : public PimListScreen {
 
  protected:
   const char* title() const override;
-  uint8_t actionCount() const override { return arranging ? 4 : 3; }
+  uint8_t actionCount() const override { return 3; }  // arranging: Back ends it
   const char* actionLabel(uint8_t index) const override;
   bool actionEnabled(uint8_t index) const override;
   void onAction(uint8_t index) override;
   void onEnterScreen() override;
   void onNotebookChanged() override;
   bool onBack() override;
+  bool backEnabled() const override;
 
   uint32_t listCount() const override { return static_cast<uint32_t>(rows.size()); }
   void fillRow(uint32_t index, freeink::ui::ListItem& item) const override;

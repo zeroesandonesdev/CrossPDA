@@ -13,8 +13,9 @@
 #include "components/UiAppHost.h"
 
 // Base of every organiser screen (design D1): draws the fixed frame from
-// spec pim-appearance and routes its taps. Subclasses fill the content area
-// and name up to four actions.
+// spec pim-appearance and routes its taps. The action bar starts with Back
+// (design D28); subclasses fill the content area and name up to three more
+// actions.
 //
 // title(), actionCount(), actionLabel() and buildContent() run on the render
 // task; change what they read under RenderLock and return pointers that stay
@@ -54,6 +55,9 @@ class PimScreen : public Activity, protected UiAppHost {
   // `content`. Register content handlers in onEnterScreen().
   virtual void buildContent(UiScreen& screen, freeink::ui::Rect content) {}
   virtual void onEnterScreen() {}
+  // The screen's own actions, after Back; more than kMaxScreenActions are
+  // not drawn (and logged).
+  static constexpr uint8_t kMaxScreenActions = pim::ui::kMaxActions - 1;
   virtual uint8_t actionCount() const { return 0; }
   virtual const char* actionLabel(uint8_t index) const { return ""; }
   // A disabled action is greyed and ignores taps.
@@ -93,6 +97,10 @@ class PimScreen : public Activity, protected UiAppHost {
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.
   virtual bool onBack() { return false; }
+  // Whether the Back action is live: a screen whose onBack() acts must say
+  // so here. By default, whether the history has a screen behind this one.
+  // Render task, like actionCount().
+  virtual bool backEnabled() const;
   pim::ui::AppSlot appSlot() const { return currentApp; }
   // Runs a button action, or an action bar entry that means the same.
   void runButtonAction(pim::ui::ButtonAction action);
@@ -105,6 +113,8 @@ class PimScreen : public Activity, protected UiAppHost {
   std::unique_ptr<OptionPopup> popup;
   // The same for every screen (design D4): Home, or an app's list if it exists.
   void onAppSlot(pim::ui::AppSlot slot);
+  // The Back button and the Back action: onBack(), else the history.
+  void goBack();
   // The action for this frame's button presses, or None.
   pim::ui::ButtonAction pressedButtonAction() const;
   static void frameScreen(UiScreen& screen, void* user);
@@ -115,6 +125,7 @@ class PimScreen : public Activity, protected UiAppHost {
   static void onFrameEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::ui::AppSlot currentApp;
+  bool historyBehind = false;  // set on entry: the history has a screen behind this one
   // Loop task: when it last compared the strip with the clock.
   unsigned long lastStripCheck = 0;
   // The key last asked for, so a slow refresh isn't requested twice.

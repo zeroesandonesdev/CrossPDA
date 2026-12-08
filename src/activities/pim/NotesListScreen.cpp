@@ -15,7 +15,7 @@ namespace fui = freeink::ui;
 namespace {
 
 enum ListAction : uint8_t { kNew, kSearch, kShow };
-enum ArrangeAction : uint8_t { kUp, kDown, kToTop, kDone };
+enum ArrangeAction : uint8_t { kUp, kDown, kToTop };
 
 const fui::BitmapRef kLinkMark = fui::bitmapFromIcon(icon_pim_link_20);
 
@@ -48,6 +48,8 @@ bool NotesListScreen::onBack() {
   setArranging(false);
   return true;
 }
+
+bool NotesListScreen::backEnabled() const { return arranging || PimScreen::backEnabled(); }
 
 void NotesListScreen::loadNotes(const pim::RecordId& select, const bool restorePage) {
   pim::PVector<NoteRow> loaded;
@@ -112,10 +114,8 @@ const char* NotesListScreen::actionLabel(const uint8_t index) const {
         return tr(STR_PIM_MOVE_UP);
       case kDown:
         return tr(STR_PIM_MOVE_DOWN);
-      case kToTop:
-        return tr(STR_PIM_TO_TOP);
       default:
-        return tr(STR_DONE);
+        return tr(STR_PIM_TO_TOP);
     }
   }
   switch (index) {
@@ -129,7 +129,7 @@ const char* NotesListScreen::actionLabel(const uint8_t index) const {
 }
 
 bool NotesListScreen::actionEnabled(const uint8_t index) const {
-  if (arranging) return index == kDone || selectedRow >= 0;
+  if (arranging) return selectedRow >= 0;
   return index != kSearch;  // Search arrives with task 6.3
 }
 
@@ -154,11 +154,8 @@ void NotesListScreen::onAction(const uint8_t index) {
     case kDown:
       move(pim::ui::NoteMove::Down);
       return;
-    case kToTop:
-      move(pim::ui::NoteMove::ToTop);
-      return;
     default:
-      setArranging(false);
+      move(pim::ui::NoteMove::ToTop);
       return;
   }
 }

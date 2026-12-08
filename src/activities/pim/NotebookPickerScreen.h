@@ -26,6 +26,7 @@ class NotebookPickerScreen final : public PimScreen {
   void onAction(uint8_t index) override;
   bool onButtonAction(pim::ui::ButtonAction action) override;
   bool onBack() override;
+  bool backEnabled() const override { return true; }  // up a level, or close
   bool usesLongPress() const override { return true; }
 
  private:

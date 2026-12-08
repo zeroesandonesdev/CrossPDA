@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) 3.1-3.2 done; the owner's review of 2026-12-08 added 3.3-3.6 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). Next: 3.3, then group 4 (Calendar).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) 3.1-3.3 done; the owner's review of 2026-12-08 added 3.3-3.6 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). Next: 3.4, then 3.5-3.6, then group 4 (Calendar).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -366,6 +366,22 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     "Mark done" and untick in the view, priority, typed date "24 12", the
     "not a date" message, repeat monthly, and the note view's Delete after
     the refactor, all checked. Tap areas: 10 + 1 + 2 + 8 x 2 = 29 of 36.
+  - Back (3.3, design D28): the `PimScreen` frame draws Back as the first
+    action-bar button on every screen; screens declare at most 3 actions of
+    their own (`kMaxScreenActions`; more are logged and not drawn), indexes
+    unchanged. Back and the Back button both run `goBack()`: `onBack()`,
+    else the history. A screen whose `onBack()` acts must override
+    `backEnabled()` (the picker: always; Notes while moving notes). By
+    default Back is live when the history had a screen behind this one on
+    entry (read in `onEnter()`, not on the render task). Interim until 3.4:
+    record views are Back / New / Edit / Details (Link, greyed before, moves
+    into Details in 3.5; `STR_PIM_LINK` unused until then). Shortened labels
+    (shown to the owner, awaiting comment): Launcher "Resume", Trash
+    "Delete" / "Empty", picker "Previous" / "Next"; moving notes ends with
+    Back instead of Done. Emulator: Launcher greyed, note -> list ->
+    Launcher, task view, Trash, Settings -> Buttons -> Settings, picker
+    Back closing it, moving notes ended by Back, all checked. The emulator
+    test screen logs "too many actions" (it declares 4); harmless.
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

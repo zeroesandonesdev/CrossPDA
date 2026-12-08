@@ -133,7 +133,7 @@ void NotebookPickerScreen::buildContent(UiScreen& screen, const fui::Rect /*cont
 }
 
 const char* NotebookPickerScreen::actionLabel(const uint8_t index) const {
-  return index == 0 ? tr(STR_PREV_PAGE) : tr(STR_NEXT_PAGE);
+  return index == 0 ? tr(STR_PIM_PREVIOUS) : tr(STR_PIM_NEXT);
 }
 
 void NotebookPickerScreen::onAction(const uint8_t index) {
@@ -160,7 +160,6 @@ void NotebookPickerScreen::turnPage(const int delta) {
 
 // Back goes up a level, and closes the picker at the top.
 bool NotebookPickerScreen::onBack() {
-  app.clearTapFlash();
   if (level == pim::RecordId{}) {
     finish();
   } else {

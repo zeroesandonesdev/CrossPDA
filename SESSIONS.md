@@ -2,6 +2,24 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 3.3: Back on every screen)
+
+- Back is the first action-bar button on every organiser screen, drawn by
+  the shared frame; greyed when there is nowhere to go back to (Launcher or
+  Today from Home). The Back button and the bar button share one path.
+- Screens keep at most three actions of their own: record views are New /
+  Edit / Details until 3.4 (Link, which was greyed, moves into Details in
+  3.5); moving notes ends with Back instead of Done.
+- Labels shortened to fit a quarter of the bar: Launcher "Resume", Trash
+  "Delete" / "Empty" (confirmations keep the full words), picker
+  "Previous" / "Next". Shown to the owner; awaiting comment.
+- Review fixes: Back's enabled state is read when the screen opens, not on
+  the render task (no race with the history); the tap highlight is cleared
+  in one place; a screen with too many actions is logged; the Trash key is
+  `STR_PIM_EMPTY_TRASH_SHORT` so translators see it is a verb.
+- Sizes: x4pro flash 5,527,366 B, RAM 114,692 B; default flash 5,464,543 B
+  (+152 B of strings), RAM 67,920 B; 1,521 PC tests pass.
+
 ## 2026-12-08 (pim-apps-ui: owner review, spec revision)
 
 - The owner tested groups 1-3 and asked for: an on-screen Back, notes

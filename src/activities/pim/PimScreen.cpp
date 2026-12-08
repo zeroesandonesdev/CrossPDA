@@ -41,6 +41,7 @@ namespace {
 // One handler for the whole frame, so subclasses keep five of the six.
 constexpr fui::ActionId kActionFrame = 1;
 constexpr int16_t kValueNotebook = 0;
+constexpr int16_t kValueBack = 1;
 constexpr int16_t kValueFirstAction = 10;
 constexpr int16_t kValueFirstAppSlot = 20;
 
@@ -98,6 +99,9 @@ PimScreen::PimScreen(std::string name, GfxRenderer& renderer, MappedInputManager
 
 void PimScreen::onEnter() {
   Activity::onEnter();
+  // Read here: the history changes on the loop task, and only while the
+  // screen is replaced.
+  historyBehind = PIM_SERVICE.history().size() > 1;
   resetUi();
   app.on(kActionFrame, &PimScreen::onFrameEvent, this);
   onEnterScreen();
@@ -243,11 +247,16 @@ void PimScreen::loop() {
     runButtonAction(action);
     return;
   }
-  if (mappedInput.wasReleased(MappedInputManager::Button::Back) && !onBack()) {
-    app.clearTapFlash();
-    PimNavigation::back(renderer, mappedInput);
-  }
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) goBack();
 }
+
+void PimScreen::goBack() {
+  app.clearTapFlash();  // Back leaves the screen or changes its level
+  if (onBack()) return;
+  PimNavigation::back(renderer, mappedInput);
+}
+
+bool PimScreen::backEnabled() const { return historyBehind; }
 
 pim::ui::ButtonAction PimScreen::pressedButtonAction() const {
   using pim::ui::PimButton;
@@ -436,18 +445,19 @@ void PimScreen::buildFrame(UiScreen& screen) {
                                       static_cast<int16_t>(frame.title.height - kRuleWidth)});
   }
 
-  // Action bar: up to four equal buttons.
+  // Action bar: Back, then up to three of the screen's actions, equal widths.
   ruleAbove(target, toRect(frame.actionBar));
-  const uint8_t actions = std::min<uint8_t>(actionCount(), pim::ui::kMaxActions);
+  if (actionCount() > kMaxScreenActions) LOG_ERR("PIM", "%s: too many actions", title());
+  const uint8_t actions = static_cast<uint8_t>(1 + std::min<uint8_t>(actionCount(), kMaxScreenActions));
   fui::StyleSet actionStyles = fui::defaultButtonStyles();
   actionStyles.disabled = actionStyles.normal;  // greyOut() does the greying
   for (uint8_t i = 0; i < actions; ++i) {
     fui::ButtonProps button;
-    button.label = actionLabel(i);
-    button.enabled = actionEnabled(i);
+    button.label = i == 0 ? tr(STR_PIM_BACK) : actionLabel(static_cast<uint8_t>(i - 1));
+    button.enabled = i == 0 ? backEnabled() : actionEnabled(static_cast<uint8_t>(i - 1));
     button.styles = actionStyles;
     button.action = kActionFrame;
-    button.value = static_cast<int16_t>(kValueFirstAction + i);
+    button.value = static_cast<int16_t>(i == 0 ? kValueBack : kValueFirstAction + i - 1);
     button.minTouchSize = pim::ui::kMinTouchSize;
     button.radius = 6;
     button.text.font = theme.fontBody;
@@ -572,10 +582,12 @@ void PimScreen::onFrameEvent(const fui::ActionEvent& event, void* user) {
   const int16_t value = event.value;
   if (value == kValueNotebook) {
     self->onNotebookPicker();
+  } else if (value == kValueBack) {
+    if (self->backEnabled()) self->goBack();
   } else if (value >= kValueFirstAppSlot && value < kValueFirstAppSlot + pim::ui::kAppSlotCount) {
     self->app.clearTapFlash();  // the tap leaves this screen
     self->onAppSlot(static_cast<AppSlot>(value - kValueFirstAppSlot));
-  } else if (value >= kValueFirstAction && value < kValueFirstAction + pim::ui::kMaxActions &&
+  } else if (value >= kValueFirstAction && value < kValueFirstAction + kMaxScreenActions &&
              value - kValueFirstAction < self->actionCount() &&
              self->actionEnabled(static_cast<uint8_t>(value - kValueFirstAction))) {
     self->onAction(static_cast<uint8_t>(value - kValueFirstAction));

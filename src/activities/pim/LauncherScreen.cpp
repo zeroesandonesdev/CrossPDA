@@ -100,7 +100,7 @@ void LauncherScreen::buildContent(UiScreen& screen, const fui::Rect content) {
 }
 
 const char* LauncherScreen::actionLabel(const uint8_t index) const {
-  return index == 0 ? tr(STR_CONTINUE_READING) : tr(STR_LIBRARY);
+  return index == 0 ? tr(STR_PIM_RESUME_BOOK) : tr(STR_LIBRARY);  // short: Back takes a quarter of the bar
 }
 
 void LauncherScreen::onAction(const uint8_t index) {

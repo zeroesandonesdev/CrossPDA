@@ -36,7 +36,9 @@ TrashScreen::TrashScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
 
 const char* TrashScreen::title() const { return tr(STR_PIM_TRASH); }
 
-const char* TrashScreen::emptyText() const { return emptying ? tr(STR_PIM_EMPTYING_TRASH) : tr(STR_PIM_TRASH_IS_EMPTY); }
+const char* TrashScreen::emptyText() const {
+  return emptying ? tr(STR_PIM_EMPTYING_TRASH) : tr(STR_PIM_TRASH_IS_EMPTY);
+}
 
 void TrashScreen::onEnterScreen() {
   PimListScreen::onEnterScreen();
@@ -88,10 +90,10 @@ const char* TrashScreen::actionLabel(const uint8_t index) const {
   switch (index) {
     case kRestore:
       return tr(STR_PIM_RESTORE);
-    case kDeleteNow:
-      return tr(STR_PIM_DELETE_NOW);
+    case kDeleteNow:  // short labels: Back takes a quarter of the bar
+      return tr(STR_DELETE);
     default:
-      return tr(STR_PIM_EMPTY_TRASH);
+      return tr(STR_PIM_EMPTY_TRASH_SHORT);
   }
 }
 

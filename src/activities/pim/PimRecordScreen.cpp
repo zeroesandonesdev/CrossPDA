@@ -21,14 +21,12 @@ const char* PimRecordScreen::actionLabel(const uint8_t index) const {
       return tr(STR_PIM_NEW);
     case kEdit:
       return tr(STR_PIM_EDIT);
-    case kLink:
-      return tr(STR_PIM_LINK);
     default:
       return tr(STR_DETAILS);
   }
 }
 
-bool PimRecordScreen::actionEnabled(const uint8_t index) const { return found && index != kLink; }
+bool PimRecordScreen::actionEnabled(const uint8_t index) const { return found; }
 
 void PimRecordScreen::onAction(const uint8_t index) {
   if (!found) return;
@@ -98,6 +96,5 @@ void PimRecordScreen::confirmDelete() {
     if (!PimNavigation::back(renderer, mappedInput)) PimNavigation::openApp(renderer, mappedInput, appSlot());
   });
 }
-
 
 #endif  // CROSSPDA_PIM
