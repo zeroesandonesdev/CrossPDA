@@ -79,6 +79,7 @@ void TaskViewScreen::onEnterScreen() {
   app.on(kOpenAction, &TaskViewScreen::onEvent, this);
   app.on(kOccurrenceAction, &TaskViewScreen::onEvent, this);
   app.on(kTitleAction, &TaskViewScreen::onEvent, this);
+  registerLinked();
   load();
 }
 
@@ -135,6 +136,7 @@ void TaskViewScreen::load() {
     }
   }
   notebook = task.notebook;
+  loadLinked();
   {
     RenderLock lock;
     found = ok;
@@ -186,15 +188,21 @@ void TaskViewScreen::onNew() {
   });
 }
 
+// Spec pim-item-screens "Details menu for settings and links"; each choice
+// saves at once (design D28). Category and Link are not here yet (design D27).
 void TaskViewScreen::onDetails() {
-  const char* options[] = {tr(STR_PIM_TITLE), tr(STR_PIM_DUE_DATE), tr(STR_PIM_PRIORITY), tr(STR_PIM_REPEAT)};
-  showOptions(tr(STR_DETAILS), options, 4, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
+  const char* options[] = {tr(STR_PIM_TITLE), tr(STR_PIM_DUE_DATE), tr(STR_PIM_PRIORITY), tr(STR_PIM_REPEAT),
+                           tr(STR_PIM_ADD_NOTE)};
+  showOptions(tr(STR_DETAILS), options, 5, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
 }
 
 void TaskViewScreen::edit(const EditPart part) {
   switch (part) {
     case EditPart::Title:
       editTitle();
+      return;
+    case EditPart::AddNote:
+      addNote();
       return;
     case EditPart::DueDate:
       editDueDate();
@@ -469,7 +477,12 @@ void TaskViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
     y = static_cast<int16_t>(y + smallHeight * 3 + kGap);
   }
 
-  // Subtasks, a page at a time.
+  // Linked items, then subtasks a page at a time.
+  const int16_t linkedRows = linkedHeight();
+  if (linkedRows > 0) {
+    drawLinked(screen, fui::Rect{content.x, y, content.width, linkedRows});
+    y = static_cast<int16_t>(y + linkedRows + kGap);
+  }
   if (subtasks.empty()) {
     subtasksShown = 0;
     return;

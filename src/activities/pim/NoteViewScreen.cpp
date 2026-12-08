@@ -161,6 +161,7 @@ void NoteViewScreen::onEnterScreen() {
   app.on(kBoxAction, &NoteViewScreen::onBoxEvent, this);
   app.on(kTitleAction, &NoteViewScreen::onTitleEvent, this);
   app.on(kBodyAction, &NoteViewScreen::onBodyEvent, this);
+  registerLinked();
   const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
   if (!history.empty() && history.top().item == item) {
     restoreOffset = static_cast<uint32_t>(std::max<int64_t>(0, history.top().anchor.time));
@@ -177,6 +178,7 @@ void NoteViewScreen::load() {
 
 void NoteViewScreen::show(pim::Item& note, const bool ok) {
   notebook = note.notebook;
+  loadLinked();
   pim::ui::ParsedMarkdown fresh;
   char header[sizeof(source)] = "";
   if (ok) {
@@ -266,7 +268,9 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const int16_t pageHeight = static_cast<int16_t>(content.height - kTop - footer);
   const int16_t titleHeight = static_cast<int16_t>(renderer.getLineHeight(kTitleFont));
   const int16_t sourceHeight = source[0] ? static_cast<int16_t>(renderer.getLineHeight(SMALL_FONT_ID)) : 0;
-  const int16_t header = static_cast<int16_t>(titleHeight + sourceHeight + kHeaderGap);
+  // Linked items sit under the title on the first page.
+  const int16_t linkedRows = linkedHeight();
+  const int16_t header = static_cast<int16_t>(titleHeight + sourceHeight + linkedRows + kHeaderGap);
   pim::ui::NoteLayoutParams params;
   params.width = width;
   params.pageHeight = pageHeight;
@@ -310,6 +314,10 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
     if (source[0]) {
       renderer.drawText(SMALL_FONT_ID, left, top + titleHeight,
                         renderer.truncatedText(SMALL_FONT_ID, source, width).c_str());
+    }
+    if (linkedRows > 0) {
+      drawLinked(screen, fui::Rect{content.x, static_cast<int16_t>(top + titleHeight + sourceHeight), content.width,
+                                   linkedRows});
     }
   }
 

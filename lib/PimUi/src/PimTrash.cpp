@@ -5,26 +5,15 @@
 
 namespace pim::ui {
 
-uint8_t mainRole(const uint8_t roles) {
-  for (const uint8_t role : {kRoleTask, kRoleEvent, kRoleContact, kRoleNote}) {
-    if (roles & role) return role;
-  }
-  return 0;
-}
-
 DeleteEffect deleteEffect(const PimStore& store, const RecordId& id) {
   DeleteEffect effect;
   bool first = true;
-  for (const PimStore::LinkView& link : store.linksOf(id)) {
-    if (link.type != LinkType::Attached) continue;  // tags and subtasks are not "linked items"
-    const ItemSummary* other = store.summary(link.other);
-    if (!other || other->is(ItemSummary::kTrashed)) continue;
+  for (const LinkedItem& item : linkedItems(store, id)) {
     ++effect.linked;
-    const uint8_t role = mainRole(other->roles);
     if (first) {
-      effect.role = role;
+      effect.role = item.role;
       first = false;
-    } else if (effect.role != role) {
+    } else if (effect.role != item.role) {
       effect.role = 0;
     }
   }

@@ -2,6 +2,30 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 3.6: Details menu and linked items)
+
+- Task Details gained Add note: New note (typed, created in the task's
+  notebook, attached and opened in the current app) or Existing note (the 20
+  most recently changed notes not yet linked). Note and task views list
+  linked items (link mark, role, title), each opening with one tap; Back
+  returns. Logic in `lib/PimUi` `PimLinks.*`; the Delete confirmation now
+  counts the same linked items (a link each way from sync counts once).
+- Decided without the owner, to be confirmed: Link is left out of Details
+  rather than greyed until 6.1, because CrossPoint's `OptionPopup` can't
+  grey an entry; and with more than three links the third row opens a list
+  of them all, against the spec's "never in a menu", because the task view
+  already uses up to 33 of 36 tap areas (design D27).
+- Reviews found and we fixed: the note layout not redone when a link went,
+  an unbounded copy of every note when listing recent ones, the "N more"
+  count and its list disagreeing, a new attached note jumping to Notes,
+  wording ("Linked items", a translatable "%s: %s").
+- The scratchpad helper scripts for the emulator were wiped mid-session and
+  restored from the session transcript (the copies under
+  `crosspoint-builder-test/tools` were not affected).
+- The owner then approved 3.7 and group 4 (Calendar) in one go.
+- Open: owner comment on the two departures above, the 3.3 short labels and
+  "Enter" vs "New line".
+
 ## 2026-12-08 (pim-apps-ui 3.5: the note editor, brought forward)
 
 - The owner asked why the keyboard was a full page rather than an overlay as

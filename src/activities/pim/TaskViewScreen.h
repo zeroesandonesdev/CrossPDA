@@ -15,9 +15,10 @@
 // repeating task its missed and next dates with Done and Skip; its notes;
 // then its subtasks two levels deep ("Subtasks are shown two levels deep"),
 // each tickable and opening its own view. Previous and Next page through
-// the subtasks. Tapping the title edits it; Details changes the title, due
-// date, priority or repeat (design D27). New on a task opened from Tasks
-// makes a subtask of it.
+// the subtasks. Its linked items are listed above the subtasks. Tapping the
+// title edits it; Details changes the title, due date, priority or repeat
+// and adds notes (design D27, D28). New on a task opened from Tasks makes a
+// subtask of it.
 class TaskViewScreen final : public PimRecordScreen {
  public:
   TaskViewScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::RecordId& item,
@@ -27,6 +28,7 @@ class TaskViewScreen final : public PimRecordScreen {
   const char* title() const override;
   void onNew() override;
   void onDetails() override;
+  void reload() override { load(); }
   void onEnterScreen() override;
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void renderOverlay() override { rowsDrawn = true; }
@@ -42,7 +44,7 @@ class TaskViewScreen final : public PimRecordScreen {
 
   // Loop task: reads the task and its subtasks, then swaps them in under RenderLock.
   void load();
-  enum class EditPart : uint8_t { Title, DueDate, Priority, Repeat };
+  enum class EditPart : uint8_t { Title, DueDate, Priority, Repeat, AddNote };  // Details order
   void edit(EditPart part);
   void editTitle();
   void editDueDate();
@@ -63,10 +65,9 @@ class TaskViewScreen final : public PimRecordScreen {
   char nextText[pim::ui::kDateTextSize + 32] = "";
   char subtaskHeading[48] = "";
   pim::PVector<TaskRowView> subtasks;
-  uint32_t subtaskTop = 0;  // first subtask row shown; loop task writes under RenderLock
-  std::atomic<uint8_t> subtasksShown{0};
-  std::atomic<uint32_t> drawnTop{
-      0};  // written by the render task: the first row drawn  // written by the render task: rows that fit, for paging
+  uint32_t subtaskTop = 0;                // first subtask row shown; loop task writes under RenderLock
+  std::atomic<uint8_t> subtasksShown{0};  // written by the render task: rows that fit, for paging
+  std::atomic<uint32_t> drawnTop{0};      // written by the render task: the first row drawn
   std::atomic<bool> rowsDrawn{false};
   // Loop task.
   uint32_t dueDate = 0;

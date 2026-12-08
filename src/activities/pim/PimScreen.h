@@ -88,7 +88,9 @@ class PimScreen : public Activity, protected UiAppHost {
                      const char* cancelLabel = nullptr);
   // New and Quick note: the keyboard, then the typed note in `notebook`,
   // opened in its view. Nothing is created if the keyboard is cancelled.
-  void newNote(const pim::RecordId& notebook);
+  // With `attachTo`, the note is attached to that item and opened in this
+  // screen's app, as linked items are (Add note).
+  void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{});
   // Ticks or unticks `task` (for a repeating task, completes its missed or
   // next date), then calls `reload`. After the last open subtask, offers to
   // tick the parent (spec "Last subtask done"). Loop task.

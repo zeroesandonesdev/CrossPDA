@@ -4,12 +4,20 @@
 
 #include <I18n.h>
 #include <Logging.h>
+#include <PimNotebookPicker.h>
 #include <PimTrash.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <string>
+#include <vector>
 
+#include "PimListIcons.h"
 #include "PimNavigation.h"
 #include "PimService.h"
+#include "fontIds.h"
+
+namespace fui = freeink::ui;
 
 PimRecordScreen::PimRecordScreen(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput,
                                  const pim::ui::AppSlot app, const pim::RecordId& item)
@@ -90,6 +98,190 @@ void PimRecordScreen::confirmDelete() {
       return;
     }
     if (!PimNavigation::back(renderer, mappedInput)) PimNavigation::openApp(renderer, mappedInput, appSlot());
+  });
+}
+
+namespace {
+
+constexpr int16_t kLinkedRowHeight = 44;
+constexpr int16_t kSide = 16;
+constexpr int16_t kRoleWidth = 76;
+constexpr size_t kAttachChoices = 20;  // recent notes offered
+constexpr size_t kMaxListed = 40;      // in the list of all linked items
+const fui::BitmapRef kLinkMark = fui::bitmapFromIcon(icon_pim_link_20);
+
+const char* roleLabel(const uint8_t role) {
+  switch (role) {
+    case pim::kRoleTask:
+      return tr(STR_PIM_ROLE_TASK);
+    case pim::kRoleEvent:
+      return tr(STR_PIM_ROLE_EVENT);
+    case pim::kRoleContact:
+      return tr(STR_PIM_ROLE_CONTACT);
+    default:
+      return tr(STR_PIM_ROLE_NOTE);
+  }
+}
+
+}  // namespace
+
+void PimRecordScreen::registerLinked() { app.on(kLinkedAction, &PimRecordScreen::onLinkedEvent, this); }
+
+void PimRecordScreen::loadLinked() {
+  pim::PVector<LinkedRow> rows;
+  if (PIM_SERVICE.isOpen()) {
+    const pim::PimStore& store = PIM_SERVICE.store();
+    const pim::PVector<pim::ui::LinkedItem> items = pim::ui::linkedItems(store, item);
+    rows.reserve(items.size());
+    for (const pim::ui::LinkedItem& linkedItem : items) {
+      const pim::ItemSummary* summary = store.summary(linkedItem.id);
+      if (!summary) continue;
+      LinkedRow row;
+      row.id = linkedItem.id;
+      row.role = linkedItem.role;
+      row.opens = (summary->roles & (pim::kRoleTask | pim::kRoleNote)) != 0;
+      row.title = summary->title;
+      rows.push_back(std::move(row));
+    }
+  }
+  {
+    RenderLock lock;
+    linked.swap(rows);
+  }  // the old rows are freed after the lock
+}
+
+int16_t PimRecordScreen::linkedHeight() const {
+  return static_cast<int16_t>(std::min<size_t>(linked.size(), kMaxLinkedRows) * kLinkedRowHeight);
+}
+
+void PimRecordScreen::drawLinked(UiScreen& screen, const fui::Rect area) {
+  auto& target = screen.target();
+  const fui::TextStyle body = screen.theme().bodyText;
+  fui::TextStyle role = screen.theme().smallText;
+  role.bold = true;
+  const int16_t bodyHeight = target.lineHeight(body.font);
+  const int16_t roleHeight = target.lineHeight(role.font);
+  // With more than fit, the last row lists them all.
+  const bool more = linked.size() > kMaxLinkedRows;
+  const size_t rows = std::min<size_t>(linked.size(), kMaxLinkedRows);
+  const auto left = static_cast<int16_t>(area.x + kSide);
+  const auto iconY = static_cast<int16_t>((kLinkedRowHeight - kLinkMark.height) / 2);
+  const auto textX = static_cast<int16_t>(left + kLinkMark.width + 8);
+  for (size_t i = 0; i < rows; ++i) {
+    const fui::Rect rect{area.x, static_cast<int16_t>(area.y + i * kLinkedRowHeight), area.width, kLinkedRowHeight};
+    const bool moreRow = more && i + 1 == rows;
+    target.bitmap(fui::Rect{left, static_cast<int16_t>(rect.y + iconY), static_cast<int16_t>(kLinkMark.width),
+                            static_cast<int16_t>(kLinkMark.height)},
+                  kLinkMark, fui::BitmapMode::Center);
+    const auto titleX = static_cast<int16_t>(moreRow ? textX : textX + kRoleWidth);
+    const auto titleWidth = static_cast<int16_t>(area.x + area.width - kSide - titleX);
+    char text[48];
+    const char* shown = text;
+    if (moreRow) {
+      // At least 2: the row shows only with more than kMaxLinkedRows items.
+      snprintf(text, sizeof(text), tr(STR_PIM_MORE_LINKED_FORMAT), static_cast<unsigned>(linked.size() - i));
+    } else {
+      target.text(
+          fui::Rect{textX, static_cast<int16_t>(rect.y + (kLinkedRowHeight - roleHeight) / 2), kRoleWidth, roleHeight},
+          roleLabel(linked[i].role), role);
+      shown = linked[i].title.empty() ? tr(STR_PIM_UNTITLED) : linked[i].title.c_str();
+    }
+    const fui::Rect titleRect{titleX, static_cast<int16_t>(rect.y + (kLinkedRowHeight - bodyHeight) / 2), titleWidth,
+                              bodyHeight};
+    target.text(titleRect, shown, body);
+    if (moreRow || linked[i].opens) {
+      screen.frame().hit(rect, kLinkedAction, moreRow ? kMoreLinked : static_cast<int16_t>(i), fui::InputTouch);
+    } else {
+      greyOut(rect);  // an event or contact, which has no view here
+    }
+  }
+}
+
+void PimRecordScreen::onLinkedEvent(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<PimRecordScreen*>(user);
+  if (event.value == kMoreLinked) {
+    self->showAllLinked();
+    return;
+  }
+  // The loop task is the only writer of `linked`, so it reads without the lock.
+  if (event.value < 0 || static_cast<size_t>(event.value) >= self->linked.size()) return;
+  self->openLinked(self->linked[event.value].id);
+}
+
+// Spec pim-navigation "Following a link": pushed in the current app, so Back returns here.
+void PimRecordScreen::openLinked(const pim::RecordId& id) {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::ItemSummary* summary = PIM_SERVICE.store().summary(id);
+  if (!summary || summary->is(pim::ItemSummary::kTrashed)) {
+    reload();
+    return;
+  }
+  PimNavigation::ScreenKind screen;
+  if (summary->roles & pim::kRoleTask) {
+    screen = PimNavigation::kScreenTaskView;
+  } else if (summary->roles & pim::kRoleNote) {
+    screen = PimNavigation::kScreenNoteView;
+  } else {
+    return;
+  }
+  app.clearTapFlash();
+  PimNavigation::openItem(renderer, mappedInput, screen, appSlot(), id);
+}
+
+// Every linked item; events and contacts are listed but don't open here.
+void PimRecordScreen::showAllLinked() {
+  const size_t count = std::min(linked.size(), kMaxListed);
+  // Short-lived: the popup copies the labels.
+  std::vector<std::string> labels;
+  std::vector<const char*> options;
+  pim::PVector<pim::RecordId> ids;
+  labels.reserve(count);
+  options.reserve(count);
+  ids.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    const LinkedRow& row = linked[i];
+    char label[96];
+    snprintf(label, sizeof(label), tr(STR_PIM_LINKED_ROW_FORMAT), roleLabel(row.role),
+             row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str());
+    labels.emplace_back(label);
+    ids.push_back(row.id);
+  }
+  for (const std::string& label : labels) options.push_back(label.c_str());
+  showOptions(tr(STR_PIM_LINKED), options.data(), static_cast<int>(options.size()), 0,
+              [this, ids = std::move(ids)](const int choice) {
+                if (choice >= 0 && static_cast<size_t>(choice) < ids.size()) openLinked(ids[choice]);
+              });
+}
+
+void PimRecordScreen::addNote() {
+  const char* options[] = {tr(STR_PIM_NEW_NOTE), tr(STR_PIM_EXISTING_NOTE)};
+  showOptions(tr(STR_PIM_ADD_NOTE), options, 2, 0, [this](const int choice) {
+    if (choice == 0 && PIM_SERVICE.isOpen()) newNote(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store()), item);
+    if (choice == 1) attachExisting();
+  });
+}
+
+// Spec pim-item-screens "Attaching an existing note".
+void PimRecordScreen::attachExisting() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::PimStore& store = PIM_SERVICE.store();
+  pim::PVector<pim::RecordId> notes = pim::ui::attachableNotes(store, item, kAttachChoices);
+  if (notes.empty()) {
+    showMessage(tr(STR_PIM_EXISTING_NOTE), tr(STR_PIM_NO_NOTES_TO_ADD));
+    return;
+  }
+  const char* options[kAttachChoices];
+  for (size_t i = 0; i < notes.size(); ++i) {
+    const pim::ItemSummary* summary = store.summary(notes[i]);
+    options[i] = summary->title.empty() ? tr(STR_PIM_UNTITLED) : summary->title.c_str();  // copied by the popup
+  }
+  const int count = static_cast<int>(notes.size());
+  showOptions(tr(STR_PIM_EXISTING_NOTE), options, count, 0, [this, chosen = std::move(notes)](const int choice) {
+    if (choice < 0 || static_cast<size_t>(choice) >= chosen.size()) return;
+    if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().attach(item, chosen[choice])) {
+      LOG_ERR("PIM", "Note not attached");
+    }
+    reload();
   });
 }
 

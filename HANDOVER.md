@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026-12-08)
+ctest --test-dir build/test -j8    # whole suite: 1,537 tests, all passing (2026-12-08)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) 3.1-3.5 done; the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Next: 3.6 (Details menu), then 3.7 (categories), then group 4 (Calendar).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) 3.1-3.6 done; the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Next: 3.7 (categories), then group 4 (Calendar).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -358,9 +358,9 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   - Task view and editing (3.2, design D27): `TaskViewScreen` (history kind
     `kScreenTaskView`) derives from `PimRecordScreen` (record action bar).
     Rows come from `TaskRows.*`, shared with the list; ticking is
-    `PimScreen::tickTask`. Details popup (Edit until 3.4): Title, Due date
-    (quick choices or a typed date), Priority, Repeat (simple choices); 3.6
-    adds Category, Add note and Link. Logic in `lib/PimUi` `PimTaskEdit.*`
+    `PimScreen::tickTask`. Details menu: Title, Due date (quick choices
+    or a typed date), Priority, Repeat (simple choices), Add note (3.6);
+    Category comes with 3.7, Link with 6.1. Logic in `lib/PimUi` `PimTaskEdit.*`
     (6 PC tests) and `PimList` `subtaskRows()`. Emulator: Done 8 -> 15 Dec
     and Skip 15 -> 22 Dec on the weekly "Bins", Done 24 Dec -> 24 Jan on a
     monthly task, two levels of subtasks and the third by opening, tick,
@@ -375,7 +375,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     `backEnabled()` (the picker: always; Notes while moving notes). By
     default Back is live when the history had a screen behind this one on
     entry (read in `onEnter()`, not on the render task). `STR_PIM_LINK` is
-    unused until Link goes into Details in 3.6. Shortened labels
+    unused until the Link picker (6.1). Shortened labels
     (shown to the owner, awaiting comment): Launcher "Resume", Trash
     "Delete" / "Empty", picker "Previous" / "Next"; moving notes ends with
     Back instead of Done. Emulator: Launcher greyed, note -> list ->
@@ -413,6 +413,22 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     a tap past a wrapped line keeps the cursor on it, Shift releases after
     one letter, and Back discards, all checked. Sizes: x4pro flash
     5,536,114 B; default 5,464,551 B (no organiser code).
+  - Details menu and linked items (3.6, design D27 "Details menu", "Linked
+    items on the view"): task Details is Title, Due date, Priority, Repeat,
+    Add note (New note / Existing note: the 20 most recently changed notes
+    not yet linked). Link is left out until the 6.1 Link picker
+    (`OptionPopup` can't grey an entry). `PimRecordScreen` draws linked
+    items (link mark, role, title; up to 3 rows, then "N more linked items"
+    opens a list) under a note's title and above a task's subtasks; a tap
+    opens the item in the current app, Back returns. Logic in `lib/PimUi`
+    `PimLinks.*` (3 PC tests). `PimScreen::newNote()` takes an item to
+    attach the new note to. Emulator: Existing note on "Fix fence" (already
+    linked note left out of the list), the note listed, opened with one tap
+    and showing "Task Fix fence", Back to the task, New note attached and
+    opened in the current app; after review fixes, a fourth link gives "2
+    more linked items", its list opens each item, all checked. Budget on the task view: tap areas up to 10 + 2 +
+    2 + 16 + 3 = 33 of 36, handlers 6 of 6 (3.7 must add none). Sizes: x4pro flash 5,544,986 B; default 5,465,367
+    B (+816 B: the new strings, which every build carries).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

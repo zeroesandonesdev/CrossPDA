@@ -139,7 +139,7 @@ void PimScreen::showOptions(const char* title, const char* const* labels, const 
   requestUpdate();
 }
 
-void PimScreen::newNote(const pim::RecordId& notebook) {
+void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo) {
   if (!PIM_SERVICE.isOpen()) return;
   auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_NOTE), "",
                                                            pim::ui::kTypedTextMax, InputType::Text);
@@ -148,7 +148,8 @@ void PimScreen::newNote(const pim::RecordId& notebook) {
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this, notebook](const ActivityResult& result) {
+  const AppSlot slot = pim::isZeroId(attachTo) ? AppSlot::Notes : appSlot();
+  startActivityForResult(std::move(keyboard), [this, notebook, attachTo, slot](const ActivityResult& result) {
     if (result.isCancelled) return;
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     pim::Item note;
@@ -161,7 +162,9 @@ void PimScreen::newNote(const pim::RecordId& notebook) {
       LOG_ERR("PIM", "Note not created: %u", static_cast<unsigned>(store.lastError()));
       return;
     }
-    PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, AppSlot::Notes, note.id);
+    // If the item went meanwhile, the note is kept on its own.
+    if (!pim::isZeroId(attachTo) && !store.attach(attachTo, note.id)) LOG_ERR("PIM", "Note not attached");
+    PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, slot, note.id);
   });
 }
 

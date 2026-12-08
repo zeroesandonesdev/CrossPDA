@@ -8,16 +8,17 @@
 
 #include "PimRecordScreen.h"
 
-// One note (spec pim-item-screens "Opening a record shows its
-// content first", pim-text-entry "Markdown is shown lightly formatted"): the
-// title, where a shared note came from, then the formatted body, a page at a
-// time (Previous and Next), on faint ruled lines. Tapping the title edits it;
-// tapping the body edits it whole in the keyboard (spec "Notes are edited
-// where they are shown"), or adds a line to a body too long for that.
+// One note (spec pim-item-screens "Opening a record shows its content
+// first", pim-text-entry "Markdown is shown lightly formatted"): the title,
+// where a shared note came from and its linked items, then the formatted
+// body, a page at a time (Previous and Next), on faint ruled lines. Tapping
+// the title edits it; tapping the body opens it in the note editor (spec
+// "Notes are edited where they are shown"), or adds a line to a body too
+// long for that.
 // Tapping the first line of a checklist item ticks or unticks its box and
 // saves the note. The page is kept in the history as a source offset, so
 // Back returns to the same text after an edit. Details offers the same
-// edits (until task 3.6 adds its settings).
+// edits.
 class NoteViewScreen final : public PimRecordScreen {
  public:
   NoteViewScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::RecordId& item,
@@ -27,6 +28,7 @@ class NoteViewScreen final : public PimRecordScreen {
   const char* title() const override;
   void onNew() override;
   void onDetails() override;
+  void reload() override { load(); }
   void onEnterScreen() override;
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   bool onButtonAction(pim::ui::ButtonAction action) override;
