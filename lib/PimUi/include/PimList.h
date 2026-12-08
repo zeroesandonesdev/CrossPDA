@@ -3,6 +3,7 @@
 // Organiser lists (design D1): row heights by density, paging, the Notes
 // list's manual order (spec pim-item-screens "Notes list in Memo style") and
 // the Tasks list's rows. The screens in src/activities/pim draw the rows.
+#include <PimCategories.h>
 #include <PimStore.h>
 
 #include <cstddef>
@@ -68,8 +69,10 @@ struct TaskRow {
 // A repeating task gives a row for its latest missed date before `today`
 // and one for its next date; with `today` 0 (unknown), one row with no date.
 // With Open, done tasks are left out; their open subtasks move to the top
-// level.
-PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, TaskShow show, TaskSort sort, uint32_t today);
+// level. `category` is matched against each task's topmost parent, so
+// subtasks are listed under their tree's category.
+PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, TaskShow show, TaskSort sort, uint32_t today,
+                          const CategoryFilter& category = CategoryFilter{});
 
 // The subtasks of `parent` for its detail screen (spec "Subtasks are shown
 // two levels deep"): done ones included, in their order, each followed by

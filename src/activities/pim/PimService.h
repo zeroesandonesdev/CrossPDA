@@ -2,6 +2,7 @@
 
 #if CROSSPDA_PIM
 
+#include <PimCategories.h>
 #include <PimDevice.h>
 #include <PimHistory.h>
 #include <PimList.h>
@@ -63,6 +64,14 @@ class PimService {
   // UTC ms since 1970, 0 while the clock is not trusted. Any task.
   int64_t nowMs() { return clock.nowMs(); }
 
+  // The Tasks list's category filter (design D28), kept in RAM like the
+  // notebooks, and the shown category's name. The render task may read the
+  // name under RenderLock; pickTaskCategory() changes both under it. A
+  // category that no longer exists shows All. Loop task.
+  const pim::ui::CategoryFilter& taskCategory() const { return category; }
+  const pim::PString& taskCategoryName() const { return categoryName; }
+  void pickTaskCategory(const pim::ui::CategoryFilter& filter);
+
   // The Tasks list's Show... choices, kept in RAM like the notebooks.
   // Loop task only.
   pim::ui::TaskShow taskShow = pim::ui::TaskShow::Open;
@@ -100,6 +109,8 @@ class PimService {
   pim::ui::ScreenHistory screenHistory;
   pim::RecordId notebooks[pim::ui::kAppSlotCount]{};
   pim::PString notebookNames[pim::ui::kAppSlotCount];
+  pim::ui::CategoryFilter category;
+  pim::PString categoryName;
 };
 
 #define PIM_SERVICE PimService::getInstance()

@@ -398,6 +398,13 @@ PVector<RecordId> PimStore::tagsOf(const RecordId& item) const {
   return out;
 }
 
+PVector<RecordId> PimStore::allTags() const {
+  PVector<RecordId> out;
+  out.reserve(tags.size());
+  for (const auto& entry : tags) out.push_back(entry.first);
+  return out;
+}
+
 PVector<RecordId> PimStore::itemsWithTag(const RecordId& tagId) const {
   PVector<RecordId> out;
   for (const LinkView& view : linksOf(tagId)) {

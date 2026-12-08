@@ -5,11 +5,12 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimCategories.h>
 #include <PimNoteEdit.h>
-#include <PimNotebookPicker.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <vector>
 
 #include "PimNavigation.h"
 #include "PimService.h"
@@ -47,6 +48,55 @@ void TasksListScreen::onNotebookChanged() {
   loadTasks(false);
 }
 
+const char* TasksListScreen::pickerLabel() const {
+  switch (PIM_SERVICE.taskCategory().kind) {
+    case pim::ui::CategoryFilter::Kind::Category:
+      return PIM_SERVICE.taskCategoryName().c_str();
+    case pim::ui::CategoryFilter::Kind::None:
+      return tr(STR_PIM_NO_CATEGORY);
+    case pim::ui::CategoryFilter::Kind::All:
+      break;
+  }
+  return tr(STR_PIM_ALL);
+}
+
+// The category filter (spec "Task categories"): All, each category, No category.
+void TasksListScreen::onNotebookPicker() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::PimStore& store = PIM_SERVICE.store();
+  pim::PVector<pim::RecordId> tags = pim::ui::categories(store);
+  if (tags.size() > pim::ui::kMaxCategoriesShown) {
+    LOG_INF("PIM", "%u categories not listed", static_cast<unsigned>(tags.size() - pim::ui::kMaxCategoriesShown));
+    tags.resize(pim::ui::kMaxCategoriesShown);
+  }
+  // Short-lived: the popup copies the labels.
+  std::vector<const char*> options;
+  options.reserve(tags.size() + 2);
+  options.push_back(tr(STR_PIM_ALL));
+  const pim::ui::CategoryFilter& shown = PIM_SERVICE.taskCategory();
+  int current = 0;
+  for (const pim::RecordId& tag : tags) {
+    if (shown.kind == pim::ui::CategoryFilter::Kind::Category && shown.tag == tag)
+      current = static_cast<int>(options.size());
+    options.push_back(store.tag(tag)->name.c_str());
+  }
+  if (shown.kind == pim::ui::CategoryFilter::Kind::None) current = static_cast<int>(options.size());
+  options.push_back(tr(STR_PIM_NO_CATEGORY));
+  showOptions(tr(STR_PIM_CATEGORY), options.data(), static_cast<int>(options.size()), current,
+              [this, tags = std::move(tags)](const int choice) {
+                pim::ui::CategoryFilter filter;
+                if (choice < 0 || static_cast<size_t>(choice) > tags.size() + 1) return;
+                if (choice == static_cast<int>(tags.size()) + 1) {
+                  filter.kind = pim::ui::CategoryFilter::Kind::None;
+                } else if (choice > 0) {
+                  filter.kind = pim::ui::CategoryFilter::Kind::Category;
+                  filter.tag = tags[choice - 1];
+                }
+                PIM_SERVICE.pickTaskCategory(filter);
+                onNotebookChanged();
+              });
+}
+
 const char* TasksListScreen::actionLabel(const uint8_t index) const {
   switch (index) {
     case kNew:
@@ -76,12 +126,18 @@ void TasksListScreen::onAction(const uint8_t index) {
       const std::string& text = std::get<KeyboardResult>(result.data).text;
       pim::Item task;
       task.roles = pim::kRoleTask;
-      task.notebook =
-          pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Tasks), PIM_SERVICE.store());
+      pim::PimStore& store = PIM_SERVICE.store();
+      task.notebook = store.defaultNotebook();                                       // Tasks shows every notebook
       if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;  // nothing typed
-      if (!PIM_SERVICE.store().createItem(task)) {
-        LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(PIM_SERVICE.store().lastError()));
+      if (!store.createItem(task)) {
+        LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
         return;
+      }
+      // Spec "Task categories": a task made while a category is shown gets it.
+      const pim::ui::CategoryFilter& shown = PIM_SERVICE.taskCategory();
+      if (shown.kind == pim::ui::CategoryFilter::Kind::Category &&
+          !pim::ui::setCategory(store, task.id, PIM_SERVICE.taskCategoryName())) {
+        LOG_ERR("PIM", "Category not set");
       }
       PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, pim::ui::AppSlot::Tasks, task.id);
     });
@@ -123,8 +179,12 @@ void TasksListScreen::loadTasks(const bool restorePage) {
     uint32_t today = 0;
     uint32_t seconds = 0;
     if (!PIM_SERVICE.localNow(today, seconds)) today = 0;
+    const pim::ui::CategoryFilter& shown = PIM_SERVICE.taskCategory();
+    if (shown.kind == pim::ui::CategoryFilter::Kind::Category && !store.tag(shown.tag)) {
+      PIM_SERVICE.pickTaskCategory(pim::ui::CategoryFilter{});  // the category went: All
+    }
     const pim::PVector<pim::ui::TaskRow> tasks = pim::ui::taskRows(
-        store, PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Tasks), PIM_SERVICE.taskShow, PIM_SERVICE.taskSort, today);
+        store, pim::RecordId{}, PIM_SERVICE.taskShow, PIM_SERVICE.taskSort, today, PIM_SERVICE.taskCategory());
     loaded.reserve(tasks.size());
     const pim::ui::DateOrder order = PIM_SERVICE.settings().appearance.dateOrder;
     for (const pim::ui::TaskRow& task : tasks) {

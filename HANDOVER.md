@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,537 tests, all passing (2026-12-08)
+ctest --test-dir build/test -j8    # whole suite: 1,542 tests, all passing (2026-12-08)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,537 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) 3.1-3.6 done; the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Next: 3.7 (categories), then group 4 (Calendar).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Next: group 4 (Calendar), approved through 4.6.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -426,9 +426,26 @@ ctest --test-dir build/test -j8    # whole suite: 1,537 tests, all passing (2026
     linked note left out of the list), the note listed, opened with one tap
     and showing "Task Fix fence", Back to the task, New note attached and
     opened in the current app; after review fixes, a fourth link gives "2
-    more linked items", its list opens each item, all checked. Budget on the task view: tap areas up to 10 + 2 +
-    2 + 16 + 3 = 33 of 36, handlers 6 of 6 (3.7 must add none). Sizes: x4pro flash 5,544,986 B; default 5,465,367
-    B (+816 B: the new strings, which every build carries).
+    more linked items", its list opens each item, all checked. Budget on
+    the task view: tap areas up to 10 + 2 + 2 + 16 + 3 = 33 of 36, handlers
+    6 of 6 (none left).
+  - Task categories (3.7, design D27 "Categories"): store tags, one per
+    task (`lib/PimUi` `PimCategories.*`, 6 PC tests; `PimStore::allTags()`
+    added). Details, Category lists every category in name order (case
+    ignored), then New category... (keyboard) and No category; the view shows "Category: House". The Tasks
+    title bar holds the filter (All, each category, No category) in place
+    of the notebook picker (`TasksListScreen` overrides `pickerLabel()`
+    and `onNotebookPicker()`); the filter is kept in RAM in `PimService`
+    (`taskCategory()`), and Tasks shows every notebook. The filter goes by
+    each task's topmost parent, so subtasks stay with their tree. New in
+    the list puts the task in the default notebook with the shown
+    category. Only top-level tasks offer Category (subtasks follow their
+    tree); tags whose names differ only in case are one category; menus
+    list at most 40. Emulator: New category "house" on "Fix fence", the view line,
+    the filter list (All, house, No category), house showing Fix fence and
+    its open sub-subtask "Get quote", New under house getting the
+    category, a subtask's Details without Category, all checked. Sizes:
+    x4pro flash 5,554,574 B; default 5,465,695 B (+328 B: strings).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
@@ -854,11 +871,10 @@ are where conflicts will appear. Each hook is small and, in C++, behind
      not cached from the card), so the owning task must not trip the
      watchdog: yield between steps or run them while showing progress.
 2. `pim-apps-ui` (step 2, the apps), following `tasks.md` in order.
-   - **Standing approval (2026-12-07):** the owner asked for tasks 1.1-1.7 to
-     be done, committed and pushed without asking, on the same terms as step 1
-     (tests, builds and four reviews per task; stop only for a visible choice
-     the specs don't settle). 1.1-1.7 are done. The owner then approved
-     1.8-1.10 on the same terms (same day), now done; ask again before 1.11.
+   - **Standing approval (2026-12-08):** 3.6-3.7 and 4.1-4.6, each done,
+     committed and pushed without asking (tests, builds and four reviews per
+     task; stop only for a visible choice the specs don't settle). Ask
+     before group 5.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set

@@ -186,8 +186,43 @@ struct TaskGroup {
 
 }  // namespace
 
+namespace {
+
+// The task at the top of `task`'s parents, or `task` itself if it has none
+// or its parents form a loop (synced copies can make one).
+RecordId topAncestor(const PimStore& store, const RecordId& task) {
+  RecordId top = task;
+  size_t steps = store.itemCount();  // more steps than items means a loop
+  for (RecordId up = store.parentOf(top); !isZeroId(up); up = store.parentOf(up)) {
+    if (up == task || steps-- == 0) return task;
+    top = up;
+  }
+  return top;
+}
+
+// The tasks the filter's tags pick, built once per list: for Category,
+// those whose category is that tag; for None, every tagged item.
+IdSet taggedItems(const PimStore& store, const CategoryFilter& category) {
+  IdSet items;
+  if (category.kind == CategoryFilter::Kind::Category) {
+    for (const RecordId& tag : store.allTags()) {
+      if (store.findTag(store.tag(tag)->name) != category.tag) continue;  // same name in another case counts
+      for (const RecordId& item : store.itemsWithTag(tag)) {
+        if (categoryOf(store, item) == category.tag) items.insert(item);
+      }
+    }
+  } else if (category.kind == CategoryFilter::Kind::None) {
+    for (const RecordId& tag : store.allTags()) {
+      for (const RecordId& item : store.itemsWithTag(tag)) items.insert(item);
+    }
+  }
+  return items;
+}
+
+}  // namespace
+
 PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, const TaskShow show, const TaskSort sort,
-                          const uint32_t today) {
+                          const uint32_t today, const CategoryFilter& category) {
   TreeOrder notebooks;
   if (root != RecordId{}) notebooks.emplace(root, 0);
   addTree(store, root, notebooks);
@@ -208,7 +243,12 @@ PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, const Tas
   });
   PVector<TaskGroup> groups;
   groups.reserve(top.size());
+  const IdSet picked = taggedItems(store, category);
   const auto addGroup = [&](const ItemSummary* task) {
+    if (category.kind != CategoryFilter::Kind::All) {
+      const bool tagged = picked.count(topAncestor(store, task->id)) != 0;
+      if (tagged != (category.kind == CategoryFilter::Kind::Category)) return;
+    }
     const size_t first = lister.rows.size();
     lister.add(*task, 0);
     if (lister.rows.size() == first) return;

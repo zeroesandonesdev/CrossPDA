@@ -2,6 +2,25 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 3.7: task categories)
+
+- Categories are store tags, one per task (`lib/PimUi` `PimCategories.*`,
+  `PimStore::allTags()`). Details, Category: the existing ones, New
+  category... (typed), No category; the task view shows "Category: X". The
+  Tasks title bar holds the category filter (All, each, No category) in
+  place of the notebook picker, and Tasks shows every notebook; New while a
+  category is shown gives the task that category (default notebook).
+- Decided: the filter goes by each task's topmost parent, so a tree stays
+  together (an open subtask of a done step was dropping out); so Category
+  is offered only on top-level tasks. Tags differing only in case (from
+  sync) are one category, the one `findTag()` picks. Menus list at most 40.
+  There is no way to delete a category yet.
+- Reviews found and we fixed: the All filter costing allocations per task
+  on every list load (now free; other filters build one set per load), the
+  same-name tag mismatch (a new task could vanish from the list it was made
+  in), a stale approval note in HANDOVER.
+- Next: group 4 (Calendar), approved through 4.6.
+
 ## 2026-12-08 (pim-apps-ui 3.6: Details menu and linked items)
 
 - Task Details gained Add note: New note (typed, created in the task's

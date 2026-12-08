@@ -395,6 +395,11 @@ uint32_t PimScreen::currentStripKey() {
                                              : pim::ui::statusStripKey(0, 0, marks);
 }
 
+const char* PimScreen::pickerLabel() const {
+  const pim::PString& name = PIM_SERVICE.currentNotebookName(currentApp);
+  return name.empty() ? tr(STR_PIM_ALL) : name.c_str();
+}
+
 void PimScreen::onNotebookPicker() {
   app.clearTapFlash();
   startActivityForResult(std::make_unique<NotebookPickerScreen>(renderer, mappedInput, currentApp),
@@ -436,8 +441,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
 
   if (filtersByNotebook()) {
     fui::ButtonProps notebook;
-    const pim::PString& notebookName = PIM_SERVICE.currentNotebookName(currentApp);
-    notebook.label = notebookName.empty() ? tr(STR_PIM_ALL) : notebookName.c_str();
+    notebook.label = pickerLabel();
     notebook.action = kActionFrame;
     notebook.value = kValueNotebook;
     notebook.minTouchSize = pim::ui::kMinTouchSize;

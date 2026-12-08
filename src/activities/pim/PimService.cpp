@@ -167,6 +167,19 @@ void PimService::pickNotebook(const pim::ui::AppSlot app, const pim::RecordId& n
   if (navigation.recentNotebooks != currentSettings.navigation.recentNotebooks) setNavigation(navigation);
 }
 
+void PimService::pickTaskCategory(const pim::ui::CategoryFilter& filter) {
+  pim::ui::CategoryFilter shown = filter;
+  const pim::Tag* tag = nullptr;
+  if (filter.kind == pim::ui::CategoryFilter::Kind::Category) {
+    tag = opened ? pimStore.tag(filter.tag) : nullptr;
+    if (!tag) shown = pim::ui::CategoryFilter{};
+  }
+  pim::PString name = tag ? tag->name : pim::PString();
+  RenderLock lock;
+  category = shown;
+  categoryName.swap(name);
+}
+
 bool PimService::togglePinnedNotebook(const pim::RecordId& notebook) {
   if (!opened || !pimStore.notebook(notebook)) return false;
   pim::ui::HomeSettings home = currentSettings.home;

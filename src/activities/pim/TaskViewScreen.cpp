@@ -5,12 +5,14 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimCategories.h>
 #include <PimNoteEdit.h>
 #include <PimNotebookPicker.h>
 #include <PimRecurrence.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <vector>
 
 #include "PimNavigation.h"
 #include "PimService.h"
@@ -33,6 +35,7 @@ constexpr int16_t kGap = 8;
 constexpr int16_t kBox = 28;
 constexpr int16_t kButtonWidth = 92;
 constexpr int16_t kButtonHeight = 40;
+constexpr size_t kCategoryMax = 40;  // bytes typed for a new category
 
 const char* repeatLabel(const pim::ui::RepeatChoice choice) {
   switch (choice) {
@@ -95,6 +98,7 @@ void TaskViewScreen::load() {
   char next[sizeof(nextText)] = "";
   char heading[sizeof(subtaskHeading)] = "";
   const char* repeats = "";
+  char category[sizeof(categoryText)] = "";
   if (ok) {
     pim::PimStore& store = PIM_SERVICE.store();
     const uint32_t now = today();
@@ -112,6 +116,8 @@ void TaskViewScreen::load() {
       snprintf(due, sizeof(due), "%s", tr(STR_PIM_NO_DUE_DATE));
     }
     snprintf(priority, sizeof(priority), tr(STR_PIM_PRIORITY_FORMAT), static_cast<unsigned>(task.priority));
+    const pim::Tag* tag = store.tag(pim::ui::categoryOf(store, item));
+    if (tag) snprintf(category, sizeof(category), tr(STR_PIM_CATEGORY_FORMAT), tag->name.c_str());
     if (row.repeating) {
       repeats = repeatLabel(repeat);
       row.dateUnknown = now == 0;
@@ -136,6 +142,7 @@ void TaskViewScreen::load() {
     }
   }
   notebook = task.notebook;
+  topLevel = ok && pim::isZeroId(PIM_SERVICE.store().parentOf(item));
   loadLinked();
   {
     RenderLock lock;
@@ -145,6 +152,7 @@ void TaskViewScreen::load() {
     self = row;
     std::copy(due, due + sizeof(due), dueText);
     std::copy(priority, priority + sizeof(priority), priorityText);
+    std::copy(category, category + sizeof(category), categoryText);
     std::copy(missed, missed + sizeof(missed), missedText);
     std::copy(next, next + sizeof(next), nextText);
     std::copy(heading, heading + sizeof(heading), subtaskHeading);
@@ -189,17 +197,107 @@ void TaskViewScreen::onNew() {
 }
 
 // Spec pim-item-screens "Details menu for settings and links"; each choice
-// saves at once (design D28). Category and Link are not here yet (design D27).
+// saves at once (design D28). Link is not here yet (design D27).
+// A subtask has no Category: it is listed under its top task's (design D27).
 void TaskViewScreen::onDetails() {
-  const char* options[] = {tr(STR_PIM_TITLE), tr(STR_PIM_DUE_DATE), tr(STR_PIM_PRIORITY), tr(STR_PIM_REPEAT),
-                           tr(STR_PIM_ADD_NOTE)};
-  showOptions(tr(STR_DETAILS), options, 5, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
+  static constexpr EditPart kParts[] = {EditPart::Title,  EditPart::DueDate,  EditPart::Priority,
+                                        EditPart::Repeat, EditPart::Category, EditPart::AddNote};
+  EditPart parts[6];
+  const char* options[6];
+  int count = 0;
+  for (const EditPart part : kParts) {
+    if (part == EditPart::Category && !topLevel) continue;
+    parts[count] = part;
+    options[count++] = partLabel(part);
+  }
+  std::vector<EditPart> shown(parts, parts + count);
+  showOptions(tr(STR_DETAILS), options, count, 0, [this, shown](const int choice) {
+    if (choice >= 0 && static_cast<size_t>(choice) < shown.size()) edit(shown[choice]);
+  });
+}
+
+const char* TaskViewScreen::partLabel(const EditPart part) {
+  switch (part) {
+    case EditPart::Title:
+      return tr(STR_PIM_TITLE);
+    case EditPart::DueDate:
+      return tr(STR_PIM_DUE_DATE);
+    case EditPart::Priority:
+      return tr(STR_PIM_PRIORITY);
+    case EditPart::Repeat:
+      return tr(STR_PIM_REPEAT);
+    case EditPart::Category:
+      return tr(STR_PIM_CATEGORY);
+    case EditPart::AddNote:
+      return tr(STR_PIM_ADD_NOTE);
+  }
+  return "";
+}
+
+// Spec "Task categories": the existing ones, New category..., No category.
+void TaskViewScreen::editCategory() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::PimStore& store = PIM_SERVICE.store();
+  pim::PVector<pim::RecordId> tags = pim::ui::categories(store);
+  if (tags.size() > pim::ui::kMaxCategoriesShown) {
+    LOG_INF("PIM", "%u categories not listed", static_cast<unsigned>(tags.size() - pim::ui::kMaxCategoriesShown));
+    tags.resize(pim::ui::kMaxCategoriesShown);
+  }
+  const pim::RecordId current = pim::ui::categoryOf(store, item);
+  // Short-lived: the popup copies the labels.
+  std::vector<const char*> options;
+  options.reserve(tags.size() + 2);
+  int shown = static_cast<int>(tags.size()) + 1;  // No category
+  for (const pim::RecordId& tag : tags) {
+    if (tag == current) shown = static_cast<int>(options.size());
+    options.push_back(store.tag(tag)->name.c_str());
+  }
+  options.push_back(tr(STR_PIM_NEW_CATEGORY));
+  options.push_back(tr(STR_PIM_NO_CATEGORY));
+  showOptions(tr(STR_PIM_CATEGORY), options.data(), static_cast<int>(options.size()), shown,
+              [this, tags = std::move(tags)](const int choice) {
+                if (choice < 0) return;
+                const auto index = static_cast<size_t>(choice);
+                if (index == tags.size()) {
+                  typeCategory();
+                  return;
+                }
+                if (index > tags.size() + 1 || !PIM_SERVICE.isOpen()) return;
+                pim::PimStore& store = PIM_SERVICE.store();
+                const pim::Tag* tag = index < tags.size() ? store.tag(tags[index]) : nullptr;
+                if (index < tags.size() && !tag) return;  // gone meanwhile
+                if (!pim::ui::setCategory(store, item, tag ? tag->name : pim::PString())) {
+                  LOG_ERR("PIM", "Category not set");
+                }
+                load();
+              });
+}
+
+void TaskViewScreen::typeCategory() {
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_CATEGORY), "",
+                                                           kCategoryMax, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: category keyboard");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (result.isCancelled || !PIM_SERVICE.isOpen()) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    pim::PString name;
+    if (!pim::ui::titleFromTyping(text.c_str(), text.size(), name)) return;  // nothing typed
+    if (!pim::ui::setCategory(PIM_SERVICE.store(), item, name)) LOG_ERR("PIM", "Category not set");
+    load();
+  });
 }
 
 void TaskViewScreen::edit(const EditPart part) {
   switch (part) {
     case EditPart::Title:
       editTitle();
+      return;
+    case EditPart::Category:
+      editCategory();
       return;
     case EditPart::AddNote:
       addNote();
@@ -439,6 +537,10 @@ void TaskViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   right.align = fui::TextAlign::Right;
   target.text(fui::Rect{left, y, width, bodyHeight}, priorityText, right);
   y = static_cast<int16_t>(y + bodyHeight + kGap);
+  if (categoryText[0]) {
+    target.text(fui::Rect{left, y, width, bodyHeight}, categoryText, body);
+    y = static_cast<int16_t>(y + bodyHeight + kGap);
+  }
   if (self.repeating) {
     // Done and Skip act on the missed date if there is one, else the next.
     const char* lines[] = {missedText, nextText};

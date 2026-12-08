@@ -9,7 +9,8 @@
 // and progress"): a tick box, priority, title, link mark, subtask progress
 // and due date on each row; subtasks two levels deep under their parent; a
 // repeating task's latest missed and next dates. The rows are drawn here, as
-// an SDK list row has one value and one tap area (design D1).
+// an SDK list row has one value and one tap area (design D1). The title bar
+// filters by category ("Task categories"), and every notebook is shown.
 class TasksListScreen final : public PimListScreen {
  public:
   TasksListScreen(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -22,6 +23,8 @@ class TasksListScreen final : public PimListScreen {
   void onAction(uint8_t index) override;
   void onEnterScreen() override;
   void onNotebookChanged() override;
+  const char* pickerLabel() const override;
+  void onNotebookPicker() override;
 
   uint32_t listCount() const override { return static_cast<uint32_t>(rows.size()); }
   void fillRow(uint32_t, freeink::ui::ListItem&) const override {}  // drawn in buildContent()

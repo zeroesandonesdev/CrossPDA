@@ -63,11 +63,14 @@ class PimScreen : public Activity, protected UiAppHost {
   // A disabled action is greyed and ignores taps.
   virtual bool actionEnabled(uint8_t /*index*/) const { return true; }
   virtual void onAction(uint8_t index) {}  // clear the tap flash first if it leaves the screen
-  // Whether the title row shows the notebook picker (spec pim-navigation).
+  // Whether the title row shows the notebook picker (spec pim-navigation),
+  // and what it says: the notebook, or All. Tasks puts its category filter
+  // there instead (design D28). Render task, like title().
   virtual bool filtersByNotebook() const { return true; }
-  // Opens the notebook picker over this screen. It changes
-  // PIM_SERVICE.currentNotebook(appSlot()); onNotebookChanged() then runs on
-  // the loop task and this screen redraws.
+  virtual const char* pickerLabel() const;
+  // Opens the notebook picker over this screen (Tasks: its category
+  // filter). It changes PIM_SERVICE.currentNotebook(appSlot());
+  // onNotebookChanged() then runs on the loop task and this screen redraws.
   virtual void onNotebookPicker();
   virtual void onNotebookChanged() {}
   // Asks for a strip redraw when the minute or marks change; loop() calls it

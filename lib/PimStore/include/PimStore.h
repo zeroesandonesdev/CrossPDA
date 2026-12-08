@@ -221,6 +221,7 @@ class PimStore {
   RecordId findTag(const PString& name) const;  // all zeros if none
   PVector<RecordId> tagsOf(const RecordId& item) const;
   PVector<RecordId> itemsWithTag(const RecordId& tag) const;
+  PVector<RecordId> allTags() const;  // in no particular order
 
   // Finds items with every word of `query` in the title or body, in any
   // order (spec pim-store). Words are split on ASCII spaces, tabs and line
