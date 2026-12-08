@@ -177,6 +177,33 @@ PimStore::TaskDue PimStore::taskDue(const RecordId& task, uint32_t today) const 
   return due;
 }
 
+PVector<PimStore::DueTask> PimStore::tasksDueBetween(uint32_t from, uint32_t to, uint32_t today) const {
+  PVector<DueTask> out;
+  if (from == 0 || to < from) return out;
+  forEachItem([&](const ItemSummary& s) {
+    if (!s.has(kRoleTask) || s.dueDate == 0) return;
+    const RepeatInfo* repeat = repeatOf(s.id);
+    if (repeat == nullptr) {
+      if (s.dueDate >= from && s.dueDate <= to) out.push_back(DueTask{s.id, s.dueDate, s.dueDate, false});
+      const bool carried = s.is(ItemSummary::kFloating) && !s.is(ItemSummary::kDone) && s.dueDate < today;
+      if (carried && today >= from && today <= to) out.push_back(DueTask{s.id, s.dueDate, today, false});
+      return;
+    }
+    uint32_t first = repeat->lastHandled >= from ? addDays(repeat->lastHandled, 1) : from;
+    if (today != 0 && first < today) {
+      // Before today only the latest missed date counts (spec pim-recurrence).
+      const uint32_t missed = taskDue(s.id, today).missed;
+      if (missed >= first && missed <= to) out.push_back(DueTask{s.id, missed, missed, true});
+      first = today;
+    }
+    forEachOccurrence(repeat->rule, repeat->start, 0, first, to, nullptr, 0, [&](const uint32_t date) {
+      out.push_back(DueTask{s.id, date, date, true});
+      return true;
+    });
+  });
+  return out;
+}
+
 PVector<PimStore::RepeatingTask> PimStore::repeatingTasksDue(uint32_t today) const {
   PVector<RepeatingTask> out;
   forEachItem([&](const ItemSummary& s) {

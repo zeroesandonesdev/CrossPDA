@@ -2,6 +2,8 @@
 // (tasks 6.2-6.4). Rule parsing and expansion are in test/pim_recurrence/.
 #include <gtest/gtest.h>
 
+#include <algorithm>
+#include <tuple>
 #include <vector>
 
 #include "StoreFixture.h"
@@ -288,4 +290,77 @@ TEST(RepeatingTasks, AllRepeatingTasksInOneQuery) {
     EXPECT_EQ(t.due.missed, 20270119u);
     EXPECT_EQ(t.due.next, 20270126u);
   }
+}
+
+// The calendar's due tasks for a range: single dates, done or not; each
+// repeating date after the last one handled, but only the latest missed one
+// before today; undone floating tasks carried to today.
+TEST(Repeats, TasksDueBetween) {
+  Device d;
+  Device::Session s(d);
+  const RecordId weekly = bins(s.store, 20270105, 20270112);  // Tuesdays; the 12th handled
+  Item once = withRoles("Once", pim::kRoleTask);
+  once.dueDate = 20270115;
+  once.done = true;
+  ASSERT_TRUE(s.store.createItem(once));
+  Item outside = withRoles("Later", pim::kRoleTask);
+  outside.dueDate = 20270301;
+  ASSERT_TRUE(s.store.createItem(outside));
+  Item floating = withRoles("Call", pim::kRoleTask);
+  floating.dueDate = 20270104;
+  floating.floating = true;
+  ASSERT_TRUE(s.store.createItem(floating));
+  Item finished = withRoles("Posted", pim::kRoleTask);
+  finished.dueDate = 20270104;
+  finished.floating = true;
+  finished.done = true;
+  ASSERT_TRUE(s.store.createItem(finished));
+
+  // {task, due date, shown on}
+  using Row = std::tuple<RecordId, uint32_t, uint32_t>;
+  const auto rows = [&](uint32_t today) {
+    std::vector<Row> got;
+    for (const PimStore::DueTask& t : s.store.tasksDueBetween(20270101, 20270131, today)) {
+      EXPECT_EQ(t.repeating, t.task == weekly);
+      got.push_back({t.task, t.date, t.shownOn});
+    }
+    std::sort(got.begin(), got.end(), [](const Row& a, const Row& b) {
+      if (std::get<2>(a) != std::get<2>(b)) return std::get<2>(a) < std::get<2>(b);
+      return std::get<0>(a) < std::get<0>(b);
+    });
+    return got;
+  };
+  const auto sorted = [](std::vector<Row> want) {
+    std::sort(want.begin(), want.end(), [](const Row& a, const Row& b) {
+      if (std::get<2>(a) != std::get<2>(b)) return std::get<2>(a) < std::get<2>(b);
+      return std::get<0>(a) < std::get<0>(b);
+    });
+    return want;
+  };
+  // No today: every date after the last handled one, nothing carried.
+  EXPECT_EQ(rows(0), sorted({{floating.id, 20270104, 20270104},
+                             {finished.id, 20270104, 20270104},
+                             {once.id, 20270115, 20270115},
+                             {weekly, 20270119, 20270119},
+                             {weekly, 20270126, 20270126}}));
+  // Today the 28th: the 19th and 26th were missed and only the 26th counts;
+  // the undone floating task is also on today, the done one isn't.
+  EXPECT_EQ(rows(20270128), sorted({{floating.id, 20270104, 20270104},
+                                    {finished.id, 20270104, 20270104},
+                                    {once.id, 20270115, 20270115},
+                                    {weekly, 20270126, 20270126},
+                                    {floating.id, 20270104, 20270128}}));
+  EXPECT_TRUE(s.store.tasksDueBetween(20270131, 20270101, 0).empty());
+}
+
+// Contacts' birthdays and anniversaries are in the summary as month and day.
+TEST(Summary, BirthdaysAsMonthAndDay) {
+  Device d;
+  Device::Session s(d);
+  Item bob = withRoles("Bob Smith", pim::kRoleContact);
+  bob.birthday = 314;  // 14 March, no year
+  bob.anniversary = 20100620;
+  ASSERT_TRUE(s.store.createItem(bob));
+  EXPECT_EQ(s.store.summary(bob.id)->birthday, 314);
+  EXPECT_EQ(s.store.summary(bob.id)->anniversary, 620);
 }

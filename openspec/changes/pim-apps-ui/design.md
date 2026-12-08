@@ -626,6 +626,47 @@ in what order" setting, and Left/Right stepping are all built from that table.
 Layout lives in `lib/PimUi` and is tested on the PC; the screen only draws the
 boxes it returns.
 
+**As built (4.1):** `lib/PimUi` `PimCalendar.*`. A view gives its id, the
+range it shows around a date and its step. Layout, tap handling, and the
+name and icon for the view row will be added to the interface by 4.2-4.5.
+The Week grid and Week boxes views share one class until then. The views are
+constant objects (no virtual destructor, no static constructor), so builds
+without the organiser don't keep them.
+
+The data source builds at most six weeks, in three store queries: one
+`eventOccurrences()` call, one `PimStore::tasksDueBetween()` call, and one
+pass over the items for birthdays and anniversaries. It runs on the loop
+task; the screen must hold RenderLock while it rebuilds, because the
+render task reads the entries. Its entry list is kept between builds, so a
+rebuild of the same size allocates nothing. Private records (Show..., 4.5)
+are to be filtered here, once, not in each view.
+
+- **Tasks.** Each dated task shows on its due date, done or not. A
+  repeating task shows on each rule date after the last one handled, but
+  before today only on the latest missed date, as the Tasks list does (spec
+  pim-recurrence). Its dates are never shown done.
+- **Floating tasks (owner, 2026-12-08).** An undone floating task due
+  earlier shows on its own date and on today, marked with its date, and not
+  on the days between. The owner chose this Palm Date Book rule over every
+  day from the due date, to keep Week and Month views clear. The store's
+  rule that the task "counts as due on every day" (core-data-model
+  pim-items) still holds for `tasksDueOn()` and the Tasks list.
+- **Birthdays and anniversaries** come from the item summary, which now
+  keeps them as month and day, so no contact is read from the SD card. This
+  grows each summary by 8 bytes (4 of them padding), about 40 KB of PSRAM
+  for 5,000 items. They show every year, also before the year given; 29
+  February shows on the 28th in other years.
+- **Order.** A multi-day event is untimed on every day it covers but keeps
+  its times. Entries come untimed first (events, birthdays and
+  anniversaries, carried tasks, other tasks), then timed events by start.
+- **Marks.** A row is marked when the item has a body or attached items
+  (`PimStore::hasAttached()`, which allocates nothing). Birthday rows are
+  marked by the contact's card.
+- **Week number:** the ISO number of the week holding the shown week's
+  fourth day.
+- **Timeline (8.1)** can use `tasksDueBetween()` and the summary dates; D9's
+  "due-date and birthday indexes" are these scans until measured otherwise.
+
 **Adding a view** therefore means one new class and one line in the registry,
 with no change to data loading, navigation or settings. A List (agenda) view
 or a To-do view are the obvious next candidates, and the owner plans to try

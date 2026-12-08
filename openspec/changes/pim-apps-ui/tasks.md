@@ -46,7 +46,7 @@ or a `core-data-model` hardware check.
 
 ## 4. Calendar
 
-- [ ] 4.1 Add the `CalendarView` interface, registry and `CalendarDataSource` (D22) in `lib/PimUi`: one build of each day's entries for the range (occurrences, birthdays and anniversaries, due and floating tasks); verify PC tests for the data source and registry stepping
+- [x] 4.1 Add the `CalendarView` interface, registry and `CalendarDataSource` (D22) in `lib/PimUi`: one build of each day's entries for the range (occurrences, birthdays and anniversaries, due and floating tasks); verify PC tests for the data source and registry stepping
 - [ ] 4.2 Add the Day view layout (hours setting, untimed and multi-day rows); verify PC layout tests and the `pim-item-screens` Day view scenarios in the emulator
 - [ ] 4.3 Add the Week grid and Week boxes layouts, with landscape; verify PC layout tests and the emulator scenarios
 - [ ] 4.4 Add the Month view layout, with landscape; verify PC layout tests and the emulator scenarios

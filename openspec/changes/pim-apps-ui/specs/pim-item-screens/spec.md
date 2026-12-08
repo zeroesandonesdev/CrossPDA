@@ -35,7 +35,7 @@ A Details action SHALL open a menu of the item's settings and link actions. For 
 - **THEN** "Fence measurements" is listed on the task's view and opens with one tap
 
 ### Requirement: Linked items are on the view, never in a menu
-A record's view SHALL list every item linked to it in either direction, each marked with its main role and opening with one tap. Linked items SHALL NOT be reachable only through Details or another menu.
+A record's view SHALL list every item linked to it in either direction, each marked with its main role and opening with one tap. Linked items SHALL NOT be reachable only through Details or another menu, except that when there are more than three, the view SHALL show the first two and a row "N more linked items" that opens a list of all of them.
 
 #### Scenario: Seen from the note
 - **GIVEN** "Fencing ideas" is attached to "Fix fence"
@@ -201,10 +201,10 @@ The Calendar's action bar SHALL hold Back, New (a menu, see "New in the Calendar
 - **THEN** week 50 is shown
 
 ### Requirement: Day view
-The Day view SHALL show, top to bottom: a strip of the current week's days for one-tap moves within the week; the day's untimed items; then the day's hours with events in their slots. Untimed items SHALL include all-day and multi-day events, birthdays and anniversaries, and tasks due that day, including floating tasks carried forward. Rows SHALL show a mark when the item has a body or links.
+The Day view SHALL show, top to bottom: a strip of the current week's days for one-tap moves within the week; the day's untimed items; then the day's hours with events in their slots. Untimed items SHALL include all-day and multi-day events, birthdays and anniversaries, and tasks due that day. An undone floating task due earlier SHALL also be shown on today, and not on the days between. Rows SHALL show a mark when the item has a body or links.
 
 #### Scenario: Floating task at the top
-- **GIVEN** a floating to-do from Monday is not done
+- **GIVEN** a floating to-do from Monday is not done, and today is Wednesday
 - **WHEN** Wednesday's Day view is shown
 - **THEN** it is listed with the untimed items, marked with its date, Monday
 
@@ -257,7 +257,7 @@ New in the Calendar SHALL offer: Appointment, To-do due on the shown day, and Fl
 - **THEN** a new appointment on Tuesday at 14:00 is opened for its title
 
 #### Scenario: Floating to-do
-- **WHEN** New, Floating to-do is chosen on Monday and the to-do is left undone
+- **WHEN** New, Floating to-do is chosen on Monday and the to-do is left undone, and today is Wednesday
 - **THEN** on Wednesday it appears at the top of the Day view, marked with its original date, Monday
 
 ### Requirement: Birthdays and anniversaries appear in the calendar

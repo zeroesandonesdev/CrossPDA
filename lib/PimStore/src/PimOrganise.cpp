@@ -257,6 +257,19 @@ PVector<PimStore::LinkView> PimStore::linksOf(const RecordId& id) const {
   return out;
 }
 
+bool PimStore::hasAttached(const RecordId& id) const {
+  for (const bool outgoing : {true, false}) {
+    const auto& index = outgoing ? linksFrom : linksTo;
+    auto list = index.find(id);
+    if (list == index.end()) continue;
+    for (const RecordId& linkId : list->second) {
+      const Link& link = links.at(linkId);
+      if (link.type == static_cast<uint8_t>(LinkType::Attached) && visible(outgoing ? link.to : link.from)) return true;
+    }
+  }
+  return false;
+}
+
 // --- Subtasks ---
 
 const Link* PimStore::parentLink(const RecordId& child) const {

@@ -2,6 +2,37 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 4.1: calendar views registry and data source)
+
+- `lib/PimUi` `PimCalendar.*`: the `CalendarView` interface (id, range,
+  step) and registry (Day, Week grid, Week boxes, Month), ISO
+  `weekNumber()`, and `CalendarDataSource`, which builds up to six weeks of
+  day entries in three store queries. Store: `ItemSummary::birthday` /
+  `anniversary` (month and day), `PimStore::tasksDueBetween(from, to,
+  today)` and `PimStore::hasAttached()`. 7 new PC tests (1,549 in all).
+  No screen yet, so no emulator check.
+- Owner answers: Link stays out of Details until 6.1; the "N more linked
+  items" list stays (spec amended: more than three links show two rows and
+  the "N more" row); the shortened 3.3 labels stay; the editor key stays
+  "Enter". Floating tasks in the calendar: on their own date and on today
+  only (Palm Date Book rule), chosen over every day from the due date to
+  keep Week and Month clear; spec scenarios now say "today is Wednesday".
+- Found by size check: the first version's views had a virtual destructor,
+  so a static constructor kept them in the build without the organiser
+  (+1,188 B). Constant objects with no virtual destructor fixed it.
+- Review fixes: repeating tasks show only the latest missed date before
+  today (spec pim-recurrence), not every past date; a task whose rule can't
+  be read counts as a single task, as in the store; birthday rows get the
+  contact's mark (the spec has no exception); multi-day events keep their
+  times; carried tasks sort before other tasks; the link check no longer
+  allocates and is cached per item; entries are sorted in place (no second
+  list). The summary grows 8 B per item, not 4 (padding), noted in D22.
+- Not done: the year of a birthday or anniversary is not kept, so they
+  also show in years before it (spec says "every year"). NotesListScreen
+  and TaskRows still have their own attached-link loops; they could use
+  `hasAttached()` later.
+- Sizes: x4pro flash 5,554,682 B; default 5,465,695 B (unchanged).
+
 ## 2026-12-08 (pim-apps-ui 3.7: task categories)
 
 - Categories are store tags, one per task (`lib/PimUi` `PimCategories.*`,

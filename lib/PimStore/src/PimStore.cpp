@@ -55,6 +55,10 @@ ItemSummary summarise(const Item& item, uint32_t bodyLength) {
   s.bodyLength = bodyLength;
   s.startTime = item.startTime.value_or(ItemSummary::kNoTime);
   s.endTime = item.endTime.value_or(ItemSummary::kNoTime);
+  if (item.has(kRoleContact)) {
+    s.birthday = item.birthday ? static_cast<uint16_t>(*item.birthday % 10000) : 0;
+    s.anniversary = item.anniversary ? static_cast<uint16_t>(*item.anniversary % 10000) : 0;
+  }
   s.roles = item.roles;
   s.priority = item.priority;
   if (item.done) s.flags |= ItemSummary::kDone;

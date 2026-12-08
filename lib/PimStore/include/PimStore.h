@@ -41,6 +41,8 @@ struct ItemSummary {
   uint32_t bodyLength = 0;
   uint16_t startTime = kNoTime;
   uint16_t endTime = kNoTime;
+  uint16_t birthday = 0;     // contact role: month * 100 + day; 0 = none
+  uint16_t anniversary = 0;  // the same
   uint8_t roles = 0;
   uint8_t priority = 1;
   uint8_t flags = 0;
@@ -205,6 +207,8 @@ class PimStore {
   bool attach(const RecordId& to, const RecordId& attached);
   bool removeLink(const RecordId& link);
   PVector<LinkView> linksOf(const RecordId& id) const;
+  // Whether the item has a visible Attached link; allocates nothing.
+  bool hasAttached(const RecordId& id) const;
   // Makes `child` a subtask of `parent`, just before the subtask `before` or
   // last; a subtask already under another parent moves. Both must be tasks.
   // A failed write while spacing out may leave the order partly changed.
@@ -281,6 +285,19 @@ class PimStore {
     RecordId task{};
     TaskDue due;
   };
+  // The calendar's tasks from `from` to `to` (inclusive), in no particular
+  // order: each dated task on its due date, done or not; a repeating task on
+  // each rule date after the last one handled, but before `today` only on
+  // the latest missed one; an undone floating task due earlier also on
+  // `today` (spec pim-item-screens "Day view"). `today` 0: no missed rule
+  // and no carrying.
+  struct DueTask {
+    RecordId task{};
+    uint32_t date = 0;     // the due date
+    uint32_t shownOn = 0;  // the day it is shown on: `date`, or today when carried
+    bool repeating = false;
+  };
+  PVector<DueTask> tasksDueBetween(uint32_t from, uint32_t to, uint32_t today) const;
   // Every repeating task that isn't trashed, with its missed and next dates.
   PVector<RepeatingTask> repeatingTasksDue(uint32_t today) const;
   // Completes or skips the missed occurrence if there is one, else the next.
