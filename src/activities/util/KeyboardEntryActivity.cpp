@@ -5,7 +5,6 @@
 #include <I18n.h>
 
 #include <algorithm>
-#include <climits>
 #include <cstring>
 
 #include "HapticFeedback.h"
@@ -160,78 +159,18 @@ void KeyboardEntryActivity::onEnter() {
   touchRouter.holdMs = TOUCH_LONG_PRESS_MS;
   touchRouter.overrideHoldMs = TOUCH_DEL_LONG_PRESS_MS;
   interactionsReady = false;
-  drawnFirstLine = 0;
-  if (newLines) buildEnterLayout();
   requestUpdate();
 }
 
 void KeyboardEntryActivity::onExit() { Activity::onExit(); }
 
 const fui::KeyboardLayout& KeyboardEntryActivity::currentLayout() const {
-#if CROSSPDA_PIM
-  if (newLines) return enterLayout;
-#endif
-  return builtinLayout();
-}
-
-const fui::KeyboardLayout& KeyboardEntryActivity::builtinLayout() const {
   if (symbols) return fui::builtinKeyboardLayout(layoutId, shifted, true);
   if (inputType == InputType::Url) {
     if (urlPanel) return URL_SNIPPET_LAYOUT;
     return shifted ? URL_SHIFT_LAYOUT : URL_LAYOUT;
   }
   return fui::builtinKeyboardLayout(layoutId, shifted, false, /*numberRow=*/true, showLangKey);
-}
-
-void KeyboardEntryActivity::layerChanged() {
-  if (newLines) {
-    RenderLock lock;  // render() reads enterLayout on the render task
-    buildEnterLayout();
-  }
-  clampSelection();
-}
-
-void KeyboardEntryActivity::buildEnterLayout() {
-#if CROSSPDA_PIM
-  const fui::KeyboardLayout& base = builtinLayout();
-  const uint8_t rowCount = std::min<uint8_t>(base.rowCount, fui::KeyboardLayoutBuffer::MAX_ROWS);
-  std::copy(base.rows, base.rows + rowCount, enterRows);
-  enterLayout = fui::KeyboardLayout{enterRows, rowCount};
-  if (rowCount == 0) return;
-  fui::KeyboardRow& bottom = enterRows[rowCount - 1];
-  if (bottom.count >= kEnterRowKeys) return;
-  // Enter goes before OK, in two key widths taken from Space (widths are in
-  // the SDK's half-key units), leaving Space at least one key wide.
-  constexpr uint8_t kEnterUnits = 4;
-  int spaceAt = -1;
-  int okAt = -1;
-  for (int i = 0; i < bottom.count; i++) {
-    if (bottom.keys[i].value == fui::QWERTY_KEY_SPACE) spaceAt = i;
-    if (bottom.keys[i].value == fui::QWERTY_KEY_ENTER) okAt = i;
-  }
-  if (spaceAt < 0 || okAt < 0 || bottom.keys[spaceAt].widthUnits <= 2) return;
-  const uint8_t enterUnits = std::min<uint8_t>(kEnterUnits, bottom.keys[spaceAt].widthUnits - 2);
-  int count = 0;
-  for (int i = 0; i < bottom.count; i++) {
-    fui::KeyboardKey key = bottom.keys[i];
-    if (i == spaceAt) key.widthUnits = static_cast<uint8_t>(key.widthUnits - enterUnits);
-    if (i == okAt) {
-      enterBottomRow[count++] = fui::KeyboardKey{
-          tr(STR_KB_ENTER), "\n", fui::KeyKind::Normal, fui::StateNormal, NEW_LINE_KEY, enterUnits, true, nullptr};
-    }
-    enterBottomRow[count++] = key;
-  }
-  bottom.keys = enterBottomRow;
-  bottom.count = static_cast<uint8_t>(count);
-#endif
-}
-
-int KeyboardEntryActivity::lineTextEnd(const std::string& s, const int start, const int end) const {
-  return newLines && end > start && s[end - 1] == '\n' ? end - 1 : end;
-}
-
-bool KeyboardEntryActivity::lineContinues(const std::string& s, const int start, const int end) const {
-  return end < static_cast<int>(s.length()) || (newLines && end > start && s[end - 1] == '\n');
 }
 
 const fui::KeyboardKey* KeyboardEntryActivity::selectedKey() const {
@@ -339,7 +278,7 @@ bool KeyboardEntryActivity::activateValue(const int16_t value, const bool longPr
       hintVisible = false;
       // Letters: case toggle. Symbols: pages between "?123" and "#+=".
       shifted = !shifted;
-      layerChanged();
+      clampSelection();
       return true;
     case fui::QWERTY_KEY_MODE:
       delPressCount = 0;
@@ -350,7 +289,7 @@ bool KeyboardEntryActivity::activateValue(const int16_t value, const bool longPr
         symbols = !symbols;
         shifted = false;
       }
-      layerChanged();
+      clampSelection();
       return true;
     case fui::QWERTY_KEY_LANG: {
       delPressCount = 0;
@@ -364,7 +303,7 @@ bool KeyboardEntryActivity::activateValue(const int16_t value, const bool longPr
       // upper case. Row widths differ between scripts (Cyrillic runs 12/11/11
       // against Latin's 10/9/9), so the selection has to be re-clamped.
       shifted = false;
-      layerChanged();
+      clampSelection();
       return true;
     }
     case URL_PANEL_KEY:
@@ -402,7 +341,7 @@ bool KeyboardEntryActivity::activateValue(const int16_t value, const bool longPr
       insertUtf8(out);
       if (shifted && !symbols) {
         shifted = false;  // shift auto-releases after one character
-        layerChanged();
+        clampSelection();
       }
       return true;
     }
@@ -464,18 +403,10 @@ bool KeyboardEntryActivity::rangeIsRtl(std::string& s, const int start, const in
 }
 
 int KeyboardEntryActivity::lineBreakEnd(std::string& s, const int start, const int maxWidth) const {
-  // With newLines a line break ends the line; the returned end includes it.
-  const size_t breakAt = newLines ? s.find('\n', static_cast<size_t>(start)) : std::string::npos;
-  const int len = breakAt == std::string::npos ? static_cast<int>(s.length()) : static_cast<int>(breakAt);
-  // No glyph is narrower than a pixel per byte, so a line never needs more
-  // than maxWidth bytes; capping the measure keeps long paragraphs linear.
-  const int cap = std::min(len, start + std::max(maxWidth, 1));
-  if (measureRange(s, start, cap) <= maxWidth) {
-    if (cap < len) return cap;  // zero-width runs only: break at the cap
-    return breakAt == std::string::npos ? len : len + 1;
-  }
+  const int len = static_cast<int>(s.length());
+  if (measureRange(s, start, len) <= maxWidth) return len;
   int lo = start + 1;
-  int hi = cap - 1;
+  int hi = len - 1;
   int best = start + 1;
   while (lo <= hi) {
     const int mid = lo + (hi - lo) / 2;
@@ -496,29 +427,6 @@ int KeyboardEntryActivity::lineBreakEnd(std::string& s, const int start, const i
     best = static_cast<int>(utf8Prev(s, static_cast<size_t>(best)));
   }
   return best < firstCharEnd ? firstCharEnd : best;
-}
-
-int KeyboardEntryActivity::fieldLineCount(const int inputStartY, const int lineHeight) const {
-  if (!newLines) return INT_MAX;  // one-line fields grow; their text is short
-  // Room above the keys, less the field underline below the last line.
-  const int room = keyboardRect().y - inputStartY - UITheme::getInstance().getMetrics().verticalSpacing - 8;
-  return std::max(1, room / lineHeight);
-}
-
-int KeyboardEntryActivity::lineOfPosition(std::string& s, const size_t pos, const int maxWidth, int& lineCount) const {
-  int start = 0;
-  int line = -1;
-  lineCount = 0;
-  while (true) {
-    const int end = lineBreakEnd(s, start, maxWidth);
-    const bool continues = lineContinues(s, start, end);
-    if (line < 0 && pos >= static_cast<size_t>(start) && (continues ? pos < static_cast<size_t>(end) : true)) {
-      line = lineCount;
-    }
-    lineCount++;
-    if (!continues) return line < 0 ? lineCount - 1 : line;
-    start = end;
-  }
 }
 
 bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, size_t& position) const {
@@ -555,36 +463,25 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
 
   int lineStartIdx = 0;
   int lineY = inputStartY;
-  const int firstLine = drawnFirstLine;
-  const int shownLines = fieldLineCount(inputStartY, lineHeight);
-  int lineIndex = 0;
 
   while (true) {
     const int lineEndIdx = lineBreakEnd(displayText, lineStartIdx, maxLineWidth);
-    if (lineIndex < firstLine) {  // scrolled out of view above the field
-      if (!lineContinues(displayText, lineStartIdx, lineEndIdx)) return false;
-      lineIndex++;
-      lineStartIdx = lineEndIdx;
-      continue;
-    }
-    if (lineIndex++ - firstLine >= shownLines) return false;
-    const int textEnd = lineTextEnd(displayText, lineStartIdx, lineEndIdx);
-    const int textWidth = measureRange(displayText, lineStartIdx, textEnd);
+    const int textWidth = measureRange(displayText, lineStartIdx, lineEndIdx);
     const int lineStartX = centerText ? textLeft + (maxLineWidth - textWidth) / 2 : textLeft;
-    const bool isRtl = rangeIsRtl(displayText, lineStartIdx, textEnd);
+    const bool isRtl = rangeIsRtl(displayText, lineStartIdx, lineEndIdx);
 
     if (y >= lineY - metrics.verticalSpacing && y < lineY + lineHeight + metrics.verticalSpacing) {
       if (x <= lineStartX) {
-        position = static_cast<size_t>(isRtl ? textEnd : lineStartIdx);
+        position = static_cast<size_t>(isRtl ? lineEndIdx : lineStartIdx);
         return true;
       }
       if (x >= lineStartX + textWidth) {
-        position = static_cast<size_t>(isRtl ? lineStartIdx : textEnd);
+        position = static_cast<size_t>(isRtl ? lineStartIdx : lineEndIdx);
         return true;
       }
 
       int previousWidth = 0;
-      for (int i = lineStartIdx; i < textEnd;) {
+      for (int i = lineStartIdx; i < lineEndIdx;) {
         const int next = static_cast<int>(utf8Next(displayText, static_cast<size_t>(i)));
         const int nextWidth = measureRange(displayText, lineStartIdx, next);
         const int halfAdvance = (nextWidth - previousWidth) / 2;
@@ -597,16 +494,16 @@ bool KeyboardEntryActivity::cursorPositionFromPoint(const int x, const int y, si
         previousWidth = nextWidth;
         i = next;
       }
-      position = static_cast<size_t>(textEnd);
+      position = static_cast<size_t>(lineEndIdx);
       return true;
     }
 
-    if (!lineContinues(displayText, lineStartIdx, lineEndIdx)) {
+    if (lineEndIdx == static_cast<int>(displayText.length())) {
       const int underlineBottom = lineY + lineHeight + metrics.verticalSpacing + 8;
       if (y >= inputStartY - metrics.verticalSpacing && y < underlineBottom && x >= textLeft &&
           x < textLeft + maxLineWidth + toggleReserve) {
         const bool insideText = x < lineStartX + textWidth;
-        position = static_cast<size_t>(insideText == isRtl ? textEnd : lineStartIdx);
+        position = static_cast<size_t>(insideText == isRtl ? lineEndIdx : lineStartIdx);
         return true;
       }
       return false;
@@ -865,9 +762,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
 
   // The cursor spans a whole code point: a lone byte of it renders as a replacement glyph.
   // Masking is per byte, so displayText keeps text's length and the same span applies to both.
-  // A line break under the cursor has no glyph to show.
-  const size_t cursorCharBytes =
-      (cursorPos < text.length() && text[cursorPos] != '\n') ? utf8Next(text, cursorPos) - cursorPos : 0;
+  const size_t cursorCharBytes = (cursorPos < text.length()) ? utf8Next(text, cursorPos) - cursorPos : 0;
   char cursorChar[8] = {};         // the character under the cursor
   char displayCursorChar[8] = {};  // same span of displayText, masked for passwords
   if (cursorCharBytes > 0) {
@@ -888,34 +783,14 @@ void KeyboardEntryActivity::render(RenderLock&&) {
   int cursorLineY = inputStartY;
   bool cursorDrawn = false;
 
-  // Text with line breaks scrolls: draw the window of lines holding the cursor.
-  const int shownLines = fieldLineCount(inputStartY, lineHeight);
-  int firstLine = 0;
-  if (newLines) {
-    int lineCount = 0;
-    const int cursorLine = lineOfPosition(displayText, cursorPos, maxLineWidth, lineCount);
-    firstLine = std::min(drawnFirstLine.load(), std::max(0, lineCount - shownLines));
-    if (cursorLine < firstLine) firstLine = cursorLine;
-    if (cursorLine >= firstLine + shownLines) firstLine = cursorLine - shownLines + 1;
-    drawnFirstLine = firstLine;
-  }
-  int lineIndex = 0;
-
   while (true) {
     const int lineEndIdx = lineBreakEnd(displayText, lineStartIdx, maxLineWidth);
-    const bool continues = lineContinues(displayText, lineStartIdx, lineEndIdx);
-    if (lineIndex < firstLine && continues) {
-      lineIndex++;
-      lineStartIdx = lineEndIdx;
-      continue;
-    }
-    const int textEnd = lineTextEnd(displayText, lineStartIdx, lineEndIdx);
-    const std::string lineText = displayText.substr(lineStartIdx, textEnd - lineStartIdx);
+    const std::string lineText = displayText.substr(lineStartIdx, lineEndIdx - lineStartIdx);
     textWidth = renderer.getTextAdvanceX(UI_12_FONT_ID, lineText.c_str(), EpdFontFamily::REGULAR);
     {
-      const bool isRtl = rangeIsRtl(displayText, lineStartIdx, textEnd);
+      const bool isRtl = rangeIsRtl(displayText, lineStartIdx, lineEndIdx);
       const int lineStartX = centerText ? textLeft + (maxLineWidth - textWidth) / 2 : textLeft;
-      const bool isLastLine = !continues;
+      const bool isLastLine = (lineEndIdx == static_cast<int>(displayText.length()));
       bool isCursorLine = false;
       if (!cursorDrawn && cursorPos >= lineStartIdx &&
           (isLastLine ? cursorPos <= lineEndIdx : cursorPos < lineEndIdx)) {
@@ -954,7 +829,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
         // Part 2: skip cursor slot (block + actual char drawn later)
         // Part 3: chars after cursor position (skip char under cursor), starting at cursorPixelX + cursorCharWidth
         const int afterStart = static_cast<int>(cursorPos + cursorCharBytes);
-        const int afterEnd = textEnd;
+        const int afterEnd = lineEndIdx;
         if (afterStart < afterEnd) {
           const std::string part3 = displayText.substr(afterStart, afterEnd - afterStart);
           renderer.drawText(UI_12_FONT_ID, cursorPixelX + cursorCharWidth, inputStartY + inputHeight, part3.c_str());
@@ -962,8 +837,7 @@ void KeyboardEntryActivity::render(RenderLock&&) {
       } else {
         renderer.drawText(UI_12_FONT_ID, lineStartX, inputStartY + inputHeight, lineText.c_str());
       }
-      lineIndex++;
-      if (!continues || lineIndex - firstLine >= shownLines) {
+      if (lineEndIdx == static_cast<int>(displayText.length())) {
         break;
       }
 

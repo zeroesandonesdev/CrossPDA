@@ -17,7 +17,7 @@
 // Tapping the first line of a checklist item ticks or unticks its box and
 // saves the note. The page is kept in the history as a source offset, so
 // Back returns to the same text after an edit. Details offers the same
-// edits (until task 3.5 adds its settings).
+// edits (until task 3.6 adds its settings).
 class NoteViewScreen final : public PimRecordScreen {
  public:
   NoteViewScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::RecordId& item,
@@ -49,7 +49,6 @@ class NoteViewScreen final : public PimRecordScreen {
   void turnPage(uint32_t to);
   void drawLine(const pim::ui::LaidLine& line, int16_t left, int16_t top) const;
   void drawMarker(const pim::ui::LaidLine& line, int16_t left, int16_t top) const;
-  void drawRule(int16_t left, int16_t width, int y) const;
   static void onBoxEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onTitleEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onBodyEvent(const freeink::ui::ActionEvent& event, void* user);

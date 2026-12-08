@@ -14,7 +14,9 @@
 #include <cstring>
 #include <ctime>
 
+#include "PimEditorActivity.h"
 #include "PimService.h"
+#include "PimTextRender.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "fontIds.h"
 
@@ -22,89 +24,13 @@ namespace fui = freeink::ui;
 using pim::ui::LaidLine;
 using pim::ui::LaidPiece;
 using pim::ui::TextFont;
+using namespace pim_text;
 
 namespace {
 
 constexpr int16_t kSide = 16;  // left and right margin of the text
 constexpr int16_t kTop = 8;
 constexpr int16_t kHeaderGap = 12;
-
-int fontFor(const TextFont font) {
-#ifdef OMIT_FONTS
-  (void)font;
-  return NOTOSANS_14_FONT_ID;
-#else
-  switch (font) {
-    case TextFont::Heading1:
-      return NOTOSANS_18_FONT_ID;
-    case TextFont::Heading2:
-      return NOTOSANS_16_FONT_ID;
-    default:
-      return NOTOSANS_14_FONT_ID;  // body and headings 3-6 (bold)
-  }
-#endif
-}
-
-constexpr int kTitleFont =
-#ifdef OMIT_FONTS
-    NOTOSANS_14_FONT_ID;
-#else
-    NOTOSANS_18_FONT_ID;
-#endif
-
-EpdFontFamily::Style fontStyle(const uint8_t style) {
-  return static_cast<EpdFontFamily::Style>(style & (pim::ui::kStyleBold | pim::ui::kStyleItalic));
-}
-
-// "[image: receipt.jpg]" (spec pim-text-entry "Attachment placeholders are kept").
-void formatPlaceholder(char* out, const size_t size, const pim::ui::RunKind kind, const char* name,
-                       const size_t length) {
-  char shown[96];
-  const size_t n = std::min(length, sizeof(shown) - 1);
-  std::copy(name, name + n, shown);
-  shown[n] = '\0';
-  snprintf(out, size, kind == pim::ui::RunKind::Image ? tr(STR_PIM_IMAGE_FORMAT) : tr(STR_PIM_FILE_FORMAT), shown);
-}
-
-// Bytes of `text` that fit `room`, not cutting a UTF-8 character.
-size_t wholeChars(const char* text, const size_t length, const size_t room) {
-  if (length <= room) return length;
-  size_t n = room;
-  while (n > 0 && (static_cast<uint8_t>(text[n]) & 0xC0) == 0x80) --n;
-  return n;
-}
-
-class RendererMeasure final : public pim::ui::TextMeasure {
- public:
-  explicit RendererMeasure(const GfxRenderer& renderer) : renderer(renderer) {}
-  int textWidth(const TextFont font, const uint8_t style, const char* text, size_t length) const override {
-    char buffer[128];
-    int width = 0;
-    while (length > 0) {  // long words in parts: close enough where they are broken anyway
-      size_t n = wholeChars(text, length, sizeof(buffer) - 1);
-      if (n == 0) n = std::min(length, sizeof(buffer) - 1);
-      std::copy(text, text + n, buffer);
-      buffer[n] = '\0';
-      // The advance, as drawText moves; getTextWidth gives the ink width only.
-      width += renderer.getTextAdvanceX(fontFor(font), buffer, fontStyle(style), 0, BidiUtils::BidiBaseDir::AUTO,
-                                        GfxRenderer::TextMeasureMode::Rendered);
-      text += n;
-      length -= n;
-    }
-    return width;
-  }
-  int lineHeight(const TextFont font) const override { return renderer.getLineHeight(fontFor(font)); }
-  int spaceWidth(const TextFont font) const override { return renderer.getSpaceWidth(fontFor(font)); }
-  int placeholderWidth(const TextFont font, const uint8_t style, const pim::ui::RunKind kind, const char* name,
-                       const size_t length) const override {
-    char text[128];
-    formatPlaceholder(text, sizeof(text), kind, name, length);
-    return textWidth(font, style, text, strlen(text));
-  }
-
- private:
-  const GfxRenderer& renderer;
-};
 
 const char* sourceKindLabel(const uint8_t kind) {
   switch (static_cast<pim::SourceKind>(kind)) {
@@ -165,30 +91,38 @@ void NoteViewScreen::onNew() { newNote(pim::ui::newItemNotebook(notebook, PIM_SE
 
 void NoteViewScreen::onDetails() {
   const char* options[3] = {tr(STR_PIM_TITLE), tr(STR_PIM_ADD_LINE), tr(STR_PIM_NOTE_TEXT)};
-  const int count = pim::ui::bodyEditableInKeyboard(body) ? 3 : 2;
+  const int count = pim::ui::bodyEditableWhole(body) ? 3 : 2;
   showOptions(tr(STR_DETAILS), options, count, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
 }
 
-void NoteViewScreen::editBody() { edit(pim::ui::bodyEditableInKeyboard(body) ? EditPart::Body : EditPart::AddLine); }
+void NoteViewScreen::editBody() { edit(pim::ui::bodyEditableWhole(body) ? EditPart::Body : EditPart::AddLine); }
 
 void NoteViewScreen::edit(const EditPart part) {
+  // The body editor is headed by the note's title, so it is clear which note is open.
   const char* label = part == EditPart::Title     ? tr(STR_PIM_TITLE)
                       : part == EditPart::AddLine ? tr(STR_PIM_ADD_LINE)
-                                                  : tr(STR_PIM_NOTE_TEXT);
+                      : noteTitle.empty()         ? tr(STR_PIM_UNTITLED)
+                                                  : noteTitle.c_str();
   std::string start;
   if (part == EditPart::Title) start.assign(noteTitle.c_str(), noteTitle.size());
   if (part == EditPart::Body) start.assign(body.c_str(), body.size());
   const size_t limit = part == EditPart::Title  ? std::max(pim::ui::kTitleEditMax, start.size())
                        : part == EditPart::Body ? pim::ui::kBodyEditMax
                                                 : pim::ui::kTypedTextMax;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, label, std::move(start), limit,
-                                                           InputType::Text, part != EditPart::Title);
-  if (!keyboard) {
-    LOG_ERR("PIM", "OOM: note keyboard");
+  // The title is one line on CrossPoint's keyboard; text goes to the note editor.
+  std::unique_ptr<Activity> editor;
+  if (part == EditPart::Title) {
+    editor = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, label, std::move(start), limit,
+                                                      InputType::Text);
+  } else {
+    editor = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, label, std::move(start), limit);
+  }
+  if (!editor) {
+    LOG_ERR("PIM", "OOM: note editor");
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this, part](const ActivityResult& result) {
+  startActivityForResult(std::move(editor), [this, part](const ActivityResult& result) {
     if (!result.isCancelled) saveEdit(part, std::get<KeyboardResult>(result.data).text);
   });
 }
@@ -208,7 +142,7 @@ void NoteViewScreen::saveEdit(const EditPart part, const std::string& text) {
       pim::ui::appendLine(note.body, text.c_str(), text.size());
       break;
     case EditPart::Body:
-      if (!pim::ui::bodyEditableInKeyboard(note.body)) {  // changed elsewhere meanwhile: show it, keep it
+      if (!pim::ui::bodyEditableWhole(note.body)) {  // changed elsewhere meanwhile: show it, keep it
         LOG_INF("PIM", "Note changed while editing; not saved");
         load();
         return;
@@ -387,7 +321,7 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   for (uint32_t i = first; i < end; ++i) {
     const LaidLine& line = layout.lines[i];
     ruleY = top + line.y + line.height - 2;
-    drawRule(left, width, ruleY);
+    pim_text::drawRule(renderer, left, width, ruleY);
     drawLine(line, left, top);
     if (line.firstOfBlock) drawMarker(line, left, top);
     const pim::ui::MarkdownBlock& block = parsed.blocks[line.block];
@@ -401,7 +335,7 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   }
 
   const int ruleGap = measure.lineHeight(TextFont::Body);
-  for (ruleY += ruleGap; ruleY < bodyBottom; ruleY += ruleGap) drawRule(left, width, ruleY);
+  for (ruleY += ruleGap; ruleY < bodyBottom; ruleY += ruleGap) pim_text::drawRule(renderer, left, width, ruleY);
 
   if (pageCount > 1 || !layout.complete) {
     char text[24];  // the page count is known once the last page is laid out
@@ -435,10 +369,6 @@ void NoteViewScreen::drawLine(const LaidLine& line, const int16_t left, const in
     renderer.drawText(fontId, x, y, text, true, fontStyle(piece.style));
     if (piece.style & pim::ui::kStyleUnderline) renderer.drawLine(x, underlineY, x + piece.width, underlineY);
   }
-}
-
-void NoteViewScreen::drawRule(const int16_t left, const int16_t width, const int y) const {
-  for (int x = left; x < left + width; x += 4) renderer.drawPixel(x, y);  // dotted, so it reads as faint
 }
 
 void NoteViewScreen::drawMarker(const LaidLine& line, const int16_t left, const int16_t top) const {

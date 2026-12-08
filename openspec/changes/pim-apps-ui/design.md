@@ -353,33 +353,45 @@ band of changed lines (D7).
 
 ### D11. The editor screen and keyboard
 
-**Interim editor (task 2.4, until 7.2):** CrossPoint's `KeyboardEntryActivity`
-has one field. Task 3.4 gave it an opt-in line-break mode (`newLines`, the
-owner's choice of 2026-12-08 over editing a line at a time): an Enter key
-before OK, taking two key widths from Space, and a field that scrolls to keep
-the cursor line in view. The mode is compiled only with `CROSSPDA_PIM`, and
-other callers keep their old behaviour. So:
-- New and Quick note type the note: up to 60 bytes become the title; longer
-  text (up to 300 bytes) is kept whole as the body, with a title cut at a word
-  (`lib/PimUi` `PimNoteEdit.h`). Cancelling creates nothing; after saving
-  the note view opens.
-- Tapping the title edits it (one line; an emptied title keeps the old one).
-  Tapping the body edits it whole, with line breaks, up to `kBodyEditMax`
-  (2000 bytes). A longer body, or one with CR line ends, gets Add a line
-  instead (appends, so it is never flattened): an interim limit on the spec's
-  "tapping the body edits the body" until 7.2. Details offers Title, Add a
-  line and Note text too.
-- Each key re-wraps the text. Line measuring is capped at the field width in
-  bytes (no glyph is narrower than a pixel per byte), so the work grows
-  linearly with the body; 2000 bytes keeps it and the copies small. Not yet
-  timed on a device.
+**Interim editing (tasks 2.4, 3.4 and 3.5, until 7.2):**
+- New and Quick note type the note on CrossPoint's `KeyboardEntryActivity`:
+  up to 60 bytes become the title; longer text (up to 300 bytes) is kept
+  whole as the body, with a title cut at a word (`lib/PimUi` `PimNoteEdit.h`).
+  Cancelling creates nothing; after saving the note view opens.
+- Tapping a note's title edits it on that keyboard (one line; an emptied title
+  keeps the old one).
+- Tapping the body opens `PimEditorActivity` in its plain-text first form
+  (task 3.5, brought forward from 7.2 because the full-screen keyboard was
+  getting in the way of testing): the text on ruled lines at the top with a
+  cursor, placed by tapping or moved with the buttons, and the keyboard under
+  it with an Enter key before OK (two key widths taken from Space). Lines wrap
+  after spaces (`lib/PimUi` `PimTextEdit.*`); the view scrolls to keep the
+  cursor line shown. OK saves; Back cancels. The body is edited as Markdown
+  source, so list markers and `**` show as typed.
+- A body over `kBodyEditMax` (8000 bytes), or one with CR line ends, gets Add
+  a line instead (appends, so it is never flattened). Each key re-wraps the
+  whole text at about one measure per word; 8000 bytes bounds that and the
+  copy. Not yet timed on a device.
+- Interim departures from `pim-text-entry` until 7.2: the body is shown as
+  Markdown source while editing ("Bodies are formatted while editing"), and
+  bodies over 8000 bytes only take added lines ("Long bodies remain
+  editable").
+- Why not FreeInkUI's `text-area` here, though markers are shown as typed:
+  it measures a line's prefix once per character (this wrap measures once per
+  word, which matters at 8000 bytes), it has no tap-to-position mapping, and
+  it shows the cursor at a soft wrap at the end of the earlier line.
+- Known limits: cursor placement is left-to-right only, so right-to-left text
+  (Hebrew and Arabic layouts) gets wrong cursor positions, as in the note
+  view. The text is a `std::string` reserved at the limit once; past the
+  SDK's 4 KB internal-RAM threshold malloc puts it in PSRAM.
 
 `PimEditorActivity` is modelled on `KeyboardEntryActivity`. It drives the
-keyboard with its own `fui::Frame` and `TouchHoldRouter`, because key repeat on
-hold needs its own routing; the contributor guide names this as the one allowed
+keyboard with its own `fui::Frame` and `TouchHoldRouter`, because the keyboard
+needs the same tap and long-press routing (alternate characters now, key
+repeat on hold with 7.2); the contributor guide names this as the one allowed
 exception.
 
-**Layout, top to bottom:**
+**Layout, top to bottom (7.2; 3.5 has only the text area and the keyboard):**
 - the text area;
 - a 48 px formatting row (Bold, Italic, Underline, Bulleted list, Checkbox,
   Heading; six 80 px buttons), whose B/I/U buttons show when a pending style is
@@ -685,7 +697,7 @@ Delete was first placed inside Details; since the owner's review of 2026-12-08 i
 
 - **Shared base:** `PimRecordScreen` sits between `PimScreen` and the note and task views. It owns the record action bar (Back / New / Delete / Details, D28) and `confirmDelete()`. Each view supplies `onNew()` and `onDetails()`. `newNote()` stays in `PimScreen`, because list New and Quick note use it too. Rows and ticking are shared with the Tasks list: `TaskRows.*` fills and draws a row, and `PimScreen::tickTask()` holds the tick and the "Mark it done too?" offer.
 - **Layout:** title (with a tick box unless it repeats), then the due date and priority. For a repeating task the repeat ("Every week") replaces the due date, followed by the missed date (if any) and the next date. Done and Skip sit on the first of these and act on the missed date first (the store's `handleTaskOccurrence`). Then up to 3 lines of the task's notes as plain text (7.x renders them), then the subtasks two levels deep, each tickable and openable, paged with Previous/Next at up to 8 rows. A third level is reached by opening its parent. Linked items wait for 6.1.
-- **Interim Details popup:** Title, Due date, Priority, Repeat (the title is also edited by tapping it). Task 3.5 adds Category, Add note and Link (D28).
+- **Interim Details popup:** Title, Due date, Priority, Repeat (the title is also edited by tapping it). Task 3.6 adds Category, Add note and Link (D28).
 - **Due date:** Today, Tomorrow, In a week, Other date..., and No due date (not offered for a repeating task: a repeat needs a start). Other date... is typed on the keyboard, which starts with the due date (or today) in the user's date order so the order shows. Parsing is in `lib/PimUi` `PimTaskEdit.*`: day and month with an optional year, two-digit years are 20xx, no year means the next such date. The Calendar's Go to and 6.2 replace it with a real date picker.
 - **Repeat:** Does not repeat, every day, week, 2 weeks, month or year, all counted from the due date (a task with none gets today). The rules name no weekday or month day, so they follow the due date when it moves. Any other rule (from a sync) shows as "Custom repeat", is listed last in the picker, and is kept unless another choice is picked. A rule the firmware can't read counts as no repeat, so the task can still be ticked.
 - **Changing a repeat:** a new rule or due date on a repeating task counts it from today (`lastHandled` = yesterday), so no old date shows as missed and no date after today stays hidden by an older handled date.
@@ -694,11 +706,11 @@ Delete was first placed inside Details; since the owner's review of 2026-12-08 i
 
 Testing groups 1-3 in the emulator showed that the right-swipe Back (D6) is not discoverable (and not possible in the emulator), that Edit then a popup is slow for notes, and that tasks need grouping. The owner chose:
 - **Back in the action bar** on every PIM screen, first, greyed when the history has nothing behind the current screen. An action bar still has at most four actions, so list bars are Back / New / Search / Show..., record bars Back / New / Delete / Details, Trash Back / Restore / Delete / Empty, and the Calendar's Today moves to the view row. The swipe and button actions still work. At about 120 px a button, longer labels are shortened: the Launcher's Continue reading is "Resume", Trash's Delete now and Empty Trash are "Delete" and "Empty" (their confirmations keep the full words), the picker's pages are "Previous" / "Next", and moving notes ends with Back instead of Done (shown to the owner 2026-12-08, awaiting comment). Rejected: a Back arrow in the title row (the owner preferred the bar) and a hardware button only.
-- **Record bar Back / New / Delete / Details.** Edit goes: notes are edited by tapping the title or the body (the keyboard until 7.2's editor), and a task's title the same way. Link moves into Details. New on a task opened from Tasks makes a subtask, so building "Fix fence" with its steps needs no menu.
+- **Record bar Back / New / Delete / Details.** Edit goes: notes are edited by tapping the title or the body (the title on the keyboard, the body in the 3.5 editor until 7.2 adds formatting), and a task's title the same way. Link moves into Details. New on a task opened from Tasks makes a subtask, so building "Fix fence" with its steps needs no menu.
 - **Details is a menu that saves each choice** (not OK/Cancel): it nests (Category, then a new name; Add note, then new or existing), and a Cancel after a nested save would be confusing. A task's Details: Title, Due date, Priority, Repeat, Category, Add note, Link, then notebook, "Also a" and Private (6.2).
 - **Ruled note body:** faint lines (a dotted line, as e-ink has no grey that refreshes cleanly) at the body's line pitch, under the title.
 - **Task categories are store tags.** Tags already have user-typed, case-insensitive unique names, sync and trash rules (core-data-model D6, `PimStore::tagItem`), so no store format change is needed. A task has at most one; choosing another replaces it. The Category list and the Tasks filter list every tag, so tags from a Joplin import appear too (accepted). The Tasks title bar holds the category filter (All, each tag in use, No category) in place of the notebook picker, and Tasks shows every notebook; new tasks still go to the default notebook. Rejected: a new task field (store format, sync and migration changes) and notebooks as categories (the owner wants categories for tasks alone).
-- **Links on the view move forward:** Add note can't be checked without seeing the link, so listing linked items on record views is done in 3.5 rather than 6.1. Linking events waits for the Calendar.
+- **Links on the view move forward:** Add note can't be checked without seeing the link, so listing linked items on record views is done in 3.6 rather than 6.1. Linking events waits for the Calendar.
 
 ## Risks / Trade-offs
 
@@ -719,11 +731,7 @@ Testing groups 1-3 in the emulator showed that the right-swipe Back (D6) is not 
   - `BaseTheme.cpp` (D8);
   - `main.cpp`'s boot path (D15, D16);
   - `SleepActivity` (D16);
-  - `EpubReaderActivity` (D18);
-  - `KeyboardEntryActivity` (D11, the line-break mode). This one is larger
-    than a hook (about 150 lines) because the wrap and tap code it changes is
-    inside the activity; it is behind `CROSSPDA_PIM` and goes when 7.2's
-    editor replaces keyboard editing.
+  - `EpubReaderActivity` (D18).
 
   → Keep each edit to a small hook that calls into `src/activities/pim/`, and list
   them in HANDOVER.md.
@@ -737,8 +745,10 @@ Testing groups 1-3 in the emulator showed that the right-swipe Back (D6) is not 
   2), so formatted notes are readable before the editor exists.
 - **[The editor uses the guide's exception]** `PimEditorActivity` drives
   FreeInkUI directly, like `KeyboardEntryActivity`. → Keep it the only such
-  screen, and reuse `KeyboardEntryActivity`'s routing code rather than copying
-  it.
+  screen. It copies the keyboard's sizes, rectangle, key handling and
+  `KeyboardProps` set-up (about 100 lines) rather than sharing them, because
+  sharing means editing CrossPoint's file; the copied constants name their
+  source, so an upstream keyboard change can be mirrored.
 
 ## Migration Plan
 

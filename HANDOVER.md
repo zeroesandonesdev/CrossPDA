@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) 3.1-3.4 done; the owner's review of 2026-12-08 added 3.3-3.6 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). Next: 3.5, then 3.6, then group 4 (Calendar).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) 3.1-3.5 done; the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Next: 3.6 (Details menu), then 3.7 (categories), then group 4 (Calendar).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -321,14 +321,15 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     breaking, headings moved to the next page, ticking on the first and last
     page and the tick after a restart, all checked. Not checked: Back to the
     same page (gesture). The view derives from `PimRecordScreen` (3.2).
-  - Interim note editing and Quick note (2.4, design D11 "Interim editor"):
+  - Interim note editing and Quick note (2.4, design D11 "Interim editing"):
     `PimScreen::newNote()` (list New, view New, and the Quick note button
     action, into the default notebook) opens CrossPoint's keyboard and
     creates the note. Since 3.4 the title and body are edited by tapping
-    them (see 3.4 below). Limits: 300 bytes for a new note or an added line,
-    2000 for a body edited whole, titles up to 120. Emulator: Quick note by Left hold landed
+    them (see 3.4 and 3.5 below). Limits: 300 bytes for a new note or an
+    added line, 8000 for a body edited whole, titles up to 120. Emulator: Quick note by Left hold landed
     "buy milk" in Inbox and opened it; Add a line; New then cancel created
-    nothing; a 300-byte body fits. 7.2 replaces all of this.
+    nothing; a 300-byte body fits. 7.2 adds formatting and replaces keyboard
+    typing for new notes and titles.
   - Delete and Trash (2.5, design D25): Delete is on the record bar since
     3.4.
     `PimScreen::confirmDelete()` names the effect (one whole sentence per
@@ -358,7 +359,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     `kScreenTaskView`) derives from `PimRecordScreen` (record action bar).
     Rows come from `TaskRows.*`, shared with the list; ticking is
     `PimScreen::tickTask`. Details popup (Edit until 3.4): Title, Due date
-    (quick choices or a typed date), Priority, Repeat (simple choices); 3.5
+    (quick choices or a typed date), Priority, Repeat (simple choices); 3.6
     adds Category, Add note and Link. Logic in `lib/PimUi` `PimTaskEdit.*`
     (6 PC tests) and `PimList` `subtaskRows()`. Emulator: Done 8 -> 15 Dec
     and Skip 15 -> 22 Dec on the weekly "Bins", Done 24 Dec -> 24 Jan on a
@@ -374,36 +375,44 @@ ctest --test-dir build/test -j8    # whole suite: 1,480 tests, all passing (2026
     `backEnabled()` (the picker: always; Notes while moving notes). By
     default Back is live when the history had a screen behind this one on
     entry (read in `onEnter()`, not on the render task). `STR_PIM_LINK` is
-    unused until Link goes into Details in 3.5. Shortened labels
+    unused until Link goes into Details in 3.6. Shortened labels
     (shown to the owner, awaiting comment): Launcher "Resume", Trash
     "Delete" / "Empty", picker "Previous" / "Next"; moving notes ends with
     Back instead of Done. Emulator: Launcher greyed, note -> list ->
     Launcher, task view, Trash, Settings -> Buttons -> Settings, picker
     Back closing it, moving notes ended by Back, all checked. The emulator
     test screen logs "too many actions" (it declares 4); harmless.
-  - Record bar and tap-to-edit (3.4, design D11, D28): record views are
+  - Record bar and tap-to-edit (3.4, design D28): record views are
     Back / New / Delete / Details (`PimRecordScreen`: `onNew()`,
     `onDetails()`, Delete calls `confirmDelete()`). Note view: tapping the
-    title edits it; tapping the body edits it whole in the keyboard with line
-    breaks (up to `kBodyEditMax` 2000 bytes, no CR; else Add a line); dotted
-    ruled lines under each line and on down the page; Details offers Title /
-    Add a line / Note text. Task view: tapping the title edits it; New on a
-    task opened from Tasks makes a subtask (`addSubtask`, last); Details holds
-    the old Edit list. Keyboard: `KeyboardEntryActivity` has an opt-in
-    `newLines` flag (only with `CROSSPDA_PIM`, compiled out otherwise): an
-    Enter key (`STR_KB_ENTER`) before OK, taking two key widths from Space,
-    line-break-aware wrapping, and a field that scrolls to the cursor line;
-    line measuring is capped at the field width in bytes so typing in a long
-    paragraph stays linear. Other callers are unchanged. This is a CrossPoint
-    file edit beyond a small hook (design merge list). Not yet timed on a
-    device: a key press in a 2000-byte body. New strings `STR_KB_ENTER`,
-    `STR_PIM_NEW_SUBTASK`; `STR_PIM_EDIT` removed. A subtask's own view also
-    counts as opened from Tasks, so New there makes a third level, reached by
-    opening its parent. Emulator: ruled view, bar, body tap with Enter
-    ("milk", "eggs" on new lines), scrolling after 8 more lines, save, title
-    tap (no Enter key), Delete confirmation, New subtask "a" under "mow",
-    task title tap, task Details, Enter on the symbols layer, all checked.
-    Sizes: x4pro flash 5,532,346 B; default 5,464,747 B (+204 B).
+    title edits it (CrossPoint's keyboard); tapping the body opens the note
+    editor (3.5); dotted ruled lines under each line and on down the page;
+    Details offers Title / Add a line / Note text. Task view: tapping the
+    title edits it; New on a task opened from Tasks makes a subtask
+    (`addSubtask`, last); Details holds the old Edit list. A subtask's own
+    view also counts as opened from Tasks, so New there makes a third level,
+    reached by opening its parent. Strings: `STR_PIM_NEW_SUBTASK` added,
+    `STR_PIM_EDIT` removed. Emulator: ruled view, bar, title tap, Delete
+    confirmation, New subtask "a" under "mow", task title tap, task Details,
+    all checked.
+  - Note editor (3.5, design D11, brought forward from 7.2 at the owner's
+    request): `PimEditorActivity` (`src/activities/pim/`), the note text on
+    ruled lines at the top with a cursor (tap to place; Left/Right and
+    Up/Down buttons move it) and the keyboard under it with an Enter key
+    (`STR_PIM_ENTER`) before OK. Word wrap and cursor maths in `lib/PimUi`
+    `PimTextEdit.*` (12 PC tests); the view scrolls to the cursor line. OK
+    returns a `KeyboardResult`, Back cancels (unsaved typing is dropped).
+    Bodies up to `kBodyEditMax` (8000 bytes, no CR) are edited whole, others
+    get Add a line. Text measuring shared with the note view in
+    `PimTextRender.*` (also `drawRule()`). The keyboard part (layer with
+    Enter, tap routing) is copied from `KeyboardEntryActivity`, which is
+    unchanged (design D11). Not yet timed on a device: a key press in an
+    8000-byte note. Emulator: open from the body, tap after "milk" and type,
+    Enter, word wrap of a long line, scrolling after several new lines,
+    deleting, OK and the note view showing the result; after review fixes,
+    a tap past a wrapped line keeps the cursor on it, Shift releases after
+    one letter, and Back discards, all checked. Sizes: x4pro flash
+    5,536,114 B; default 5,464,551 B (no organiser code).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

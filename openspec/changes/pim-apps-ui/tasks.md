@@ -40,8 +40,9 @@ or a `core-data-model` hardware check.
 - [x] 3.2 Build the task view and editing (title, due date, priority, done, repeat rule with a simple rule picker); verify in the emulator that a repeating task's complete and skip move it to the next date
 - [x] 3.3 Add Back as the first action of every PIM screen's action bar (D28), greyed when the history has nothing behind; move the other actions along; verify the `pim-navigation` "Back on every screen" scenarios in the emulator on lists, views, Trash, Settings and the Launcher
 - [x] 3.4 Change the record bar to Back / New / Delete / Details (Delete with its confirmation, Link moved into Details); edit a note's title and body by tapping them, with faint ruled lines under the body; edit a task's title by tapping it; New on a task opened from Tasks makes a subtask; verify the `pim-item-screens` "Record action bar" and "Notes are edited where they are shown" scenarios in the emulator
-- [ ] 3.5 Extend the task view's Details popup into the Details menu (Title, Due date, Priority, Repeat, Category, Add note new or existing, Link greyed until 6.1); list linked items on note and task views, each opening with one tap and Back returning; verify "Attaching an existing note" and "Linked items are on the view" in the emulator
-- [ ] 3.6 Add task categories as store tags (one per task) with Details, Category (existing, New category..., No category) and the Tasks title-bar filter (All, each category, No category) showing every notebook; new tasks get the shown category; verify PC tests for the filter and the "Task categories" scenarios in the emulator
+- [x] 3.5 Build the plain-text note editor, the first part of `PimEditorActivity` (D11), brought forward from 7.2 at the owner's request: the note text on ruled lines at the top, edited in place with a cursor placed by tapping, the keyboard under it with an Enter key, word wrap and scrolling to the cursor; tapping a note's body opens it; take the 3.4 line-break mode back out of CrossPoint's keyboard; verify PC tests for wrapping and cursor placement and the "Notes are edited where they are shown" scenario in the emulator
+- [ ] 3.6 Extend the task view's Details popup into the Details menu (Title, Due date, Priority, Repeat, Category, Add note new or existing, Link greyed until 6.1); list linked items on note and task views, each opening with one tap and Back returning; verify "Attaching an existing note" and "Linked items are on the view" in the emulator
+- [ ] 3.7 Add task categories as store tags (one per task) with Details, Category (existing, New category..., No category) and the Tasks title-bar filter (All, each category, No category) showing every notebook; new tasks get the shown category; verify PC tests for the filter and the "Task categories" scenarios in the emulator
 
 ## 4. Calendar
 
@@ -58,7 +59,7 @@ or a `core-data-model` hardware check.
 
 ## 6. Links, Details, search and templates
 
-- [ ] 6.1 Show linked items on the remaining record views (notes and tasks are done in 3.5) and add the Link picker in Details suited to the open record; following a link pushes, Back returns to the same position; verify the `pim-item-screens` link scenarios and `pim-navigation` "Following a link" in the emulator
+- [ ] 6.1 Show linked items on the remaining record views (notes and tasks are done in 3.6) and add the Link picker in Details suited to the open record; following a link pushes, Back returns to the same position; verify the `pim-item-screens` link scenarios and `pim-navigation` "Following a link" in the emulator
 - [ ] 6.2 Complete the Details menu (notebook, "Also a" roles, Private, and the settings of event and contact roles); verify the `pim-item-screens` Details scenarios in the emulator
 - [ ] 6.3 Add global search (results grouped by role, title matches first) from the Launcher and a button action; verify the `pim-navigation` search scenarios in the emulator
 - [ ] 6.4 Add New from a template; verify the `pim-item-screens` template scenario in the emulator
@@ -66,7 +67,7 @@ or a `core-data-model` hardware check.
 ## 7. Styled editor and word suggestions
 
 - [ ] 7.1 Add the caret map between visible text and Markdown source (D10) in `lib/PimUi`: typing inside runs, toggling styles on a selection or word, pending styles, deleting across runs; verify PC tests for each case named in the design's editor risk
-- [ ] 7.2 Build `StyledTextArea` and `PimEditorActivity` (D11) with the formatting row, selection by long press, per-paragraph rewrap and band redraws; replace the plain editor from 2.4; verify the `pim-text-entry` editing, formatting row, selecting and long-body scenarios in the emulator
+- [ ] 7.2 Build `StyledTextArea` into the 3.5 `PimEditorActivity` (D11) with the formatting row, selection by long press, per-paragraph rewrap and band redraws; replace keyboard typing for new notes and titles (2.4); verify the `pim-text-entry` editing, formatting row, selecting and long-body scenarios in the emulator
 - [ ] 7.3 Add `tools/words/` to generate `en-GB.txt`, `en-US.txt` and `LICENSES.txt` from SCOWL and wordfreq (D12); verify the script's output format and that the licence notice names both sources
 - [ ] 7.4 Add the suggester (user's words learned from non-private saves, common-words file by prefix block, StarDict headwords, merged and de-duplicated, capitalisation copied) with the suggestion bar, auto-capitalise and double-space full stop; verify PC tests for every `pim-text-entry` suggestion scenario and that private items teach nothing
 - [ ] 7.5 **(device)** Bluetooth keyboard typing (hidden on-screen keyboard, landscape, Tab, Shift+arrows, Ctrl+B/I/U), after `core-data-model` hardware check 1.2; verify the `pim-text-entry` Bluetooth scenarios on the device

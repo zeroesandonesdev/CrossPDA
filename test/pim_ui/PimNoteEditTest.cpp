@@ -55,12 +55,12 @@ TEST(PimNoteEdit, AddingLines) {
 }
 
 TEST(PimNoteEdit, BodiesUpToTheLimitAreEditedWhole) {
-  EXPECT_TRUE(bodyEditableInKeyboard(PString("One line")));
-  EXPECT_TRUE(bodyEditableInKeyboard(PString()));
-  EXPECT_TRUE(bodyEditableInKeyboard(PString("Two\nlines")));
-  EXPECT_TRUE(bodyEditableInKeyboard(PString(kBodyEditMax, 'x')));
-  EXPECT_FALSE(bodyEditableInKeyboard(PString(kBodyEditMax + 1, 'x')));
-  EXPECT_FALSE(bodyEditableInKeyboard(PString("Windows\r\nlines")));
+  EXPECT_TRUE(bodyEditableWhole(PString("One line")));
+  EXPECT_TRUE(bodyEditableWhole(PString()));
+  EXPECT_TRUE(bodyEditableWhole(PString("Two\nlines")));
+  EXPECT_TRUE(bodyEditableWhole(PString(kBodyEditMax, 'x')));
+  EXPECT_FALSE(bodyEditableWhole(PString(kBodyEditMax + 1, 'x')));
+  EXPECT_FALSE(bodyEditableWhole(PString("Windows\r\nlines")));
 }
 
 TEST(PimNoteEdit, AnEmptyTitleKeepsTheOldOne) {

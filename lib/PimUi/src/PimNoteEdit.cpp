@@ -50,7 +50,7 @@ void appendLine(PString& body, const char* line, size_t length) {
   body.append(line, length);
 }
 
-bool bodyEditableInKeyboard(const PString& body) {
+bool bodyEditableWhole(const PString& body) {
   // The keyboard shows a carriage return as a glyph; only LF line breaks are kept intact.
   return body.size() <= kBodyEditMax && body.find('\r') == PString::npos;
 }

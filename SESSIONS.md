@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui 3.5: the note editor, brought forward)
+
+- The owner asked why the keyboard was a full page rather than an overlay as
+  on Android. It isn't a hardware limit: it was CrossPoint's keyboard screen,
+  reused until the planned editor (7.2). The owner asked for that editor now
+  ("as it's impacting testing"), so a plain-text first version became task
+  3.5; the Details menu and categories moved to 3.6 and 3.7.
+- `PimEditorActivity`: the note on ruled lines at the top with a cursor
+  (tap to place it; the buttons move it), the keyboard under it with Enter.
+  Word wrap and cursor logic in `lib/PimUi` `PimTextEdit.*` with PC tests.
+  Bodies up to 8000 bytes are edited whole. Titles stay on CrossPoint's
+  keyboard.
+- 3.4's line-break mode in CrossPoint's `KeyboardEntryActivity` was taken
+  out again, so that upstream file is unchanged; the editor copies the
+  keyboard's set-up instead (recorded in design D11 and its risk entry).
+- Reviews found and we fixed: a quadratic wrap for long runs without spaces
+  (now bounded, with a test counting measured bytes), cursor moves re-wrapping
+  everything, Up/Down and taps landing on the wrong line at a soft wrap, long
+  non-English words breaking one character early, taps below the last line
+  scrolling, the cursor drifting off the edge after trailing spaces.
+  `STR_KB_ENTER` became `STR_PIM_ENTER`.
+- Open: time a key press in an 8000-byte note on the device; Back discards
+  unsaved typing without asking; right-to-left cursor placement; the owner's
+  comment on the 3.3 shortened labels and on "Enter".
+
 ## 2026-12-08 (pim-apps-ui 3.4: record bar, tap-to-edit, Enter key)
 
 - The owner, testing the 3.3 build, asked why notes still needed Edit and
