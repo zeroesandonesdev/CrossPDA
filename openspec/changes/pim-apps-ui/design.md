@@ -78,7 +78,7 @@ A `PimScreen` base (on `UiAppHost`) draws the fixed frame from `pim-appearance`:
 - the 32 px status strip;
 - the 56 px title row (title tab, notebook picker);
 - the 584 px content area;
-- the 64 px action bar (up to four actions);
+- the 64 px action bar (up to four actions, Back first on every screen, D28);
 - the 64 px app strip.
 
 Subclasses fill the content area and declare their actions. `PimListScreen`
@@ -654,7 +654,7 @@ piece:
 
 ### D25. Delete and Trash screens
 
-Delete sits inside the record's Details popup (spec "Details popup for settings"). Until task 6.2 builds the full popup, Details in the note view is a popup with Delete as its only option.
+Delete was first placed inside Details; since the owner's review of 2026-12-08 it is its own action-bar button on record views (D28).
 
 - **Confirmation:** `PimScreen::confirmAction` shows the screen's own `OptionPopup` in message mode (Cancel and a confirm label, up to six wrapped lines). CrossPoint's `ConfirmationActivity` was tried first, but it cuts its body at three lines, which loses the "removed from N notes" sentence the spec requires. Titles are shortened to 40 bytes, cut between characters, so the effect sentence always fits.
 - **Effect wording:** one whole sentence per role and count (`STR_PIM_DELETE_LINKS_TASK`, `..._TASKS`, and the same for event, contact, note and linked item). CrossPoint has no plural system, and joining a separately translated noun into a sentence breaks gender, case and plural agreement in other languages.
@@ -674,10 +674,20 @@ Delete sits inside the record's Details popup (spec "Details popup for settings"
 
 - **Shared base:** `PimRecordScreen` sits between `PimScreen` and the note and task views. It owns the record action bar (New / Edit / Link / Details), the Delete-only Details popup and `confirmDelete()`. Each view supplies New and Edit. `newNote()` stays in `PimScreen`, because list New and Quick note use it too. Rows and ticking are shared with the Tasks list: `TaskRows.*` fills and draws a row, and `PimScreen::tickTask()` holds the tick and the "Mark it done too?" offer.
 - **Layout:** title (with a tick box unless it repeats), then the due date and priority. For a repeating task the repeat ("Every week") replaces the due date, followed by the missed date (if any) and the next date. Done and Skip sit on the first of these and act on the missed date first (the store's `handleTaskOccurrence`). Then up to 3 lines of the task's notes as plain text (7.x renders them), then the subtasks two levels deep, each tickable and openable, paged with Previous/Next at up to 8 rows. A third level is reached by opening its parent. Linked items wait for 6.1.
-- **Interim Edit popup:** Title, Due date, Priority, Repeat. The spec puts priority and due date in Details; task 6.2 moves Due date, Priority and Repeat there (Repeat depends on the due date), and Edit keeps title and body for 7.2's editor.
+- **Interim Edit popup:** Title, Due date, Priority, Repeat. Task 3.5 turns it into the Details menu (D28).
 - **Due date:** Today, Tomorrow, In a week, Other date..., and No due date (not offered for a repeating task: a repeat needs a start). Other date... is typed on the keyboard, which starts with the due date (or today) in the user's date order so the order shows. Parsing is in `lib/PimUi` `PimTaskEdit.*`: day and month with an optional year, two-digit years are 20xx, no year means the next such date. The Calendar's Go to and 6.2 replace it with a real date picker.
 - **Repeat:** Does not repeat, every day, week, 2 weeks, month or year, all counted from the due date (a task with none gets today). The rules name no weekday or month day, so they follow the due date when it moves. Any other rule (from a sync) shows as "Custom repeat", is listed last in the picker, and is kept unless another choice is picked. A rule the firmware can't read counts as no repeat, so the task can still be ticked.
 - **Changing a repeat:** a new rule or due date on a repeating task counts it from today (`lastHandled` = yesterday), so no old date shows as missed and no date after today stays hidden by an older handled date.
+
+### D28. Owner review of 2026-12-08: Back, record bar, Details, categories
+
+Testing groups 1-3 in the emulator showed that the right-swipe Back (D6) is not discoverable (and not possible in the emulator), that Edit then a popup is slow for notes, and that tasks need grouping. The owner chose:
+- **Back in the action bar** on every PIM screen, first, greyed when the history has nothing behind the current screen. An action bar still has at most four actions, so list bars are Back / New / Search / Show..., record bars Back / New / Delete / Details, Trash Back / Restore / Delete now / Empty Trash, and the Calendar's Today moves to the view row. The swipe and button actions still work. Rejected: a Back arrow in the title row (the owner preferred the bar) and a hardware button only.
+- **Record bar Back / New / Delete / Details.** Edit goes: notes are edited by tapping the title or the body (the keyboard until 7.2's editor), and a task's title the same way. Link moves into Details. New on a task opened from Tasks makes a subtask, so building "Fix fence" with its steps needs no menu.
+- **Details is a menu that saves each choice** (not OK/Cancel): it nests (Category, then a new name; Add note, then new or existing), and a Cancel after a nested save would be confusing. A task's Details: Title, Due date, Priority, Repeat, Category, Add note, Link, then notebook, "Also a" and Private (6.2).
+- **Ruled note body:** faint lines (a dotted line, as e-ink has no grey that refreshes cleanly) at the body's line pitch, under the title.
+- **Task categories are store tags.** Tags already have user-typed, case-insensitive unique names, sync and trash rules (core-data-model D6, `PimStore::tagItem`), so no store format change is needed. A task has at most one; choosing another replaces it. The Category list and the Tasks filter list every tag, so tags from a Joplin import appear too (accepted). The Tasks title bar holds the category filter (All, each tag in use, No category) in place of the notebook picker, and Tasks shows every notebook; new tasks still go to the default notebook. Rejected: a new task field (store format, sync and migration changes) and notebooks as categories (the owner wants categories for tasks alone).
+- **Links on the view move forward:** Add note can't be checked without seeing the link, so listing linked items on record views is done in 3.5 rather than 6.1. Linking events waits for the Calendar.
 
 ## Risks / Trade-offs
 

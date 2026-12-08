@@ -38,6 +38,10 @@ or a `core-data-model` hardware check.
 
 - [x] 3.1 Build the Tasks list: priority, due date, subtask progress, a tick area across the left of the row, two levels of subtasks, repeating tasks with latest missed and next (`repeatingTasksDue()`); verify the `pim-item-screens` Tasks scenarios in the emulator
 - [x] 3.2 Build the task view and editing (title, due date, priority, done, repeat rule with a simple rule picker); verify in the emulator that a repeating task's complete and skip move it to the next date
+- [ ] 3.3 Add Back as the first action of every PIM screen's action bar (D28), greyed when the history has nothing behind; move the other actions along; verify the `pim-navigation` "Back on every screen" scenarios in the emulator on lists, views, Trash, Settings and the Launcher
+- [ ] 3.4 Change the record bar to Back / New / Delete / Details (Delete with its confirmation, Link moved into Details); edit a note's title and body by tapping them, with faint ruled lines under the body; edit a task's title by tapping it; New on a task opened from Tasks makes a subtask; verify the `pim-item-screens` "Record action bar" and "Notes are edited where they are shown" scenarios in the emulator
+- [ ] 3.5 Turn the task view's Edit popup into the Details menu (Title, Due date, Priority, Repeat, Category, Add note new or existing, Link greyed until 6.1); list linked items on note and task views, each opening with one tap and Back returning; verify "Attaching an existing note" and "Linked items are on the view" in the emulator
+- [ ] 3.6 Add task categories as store tags (one per task) with Details, Category (existing, New category..., No category) and the Tasks title-bar filter (All, each category, No category) showing every notebook; new tasks get the shown category; verify PC tests for the filter and the "Task categories" scenarios in the emulator
 
 ## 4. Calendar
 
@@ -45,7 +49,7 @@ or a `core-data-model` hardware check.
 - [ ] 4.2 Add the Day view layout (hours setting, untimed and multi-day rows); verify PC layout tests and the `pim-item-screens` Day view scenarios in the emulator
 - [ ] 4.3 Add the Week grid and Week boxes layouts, with landscape; verify PC layout tests and the emulator scenarios
 - [ ] 4.4 Add the Month view layout, with landscape; verify PC layout tests and the emulator scenarios
-- [ ] 4.5 Build the Calendar screen: view row from the registry, action bar, Left/Right by the view's step, Jump to today, New (event at the tapped time), and the event view and editing; verify the `pim-item-screens` Calendar scenarios in the emulator
+- [ ] 4.5 Build the Calendar screen: view row from the registry with Today first, action bar (Back / New / Go to / Show...), Left/Right by the view's step, Jump to today, New (event at the tapped time), and the event view and editing; verify the `pim-item-screens` Calendar scenarios in the emulator
 - [ ] 4.6 Ask "this one, this and later, or all" when changing or deleting a repeating event, using `changeOccurrence()` and `deleteOccurrence()`; verify the scenario in the emulator
 
 ## 5. Contacts
@@ -54,8 +58,8 @@ or a `core-data-model` hardware check.
 
 ## 6. Links, Details, search and templates
 
-- [ ] 6.1 Show linked items on every record view and add the Link picker suited to the open record; following a link pushes, Back returns to the same position; verify the `pim-item-screens` link scenarios and `pim-navigation` "Following a link" in the emulator
-- [ ] 6.2 Add the Details popup (priority, notebook, due date, "Also a" roles, Private); verify the `pim-item-screens` Details scenarios in the emulator. Move Delete into it: the note view's Details is a Delete-only popup until then (D25)
+- [ ] 6.1 Show linked items on the remaining record views (notes and tasks are done in 3.5) and add the Link picker in Details suited to the open record; following a link pushes, Back returns to the same position; verify the `pim-item-screens` link scenarios and `pim-navigation` "Following a link" in the emulator
+- [ ] 6.2 Complete the Details menu (notebook, "Also a" roles, Private, and the settings of event and contact roles); verify the `pim-item-screens` Details scenarios in the emulator
 - [ ] 6.3 Add global search (results grouped by role, title matches first) from the Launcher and a button action; verify the `pim-navigation` search scenarios in the emulator
 - [ ] 6.4 Add New from a template; verify the `pim-item-screens` template scenario in the emulator
 

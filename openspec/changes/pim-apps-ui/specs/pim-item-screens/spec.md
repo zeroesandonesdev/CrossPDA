@@ -16,18 +16,23 @@ Opening any item from any app SHALL show a view screen led by its content: title
 - **WHEN** it is opened from Tasks and then from Calendar
 - **THEN** both show the same view, with its due date, event time and linked items
 
-### Requirement: Details popup for settings
-A Details action SHALL open a popup holding the item's settings: priority, notebook, due date, the "Also a" role choices (note, task, event, contact), Private, and Delete. Closing it with OK SHALL save; Cancel SHALL discard.
+### Requirement: Details menu for settings and links
+A Details action SHALL open a menu of the item's settings and link actions. For a task it SHALL hold Title, Due date, Priority, Repeat, Category, Add note (a new note or an existing one), Link, notebook, the "Also a" role choices (note, task, event, contact) and Private; other roles SHALL offer the settings that apply to them. Each choice SHALL be saved as soon as it is made.
 
 #### Scenario: Note becomes a task
 - **GIVEN** note "Fencing ideas" is open
-- **WHEN** Details is opened, Task is ticked under "Also a" and OK is tapped
+- **WHEN** Details is opened and Task is ticked under "Also a"
 - **THEN** the item is listed in Tasks and still in Notes
 
 #### Scenario: Unticking asks first
 - **GIVEN** an item with an event on Saturday
-- **WHEN** Event is unticked in Details and OK is tapped
+- **WHEN** Event is unticked in Details
 - **THEN** the user is asked to confirm that the time slot will be removed
+
+#### Scenario: Attaching an existing note
+- **GIVEN** task "Fix fence" is open and note "Fence measurements" exists
+- **WHEN** Details, Add note, Existing note is chosen and "Fence measurements" is picked
+- **THEN** "Fence measurements" is listed on the task's view and opens with one tap
 
 ### Requirement: Linked items are on the view, never in a menu
 A record's view SHALL list every item linked to it in either direction, each marked with its main role and opening with one tap. Linked items SHALL NOT be reachable only through Details or another menu.
@@ -38,25 +43,25 @@ A record's view SHALL list every item linked to it in either direction, each mar
 - **THEN** "Fix fence" is listed on the view and opens with one tap
 
 ### Requirement: Record action bar
-Every record view SHALL show an always-visible action bar with New, Edit, Link and Details. New SHALL create a new item in the app the record was opened from and in the record's notebook.
+Every record view SHALL show an always-visible action bar with Back, New, Delete and Details. New SHALL create a new item in the app the record was opened from and in the record's notebook, except that New on a task opened from Tasks SHALL create a subtask of it. Delete SHALL ask for confirmation first (see "Deleting asks for confirmation and names the effect"). Link SHALL be in Details.
 
 #### Scenario: New from a task opened in Tasks
 - **GIVEN** "Fix fence" (task and event) was opened from Tasks and is in "Home"
-- **WHEN** New is tapped
-- **THEN** a new task in "Home" opens for editing
+- **WHEN** New is tapped and a title is typed
+- **THEN** a new subtask of "Fix fence" in "Home" is created and opened
 
 #### Scenario: New from the same item opened in Calendar
 - **GIVEN** "Fix fence" was opened from Calendar
 - **WHEN** New is tapped
 - **THEN** a new event in "Home" opens for editing
 
-#### Scenario: Linking without a menu
+#### Scenario: Linking from Details
 - **GIVEN** task "Fix fence" is open
-- **WHEN** Link is tapped
-- **THEN** the Link picker for "Fix fence" opens directly
+- **WHEN** Details is tapped and Link is chosen
+- **THEN** the Link picker for "Fix fence" opens
 
 ### Requirement: List action bar and row taps
-Every record list SHALL show an always-visible action bar with New, Search and Show... (the list's sort and display preferences). The Trash screen has its own actions instead (see "Trash screen"). Tapping a row SHALL open that record; lists SHALL NOT depend on long-press or other hidden gestures.
+Every record list SHALL show an always-visible action bar with Back, New, Search and Show... (the list's sort and display preferences). The Trash screen has Back and its own actions instead (see "Trash screen"). Tapping a row SHALL open that record; lists SHALL NOT depend on long-press or other hidden gestures.
 
 #### Scenario: Opening from a list
 - **WHEN** a row in the Tasks list is tapped outside its tick-box area
@@ -95,17 +100,17 @@ The Link picker SHALL list, in order: actions suited to the open record, recent 
 
 #### Scenario: Link on a note
 - **GIVEN** note "Fencing ideas" is open
-- **WHEN** Link is tapped
+- **WHEN** Link is chosen in Details
 - **THEN** the picker offers Make it a task, Schedule it, Attach to a task, Attach to an event and Link a contact, followed by recent items
 
 #### Scenario: Link on a task
 - **GIVEN** task "Fix fence" is open
-- **WHEN** Link is tapped
+- **WHEN** Link is chosen in Details
 - **THEN** the picker offers Schedule it, Add a subtask, Attach a note, Add a contact and New note for it, followed by recent items
 
 #### Scenario: Link on a contact
 - **GIVEN** contact "Bob Smith" is open
-- **WHEN** Link is tapped
+- **WHEN** Link is chosen in Details
 - **THEN** the picker offers New note about Bob, New task for Bob, New meeting with Bob and Link existing, followed by recent items
 
 #### Scenario: Make it a task keeps one item
@@ -115,8 +120,29 @@ The Link picker SHALL list, in order: actions suited to the open record, recent 
 
 #### Scenario: Attach a recent note
 - **GIVEN** "Fencing ideas" was edited a minute ago
-- **WHEN** Link is tapped on "Fix fence"
+- **WHEN** Link is chosen in Details on "Fix fence"
 - **THEN** "Fencing ideas" is among the recent items and one tap attaches it
+
+### Requirement: Notes are edited where they are shown
+A note's view SHALL show its title above its body, with the body on faint ruled lines like lined paper. Tapping the title SHALL edit the title, and tapping the body SHALL edit the body, without an Edit action. A task's title SHALL be edited by tapping it in the same way.
+
+#### Scenario: Adding text to a new note
+- **GIVEN** a new note titled "Shopping" with no body is open
+- **WHEN** the empty body under the title is tapped and "milk" is typed and saved
+- **THEN** the note shows "milk" on the first ruled line
+
+### Requirement: Task categories
+A task SHALL have at most one category, a name the user types. Details, Category SHALL offer the existing categories, "New category..." and "No category". The Tasks list's title bar SHALL hold a category filter offering All, each category and No category, in place of the notebook picker; the Tasks list SHALL show tasks from every notebook. A task created while a category is shown SHALL get that category.
+
+#### Scenario: Filtering by category
+- **GIVEN** "Fix fence" has the category "House" and "Renew passport" has "Admin"
+- **WHEN** House is chosen in the Tasks title bar
+- **THEN** "Fix fence" is listed and "Renew passport" is not
+
+#### Scenario: New category
+- **GIVEN** task "Book pitch" is open and no category "Football" exists
+- **WHEN** Details, Category, New category... is chosen and "Football" is typed
+- **THEN** "Book pitch" has the category "Football", and Football is offered in the Tasks filter from then on
 
 ### Requirement: Notes list in Memo style
 The Notes list SHALL show each note's first line in a manual order that the user can change by moving notes up and down.
@@ -154,7 +180,7 @@ A repeating task SHALL appear with at most one missed occurrence, marked as miss
 - **THEN** one missed "Bins" and the next "Bins" are shown, and nothing older
 
 ### Requirement: Calendar views and the view row
-The Calendar SHALL offer a Day view, a Week grid, Week boxes and a Month view. A 48 px row of view buttons above the action bar SHALL switch to any view with one tap and mark the current one. The Calendar SHALL reopen in the last view used. The user SHALL choose which views appear in the row and in what order.
+The Calendar SHALL offer a Day view, a Week grid, Week boxes and a Month view. A 48 px row above the action bar SHALL hold Today and the view buttons; a view button SHALL switch to that view with one tap and mark the current one. The Calendar SHALL reopen in the last view used. The user SHALL choose which views appear in the row and in what order.
 
 #### Scenario: One tap to month
 - **GIVEN** the Day view for Sunday 6 December is shown
@@ -167,7 +193,7 @@ The Calendar SHALL offer a Day view, a Week grid, Week boxes and a Month view. A
 - **THEN** it opens in Week boxes
 
 ### Requirement: Calendar action bar
-The Calendar's action bar SHALL hold New (a menu, see "New in the Calendar"), Go to (pick a date), Today, and Show... (view options such as the day's hours, titles or marks in Month, and private records). Left and Right SHALL move by the current view's step: a day, a week or a month.
+The Calendar's action bar SHALL hold Back, New (a menu, see "New in the Calendar"), Go to (pick a date) and Show...; Today SHALL be the first button of the view row (view options such as the day's hours, titles or marks in Month, and private records). Left and Right SHALL move by the current view's step: a day, a week or a month.
 
 #### Scenario: Next week
 - **GIVEN** the Week grid for week 49 is shown

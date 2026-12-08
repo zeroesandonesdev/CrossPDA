@@ -9,14 +9,14 @@ user setting for how the screen clears ghosting.
 ## ADDED Requirements
 
 ### Requirement: Palm-inspired screen layout
-Every PIM screen SHALL have the same layout: a title tab at top left, the notebook picker at top right, the screen's content separated by ruled lines, an action bar of that screen's main actions, and the app strip at the bottom. Screens SHALL use black and white only. The design SHALL NOT use Palm's own fonts, icons or artwork.
+Every PIM screen SHALL have the same layout: a title tab at top left, the notebook picker (in Tasks, the category filter) at top right, the screen's content separated by ruled lines, an action bar of that screen's main actions, and the app strip at the bottom. Screens SHALL use black and white only. The design SHALL NOT use Palm's own fonts, icons or artwork.
 
 #### Scenario: Same layout in every app
 - **WHEN** Notes, Tasks, Calendar and Contacts are opened in turn
 - **THEN** each shows its title tab top left, notebook top right, and action bar and app strip at the bottom in the same places
 
 ### Requirement: Fixed screen frame
-In portrait, the status strip SHALL be 32 px tall, the title tab row below it 56 px, the action bar 64 px and the app strip 64 px, in the same place on every PIM screen; the content area SHALL use the rest. An action bar SHALL hold at most four actions.
+In portrait, the status strip SHALL be 32 px tall, the title tab row below it 56 px, the action bar 64 px and the app strip 64 px, in the same place on every PIM screen; the content area SHALL use the rest. An action bar SHALL hold at most four actions, the first being Back.
 
 #### Scenario: Content area
 - **WHEN** any PIM screen is shown in portrait

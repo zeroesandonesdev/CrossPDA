@@ -28,6 +28,19 @@ Every PIM screen, including Today and the Launcher, SHALL show a strip with five
 - **WHEN** Tasks is tapped in the strip
 - **THEN** the Tasks list opens
 
+### Requirement: Back on every screen
+Every PIM screen SHALL have Back as the first action in its action bar. Back SHALL return to the previous screen in the history, at the same position. Where there is no previous screen, Back SHALL be shown greyed and do nothing.
+
+#### Scenario: Back from a note to its list
+- **GIVEN** the Notes list is shown and a note is opened from it
+- **WHEN** Back is tapped
+- **THEN** the Notes list is shown on the same page
+
+#### Scenario: Nothing to go back to
+- **GIVEN** the Launcher was reached with Home
+- **WHEN** the action bar is shown
+- **THEN** Back is greyed
+
 ### Requirement: Buttons map to actions chosen by the user
 Each of Home, Left and Right SHALL have a tap action and a hold action chosen from a fixed list: Today, Launcher, Calendar, Contacts, Tasks, Notes, Quick note, Continue reading, Library, Previous, Next, Jump to today, Search, Sync and None. Mappings SHALL persist.
 
@@ -57,7 +70,7 @@ By default, Home tap SHALL go to the chosen home screen and Home hold to the oth
 - **THEN** the second screen of the same note is shown
 
 ### Requirement: Notebook picker selects the category in every app
-Each app SHALL show the current notebook in its title bar. Tapping it SHALL open a picker listing All, recent notebooks, pinned notebooks, then the notebook tree one level at a time. Choosing a notebook SHALL include all notebooks below it.
+Each app except Tasks SHALL show the current notebook in its title bar (Tasks shows its category filter instead, see `pim-item-screens` "Task categories"). Tapping it SHALL open a picker listing All, recent notebooks, pinned notebooks, then the notebook tree one level at a time. Choosing a notebook SHALL include all notebooks below it.
 
 #### Scenario: Deep notebook
 - **WHEN** the user browses 02 LIFE, then Technology, then Servers & VPS, and picks VPS

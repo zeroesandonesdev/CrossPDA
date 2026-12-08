@@ -2,6 +2,22 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-08 (pim-apps-ui: owner review, spec revision)
+
+- The owner tested groups 1-3 and asked for: an on-screen Back, notes
+  edited by tapping title and body on ruled lines, Delete as its own
+  button, Details holding the task settings plus Add note and Link, New in
+  a task making a subtask, and task categories with a list filter.
+- Decisions (owner): Back is the first action-bar button on every screen;
+  record bar Back / New / Delete / Details with Link in Details; categories
+  are tasks-only, stored as store tags (no store format change; Joplin tags
+  appear too, accepted); the Tasks title bar filters by category in place
+  of the notebook picker. The Calendar's Today moves to its view row to
+  keep four actions. Details saves each choice instead of OK/Cancel.
+- Spec, design (D28) and tasks revised: new tasks 3.3-3.6 before group 4;
+  6.1 and 6.2 trimmed. The owner approved building them before the
+  Calendar, each committed and pushed after the usual checks.
+
 ## 2026-12-08 (pim-apps-ui 3.2: task view and editing)
 
 - Task view: title with a tick box, due date and priority, a repeating
