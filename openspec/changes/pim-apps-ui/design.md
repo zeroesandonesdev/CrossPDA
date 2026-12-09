@@ -779,9 +779,31 @@ saved in settings area 8 tag 4 when it changes, so the Calendar reopens in
 it. The shown day is kept in the screen history, so Back from a task
 returns to it.
 
-**Adding a view** therefore means one new class, one line in the registry
-and its view-row name in `CalendarScreen.cpp` (`viewLabel()`), with no
-change to data loading, navigation or settings. A List (agenda) view
+**As built (4.6), Show... (owner, 2026-12-09):** a popup with three
+choices. *Day hours* picks the start hour (00:00-23:00), then an end hour
+after it (to Midnight), so the end is always after the start. *Month*
+picks marks or titles; titles show no time (Week boxes lines do).
+*Views* lists every view, the row's first, each "shown" or "hidden";
+choosing one offers Hide (or Show), Move left and Move right, then the
+list shows again (the owner's choice over ticks with a fixed order). The
+row always keeps one view, and only the actions that would change
+something are offered. The row is settings area 8 tag 5 (the shown
+ids in order); `lib/PimUi` `PimSettings.*` has `showView()`,
+`moveView()` and `listViews()` with PC tests. Hiding the shown view, or
+reopening in one that left the row, shows the row's first; other changes
+keep the view (a Day view opened from a day stays even if Day isn't in
+the row). Each choice is saved at once, as one record with the last view,
+and the view is shown again with it. The view-row buttons carry view ids,
+not places, so a tap can't pick a view the row just moved. Month titles
+show no time; Week boxes lines do. Private records
+moved to 11.1, which adds the PIN that makes hiding them meaningful.
+
+**Adding a view** therefore means one new class, one line in the registry,
+its view-row name in `CalendarScreen.cpp` (`viewLabel()`) and, since 4.6,
+a larger `CalendarSettings::kViews` with the settings limits (tag 4's
+highest id, tag 5's length; a `static_assert` ties the registry to
+`kViews`). A view new to a saved row starts hidden, and the user adds it
+in Show..., Views. Data loading and navigation don't change. A List (agenda) view
 or a To-do view are the obvious next candidates, and the owner plans to try
 other views once the first four run on the device.
 

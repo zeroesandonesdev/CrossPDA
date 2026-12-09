@@ -116,9 +116,10 @@ class CalendarView {
   ~CalendarView() = default;
 };
 
-// The registry, in the default order. Adding a view is one class and one
-// entry here. An unknown index or id gives the nearest view or Day, so a
-// stored setting from another version still opens a view.
+// The registry, in the default order. Adding a view takes one class, an
+// entry here, its view-row name (CalendarScreen) and a larger
+// CalendarSettings::kViews (a static_assert checks the two agree). An unknown index or id gives the nearest view or
+// Day, so a stored setting from another version still opens a view.
 size_t calendarViewCount();
 const CalendarView& calendarViewAt(size_t index);
 const CalendarView& calendarView(CalendarViewId id);

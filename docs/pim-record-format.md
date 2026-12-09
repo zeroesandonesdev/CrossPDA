@@ -388,11 +388,11 @@ Left and Right holds turn pages, whatever they are set to.
 | 1 | Day view start hour | `u8` | 8, 0–23 |
 | 2 | Day view end hour | `u8` | 18, 1–24; must be after the start hour, or both take their defaults |
 | 3 | Month view titles | `bool` | false = marks for a day's items; true = the start of their titles (portrait only: landscape always shows marks) |
-| 4 | last view used | `u8` | 0 = Day, 1 = Week grid, 2 = Week boxes, 3 = Month; the Calendar reopens in it |
+| 4 | last view used | `u8` | 0 = Day, 1 = Week grid, 2 = Week boxes, 3 = Month; the Calendar reopens in it (or in the row's first view, if it was taken out) |
+| 5 | view row | `bytes` | the shown views' ids (as tag 4), left to right; 1–4 bytes, each id once, else all four in id order. Always written. A view a newer firmware adds is hidden in a row saved before it. |
 
-The Calendar's other options (which views and in what order, private
-records shown) get their tags in this area too. Whether the last view used
-stays on one device is decided with sync.
+Private records shown (with the PIN, task 11.1) gets its tag in this area
+too. Whether the last view used stays on one device is decided with sync.
 
 ## Spec coverage
 
@@ -412,7 +412,7 @@ Every field the specs require has a tag above:
   CrossPDA settings (type `0x14`).
 - **`pim-appearance`, `pim-home`:** settings areas 2 and 3.
 - **`pim-item-screens`:** settings area 8 (Day view hours, Month titles,
-  the last view used for "Reopening").
+  the last view used for "Reopening", the view row).
 
 ## Open points
 

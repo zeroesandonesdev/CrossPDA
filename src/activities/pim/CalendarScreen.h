@@ -43,6 +43,12 @@ class CalendarScreen final : public PimScreen {
   void show(pim::ui::CalendarViewId view, uint32_t date);
   void turnPage(int direction);
   void goToDate();
+  void showMenu();
+  void chooseHours();
+  void chooseViews();
+  // Saves the Calendar's settings and shows the view again with them.
+  void saveSettings(pim::ui::CalendarSettings calendar);
+  static void hourLabel(char* out, size_t size, uint8_t hour);
   void onBox(const pim::ui::CalendarBox& box);
   static void onViewRowEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onContentEvent(const freeink::ui::ActionEvent& event, void* user);

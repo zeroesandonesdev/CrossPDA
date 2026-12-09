@@ -2,6 +2,35 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-09 (pim-apps-ui 4.6: Show... in the Calendar)
+
+- Show... is a popup: Day hours (start, then an end after it, up to
+  Midnight), Month marks or titles, and Views. Month titles now show no
+  time (Week boxes lines still do).
+- Owner decisions: Views lists every view (the row's first, each "shown"
+  or "hidden"); choosing one offers Hide/Show, Move left, Move right,
+  then the list shows again. Private records moved to 11.1 with the PIN,
+  as nothing can hide them before it.
+- The row is `CalendarSettings::views`/`viewCount`, settings area 8 tag 5;
+  `showView()`, `moveView()`, `viewShown()`, `sameCalendarSettings()` in
+  `lib/PimUi` `PimSettings.*` (PC test `PimSettings.CalendarViewRow`).
+  `PimService::setCalendar()` compares with `sameCalendarSettings()`.
+- Review fixes: a change keeps the shown view unless it hid it, saving
+  the last view in the same record; view-row buttons carry view ids, not
+  places; only actions that change something are offered; `showView()`
+  can't read past a hand-filled `views`; the existing `STR_SHOW` /
+  `STR_HIDE` reused; a `static_assert` ties the registry to `kViews`;
+  docs list what adding a view now takes (a view new to a saved row
+  starts hidden).
+- Emulator (portrait): Titles in cells; Day hours 07:00-20:00; Boxes
+  hidden and Month moved left; all three survived a restart (the Day
+  view then started at 07:00); after the fixes, the first view offers
+  only Hide and Move right, the view stays after a move, and row taps
+  open the right view.
+- 1,573 PC tests. Sizes: x4pro 5,584,930 B; default 5,468,055 B (+1,416 B
+  on 4.5: 12 new string keys and the generated tables; `nm` shows no
+  organiser code in the default image).
+
 ## 2026-12-09 (pim-apps-ui 4.5: the Calendar screen)
 
 - `src/activities/pim/CalendarScreen.*` (history kind `kScreenCalendar`,

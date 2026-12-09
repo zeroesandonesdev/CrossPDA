@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include "../pim_store/StoreFixture.h"
 #include "PimSettings.h"
 
@@ -175,4 +177,66 @@ TEST(PimSettings, CalendarHours) {
   store_test::Device::Session s(device);
   EXPECT_EQ(loadSettings(s.store).calendar.dayStartHour, 6);
   EXPECT_EQ(loadSettings(s.store).calendar.lastView, 2);
+}
+
+// Spec pim-item-screens "Calendar views and the view row": which views, in
+// what order (owner, 2026-12-09: pick a view, then show, hide or move it).
+TEST(PimSettings, CalendarViewRow) {
+  CalendarSettings settings;
+  const auto row = [](const CalendarSettings& s) {
+    std::vector<int> out;
+    for (uint8_t i = 0; i < s.viewCount; ++i) out.push_back(s.views[i]);
+    return out;
+  };
+  EXPECT_EQ(row(settings), (std::vector<int>{0, 1, 2, 3}));
+  EXPECT_TRUE(showView(settings, 2, false));  // hide Week boxes
+  EXPECT_EQ(row(settings), (std::vector<int>{0, 1, 3}));
+  EXPECT_FALSE(viewShown(settings, 2));
+  EXPECT_FALSE(showView(settings, 2, false));  // already hidden
+  EXPECT_TRUE(moveView(settings, 3, -1));      // Month left
+  EXPECT_EQ(row(settings), (std::vector<int>{0, 3, 1}));
+  EXPECT_FALSE(moveView(settings, 1, 1));   // at the right end
+  EXPECT_FALSE(moveView(settings, 2, -1));  // hidden
+  EXPECT_EQ((std::vector<int>(settings.views, settings.views + 4)), (std::vector<int>{0, 3, 1, 2}));
+
+  // Saved and read back, the order stays.
+  const CalendarSettings back = decodeCalendar(encodeCalendar(settings));
+  EXPECT_EQ(row(back), (std::vector<int>{0, 3, 1}));
+  EXPECT_TRUE(sameCalendarSettings(back, settings));
+
+  EXPECT_TRUE(showView(settings, 2, true));  // back at the end
+  EXPECT_EQ(row(settings), (std::vector<int>{0, 3, 1, 2}));
+  for (uint8_t v : {0, 3, 1}) EXPECT_TRUE(showView(settings, v, false));
+  EXPECT_EQ(row(settings), (std::vector<int>{2}));
+  EXPECT_FALSE(showView(settings, 2, false));  // the last view stays
+  EXPECT_FALSE(showView(settings, 9, true));
+  EXPECT_EQ((std::vector<int>(settings.views, settings.views + 4)), (std::vector<int>{2, 0, 1, 3}));
+
+  // A saved row lists its views, then the others in id order.
+  PVector<RawField> saved;
+  RawField two;
+  two.tag = 5;
+  two.value.push_back(3);
+  two.value.push_back(0);
+  saved.push_back(two);
+  const CalendarSettings read = decodeCalendar(saved);
+  EXPECT_EQ((std::vector<int>(read.views, read.views + 4)), (std::vector<int>{3, 0, 1, 2}));
+  EXPECT_EQ(read.viewCount, 2);
+
+  // `views` filled by hand without the view: refused, nothing read past it.
+  CalendarSettings broken;
+  broken.views[2] = 1;  // {0, 1, 1, 3}: no 2
+  broken.viewCount = 3;
+  EXPECT_FALSE(showView(broken, 2, true));
+
+  // A row repeating a view, or empty, is ignored: all four.
+  for (const std::vector<uint8_t>& bad : {std::vector<uint8_t>{1, 1}, std::vector<uint8_t>{}, std::vector<uint8_t>{4},
+                                          std::vector<uint8_t>{0, 1, 2, 3, 0}}) {
+    PVector<RawField> fields;
+    RawField f;
+    f.tag = 5;
+    for (uint8_t v : bad) f.value.push_back(v);
+    fields.push_back(f);
+    EXPECT_EQ(row(decodeCalendar(fields)), (std::vector<int>{0, 1, 2, 3}));
+  }
 }

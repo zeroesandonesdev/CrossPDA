@@ -144,9 +144,7 @@ bool PimService::setNavigation(const pim::ui::NavigationSettings& navigation) {
 }
 
 bool PimService::setCalendar(const pim::ui::CalendarSettings& calendar) {
-  const pim::ui::CalendarSettings& now = currentSettings.calendar;
-  if (calendar.dayStartHour == now.dayStartHour && calendar.dayEndHour == now.dayEndHour &&
-      calendar.monthTitles == now.monthTitles && calendar.lastView == now.lastView) {
+  if (pim::ui::sameCalendarSettings(calendar, currentSettings.calendar)) {
     return true;  // unchanged: don't save, as each save appends a record
   }
   if (!opened || !pim::ui::saveCalendar(pimStore, calendar)) return false;

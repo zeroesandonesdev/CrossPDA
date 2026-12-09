@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,571 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar): 4.1-4.5 done (the Calendar screen is live). Next: 4.6 (Show...), approved through 4.8 (the owner split the old 4.5 into 4.5-4.7 on 2026-12-09; old 4.6 is now 4.8).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar): 4.1-4.6 done (the Calendar screen and its Show... are live). Next: 4.7 (New in the Calendar and the event view), approved through 4.8 (the owner split the old 4.5 into 4.5-4.7 on 2026-12-09; old 4.6 is now 4.8).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -490,8 +490,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,571 tests, all passing (2026
     `src/activities/pim/CalendarScreen.*`, history kind `kScreenCalendar`
     (`anchor.time` = the day shown, so Back returns to it). The view sits
     above a 48 px view row (Today, Day, Week, Boxes, Month); action bar
-    Back / New / Go to / Show... (New and Show... greyed until 4.7 and
-    4.6). Left/Right step by the view; Go to takes a typed date. Tap
+    Back / New / Go to / Show... (New greyed until 4.7). Left/Right step by the view; Go to takes a typed date. Tap
     budget: frame 10 + view row 5 + one content area = 16 of 36; handlers
     3 of 6. The content handler calls `wasScreenTapped()` again for the
     position (it reports the whole frame) and `calendarHit()` picks the
@@ -505,6 +504,14 @@ ctest --test-dir build/test -j8    # whole suite: 1,571 tests, all passing (2026
     Events, birthdays and empty hours do nothing when tapped until 4.7 /
     group 5. The organiser is portrait-only: landscape was checked by
     forcing it in the emulator copy.
+  - Calendar Show... (4.6, design D22 "As built (4.6)"): Day hours, Month
+    marks/titles, Views (pick a view: Hide/Show, Move left/right). The
+    row is `CalendarSettings::views` (every id once: shown first, then
+    hidden in id order; change it only with `showView()`/`moveView()`)
+    and `viewCount`, area 8 tag 5. A new `CalendarSettings` field must
+    also go into `sameCalendarSettings()`, or `setCalendar()` skips the
+    save. Adding a view: see D22 "Adding a view". Private records in
+    Show... moved to 11.1.
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
@@ -808,7 +815,7 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - **Calendar** (from the owner's DateBk mockups, 2026-12-06): Day view (weekday
   strip, untimed items incl. floating to-dos, hours 08-18 by default), Week
   grid, Week boxes, Month (week numbers, titles or marks); an always-visible
-  48 px view row; action bar New/Go to/Today/Show...; New makes appointments,
+  48 px view row; view row Today and the views, action bar New/Go to/Show...; New makes appointments,
   to-dos and floating to-dos; tap an empty hour for a new appointment.
   **Views are modules** (design D22: `CalendarView` interface + registry), so
   new views are cheap to try; List and To-do views are the next candidates.

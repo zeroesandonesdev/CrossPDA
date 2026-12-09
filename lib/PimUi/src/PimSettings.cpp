@@ -25,6 +25,7 @@ constexpr uint16_t kTagDayStartHour = 1;
 constexpr uint16_t kTagDayEndHour = 2;
 constexpr uint16_t kTagMonthTitles = 3;
 constexpr uint16_t kTagLastView = 4;
+constexpr uint16_t kTagViewRow = 5;
 constexpr uint8_t kMaxLastView = 3;  // CalendarViewId::Month
 
 // The field's u8 value if it is one byte and in [low, high].
@@ -179,6 +180,23 @@ CalendarSettings decodeCalendar(const PVector<RawField>& fields) {
       if (field.value.size() == 1) settings.monthTitles = field.value[0] != 0;
     } else if (field.tag == kTagLastView) {
       if (readU8(field, 0, kMaxLastView, value)) settings.lastView = value;
+    } else if (field.tag == kTagViewRow) {
+      // The shown views' ids in order; kept only if valid (each once).
+      bool valid = !field.value.empty() && field.value.size() <= CalendarSettings::kViews;
+      uint8_t seen = 0;
+      for (const uint8_t view : field.value) {
+        valid = valid && view <= kMaxLastView && !(seen & (1u << view));
+        if (valid) seen = static_cast<uint8_t>(seen | (1u << view));
+      }
+      if (valid) {
+        settings.viewCount = static_cast<uint8_t>(field.value.size());
+        for (uint8_t i = 0; i < settings.viewCount; ++i) settings.views[i] = field.value[i];
+        // The hidden views follow, in id order (see CalendarSettings::views).
+        uint8_t next = settings.viewCount;
+        for (uint8_t view = 0; view < CalendarSettings::kViews; ++view) {
+          if (!(seen & (1u << view))) settings.views[next++] = view;
+        }
+      }
     } else {
       settings.unknown.push_back(field);
     }
@@ -197,8 +215,57 @@ PVector<RawField> encodeCalendar(const CalendarSettings& settings) {
   addU8(fields, kTagDayEndHour, settings.dayEndHour);
   addU8(fields, kTagMonthTitles, settings.monthTitles ? 1 : 0);
   addU8(fields, kTagLastView, settings.lastView);
+  RawField row;
+  row.tag = kTagViewRow;
+  for (uint8_t i = 0; i < settings.viewCount && i < CalendarSettings::kViews; ++i)
+    row.value.push_back(settings.views[i]);
+  fields.push_back(std::move(row));
   addUnknown(fields, settings.unknown);
   return fields;
+}
+
+bool viewShown(const CalendarSettings& settings, const uint8_t view) {
+  for (uint8_t i = 0; i < settings.viewCount; ++i) {
+    if (settings.views[i] == view) return true;
+  }
+  return false;
+}
+
+bool showView(CalendarSettings& settings, const uint8_t view, const bool shown) {
+  if (view >= CalendarSettings::kViews || viewShown(settings, view) == shown) return false;
+  if (!shown && settings.viewCount == 1) return false;  // the row keeps one view
+  // `views` holds every view: shown ones first. Move `view` to the boundary.
+  uint8_t at = 0;
+  while (at < CalendarSettings::kViews && settings.views[at] != view) ++at;
+  if (at == CalendarSettings::kViews) return false;  // `views` was filled by hand
+  if (shown) {
+    for (; at > settings.viewCount; --at) settings.views[at] = settings.views[at - 1];
+    settings.views[settings.viewCount++] = view;
+  } else {
+    for (; at + 1 < CalendarSettings::kViews; ++at) settings.views[at] = settings.views[at + 1];
+    settings.views[CalendarSettings::kViews - 1] = view;
+    --settings.viewCount;
+    // The hidden views stay in id order, as decodeCalendar() gives them.
+    std::sort(settings.views + settings.viewCount, settings.views + CalendarSettings::kViews);
+  }
+  return true;
+}
+
+bool moveView(CalendarSettings& settings, const uint8_t view, const int direction) {
+  for (uint8_t i = 0; i < settings.viewCount; ++i) {
+    if (settings.views[i] != view) continue;
+    const int to = i + (direction < 0 ? -1 : 1);
+    if (to < 0 || to >= settings.viewCount) return false;
+    std::swap(settings.views[i], settings.views[to]);
+    return true;
+  }
+  return false;
+}
+
+bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b) {
+  return a.dayStartHour == b.dayStartHour && a.dayEndHour == b.dayEndHour && a.monthTitles == b.monthTitles &&
+         a.lastView == b.lastView && a.viewCount == b.viewCount &&
+         std::equal(a.views, a.views + CalendarSettings::kViews, b.views);
 }
 
 PimSettings loadSettings(const PimStore& store) {

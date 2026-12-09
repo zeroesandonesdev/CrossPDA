@@ -65,13 +65,30 @@ struct NavigationSettings {
 };
 
 // Area 8. The Day view's hours, from dayStartHour:00 to dayEndHour:00.
+// Views are CalendarViewId values, 0-3.
 struct CalendarSettings {
+  static constexpr uint8_t kViews = 4;
   uint8_t dayStartHour = 8;  // 0-23
   uint8_t dayEndHour = 18;   // 1-24, after the start
   bool monthTitles = false;  // Month view: titles in the days, not marks
-  uint8_t lastView = 0;      // the Calendar reopens in it: CalendarViewId, 0-3
+  uint8_t lastView = 0;      // the Calendar reopens in it
+  // Every view id once: the row's views left to right (the first
+  // viewCount), then the hidden ones in id order. Change it only through
+  // showView() and moveView().
+  uint8_t views[kViews] = {0, 1, 2, 3};
+  uint8_t viewCount = kViews;
   PVector<RawField> unknown;
 };
+
+// The view row (spec pim-item-screens "Calendar views and the view row").
+// Whether `view` is in the row.
+bool viewShown(const CalendarSettings& settings, uint8_t view);
+// Adds `view` at the row's end, or takes it out; false (and no change) if
+// that would leave no view, or the view is unknown.
+bool showView(CalendarSettings& settings, uint8_t view, bool shown);
+// Moves a shown view one place left (-1) or right (+1); false at an end.
+bool moveView(CalendarSettings& settings, uint8_t view, int direction);
+bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b);  // ignoring `unknown`
 
 struct PimSettings {
   AppearanceSettings appearance;
@@ -87,7 +104,9 @@ HomeSettings decodeHome(const PVector<RawField>& fields);
 PVector<RawField> encodeHome(const HomeSettings& settings);
 NavigationSettings decodeNavigation(const PVector<RawField>& fields);
 PVector<RawField> encodeNavigation(const NavigationSettings& settings);
-// Hours that don't leave the end after the start fall back to both defaults.
+// Hours that don't leave the end after the start fall back to both defaults;
+// a view row that isn't 1-4 different ids 0-3 falls back to all four. A
+// view new to a saved row is hidden.
 CalendarSettings decodeCalendar(const PVector<RawField>& fields);
 PVector<RawField> encodeCalendar(const CalendarSettings& settings);
 

@@ -72,6 +72,7 @@ constexpr WeekView kWeekGrid(CalendarViewId::WeekGrid);
 constexpr WeekView kWeekBoxes(CalendarViewId::WeekBoxes);
 constexpr MonthView kMonth;
 constexpr const CalendarView* kViews[] = {&kDay, &kWeekGrid, &kWeekBoxes, &kMonth};
+static_assert(sizeof(kViews) / sizeof(kViews[0]) == CalendarSettings::kViews, "the settings hold every view");
 
 int order(const CalendarEntry& e) {
   if (e.timed()) return 4;
