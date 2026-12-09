@@ -2,6 +2,27 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-09 (pim-apps-ui 4.4: Month view layout)
+
+- `lib/PimUi/src/PimCalendarMonth.cpp`: weekday names, week numbers, day
+  boxes with the neighbouring months greyed (`outside`), today and the
+  shown day flagged; a tap anywhere in a day opens it. Marks (a drawn-only
+  box with the count) or titles, the new `CalendarSettings::monthTitles`
+  (area 8 tag 3).
+- Owner decisions: landscape shows the whole month in short cells (about
+  108 by 31-38 px, under the 48 px rule, now an exception in the spec)
+  with marks only; portrait titles are the day number, up to two title
+  lines and "+N". New "Landscape month" scenario.
+- Review fixes: the landscape rule and the two-line cap are checked
+  directly, as the first version took them from what fitted, so a smaller
+  font would have shown titles in landscape or four lines in portrait;
+  tests for four-week February and Sunday-first weeks.
+- Open for the owner: the architecture review suggests splitting 4.5
+  (screen and views; Show...; New and the event view), as it now carries
+  about 13 emulator scenarios.
+- 7 PC tests (1,571 in all). Emulator checks in 4.5. Sizes: x4pro
+  5,554,862 B (+48 B, the settings tag); default 5,465,695 B.
+
 ## 2026-12-09 (pim-apps-ui 4.3: Week grid and Week boxes layouts)
 
 - `lib/PimUi/src/PimCalendarWeek.cpp`, with the Day view's hours grid and

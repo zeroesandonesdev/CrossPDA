@@ -386,11 +386,11 @@ and Right taps are Previous and Next; holds are None.
 | --- | --- | --- | --- |
 | 1 | Day view start hour | `u8` | 8, 0–23 |
 | 2 | Day view end hour | `u8` | 18, 1–24; must be after the start hour, or both take their defaults |
+| 3 | Month view titles | `bool` | false = marks for a day's items; true = the start of their titles (portrait only: landscape always shows marks) |
 
 The Calendar's other options (last view used, which views and in what
-order, titles or marks in Month, private records shown) get their tags in
-this area too. Whether the last view used stays on one device is decided
-with sync.
+order, private records shown) get their tags in this area too. Whether the
+last view used stays on one device is decided with sync.
 
 ## Spec coverage
 
@@ -409,7 +409,7 @@ Every field the specs require has a tag above:
   markers (flag bit 0); format version (log header); trash time (items tag 8);
   CrossPDA settings (type `0x14`).
 - **`pim-appearance`, `pim-home`:** settings areas 2 and 3.
-- **`pim-item-screens`:** settings area 8 (Day view hours).
+- **`pim-item-screens`:** settings area 8 (Day view hours, Month titles).
 
 ## Open points
 

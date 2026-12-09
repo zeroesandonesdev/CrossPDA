@@ -27,28 +27,35 @@ enum class CalendarViewId : uint8_t { Day = 0, WeekGrid = 1, WeekBoxes = 2, Mont
 // hits its date, time or entry.
 struct CalendarBox {
   enum class Kind : uint8_t {
-    DayHeader,   // a day in a strip or column header: opens the day
-    HourLine,    // an hour slot: a tap starts a new event at `minutes`
-    EntryRow,    // an untimed entry; the screen draws entries(date)[entry]
-    EventBlock,  // a timed event in its hours
-    MoreRow,     // "N more" (`more`) for a day's untimed entries: opens the day
-    DayBox,      // a whole day in Week boxes: its date at the top; opens the day
-    Line,        // drawn only: entries(date)[entry]'s time and title, or "N more" if `more`
-    WeekNumber,  // drawn only: the number of the week starting `date`
+    DayHeader,    // a day in a strip or column header: opens the day
+    HourLine,     // an hour slot: a tap starts a new event at `minutes`
+    EntryRow,     // an untimed entry; the screen draws entries(date)[entry]
+    EventBlock,   // a timed event in its hours
+    MoreRow,      // "N more" (`more`) for a day's untimed entries: opens the day
+    DayBox,       // a whole day in Week boxes or Month: its date at the top; opens the day
+    Line,         // drawn only: entries(date)[entry]'s time and title, or "N more" if `more`
+    WeekNumber,   // drawn only: the number of the week starting `date`
+    WeekdayName,  // drawn only: a column's weekday, `entry` = Weekday (1 = Monday; names[entry - 1])
+    Marks,        // drawn only: a mark per entry of the day; `more` = how many
   };
   // Boxes a tap never hits: the box under them is hit.
-  static constexpr bool drawnOnly(const Kind kind) { return kind == Kind::Line || kind == Kind::WeekNumber; }
+  static constexpr bool drawnOnly(const Kind kind) {
+    return kind == Kind::Line || kind == Kind::WeekNumber || kind == Kind::WeekdayName || kind == Kind::Marks;
+  }
 
   FrameRect rect;
   uint32_t date = 0;
   uint16_t minutes = 0;  // hour line or event block: its start, in minutes from midnight
   uint16_t entry = 0;    // index into the data source's entries for `date`
   Kind kind = Kind::DayHeader;
-  uint8_t more = 0;       // event block: events not drawn (lanes full); MoreRow, Line: entries not shown
+  // Event block: events not drawn (lanes full). MoreRow, Line, Month's
+  // DayBox: entries not shown. Marks: how many entries the day has.
+  uint8_t more = 0;
   bool selected = false;  // the shown day
   bool today = false;
-  bool cut = false;    // event block: part of it is above or below what shows
-  bool label = false;  // hour line: the screen draws the hour's label at the area's left
+  bool cut = false;      // event block: part of it is above or below what shows
+  bool label = false;    // hour line: the screen draws the hour's label at the area's left
+  bool outside = false;  // Month: a day of a neighbouring month, greyed
 };
 static_assert(sizeof(CalendarBox) == 24, "kept small: a page holds up to ~140");
 
@@ -66,6 +73,7 @@ struct CalendarLayoutInput {
   int16_t hourHeight = kMinTouchSize;  // one hour
   int16_t labelWidth = 64;             // the hour labels at the left
   int16_t lineHeight = 28;             // a drawn-only line of small text
+  bool monthTitles = false;            // Month: titles in the days, not marks
   int32_t scroll = 0;                  // where the scrolling part starts: 0 or a nextScroll
 };
 
@@ -155,6 +163,13 @@ void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out);
 // Each box lists its entries as lines, then how many more; a tap anywhere
 // in it opens the day.
 void layoutWeekBoxes(const CalendarLayoutInput& in, CalendarLayout& out);
+
+// The Month view (spec "Month view"): the weekday names, then a row per
+// week with its number and seven day boxes; days of the neighbouring months
+// are `outside`. A day shows marks for its entries, or with `monthTitles`
+// in portrait up to two title lines (as many as fit), the rest counted on
+// the day box. Landscape always shows marks. No pages.
+void layoutMonth(const CalendarLayoutInput& in, CalendarLayout& out);
 
 class CalendarDataSource {
  public:

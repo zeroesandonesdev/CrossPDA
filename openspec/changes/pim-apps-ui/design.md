@@ -730,6 +730,21 @@ Week boxes share one view class: their range and step are the same, and
   not the contact (spec changed). `CalendarBox` stays 24 bytes
   (`static_assert`): a Week grid page holds up to about 140 boxes.
 
+**As built (4.4), month (owner, 2026-12-09):** `PimCalendarMonth.cpp`.
+The weekday names (a 28 px line), then a row per week: its number in a
+40 px column, then seven day boxes. Days of the neighbouring months are
+`outside` (greyed), and the shown day and today are flagged. With marks,
+a day with entries gets a drawn-only `Marks` box with their count. With
+titles (Show..., settings area 8 tag 3), a portrait day (about 63 by 84
+to 127 px) shows the day number and up to two title lines (fewer if they
+don't fit), and the day box counts the rest ("+N" by the number), as the
+owner chose. In
+landscape the whole month is shown at once in short cells (about 108 by
+31 to 38 px, under the 48 px touch rule, which the owner accepted for
+this view and the spec now notes), and it always shows marks, even with
+titles chosen. Both rules are checked directly, not from the font size. A tap anywhere in a day opens its Day view. Nothing
+pages.
+
 **Adding a view** therefore means one new class and one line in the registry,
 with no change to data loading, navigation or settings. A List (agenda) view
 or a To-do view are the obvious next candidates, and the owner plans to try

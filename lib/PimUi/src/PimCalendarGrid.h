@@ -1,6 +1,6 @@
 #pragma once
 
-// Shared by the calendar layouts (PimCalendarDay.cpp, PimCalendarWeek.cpp):
+// Shared by the calendar layouts (PimCalendarDay, Week and Month .cpp):
 // pages of the scrolling part and the hours grid with event blocks.
 #include "PimCalendar.h"
 

@@ -247,12 +247,17 @@ Week boxes SHALL show the week as seven boxes, each with its date and its items'
 - **THEN** Saturday's Day view is shown, not the event
 
 ### Requirement: Month view
-The Month view SHALL show the month as a grid with week numbers, days from the neighbouring months greyed, and today marked. Each day SHALL show either marks for its items or the start of their titles, chosen in Show.... Tapping a day SHALL open its Day view.
+The Month view SHALL show the month as a grid with week numbers, days from the neighbouring months greyed, and today marked. Each day SHALL show either marks for its items or the start of their titles, chosen in Show...; in portrait at most two titles SHALL be shown, with the number of the others. In landscape the whole month SHALL be shown with marks only; its days are too short for titles, and may be shorter than the 48 px minimum touch target (an exception to "Touch targets are finger-sized"). Tapping a day SHALL open its Day view.
 
 #### Scenario: Titles in cells
-- **GIVEN** Show... is set to titles
+- **GIVEN** Show... is set to titles and the screen is in portrait
 - **WHEN** the Month view is shown
 - **THEN** each day cell shows the beginning of its items' titles
+
+#### Scenario: Landscape month
+- **GIVEN** Show... is set to titles and the screen is in landscape
+- **WHEN** the Month view is shown
+- **THEN** the whole month is shown and each day shows marks for its items
 
 ### Requirement: New in the Calendar
 New in the Calendar SHALL offer: Appointment, To-do due on the shown day, and Floating to-do on the shown day. Tapping an empty hour in the Day view SHALL start a new appointment at that hour. New items SHALL go into the current notebook.

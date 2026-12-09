@@ -23,6 +23,7 @@ constexpr uint16_t kTagRecentNotebook = 7;  // repeated
 // Area 8, calendar views.
 constexpr uint16_t kTagDayStartHour = 1;
 constexpr uint16_t kTagDayEndHour = 2;
+constexpr uint16_t kTagMonthTitles = 3;
 
 // The field's u8 value if it is one byte and in [low, high].
 bool readU8(const RawField& field, uint8_t low, uint8_t high, uint8_t& out) {
@@ -171,6 +172,9 @@ CalendarSettings decodeCalendar(const PVector<RawField>& fields) {
       if (readU8(field, 0, 23, value)) settings.dayStartHour = value;
     } else if (field.tag == kTagDayEndHour) {
       if (readU8(field, 1, 24, value)) settings.dayEndHour = value;
+    } else if (field.tag == kTagMonthTitles) {
+      // bool: any non-zero value is true (docs/pim-record-format.md).
+      if (field.value.size() == 1) settings.monthTitles = field.value[0] != 0;
     } else {
       settings.unknown.push_back(field);
     }
@@ -187,6 +191,7 @@ PVector<RawField> encodeCalendar(const CalendarSettings& settings) {
   PVector<RawField> fields;
   addU8(fields, kTagDayStartHour, settings.dayStartHour);
   addU8(fields, kTagDayEndHour, settings.dayEndHour);
+  addU8(fields, kTagMonthTitles, settings.monthTitles ? 1 : 0);
   addUnknown(fields, settings.unknown);
   return fields;
 }

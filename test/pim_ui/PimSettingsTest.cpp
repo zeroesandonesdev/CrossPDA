@@ -150,6 +150,9 @@ TEST(PimSettings, CalendarHours) {
   const CalendarSettings back = decodeCalendar(fields);
   EXPECT_EQ(back.dayStartHour, 6);
   EXPECT_EQ(back.dayEndHour, 24);
+  EXPECT_FALSE(back.monthTitles);
+  early.monthTitles = true;
+  EXPECT_TRUE(decodeCalendar(encodeCalendar(early)).monthTitles);
 
   // An end not after the start: both defaults.
   PVector<RawField> wrong;
