@@ -31,17 +31,26 @@ struct CalendarBox {
     HourLine,    // an hour slot: a tap starts a new event at `minutes`
     EntryRow,    // an untimed entry; the screen draws entries(date)[entry]
     EventBlock,  // a timed event in its hours
+    MoreRow,     // "N more" (`more`) for a day's untimed entries: opens the day
+    DayBox,      // a whole day in Week boxes: its date at the top; opens the day
+    Line,        // drawn only: entries(date)[entry]'s time and title, or "N more" if `more`
+    WeekNumber,  // drawn only: the number of the week starting `date`
   };
-  Kind kind = Kind::DayHeader;
+  // Boxes a tap never hits: the box under them is hit.
+  static constexpr bool drawnOnly(const Kind kind) { return kind == Kind::Line || kind == Kind::WeekNumber; }
+
   FrameRect rect;
   uint32_t date = 0;
-  uint16_t minutes = 0;   // hour line or event block: its start, in minutes from midnight
-  uint16_t entry = 0;     // index into the data source's entries for `date`
-  uint8_t more = 0;       // event block: further events drawn under it (lanes full)
+  uint16_t minutes = 0;  // hour line or event block: its start, in minutes from midnight
+  uint16_t entry = 0;    // index into the data source's entries for `date`
+  Kind kind = Kind::DayHeader;
+  uint8_t more = 0;       // event block: events not drawn (lanes full); MoreRow, Line: entries not shown
   bool selected = false;  // the shown day
   bool today = false;
-  bool cut = false;  // event block: part of it is above or below what shows
+  bool cut = false;    // event block: part of it is above or below what shows
+  bool label = false;  // hour line: the screen draws the hour's label at the area's left
 };
+static_assert(sizeof(CalendarBox) == 24, "kept small: a page holds up to ~140");
 
 struct CalendarLayoutInput {
   FrameRect area;  // the content area above the view row
@@ -56,6 +65,7 @@ struct CalendarLayoutInput {
   int16_t rowHeight = kMinTouchSize;   // an untimed row
   int16_t hourHeight = kMinTouchSize;  // one hour
   int16_t labelWidth = 64;             // the hour labels at the left
+  int16_t lineHeight = 28;             // a drawn-only line of small text
   int32_t scroll = 0;                  // where the scrolling part starts: 0 or a nextScroll
 };
 
@@ -70,7 +80,8 @@ struct CalendarLayout {
   int32_t nextScroll = 0;
 };
 
-// The box a tap at (x, y) hits, the last drawn first; null if none.
+// The box a tap at (x, y) hits, the last drawn first, skipping drawn-only
+// boxes; null if none.
 const CalendarBox* calendarHit(const CalendarLayout& layout, int16_t x, int16_t y);
 
 // The views are constant objects in the registry, never deleted through this
@@ -131,6 +142,19 @@ struct CalendarEntry {
 // before the start or after the end; events that overlap share the width
 // in lanes at least kMinTouchSize wide.
 void layoutDay(const CalendarLayoutInput& in, CalendarLayout& out);
+
+// The Week grid (spec "Week grid"): the week number (above the hour
+// labels) and the seven day headers stay in place; below them, by pages,
+// each day's untimed entries in up to two rows (one in landscape), the
+// last saying "N more" when there are more, and the hours with each day's
+// events in its column.
+void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out);
+
+// Week boxes (spec "Week boxes"): seven day boxes and the week number, in
+// two columns of four in portrait and four columns of two in landscape.
+// Each box lists its entries as lines, then how many more; a tap anywhere
+// in it opens the day.
+void layoutWeekBoxes(const CalendarLayoutInput& in, CalendarLayout& out);
 
 class CalendarDataSource {
  public:

@@ -28,7 +28,7 @@ class DayView final : public CalendarView {
   void layout(const CalendarLayoutInput& in, CalendarLayout& out) const override { layoutDay(in, out); }
 };
 
-// Week and Month views: no boxes yet.
+// Month view: no boxes yet.
 void layoutNothing(const CalendarLayoutInput& in, CalendarLayout& out) {
   out.boxes.clear();
   out.scrollTop = in.area.y;
@@ -46,7 +46,13 @@ class WeekView final : public CalendarView {
     return {start, addDays(start, 6)};
   }
   uint32_t step(const uint32_t date, const int direction) const override { return addDays(date, 7 * direction); }
-  void layout(const CalendarLayoutInput& in, CalendarLayout& out) const override { layoutNothing(in, out); }
+  void layout(const CalendarLayoutInput& in, CalendarLayout& out) const override {
+    if (which == CalendarViewId::WeekGrid) {
+      layoutWeekGrid(in, out);
+    } else {
+      layoutWeekBoxes(in, out);
+    }
+  }
 
  private:
   CalendarViewId which;

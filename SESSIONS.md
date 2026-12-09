@@ -2,6 +2,26 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-09 (pim-apps-ui 4.3: Week grid and Week boxes layouts)
+
+- `lib/PimUi/src/PimCalendarWeek.cpp`, with the Day view's hours grid and
+  pages moved to `PimCalendarGrid.*` and shared. Week grid: week number
+  and day headers fixed; untimed rows (two, one in landscape) with
+  "N more"; each day's hours and events in its column. Week boxes: seven
+  day boxes and the week number, compact lines with "N more".
+- Owner decisions: Week boxes use compact lines and a tap anywhere in a
+  box opens the day, since finger-sized lines would leave one item per
+  box (spec changed, new "Tapping a box" scenario; a birthday line opens
+  the day too); landscape Week boxes are four columns of two, since two
+  columns of four would leave 54 px boxes.
+- Review fixes: a tap on a Week grid hour label no longer starts an event
+  on the first weekday; landscape Week grid keeps one untimed row so a
+  page shows two hours, not one; `CalendarBox` back to 24 bytes with a
+  `static_assert`; an unused field for Month removed until 4.4; the
+  "Week number" scenario no longer says "title".
+- 7 PC tests (1,564 in all). Emulator checks in 4.5. Sizes unchanged:
+  x4pro 5,554,814 B; default 5,465,695 B (nothing calls the layouts yet).
+
 ## 2026-12-09 (pim-apps-ui 4.2: Day view layout)
 
 - `CalendarView::layout()` fills a list of `CalendarBox`es (day headers,

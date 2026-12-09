@@ -629,7 +629,7 @@ boxes it returns.
 **As built (4.1):** `lib/PimUi` `PimCalendar.*`. A view gives its id, the
 range it shows around a date and its step. Layout, tap handling, and the
 name and icon for the view row will be added to the interface by 4.2-4.5.
-The Week grid and Week boxes views share one class until then. The views are
+The Week grid and Week boxes views share one class (see 4.3). The views are
 constant objects (no virtual destructor, no static constructor), so builds
 without the organiser don't keep them.
 
@@ -700,6 +700,35 @@ area 8, calendar views (`CalendarSettings`, `docs/pim-record-format.md`),
 which will also hold the Calendar's other options. They are changed in
 Show... (4.5), which must keep the end after the start; the layout falls
 back to the defaults if not.
+
+**As built (4.3), weeks:** `PimCalendarWeek.cpp`; the hours grid and
+pages are shared with the Day view (`PimCalendarGrid.*`). Week grid and
+Week boxes share one view class: their range and step are the same, and
+`layout()` picks the layout by id.
+
+- **Week grid:** the week number above the hour labels and the seven day
+  headers stay in place; below them, by pages, up to two rows of each
+  day's untimed entries (the second says "N more" when there are more,
+  and opens the day), then the hours with each day's events in its
+  column. A column is about 59 px in portrait (480 px less the 64 px
+  labels, over seven), so it has one lane: a second
+  overlapping event is counted on the first ("+1"); landscape columns
+  (105 px) have two. A tap on an hour in a column gives that day and hour;
+  the hour labels belong to no day. The week number is drawn in the
+  corner above the labels. Landscape keeps one untimed row, so its 168 px
+  page shows two hours.
+- **Week boxes (owner, 2026-12-09):** seven day boxes and the week number
+  in the eighth cell: two columns of four in portrait (down, then across),
+  four columns of two in landscape (across, then down), which the owner
+  chose because in landscape (216 px high) two columns of four would leave
+  54 px boxes. Each box has
+  its date line, then its entries as compact lines (28 px by default),
+  then "N more" when they don't all fit: three lines in a 134 px portrait
+  box. The lines are too small to tap, so the owner chose that a tap
+  anywhere in a box opens the day (spec changed); the lines are drawn-only
+  boxes that `calendarHit()` skips. A birthday line opens the day too,
+  not the contact (spec changed). `CalendarBox` stays 24 bytes
+  (`static_assert`): a Week grid page holds up to about 140 boxes.
 
 **Adding a view** therefore means one new class and one line in the registry,
 with no change to data loading, navigation or settings. A List (agenda) view

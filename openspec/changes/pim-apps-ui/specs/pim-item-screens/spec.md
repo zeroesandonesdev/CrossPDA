@@ -231,15 +231,20 @@ The Week grid SHALL show seven day columns with the week number, timed events as
 
 #### Scenario: Week number
 - **WHEN** the week of Monday 7 December 2026 is shown with weeks starting Monday
-- **THEN** the title shows week 50
+- **THEN** week 50 is shown
 
 ### Requirement: Week boxes
-Week boxes SHALL show the week as seven boxes in two columns, each with its date and its items' times and titles, and the week number. Tapping an item SHALL open it; tapping a box's date SHALL open that day.
+Week boxes SHALL show the week as seven boxes, each with its date and its items' times and titles in compact lines, and the week number: in portrait two columns of four, in landscape four columns of two. Tapping anywhere in a box SHALL open that day's Day view, from which its items are opened. The lines are too small to be tap targets.
 
 #### Scenario: Busy Saturday
 - **GIVEN** Saturday has three events
 - **WHEN** Week boxes is shown
 - **THEN** Saturday's box lists all three with times, or as many as fit and how many more
+
+#### Scenario: Tapping a box
+- **GIVEN** Saturday has an event
+- **WHEN** its line in Saturday's box is tapped
+- **THEN** Saturday's Day view is shown, not the event
 
 ### Requirement: Month view
 The Month view SHALL show the month as a grid with week numbers, days from the neighbouring months greyed, and today marked. Each day SHALL show either marks for its items or the start of their titles, chosen in Show.... Tapping a day SHALL open its Day view.
@@ -261,7 +266,7 @@ New in the Calendar SHALL offer: Appointment, To-do due on the shown day, and Fl
 - **THEN** on Wednesday it appears at the top of the Day view, marked with its original date, Monday
 
 ### Requirement: Birthdays and anniversaries appear in the calendar
-Contacts' birthdays and anniversaries SHALL appear every year as untimed entries in every calendar view, without creating event items. Tapping one SHALL open the contact.
+Contacts' birthdays and anniversaries SHALL appear every year as untimed entries in every calendar view, without creating event items. Tapping one SHALL open the contact, except in Week boxes, where a tap opens the day.
 
 #### Scenario: Birthday in the day view
 - **GIVEN** Bob Smith's birthday is 14 March
