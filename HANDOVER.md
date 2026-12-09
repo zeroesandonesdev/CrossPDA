@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,549 tests, all passing (2026-12-08)
+ctest --test-dir build/test -j8    # whole suite: 1,557 tests, all passing (2026-12-09)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,549 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar): 4.1 done. Next: 4.2 (Day view), approved through 4.6.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar): 4.1-4.2 done. Next: 4.3 (Week grid and Week boxes), approved through 4.6.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -458,6 +458,18 @@ ctest --test-dir build/test -j8    # whole suite: 1,549 tests, all passing (2026
     the views constant objects with no virtual destructor: a static
     constructor would put them (about 1.2 KB) into builds without the
     organiser. Sizes: see the 4.1 entry in SESSIONS.md.
+  - Day view layout (4.2, design D22 "As built (4.2)"): `layoutDay()` in
+    `lib/PimUi/src/PimCalendarDay.cpp` returns `CalendarBox`es (week strip,
+    untimed rows, hour lines, event blocks in lanes at least 48 px wide)
+    and `calendarHit()` maps a tap to a day, an hour or an entry. Rows,
+    hours and blocks are at least 48 px. Below the strip the view goes by
+    pages of whole rows and hours (`scroll` / `nextScroll`). The hours
+    (default 08:00-18:00, growing to take in earlier or later events) are
+    in the new settings area 8 (`CalendarSettings`). 8 PC tests (7 in
+    `PimCalendarDayTest`, 1 in `PimSettingsTest`). Nothing draws it until
+    the Calendar screen (4.5), which also carries the Day view emulator
+    checks. To check in 4.5: how the editor stores an event ending at
+    midnight (an end date of the next day makes it a two-day untimed row).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

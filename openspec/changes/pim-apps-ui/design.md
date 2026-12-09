@@ -448,7 +448,7 @@ words. It starts from the second letter.
 ### D13. Settings are store records
 
 All CrossPDA settings live in a few settings records, one per area: home and
-timeline, navigation and buttons, appearance and formats, weather, clock,
+timeline, navigation and buttons, appearance and formats, calendar views, weather, clock,
 security and typing. They are read into a `PimSettings` struct at boot and
 written back on change (core task 4.7).
 
@@ -666,6 +666,40 @@ are to be filtered here, once, not in each view.
   fourth day.
 - **Timeline (8.1)** can use `tasksDueBetween()` and the summary dates; D9's
   "due-date and birthday indexes" are these scans until measured otherwise.
+
+**As built (4.2), layout:** each view's `layout()` fills a `CalendarLayout`
+with `CalendarBox`es in drawing order: day headers, untimed entry rows,
+hour lines, then event blocks, each with its date, time or entry index.
+`calendarHit()` gives the last box drawn under a tap, so a block wins over
+the hour line under it; the screen needs one tap area for the whole
+content (HANDOVER "tap areas"), however many boxes there are. The screen
+draws boxes by kind, from `entries(date)[entry]` for entry rows and
+blocks, and sets the row and hour heights (at least 48 px, from the
+density) and the label width from its font.
+
+Part of a view may be longer than the screen. It is shown by pages, as
+the other organiser lists are: the layout shows only whole rows and hours
+from `scroll` and gives `nextScroll`, where the first one that didn't fit
+starts. The screen keeps the earlier page starts to go back. Only an event
+block can be cut at a page edge (`cut`). Which input turns the page is
+decided with the screen (4.5); Left and Right are the view's step.
+
+The Day view (`PimCalendarDay.cpp`): the week strip (48 px), which stays
+in place; below it, by pages, the untimed rows and the hours. The hours
+run from the Day view setting (08:00-18:00 by default) but grow to take
+in an event before the start or after the end, so an event at 06:30 adds
+a 06:00 hour line above 08:00. A timed event is drawn from its start to
+its end (one hour with no end, or an end not after the start), at least
+48 px tall so it can be tapped, and never past midnight: a late short
+event is drawn ending at midnight. Events that overlap share the width in
+lanes at least 48 px wide (8 in portrait). If every lane is busy, a
+further event is not drawn but counted on the last lane's block ("+n"),
+which is rare enough to leave there. A tap on an hour line beside an event
+starts a new event at that hour. The hours are stored in a new settings
+area 8, calendar views (`CalendarSettings`, `docs/pim-record-format.md`),
+which will also hold the Calendar's other options. They are changed in
+Show... (4.5), which must keep the end after the start; the layout falls
+back to the defaults if not.
 
 **Adding a view** therefore means one new class and one line in the registry,
 with no change to data loading, navigation or settings. A List (agenda) view

@@ -18,6 +18,7 @@ enum SettingsArea : uint8_t {
   kAreaWeather = 5,     // not used yet
   kAreaClock = 6,       // not used yet
   kAreaSecurity = 7,    // security and typing (not used yet)
+  kAreaCalendar = 8,    // calendar views
 };
 
 enum class Density : uint8_t { Small = 0, Medium = 1, Large = 2 };
@@ -63,10 +64,18 @@ struct NavigationSettings {
   PVector<RawField> unknown;
 };
 
+// Area 8. The Day view's hours, from dayStartHour:00 to dayEndHour:00.
+struct CalendarSettings {
+  uint8_t dayStartHour = 8;  // 0-23
+  uint8_t dayEndHour = 18;   // 1-24, after the start
+  PVector<RawField> unknown;
+};
+
 struct PimSettings {
   AppearanceSettings appearance;
   HomeSettings home;
   NavigationSettings navigation;
+  CalendarSettings calendar;
 };
 
 // A missing or out-of-range field keeps its default.
@@ -76,11 +85,15 @@ HomeSettings decodeHome(const PVector<RawField>& fields);
 PVector<RawField> encodeHome(const HomeSettings& settings);
 NavigationSettings decodeNavigation(const PVector<RawField>& fields);
 PVector<RawField> encodeNavigation(const NavigationSettings& settings);
+// Hours that don't leave the end after the start fall back to both defaults.
+CalendarSettings decodeCalendar(const PVector<RawField>& fields);
+PVector<RawField> encodeCalendar(const CalendarSettings& settings);
 
 // Areas with no record get the defaults.
 PimSettings loadSettings(const PimStore& store);
 bool saveAppearance(PimStore& store, const AppearanceSettings& settings);
 bool saveHome(PimStore& store, const HomeSettings& settings);
 bool saveNavigation(PimStore& store, const NavigationSettings& settings);
+bool saveCalendar(PimStore& store, const CalendarSettings& settings);
 
 }  // namespace pim::ui

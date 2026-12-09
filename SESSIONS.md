@@ -2,6 +2,27 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-09 (pim-apps-ui 4.2: Day view layout)
+
+- `CalendarView::layout()` fills a list of `CalendarBox`es (day headers,
+  untimed rows, hour lines, event blocks) and `calendarHit()` maps a tap to
+  one, so the screen needs one tap area for the content. Day view in
+  `lib/PimUi/src/PimCalendarDay.cpp`: week strip, untimed rows, hours that
+  grow for early or late events, overlapping events in lanes. New settings
+  area 8, calendar views, with the Day view hours (08:00-18:00 by default;
+  `docs/pim-record-format.md`). 8 PC tests (1,557 in all).
+- Review fixes: rows, hours and blocks are at least 48 px (spec
+  pim-appearance touch targets; the first version had 44 px rows and 24 px
+  blocks); lanes are at least 48 px wide, up to 8 in portrait, and events
+  past that are counted on the last block instead of drawn on top of it;
+  y positions are 32-bit, as 745 carried tasks on one day wrapped int16;
+  the view goes by pages of whole rows and hours instead of cutting them
+  at a pixel scroll, as the other organiser lists page.
+- Plan change: 4.2's emulator checks moved to 4.5 by name, since nothing
+  draws the view until the Calendar screen; 4.5 now also lists Show...
+  options. To check in 4.5: how an event ending at midnight is stored.
+- Sizes: x4pro flash 5,554,814 B; default 5,465,695 B (unchanged).
+
 ## 2026-12-08 (pim-apps-ui 4.1: calendar views registry and data source)
 
 - `lib/PimUi` `PimCalendar.*`: the `CalendarView` interface (id, range,

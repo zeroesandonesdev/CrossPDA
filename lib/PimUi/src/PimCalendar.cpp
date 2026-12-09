@@ -25,7 +25,17 @@ class DayView final : public CalendarView {
   CalendarViewId id() const override { return CalendarViewId::Day; }
   DateRange range(const uint32_t date, Weekday) const override { return {date, date}; }
   uint32_t step(const uint32_t date, const int direction) const override { return addDays(date, direction); }
+  void layout(const CalendarLayoutInput& in, CalendarLayout& out) const override { layoutDay(in, out); }
 };
+
+// Week and Month views: no boxes yet.
+void layoutNothing(const CalendarLayoutInput& in, CalendarLayout& out) {
+  out.boxes.clear();
+  out.scrollTop = in.area.y;
+  out.scrollHeight = in.area.height;
+  out.contentHeight = 0;
+  out.nextScroll = 0;
+}
 
 class WeekView final : public CalendarView {
  public:
@@ -36,6 +46,7 @@ class WeekView final : public CalendarView {
     return {start, addDays(start, 6)};
   }
   uint32_t step(const uint32_t date, const int direction) const override { return addDays(date, 7 * direction); }
+  void layout(const CalendarLayoutInput& in, CalendarLayout& out) const override { layoutNothing(in, out); }
 
  private:
   CalendarViewId which;
@@ -54,6 +65,7 @@ class MonthView final : public CalendarView {
     return {startOfWeek(firstDay, first), addDays(startOfWeek(lastDay, first), 6)};
   }
   uint32_t step(const uint32_t date, const int direction) const override { return addMonths(date, direction); }
+  void layout(const CalendarLayoutInput& in, CalendarLayout& out) const override { layoutNothing(in, out); }
 };
 
 constexpr DayView kDay;
@@ -103,8 +115,7 @@ void CalendarDataSource::build(const PimStore& store, const DateRange range, con
   shown = range;
   if (range.first == 0 || range.last < range.first) return;
   const int32_t firstDay = dayNumber(range.first);
-  const uint32_t days =
-      std::min<uint32_t>(static_cast<uint32_t>(dayNumber(range.last) - firstDay) + 1, kMaxDays);
+  const uint32_t days = std::min<uint32_t>(static_cast<uint32_t>(dayNumber(range.last) - firstDay) + 1, kMaxDays);
   shown.last = addDays(range.first, static_cast<int32_t>(days) - 1);
 
   const auto add = [&](const uint32_t on, CalendarEntry entry) {

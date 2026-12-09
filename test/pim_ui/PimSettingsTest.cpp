@@ -133,3 +133,37 @@ TEST(PimSettings, SavedSettingsSurviveRestart) {
   EXPECT_EQ(loaded.appearance.dateOrder, DateOrder::MonthDayYear);
   EXPECT_EQ(loaded.home.home, HomeScreen::Launcher);
 }
+
+// Spec pim-item-screens "Day view hours are a user setting"; area 8 in
+// docs/pim-record-format.md.
+TEST(PimSettings, CalendarHours) {
+  const CalendarSettings defaults = decodeCalendar({});
+  EXPECT_EQ(defaults.dayStartHour, 8);
+  EXPECT_EQ(defaults.dayEndHour, 18);
+
+  CalendarSettings early;
+  early.dayStartHour = 6;
+  early.dayEndHour = 24;
+  const PVector<RawField> fields = encodeCalendar(early);
+  ASSERT_NE(findTag(fields, 1), nullptr);
+  EXPECT_EQ(findTag(fields, 1)->value[0], 6);
+  const CalendarSettings back = decodeCalendar(fields);
+  EXPECT_EQ(back.dayStartHour, 6);
+  EXPECT_EQ(back.dayEndHour, 24);
+
+  // An end not after the start: both defaults.
+  PVector<RawField> wrong;
+  wrong.push_back(field(1, {12}));
+  wrong.push_back(field(2, {9}));
+  const CalendarSettings fixed = decodeCalendar(wrong);
+  EXPECT_EQ(fixed.dayStartHour, 8);
+  EXPECT_EQ(fixed.dayEndHour, 18);
+
+  store_test::Device device;
+  {
+    store_test::Device::Session s(device);
+    ASSERT_TRUE(saveCalendar(s.store, early));
+  }
+  store_test::Device::Session s(device);
+  EXPECT_EQ(loadSettings(s.store).calendar.dayStartHour, 6);
+}

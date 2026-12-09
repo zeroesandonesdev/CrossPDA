@@ -20,6 +20,9 @@ constexpr uint16_t kTagPinnedNotebook = 2;  // repeated
 // Right tap, Right hold.
 constexpr uint16_t kTagFirstButton = 1;
 constexpr uint16_t kTagRecentNotebook = 7;  // repeated
+// Area 8, calendar views.
+constexpr uint16_t kTagDayStartHour = 1;
+constexpr uint16_t kTagDayEndHour = 2;
 
 // The field's u8 value if it is one byte and in [low, high].
 bool readU8(const RawField& field, uint8_t low, uint8_t high, uint8_t& out) {
@@ -160,6 +163,34 @@ PVector<RawField> encodeNavigation(const NavigationSettings& settings) {
   return fields;
 }
 
+CalendarSettings decodeCalendar(const PVector<RawField>& fields) {
+  CalendarSettings settings;
+  uint8_t value = 0;
+  for (const RawField& field : fields) {
+    if (field.tag == kTagDayStartHour) {
+      if (readU8(field, 0, 23, value)) settings.dayStartHour = value;
+    } else if (field.tag == kTagDayEndHour) {
+      if (readU8(field, 1, 24, value)) settings.dayEndHour = value;
+    } else {
+      settings.unknown.push_back(field);
+    }
+  }
+  if (settings.dayEndHour <= settings.dayStartHour) {
+    const CalendarSettings defaults;
+    settings.dayStartHour = defaults.dayStartHour;
+    settings.dayEndHour = defaults.dayEndHour;
+  }
+  return settings;
+}
+
+PVector<RawField> encodeCalendar(const CalendarSettings& settings) {
+  PVector<RawField> fields;
+  addU8(fields, kTagDayStartHour, settings.dayStartHour);
+  addU8(fields, kTagDayEndHour, settings.dayEndHour);
+  addUnknown(fields, settings.unknown);
+  return fields;
+}
+
 PimSettings loadSettings(const PimStore& store) {
   PimSettings settings;
   PVector<RawField> fields;
@@ -168,6 +199,8 @@ PimSettings loadSettings(const PimStore& store) {
   if (store.readSettings(kAreaHome, fields)) settings.home = decodeHome(fields);
   fields.clear();
   if (store.readSettings(kAreaNavigation, fields)) settings.navigation = decodeNavigation(fields);
+  fields.clear();
+  if (store.readSettings(kAreaCalendar, fields)) settings.calendar = decodeCalendar(fields);
   return settings;
 }
 
@@ -181,6 +214,10 @@ bool saveHome(PimStore& store, const HomeSettings& settings) {
 
 bool saveNavigation(PimStore& store, const NavigationSettings& settings) {
   return store.writeSettings(kAreaNavigation, encodeNavigation(settings));
+}
+
+bool saveCalendar(PimStore& store, const CalendarSettings& settings) {
+  return store.writeSettings(kAreaCalendar, encodeCalendar(settings));
 }
 
 }  // namespace pim::ui

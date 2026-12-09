@@ -334,7 +334,8 @@ settings (`pim-apps-ui` design D13).
 | 5 | Weather (fields added later) |
 | 6 | Clock (fields added later) |
 | 7 | Security and typing (fields added later) |
-| 8–15 | Reserved. |
+| 8 | Calendar views (below) |
+| 9–15 | Reserved. |
 
 Settings that may need to stay on one device (buttons, security) have areas
 of their own, so sync can leave those areas out. A missing field, or a value
@@ -379,6 +380,18 @@ default. Absent = the default: Home tap goes to the home screen (area 3) and
 Home hold to the other one, so these follow a change of home screen; Left
 and Right taps are Previous and Next; holds are None.
 
+**Area 8, calendar views** (spec `pim-item-screens`):
+
+| Tag | Field | Type | Values (default first) |
+| --- | --- | --- | --- |
+| 1 | Day view start hour | `u8` | 8, 0–23 |
+| 2 | Day view end hour | `u8` | 18, 1–24; must be after the start hour, or both take their defaults |
+
+The Calendar's other options (last view used, which views and in what
+order, titles or marks in Month, private records shown) get their tags in
+this area too. Whether the last view used stays on one device is decided
+with sync.
+
 ## Spec coverage
 
 Every field the specs require has a tag above:
@@ -396,6 +409,7 @@ Every field the specs require has a tag above:
   markers (flag bit 0); format version (log header); trash time (items tag 8);
   CrossPDA settings (type `0x14`).
 - **`pim-appearance`, `pim-home`:** settings areas 2 and 3.
+- **`pim-item-screens`:** settings area 8 (Day view hours).
 
 ## Open points
 
