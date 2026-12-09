@@ -143,6 +143,18 @@ bool PimService::setNavigation(const pim::ui::NavigationSettings& navigation) {
   return true;
 }
 
+bool PimService::setCalendar(const pim::ui::CalendarSettings& calendar) {
+  const pim::ui::CalendarSettings& now = currentSettings.calendar;
+  if (calendar.dayStartHour == now.dayStartHour && calendar.dayEndHour == now.dayEndHour &&
+      calendar.monthTitles == now.monthTitles && calendar.lastView == now.lastView) {
+    return true;  // unchanged: don't save, as each save appends a record
+  }
+  if (!opened || !pim::ui::saveCalendar(pimStore, calendar)) return false;
+  RenderLock lock;
+  currentSettings.calendar = calendar;
+  return true;
+}
+
 const pim::RecordId& PimService::currentNotebook(const pim::ui::AppSlot app) const {
   return notebooks[static_cast<uint8_t>(app)];
 }

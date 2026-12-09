@@ -378,7 +378,8 @@ choice for an existing setting needs a new tag.
 A button field is written only when the user chose an action other than the
 default. Absent = the default: Home tap goes to the home screen (area 3) and
 Home hold to the other one, so these follow a change of home screen; Left
-and Right taps are Previous and Next; holds are None.
+and Right taps are Previous and Next; holds are None. In the Calendar,
+Left and Right holds turn pages, whatever they are set to.
 
 **Area 8, calendar views** (spec `pim-item-screens`):
 
@@ -387,10 +388,11 @@ and Right taps are Previous and Next; holds are None.
 | 1 | Day view start hour | `u8` | 8, 0–23 |
 | 2 | Day view end hour | `u8` | 18, 1–24; must be after the start hour, or both take their defaults |
 | 3 | Month view titles | `bool` | false = marks for a day's items; true = the start of their titles (portrait only: landscape always shows marks) |
+| 4 | last view used | `u8` | 0 = Day, 1 = Week grid, 2 = Week boxes, 3 = Month; the Calendar reopens in it |
 
-The Calendar's other options (last view used, which views and in what
-order, private records shown) get their tags in this area too. Whether the
-last view used stays on one device is decided with sync.
+The Calendar's other options (which views and in what order, private
+records shown) get their tags in this area too. Whether the last view used
+stays on one device is decided with sync.
 
 ## Spec coverage
 
@@ -409,7 +411,8 @@ Every field the specs require has a tag above:
   markers (flag bit 0); format version (log header); trash time (items tag 8);
   CrossPDA settings (type `0x14`).
 - **`pim-appearance`, `pim-home`:** settings areas 2 and 3.
-- **`pim-item-screens`:** settings area 8 (Day view hours, Month titles).
+- **`pim-item-screens`:** settings area 8 (Day view hours, Month titles,
+  the last view used for "Reopening").
 
 ## Open points
 

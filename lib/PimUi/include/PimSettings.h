@@ -69,6 +69,7 @@ struct CalendarSettings {
   uint8_t dayStartHour = 8;  // 0-23
   uint8_t dayEndHour = 18;   // 1-24, after the start
   bool monthTitles = false;  // Month view: titles in the days, not marks
+  uint8_t lastView = 0;      // the Calendar reopens in it: CalendarViewId, 0-3
   PVector<RawField> unknown;
 };
 

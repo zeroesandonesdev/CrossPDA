@@ -153,14 +153,19 @@ TEST(PimSettings, CalendarHours) {
   EXPECT_FALSE(back.monthTitles);
   early.monthTitles = true;
   EXPECT_TRUE(decodeCalendar(encodeCalendar(early)).monthTitles);
+  EXPECT_EQ(back.lastView, 0);
+  early.lastView = 2;  // Week boxes
+  EXPECT_EQ(decodeCalendar(encodeCalendar(early)).lastView, 2);
 
   // An end not after the start: both defaults.
   PVector<RawField> wrong;
   wrong.push_back(field(1, {12}));
   wrong.push_back(field(2, {9}));
+  wrong.push_back(field(4, {7}));  // no such view: Day
   const CalendarSettings fixed = decodeCalendar(wrong);
   EXPECT_EQ(fixed.dayStartHour, 8);
   EXPECT_EQ(fixed.dayEndHour, 18);
+  EXPECT_EQ(fixed.lastView, 0);
 
   store_test::Device device;
   {
@@ -169,4 +174,5 @@ TEST(PimSettings, CalendarHours) {
   }
   store_test::Device::Session s(device);
   EXPECT_EQ(loadSettings(s.store).calendar.dayStartHour, 6);
+  EXPECT_EQ(loadSettings(s.store).calendar.lastView, 2);
 }

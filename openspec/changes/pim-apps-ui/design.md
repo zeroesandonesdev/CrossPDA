@@ -628,7 +628,9 @@ boxes it returns.
 
 **As built (4.1):** `lib/PimUi` `PimCalendar.*`. A view gives its id, the
 range it shows around a date and its step. Layout, tap handling, and the
-name and icon for the view row will be added to the interface by 4.2-4.5.
+name for the view row were added later: the layout and taps in 4.2-4.4;
+the Calendar screen (4.5) maps each id to its view-row name, and the
+views have no icons.
 The Week grid and Week boxes views share one class (see 4.3). The views are
 constant objects (no virtual destructor, no static constructor), so builds
 without the organiser don't keep them.
@@ -638,7 +640,7 @@ The data source builds at most six weeks, in three store queries: one
 pass over the items for birthdays and anniversaries. It runs on the loop
 task; the screen must hold RenderLock while it rebuilds, because the
 render task reads the entries. Its entry list is kept between builds, so a
-rebuild of the same size allocates nothing. Private records (Show..., 4.5)
+rebuild of the same size allocates nothing. Private records (Show..., 4.6)
 are to be filtered here, once, not in each view.
 
 - **Tasks.** Each dated task shows on its due date, done or not. A
@@ -698,7 +700,7 @@ which is rare enough to leave there. A tap on an hour line beside an event
 starts a new event at that hour. The hours are stored in a new settings
 area 8, calendar views (`CalendarSettings`, `docs/pim-record-format.md`),
 which will also hold the Calendar's other options. They are changed in
-Show... (4.5), which must keep the end after the start; the layout falls
+Show... (4.6), which must keep the end after the start; the layout falls
 back to the defaults if not.
 
 **As built (4.3), weeks:** `PimCalendarWeek.cpp`; the hours grid and
@@ -745,8 +747,41 @@ this view and the spec now notes), and it always shows marks, even with
 titles chosen. Both rules are checked directly, not from the font size. A tap anywhere in a day opens its Day view. Nothing
 pages.
 
-**Adding a view** therefore means one new class and one line in the registry,
-with no change to data loading, navigation or settings. A List (agenda) view
+**As built (4.5), the Calendar screen (owner, 2026-12-09):**
+`src/activities/pim/CalendarScreen.cpp`. The view fills the content area
+above a 48 px view row (Today, then a button per registry view, the
+current one inverted). The action bar is Back, New, Go to, Show...; New and
+Show... stay greyed until 4.7 and 4.6. Left and Right move by the view's
+`step()`; Jump to today and Today go to today. Go to takes a typed date
+(as the task due date does). The view is one tap area: the handler reads
+the tap's position again (`wasScreenTapped`, which reports the same frame)
+and `calendarHit()` picks the box, as a month has more boxes than
+UiAppHost has tap areas. Days, day boxes and "N more" open the Day view;
+a task opens its view; events, birthdays and empty hours do nothing until
+4.7 (event view, New) and group 5 (contacts).
+
+*Pages.* When a Day view or Week grid doesn't fit, a 48 px Later bar
+shows at the bottom and, on later pages, an Earlier bar at the top
+(`PageUp`/`PageDown` boxes from `grid::begin()`; `grid::paged()` lays out
+once, and again with the Later bar if the rest didn't fit). Holding Left
+or Right also turns pages, and in the Calendar this replaces whatever the
+holds are mapped to (`PimScreen::onSideHold()`). The owner chose both, as
+the bars are visible and the holds save a reach. The screen keeps the
+earlier pages' starts, so Earlier returns exactly. Landscape's Week grid
+then shows one untimed row and one hour per page.
+
+*State.* The data source is built on the loop task for the view's range
+and the notebook picked (the notebook and those below it), with each
+entry's title copied, as the render task can't read the store; it is
+swapped in under RenderLock. The layout is made on the render task, and
+taps are ignored until the new layout is drawn. The last view used is
+saved in settings area 8 tag 4 when it changes, so the Calendar reopens in
+it. The shown day is kept in the screen history, so Back from a task
+returns to it.
+
+**Adding a view** therefore means one new class, one line in the registry
+and its view-row name in `CalendarScreen.cpp` (`viewLabel()`), with no
+change to data loading, navigation or settings. A List (agenda) view
 or a To-do view are the obvious next candidates, and the owner plans to try
 other views once the first four run on the device.
 

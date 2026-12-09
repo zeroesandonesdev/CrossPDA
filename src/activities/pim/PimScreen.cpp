@@ -261,7 +261,7 @@ void PimScreen::goBack() {
 
 bool PimScreen::backEnabled() const { return historyBehind; }
 
-pim::ui::ButtonAction PimScreen::pressedButtonAction() const {
+pim::ui::ButtonAction PimScreen::pressedButtonAction() {
   using pim::ui::PimButton;
   using pim::ui::Press;
   using Button = MappedInputManager::Button;
@@ -282,6 +282,9 @@ pim::ui::ButtonAction PimScreen::pressedButtonAction() const {
     button = mappedInput.wasReleased(Button::Up) ? PimButton::Left : PimButton::Right;
     press = Press::Tap;
   } else {
+    return pim::ui::ButtonAction::None;
+  }
+  if (press == Press::Hold && button != PimButton::Home && onSideHold(button == PimButton::Right)) {
     return pim::ui::ButtonAction::None;
   }
   const pim::ui::PimSettings& settings = PIM_SERVICE.settings();

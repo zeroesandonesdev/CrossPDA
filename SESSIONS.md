@@ -2,6 +2,45 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-09 (pim-apps-ui 4.5: the Calendar screen)
+
+- `src/activities/pim/CalendarScreen.*` (history kind `kScreenCalendar`,
+  anchor = the day shown): a registry view above a 48 px view row (Today,
+  Day, Week, Boxes, Month); action bar Back, New, Go to, Show... (New and
+  Show... greyed until 4.7 and 4.6). Left/Right move by the view's step,
+  Jump to today, Go to takes a typed date. The Calendar slot in the strip
+  and Launcher is now live (`appBuilt()`: only Contacts greyed).
+- Owner decision: a Day view or Week grid that doesn't fit pages with
+  Earlier/Later bars (`PageUp`/`PageDown` boxes from `grid::begin()`,
+  laid out by `grid::paged()`) and by holding Left/Right, which in the
+  Calendar replaces the mapped hold (new `PimScreen::onSideHold()`).
+- The content is one tap area; the handler reads the tap position again
+  with `wasScreenTapped()` and `calendarHit()` picks the box. Days, day
+  boxes and "N more" open the Day view; tasks open their view; events,
+  birthdays and empty hours do nothing yet (4.7, group 5).
+- `CalendarDataSource::build()` takes the picked notebook (and those
+  below it); `firstOf()`, `entryCount()`, `swap()` added. The last view
+  is saved in settings area 8 tag 4 (`PimService::setCalendar()`).
+- Review fixes: a notebook loop from sync would have hung the Calendar
+  (scope now adds each notebook once); Month with marks no longer copies
+  titles; the view is saved only when it changes; `laidOut` set where the
+  layout is made; two drawing edge cases; stale task numbers in D22.
+- Emulator (portrait): Day (weekday strip, multi-day holiday, floating
+  task marked "Mon 7 Dec" on today, 06:30 event before 08:00, birthday),
+  Week grid (week 50, Right gives week 51, paging by bar and by hold,
+  header opens the day), Week boxes (busy Saturday, a tap on its line
+  opens Saturday), Month (Sun 6 -> Month marks the 6th, a day opens its
+  Day view), Reopening after a restart, Back from a task to the same day.
+  Landscape was checked by forcing the orientation in the emulator copy
+  only (the organiser is portrait-only on this build): Week boxes 4x2 with
+  "2 more", Week grid, whole month with marks, a tap on a box line.
+  Not checkable yet: tapping a birthday opens the contact (group 5).
+- Left for later: a shared "type a date" helper (Go to and the task due
+  date are near copies; 4.7 needs a third); the midnight-end event check
+  moves to 4.7 (the editor).
+- 1,572 PC tests. Sizes: x4pro 5,579,934 B; default 5,466,639 B (+944 B:
+  12 string keys, about 80 B each).
+
 ## 2026-12-09 (pim-apps-ui 4.4: Month view layout)
 
 - `lib/PimUi/src/PimCalendarMonth.cpp`: weekday names, week numbers, day

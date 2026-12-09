@@ -39,8 +39,8 @@ TEST(PimCalendar, RegistryRangesAndSteps) {
 
   const CalendarView& month = calendarView(CalendarViewId::Month);
   const DateRange m = month.range(20261206, Weekday::Monday);
-  EXPECT_EQ(m.first, 20261130u);  // the week holding 1 December
-  EXPECT_EQ(m.last, 20270103u);   // the week holding 31 December
+  EXPECT_EQ(m.first, 20261130u);                  // the week holding 1 December
+  EXPECT_EQ(m.last, 20270103u);                   // the week holding 31 December
   EXPECT_EQ(month.step(20260131, 1), 20260228u);  // the day is kept where it can be
   EXPECT_EQ(month.step(20260115, -1), 20251215u);
 }
@@ -167,4 +167,41 @@ TEST(PimCalendar, RangeAndRepeats) {
   // At most six weeks are built.
   source.build(s.store, DateRange{20270101, 20271231}, 0);
   EXPECT_EQ(source.range().last, 20270211u);
+}
+
+// The Calendar shows the picked notebook and those below it (spec
+// pim-navigation "Notebook picker"); firstOf() finds a day's first entry.
+TEST(PimCalendar, NotebookScopeAndFirstOf) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  RecordId garden{};
+  RecordId fence{};
+  RecordId work{};
+  ASSERT_TRUE(s.store.createNotebook("Garden", RecordId{}, garden));
+  ASSERT_TRUE(s.store.createNotebook("Fence", garden, fence));
+  ASSERT_TRUE(s.store.createNotebook("Work", RecordId{}, work));
+  const auto add = [&](const char* title, const RecordId& notebook, uint32_t date) {
+    Item e = store_test::withRoles(title, kRoleEvent);
+    e.notebook = notebook;
+    e.startDate = date;
+    e.allDay = true;
+    ASSERT_TRUE(s.store.createItem(e));
+  };
+  add("Mow", garden, 20261208);
+  add("Posts", fence, 20261209);
+  add("Meeting", work, 20261209);
+
+  CalendarDataSource source;
+  source.build(s.store, DateRange{20261207, 20261213}, 0, garden);
+  EXPECT_EQ(source.entryCount(), 2u);  // Mow and Posts, not Meeting
+  ASSERT_EQ(on(source, 20261209).size(), 1u);
+  EXPECT_EQ(source.firstOf(20261209), 1u);
+  EXPECT_EQ(source.firstOf(20261207), 0u);
+  EXPECT_EQ(source.firstOf(20261214), 2u);  // outside: the end
+
+  source.build(s.store, DateRange{20261207, 20261213}, 0, work);
+  EXPECT_EQ(source.entryCount(), 1u);
+  source.build(s.store, DateRange{20261207, 20261213}, 0);
+  EXPECT_EQ(source.entryCount(), 3u);
+  EXPECT_EQ(source.firstOf(20261209), 1u);
 }

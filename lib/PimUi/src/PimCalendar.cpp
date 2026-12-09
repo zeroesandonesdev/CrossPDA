@@ -65,6 +65,8 @@ class MonthView final : public CalendarView {
   void layout(const CalendarLayoutInput& in, CalendarLayout& out) const override { layoutMonth(in, out); }
 };
 
+static_assert(static_cast<uint8_t>(CalendarViewId::Month) == 3, "settings area 8 tag 4 stores ids 0-3");
+
 constexpr DayView kDay;
 constexpr WeekView kWeekGrid(CalendarViewId::WeekGrid);
 constexpr WeekView kWeekBoxes(CalendarViewId::WeekBoxes);
@@ -106,7 +108,8 @@ int weekNumber(const uint32_t weekStart) {
   return (thursday - dayNumber(isoYear * 10000 + 101)) / 7 + 1;
 }
 
-void CalendarDataSource::build(const PimStore& store, const DateRange range, const uint32_t today) {
+void CalendarDataSource::build(const PimStore& store, const DateRange range, const uint32_t today,
+                               const RecordId& notebook) {
   all.clear();
   dayFirst.clear();
   shown = range;
@@ -115,8 +118,30 @@ void CalendarDataSource::build(const PimStore& store, const DateRange range, con
   const uint32_t days = std::min<uint32_t>(static_cast<uint32_t>(dayNumber(range.last) - firstDay) + 1, kMaxDays);
   shown.last = addDays(range.first, static_cast<int32_t>(days) - 1);
 
+  // The notebook and those below it, when one is shown.
+  PVector<RecordId> scope;
+  if (!isZeroId(notebook)) {
+    scope.push_back(notebook);
+    for (size_t i = 0; i < scope.size(); ++i) {
+      for (const RecordId& child : store.childNotebooks(scope[i])) {
+        // Synced moves can join notebooks in a loop: add each once.
+        if (std::find(scope.begin(), scope.end(), child) == scope.end()) scope.push_back(child);
+      }
+    }
+  }
+  RecordId lastScoped{};
+  bool lastInScope = true;
+  const auto inScope = [&](const RecordId& id) {
+    if (scope.empty()) return true;
+    if (id != lastScoped) {
+      const ItemSummary* s = store.summary(id);
+      lastScoped = id;
+      lastInScope = s && std::find(scope.begin(), scope.end(), store.notebookOf(*s)) != scope.end();
+    }
+    return lastInScope;
+  };
   const auto add = [&](const uint32_t on, CalendarEntry entry) {
-    if (on < shown.first || on > shown.last) return;
+    if (on < shown.first || on > shown.last || !inScope(entry.item)) return;
     entry.day = static_cast<uint8_t>(dayNumber(on) - firstDay);
     all.push_back(entry);
   };
@@ -207,6 +232,11 @@ void CalendarDataSource::build(const PimStore& store, const DateRange range, con
     while (next < all.size() && all[next].day < i) ++next;
     dayFirst.push_back(static_cast<uint32_t>(next));
   }
+}
+
+size_t CalendarDataSource::firstOf(const uint32_t date) const {
+  if (dayFirst.empty() || date < shown.first || date > shown.last) return all.size();
+  return dayFirst[static_cast<size_t>(dayNumber(date) - dayNumber(shown.first))];
 }
 
 const CalendarEntry* CalendarDataSource::entries(const uint32_t date, size_t& count) const {

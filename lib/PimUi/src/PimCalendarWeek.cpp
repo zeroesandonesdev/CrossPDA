@@ -15,10 +15,8 @@ namespace {
 constexpr int kWeekUntimedRows = 2;
 constexpr int kWeekUntimedRowsLandscape = 1;
 
-}  // namespace
-
-void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out) {
-  grid::begin(in, out, kMinTouchSize);
+void weekGridPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool downBar) {
+  grid::begin(in, out, kMinTouchSize, downBar);
   grid::Page page{in, out};
   const int left = in.area.x + in.labelWidth;
   const int width = std::max(0, in.area.width - in.labelWidth);
@@ -69,6 +67,10 @@ void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out) {
   }
   out.contentHeight = grid::hours(page, columns, 7, rows * rowHeight);
 }
+
+}  // namespace
+
+void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out) { grid::paged(in, out, weekGridPage); }
 
 void layoutWeekBoxes(const CalendarLayoutInput& in, CalendarLayout& out) {
   grid::begin(in, out, in.area.height);  // no pages: contentHeight and nextScroll stay 0

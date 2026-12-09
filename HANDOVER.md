@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,571 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar): 4.1-4.4 done. Next: 4.5 (the Calendar screen), approved through 4.8 (the owner split the old 4.5 into 4.5-4.7 on 2026-12-09; old 4.6 is now 4.8).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar): 4.1-4.5 done (the Calendar screen is live). Next: 4.6 (Show...), approved through 4.8 (the owner split the old 4.5 into 4.5-4.7 on 2026-12-09; old 4.6 is now 4.8).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -468,9 +468,9 @@ ctest --test-dir build/test -j8    # whole suite: 1,571 tests, all passing (2026
     (default 08:00-18:00, growing to take in earlier or later events) are
     in the new settings area 8 (`CalendarSettings`). 8 PC tests (7 in
     `PimCalendarDayTest`, 1 in `PimSettingsTest`). Nothing draws it until
-    the Calendar screen (4.5), which also carries the Day view emulator
-    checks. To check in 4.5: how the editor stores an event ending at
-    midnight (an end date of the next day makes it a two-day untimed row).
+    the Calendar screen (4.5). To check in 4.7 (the editor): how it stores
+    an event ending at midnight (an end date of the next day makes it a
+    two-day untimed row).
   - Week layouts (4.3, design D22 "As built (4.3)"): `layoutWeekGrid()`
     and `layoutWeekBoxes()` in `lib/PimUi/src/PimCalendarWeek.cpp`, with
     the hours grid shared with the Day view in `PimCalendarGrid.*`. Week
@@ -486,6 +486,25 @@ ctest --test-dir build/test -j8    # whole suite: 1,571 tests, all passing (2026
     and "+N" in portrait. Landscape: whole month, short cells, marks only
     (owner, 2026-12-09; spec changed, with a 48 px exception). 7 PC tests.
     Emulator checks in 4.5.
+  - Calendar screen (4.5, design D22 "As built (4.5)"):
+    `src/activities/pim/CalendarScreen.*`, history kind `kScreenCalendar`
+    (`anchor.time` = the day shown, so Back returns to it). The view sits
+    above a 48 px view row (Today, Day, Week, Boxes, Month); action bar
+    Back / New / Go to / Show... (New and Show... greyed until 4.7 and
+    4.6). Left/Right step by the view; Go to takes a typed date. Tap
+    budget: frame 10 + view row 5 + one content area = 16 of 36; handlers
+    3 of 6. The content handler calls `wasScreenTapped()` again for the
+    position (it reports the whole frame) and `calendarHit()` picks the
+    box; taps are ignored until the new layout is made (`laidOut`). Pages
+    (owner): Earlier/Later bars and holding Left/Right
+    (`PimScreen::onSideHold()`, which overrides mapped holds here). Data
+    is built on the loop task for the picked notebook and those below it,
+    with titles copied (none for Month with marks), swapped in under
+    RenderLock. Without a clock it shows 1 January 2026 and Today does
+    nothing. The last view is saved in area 8 tag 4 when it changes.
+    Events, birthdays and empty hours do nothing when tapped until 4.7 /
+    group 5. The organiser is portrait-only: landscape was checked by
+    forcing it in the emulator copy.
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
@@ -541,8 +560,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,571 tests, all passing (2026
     Today home opens the Launcher. `src/activities/pim/PimNavigation.*`
     owns moving between organiser screens: screens replace each other,
     `PimService::history()` records Back (Back at Home does nothing), and
-    `appBuilt()` says which apps exist: none of Calendar, Contacts, Tasks,
-    Notes yet, so the strip and the Launcher grey them and taps do nothing.
+    `appBuilt()` says which apps exist: all but Contacts now, so the strip
+    and the Launcher grey Contacts and taps on it do nothing.
     **Each app group (2-5) must flip `appBuilt()` and add its screen kind to
     `makeScreen()`.** `LauncherScreen` shows 12 tiles (`lib/PimUi`
     `PimLauncher.h` grid, PC tests; icons `PimLauncherIcons.h`, Lucide 40 px,

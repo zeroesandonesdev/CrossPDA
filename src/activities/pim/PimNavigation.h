@@ -25,7 +25,8 @@ class PimNavigation {
     kScreenNoteView = 5,
     kScreenTrash = 6,
     kScreenTasks = 7,
-    kScreenTaskView = 8
+    kScreenTaskView = 8,
+    kScreenCalendar = 9  // anchor.time: the day shown
   };
 
   // Whether an app's screens exist yet; the strip and the Launcher grey out

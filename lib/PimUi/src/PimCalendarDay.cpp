@@ -5,8 +5,10 @@
 
 namespace pim::ui {
 
-void layoutDay(const CalendarLayoutInput& in, CalendarLayout& out) {
-  grid::begin(in, out, kMinTouchSize);
+namespace {
+
+void dayPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool downBar) {
+  grid::begin(in, out, kMinTouchSize, downBar);
   grid::Page page{in, out};
   grid::dayHeaders(in, out, in.area.x, in.area.width);
 
@@ -31,5 +33,9 @@ void layoutDay(const CalendarLayoutInput& in, CalendarLayout& out) {
   }
   out.contentHeight = grid::hours(page, &column, 1, y);
 }
+
+}  // namespace
+
+void layoutDay(const CalendarLayoutInput& in, CalendarLayout& out) { grid::paged(in, out, dayPage); }
 
 }  // namespace pim::ui

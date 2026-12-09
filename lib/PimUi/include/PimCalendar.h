@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 #include "PimFrameLayout.h"
 #include "PimSettings.h"
@@ -37,6 +38,8 @@ struct CalendarBox {
     WeekNumber,   // drawn only: the number of the week starting `date`
     WeekdayName,  // drawn only: a column's weekday, `entry` = Weekday (1 = Monday; names[entry - 1])
     Marks,        // drawn only: a mark per entry of the day; `more` = how many
+    PageUp,       // the bar that shows the page before (owner, 2026-12-09)
+    PageDown,     // the bar that shows the next page
   };
   // Boxes a tap never hits: the box under them is hit.
   static constexpr bool drawnOnly(const Kind kind) {
@@ -67,8 +70,8 @@ struct CalendarLayoutInput {
   const CalendarDataSource* source = nullptr;
   uint8_t dayStartHour = 8;  // before dayEndHour, else the defaults are used
   uint8_t dayEndHour = 18;
-  // Rows and hours are at least kMinTouchSize; the screen sets them from
-  // its density.
+  // Rows and hours are at least kMinTouchSize. The defaults suit the
+  // organiser's fonts; the Calendar screen uses them as they are.
   int16_t rowHeight = kMinTouchSize;   // an untimed row
   int16_t hourHeight = kMinTouchSize;  // one hour
   int16_t labelWidth = 64;             // the hour labels at the left
@@ -84,7 +87,10 @@ struct CalendarLayout {
   int32_t contentHeight = 0;   // the height of all its content
   // The scroll that shows the next page: where the first row or hour that
   // didn't fit whole starts; 0 when the rest fits. Rows and hours are never
-  // cut; only an event block can be (`cut`).
+  // cut; only an event block can be (`cut`). In the Day view and Week
+  // grid a PageUp bar (48 px) shows when `scroll` isn't 0 and a PageDown
+  // bar when nextScroll isn't, if 96 px is left for them; the screen keeps
+  // the earlier page starts for PageUp.
   int32_t nextScroll = 0;
 };
 
@@ -176,14 +182,25 @@ class CalendarDataSource {
   // Builds the entries of every day in `range` once. A range longer than
   // kMaxDays is cut to kMaxDays from its start (see range()). `today` (0 if
   // unknown) is where undone floating tasks due earlier are carried to;
-  // repeating tasks show only their latest missed date before it.
+  // repeating tasks show only their latest missed date before it. With a
+  // `notebook`, only items in it and the notebooks below it are shown
+  // (spec pim-navigation "Notebook picker").
   static constexpr uint32_t kMaxDays = 42;  // six weeks: the Month view
-  void build(const PimStore& store, DateRange range, uint32_t today);
+  void build(const PimStore& store, DateRange range, uint32_t today, const RecordId& notebook = {});
   DateRange range() const { return shown; }
   // The entries of `date`, untimed first (events, birthdays and
   // anniversaries, carried tasks, other tasks), then timed events by start
   // time; none outside the range. Valid until the next build().
   const CalendarEntry* entries(uint32_t date, size_t& count) const;
+  // All the entries, day by day, and where `date`'s entries start; a screen keeps
+  // what it draws for each (titles) in the same order.
+  size_t entryCount() const { return all.size(); }
+  size_t firstOf(uint32_t date) const;
+  void swap(CalendarDataSource& other) noexcept {
+    std::swap(shown, other.shown);
+    all.swap(other.all);
+    dayFirst.swap(other.dayFirst);
+  }
 
  private:
   DateRange shown;

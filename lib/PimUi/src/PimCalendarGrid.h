@@ -30,8 +30,15 @@ struct Column {
 };
 
 // Starts a layout: clears `out` and sets the scrolling part below `fixedTop`
-// pixels of the area.
-void begin(const CalendarLayoutInput& in, CalendarLayout& out, int fixedTop);
+// pixels of the area, less a PageUp bar at its top when `in.scroll` isn't 0
+// and a PageDown bar at its bottom with `downBar`, each only if 96 px is
+// left (otherwise only holding Left or Right turns the page).
+void begin(const CalendarLayoutInput& in, CalendarLayout& out, int fixedTop, bool downBar = false);
+
+// Lays out a paged view: once, and again with a PageDown bar if the rest
+// didn't fit.
+void paged(const CalendarLayoutInput& in, CalendarLayout& out,
+           void (*page)(const CalendarLayoutInput&, CalendarLayout&, bool downBar));
 
 // The week's seven day headers across `x` to `x + width`, at the area's top,
 // kMinTouchSize tall.

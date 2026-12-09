@@ -1,0 +1,71 @@
+#pragma once
+
+#if CROSSPDA_PIM
+
+#include <PimCalendar.h>
+#include <PimDateFormat.h>
+
+#include <atomic>
+
+#include "PimScreen.h"
+
+// The Calendar (spec pim-item-screens "Calendar views and the view row",
+// "Calendar action bar"): a view from the registry in the content area,
+// with a 48 px view row under it holding Today and the view buttons. Left
+// and Right move by the view's step; the Earlier and Later bars, or holding
+// Left and Right, turn the pages of a Day view or Week grid that doesn't fit
+// (owner, 2026-12-09). The content is one tap area: the tap's position picks
+// the box (calendarHit()), as a month has more boxes than UiAppHost has tap
+// areas.
+class CalendarScreen final : public PimScreen {
+ public:
+  // `date`: the day to show (YYYYMMDD), or 0 for today.
+  CalendarScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, uint32_t date);
+
+ protected:
+  const char* title() const override { return titleText; }
+  uint8_t actionCount() const override { return 3; }
+  const char* actionLabel(uint8_t index) const override;
+  bool actionEnabled(uint8_t index) const override;
+  void onAction(uint8_t index) override;
+  void onEnterScreen() override;
+  void onNotebookChanged() override;
+  bool onButtonAction(pim::ui::ButtonAction action) override;
+  bool onSideHold(bool right) override;
+  void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
+
+ private:
+  static constexpr freeink::ui::ActionId kViewRowAction = kFirstScreenAction;
+  static constexpr freeink::ui::ActionId kContentAction = kFirstScreenAction + 1;
+
+  // Loop task: reads the store for `view` around `date`, then swaps it in
+  // under RenderLock, back on the first page.
+  void show(pim::ui::CalendarViewId view, uint32_t date);
+  void turnPage(int direction);
+  void goToDate();
+  void onBox(const pim::ui::CalendarBox& box);
+  static void onViewRowEvent(const freeink::ui::ActionEvent& event, void* user);
+  static void onContentEvent(const freeink::ui::ActionEvent& event, void* user);
+
+  // Render task, under RenderLock.
+  void drawBox(UiScreen& screen, const pim::ui::CalendarBox& box) const;
+  const pim::ui::CalendarEntry* entryOf(const pim::ui::CalendarBox& box, const pim::PString** title) const;
+
+  // Written on the loop task under RenderLock; read by the render task.
+  pim::ui::CalendarViewId view = pim::ui::CalendarViewId::Day;
+  uint32_t date = 0;
+  uint32_t today = 0;
+  pim::ui::CalendarDataSource source;
+  pim::PVector<pim::PString> titles;  // one per entry, in the source's order
+  int32_t scroll = 0;
+  pim::PVector<int32_t> earlierPages;  // the scrolls of the pages before
+  char titleText[pim::ui::kDateTextSize] = "";
+  // Built by the render task under RenderLock; the loop task reads it there.
+  pim::ui::CalendarLayout layout;
+  int16_t layoutLeft = 0;  // the view area's left edge, where hour labels go
+  // False from show() or a page turn until the new layout is made: ignore
+  // content taps and page turns.
+  std::atomic<bool> laidOut{false};
+};
+
+#endif  // CROSSPDA_PIM

@@ -107,7 +107,7 @@ TEST(PimCalendarDay, HoursGrowForEarlyAndLateEvents) {
   ASSERT_GE(blocks.size(), 1u);
   EXPECT_EQ(blocks[0].rect.y, hours[0].rect.y + 24);  // half past
   EXPECT_EQ(blocks[0].rect.height, 48);               // half an hour, drawn finger-sized
-  EXPECT_EQ(blocks[0].rect.x, 64);  // after the labels
+  EXPECT_EQ(blocks[0].rect.x, 64);                    // after the labels
 
   // Tapping the block opens the event, not the hour under it.
   const CalendarBox* hit = calendarHit(day.layout, 200, blocks[0].rect.y + 4);
@@ -135,10 +135,11 @@ TEST(PimCalendarDay, OverlappingEventsShareTheWidth) {
   EXPECT_EQ(blocks[2].rect.width, 416);
 }
 
+// Owner 2026-12-09: bars show the page before and after.
 TEST(PimCalendarDay, PagesShowWholeRowsAndHours) {
   store_test::Device device;
   store_test::Device::Session s(device);
-  ASSERT_TRUE(addEvent(s.store, "Long", 20270803, 9 * 60, 11 * 60));
+  ASSERT_TRUE(addEvent(s.store, "Long", 20270803, 8 * 60, 10 * 60));
   CalendarDataSource source;
   CalendarLayout layout;
   CalendarLayoutInput in;
@@ -149,36 +150,59 @@ TEST(PimCalendarDay, PagesShowWholeRowsAndHours) {
   in.dayEndHour = 24;
   source.build(s.store, DateRange{20270803, 20270803}, 0);
   layoutDay(in, layout);
+  // The first page: no bar above, a bar below; nine whole hours in 440 px.
   EXPECT_EQ(layout.scrollTop, kArea.y + 48);
-  EXPECT_EQ(layout.scrollHeight, kArea.height - 48);  // 488: ten whole hours
+  EXPECT_EQ(layout.scrollHeight, kArea.height - 48 - 48);
   EXPECT_EQ(layout.contentHeight, 24 * 48);
-  EXPECT_EQ(layout.nextScroll, 10 * 48);  // 10:00 starts the next page
+  EXPECT_EQ(layout.nextScroll, 9 * 48);  // 09:00 starts the next page
+  const auto count = [&](CalendarBox::Kind kind) {
+    size_t n = 0;
+    for (const CalendarBox& b : layout.boxes) n += b.kind == kind;
+    return n;
+  };
+  EXPECT_EQ(count(CalendarBox::Kind::PageUp), 0u);
+  ASSERT_EQ(count(CalendarBox::Kind::PageDown), 1u);
   for (const CalendarBox& b : layout.boxes) {
     if (b.kind == CalendarBox::Kind::DayHeader) {
       EXPECT_EQ(b.rect.y, kArea.y);  // the strip stays
-      continue;
+    } else if (b.kind == CalendarBox::Kind::PageDown) {
+      EXPECT_EQ(b.rect.y, kArea.y + kArea.height - 48);
+      EXPECT_EQ(b.rect.height, 48);
+    } else {
+      EXPECT_GE(b.rect.y, layout.scrollTop);
+      EXPECT_LE(b.rect.y + b.rect.height, layout.scrollTop + layout.scrollHeight);
+      if (b.kind == CalendarBox::Kind::HourLine) {
+        EXPECT_EQ(b.rect.height, 48);
+      }
     }
-    EXPECT_GE(b.rect.y, layout.scrollTop);
-    EXPECT_LE(b.rect.y + b.rect.height, layout.scrollTop + layout.scrollHeight);
-    if (b.kind == CalendarBox::Kind::HourLine) EXPECT_EQ(b.rect.height, 48);
   }
-  // The 09:00-11:00 event is cut at the page's end.
-  const CalendarBox* block = calendarHit(layout, 300, layout.scrollTop + 9 * 48 + 10);
+  // The 08:00-10:00 event is cut at the page's end.
+  const CalendarBox* block = calendarHit(layout, 300, layout.scrollTop + 8 * 48 + 10);
   ASSERT_NE(block, nullptr);
   EXPECT_EQ(block->kind, CalendarBox::Kind::EventBlock);
   EXPECT_TRUE(block->cut);
-  EXPECT_EQ(block->minutes, 9 * 60);
+  EXPECT_EQ(block->minutes, 8 * 60);
+  // Tapping the bar below gives the bar.
+  const CalendarBox* down = calendarHit(layout, 200, kArea.y + kArea.height - 10);
+  ASSERT_NE(down, nullptr);
+  EXPECT_EQ(down->kind, CalendarBox::Kind::PageDown);
 
+  // The next page has both bars and starts at 09:00 under the top one.
   in.scroll = layout.nextScroll;
   layoutDay(in, layout);
+  EXPECT_EQ(count(CalendarBox::Kind::PageUp), 1u);
+  EXPECT_EQ(layout.scrollTop, kArea.y + 96);
+  EXPECT_EQ(layout.scrollHeight, kArea.height - 48 * 3);  // 392: eight hours
   const CalendarBox* hit = calendarHit(layout, 30, layout.scrollTop);
   ASSERT_NE(hit, nullptr);
   EXPECT_EQ(hit->kind, CalendarBox::Kind::HourLine);
-  EXPECT_EQ(hit->minutes, 10 * 60);
-  EXPECT_EQ(layout.nextScroll, 20 * 48);
+  EXPECT_EQ(hit->minutes, 9 * 60);
+  EXPECT_EQ(layout.nextScroll, 17 * 48);
   in.scroll = layout.nextScroll;
   layoutDay(in, layout);
-  EXPECT_EQ(layout.nextScroll, 0);  // the last page
+  EXPECT_EQ(layout.nextScroll, 0);  // the last page: 17:00-24:00 fits in 440 px
+  EXPECT_EQ(count(CalendarBox::Kind::PageDown), 0u);
+  EXPECT_EQ(count(CalendarBox::Kind::PageUp), 1u);
 }
 
 // With every lane busy, the rest are counted on the last lane's block.
@@ -214,7 +238,7 @@ TEST(PimCalendarDay, NearMidnightAndLongDays) {
   source.build(s.store, DateRange{20270803, 20270803}, 0);
   layoutDay(in, layout);
   EXPECT_EQ(layout.contentHeight, 800 * 48 + (24 - 8) * 48);  // no int16 wrap
-  EXPECT_EQ(layout.nextScroll, 10 * 48);
+  EXPECT_EQ(layout.nextScroll, 9 * 48);                       // 440 px under the strip, less the bar below
 
   // The last page holds the 23:00 hour and the block, drawn 23:00-24:00.
   in.scroll = layout.contentHeight - 48;

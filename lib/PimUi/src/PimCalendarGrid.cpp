@@ -106,12 +106,35 @@ int Page::cut(CalendarBox box, const int y, const int height) {
   return static_cast<int>(out.boxes.size()) - 1;
 }
 
-void begin(const CalendarLayoutInput& in, CalendarLayout& out, const int fixedTop) {
+void begin(const CalendarLayoutInput& in, CalendarLayout& out, const int fixedTop, const bool downBar) {
   out.boxes.clear();
-  out.scrollTop = static_cast<int16_t>(in.area.y + fixedTop);
-  out.scrollHeight = static_cast<int16_t>(std::max(0, in.area.height - fixedTop));
+  int top = in.area.y + fixedTop;
+  int height = std::max(0, in.area.height - fixedTop);
+  const auto bar = [&](const CalendarBox::Kind kind, const int y) {
+    CalendarBox box;
+    box.kind = kind;
+    box.rect = {in.area.x, static_cast<int16_t>(y), in.area.width, kMinTouchSize};
+    out.boxes.push_back(box);
+  };
+  if (in.scroll > 0 && height >= 2 * kMinTouchSize) {
+    bar(CalendarBox::Kind::PageUp, top);
+    top += kMinTouchSize;
+    height -= kMinTouchSize;
+  }
+  if (downBar && height >= 2 * kMinTouchSize) {
+    height -= kMinTouchSize;
+    bar(CalendarBox::Kind::PageDown, top + height);
+  }
+  out.scrollTop = static_cast<int16_t>(top);
+  out.scrollHeight = static_cast<int16_t>(height);
   out.contentHeight = 0;
   out.nextScroll = 0;
+}
+
+void paged(const CalendarLayoutInput& in, CalendarLayout& out,
+           void (*page)(const CalendarLayoutInput&, CalendarLayout&, bool downBar)) {
+  page(in, out, false);
+  if (out.nextScroll != 0) page(in, out, true);
 }
 
 void dayHeaders(const CalendarLayoutInput& in, CalendarLayout& out, const int x, const int width) {

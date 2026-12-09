@@ -80,7 +80,7 @@ TEST(PimCalendarWeek, GridHeadersAndWeekNumber) {
 TEST(PimCalendarWeek, GridBlocksAndUntimedRows) {
   store_test::Device device;
   store_test::Device::Session s(device);
-  addEvent(s.store, "Dentist", 20261209, 14 * 60, 15 * 60);  // Wednesday
+  addEvent(s.store, "Dentist", 20261209, 14 * 60, 15 * 60);                       // Wednesday
   for (const char* title : {"A", "B", "C"}) addAllDay(s.store, title, 20261212);  // Saturday
   addAllDay(s.store, "D", 20261208);
   Week week(s.store, CalendarViewId::WeekGrid, 20261209);
@@ -191,7 +191,8 @@ TEST(PimCalendarWeek, GridLabelsAreNotADay) {
   EXPECT_TRUE(hours[0].label);
 }
 
-// Landscape keeps one untimed row, so a page still shows two hours.
+// Landscape keeps one untimed row, so a page still shows an hour above the
+// bar to the next page.
 TEST(PimCalendarWeek, GridInLandscapeHasOneUntimedRow) {
   store_test::Device device;
   store_test::Device::Session s(device);
@@ -204,5 +205,6 @@ TEST(PimCalendarWeek, GridInLandscapeHasOneUntimedRow) {
   EXPECT_EQ(more[0].more, 2);
   int hourRows = 0;
   for (const CalendarBox& b : week.of(CalendarBox::Kind::HourLine)) hourRows += b.date == 20261207u;
-  EXPECT_EQ(hourRows, 2);  // 168 px: one row and two hours
+  EXPECT_EQ(hourRows, 1);  // 168 px: one row, an hour and the bar
+  EXPECT_EQ(week.of(CalendarBox::Kind::PageDown).size(), 1u);
 }

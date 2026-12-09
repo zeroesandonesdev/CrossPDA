@@ -112,6 +112,9 @@ class PimScreen : public Activity, protected UiAppHost {
   // A button action (design D5). Return true if handled; otherwise the frame
   // does what it can (going home, the book actions) and ignores the rest.
   virtual bool onButtonAction(pim::ui::ButtonAction action) { return false; }
+  // A Left or Right hold, before its mapped action. Return true to use it
+  // instead (the Calendar pages with it).
+  virtual bool onSideHold(bool /*right*/) { return false; }
 
  private:
   // Created on first use, so screens without choices don't pay for it.
@@ -120,8 +123,9 @@ class PimScreen : public Activity, protected UiAppHost {
   void onAppSlot(pim::ui::AppSlot slot);
   // The Back button and the Back action: onBack(), else the history.
   void goBack();
-  // The action for this frame's button presses, or None.
-  pim::ui::ButtonAction pressedButtonAction() const;
+  // The action for this frame's button presses, or None; offers Left and
+  // Right holds to onSideHold() first.
+  pim::ui::ButtonAction pressedButtonAction();
   static void frameScreen(UiScreen& screen, void* user);
   void buildFrame(UiScreen& screen);
   void buildStatusStrip(UiScreen& screen, freeink::ui::Rect strip);
