@@ -6,6 +6,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <PimCategories.h>
+#include <PimEventEdit.h>
 #include <PimNoteEdit.h>
 #include <PimNotebookPicker.h>
 #include <PimRecurrence.h>
@@ -14,6 +15,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "CrossPointSettings.h"
 #include "PimNavigation.h"
 #include "PimService.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -36,25 +38,6 @@ constexpr int16_t kBox = 28;
 constexpr int16_t kButtonWidth = 92;
 constexpr int16_t kButtonHeight = 40;
 constexpr size_t kCategoryMax = 40;  // bytes typed for a new category
-
-const char* repeatLabel(const pim::ui::RepeatChoice choice) {
-  switch (choice) {
-    case pim::ui::RepeatChoice::Daily:
-      return tr(STR_PIM_REPEAT_DAILY);
-    case pim::ui::RepeatChoice::Weekly:
-      return tr(STR_PIM_REPEAT_WEEKLY);
-    case pim::ui::RepeatChoice::Fortnightly:
-      return tr(STR_PIM_REPEAT_FORTNIGHTLY);
-    case pim::ui::RepeatChoice::Monthly:
-      return tr(STR_PIM_REPEAT_MONTHLY);
-    case pim::ui::RepeatChoice::Yearly:
-      return tr(STR_PIM_REPEAT_YEARLY);
-    case pim::ui::RepeatChoice::Other:
-      return tr(STR_PIM_REPEAT_OTHER);
-    default:
-      return tr(STR_PIM_REPEAT_NONE);
-  }
-}
 
 void formatDay(char* out, const size_t size, const StrId format, const uint32_t date) {
   char day[pim::ui::kDateTextSize];
@@ -99,6 +82,7 @@ void TaskViewScreen::load() {
   char heading[sizeof(subtaskHeading)] = "";
   const char* repeats = "";
   char category[sizeof(categoryText)] = "";
+  char when[sizeof(eventText)] = "";
   if (ok) {
     pim::PimStore& store = PIM_SERVICE.store();
     const uint32_t now = today();
@@ -118,6 +102,21 @@ void TaskViewScreen::load() {
     snprintf(priority, sizeof(priority), tr(STR_PIM_PRIORITY_FORMAT), static_cast<unsigned>(task.priority));
     const pim::Tag* tag = store.tag(pim::ui::categoryOf(store, item));
     if (tag) snprintf(category, sizeof(category), tr(STR_PIM_CATEGORY_FORMAT), tag->name.c_str());
+    // Spec "Same item from two apps": an event too shows its day and time.
+    if (task.roles & pim::kRoleEvent) {
+      const pim::ui::DateOrder order = PIM_SERVICE.settings().appearance.dateOrder;
+      char day[pim::ui::kDateTextSize];
+      char time[sizeof(when)];
+      pim::ui::formatDate(day, sizeof(day), task.startDate, pim::ui::DateStyle::Short, order,
+                          pim::ui::kEnglishDateNames);
+      pim::ui::formatEventTime(time, sizeof(time), task, 0, order, SETTINGS.clockFormat != 1,
+                               pim::ui::kEnglishDateNames, tr(STR_PIM_ALL_DAY));
+      if (pim::ui::occurrenceEnd(task, 0) == task.startDate) {
+        snprintf(when, sizeof(when), "%s %s", day, time);
+      } else {
+        snprintf(when, sizeof(when), "%s", time);
+      }
+    }
     if (row.repeating) {
       repeats = repeatLabel(repeat);
       row.dateUnknown = now == 0;
@@ -153,6 +152,7 @@ void TaskViewScreen::load() {
     std::copy(due, due + sizeof(due), dueText);
     std::copy(priority, priority + sizeof(priority), priorityText);
     std::copy(category, category + sizeof(category), categoryText);
+    std::copy(when, when + sizeof(when), eventText);
     std::copy(missed, missed + sizeof(missed), missedText);
     std::copy(next, next + sizeof(next), nextText);
     std::copy(heading, heading + sizeof(heading), subtaskHeading);
@@ -294,7 +294,7 @@ void TaskViewScreen::typeCategory() {
 void TaskViewScreen::edit(const EditPart part) {
   switch (part) {
     case EditPart::Title:
-      editTitle();
+      editTitle(taskTitle);
       return;
     case EditPart::Category:
       editCategory();
@@ -321,45 +321,13 @@ void TaskViewScreen::edit(const EditPart part) {
       });
       return;
     }
-    case EditPart::Repeat: {
-      static constexpr pim::ui::RepeatChoice kChoices[] = {
-          pim::ui::RepeatChoice::None,        pim::ui::RepeatChoice::Daily,   pim::ui::RepeatChoice::Weekly,
-          pim::ui::RepeatChoice::Fortnightly, pim::ui::RepeatChoice::Monthly, pim::ui::RepeatChoice::Yearly,
-          pim::ui::RepeatChoice::Other};
-      // A rule set elsewhere is listed last and kept if chosen.
-      const int count = repeat == pim::ui::RepeatChoice::Other ? 7 : 6;
-      const char* options[7];
-      int current = 0;
-      for (int i = 0; i < count; ++i) {
-        options[i] = repeatLabel(kChoices[i]);
-        if (kChoices[i] == repeat) current = i;
-      }
-      showOptions(tr(STR_PIM_REPEAT), options, count, current, [this](const int choice) {
-        if (choice < 0 || choice > 5) return;  // 6: keep the rule set elsewhere
-        const pim::ui::RepeatChoice picked = kChoices[choice];
+    case EditPart::Repeat:
+      pickRepeat(repeat, [this](const pim::ui::RepeatChoice picked) {
         const uint32_t now = today();
         saveChange([picked, now](pim::Item& task) { return pim::ui::setRepeat(task, picked, now); });
       });
       return;
-    }
   }
-}
-
-void TaskViewScreen::editTitle() {
-  std::string start(taskTitle.c_str(), taskTitle.size());
-  const size_t limit = std::max(pim::ui::kTitleEditMax, start.size());
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_TITLE), std::move(start),
-                                                           limit, InputType::Text);
-  if (!keyboard) {
-    LOG_ERR("PIM", "OOM: task keyboard");
-    return;
-  }
-  app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
-    if (result.isCancelled) return;
-    const std::string text = std::get<KeyboardResult>(result.data).text;
-    saveChange([&text](pim::Item& task) { return pim::ui::titleFromTyping(text.c_str(), text.size(), task.title); });
-  });
 }
 
 void TaskViewScreen::editDueDate() {
@@ -392,49 +360,14 @@ void TaskViewScreen::editDueDate() {
 }
 
 void TaskViewScreen::typeDueDate() {
-  // Starts with the due date, or today, so the expected order shows.
-  char start[pim::ui::kDateTextSize] = "";
   const uint32_t shown = dueDate != 0 ? dueDate : today();
-  if (shown != 0) {
-    pim::ui::formatDate(start, sizeof(start), shown, pim::ui::DateStyle::Numeric,
-                        PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
-  }
-  auto keyboard =
-      makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_DUE_DATE), start, 20, InputType::Text);
-  if (!keyboard) {
-    LOG_ERR("PIM", "OOM: date keyboard");
-    return;
-  }
-  app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
-    if (result.isCancelled) return;
-    const std::string text = std::get<KeyboardResult>(result.data).text;
-    uint32_t date = 0;
-    if (!pim::ui::parseTypedDate(text.c_str(), text.size(), PIM_SERVICE.settings().appearance.dateOrder, today(),
-                                 date)) {
-      char message[80];
-      snprintf(message, sizeof(message), tr(STR_PIM_NOT_A_DATE_FORMAT), text.c_str());
-      showMessage(tr(STR_PIM_DUE_DATE), message);
-      return;
-    }
+  typeDate(tr(STR_PIM_DUE_DATE), shown, [this](const uint32_t date) {
     saveChange([date](pim::Item& task) {
       task.dueDate = date;
       pim::ui::restartRepeat(task, today());
       return true;
     });
   });
-}
-
-void TaskViewScreen::saveChange(const std::function<bool(pim::Item&)>& change) {
-  pim::PimStore& store = PIM_SERVICE.store();
-  pim::Item task;
-  if (!PIM_SERVICE.isOpen() || !store.getItem(item, task) || task.trashedAt) {
-    load();
-    return;
-  }
-  if (!change(task)) return;
-  if (!store.saveItem(task)) LOG_ERR("PIM", "Task not saved: %u", static_cast<unsigned>(store.lastError()));
-  load();
 }
 
 void TaskViewScreen::handleOccurrence(const bool completed) {
@@ -452,7 +385,7 @@ void TaskViewScreen::onEvent(const fui::ActionEvent& event, void* user) {
     return;
   }
   if (event.action == kTitleAction) {
-    self->editTitle();
+    self->editTitle(self->taskTitle);
     return;
   }
   if (event.action == kTickAction && event.value < 0) {
@@ -537,8 +470,10 @@ void TaskViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   right.align = fui::TextAlign::Right;
   target.text(fui::Rect{left, y, width, bodyHeight}, priorityText, right);
   y = static_cast<int16_t>(y + bodyHeight + kGap);
-  if (categoryText[0]) {
-    target.text(fui::Rect{left, y, width, bodyHeight}, categoryText, body);
+  const char* extra[] = {eventText, categoryText};
+  for (const char* line : extra) {
+    if (!line[0]) continue;
+    target.text(fui::Rect{left, y, width, bodyHeight}, line, body);
     y = static_cast<int16_t>(y + bodyHeight + kGap);
   }
   if (self.repeating) {

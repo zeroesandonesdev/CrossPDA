@@ -750,15 +750,15 @@ pages.
 **As built (4.5), the Calendar screen (owner, 2026-12-09):**
 `src/activities/pim/CalendarScreen.cpp`. The view fills the content area
 above a 48 px view row (Today, then a button per registry view, the
-current one inverted). The action bar is Back, New, Go to, Show...; New and
-Show... stay greyed until 4.7 and 4.6. Left and Right move by the view's
+current one inverted). The action bar is Back, New, Go to, Show... (New
+and Show... were greyed until 4.7 and 4.6 built them). Left and Right move by the view's
 `step()`; Jump to today and Today go to today. Go to takes a typed date
 (as the task due date does). The view is one tap area: the handler reads
 the tap's position again (`wasScreenTapped`, which reports the same frame)
 and `calendarHit()` picks the box, as a month has more boxes than
 UiAppHost has tap areas. Days, day boxes and "N more" open the Day view;
-a task opens its view; events, birthdays and empty hours do nothing until
-4.7 (event view, New) and group 5 (contacts).
+a task opens its view; events and empty hours work since 4.7; birthdays do
+nothing until group 5 (contacts).
 
 *Pages.* When a Day view or Week grid doesn't fit, a 48 px Later bar
 shows at the bottom and, on later pages, an Earlier bar at the top
@@ -797,6 +797,36 @@ and the view is shown again with it. The view-row buttons carry view ids,
 not places, so a tap can't pick a view the row just moved. Month titles
 show no time; Week boxes lines do. Private records
 moved to 11.1, which adds the PIN that makes hiding them meaningful.
+
+**As built (4.7), New and the event view (owner, 2026-12-09):**
+- New is a menu: Appointment, To-do, Floating to-do, all on the shown day
+  in the Calendar's notebook (`newItemNotebook`). A to-do stays on the
+  Calendar (it is listed on its day); an appointment opens its view.
+- New > Appointment asks the title, then the start time; cancelling the
+  time makes nothing. Tapping an empty hour (an `HourLine` in the Day view
+  or the Week grid) uses that hour and asks only the title.
+- Times are picked as the hour, then 00 / 15 / 30 / 45
+  (`PimScreen::pickTime()`); a minute set elsewhere (10:20) is listed in
+  its place. Rejected: one list of 96 times, and typing.
+- A new appointment is an hour long and ends by 23:59: no edited end is
+  stored as midnight (24:00 is not a store time).
+- `EventViewScreen` (history `kScreenEventView`, `anchor.time` = the
+  occurrence opened) shows the title, the day, the time (an event over
+  several days shows its first and last day), the repeat, the location,
+  "Due ..." if it is a task too, 3 lines of notes, then linked items. The
+  task view of an item that is also an event shows its day and time, so
+  both apps show both roles.
+- Details: Title, Date (Today, Tomorrow, In a week, or typed; moves the
+  event and keeps its span), Time (All day; Start, which keeps the length;
+  End, which must be after the start), Repeat, Location, Add note, each
+  saved at once. Link waits for 6.1; notebook, Also a, Private and alarms
+  for 6.2. New makes a note when opened from Notes, otherwise an
+  appointment on the shown day.
+- A repeating event's edits change the whole series, and a moved series
+  keeps its excluded dates, until 4.8 asks which occurrences.
+- Shared code: `lib/PimUi` `PimEventEdit.*` (PC tests), `repeatRuleText()`
+  (tasks and events), `PimRecordScreen::saveChange()`, `editTitle()`,
+  `pickRepeat()`, and `PimScreen::typeDate()` (due date, Go to, event date).
 
 **Adding a view** therefore means one new class, one line in the registry,
 its view-row name in `CalendarScreen.cpp` (`viewLabel()`) and, since 4.6,
@@ -871,13 +901,13 @@ Delete was first placed inside Details; since the owner's review of 2026-12-08 i
 
 ### D27. Task view and editing
 
-- **Shared base:** `PimRecordScreen` sits between `PimScreen` and the note and task views. It owns the record action bar (Back / New / Delete / Details, D28) and `confirmDelete()`. Each view supplies `onNew()` and `onDetails()`. `newNote()` stays in `PimScreen`, because list New and Quick note use it too. Rows and ticking are shared with the Tasks list: `TaskRows.*` fills and draws a row, and `PimScreen::tickTask()` holds the tick and the "Mark it done too?" offer.
+- **Shared base:** `PimRecordScreen` sits between `PimScreen` and the note, task and event views. It owns the record action bar (Back / New / Delete / Details, D28) and `confirmDelete()`. Each view supplies `onNew()` and `onDetails()`. `newNote()` stays in `PimScreen`, because list New and Quick note use it too. Rows and ticking are shared with the Tasks list: `TaskRows.*` fills and draws a row, and `PimScreen::tickTask()` holds the tick and the "Mark it done too?" offer.
 - **Layout:** title (with a tick box unless it repeats), then the due date and priority. For a repeating task the repeat ("Every week") replaces the due date, followed by the missed date (if any) and the next date. Done and Skip sit on the first of these and act on the missed date first (the store's `handleTaskOccurrence`). Then up to 3 lines of the task's notes as plain text (7.x renders them), then the subtasks two levels deep, each tickable and openable, paged with Previous/Next at up to 8 rows. A third level is reached by opening its parent. Linked items (3.6) sit between the notes and the subtasks.
 - **Details menu (3.6, 3.7):** Title, Due date, Priority, Repeat, Category, Add note (the title is also edited by tapping it). Link is left out, not greyed, until 6.1 builds the Link picker: CrossPoint's `OptionPopup` has no disabled entries, and adding them means changing that upstream file for one temporary entry. Existing note lists the 20 most recently changed notes not yet linked (as the Link picker's recent items); Search comes with the Link picker. New note opens the keyboard, creates the note in the task's notebook, attaches it and opens it.
-- **Linked items on the view (3.6):** `PimRecordScreen` lists them (`pim::ui::linkedItems()`: attached links either way, trashed items left out, grouped by main role (task, event, contact, note), then by title) under the note's title or above the task's subtasks: a link mark, the main role and the title, one tap opening the item's view in the current app (Back returns). Up to three rows; with more, the third row ("N more linked items") opens a list of them all (up to 40). This departs from the spec's "never in a menu" for the fourth link on: the screen has 36 tap areas, and the task view already uses up to 33 (awaiting the owner's comment). Events and contacts are shown greyed, and do nothing in the list, until their views exist. The role column is 76 px; longer translated role names are cut. A new note from Add note opens in the current app too. The Delete confirmation counts the same linked items.
+- **Linked items on the view (3.6):** `PimRecordScreen` lists them (`pim::ui::linkedItems()`: attached links either way, trashed items left out, grouped by main role (task, event, contact, note), then by title) under the note's title or above the task's subtasks: a link mark, the main role and the title, one tap opening the item's view in the current app (Back returns). Up to three rows; with more, the third row ("N more linked items") opens a list of them all (up to 40). This departs from the spec's "never in a menu" for the fourth link on: the screen has 36 tap areas, and the task view already uses up to 33 (awaiting the owner's comment). Contacts are shown greyed, and do nothing in the list, until their view exists (group 5); events open their view (4.7). The role column is 76 px; longer translated role names are cut. A new note from Add note opens in the current app too. The Delete confirmation counts the same linked items.
 - **Categories (3.7):** `pim::ui::setCategory()` tags the task with the chosen name (made if new) and removes any other tag; a task tagged twice by an import counts its first tag by name, and tags whose names differ only in case are one category. The view shows "Category: House" on the line after the due date (or the repeat). The Tasks filter goes by each task's topmost parent, so an open subtask of a done step still shows under its tree's category; so Details offers Category only on top-level tasks. Menus list at most 40 categories (an import can bring hundreds). Choosing a category removes the task's other tags, which an import may have brought. A category nobody uses stays offered: there is no way to delete one yet (tags are not edited anywhere else either). The filter is kept in RAM, like the notebook choice. The keyboard for a new category is headed "New category...", the menu label.
-- **Due date:** Today, Tomorrow, In a week, Other date..., and No due date (not offered for a repeating task: a repeat needs a start). Other date... is typed on the keyboard, which starts with the due date (or today) in the user's date order so the order shows. Parsing is in `lib/PimUi` `PimTaskEdit.*`: day and month with an optional year, two-digit years are 20xx, no year means the next such date. The Calendar's Go to and 6.2 replace it with a real date picker.
-- **Repeat:** Does not repeat, every day, week, 2 weeks, month or year, all counted from the due date (a task with none gets today). The rules name no weekday or month day, so they follow the due date when it moves. Any other rule (from a sync) shows as "Custom repeat", is listed last in the picker, and is kept unless another choice is picked. A rule the firmware can't read counts as no repeat, so the task can still be ticked.
+- **Due date:** Today, Tomorrow, In a week, Other date..., and No due date (not offered for a repeating task: a repeat needs a start). Other date... is typed on the keyboard, which starts with the due date (or today) in the user's date order so the order shows. Parsing is in `lib/PimUi` `PimTaskEdit.*`: day and month with an optional year, two-digit years are 20xx, no year means the next such date. Typing a date is `PimScreen::typeDate()`, shared with the Calendar's Go to and an event's Date; 6.2 may replace it with a date picker.
+- **Repeat:** Does not repeat, every day, week, 2 weeks, month or year, all counted from the due date (a task with none gets today). The rules name no weekday or month day, so they follow the due date when it moves. The rule text comes from `repeatRuleText()`, which events share (counted from their start). Any other rule (from a sync) shows as "Custom repeat", is listed last in the picker, and is kept unless another choice is picked. A rule the firmware can't read counts as no repeat, so the task can still be ticked.
 - **Changing a repeat:** a new rule or due date on a repeating task counts it from today (`lastHandled` = yesterday), so no old date shows as missed and no date after today stays hidden by an older handled date.
 
 ### D28. Owner review of 2026-12-08: Back, record bar, Details, categories

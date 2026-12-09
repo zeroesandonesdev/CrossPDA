@@ -4,6 +4,8 @@
 
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
+#include <PimNoteEdit.h>
 #include <PimNotebookPicker.h>
 #include <PimTrash.h>
 
@@ -15,6 +17,7 @@
 #include "PimListIcons.h"
 #include "PimNavigation.h"
 #include "PimService.h"
+#include "activities/util/KeyboardEntryActivity.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -139,7 +142,7 @@ void PimRecordScreen::loadLinked() {
       LinkedRow row;
       row.id = linkedItem.id;
       row.role = linkedItem.role;
-      row.opens = (summary->roles & (pim::kRoleTask | pim::kRoleNote)) != 0;
+      row.opens = (summary->roles & (pim::kRoleTask | pim::kRoleNote | pim::kRoleEvent)) != 0;
       row.title = summary->title;
       rows.push_back(std::move(row));
     }
@@ -192,7 +195,7 @@ void PimRecordScreen::drawLinked(UiScreen& screen, const fui::Rect area) {
     if (moreRow || linked[i].opens) {
       screen.frame().hit(rect, kLinkedAction, moreRow ? kMoreLinked : static_cast<int16_t>(i), fui::InputTouch);
     } else {
-      greyOut(rect);  // an event or contact, which has no view here
+      greyOut(rect);  // a contact, which has no view yet
     }
   }
 }
@@ -221,6 +224,8 @@ void PimRecordScreen::openLinked(const pim::RecordId& id) {
     screen = PimNavigation::kScreenTaskView;
   } else if (summary->roles & pim::kRoleNote) {
     screen = PimNavigation::kScreenNoteView;
+  } else if (summary->roles & pim::kRoleEvent) {
+    screen = PimNavigation::kScreenEventView;
   } else {
     return;
   }
@@ -228,7 +233,7 @@ void PimRecordScreen::openLinked(const pim::RecordId& id) {
   PimNavigation::openItem(renderer, mappedInput, screen, appSlot(), id);
 }
 
-// Every linked item; events and contacts are listed but don't open here.
+// Every linked item; contacts are listed but don't open yet.
 void PimRecordScreen::showAllLinked() {
   const size_t count = std::min(linked.size(), kMaxListed);
   // Short-lived: the popup copies the labels.
@@ -283,6 +288,74 @@ void PimRecordScreen::attachExisting() {
     }
     reload();
   });
+}
+
+void PimRecordScreen::saveChange(const std::function<bool(pim::Item&)>& change) {
+  pim::PimStore& store = PIM_SERVICE.store();
+  pim::Item record;
+  if (!PIM_SERVICE.isOpen() || !store.getItem(item, record) || record.trashedAt) {
+    reload();
+    return;
+  }
+  if (!change(record)) return;
+  if (!store.saveItem(record)) LOG_ERR("PIM", "Item not saved: %u", static_cast<unsigned>(store.lastError()));
+  reload();
+}
+
+void PimRecordScreen::editTitle(const pim::PString& current) {
+  std::string start(current.c_str(), current.size());
+  const size_t limit = std::max(pim::ui::kTitleEditMax, start.size());
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_TITLE), std::move(start),
+                                                           limit, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: title keyboard");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    saveChange(
+        [&text](pim::Item& record) { return pim::ui::titleFromTyping(text.c_str(), text.size(), record.title); });
+  });
+}
+
+void PimRecordScreen::pickRepeat(const pim::ui::RepeatChoice current,
+                                 std::function<void(pim::ui::RepeatChoice)> onPicked) {
+  static constexpr pim::ui::RepeatChoice kChoices[] = {
+      pim::ui::RepeatChoice::None,        pim::ui::RepeatChoice::Daily,   pim::ui::RepeatChoice::Weekly,
+      pim::ui::RepeatChoice::Fortnightly, pim::ui::RepeatChoice::Monthly, pim::ui::RepeatChoice::Yearly,
+      pim::ui::RepeatChoice::Other};
+  constexpr int kSimple = 6;  // all but Other
+  const int count = current == pim::ui::RepeatChoice::Other ? kSimple + 1 : kSimple;
+  const char* options[kSimple + 1];
+  int shown = 0;
+  for (int i = 0; i < count; ++i) {
+    options[i] = repeatLabel(kChoices[i]);
+    if (kChoices[i] == current) shown = i;
+  }
+  showOptions(tr(STR_PIM_REPEAT), options, count, shown, [onPicked = std::move(onPicked)](const int choice) {
+    if (choice >= 0 && choice < kSimple) onPicked(kChoices[choice]);  // Other: kept
+  });
+}
+
+const char* PimRecordScreen::repeatLabel(const pim::ui::RepeatChoice choice) {
+  switch (choice) {
+    case pim::ui::RepeatChoice::Daily:
+      return tr(STR_PIM_REPEAT_DAILY);
+    case pim::ui::RepeatChoice::Weekly:
+      return tr(STR_PIM_REPEAT_WEEKLY);
+    case pim::ui::RepeatChoice::Fortnightly:
+      return tr(STR_PIM_REPEAT_FORTNIGHTLY);
+    case pim::ui::RepeatChoice::Monthly:
+      return tr(STR_PIM_REPEAT_MONTHLY);
+    case pim::ui::RepeatChoice::Yearly:
+      return tr(STR_PIM_REPEAT_YEARLY);
+    case pim::ui::RepeatChoice::Other:
+      return tr(STR_PIM_REPEAT_OTHER);
+    default:
+      return tr(STR_PIM_REPEAT_NONE);
+  }
 }
 
 #endif  // CROSSPDA_PIM

@@ -3,6 +3,9 @@
 #if CROSSPDA_PIM
 
 #include <PimLinks.h>
+#include <PimTaskEdit.h>
+
+#include <functional>
 
 #include "PimScreen.h"
 
@@ -45,6 +48,17 @@ class PimRecordScreen : public PimScreen {
   // existing one. Loop task.
   void addNote();
 
+  // Details choices shared by the task and event views; each saves at once
+  // (design D28). saveChange() re-reads the item, lets `change` edit it
+  // (false: nothing to save), saves it and calls reload(). Loop task.
+  void saveChange(const std::function<bool(pim::Item&)>& change);
+  // The keyboard, starting with `current`; an empty typing changes nothing.
+  void editTitle(const pim::PString& current);
+  // Does not repeat, every day ... every year, then "Custom repeat" if
+  // `current` is a rule set elsewhere, which is kept if chosen.
+  void pickRepeat(pim::ui::RepeatChoice current, std::function<void(pim::ui::RepeatChoice)> onPicked);
+  static const char* repeatLabel(pim::ui::RepeatChoice choice);
+
   const pim::RecordId item;
   pim::RecordId notebook;  // loop task: where New puts a new item
   bool found = false;      // the item exists; written under RenderLock
@@ -56,7 +70,7 @@ class PimRecordScreen : public PimScreen {
   struct LinkedRow {
     pim::RecordId id;
     uint8_t role = 0;
-    bool opens = false;  // a note or task; events and contacts have no view here
+    bool opens = false;  // a note, task or event; contacts have no view yet
     pim::PString title;
   };
   void openLinked(const pim::RecordId& id);

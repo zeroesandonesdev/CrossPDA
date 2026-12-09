@@ -1,0 +1,46 @@
+#pragma once
+
+// Event editing in the Calendar (pim-apps-ui design D22, "As built (4.7)"):
+// new appointments, their date, times and repeat, and the time text the
+// event view shows. Times are minutes from local midnight; an edited event
+// ends by 23:59 on its last day, so no end is stored as midnight.
+#include <PimItem.h>
+
+#include <cstddef>
+#include <cstdint>
+
+#include "PimDateFormat.h"
+#include "PimTaskEdit.h"
+
+namespace pim::ui {
+
+constexpr uint16_t kLastMinute = 23 * 60 + 59;
+constexpr uint16_t kNewEventMinutes = 60;  // a new appointment's length
+
+// Makes `event` an appointment on `date` from `start`, an hour long (or to
+// 23:59). Other fields are kept.
+void startEvent(Item& event, uint32_t date, uint16_t start);
+// Moves the event to `date`, keeping how many days it spans.
+void setEventDate(Item& event, uint32_t date);
+// Gives the event a start time. A one-day event keeps its length (an
+// all-day one gets an hour), ending by 23:59. Over several days only the
+// start changes.
+void setEventStart(Item& event, uint16_t start);
+// Sets the end time; false (and no change) if a one-day event would end
+// before or at its start, or the event has no start time.
+bool setEventEnd(Item& event, uint16_t end);
+void setAllDay(Item& event);
+
+RepeatChoice eventRepeat(const Item& event);
+// Counted from the start date. Other is refused.
+bool setEventRepeat(Item& event, RepeatChoice choice);
+
+// The last day of the occurrence starting `start` (0: the event's own).
+uint32_t occurrenceEnd(const Item& event, uint32_t start);
+// "10:00-11:00", "All day", or for an event over several days the first
+// and last day of the occurrence starting `start` (0: the event's own),
+// "Sat 1 Aug - Sat 8 Aug", with times if it has them.
+size_t formatEventTime(char* out, size_t size, const Item& event, uint32_t start, DateOrder order, bool clock24h,
+                       const DateNames& names, const char* allDay);
+
+}  // namespace pim::ui

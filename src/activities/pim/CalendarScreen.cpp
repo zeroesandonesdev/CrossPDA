@@ -6,6 +6,8 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <PimHistory.h>
+#include <PimNoteEdit.h>
+#include <PimNotebookPicker.h>
 #include <PimRecurrence.h>
 #include <PimTaskEdit.h>
 
@@ -188,11 +190,10 @@ const char* CalendarScreen::actionLabel(const uint8_t index) const {
   }
 }
 
-bool CalendarScreen::actionEnabled(const uint8_t index) const {
-  return index != kNew;  // New arrives with task 4.7
-}
+bool CalendarScreen::actionEnabled(const uint8_t) const { return true; }
 
 void CalendarScreen::onAction(const uint8_t index) {
+  if (index == kNew) newMenu();
   if (index == kGoTo) goToDate();
   if (index == kShow) showMenu();
 }
@@ -337,31 +338,48 @@ void CalendarScreen::chooseViews() {
   });
 }
 
-void CalendarScreen::goToDate() {
-  // Starts with the shown day, so the expected order shows.
-  const pim::ui::DateOrder order = PIM_SERVICE.settings().appearance.dateOrder;
-  char start[pim::ui::kDateTextSize] = "";
-  pim::ui::formatDate(start, sizeof(start), date, pim::ui::DateStyle::Numeric, order, pim::ui::kEnglishDateNames);
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_GO_TO_DATE), start, 20,
-                                                           InputType::Text);
+// Spec "New in the Calendar": on the shown day, in the current notebook.
+void CalendarScreen::newMenu() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const char* options[] = {tr(STR_PIM_APPOINTMENT), tr(STR_PIM_TODO), tr(STR_PIM_FLOATING_TODO)};
+  showOptions(tr(STR_PIM_NEW), options, 3, 0, [this](const int choice) {
+    if (!PIM_SERVICE.isOpen()) return;
+    const pim::RecordId into =
+        pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Calendar), PIM_SERVICE.store());
+    if (choice == 0) newAppointment(date, into);
+    if (choice == 1 || choice == 2) newTodo(into, choice == 2);
+  });
+}
+
+void CalendarScreen::newTodo(const pim::RecordId& notebook, const bool floating) {
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
+                                                           pim::ui::kTitleEditMax, InputType::Text);
   if (!keyboard) {
-    LOG_ERR("PIM", "OOM: date keyboard");
+    LOG_ERR("PIM", "OOM: new to-do keyboard");
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this, order](const ActivityResult& result) {
-    if (result.isCancelled) return;
-    const std::string text = std::get<KeyboardResult>(result.data).text;
-    uint32_t picked = 0;
-    const uint32_t now = localToday();
-    if (!pim::ui::parseTypedDate(text.c_str(), text.size(), order, now != 0 ? now : date, picked)) {
-      char message[80];
-      snprintf(message, sizeof(message), tr(STR_PIM_NOT_A_DATE_FORMAT), text.c_str());
-      showMessage(tr(STR_PIM_GO_TO_DATE), message);
+  const uint32_t due = date;
+  startActivityForResult(std::move(keyboard), [this, notebook, floating, due](const ActivityResult& result) {
+    if (result.isCancelled || !PIM_SERVICE.isOpen()) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    pim::Item task;
+    task.roles = pim::kRoleTask;
+    task.notebook = notebook;
+    task.dueDate = due;
+    task.floating = floating;
+    if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;
+    pim::PimStore& store = PIM_SERVICE.store();
+    if (!store.createItem(task)) {
+      LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
       return;
     }
-    show(view, picked);
+    show(view, date);  // it is listed on its day
   });
+}
+
+void CalendarScreen::goToDate() {
+  typeDate(tr(STR_PIM_GO_TO_DATE), date, [this](const uint32_t picked) { show(view, picked); });
 }
 
 bool CalendarScreen::onButtonAction(const pim::ui::ButtonAction action) {
@@ -439,14 +457,26 @@ void CalendarScreen::onBox(const CalendarBox& box) {
         app.clearTapFlash();
         PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, pim::ui::AppSlot::Calendar,
                                 entry.item);
+      } else if (entry.kind == CalendarEntry::Kind::Event) {
+        app.clearTapFlash();
+        PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenEventView, pim::ui::AppSlot::Calendar,
+                                entry.item, entry.date);
       } else {
-        // The event view arrives with task 4.7, contacts with group 5.
+        // Birthdays open their contact when Contacts exists (group 5).
         LOG_DBG("PIM", "Calendar entry kind %u has no view yet", static_cast<unsigned>(entry.kind));
       }
       return;
     }
+    case CalendarBox::Kind::HourLine:
+      // Spec "Tap an empty hour".
+      if (PIM_SERVICE.isOpen()) {
+        newAppointment(
+            box.date,
+            pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Calendar), PIM_SERVICE.store()),
+            box.minutes);
+      }
+      return;
     default:
-      // An hour: a new event there arrives with task 4.7.
       return;
   }
 }

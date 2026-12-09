@@ -98,6 +98,19 @@ class PimScreen : public Activity, protected UiAppHost {
   // next date), then calls `reload`. After the last open subtask, offers to
   // tick the parent (spec "Last subtask done"). Loop task.
   void tickTask(const pim::ui::TaskRow& task, std::function<void()> reload);
+  // A date typed on the keyboard, which starts with `shown` (if not 0) in
+  // the user's order so the order shows. A date without a year is the next
+  // one from today (or from `shown` if today is unknown). A typing that is
+  // no date is shown as a message. Loop task.
+  void typeDate(const char* title, uint32_t shown, std::function<void(uint32_t)> onDate);
+  // A time: the hour, then its minutes (00, 15, 30, 45, and `current`'s own
+  // if it is another), owner 2026-12-09. `current` (minutes from midnight)
+  // is offered first. Loop task.
+  void pickTime(const char* title, uint16_t current, std::function<void(uint16_t)> onTime);
+  // Spec "New in the Calendar": types a title, then (if `start` is
+  // negative) picks the start time, makes an appointment an hour long
+  // (ending by 23:59) on `date` in `notebook` and opens its view.
+  void newAppointment(uint32_t date, const pim::RecordId& notebook, int start = -1);
   // True if content rows take long presses (they need fui::InputLongPress).
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.

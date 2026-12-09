@@ -50,6 +50,8 @@ class CalendarScreen final : public PimScreen {
   void saveSettings(pim::ui::CalendarSettings calendar);
   static void hourLabel(char* out, size_t size, uint8_t hour);
   void onBox(const pim::ui::CalendarBox& box);
+  void newMenu();
+  void newTodo(const pim::RecordId& notebook, bool floating);
   static void onViewRowEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onContentEvent(const freeink::ui::ActionEvent& event, void* user);
 

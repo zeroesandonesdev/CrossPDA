@@ -11,12 +11,15 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <PimDateFormat.h>
+#include <PimEventEdit.h>
 #include <PimNoteEdit.h>
 #include <PimStatusStrip.h>
 #include <PimTrash.h>
 
 #include <algorithm>
+#include <array>
 #include <utility>
+#include <vector>
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
@@ -165,6 +168,111 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
     // If the item went meanwhile, the note is kept on its own.
     if (!pim::isZeroId(attachTo) && !store.attach(attachTo, note.id)) LOG_ERR("PIM", "Note not attached");
     PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, slot, note.id);
+  });
+}
+
+void PimScreen::typeDate(const char* title, const uint32_t shown, std::function<void(uint32_t)> onDate) {
+  const pim::ui::DateOrder order = PIM_SERVICE.settings().appearance.dateOrder;
+  char start[pim::ui::kDateTextSize] = "";
+  if (shown != 0) {
+    pim::ui::formatDate(start, sizeof(start), shown, pim::ui::DateStyle::Numeric, order, pim::ui::kEnglishDateNames);
+  }
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, title, start, 20, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: date keyboard");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard),
+                         [this, title, shown, order, onDate = std::move(onDate)](const ActivityResult& result) {
+                           if (result.isCancelled) return;
+                           const std::string& text = std::get<KeyboardResult>(result.data).text;
+                           uint32_t today = 0;
+                           uint32_t seconds = 0;
+                           if (!PIM_SERVICE.localNow(today, seconds)) today = shown;
+                           uint32_t date = 0;
+                           if (!pim::ui::parseTypedDate(text.c_str(), text.size(), order, today, date)) {
+                             char message[80];
+                             snprintf(message, sizeof(message), tr(STR_PIM_NOT_A_DATE_FORMAT), text.c_str());
+                             showMessage(title, message);
+                             return;
+                           }
+                           onDate(date);
+                         });
+}
+
+void PimScreen::pickTime(const char* title, const uint16_t current, std::function<void(uint16_t)> onTime) {
+  const bool clock24h = SETTINGS.clockFormat != 1;
+  char hours[24][pim::ui::kDateTextSize];  // short-lived: the popup copies them
+  const char* options[24];
+  for (int hour = 0; hour < 24; ++hour) {
+    pim::ui::formatTime(hours[hour], sizeof(hours[hour]), static_cast<uint16_t>(hour * 60), clock24h,
+                        pim::ui::kEnglishDateNames);
+    options[hour] = hours[hour];
+  }
+  const int currentHour = std::min(current / 60, 23);
+  showOptions(title, options, 24, currentHour,
+              [this, current, currentHour, clock24h, onTime = std::move(onTime)](const int hour) mutable {
+                if (hour < 0 || hour > 23) return;
+                // The quarters, with a time set elsewhere (10:20) kept in its place.
+                std::array<uint16_t, 5> times{};
+                int count = 0;
+                const bool odd = hour == currentHour && current % 15 != 0;
+                for (int quarter = 0; quarter < 60; quarter += 15) {
+                  const auto at = static_cast<uint16_t>(hour * 60 + quarter);
+                  if (odd && current < at && (count == 0 || times[count - 1] < current)) times[count++] = current;
+                  times[count++] = at;
+                }
+                if (odd && times[count - 1] < current) times[count++] = current;
+                char labels[5][pim::ui::kDateTextSize];
+                const char* choices[5];
+                int shown = 0;
+                for (int i = 0; i < count; ++i) {
+                  pim::ui::formatTime(labels[i], sizeof(labels[i]), times[i], clock24h, pim::ui::kEnglishDateNames);
+                  choices[i] = labels[i];
+                  if (times[i] == current) shown = i;
+                }
+                showOptions(tr(STR_PIM_MINUTES), choices, count, shown,
+                            [times, count, onTime = std::move(onTime)](const int choice) {
+                              if (choice >= 0 && choice < count) onTime(times[choice]);
+                            });
+              });
+}
+
+void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& notebook, const int start) {
+  if (!PIM_SERVICE.isOpen() || date == 0) return;
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_APPOINTMENT), "",
+                                                           pim::ui::kTitleEditMax, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: new appointment keyboard");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard), [this, date, notebook, start](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    pim::PString title;
+    if (!pim::ui::titleFromTyping(text.c_str(), text.size(), title)) return;  // nothing typed
+    const auto create = [this, date, notebook, title](const uint16_t at) {
+      if (!PIM_SERVICE.isOpen()) return;
+      pim::Item event;
+      event.title = title;
+      event.notebook = notebook;
+      pim::ui::startEvent(event, date, at);
+      pim::PimStore& store = PIM_SERVICE.store();
+      if (!store.createItem(event)) {
+        LOG_ERR("PIM", "Event not created: %u", static_cast<unsigned>(store.lastError()));
+        return;
+      }
+      PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenEventView, AppSlot::Calendar, event.id,
+                              date);
+    };
+    if (start >= 0) {
+      create(static_cast<uint16_t>(start));
+    } else {
+      // Owner, 2026-12-09: New asks for the start; cancelling makes nothing.
+      pickTime(tr(STR_PIM_STARTS_AT), static_cast<uint16_t>(PIM_SERVICE.settings().calendar.dayStartHour * 60), create);
+    }
   });
 }
 

@@ -26,7 +26,8 @@ class PimNavigation {
     kScreenTrash = 6,
     kScreenTasks = 7,
     kScreenTaskView = 8,
-    kScreenCalendar = 9  // anchor.time: the day shown
+    kScreenCalendar = 9,   // anchor.time: the day shown
+    kScreenEventView = 10  // anchor.time: the occurrence's date, or 0
   };
 
   // Whether an app's screens exist yet; the strip and the Launcher grey out
@@ -44,9 +45,9 @@ class PimNavigation {
   // the history.
   static void openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen);
   // Opens a record's view from `app` (a list row or a link), adding it to
-  // the history.
+  // the history; `date` is the event occurrence opened (0 = its first).
   static void openItem(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen, pim::ui::AppSlot app,
-                       const pim::RecordId& item);
+                       const pim::RecordId& item, uint32_t date = 0);
   // Back: the previous screen. False at Home, where Back does nothing.
   static bool back(GfxRenderer& renderer, MappedInputManager& mappedInput);
 };

@@ -47,13 +47,10 @@ class TaskViewScreen final : public PimRecordScreen {
   enum class EditPart : uint8_t { Title, DueDate, Priority, Repeat, Category, AddNote };  // Details order
   static const char* partLabel(EditPart part);
   void edit(EditPart part);
-  void editTitle();
   void editDueDate();
   void typeDueDate();
   void editCategory();
   void typeCategory();
-  // Re-reads the task, lets `change` edit it, then saves and shows it.
-  void saveChange(const std::function<bool(pim::Item&)>& change);
   void handleOccurrence(bool completed);
   static void onEvent(const freeink::ui::ActionEvent& event, void* user);
 
@@ -63,8 +60,9 @@ class TaskViewScreen final : public PimRecordScreen {
   pim::ui::TaskRow self;  // the task itself, for its tick box
   char dueText[pim::ui::kDateTextSize + 32] = "";
   char priorityText[32] = "";
-  char categoryText[64] = "";   // "Category: House", or "" without one
-  const char* repeatText = "";  // a translated string, or "" if it doesn't repeat
+  char categoryText[64] = "";                            // "Category: House", or "" without one
+  char eventText[2 * pim::ui::kDateTextSize + 16] = "";  // also an event: its time, or ""
+  const char* repeatText = "";                           // a translated string, or "" if it doesn't repeat
   char missedText[pim::ui::kDateTextSize + 32] = "";
   char nextText[pim::ui::kDateTextSize + 32] = "";
   char subtaskHeading[48] = "";

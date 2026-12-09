@@ -52,7 +52,7 @@ or a `core-data-model` hardware check.
 - [x] 4.4 Add the Month view layout, with landscape; verify PC layout tests (the emulator scenarios move to 4.5 with the Day and week ones)
 - [x] 4.5 Build the Calendar screen: view row from the registry with Today first, action bar (Back / New / Go to / Show...), Left/Right by the view's step, Jump to today, Go to, paging and tap routing; verify the `pim-item-screens` Calendar view-row and action-bar scenarios and the Day view scenarios (Weekday strip, Multi-day event, Floating task at the top, Early event, Birthday in the day view), the week scenarios (Week number, Busy Saturday, Tapping a box; each in portrait and landscape) and the Month scenarios (One tap to month, Landscape month) in the emulator (landscape checked by forcing it in the emulator, as the organiser is portrait-only; opening a birthday's contact waits for group 5)
 - [x] 4.6 Add Show... to the Calendar: Day view hours, Month titles or marks, which views and in what order (private records moved to 11.1 with the PIN, owner 2026-12-09); verify the Titles in cells scenario and that the choices survive a restart in the emulator
-- [ ] 4.7 Add New in the Calendar (Appointment, To-do, Floating to-do; an event at the tapped hour) and the event view and editing; verify the New in the Calendar scenarios (Tap an empty hour, Floating to-do) in the emulator
+- [x] 4.7 Add New in the Calendar (Appointment, To-do, Floating to-do; an event at the tapped hour) and the event view and editing; verify the New in the Calendar scenarios (Tap an empty hour, Floating to-do) in the emulator
 - [ ] 4.8 Ask "this one, this and later, or all" when changing or deleting a repeating event, using `changeOccurrence()` and `deleteOccurrence()`; verify the scenario in the emulator
 
 ## 5. Contacts
@@ -61,7 +61,7 @@ or a `core-data-model` hardware check.
 
 ## 6. Links, Details, search and templates
 
-- [ ] 6.1 Show linked items on the remaining record views (notes and tasks are done in 3.6) and add the Link picker in Details suited to the open record; following a link pushes, Back returns to the same position; verify the `pim-item-screens` link scenarios and `pim-navigation` "Following a link" in the emulator
+- [ ] 6.1 Show linked items on the remaining record views (notes and tasks in 3.6, events in 4.7) and add the Link picker in Details suited to the open record; following a link pushes, Back returns to the same position; verify the `pim-item-screens` link scenarios and `pim-navigation` "Following a link" in the emulator
 - [ ] 6.2 Complete the Details menu (notebook, "Also a" roles, Private, and the settings of event and contact roles); verify the `pim-item-screens` Details scenarios in the emulator
 - [ ] 6.3 Add global search (results grouped by role, title matches first) from the Launcher and a button action; verify the `pim-navigation` search scenarios in the emulator
 - [ ] 6.4 Add New from a template; verify the `pim-item-screens` template scenario in the emulator

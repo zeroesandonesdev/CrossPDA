@@ -19,6 +19,11 @@ enum class RepeatChoice : uint8_t { None, Daily, Weekly, Fortnightly, Monthly, Y
 // weekday, or a monthly one on its day, is still the simple choice.
 RepeatChoice repeatChoiceOf(const PString& rule, uint32_t due);
 
+// The rule text for a simple choice, counted from the item's date (a
+// task's due date, an event's start). It names no weekday or day, so it
+// follows that date when it moves. False for None and Other.
+bool repeatRuleText(RepeatChoice choice, PString& out);
+
 // Sets `task`'s repeat rule, counted from its due date. A task with no due
 // date gets `today` as its due date; false (and `task` unchanged) if it has
 // none and `today` is 0 (unknown). Other is refused. A monthly rule names no

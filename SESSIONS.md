@@ -2,6 +2,42 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-09 (pim-apps-ui 4.7: New in the Calendar and the event view)
+
+- New in the Calendar: Appointment, To-do, Floating to-do on the shown day,
+  in the Calendar's notebook. Tapping an empty hour starts an appointment
+  there. Events now open `EventViewScreen` (title, day, time, repeat,
+  location, due date if also a task, notes, linked items); Details has
+  Title, Date, Time, Repeat, Location, Add note.
+- Owner decisions: times are picked as the hour, then 00/15/30/45 (a
+  minute set elsewhere stays listed); New > Appointment asks the title,
+  then the start time (tapping an hour skips that).
+- Decided here: a new appointment is an hour long and ends by 23:59, so
+  nothing made here ends at midnight (settles the question left in 4.2).
+- Shared code: event rules in `lib/PimUi` `PimEventEdit.*` (5 PC tests);
+  `repeatRuleText()` shared with tasks; `saveChange`, `editTitle`,
+  `pickRepeat` moved into `PimRecordScreen`; one `PimScreen::typeDate()`
+  now serves the due date, Go to and the event date (the duplicate left
+  over from the 4.5 review).
+- Review fixes: the shown occurrence resets when the event moves; a task
+  that is also an event shows its time in the task view (spec "Same item
+  from two apps"); repeat on a task-event restarts the task count; an
+  imported event with no end shows only its start; no menus on a missing
+  event; comment fixes; a fixed array instead of a vector in the minutes
+  list; no second `Item` copy in the view.
+- Checks: 1,578 PC tests pass; both builds clean (x4pro 5,599,006 B,
+  default 5,469,223 B, the default's growth being the 15 strings).
+  Emulator (portrait): an empty 09:00 tap made "gym" 09:00-10:00; End
+  11:30; Start 10:30 kept the length (to 13:00); a floating to-do made on
+  Monday shows on Wednesday marked "Mon 7 Dec"; a weekly Yoga occurrence
+  opens on its own day; New > Appointment asks the time. Not checked on
+  hardware.
+- Left open: 4.8 (edits and deletes of a repeating event change the whole
+  series, and a moved series keeps its excluded dates); birthdays open the
+  contact in group 5; Link in Details waits for 6.1, notebook/Also a/
+  Private/alarms for 6.2. New on an event opened from Tasks makes an
+  appointment (not a task).
+
 ## 2026-12-09 (pim-apps-ui 4.6: Show... in the Calendar)
 
 - Show... is a popup: Day hours (start, then an end after it, up to

@@ -6,6 +6,7 @@
 #include <PimHistory.h>
 
 #include "CalendarScreen.h"
+#include "EventViewScreen.h"
 #include "LauncherScreen.h"
 #include "NoteViewScreen.h"
 #include "NotesListScreen.h"
@@ -42,6 +43,9 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<TaskViewScreen>(renderer, mappedInput, entry.item, entry.app);
     case PimNavigation::kScreenTrash:
       return std::make_unique<TrashScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenEventView:
+      return std::make_unique<EventViewScreen>(renderer, mappedInput, entry.item, entry.app,
+                                               static_cast<uint32_t>(entry.anchor.time));
     case PimNavigation::kScreenCalendar:
       return std::make_unique<CalendarScreen>(renderer, mappedInput, static_cast<uint32_t>(entry.anchor.time));
     case PimNavigation::kScreenLauncher:
@@ -102,11 +106,12 @@ void PimNavigation::openScreen(GfxRenderer& renderer, MappedInputManager& mapped
 }
 
 void PimNavigation::openItem(GfxRenderer& renderer, MappedInputManager& mappedInput, const ScreenKind screen,
-                             const pim::ui::AppSlot app, const pim::RecordId& item) {
+                             const pim::ui::AppSlot app, const pim::RecordId& item, const uint32_t date) {
   pim::ui::HistoryEntry entry;
   entry.screen = screen;
   entry.app = app;
   entry.item = item;
+  entry.anchor.time = date;
   PIM_SERVICE.history().push(entry);
   activityManager.replaceActivity(makeScreen(entry, renderer, mappedInput));
 }

@@ -25,19 +25,11 @@ RepeatChoice repeatChoiceOf(const PString& text, const uint32_t due) {
         return RepeatChoice::Yearly;
     }
   }
-  return rule.freq == RepeatRule::Freq::Weekly && rule.interval == 2 ? RepeatChoice::Fortnightly
-                                                                    : RepeatChoice::Other;
+  return rule.freq == RepeatRule::Freq::Weekly && rule.interval == 2 ? RepeatChoice::Fortnightly : RepeatChoice::Other;
 }
 
-bool setRepeat(Item& task, const RepeatChoice choice, const uint32_t today) {
-  if (choice == RepeatChoice::Other) return false;
-  if (choice == RepeatChoice::None) {
-    task.repeatRule.clear();
-    task.lastHandled.reset();
-    return true;
-  }
-  if (!task.dueDate && today == 0) return false;
-  const uint32_t due = task.dueDate ? *task.dueDate : today;
+bool repeatRuleText(const RepeatChoice choice, PString& out) {
+  if (choice == RepeatChoice::None || choice == RepeatChoice::Other) return false;
   RepeatRule rule;
   switch (choice) {
     case RepeatChoice::Daily:
@@ -51,7 +43,7 @@ bool setRepeat(Item& task, const RepeatChoice choice, const uint32_t today) {
       rule.interval = 2;
       break;
     case RepeatChoice::Monthly:
-      rule.freq = RepeatRule::Freq::Monthly;  // on the due date's day
+      rule.freq = RepeatRule::Freq::Monthly;  // on the date's day
       break;
     default:
       rule.freq = RepeatRule::Freq::Yearly;
@@ -60,8 +52,22 @@ bool setRepeat(Item& task, const RepeatChoice choice, const uint32_t today) {
   char text[kMaxRuleText];
   const size_t length = formatRule(rule, text, sizeof(text));
   if (length == 0) return false;
-  task.dueDate = due;
-  task.repeatRule.assign(text, length);
+  out.assign(text, length);
+  return true;
+}
+
+bool setRepeat(Item& task, const RepeatChoice choice, const uint32_t today) {
+  if (choice == RepeatChoice::Other) return false;
+  if (choice == RepeatChoice::None) {
+    task.repeatRule.clear();
+    task.lastHandled.reset();
+    return true;
+  }
+  if (!task.dueDate && today == 0) return false;
+  PString text;
+  if (!repeatRuleText(choice, text)) return false;
+  task.dueDate = task.dueDate ? *task.dueDate : today;
+  task.repeatRule = text;
   restartRepeat(task, today);
   return true;
 }
