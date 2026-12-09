@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,581 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Next: group 5 (Contacts, 5.1), which needs the owner's go-ahead.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Next: group 5 (Contacts), split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; then group 6. Both approved.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -958,9 +958,10 @@ are where conflicts will appear. Each hook is small and, in C++, behind
      not cached from the card), so the owning task must not trip the
      watchdog: yield between steps or run them while showing progress.
 2. `pim-apps-ui` (step 2, the apps), following `tasks.md` in order.
-   - **Standing approval (2026-12-08)** covered 3.6-3.7 and 4.1-4.8; all
-     done by 2026-12-09, so it is used up. Ask the owner before group 5
-     (Contacts).
+   - **Standing approval (2026-12-09):** groups 5 (5.1-5.3) and 6
+     (6.1-6.4), each done, committed and pushed without asking (tests,
+     builds and four reviews per task; stop only for a visible choice the
+     specs don't settle). Ask before group 7.
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
