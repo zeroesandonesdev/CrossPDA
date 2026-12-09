@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,571 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar): 4.1-4.4 done. Next: 4.5 (the Calendar screen), approved through 4.6.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar): 4.1-4.4 done. Next: 4.5 (the Calendar screen), approved through 4.8 (the owner split the old 4.5 into 4.5-4.7 on 2026-12-09; old 4.6 is now 4.8).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -911,7 +911,8 @@ are where conflicts will appear. Each hook is small and, in C++, behind
      not cached from the card), so the owning task must not trip the
      watchdog: yield between steps or run them while showing progress.
 2. `pim-apps-ui` (step 2, the apps), following `tasks.md` in order.
-   - **Standing approval (2026-12-08):** 3.6-3.7 and 4.1-4.6, each done,
+   - **Standing approval (2026-12-08):** 3.6-3.7 and 4.1-4.8 (4.5 was split
+     into 4.5-4.7 on 2026-12-09), each done,
      committed and pushed without asking (tests, builds and four reviews per
      task; stop only for a visible choice the specs don't settle). Ask
      before group 5.
