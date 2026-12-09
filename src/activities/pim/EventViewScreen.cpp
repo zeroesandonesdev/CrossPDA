@@ -68,7 +68,14 @@ void EventViewScreen::load() {
   const char* repeats = "";
   if (ok) {
     // A repeating event shows the occurrence opened.
-    shownDate = occurrence != 0 && !event.repeatRule.empty() ? occurrence : event.startDate;
+    series = !event.repeatRule.empty();
+    shownDate = occurrence != 0 && series ? occurrence : event.startDate;
+    shownIsOccurrence = false;
+    if (series) {
+      for (const pim::PimStore::Occurrence& o : PIM_SERVICE.store().eventOccurrences(shownDate, shownDate)) {
+        if (o.item == item && o.date == shownDate) shownIsOccurrence = true;
+      }
+    }
     if (pim::ui::occurrenceEnd(event, shownDate) == shownDate) {
       pim::ui::formatDate(day, sizeof(day), shownDate, pim::ui::DateStyle::Long, order, names);
     }
@@ -162,7 +169,7 @@ void EventViewScreen::edit(const EditPart part) {
     case EditPart::Repeat:
       pickRepeat(repeat, [this](const pim::ui::RepeatChoice picked) {
         const uint32_t now = today();
-        saveChange([picked, now](pim::Item& event) {
+        PimRecordScreen::saveChange([picked, now](pim::Item& event) {
           if (!pim::ui::setEventRepeat(event, picked)) return false;
           // Also a task: count it from today, as the task view does.
           if (event.roles & pim::kRoleTask) pim::ui::restartRepeat(event, now);
@@ -173,8 +180,8 @@ void EventViewScreen::edit(const EditPart part) {
   }
 }
 
-// As a task's due date: Today, Tomorrow, In a week or a typed date. Moves
-// the whole event, keeping how many days it spans.
+// Moves the shown date to Today, Tomorrow, In a week or a typed date; the
+// event keeps how many days it spans.
 void EventViewScreen::editDate() {
   const char* options[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TOMORROW), tr(STR_PIM_IN_A_WEEK), tr(STR_PIM_OTHER_DATE)};
   showOptions(tr(STR_PIM_DATE), options, 4, 0, [this](const int choice) {
@@ -195,10 +202,111 @@ void EventViewScreen::typeStartDate() {
 }
 
 void EventViewScreen::moveTo(const uint32_t date) {
-  occurrence = 0;  // the old occurrence may no longer be one
-  saveChange([date](pim::Item& event) {
-    pim::ui::setEventDate(event, date);
+  if (date == shownDate) return;
+  const int32_t days = pim::dayNumber(date) - pim::dayNumber(shownDate);
+  const auto shift = [days](pim::Item& event) {
+    pim::ui::setEventDate(event, pim::addDays(event.startDate, days));
     return true;
+  };
+  if (!series) {
+    PimRecordScreen::saveChange(shift);
+    return;
+  }
+  askWhich(tr(STR_PIM_CHANGE_WHICH), [this, date, shift](const bool all) {
+    if (!all) {
+      saveOccurrence(shift);
+      return;
+    }
+    // Daily and weekly by days, monthly and yearly onto the new day.
+    pim::Item event;
+    if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(item, event)) return;
+    const pim::ui::SeriesShift step = pim::ui::seriesShift(event, shownDate, date);
+    occurrence = pim::ui::shiftDate(shownDate, step);  // the same occurrence, moved
+    PimRecordScreen::saveChange([step](pim::Item& series) {
+      pim::ui::moveSeries(series, step);
+      return true;
+    });
+    const auto move = [step](const uint32_t original) { return pim::ui::shiftDate(original, step); };
+    if (PIM_SERVICE.isOpen() && !PIM_SERVICE.store().shiftOccurrences(item, move)) {
+      LOG_ERR("PIM", "Changed occurrences not moved");
+    }
+  });
+}
+
+void EventViewScreen::askWhich(const char* title, std::function<void(bool all)> onChoice) {
+  if (!shownIsOccurrence) {  // e.g. opened from a link on a date it no longer gives
+    onChoice(true);
+    return;
+  }
+  char day[pim::ui::kDateTextSize];
+  pim::ui::formatDate(day, sizeof(day), shownDate, pim::ui::DateStyle::Short,
+                      PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
+  char only[pim::ui::kDateTextSize + 16];
+  snprintf(only, sizeof(only), tr(STR_PIM_ONLY_FORMAT), day);
+  const char* options[] = {only, tr(STR_PIM_ALL_DATES)};
+  showOptions(title, options, 2, 0, [onChoice = std::move(onChoice)](const int choice) {
+    if (choice == 0 || choice == 1) onChoice(choice == 1);
+  });
+}
+
+void EventViewScreen::saveChange(std::function<bool(pim::Item&)> change) {
+  if (!series) {
+    PimRecordScreen::saveChange(std::move(change));
+    return;
+  }
+  askWhich(tr(STR_PIM_CHANGE_WHICH), [this, change = std::move(change)](const bool all) mutable {
+    if (all) {
+      PimRecordScreen::saveChange(std::move(change));
+    } else {
+      saveOccurrence(change);
+    }
+  });
+}
+
+void EventViewScreen::saveOccurrence(const std::function<bool(pim::Item&)>& change) {
+  if (!PIM_SERVICE.isOpen()) return;
+  pim::PimStore& store = PIM_SERVICE.store();
+  pim::Item copy;
+  if (!store.occurrenceTemplate(item, shownDate, copy)) {
+    load();
+    return;
+  }
+  if (!change(copy)) return;
+  if (!store.changeOccurrence(item, shownDate, copy)) {
+    LOG_ERR("PIM", "Occurrence not changed: %u", static_cast<unsigned>(store.lastError()));
+    showMessage(tr(STR_PIM_CALENDAR), tr(STR_PIM_NOT_SAVED));
+    load();
+    return;
+  }
+  app.clearTapFlash();
+  PimNavigation::replaceItem(renderer, mappedInput, PimNavigation::kScreenEventView, appSlot(), copy.id,
+                             copy.startDate);
+}
+
+// Repeating: Only drops the date from the series after a confirmation (not
+// Trash: there is no item to keep); All dates goes to Trash.
+void EventViewScreen::confirmDelete() {
+  if (!series) {
+    PimRecordScreen::confirmDelete();
+    return;
+  }
+  askWhich(tr(STR_PIM_DELETE_WHICH), [this](const bool all) {
+    if (all) {
+      PimRecordScreen::confirmDelete();
+      return;
+    }
+    char day[pim::ui::kDateTextSize];
+    pim::ui::formatDate(day, sizeof(day), shownDate, pim::ui::DateStyle::Short,
+                        PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
+    char message[96];
+    snprintf(message, sizeof(message), tr(STR_PIM_DELETE_DATE_FORMAT), day);
+    confirmAction(tr(STR_DELETE), message, tr(STR_DELETE), [this] {
+      if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().deleteOccurrence(item, shownDate)) {
+        LOG_ERR("PIM", "Occurrence not deleted");
+        return;
+      }
+      if (!PimNavigation::back(renderer, mappedInput)) PimNavigation::openApp(renderer, mappedInput, appSlot());
+    });
   });
 }
 
@@ -234,12 +342,11 @@ void EventViewScreen::editTime() {
       });
     } else if (choice == 2) {
       pickTime(tr(STR_PIM_ENDS_AT), endTime, [this](const uint16_t at) {
-        bool refused = false;
-        saveChange([at, &refused](pim::Item& event) {
-          refused = !pim::ui::setEventEnd(event, at);
-          return !refused;
+        saveChange([this, at](pim::Item& event) {
+          if (pim::ui::setEventEnd(event, at)) return true;
+          showMessage(tr(STR_PIM_TIME), tr(STR_PIM_END_AFTER_START));
+          return false;
         });
-        if (refused) showMessage(tr(STR_PIM_TIME), tr(STR_PIM_END_AFTER_START));
       });
     }
   });
@@ -257,8 +364,8 @@ void EventViewScreen::editLocation() {
   app.clearTapFlash();
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (result.isCancelled) return;
-    const std::string text = std::get<KeyboardResult>(result.data).text;
-    saveChange([&text](pim::Item& event) {
+    std::string text = std::get<KeyboardResult>(result.data).text;
+    saveChange([text = std::move(text)](pim::Item& event) {
       // Empty clears it.
       if (!pim::ui::titleFromTyping(text.c_str(), text.size(), event.location)) event.location.clear();
       return true;

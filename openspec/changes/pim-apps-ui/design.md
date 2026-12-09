@@ -822,11 +822,35 @@ moved to 11.1, which adds the PIN that makes hiding them meaningful.
   saved at once. Link waits for 6.1; notebook, Also a, Private and alarms
   for 6.2. New makes a note when opened from Notes, otherwise an
   appointment on the shown day.
-- A repeating event's edits change the whole series, and a moved series
-  keeps its excluded dates, until 4.8 asks which occurrences.
+- A repeating event's edits changed the whole series until 4.8 (below).
 - Shared code: `lib/PimUi` `PimEventEdit.*` (PC tests), `repeatRuleText()`
   (tasks and events), `PimRecordScreen::saveChange()`, `editTitle()`,
   `pickRepeat()`, and `PimScreen::typeDate()` (due date, Go to, event date).
+
+**As built (4.8), repeating events (owner, 2026-12-09):**
+- Changing or deleting one date of a repeating event asks "Change which
+  dates?" / "Delete which dates?": "Only Tue 8 Dec" or "All dates". No
+  "this and later": the spec lists two choices and the store has no such
+  operation (it would split the series in two). Repeat always changes the
+  series. If the shown date isn't one the series gives (opened from a link
+  after its first date changed), it doesn't ask and changes all dates.
+- Only, changing: a copy for that date (`changeOccurrence()`, event role
+  only, without the series' links) is saved and shown in place of the
+  series view (`PimNavigation::replaceItem()`).
+- Only, deleting: after a confirmation ("... can't be undone"), the date
+  leaves the series (`deleteOccurrence()`); there is no item for Trash.
+  Deleting every date this way leaves an empty series, kept (accepted).
+  All dates goes to the usual Trash confirmation.
+- All dates, Date: the series moves by the calendar step between the shown
+  date and the new one (`pim::ui::seriesShift()`): days for daily, weekly
+  and custom rules; months onto the new day for monthly; years onto the
+  new month and day for yearly (clamped to the month's end). Excluded
+  dates move the same way (`moveSeries()`), and so do changed occurrences'
+  original dates (`PimStore::shiftOccurrences()`), so a changed date still
+  replaces its moved occurrence. A simple rule naming a weekday or day (an
+  import) is written again without it, so it follows the new start.
+- Change callbacks run after the question, so `saveChange()` takes them by
+  value and they capture nothing local.
 
 **Adding a view** therefore means one new class, one line in the registry,
 its view-row name in `CalendarScreen.cpp` (`viewLabel()`) and, since 4.6,

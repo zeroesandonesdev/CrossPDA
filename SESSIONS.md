@@ -2,6 +2,35 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-09 (pim-apps-ui 4.8: changing one date of a repeating event)
+
+- Changing or deleting a repeating event asks "Change/Delete which dates?":
+  "Only Tue 8 Dec" or "All dates". Owner decision: two choices, not three;
+  the spec lists two and the store has no "this and later".
+- Only+change saves a copy for that date (`changeOccurrence()`) and shows
+  it in place of the series (new `PimNavigation::replaceItem()`).
+  Only+Delete drops the date (`deleteOccurrence()`) after a confirmation
+  that says it can't be undone (it doesn't go to Trash). Repeat always
+  changes the series. If the shown date isn't one the series gives, it
+  changes all dates without asking.
+- Review fixes: an All-dates move now goes by the calendar step (days;
+  months for monthly; years for yearly) via `pim::ui::seriesShift()` /
+  `moveSeries()`, and moves excluded dates and changed occurrences (new
+  `PimStore::shiftOccurrences()`), so a changed date isn't shown twice; a
+  simple imported rule naming a weekday is written again so it follows the
+  new start; Only failures show a message; change lambdas capture by value
+  (`saveChange()` is now virtual and deferred in the event view).
+- Checks: 1,581 PC tests pass (2 new UI, 1 new store). Builds clean: x4pro
+  5,606,182 B, default 5,469,799 B (6 strings). Emulator: Move one training
+  (Tue 8 Dec to 17:00 with Only; 15 Dec stayed 18:00); Only delete of
+  15 Dec (22 Dec kept); All dates from 22 Dec to Thursday 10 Dec moved the
+  series to Thursdays, kept the 8 Dec copy, left 26 Nov and 3 Dec empty
+  (the replaced and deleted dates, moved); the Only-delete confirmation.
+  Not checked on hardware.
+- Left open: the copy made by Only keeps none of the series' links; an
+  empty series (every date deleted) is kept. Group 4 is done and the
+  standing approval is used up: group 5 (Contacts) needs the owner.
+
 ## 2026-12-09 (pim-apps-ui 4.7: New in the Calendar and the event view)
 
 - New in the Calendar: Appointment, To-do, Floating to-do on the shown day,

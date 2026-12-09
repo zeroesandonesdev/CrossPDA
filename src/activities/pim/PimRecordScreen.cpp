@@ -290,7 +290,7 @@ void PimRecordScreen::attachExisting() {
   });
 }
 
-void PimRecordScreen::saveChange(const std::function<bool(pim::Item&)>& change) {
+void PimRecordScreen::saveChange(std::function<bool(pim::Item&)> change) {
   pim::PimStore& store = PIM_SERVICE.store();
   pim::Item record;
   if (!PIM_SERVICE.isOpen() || !store.getItem(item, record) || record.trashedAt) {
@@ -314,9 +314,10 @@ void PimRecordScreen::editTitle(const pim::PString& current) {
   app.clearTapFlash();
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (result.isCancelled) return;
-    const std::string& text = std::get<KeyboardResult>(result.data).text;
-    saveChange(
-        [&text](pim::Item& record) { return pim::ui::titleFromTyping(text.c_str(), text.size(), record.title); });
+    std::string text = std::get<KeyboardResult>(result.data).text;
+    saveChange([text = std::move(text)](pim::Item& record) {
+      return pim::ui::titleFromTyping(text.c_str(), text.size(), record.title);
+    });
   });
 }
 

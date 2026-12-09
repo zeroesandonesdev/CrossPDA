@@ -280,6 +280,9 @@ class PimStore {
   // Creates `changed` as a separate event linked to the series in place of
   // its occurrence on `date`.
   bool changeOccurrence(const RecordId& series, uint32_t date, Item& changed);
+  // After the whole series moved: its changed occurrences replace the moved
+  // dates, `move` giving each original date's new date.
+  bool shiftOccurrences(const RecordId& series, const std::function<uint32_t(uint32_t)>& move);
   TaskDue taskDue(const RecordId& task, uint32_t today) const;
   struct RepeatingTask {
     RecordId task{};

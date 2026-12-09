@@ -138,6 +138,34 @@ TEST(Repeats, TrainingMovedOnce) {
   EXPECT_EQ(other[0].startTime, 13 * 60);
 }
 
+// A series moved a day later keeps its changed occurrence in place of the
+// moved date, after a restart too.
+TEST(Repeats, ShiftedSeriesKeepsItsChangedOccurrence) {
+  Device d;
+  RecordId id, moved;
+  {
+    Device::Session s(d);
+    id = training(s.store);
+    Item changed;
+    ASSERT_TRUE(s.store.occurrenceTemplate(id, 20270116, changed));
+    changed.startTime = 15 * 60;
+    changed.endTime = 16 * 60;
+    ASSERT_TRUE(s.store.changeOccurrence(id, 20270116, changed));
+    moved = changed.id;
+    Item series;
+    ASSERT_TRUE(s.store.getItem(id, series));
+    series.startDate = 20270103;  // Sundays now
+    series.repeatRule = "FREQ=WEEKLY;BYDAY=SU";
+    ASSERT_TRUE(s.store.saveItem(series));
+    ASSERT_TRUE(s.store.shiftOccurrences(id, [](uint32_t date) { return pim::addDays(date, 1); }));
+  }
+  Device::Session s(d);
+  pim::PVector<PimStore::Occurrence> week = s.store.eventOccurrences(20270116, 20270117);
+  ASSERT_EQ(week.size(), 1u);  // the changed one on Saturday; Sunday's is replaced
+  EXPECT_EQ(week[0].item, moved);
+  EXPECT_EQ(datesIn(s.store.eventOccurrences(20270110, 20270110)), (std::vector<uint32_t>{20270110}));
+}
+
 // Spec "Deleting the series".
 TEST(Repeats, DeletingTheSeriesDeletesChangedOccurrences) {
   Device d;

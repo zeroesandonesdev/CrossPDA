@@ -32,6 +32,56 @@ void setEventDate(Item& event, const uint32_t date) {
   }
 }
 
+SeriesShift seriesShift(const Item& event, const uint32_t shown, const uint32_t to) {
+  SeriesShift shift;
+  const int fromYear = static_cast<int>(shown / 10000);
+  const int toYear = static_cast<int>(to / 10000);
+  switch (eventRepeat(event)) {
+    case RepeatChoice::Monthly:
+      shift.kind = SeriesShift::Kind::Months;
+      shift.count =
+          (toYear * 12 + static_cast<int>(to / 100 % 100)) - (fromYear * 12 + static_cast<int>(shown / 100 % 100));
+      shift.day = static_cast<uint8_t>(to % 100);
+      break;
+    case RepeatChoice::Yearly:
+      shift.kind = SeriesShift::Kind::Years;
+      shift.count = toYear - fromYear;
+      shift.month = static_cast<uint8_t>(to / 100 % 100);
+      shift.day = static_cast<uint8_t>(to % 100);
+      break;
+    default:
+      shift.count = dayNumber(to) - dayNumber(shown);
+      break;
+  }
+  return shift;
+}
+
+uint32_t shiftDate(const uint32_t date, const SeriesShift& shift) {
+  if (shift.kind == SeriesShift::Kind::Days) return addDays(date, shift.count);
+  int year = static_cast<int>(date / 10000);
+  int month = static_cast<int>(date / 100 % 100);
+  if (shift.kind == SeriesShift::Kind::Months) {
+    const int index = year * 12 + (month - 1) + shift.count;
+    year = index / 12;
+    month = index % 12 + 1;
+  } else {
+    year += shift.count;
+    month = shift.month;
+  }
+  const int day = std::min<int>(shift.day, daysInMonth(year, month));
+  return static_cast<uint32_t>(year * 10000 + month * 100 + day);
+}
+
+void moveSeries(Item& event, const SeriesShift& shift) {
+  for (uint32_t& excluded : event.excludedDates) excluded = shiftDate(excluded, shift);
+  // A simple rule may name the old weekday or day (an import); written
+  // again it names none, so it follows the new start.
+  const RepeatChoice choice = eventRepeat(event);
+  PString rule;
+  if (choice != RepeatChoice::Other && repeatRuleText(choice, rule)) event.repeatRule = rule;
+  setEventDate(event, shiftDate(event.startDate, shift));
+}
+
 void setEventStart(Item& event, const uint16_t start) {
   const uint16_t at = std::min(start, kLastMinute);
   if (lastDay(event) != event.startDate) {  // over several days: the end stays

@@ -22,6 +22,11 @@ class EventViewScreen final : public PimRecordScreen {
   const char* title() const override;
   void onNew() override;
   void onDetails() override;
+  void confirmDelete() override;
+  // A repeating event asks "Only <date>" or "All dates" first (spec
+  // "Changing a repeating event asks what to change"); Repeat always
+  // changes the series.
+  void saveChange(std::function<bool(pim::Item&)> change) override;
   void reload() override { load(); }
   void onEnterScreen() override;
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
@@ -37,13 +42,20 @@ class EventViewScreen final : public PimRecordScreen {
   void edit(EditPart part);
   void editDate();
   void typeStartDate();
-  // Moves the event (the whole series until 4.8) and shows its new start.
+  // Moves the shown occurrence to `date`; for the series, every date by the
+  // same calendar step (pim::ui::seriesShift).
   void moveTo(uint32_t date);
+  // Saves `change` to a copy of the shown occurrence in its place, then
+  // shows the copy.
+  void saveOccurrence(const std::function<bool(pim::Item&)>& change);
+  // "Only Tue 8 Dec" (false) or "All dates" (true); all at once when the
+  // shown date isn't one of the series'.
+  void askWhich(const char* title, std::function<void(bool all)> onChoice);
   void editTime();
   void editLocation();
   static void onEvent(const freeink::ui::ActionEvent& event, void* user);
 
-  uint32_t occurrence;  // loop task; 0 after the date moves
+  uint32_t occurrence;  // loop task
   // Read by the render task under RenderLock.
   pim::PString eventTitle;
   pim::PString eventBody;
@@ -54,7 +66,9 @@ class EventViewScreen final : public PimRecordScreen {
   char dueText[pim::ui::kDateTextSize + 32] = "";  // also a task: "Due Mon 7 Dec"
   std::atomic<bool> drawn{false};
   // Loop task.
-  uint32_t shownDate = 0;  // the occurrence shown; edits change the whole series until 4.8
+  uint32_t shownDate = 0;          // the occurrence shown
+  bool series = false;             // repeats: changes ask which dates
+  bool shownIsOccurrence = false;  // the series gives shownDate, so "Only" can work
   uint16_t startTime = 0;
   uint16_t endTime = 0;
   bool timed = false;

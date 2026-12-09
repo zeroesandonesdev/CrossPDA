@@ -48,6 +48,9 @@ class PimNavigation {
   // the history; `date` is the event occurrence opened (0 = its first).
   static void openItem(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen, pim::ui::AppSlot app,
                        const pim::RecordId& item, uint32_t date = 0);
+  // As openItem(), in place of the current screen in the history.
+  static void replaceItem(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen,
+                          pim::ui::AppSlot app, const pim::RecordId& item, uint32_t date = 0);
   // Back: the previous screen. False at Home, where Back does nothing.
   static bool back(GfxRenderer& renderer, MappedInputManager& mappedInput);
 };

@@ -116,6 +116,12 @@ void PimNavigation::openItem(GfxRenderer& renderer, MappedInputManager& mappedIn
   activityManager.replaceActivity(makeScreen(entry, renderer, mappedInput));
 }
 
+void PimNavigation::replaceItem(GfxRenderer& renderer, MappedInputManager& mappedInput, const ScreenKind screen,
+                                const pim::ui::AppSlot app, const pim::RecordId& item, const uint32_t date) {
+  PIM_SERVICE.history().pop();
+  openItem(renderer, mappedInput, screen, app, item, date);
+}
+
 bool PimNavigation::back(GfxRenderer& renderer, MappedInputManager& mappedInput) {
   pim::ui::ScreenHistory& history = PIM_SERVICE.history();
   if (!history.pop()) return false;

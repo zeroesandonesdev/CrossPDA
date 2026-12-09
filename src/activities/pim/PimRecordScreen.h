@@ -32,7 +32,7 @@ class PimRecordScreen : public PimScreen {
 
   // Delete: asks first, naming what happens to linked items and the 30 days
   // in Trash, then moves the item to Trash and goes Back.
-  void confirmDelete();
+  virtual void confirmDelete();
 
   // Linked items. loadLinked() reads them (loop task, takes RenderLock);
   // linkedHeight() and drawLinked() run on the render task. Call
@@ -50,8 +50,9 @@ class PimRecordScreen : public PimScreen {
 
   // Details choices shared by the task and event views; each saves at once
   // (design D28). saveChange() re-reads the item, lets `change` edit it
-  // (false: nothing to save), saves it and calls reload(). Loop task.
-  void saveChange(const std::function<bool(pim::Item&)>& change);
+  // (false: nothing to save), saves it and calls reload(). Loop task. A
+  // view may ask first, so `change` must not refer to locals.
+  virtual void saveChange(std::function<bool(pim::Item&)> change);
   // The keyboard, starting with `current`; an empty typing changes nothing.
   void editTitle(const pim::PString& current);
   // Does not repeat, every day ... every year, then "Custom repeat" if

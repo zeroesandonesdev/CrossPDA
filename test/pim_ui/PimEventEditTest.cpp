@@ -91,6 +91,46 @@ TEST(PimEventEdit, OccurrenceKeepsTheSpan) {
   EXPECT_STREQ(text, "Thu 30 Dec - Sat 1 Jan");
 }
 
+TEST(PimEventEdit, MovedSeriesKeepsItsGaps) {
+  Item yoga;
+  startEvent(yoga, 20261208, 18 * 60);
+  ASSERT_TRUE(setEventRepeat(yoga, RepeatChoice::Weekly));
+  yoga.excludedDates.push_back(20261222);
+  moveSeries(yoga, seriesShift(yoga, 20261215, 20261216));  // Tuesdays to Wednesdays
+  EXPECT_EQ(yoga.startDate, 20261209u);
+  ASSERT_EQ(yoga.excludedDates.size(), 1u);
+  EXPECT_EQ(yoga.excludedDates[0], 20261223u);
+
+  Item imported;  // names its weekday
+  startEvent(imported, 20261208, 18 * 60);
+  imported.repeatRule = "FREQ=WEEKLY;BYDAY=TU";
+  ASSERT_EQ(eventRepeat(imported), RepeatChoice::Weekly);
+  moveSeries(imported, seriesShift(imported, 20261208, 20261209));
+  EXPECT_EQ(eventRepeat(imported), RepeatChoice::Weekly);
+  EXPECT_EQ(std::string(imported.repeatRule.c_str()).find("BYDAY"), std::string::npos);
+}
+
+// Monthly on the 15th, its February date moved to 1 March: now the 1st.
+TEST(PimEventEdit, MonthlySeriesMovesByMonths) {
+  Item rent;
+  startEvent(rent, 20270115, 9 * 60);
+  ASSERT_TRUE(setEventRepeat(rent, RepeatChoice::Monthly));
+  rent.excludedDates.push_back(20270415);
+  const SeriesShift shift = seriesShift(rent, 20270215, 20270301);
+  moveSeries(rent, shift);
+  EXPECT_EQ(rent.startDate, 20270201u);
+  EXPECT_EQ(rent.excludedDates[0], 20270501u);
+  EXPECT_EQ(eventRepeat(rent), RepeatChoice::Monthly);
+
+  Item birthday;  // yearly, 29 February to 30 March, then clamped
+  startEvent(birthday, 20240229, 9 * 60);
+  ASSERT_TRUE(setEventRepeat(birthday, RepeatChoice::Yearly));
+  const SeriesShift late = seriesShift(birthday, 20280229, 20280331);
+  EXPECT_EQ(shiftDate(20240229, late), 20240331u);
+  const SeriesShift leap = seriesShift(birthday, 20270301, 20280229);
+  EXPECT_EQ(shiftDate(20250301, leap), 20260228u);  // no 29th in 2026
+}
+
 TEST(PimEventEdit, RepeatCountsFromTheStart) {
   Item e;
   startEvent(e, 20261208, 18 * 60);

@@ -20,7 +20,8 @@ constexpr uint16_t kNewEventMinutes = 60;  // a new appointment's length
 // Makes `event` an appointment on `date` from `start`, an hour long (or to
 // 23:59). Other fields are kept.
 void startEvent(Item& event, uint32_t date, uint16_t start);
-// Moves the event to `date`, keeping how many days it spans.
+// Moves a single event (or an occurrence's copy) to `date`, keeping how
+// many days it spans.
 void setEventDate(Item& event, uint32_t date);
 // Gives the event a start time. A one-day event keeps its length (an
 // all-day one gets an hour), ending by 23:59. Over several days only the
@@ -30,6 +31,23 @@ void setEventStart(Item& event, uint16_t start);
 // before or at its start, or the event has no start time.
 bool setEventEnd(Item& event, uint16_t end);
 void setAllDay(Item& event);
+
+// Moving a whole series so its occurrence `shown` falls on `to`: daily,
+// weekly and custom rules by days; monthly by months onto `to`'s day;
+// yearly by years onto `to`'s month and day (clamped to the month's end).
+struct SeriesShift {
+  enum class Kind : uint8_t { Days, Months, Years };
+  Kind kind = Kind::Days;
+  int32_t count = 0;  // days, months or years
+  uint8_t month = 0;  // Years: the new month
+  uint8_t day = 0;    // Months and Years: the new day
+};
+SeriesShift seriesShift(const Item& event, uint32_t shown, uint32_t to);
+uint32_t shiftDate(uint32_t date, const SeriesShift& shift);
+// Moves the series' start, span and excluded dates by `shift`, writing a
+// simple rule again so it follows the new start. Changed occurrences move
+// with PimStore::shiftOccurrences() and the same shiftDate().
+void moveSeries(Item& event, const SeriesShift& shift);
 
 RepeatChoice eventRepeat(const Item& event);
 // Counted from the start date. Other is refused.

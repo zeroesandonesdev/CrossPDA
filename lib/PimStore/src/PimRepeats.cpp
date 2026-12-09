@@ -163,6 +163,24 @@ bool PimStore::changeOccurrence(const RecordId& series, uint32_t date, Item& cha
   return false;
 }
 
+bool PimStore::shiftOccurrences(const RecordId& series, const std::function<uint32_t(uint32_t)>& move) {
+  if (repeatOf(series) == nullptr) return false;
+  auto list = linksTo.find(series);
+  if (list == linksTo.end()) return true;
+  PVector<Link> moved;  // copied: writeLink changes the index being read
+  for (const RecordId& id : list->second) {
+    const Link& link = links.at(id);
+    if (link.type == static_cast<uint8_t>(LinkType::OccurrenceOf)) moved.push_back(link);
+  }
+  for (Link& link : moved) {
+    const uint32_t date = move(link.originalDate);
+    if (date == link.originalDate) continue;
+    link.originalDate = date;
+    if (!writeLink(link)) return false;
+  }
+  return true;
+}
+
 PimStore::TaskDue PimStore::taskDue(const RecordId& task, uint32_t today) const {
   TaskDue due;
   const ItemSummary* s = summary(task);

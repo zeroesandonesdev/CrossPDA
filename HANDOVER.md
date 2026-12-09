@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,578 tests, all passing (2026-12-09)
+ctest --test-dir build/test -j8    # whole suite: 1,581 tests, all passing (2026-12-09)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,578 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar): 4.1-4.7 done (the Calendar screen, Show..., New and the event view are live). Next: 4.8 (asking "this one, this and later, or all" for repeating events), approved (the owner split the old 4.5 into 4.5-4.7 on 2026-12-09; old 4.6 is now 4.8).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Next: group 5 (Contacts, 5.1), which needs the owner's go-ahead.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -520,10 +520,19 @@ ctest --test-dir build/test -j8    # whole suite: 1,578 tests, all passing (2026
     Date, Time, Repeat, Location, Add note. Times: hour, then 00/15/30/45
     (owner). Logic in `lib/PimUi` `PimEventEdit.*` (5 PC tests). Linked
     events now open. A task that is also an event shows its time in the
-    task view. Caveat: edits to a repeating event change the whole series
-    until 4.8. Sizes: x4pro 5,599,006 B, default 5,469,223 B (15 strings).
-    Emulator: Tap an empty hour and Floating to-do scenarios, End/Start
-    edits, a Yoga occurrence, New > Appointment's time list, all checked.
+    task view. Emulator: Tap an empty hour and Floating to-do scenarios,
+    End/Start edits, a Yoga occurrence, New > Appointment's time list.
+  - Repeating events (4.8, design D22 "As built (4.8)"): changing or
+    deleting one date asks "Only <date>" or "All dates" (owner: no "this and
+    later"). Only+change saves a copy for that date and shows it; Only+Delete
+    drops the date after a confirmation (not Trash); Repeat changes the
+    series. An All-dates move goes by days, months or years
+    (`seriesShift()`), moving excluded dates and changed occurrences
+    (`PimStore::shiftOccurrences()`, 1 store test) too. `saveChange()` and
+    `confirmDelete()` are virtual; change lambdas capture by value. Sizes:
+    x4pro 5,606,182 B, default 5,469,799 B. Emulator: Move one training,
+    Only delete, an All-dates move to Thursdays with a changed copy and a
+    deleted date, the delete confirmation.
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
@@ -949,11 +958,9 @@ are where conflicts will appear. Each hook is small and, in C++, behind
      not cached from the card), so the owning task must not trip the
      watchdog: yield between steps or run them while showing progress.
 2. `pim-apps-ui` (step 2, the apps), following `tasks.md` in order.
-   - **Standing approval (2026-12-08):** 3.6-3.7 and 4.1-4.8 (4.5 was split
-     into 4.5-4.7 on 2026-12-09), each done,
-     committed and pushed without asking (tests, builds and four reviews per
-     task; stop only for a visible choice the specs don't settle). Ask
-     before group 5.
+   - **Standing approval (2026-12-08)** covered 3.6-3.7 and 4.1-4.8; all
+     done by 2026-12-09, so it is used up. Ask the owner before group 5
+     (Contacts).
 3. When the device arrives: flash the stock build, run the hardware checks and
    the on-device parts of 2.3.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
