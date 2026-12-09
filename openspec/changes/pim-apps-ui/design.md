@@ -758,7 +758,7 @@ the tap's position again (`wasScreenTapped`, which reports the same frame)
 and `calendarHit()` picks the box, as a month has more boxes than
 UiAppHost has tap areas. Days, day boxes and "N more" open the Day view;
 a task opens its view; events and empty hours work since 4.7; birthdays do
-nothing until group 5 (contacts).
+nothing until the contact view (5.2).
 
 *Pages.* When a Day view or Week grid doesn't fit, a 48 px Later bar
 shows at the bottom and, on later pages, an Earlier bar at the top
@@ -928,7 +928,7 @@ Delete was first placed inside Details; since the owner's review of 2026-12-08 i
 - **Shared base:** `PimRecordScreen` sits between `PimScreen` and the note, task and event views. It owns the record action bar (Back / New / Delete / Details, D28) and `confirmDelete()`. Each view supplies `onNew()` and `onDetails()`. `newNote()` stays in `PimScreen`, because list New and Quick note use it too. Rows and ticking are shared with the Tasks list: `TaskRows.*` fills and draws a row, and `PimScreen::tickTask()` holds the tick and the "Mark it done too?" offer.
 - **Layout:** title (with a tick box unless it repeats), then the due date and priority. For a repeating task the repeat ("Every week") replaces the due date, followed by the missed date (if any) and the next date. Done and Skip sit on the first of these and act on the missed date first (the store's `handleTaskOccurrence`). Then up to 3 lines of the task's notes as plain text (7.x renders them), then the subtasks two levels deep, each tickable and openable, paged with Previous/Next at up to 8 rows. A third level is reached by opening its parent. Linked items (3.6) sit between the notes and the subtasks.
 - **Details menu (3.6, 3.7):** Title, Due date, Priority, Repeat, Category, Add note (the title is also edited by tapping it). Link is left out, not greyed, until 6.1 builds the Link picker: CrossPoint's `OptionPopup` has no disabled entries, and adding them means changing that upstream file for one temporary entry. Existing note lists the 20 most recently changed notes not yet linked (as the Link picker's recent items); Search comes with the Link picker. New note opens the keyboard, creates the note in the task's notebook, attaches it and opens it.
-- **Linked items on the view (3.6):** `PimRecordScreen` lists them (`pim::ui::linkedItems()`: attached links either way, trashed items left out, grouped by main role (task, event, contact, note), then by title) under the note's title or above the task's subtasks: a link mark, the main role and the title, one tap opening the item's view in the current app (Back returns). Up to three rows; with more, the third row ("N more linked items") opens a list of them all (up to 40). This departs from the spec's "never in a menu" for the fourth link on: the screen has 36 tap areas, and the task view already uses up to 33 (awaiting the owner's comment). Contacts are shown greyed, and do nothing in the list, until their view exists (group 5); events open their view (4.7). The role column is 76 px; longer translated role names are cut. A new note from Add note opens in the current app too. The Delete confirmation counts the same linked items.
+- **Linked items on the view (3.6):** `PimRecordScreen` lists them (`pim::ui::linkedItems()`: attached links either way, trashed items left out, grouped by main role (task, event, contact, note), then by title) under the note's title or above the task's subtasks: a link mark, the main role and the title, one tap opening the item's view in the current app (Back returns). Up to three rows; with more, the third row ("N more linked items") opens a list of them all (up to 40). This departs from the spec's "never in a menu" for the fourth link on: the screen has 36 tap areas, and the task view already uses up to 33 (awaiting the owner's comment). Contacts are shown greyed, and do nothing in the list, until their view exists (5.2); events open their view (4.7). The role column is 76 px; longer translated role names are cut. A new note from Add note opens in the current app too. The Delete confirmation counts the same linked items.
 - **Categories (3.7):** `pim::ui::setCategory()` tags the task with the chosen name (made if new) and removes any other tag; a task tagged twice by an import counts its first tag by name, and tags whose names differ only in case are one category. The view shows "Category: House" on the line after the due date (or the repeat). The Tasks filter goes by each task's topmost parent, so an open subtask of a done step still shows under its tree's category; so Details offers Category only on top-level tasks. Menus list at most 40 categories (an import can bring hundreds). Choosing a category removes the task's other tags, which an import may have brought. A category nobody uses stays offered: there is no way to delete one yet (tags are not edited anywhere else either). The filter is kept in RAM, like the notebook choice. The keyboard for a new category is headed "New category...", the menu label.
 - **Due date:** Today, Tomorrow, In a week, Other date..., and No due date (not offered for a repeating task: a repeat needs a start). Other date... is typed on the keyboard, which starts with the due date (or today) in the user's date order so the order shows. Parsing is in `lib/PimUi` `PimTaskEdit.*`: day and month with an optional year, two-digit years are 20xx, no year means the next such date. Typing a date is `PimScreen::typeDate()`, shared with the Calendar's Go to and an event's Date; 6.2 may replace it with a date picker.
 - **Repeat:** Does not repeat, every day, week, 2 weeks, month or year, all counted from the due date (a task with none gets today). The rules name no weekday or month day, so they follow the due date when it moves. The rule text comes from `repeatRuleText()`, which events share (counted from their start). Any other rule (from a sync) shows as "Custom repeat", is listed last in the picker, and is kept unless another choice is picked. A rule the firmware can't read counts as no repeat, so the task can still be ticked.
@@ -943,6 +943,39 @@ Testing groups 1-3 in the emulator showed that the right-swipe Back (D6) is not 
 - **Ruled note body:** faint lines (a dotted line, as e-ink has no grey that refreshes cleanly) at the body's line pitch, under the title.
 - **Task categories are store tags.** Tags already have user-typed, case-insensitive unique names, sync and trash rules (core-data-model D6, `PimStore::tagItem`), so no store format change is needed. A task has at most one; choosing another replaces it. The Category list and the Tasks filter list every tag, so tags from a Joplin import appear too (accepted). The Tasks title bar holds the category filter (All, each tag, No category) in place of the notebook picker, and Tasks shows every notebook; new tasks still go to the default notebook. Rejected: a new task field (store format, sync and migration changes) and notebooks as categories (the owner wants categories for tasks alone).
 - **Links on the view move forward:** Add note can't be checked without seeing the link, so listing linked items on record views is done in 3.6 rather than 6.1. Linking events waits for the Calendar.
+
+### D29. Contacts list (5.1)
+
+Owner, 2026-12-09: the list shows "Smith, Bob"; the title (core D4) stays
+"Bob Smith" everywhere else; letter jump is a strip of letter pairs at the
+side, always shown; the old 5.1 is split into 5.1 list, 5.2 view, 5.3 editing.
+
+- **Title:** `pim::ui::contactTitle()` (`lib/PimUi` `PimContacts.*`) gives
+  "First Last", or whichever name exists, or else the company. New asks for
+  the first name, then the last name; either may be empty, not both. Cancel
+  on either keyboard creates nothing. Other fields wait for 5.3.
+- **Sort without reading cards:** `ItemSummary::lastNameAt` is where the last
+  name starts in the title, set only when the title ends in " " + last name
+  (0 otherwise: the whole title is the key). The order is that key, then the
+  first name, ignoring ASCII case, then the id. The byte sits in the
+  summary's padding (no growth) and summaries are rebuilt at open (no format
+  change). Rejected: reading every card to sort (an SD read per contact per
+  load), and storing "Smith, Bob" as the title (breaks D4 everywhere else).
+- **Rows:** the company is on the right when it differs from the name. It is
+  read from the card for the page about to be shown only
+  (`PimListScreen::beforePage()`, so the page is drawn once), as it is not in
+  the summary.
+- **Letter strip:** 13 pairs (A-B ... Y-Z), 48 px wide down the right edge,
+  one tap area each (cells about 46 px high in portrait; the organiser is
+  portrait-only). A pair whose contacts' sort keys don't start with either
+  letter is greyed; a first-name-only or company-only contact counts by its
+  title. A tap shows that contact at the top of the page
+  (`PimListScreen::showRow(index, atTop)`); Back restores that same top. Keys
+  not starting with A-Z (digits, accented letters) sort last and have no
+  pair. Tap budget: frame 10 + 12 rows + 13 pairs = 35 of 36, so rows can't
+  gain their own tap areas.
+- **Action bar:** Back / New / Search (greyed until 6.3). Row taps do nothing
+  until 5.2. `PimNavigation::appBuilt()` is gone: every app exists.
 
 ## Risks / Trade-offs
 

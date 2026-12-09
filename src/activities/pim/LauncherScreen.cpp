@@ -46,13 +46,9 @@ const char* LauncherScreen::title() const { return tr(STR_PIM_LAUNCHER); }
 bool LauncherScreen::tileEnabled(const LauncherApp tile) {
   switch (tile) {
     case LauncherApp::Calendar:
-      return PimNavigation::appBuilt(AppSlot::Calendar);
     case LauncherApp::Contacts:
-      return PimNavigation::appBuilt(AppSlot::Contacts);
     case LauncherApp::Tasks:
-      return PimNavigation::appBuilt(AppSlot::Tasks);
     case LauncherApp::Notes:
-      return PimNavigation::appBuilt(AppSlot::Notes);
     case LauncherApp::Books:
     case LauncherApp::Settings:
     case LauncherApp::Files:

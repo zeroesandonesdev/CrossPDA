@@ -6,6 +6,7 @@
 #include <PimHistory.h>
 
 #include "CalendarScreen.h"
+#include "ContactsListScreen.h"
 #include "EventViewScreen.h"
 #include "LauncherScreen.h"
 #include "NoteViewScreen.h"
@@ -46,6 +47,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
     case PimNavigation::kScreenEventView:
       return std::make_unique<EventViewScreen>(renderer, mappedInput, entry.item, entry.app,
                                                static_cast<uint32_t>(entry.anchor.time));
+    case PimNavigation::kScreenContacts:
+      return std::make_unique<ContactsListScreen>(renderer, mappedInput);
     case PimNavigation::kScreenCalendar:
       return std::make_unique<CalendarScreen>(renderer, mappedInput, static_cast<uint32_t>(entry.anchor.time));
     case PimNavigation::kScreenLauncher:
@@ -58,10 +61,6 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
 }
 
 }  // namespace
-
-bool PimNavigation::appBuilt(const pim::ui::AppSlot app) {
-  return app != pim::ui::AppSlot::Contacts;  // Contacts arrives with group 5
-}
 
 std::unique_ptr<Activity> PimNavigation::homeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                     const bool clean) {
@@ -89,8 +88,11 @@ bool PimNavigation::openApp(GfxRenderer& renderer, MappedInputManager& mappedInp
     case pim::ui::AppSlot::Calendar:
       list.screen = kScreenCalendar;
       break;
+    case pim::ui::AppSlot::Contacts:
+      list.screen = kScreenContacts;
+      break;
     default:
-      return false;  // not built yet; group 5 adds Contacts here
+      return false;
   }
   PIM_SERVICE.history().resetTo(homeEntry(), &list);
   activityManager.replaceActivity(makeScreen(list, renderer, mappedInput));

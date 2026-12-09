@@ -166,9 +166,10 @@ the log's own index entry (about 64 B) and any title over 15 bytes. That is
 about 220 KB at 1,000 items (plus up to 4 MB of cached text) and about 2.2 MB
 at 10,000 items. Task 8.1 measures the real figure on the device.
 
-A contact's title is its display name, so the contact list sorts on the
-summary without reading the card. The Contacts screen (step 2) keeps the title
-in step with the name fields.
+A contact's title is its display name, and the summary's `lastNameAt` marks
+where the last name starts, so the contact list sorts by last name, then first
+name, without reading the card (pim-apps-ui D29). The Contacts screens keep
+the title in step with the name fields.
 
 ### D5. Notebook subtree queries use the in-memory tree
 

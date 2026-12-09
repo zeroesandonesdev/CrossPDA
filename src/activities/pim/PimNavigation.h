@@ -26,13 +26,11 @@ class PimNavigation {
     kScreenTrash = 6,
     kScreenTasks = 7,
     kScreenTaskView = 8,
-    kScreenCalendar = 9,   // anchor.time: the day shown
-    kScreenEventView = 10  // anchor.time: the occurrence's date, or 0
+    kScreenCalendar = 9,    // anchor.time: the day shown
+    kScreenEventView = 10,  // anchor.time: the occurrence's date, or 0
+    kScreenContacts = 11
   };
 
-  // Whether an app's screens exist yet; the strip and the Launcher grey out
-  // the others, and taps on them do nothing.
-  static bool appBuilt(pim::ui::AppSlot app);
   // The chosen home screen, with the history reset to it. Today opens the
   // Launcher until Today exists. Called by ActivityManager::goHome(); `clean`
   // makes its first draw a cleaning refresh.

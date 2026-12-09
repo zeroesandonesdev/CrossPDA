@@ -46,6 +46,9 @@ struct ItemSummary {
   uint8_t roles = 0;
   uint8_t priority = 1;
   uint8_t flags = 0;
+  // Contact: where the last name starts in the title ("Bob Smith": 4), so
+  // the list sorts by last name without reading the card; 0 = whole title.
+  uint8_t lastNameAt = 0;
 
   bool has(Role role) const { return (roles & role) != 0; }
   bool is(Flag flag) const { return (flags & flag) != 0; }

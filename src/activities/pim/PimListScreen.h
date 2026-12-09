@@ -35,9 +35,13 @@ class PimListScreen : public PimScreen {
   void rowsChanged(bool restorePage = false);
   // False from rowsChanged() until the new rows are drawn: ignore row taps.
   bool rowsReady() const { return rowsDrawn; }
-  // Shows the page holding `index` (loop task).
-  void showRow(uint32_t index);
+  // Shows the page holding `index`, or with `atTop` a page starting at it
+  // (loop task).
+  void showRow(uint32_t index, bool atTop = false);
   uint8_t rowsPerPage() const;
+  // Loop task, before a page starting at `top` is shown: a list can read
+  // what the page needs here, so it is drawn once.
+  virtual void beforePage(uint32_t /*top*/) {}
 
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void onEnterScreen() override;

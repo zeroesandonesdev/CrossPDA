@@ -58,6 +58,13 @@ ItemSummary summarise(const Item& item, uint32_t bodyLength) {
   if (item.has(kRoleContact)) {
     s.birthday = item.birthday ? static_cast<uint16_t>(*item.birthday % 10000) : 0;
     s.anniversary = item.anniversary ? static_cast<uint16_t>(*item.anniversary % 10000) : 0;
+    // The title is the display name (design D4): "First Last" ends with " Last".
+    const size_t title = item.title.size();
+    const size_t last = item.lastName.size();
+    if (last > 0 && title > last + 1 && title - last <= 0xFF && item.title[title - last - 1] == ' ' &&
+        std::equal(item.lastName.begin(), item.lastName.end(), item.title.begin() + (title - last))) {
+      s.lastNameAt = static_cast<uint8_t>(title - last);
+    }
   }
   s.roles = item.roles;
   s.priority = item.priority;

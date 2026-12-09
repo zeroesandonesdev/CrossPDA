@@ -26,7 +26,7 @@ void PimListScreen::rowsChanged(const bool restorePage) {
   if (restorePage && anchor != pim::RecordId{}) {
     for (uint32_t i = 0; i < count; ++i) {
       if (rowId(i) == anchor) {
-        listTop = pim::ui::listPageTop(i, rowsPerPage());
+        listTop = i;  // the anchor is the page's first row (a letter jump's too)
         break;
       }
     }
@@ -35,10 +35,12 @@ void PimListScreen::rowsChanged(const bool restorePage) {
   rowsDrawn = false;
 }
 
-void PimListScreen::showRow(const uint32_t index) {
+void PimListScreen::showRow(const uint32_t index, const bool atTop) {
+  const uint32_t top = atTop ? index : pim::ui::listPageTop(index, rowsPerPage());
+  beforePage(top);
   {
     RenderLock lock;
-    listTop = pim::ui::listPageTop(index, rowsPerPage());
+    listTop = top;
     rowsDrawn = false;
   }
   pim::ui::ScrollAnchor anchor;

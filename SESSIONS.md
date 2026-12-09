@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-09 (pim-apps-ui 5.1: the Contacts list)
+
+- Built the Contacts list (`ContactsListScreen`, logic in `lib/PimUi`
+  `PimContacts.*`): rows "Smith, Bob" with the company on the right, sorted
+  by last name, then first name; a strip of 13 letter pairs at the right;
+  New asks for the first and last name. Design D29.
+- Owner choices: "Smith, Bob" in the list but the title stays "Bob Smith"
+  elsewhere (the Calendar's birthday line still reads naturally); a paired
+  letter strip, always shown; the old 5.1 split into 5.1 list, 5.2 view,
+  5.3 editing.
+- The store summary gained `lastNameAt` (where the last name starts in the
+  title), so the list sorts without an SD read per contact. It fits in
+  padding and summaries are rebuilt at open, so there is no format change.
+- `PimNavigation::appBuilt()` removed: every app now exists.
+- Review fixes: one refresh per page (companies read before the page is
+  shown, `PimListScreen::beforePage()`); the strip at the 48 px touch
+  minimum; Back restores a letter jump's exact top; the sort looks each
+  summary up once; the unused `exact` option of `firstInPair` dropped.
+- Checks: 1,585 PC tests pass; x4pro 5,614,526 B, default 5,470,111 B (+312
+  B, 3 strings). Emulator: sorted list with companies, S-T puts Smith at the
+  top, New "al"/"ox" listed as "ox, al" under O. Not checked on hardware.
+- Left open: row taps wait for 5.2; Search waits for 6.3; names not starting
+  with A-Z can't be reached from the strip; a first-name-only or
+  company-only contact lights its pair by its title.
+
 ## 2026-12-09 (pim-apps-ui 4.8: changing one date of a repeating event)
 
 - Changing or deleting a repeating event asks "Change/Delete which dates?":

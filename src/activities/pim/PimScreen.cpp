@@ -419,9 +419,7 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       static_assert(static_cast<uint8_t>(ButtonAction::Notes) - static_cast<uint8_t>(ButtonAction::Calendar) == 3,
                     "Calendar to Notes are in kApps order");
       const AppSlot slot = kApps[static_cast<uint8_t>(action) - static_cast<uint8_t>(ButtonAction::Calendar)];
-      if (!PimNavigation::openApp(renderer, mappedInput, slot)) {
-        LOG_DBG("PIM", "App %u not built yet", static_cast<unsigned>(slot));
-      }
+      PimNavigation::openApp(renderer, mappedInput, slot);
       return;
     }
     case ButtonAction::QuickNote:
@@ -595,7 +593,6 @@ void PimScreen::buildFrame(UiScreen& screen) {
   slotStyles.selected.background = fui::Paint::solid(fui::Color::Black);
   slotStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
   slotStyles.active = slotStyles.selected;  // pressed
-  slotStyles.disabled = slotStyles.normal;  // greyOut() greys; a disabled slot is never currentApp
   for (uint8_t i = 0; i < pim::ui::kAppSlotCount; ++i) {
     const auto slot = static_cast<AppSlot>(i);
     fui::ButtonProps button;
@@ -603,7 +600,6 @@ void PimScreen::buildFrame(UiScreen& screen) {
     button.action = kActionFrame;
     button.value = static_cast<int16_t>(kValueFirstAppSlot + i);
     button.state = slot == currentApp ? fui::StateSelected : fui::StateNormal;
-    button.enabled = PimNavigation::appBuilt(slot);
     button.styles = slotStyles;
     button.borderEdges = fui::EdgesNone;
     button.minTouchSize = pim::ui::kMinTouchSize;
@@ -612,10 +608,6 @@ void PimScreen::buildFrame(UiScreen& screen) {
     const fui::Rect rect = toRect(pim::ui::appSlot(frame, slot));
     screen.button(button, fui::Rect{rect.x, static_cast<int16_t>(rect.y + kRuleWidth), rect.width,
                                     static_cast<int16_t>(rect.height - kRuleWidth)});
-    if (!button.enabled) {
-      greyOut(fui::Rect{rect.x, static_cast<int16_t>(rect.y + kRuleWidth), rect.width,
-                        static_cast<int16_t>(rect.height - kRuleWidth)});  // not the rule above
-    }
   }
 
   // Content last, so the frame's taps are registered even if the content

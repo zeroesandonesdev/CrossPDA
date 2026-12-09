@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,581 tests, all passing (2026-12-09)
+ctest --test-dir build/test -j8    # whole suite: 1,585 tests, all passing (2026-12-09)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,581 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Next: group 5 (Contacts), split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; then group 6. Both approved.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; 5.1 is done. Next: 5.2, 5.3, then group 6 (all approved); ask before group 7.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -503,7 +503,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,581 tests, all passing (2026
     with titles copied (none for Month with marks), swapped in under
     RenderLock. Without a clock it shows 1 January 2026 and Today does
     nothing. The last view is saved in area 8 tag 4 when it changes.
-    Birthdays do nothing when tapped until group 5. The organiser is portrait-only: landscape was checked by
+    Birthdays do nothing when tapped until the contact view (5.2). The organiser is portrait-only: landscape was checked by
     forcing it in the emulator copy.
   - Calendar Show... (4.6, design D22 "As built (4.6)"): Day hours, Month
     marks/titles, Views (pick a view: Hide/Show, Move left/right). The
@@ -533,6 +533,17 @@ ctest --test-dir build/test -j8    # whole suite: 1,581 tests, all passing (2026
     x4pro 5,606,182 B, default 5,469,799 B. Emulator: Move one training,
     Only delete, an All-dates move to Thursdays with a changed copy and a
     deleted date, the delete confirmation.
+  - Contacts list (5.1, design D29): `ContactsListScreen` (history
+    `kScreenContacts`, 11). Rows "Smith, Bob" with the company on the right
+    (read from the cards of the page about to be shown, in
+    `PimListScreen::beforePage()`); title stays "Bob Smith" (owner). Sorted
+    by last name, then first name, using the summary's `lastNameAt` (no card
+    reads). Letter strip of 13 pairs at the right; a tap puts that pair's
+    first contact at the top (`showRow(index, atTop)`). New: first name,
+    then last name. Row taps do nothing until 5.2. Logic in `lib/PimUi`
+    `PimContacts.*` (3 PC tests) plus 1 store test. Sizes: x4pro
+    5,614,526 B, default 5,470,111 B. Emulator: sorted list with
+    companies, the S-T jump, New "al"/"ox" listed as "ox, al".
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
@@ -588,10 +599,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,581 tests, all passing (2026
     Today home opens the Launcher. `src/activities/pim/PimNavigation.*`
     owns moving between organiser screens: screens replace each other,
     `PimService::history()` records Back (Back at Home does nothing), and
-    `appBuilt()` says which apps exist: all but Contacts now, so the strip
-    and the Launcher grey Contacts and taps on it do nothing.
-    **Each app group (2-5) must flip `appBuilt()` and add its screen kind to
-    `makeScreen()`.** `LauncherScreen` shows 12 tiles (`lib/PimUi`
+    `openApp()` maps each app slot to its list screen kind (Contacts:
+    `kScreenContacts`, 11); `makeScreen()` builds each kind. `LauncherScreen` shows 12 tiles (`lib/PimUi`
     `PimLauncher.h` grid, PC tests; icons `PimLauncherIcons.h`, Lucide 40 px,
     regenerate from its manifest): Books, Settings (CrossPoint's for now) and
     Files, Notes and Trash work; Weather, Clock, Calculator and Sync are greyed. Its

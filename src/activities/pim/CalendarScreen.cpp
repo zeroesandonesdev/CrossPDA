@@ -462,7 +462,7 @@ void CalendarScreen::onBox(const CalendarBox& box) {
         PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenEventView, pim::ui::AppSlot::Calendar,
                                 entry.item, entry.date);
       } else {
-        // Birthdays open their contact when Contacts exists (group 5).
+        // Birthdays open their contact with the contact view (5.2).
         LOG_DBG("PIM", "Calendar entry kind %u has no view yet", static_cast<unsigned>(entry.kind));
       }
       return;

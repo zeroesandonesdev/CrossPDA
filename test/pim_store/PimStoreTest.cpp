@@ -338,6 +338,25 @@ TEST(Contacts, LabelledPhonesBirthdayAndPrivate) {
   EXPECT_FALSE(s.store.saveItem(bad));
 }
 
+// Design D4: the list sorts on the summary, so it marks the last name.
+TEST(Contacts, SummaryMarksTheLastName) {
+  Device d;
+  Device::Session s(d);
+  Item bob = withRoles("Bob Smith", pim::kRoleContact);
+  bob.firstName = "Bob";
+  bob.lastName = "Smith";
+  ASSERT_TRUE(s.store.createItem(bob));
+  EXPECT_EQ(s.store.summary(bob.id)->lastNameAt, 4u);
+  Item only = withRoles("Smith", pim::kRoleContact);  // no first name
+  only.lastName = "Smith";
+  ASSERT_TRUE(s.store.createItem(only));
+  EXPECT_EQ(s.store.summary(only.id)->lastNameAt, 0u);
+  Item renamed = withRoles("Robert Smithson", pim::kRoleContact);  // title not ending in the last name
+  renamed.lastName = "Smith";
+  ASSERT_TRUE(s.store.createItem(renamed));
+  EXPECT_EQ(s.store.summary(renamed.id)->lastNameAt, 0u);
+}
+
 TEST(Contacts, RenamingACustomLabelKeepsValues) {
   Device d;
   Item contact = withRoles("Bob", pim::kRoleContact);
