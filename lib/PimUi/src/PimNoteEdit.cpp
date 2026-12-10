@@ -1,5 +1,9 @@
 #include "PimNoteEdit.h"
 
+#include <cstring>
+
+#include "PimStyledEdit.h"
+
 namespace pim::ui {
 
 namespace {
@@ -15,25 +19,51 @@ void trim(const char*& text, size_t& length) {
   while (length > 0 && (text[length - 1] == ' ' || text[length - 1] == '\t')) --length;
 }
 
-}  // namespace
-
-void noteFromTyping(const char* text, size_t length, PString& title, PString& body) {
-  trim(text, length);
-  title.clear();
-  body.clear();
-  if (length <= kTypedTitleMax) {
-    title.assign(text, length);
-    return;
-  }
-  body.assign(text, length);
+// The bytes of `text` that make a title of at most kTypedTitleMax: the
+// last whole word, or whole characters of one long word.
+size_t titleCut(const char* text, const size_t length) {
+  if (length <= kTypedTitleMax) return length;
   size_t cut = kTypedTitleMax;
-  while (cut > 0 && text[cut] != ' ') --cut;  // the last whole word
-  if (cut == 0) {                             // one long word: cut between characters
+  while (cut > 0 && text[cut] != ' ') --cut;
+  if (cut == 0) {
     cut = kTypedTitleMax;
     while (cut > 0 && isContinuation(text[cut])) --cut;
   }
   while (cut > 0 && text[cut - 1] == ' ') --cut;
-  title.assign(text, cut);
+  return cut;
+}
+
+}  // namespace
+
+void noteFromEditor(const char* text, const size_t length, PString& title, PString& body) {
+  title.clear();
+  body.clear();
+  StyledLine line;
+  MarkdownLineState state;
+  uint32_t start = 0;
+  bool inCode = false;  // a title from code keeps the whole text, so the block stays closed
+  while (start < length) {
+    readStyledLine(text, length, start, state, line);
+    const char* shown = line.text.data();
+    size_t shownLength = line.size();
+    trim(shown, shownLength);
+    inCode = inCode || line.isCode();
+    const bool fence =
+        line.isCode() && shownLength >= 3 && (std::strncmp(shown, "```", 3) == 0 || std::strncmp(shown, "~~~", 3) == 0);
+    if (shownLength > 0 && !fence) {
+      const size_t cut = titleCut(shown, shownLength);
+      title.assign(shown, cut);
+      if (cut < shownLength || inCode) {
+        body.assign(text, length);
+      } else if (line.next < length) {
+        body.assign(text + line.next, length - line.next);
+      }
+      return;
+    }
+    if (line.next <= start) break;
+    state = line.after;
+    start = line.next;
+  }
 }
 
 bool titleFromTyping(const char* text, size_t length, PString& title) {
@@ -41,18 +71,6 @@ bool titleFromTyping(const char* text, size_t length, PString& title) {
   if (length == 0) return false;
   title.assign(text, length);
   return true;
-}
-
-void appendLine(PString& body, const char* line, size_t length) {
-  trim(line, length);
-  if (length == 0) return;
-  if (!body.empty() && body.back() != '\n') body.push_back('\n');
-  body.append(line, length);
-}
-
-bool bodyEditableWhole(const PString& body) {
-  // The keyboard shows a carriage return as a glyph; only LF line breaks are kept intact.
-  return body.size() <= kBodyEditMax && body.find('\r') == PString::npos;
 }
 
 }  // namespace pim::ui

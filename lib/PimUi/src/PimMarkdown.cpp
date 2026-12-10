@@ -179,7 +179,16 @@ uint32_t skipSpaces(const char* text, uint32_t at, const uint32_t end) {
   return at;
 }
 
+bool isFenceLine(const char* text, const uint32_t lineStart, const uint32_t end) {
+  const uint32_t fenceAt = skipSpaces(text, lineStart, end);
+  return fenceAt - lineStart <= 3 && (startsWith(text, fenceAt, end, "```") || startsWith(text, fenceAt, end, "~~~"));
+}
+
 }  // namespace
+
+void advanceLineState(const char* text, const uint32_t lineStart, const uint32_t lineEnd, MarkdownLineState& state) {
+  if (isFenceLine(text, lineStart, lineEnd)) state.inFence = !state.inFence;
+}
 
 bool isMarkdownEscapable(const char c) {
   switch (c) {
@@ -214,9 +223,7 @@ MarkdownBlock parseMarkdownLine(const char* text, const uint32_t lineStart, cons
   const uint32_t end = lineEnd;
 
   // Fenced code (``` or ~~~, up to 3 spaces in) and the lines inside it are plain text.
-  const uint32_t fenceAt = skipSpaces(text, lineStart, end);
-  const bool fence =
-      fenceAt - lineStart <= 3 && (startsWith(text, fenceAt, end, "```") || startsWith(text, fenceAt, end, "~~~"));
+  const bool fence = isFenceLine(text, lineStart, end);
   if (fence || state.inFence) {
     if (fence) state.inFence = !state.inFence;
     block.kind = BlockKind::Code;

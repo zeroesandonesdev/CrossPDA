@@ -18,7 +18,6 @@
 #include "PimEditorActivity.h"
 #include "PimService.h"
 #include "PimTextRender.h"
-#include "activities/util/KeyboardEntryActivity.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -95,39 +94,33 @@ void NoteViewScreen::onNew() {
 }
 
 void NoteViewScreen::onDetails() {
-  DetailsEntry own[3] = {{tr(STR_PIM_TITLE), static_cast<uint8_t>(EditPart::Title)},
-                         {tr(STR_PIM_ADD_LINE), static_cast<uint8_t>(EditPart::AddLine)},
+  DetailsEntry own[2] = {{tr(STR_PIM_TITLE), static_cast<uint8_t>(EditPart::Title)},
                          {tr(STR_PIM_NOTE_TEXT), static_cast<uint8_t>(EditPart::Body)}};
-  // Note text only when the body is editable whole.
-  showDetails(pim::kRoleNote, own, pim::ui::bodyEditableWhole(body) ? 3 : 2);
+  showDetails(pim::kRoleNote, own, 2);
 }
 
 void NoteViewScreen::editPart(const uint8_t part) {
   if (part <= static_cast<uint8_t>(EditPart::Body)) edit(static_cast<EditPart>(part));
 }
 
-void NoteViewScreen::editBody() { edit(pim::ui::bodyEditableWhole(body) ? EditPart::Body : EditPart::AddLine); }
+void NoteViewScreen::editBody() { edit(EditPart::Body); }
 
 void NoteViewScreen::edit(const EditPart part) {
   // The body editor is headed by the note's title, so it is clear which note is open.
-  const char* label = part == EditPart::Title     ? tr(STR_PIM_TITLE)
-                      : part == EditPart::AddLine ? tr(STR_PIM_ADD_LINE)
-                      : noteTitle.empty()         ? tr(STR_PIM_UNTITLED)
-                                                  : noteTitle.c_str();
+  const char* label = part == EditPart::Title ? tr(STR_PIM_TITLE)
+                      : noteTitle.empty()     ? tr(STR_PIM_UNTITLED)
+                                              : noteTitle.c_str();
   std::string start;
-  if (part == EditPart::Title) start.assign(noteTitle.c_str(), noteTitle.size());
-  if (part == EditPart::Body) start.assign(body.c_str(), body.size());
-  const size_t limit = part == EditPart::Title  ? std::max(pim::ui::kTitleEditMax, start.size())
-                       : part == EditPart::Body ? pim::ui::kBodyEditMax
-                                                : pim::ui::kTypedTextMax;
-  // The title is one line on CrossPoint's keyboard; text goes to the note editor.
-  std::unique_ptr<Activity> editor;
   if (part == EditPart::Title) {
-    editor = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, label, std::move(start), limit,
-                                                      InputType::Text);
+    start.assign(noteTitle.c_str(), noteTitle.size());
   } else {
-    editor = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, label, std::move(start), limit);
+    start.assign(body.c_str(), body.size());
   }
+  // The title is one line of plain text; the body is edited formatted.
+  const auto editorMode = part == EditPart::Title ? PimEditorActivity::Mode::Title : PimEditorActivity::Mode::Body;
+  const size_t limit = part == EditPart::Title ? std::max(pim::ui::kTitleEditMax, start.size()) : 0;
+  std::unique_ptr<Activity> editor =
+      makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, label, std::move(start), editorMode, limit);
   if (!editor) {
     LOG_ERR("PIM", "OOM: note editor");
     return;
@@ -149,15 +142,7 @@ void NoteViewScreen::saveEdit(const EditPart part, const std::string& text) {
     case EditPart::Title:
       if (!pim::ui::titleFromTyping(text.c_str(), text.size(), note.title)) return;  // emptied: keep the title
       break;
-    case EditPart::AddLine:
-      pim::ui::appendLine(note.body, text.c_str(), text.size());
-      break;
     case EditPart::Body:
-      if (!pim::ui::bodyEditableWhole(note.body)) {  // changed elsewhere meanwhile: show it, keep it
-        LOG_INF("PIM", "Note changed while editing; not saved");
-        load();
-        return;
-      }
       note.body.assign(text.c_str(), text.size());
       break;
   }
@@ -342,7 +327,9 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
     ruleY = top + line.y + line.height - 2;
     pim_text::drawRule(renderer, left, width, ruleY);
     drawLine(line, left, top);
-    if (line.firstOfBlock) drawMarker(line, left, top);
+    if (line.firstOfBlock) {
+      pim_text::drawMarker(renderer, parsed.blocks[line.block], left + line.textX, top + line.y, line.height);
+    }
     const pim::ui::MarkdownBlock& block = parsed.blocks[line.block];
     // The whole first line of a checklist item ticks it: easier to hit than the box.
     if (line.firstOfBlock && block.kind == pim::ui::BlockKind::Checkbox && line.block <= INT16_MAX &&
@@ -387,38 +374,6 @@ void NoteViewScreen::drawLine(const LaidLine& line, const int16_t left, const in
     const int x = left + piece.x;
     renderer.drawText(fontId, x, y, text, true, fontStyle(piece.style));
     if (piece.style & pim::ui::kStyleUnderline) renderer.drawLine(x, underlineY, x + piece.width, underlineY);
-  }
-}
-
-void NoteViewScreen::drawMarker(const LaidLine& line, const int16_t left, const int16_t top) const {
-  const pim::ui::MarkdownBlock& block = parsed.blocks[line.block];
-  const int fontId = fontFor(TextFont::Body);
-  const int markerX = left + line.textX - pim::ui::kMarkerWidth;
-  const int y = top + line.y;
-  switch (block.kind) {
-    case pim::ui::BlockKind::Bullet:
-      renderer.drawText(fontId, markerX + 8, y, "\xE2\x80\xA2");  // •
-      break;
-    case pim::ui::BlockKind::Numbered: {
-      char number[16];
-      snprintf(number, sizeof(number), "%u.", static_cast<unsigned>(block.number));
-      const int w = renderer.getTextWidth(fontId, number);
-      renderer.drawText(fontId, left + line.textX - 8 - w, y, number);
-      break;
-    }
-    case pim::ui::BlockKind::Checkbox: {
-      const int size = std::min(22, line.height - 8);
-      const int boxX = markerX + 4;
-      const int boxY = y + (line.height - size) / 2;
-      renderer.drawRect(boxX, boxY, size, size, 2, true);
-      if (block.checked) {
-        renderer.drawLine(boxX + 4, boxY + size / 2, boxX + size / 2 - 1, boxY + size - 5, 3, true);
-        renderer.drawLine(boxX + size / 2 - 1, boxY + size - 5, boxX + size - 4, boxY + 4, 3, true);
-      }
-      break;
-    }
-    default:
-      break;
   }
 }
 

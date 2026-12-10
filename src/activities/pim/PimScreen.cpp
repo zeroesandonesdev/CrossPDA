@@ -26,18 +26,14 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "NotebookPickerScreen.h"
+#include "PimEditorActivity.h"
 #include "PimNavigation.h"
 #include "PimRecordScreen.h"
 #include "PimService.h"
 #include "PimStatusIcons.h"
+#include "PimTextRender.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
-
-// Pushing just the strip uses the SDK's experimental displayWindow. Build with
-// CROSSPDA_NO_DISPLAY_WINDOW=1 to refresh the whole buffer instead (design D7).
-#ifndef CROSSPDA_NO_DISPLAY_WINDOW
-#define CROSSPDA_NO_DISPLAY_WINDOW 0
-#endif
 
 namespace fui = freeink::ui;
 using pim::ui::AppSlot;
@@ -147,21 +143,22 @@ void PimScreen::showOptions(const char* title, const char* const* labels, const 
 
 void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo) {
   if (!PIM_SERVICE.isOpen()) return;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_NOTE), "",
-                                                           pim::ui::kTypedTextMax, InputType::Text);
-  if (!keyboard) {
-    LOG_ERR("PIM", "OOM: new note keyboard");
+  // The note editor; its first line becomes the title.
+  auto editor = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_NOTE), "",
+                                                     PimEditorActivity::Mode::Body);
+  if (!editor) {
+    LOG_ERR("PIM", "OOM: new note editor");
     return;
   }
   app.clearTapFlash();
   const AppSlot slot = pim::isZeroId(attachTo) ? AppSlot::Notes : appSlot();
-  startActivityForResult(std::move(keyboard), [this, notebook, attachTo, slot](const ActivityResult& result) {
+  startActivityForResult(std::move(editor), [this, notebook, attachTo, slot](const ActivityResult& result) {
     if (result.isCancelled) return;
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     pim::Item note;
     note.roles = pim::kRoleNote;
     note.notebook = notebook;
-    pim::ui::noteFromTyping(text.c_str(), text.size(), note.title, note.body);
+    pim::ui::noteFromEditor(text.c_str(), text.size(), note.title, note.body);
     if (note.title.empty()) return;  // nothing typed
     pim::PimStore& store = PIM_SERVICE.store();
     if (!store.createItem(note)) {

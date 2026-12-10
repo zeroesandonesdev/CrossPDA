@@ -320,9 +320,10 @@ and the `.txt` export (D23).
 - `lib/PimUi` `PimNoteLayout.h` wraps the runs into lines and pages, page by
   page as they are shown, so a long note costs only the pages read. The note
   view keeps its page in the history as a source offset (the anchor's time),
-  so Back finds the same text after an edit. The layout keeps source ranges
-  per piece, as the editor (7.2) will need: expose per-block wrapping then,
-  rather than writing it twice.
+  so Back finds the same text after an edit. The editor wraps with its own
+  `PimStyledLayout.h` instead (7.2): the view collapses runs of spaces and
+  the editor must show every typed space, so the caret can sit on each one.
+  Both use the same fonts, list indents and placeholder widths.
 - Images and attachments show as "[image: name]" or "[file: name]".
 
 **Editing with markers hidden** (`pim-text-entry`):
@@ -367,13 +368,20 @@ and the `.txt` export (D23).
     refused, and an edit that leaves some drops them.
 - FreeInkUI's `text-area` assumes one source byte per visible character, so it
   can't hide markers. The editor uses its own `StyledTextArea` in
-  `src/activities/pim/`, which reuses `text-area`'s caret and selection drawing
-  and lays out styled runs.
+  `src/activities/pim/`, which lays out and draws styled runs.
+- `lib/PimUi` `PimStyledDoc.h` holds the body being edited (in PSRAM, up to
+  `kStyledBodyMax`, 900 KiB, under the store's 1 MiB `kEntryMaxSize`), a table of
+  line starts, the caret and the selection. It turns keys into the
+  `PimStyledEdit.h` edits and the line buttons into marker changes.
 
-**Keeping long bodies responsive:** the editor keeps each paragraph's parsed
-runs and wrapped lines. On each key press it re-parses and rewraps only the
-edited paragraph and the ones below whose lines moved, and redraws only the
-band of changed lines (D7).
+**Keeping long bodies responsive:** each key press edits one line, re-reads
+the line table from that line down (a `memchr` and a fence check per line;
+lines are not parsed), and lays out only the lines on screen; lines above the edit
+keep their layout. Only the band from the first changed row to the bottom of
+the screen is pushed (D7), so the keyboard's key highlight goes with it. A
+scroll, a selection or a new box pushes from the top of the text area down;
+the first draw pushes the whole screen. Checked in the
+emulator with a 100 KB note: typing at the end pushed only a band.
 
 - **Why:** the owner wants bold, italic and underline to look formatted while
   editing, not only when viewing. Keeping Markdown underneath keeps files,
@@ -384,53 +392,49 @@ band of changed lines (D7).
 
 ### D11. The editor screen and keyboard
 
-**Interim editing (tasks 2.4, 3.4 and 3.5, until 7.2):**
-- New and Quick note type the note on CrossPoint's `KeyboardEntryActivity`:
-  up to 60 bytes become the title; longer text (up to 300 bytes) is kept
-  whole as the body, with a title cut at a word (`lib/PimUi` `PimNoteEdit.h`).
-  Cancelling creates nothing; after saving the note view opens.
-- Tapping a note's title edits it on that keyboard (one line; an emptied title
-  keeps the old one).
-- Tapping the body opens `PimEditorActivity` in its plain-text first form
-  (task 3.5, brought forward from 7.2 because the full-screen keyboard was
-  getting in the way of testing): the text on ruled lines at the top with a
-  cursor, placed by tapping or moved with the buttons, and the keyboard under
-  it with an Enter key before OK (two key widths taken from Space). Lines wrap
-  after spaces (`lib/PimUi` `PimTextEdit.*`); the view scrolls to keep the
-  cursor line shown. OK saves; Back cancels. The body is edited as Markdown
-  source: list markers and `**` are shown, not hidden.
-- A body over `kBodyEditMax` (8000 bytes), or one with CR line ends, gets Add
-  a line instead (appends, so it is never flattened). Each key re-wraps the
-  whole text at about one measure per word; 8000 bytes bounds that and the
-  copy. Not yet timed on a device.
-- Interim departures from `pim-text-entry` until 7.2: the body is shown as
-  Markdown source while editing ("Bodies are formatted while editing"), and
-  bodies over 8000 bytes only take added lines ("Long bodies remain
-  editable").
-- Why not FreeInkUI's `text-area` here, though markers are shown as typed:
-  it measures a line's prefix once per character (this wrap measures once per
-  word, which matters at 8000 bytes), it has no tap-to-position mapping, and
+**Where the editor is used (7.2, owner choices 2026-12-10):**
+- New and Quick note open `PimEditorActivity` in Body mode. On OK the first
+  line that isn't blank gives the title: its visible text, trimmed, cut at a
+  word if over 60 bytes. The body is the text after that line, or the whole
+  text if the title was cut (`lib/PimUi` `PimNoteEdit.h` `noteFromEditor`).
+  An empty title creates nothing; cancelling creates nothing.
+- Tapping a note's body, or Details > Note text, opens Body mode on the whole
+  body. Tapping the title, or Details > Title, opens Title mode: one line of
+  plain text, with no Enter key and no formatting row (`kTitleEditMax`; an
+  emptied title keeps the old one). The 3.5 plain-text editing and Add a line
+  are gone.
+- Lists work as in a word processor: Enter in a list item starts the next
+  item (same bullet, next number, an unticked box); Enter in an empty item
+  ends the list; Backspace at the start of an item removes its marker first.
+- Why not FreeInkUI's `text-area`: it can't hide markers (above), it measures
+  a line's prefix once per character, it has no tap-to-position mapping, and
   it shows the cursor at a soft wrap at the end of the earlier line.
-- Known limits: cursor placement is left-to-right only, so right-to-left text
-  (Hebrew and Arabic layouts) gets wrong cursor positions, as in the note
-  view. The text is a `std::string` reserved at the limit once; past the
-  SDK's 4 KB internal-RAM threshold malloc puts it in PSRAM.
+- Known limits: caret placement is left-to-right only, so right-to-left text
+  (Hebrew and Arabic layouts) gets wrong caret positions, as in the note
+  view. Dragging a selection's ends could not be checked in the emulator (its
+  driver has no drag); it needs a device check.
 
 `PimEditorActivity` is modelled on `KeyboardEntryActivity`. It drives the
 keyboard with its own `fui::Frame` and `TouchHoldRouter`, because the keyboard
-needs the same tap and long-press routing (alternate characters now, key
-repeat on hold with 7.2); the contributor guide names this as the one allowed
+needs the same tap and long-press routing (alternate characters on a long
+press; key repeat on hold is not built yet); the contributor guide names this as the one allowed
 exception.
 
-**Layout, top to bottom (7.2; 3.5 has only the text area and the keyboard):**
-- the text area;
+**Layout, top to bottom (Body mode; Title mode has only the text and keys):**
+- the text area, on dotted rules;
 - a 48 px formatting row (Bold, Italic, Underline, Bulleted list, Checkbox,
-  Heading; six 80 px buttons), whose B/I/U buttons show when a pending style is
-  on;
-- a 64 px suggestion bar (three 160 px cells);
+  Heading; six equal buttons, 80 px at 480 px wide). A button is drawn filled when its style or line
+  kind applies at the caret or to the selection, or is pending. Heading cycles
+  H1, H2, H3, plain;
+- a 64 px suggestion bar (three 160 px cells), left empty until 7.4 (owner's
+  choice: keep the space now so the layout doesn't move later);
 - the keyboard.
 
-**Selecting:** a long press selects a word, and its ends can then be dragged.
+**Selecting:** a long press (500 ms, within 16 px) selects a word, shown in
+white on black with a small handle under each end; the lift after it is not a
+tap. A touch that starts on a handle drags that end, 24 px above the finger
+so the text stays visible. `MappedInputManager::wasScreenLongPress` isn't
+used: it suppresses the rest of the contact, which the drag needs.
 
 **Typing aids:**
 - auto-capitalise and double-space full stop run in the editor's key handler;
@@ -970,7 +974,7 @@ Delete was first placed inside Details; since the owner's review of 2026-12-08 i
 
 Testing groups 1-3 in the emulator showed that the right-swipe Back (D6) is not discoverable (and not possible in the emulator), that Edit then a popup is slow for notes, and that tasks need grouping. The owner chose:
 - **Back in the action bar** on every PIM screen, first, greyed when the history has nothing behind the current screen. An action bar still has at most four actions, so list bars are Back / New / Search / Show..., record bars Back / New / Delete / Details, Trash Back / Restore / Delete / Empty, and the Calendar's Today moves to the view row. The swipe and button actions still work. At about 120 px a button, longer labels are shortened: the Launcher's Continue reading is "Resume", Trash's Delete now and Empty Trash are "Delete" and "Empty" (their confirmations keep the full words), the picker's pages are "Previous" / "Next", and moving notes ends with Back instead of Done (shown to the owner 2026-12-08, awaiting comment). Rejected: a Back arrow in the title row (the owner preferred the bar) and a hardware button only.
-- **Record bar Back / New / Delete / Details.** Edit goes: notes are edited by tapping the title or the body (the title on the keyboard, the body in the 3.5 editor until 7.2 adds formatting), and a task's title the same way. Link moves into Details. New on a task opened from Tasks makes a subtask, so building "Fix fence" with its steps needs no menu.
+- **Record bar Back / New / Delete / Details.** Edit goes: notes are edited by tapping the title or the body (both in `PimEditorActivity`, D11: Title and Body mode), and a task's title the same way, on CrossPoint's keyboard. Link moves into Details. New on a task opened from Tasks makes a subtask, so building "Fix fence" with its steps needs no menu.
 - **Details is a menu that saves each choice** (not OK/Cancel): it nests (Category, then a new name; Add note, then new or existing), and a Cancel after a nested save would be confusing. A task's Details: Title, Due date, Priority, Repeat, Category, Add note, Link, then notebook and "Also a" (6.2, D33; Private in 11.1).
 - **Ruled note body:** faint lines (a dotted line, as e-ink has no grey that refreshes cleanly) at the body's line pitch, under the title.
 - **Task categories are store tags.** Tags already have user-typed, case-insensitive unique names, sync and trash rules (core-data-model D6, `PimStore::tagItem`), so no store format change is needed. A task has at most one; choosing another replaces it. The Category list and the Tasks filter list every tag, so tags from a Joplin import appear too (accepted). The Tasks title bar holds the category filter (All, each tag, No category) in place of the notebook picker, and Tasks shows every notebook; new tasks still go to the default notebook. Rejected: a new task field (store format, sync and migration changes) and notebooks as categories (the owner wants categories for tasks alone).
@@ -1092,7 +1096,7 @@ text; first and last name are separate entries.
 
 ### D33. The complete Details menu (6.2)
 
-- **Order:** each view's own lines (the note view: Title, Add a line, Note text; the task and event views: Title, their role's settings, Add note; the contact view: its fields, Add note), then the shared lines from `PimRecordScreen::showDetails()`: Link, "Notebook: <name>" (the default notebook when its own is gone), "Also a...", then "Task settings...", "Event settings..." or "Contact settings..." for each other role the item has. A note has no settings line: its text is edited on its view. Each choice saves at once (D28).
+- **Order:** each view's own lines (the note view: Title, Note text; the task and event views: Title, their role's settings, Add note; the contact view: its fields, Add note), then the shared lines from `PimRecordScreen::showDetails()`: Link, "Notebook: <name>" (the default notebook when its own is gone), "Also a...", then "Task settings...", "Event settings..." or "Contact settings..." for each other role the item has. A note has no settings line: its text is edited on its view. Each choice saves at once (D28).
 - **Also a... (owner 2026-12-10, "One line, then ticks"):** a popup of Note, Task, Event and Contact marked "[x]" or "[  ]" (the UI font has no tick glyph). Adding Task or Event goes through Make it a task and Schedule it (D32), so an event asks for its date and time, and a repeating item gains neither. Adding Note or Contact just adds the role; a new contact keeps its title until a name is typed. Removing asks first ("Remove Event?" and every field that goes, spec "Unticking asks first"); the last role can't be removed. A repeating task losing its event role gets the event's start as its due date, so it can still be saved and counted. Removing the role of the open view replaces it with the view of the main role left.
 - **Other roles' settings (owner, "A line per role"):** the task, event and contact settings moved from their views into `PimRecordScreen` (`PimRecordSettings.cpp`, `PimRecordContact.cpp`), so every view offers the same choices. `addRoleSettings()` lists a role's settings once, for the view's own lines and for the "... settings" popup, and the base runs them. Each edit reads the item when it starts, so the contact view no longer keeps a copy (`card`). The event view keeps its own date handling through two virtual functions: `eventDate()` (the occurrence shown) and `moveEventTo()` (asks Only/All dates for a series); the other views move the whole event.
 - **Two ways to save:** `saveItem()` changes the whole item at once: task and contact fields, roles, notebook, repeat. `saveShown()` is for what the event view shows of one date (title, time, location): there a series first asks "Only <date>" or "All dates". Task or contact fields are never saved to one date only: an occurrence copy keeps only the event role. A failed save now shows "Not saved".

@@ -91,8 +91,8 @@ class PimScreen : public Activity, protected UiAppHost {
   // message of up to six lines; `onConfirm` runs on the loop task.
   void confirmAction(const char* title, const char* message, const char* confirmLabel, std::function<void()> onConfirm,
                      const char* cancelLabel = nullptr);
-  // New and Quick note: the keyboard, then the typed note in `notebook`,
-  // opened in its view. Nothing is created if the keyboard is cancelled.
+  // New and Quick note: the note editor, then the note in `notebook`, opened
+  // in its view. Nothing is created if the editor is cancelled or the title is empty.
   // With `attachTo`, the note is attached to that item and opened in this
   // screen's app, as linked items are (Add note).
   void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{});

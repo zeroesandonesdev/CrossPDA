@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) done 2026-12-10. Next: 7.2 (the `StyledTextArea` editor, approved); ask the owner before 7.3.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10. Next: 7.3 (word-list generator), needs the owner's go-ahead.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -321,15 +321,10 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     breaking, headings moved to the next page, ticking on the first and last
     page and the tick after a restart, all checked. Not checked: Back to the
     same page (gesture). The view derives from `PimRecordScreen` (3.2).
-  - Interim note editing and Quick note (2.4, design D11 "Interim editing"):
-    `PimScreen::newNote()` (list New, view New, and the Quick note button
-    action, into the default notebook) opens CrossPoint's keyboard and
-    creates the note. Since 3.4 the title and body are edited by tapping
-    them (see 3.4 and 3.5 below). Limits: 300 bytes for a new note or an
-    added line, 8000 for a body edited whole, titles up to 120. Emulator: Quick note by Left hold landed
-    "buy milk" in Inbox and opened it; Add a line; New then cancel created
-    nothing; a 300-byte body fits. 7.2 adds formatting and replaces keyboard
-    typing for new notes and titles.
+  - New note and Quick note (2.4, replaced in 7.2): `PimScreen::newNote()`
+    (list New, view New, and the Quick note button action, into the default
+    notebook) opens the styled editor (7.2 below); the first line becomes the
+    title. Cancelling, or an empty title, creates nothing.
   - Delete and Trash (2.5, design D25): Delete is on the record bar since
     3.4.
     `PimScreen::confirmDelete()` names the effect (one whole sentence per
@@ -387,9 +382,9 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   - Record bar and tap-to-edit (3.4, design D28): record views are
     Back / New / Delete / Details (`PimRecordScreen`: `onNew()`,
     `onDetails()`, Delete calls `confirmDelete()`). Note view: tapping the
-    title edits it (CrossPoint's keyboard); tapping the body opens the note
-    editor (3.5); dotted ruled lines under each line and on down the page;
-    Details offers Title / Add a line / Note text. Task view: tapping the
+    title edits it (the editor's Title mode since 7.2); tapping the body opens
+    the note editor; dotted ruled lines under each line and on down the page;
+    Details offers Title / Note text. Task view: tapping the
     title edits it; New on a task opened from Tasks makes a subtask
     (`addSubtask`, last); Details holds the old Edit list. A subtask's own
     view also counts as opened from Tasks, so New there makes a third level,
@@ -404,8 +399,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     (`STR_PIM_ENTER`; owner kept "Enter", 2026-12-08) before OK. Word wrap and cursor maths in `lib/PimUi`
     `PimTextEdit.*` (12 PC tests); the view scrolls to the cursor line. OK
     returns a `KeyboardResult`, Back cancels (unsaved typing is dropped).
-    Bodies up to `kBodyEditMax` (8000 bytes, no CR) are edited whole, others
-    get Add a line. Text measuring shared with the note view in
+    Since 7.2 this plain-text path is only the editor's Title mode. Text
+    measuring shared with the note view in
     `PimTextRender.*` (also `drawRule()`). The keyboard part (layer with
     Enter, tap routing) is copied from `KeyboardEntryActivity`, which is
     unchanged (design D11). Not yet timed on a device: a key press in an
@@ -639,6 +634,36 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     the device; not yet measured there (7.2's emulator/device check). The
     parser fix that came with it: an escaped `\*` or `\</u>` no longer
     closes a run, and `\~` is an escape.
+  - Styled note editor (7.2, design D10/D11): `PimEditorActivity` has two
+    modes. Title: one plain line, no Enter, no formatting row. Body: the
+    Markdown body shown formatted with markers hidden (`StyledTextArea` in
+    `src/activities/pim/`), Enter, a formatting row (B, I, U, bullet,
+    checkbox, H; filled when on), an empty 64 px space for 7.4's
+    suggestions, long press (500 ms, hand-timed, because
+    `wasScreenLongPress` would also cancel the keys' long presses) to
+    select a word, handles to drag its ends. Library: `lib/PimUi`
+    `PimStyledDoc.*` (body in PSRAM up to `kStyledBodyMax` 900 KiB, line
+    table, caret/selection, keys and buttons; `open()` refuses a body that
+    is too long or won't fit, and the editor then cancels), `PimStyledLayout.*`
+    (the editor's own wrap: it keeps every space, unlike the view's),
+    `noteFromEditor` in `PimNoteEdit.h`, markers in `PimStyledEdit.h`.
+    Owner choices 2026-12-10: new note = editor with first line as title;
+    note title = editor, one line; word-processor lists; keep the
+    suggestion space now. Typing pushes only the band from the first changed
+    row down (`displayWindow`; `CROSSPDA_NO_DISPLAY_WINDOW` in
+    `PimTextRender.h`). Emulator: typing, bold as you type, Bold on a
+    long-press selection, list Enter/end, bullet and heading buttons,
+    Title mode, OK (title from first line), Back, a 100 KB note (each key
+    pushed a band, never the full screen) and a caret tap in the same row,
+    all checked. Not checked: handle dragging (the emulator driver has no
+    drag), the Left/Right buttons (the emulator's arrow keys are not
+    Left/Right in the editor), and device timing. Known open items from
+    review: `StyledTextArea`'s scroll/band maths has no host tests (it could
+    move into `lib/PimUi` behind `TextMeasure`); each key rescans the line
+    table below the edit (could shift offsets when `belowChanged` is false);
+    a very long single paragraph is re-laid out per key; whole-body copies
+    when opening and saving (up to about 4x the body) are not probed. Sizes:
+    x4pro 5,697,938 B; default 5,476,183 B (strings only).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

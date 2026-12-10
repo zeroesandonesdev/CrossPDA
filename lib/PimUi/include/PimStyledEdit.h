@@ -78,8 +78,9 @@ struct BodyChange {
 // start the byte after's.
 uint8_t styleAt(const StyledLine& line, uint32_t col);
 // The word the caret is inside (word bytes on both sides of `col`), as
-// [start, end). False at a word's edge or between words.
-bool wordAround(const StyledLine& line, uint32_t col, uint32_t& start, uint32_t& end);
+// [start, end). False at a word's edge or between words; with `touching`, a
+// word ending or starting at `col` counts too.
+bool wordAround(const StyledLine& line, uint32_t col, uint32_t& start, uint32_t& end, bool touching = false);
 // Whether every byte in [start, end) that shows `bit` has it; false if none
 // does. Spaces show underline but not bold or italic.
 bool allHaveStyle(const StyledLine& line, uint32_t start, uint32_t end, uint8_t bit);
@@ -103,8 +104,7 @@ bool deleteText(PString& body, const StyledLine& from, uint32_t fromCol, const S
 bool splitLine(PString& body, const StyledLine& line, uint32_t col, const char* newPrefix, BodyChange& change);
 // Adds `bit` to [start, end), or removes it if every byte there that shows
 // it has it (see allHaveStyle).
-bool toggleStyle(PString& body, const StyledLine& line, uint32_t start, uint32_t end, uint8_t bit,
-                 BodyChange& change);
+bool toggleStyle(PString& body, const StyledLine& line, uint32_t start, uint32_t end, uint8_t bit, BodyChange& change);
 enum class StyleButton : uint8_t {
   Changed,  // the selection or word changed
   Pending,  // only `typingStyle` changed
@@ -116,5 +116,17 @@ enum class StyleButton : uint8_t {
 // change `typingStyle` follows the word.
 StyleButton pressStyleButton(PString& body, const StyledLine& line, uint32_t selStart, uint32_t selEnd, uint8_t bit,
                              uint8_t& typingStyle, BodyChange& change);
+
+// --- Line kinds (the formatting row's list and heading buttons, and Enter) ---
+
+// The marker that makes `line` a `kind` line: "- ", "- [ ] ", "# " to
+// "### " (`level` 1-3), or "" for any other kind. A list line's indent is kept.
+void markerFor(const char* body, const StyledLine& line, BlockKind kind, uint8_t level, PString& out);
+// The marker Enter starts the next line with: a list item's next item (an
+// unticked box; the number plus one), else "".
+void continuationMarker(const char* body, const StyledLine& line, PString& out);
+// Gives the line `marker` in place of its own, keeping its text. False for
+// code lines, or if the text can't show the same after it.
+bool setLineMarker(PString& body, const StyledLine& line, const char* marker, BodyChange& change);
 
 }  // namespace pim::ui

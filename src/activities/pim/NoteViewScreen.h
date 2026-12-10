@@ -44,14 +44,13 @@ class NoteViewScreen final : public PimRecordScreen {
   // Under RenderLock: shows `note`, keeping the page.
   void show(pim::Item& note, bool ok);
   void toggleBox(uint32_t block);
-  enum class EditPart : uint8_t { Title, AddLine, Body };  // Details order (then the shared lines, design D33)
+  enum class EditPart : uint8_t { Title, Body };  // Details order (then the shared lines, design D33)
   void editPart(uint8_t part) override;
   void edit(EditPart part);
   void editBody();
   void saveEdit(EditPart part, const std::string& text);
   void turnPage(uint32_t to);
   void drawLine(const pim::ui::LaidLine& line, int16_t left, int16_t top) const;
-  void drawMarker(const pim::ui::LaidLine& line, int16_t left, int16_t top) const;
   static void onBoxEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onTitleEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onBodyEvent(const freeink::ui::ActionEvent& event, void* user);

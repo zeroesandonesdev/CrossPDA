@@ -5,6 +5,7 @@
 #include <I18n.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 
 #include "HapticFeedback.h"
@@ -28,6 +29,15 @@ constexpr int kSide = 16;
 constexpr int kMinGap = 6;
 constexpr int kPanelPadding = 4;
 
+// Body mode, above the keys (design D11 layout).
+constexpr int kFormatHeight = 48;
+constexpr int kSuggestHeight = 64;  // the word suggestions' place (7.4), empty until then
+// Timed here rather than with MappedInputManager::wasScreenLongPress, which
+// cancels the rest of any contact, so it would also eat the keys' long presses.
+constexpr unsigned long kLongPressMs = 500;
+constexpr int kTouchSlop = 16;  // a touch moving further is not a long press
+constexpr int kDragLift = 24;   // a dragged end sits above the finger, so it stays visible
+
 int keyGap(const ThemeMetrics& metrics) { return std::max(metrics.keyboardKeySpacing, kMinGap); }
 
 int keysHeight(const ThemeMetrics& metrics, const int rows) {
@@ -36,16 +46,17 @@ int keysHeight(const ThemeMetrics& metrics, const int rows) {
 
 }  // namespace
 
-PimEditorActivity::PimEditorActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title,
-                                     std::string text, const size_t maxLength)
+PimEditorActivity::PimEditorActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string header,
+                                     std::string text, const Mode mode, const size_t maxLength)
     : Activity("PimEditor", renderer, mappedInput),
-      title(std::move(title)),
+      header(std::move(header)),
+      mode(mode),
       maxLength(maxLength),
-      text(std::move(text)) {}
+      text(std::move(text)),
+      area(renderer) {}
 
 void PimEditorActivity::onEnter() {
   Activity::onEnter();
-  text.reserve(maxLength);  // one block for the whole edit, not a copy per doubling
   layoutId = keyboard_layouts::startingLayout();
   const uint16_t enabledLayouts = keyboard_layouts::enabled();
   showLangKey = (enabledLayouts & (enabledLayouts - 1)) != 0;
@@ -54,8 +65,25 @@ void PimEditorActivity::onEnter() {
   {
     RenderLock lock;
     buildLayer();
-    cursor = text.size();
-    rewrap();
+    if (mode == Mode::Body) {
+      // The body moves to PSRAM; the copy it came in is freed.
+      const bool opened = area.doc().open(text.data(), text.size());
+      std::string().swap(text);
+      if (!opened) {  // too long, or no room: leave the note as it is
+        LOG_ERR("PIM", "Editor: body not opened");
+        ActivityResult result;
+        result.isCancelled = true;
+        setResult(std::move(result));
+        finish();
+        return;
+      }
+      area.doc().setCaret(pim::ui::DocPos{area.doc().lineCount() - 1, UINT32_MAX});
+      refreshArea();
+    } else {
+      text.reserve(maxLength);  // one block for the whole edit, not a copy per doubling
+      cursor = text.size();
+      rewrap();
+    }
   }
   requestUpdate();
 }
@@ -70,7 +98,7 @@ void PimEditorActivity::buildLayer() {
   const uint8_t rowCount = std::min<uint8_t>(base.rowCount, fui::KeyboardLayoutBuffer::MAX_ROWS);
   std::copy(base.rows, base.rows + rowCount, layerRows);
   layer = fui::KeyboardLayout{layerRows, rowCount};
-  if (rowCount == 0) return;
+  if (rowCount == 0 || mode == Mode::Title) return;  // a title is one line: no Enter
   fui::KeyboardRow& bottom = layerRows[rowCount - 1];
   int spaceAt = -1;
   int okAt = -1;
@@ -100,22 +128,37 @@ fui::Rect PimEditorActivity::keyboardRect() const {
   const Rect content = UITheme::getContentArea(renderer);
   const int pageHeight = renderer.getScreenHeight();
   const int height = keysHeight(metrics, layer.rowCount);
-  const int y = pageHeight - metrics.buttonHintsHeight - height - (metrics.verticalSpacing - metrics.keyboardVerticalOffset);
+  const int y =
+      pageHeight - metrics.buttonHintsHeight - height - (metrics.verticalSpacing - metrics.keyboardVerticalOffset);
   return fui::Rect{static_cast<int16_t>(content.x), static_cast<int16_t>(y), static_cast<int16_t>(content.width),
                    static_cast<int16_t>(pageHeight - y)};
 }
+
+int PimEditorActivity::formatRowTop() const { return keyboardRect().y - kSuggestHeight - kFormatHeight; }
 
 PimEditorActivity::Area PimEditorActivity::textArea() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect content = UITheme::getContentArea(renderer);
   const pim_text::RendererMeasure measure(renderer);
-  Area area;
-  area.left = content.x + kSide;
-  area.width = content.width - 2 * kSide;
-  area.top = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
-  area.lineHeight = std::max(1, measure.lineHeight(TextFont::Body));
-  area.lines = std::max(1, (keyboardRect().y - metrics.verticalSpacing - area.top) / area.lineHeight);
-  return area;
+  Area a;
+  a.left = content.x + kSide;
+  a.width = content.width - 2 * kSide;
+  a.top = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+  a.bottom = (mode == Mode::Body ? formatRowTop() : keyboardRect().y) - metrics.verticalSpacing;
+  a.lineHeight = std::max(1, measure.lineHeight(TextFont::Body));
+  a.lines = std::max(1, (a.bottom - a.top) / a.lineHeight);
+  return a;
+}
+
+void PimEditorActivity::markChanged(const int y) {
+  if (y != StyledTextArea::kNothing) changedTop = std::min(changedTop, std::max(0, y));
+}
+
+void PimEditorActivity::refreshArea() {
+  const Area a = textArea();
+  area.setBox(a.left, a.top, a.width, a.bottom - a.top);
+  markChanged(area.refresh());
+  markChanged(formatRowTop());  // the format row shows the caret's styles, so it is always pushed
 }
 
 void PimEditorActivity::rewrap() {
@@ -125,37 +168,64 @@ void PimEditorActivity::rewrap() {
 }
 
 void PimEditorActivity::scrollToCursor() {
-  const Area area = textArea();
+  const Area a = textArea();
   const auto line = static_cast<uint32_t>(pim::ui::lineOfCursor(lines, cursor));
   if (line < firstLine) firstLine = line;
-  if (line >= firstLine + static_cast<uint32_t>(area.lines)) firstLine = line - area.lines + 1;
-  const auto lastFirst = static_cast<uint32_t>(std::max<int>(0, static_cast<int>(lines.size()) - area.lines));
+  if (line >= firstLine + static_cast<uint32_t>(a.lines)) firstLine = line - a.lines + 1;
+  const auto lastFirst = static_cast<uint32_t>(std::max<int>(0, static_cast<int>(lines.size()) - a.lines));
   firstLine = std::min(firstLine, lastFirst);
 }
 
 bool PimEditorActivity::insert(const char* out) {
   const size_t n = strlen(out);
-  if (n == 0 || (maxLength != 0 && text.size() + n > maxLength)) return false;
+  if (n == 0) return false;
   RenderLock lock;
+  if (mode == Mode::Body) {
+    if (!area.doc().type(out, n)) return false;
+    refreshArea();
+    return true;
+  }
+  if (maxLength != 0 && text.size() + n > maxLength) return false;
   text.insert(cursor, out, n);
   cursor += n;
   rewrap();
   return true;
 }
 
-void PimEditorActivity::backspace() {
-  if (cursor == 0) return;
+bool PimEditorActivity::backspace() {
   RenderLock lock;
+  if (mode == Mode::Body) {
+    if (!area.doc().backspace()) return false;
+    refreshArea();
+    return true;
+  }
+  if (cursor == 0) return false;
   const size_t from = pim::ui::previousChar(text.data(), cursor);
   text.erase(from, cursor - from);
   cursor = from;
   rewrap();
+  return true;
 }
 
-bool PimEditorActivity::moveCursor(const size_t to) {
-  if (to == cursor) return false;
+bool PimEditorActivity::enter() {
+  if (mode != Mode::Body) return false;
   RenderLock lock;
-  cursor = std::min(to, text.size());
+  if (!area.doc().enter()) return false;
+  refreshArea();
+  return true;
+}
+
+bool PimEditorActivity::moveCursor(const bool right) {
+  RenderLock lock;
+  if (mode == Mode::Body) {
+    if (!(right ? area.doc().moveRight() : area.doc().moveLeft())) return false;
+    refreshArea();
+    return true;
+  }
+  const size_t to =
+      right ? pim::ui::nextChar(text.data(), text.size(), cursor) : pim::ui::previousChar(text.data(), cursor);
+  if (to == cursor) return false;
+  cursor = to;
   scrollToCursor();
   return true;
 }
@@ -163,6 +233,11 @@ bool PimEditorActivity::moveCursor(const size_t to) {
 bool PimEditorActivity::moveLine(const int delta) {
   const pim_text::RendererMeasure measure(renderer);
   RenderLock lock;
+  if (mode == Mode::Body) {
+    if (!area.moveRow(delta)) return false;
+    refreshArea();
+    return true;
+  }
   const size_t line = pim::ui::lineOfCursor(lines, cursor);
   const long target = static_cast<long>(line) + delta;
   if (target < 0 || target >= static_cast<long>(lines.size())) return false;
@@ -173,14 +248,70 @@ bool PimEditorActivity::moveLine(const int delta) {
 }
 
 void PimEditorActivity::placeCursor(const int x, const int y) {
-  const Area area = textArea();
+  const Area a = textArea();
   const pim_text::RendererMeasure measure(renderer);
   RenderLock lock;
+  if (mode == Mode::Body) {
+    area.doc().setCaret(area.posAt(x, y));
+    refreshArea();
+    return;
+  }
   // The gap under the last whole ruled line counts as that line.
-  const int row = std::min((y - area.top) / area.lineHeight, area.lines - 1);
+  const int row = std::min((y - a.top) / a.lineHeight, a.lines - 1);
   const size_t line = std::min<size_t>(firstLine + static_cast<size_t>(row), lines.size() - 1);
-  cursor = pim::ui::cursorAtX(text.data(), text.size(), lines[line], x - area.left, measure, TextFont::Body);
+  cursor = pim::ui::cursorAtX(text.data(), text.size(), lines[line], x - a.left, measure, TextFont::Body);
   scrollToCursor();
+}
+
+bool PimEditorActivity::format(const Format button) {
+  RenderLock lock;
+  pim::ui::StyledDoc& doc = area.doc();
+  bool changed = false;
+  switch (button) {
+    case Format::Bold:
+      changed = doc.styleButton(pim::ui::kStyleBold) != pim::ui::StyleButton::Refused;
+      break;
+    case Format::Italic:
+      changed = doc.styleButton(pim::ui::kStyleItalic) != pim::ui::StyleButton::Refused;
+      break;
+    case Format::Underline:
+      changed = doc.styleButton(pim::ui::kStyleUnderline) != pim::ui::StyleButton::Refused;
+      break;
+    case Format::Bullets:
+      changed = doc.lineButton(pim::ui::LineButton::Bullet);
+      break;
+    case Format::Checkbox:
+      changed = doc.lineButton(pim::ui::LineButton::Checkbox);
+      break;
+    case Format::Heading:
+      changed = doc.lineButton(pim::ui::LineButton::Heading);
+      break;
+    case Format::Count:
+      break;
+  }
+  if (changed) refreshArea();
+  return changed;
+}
+
+bool PimEditorActivity::formatOn(const Format button) const {
+  const pim::ui::StyledDoc& doc = area.doc();
+  switch (button) {
+    case Format::Bold:
+      return doc.styleShown(pim::ui::kStyleBold);
+    case Format::Italic:
+      return doc.styleShown(pim::ui::kStyleItalic);
+    case Format::Underline:
+      return doc.styleShown(pim::ui::kStyleUnderline);
+    case Format::Bullets:
+      return doc.lineShown(pim::ui::LineButton::Bullet);
+    case Format::Checkbox:
+      return doc.lineShown(pim::ui::LineButton::Checkbox);
+    case Format::Heading:
+      return doc.lineShown(pim::ui::LineButton::Heading);
+    case Format::Count:
+      break;
+  }
+  return false;
 }
 
 bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
@@ -196,7 +327,12 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
       symbols = !symbols;
       shifted = false;
       buildLayer();
-      scrollToCursor();  // the keyboard's height, and so the lines shown, can change
+      // The keyboard's height, and so the lines shown, can change.
+      if (mode == Mode::Body) {
+        refreshArea();
+      } else {
+        scrollToCursor();
+      }
       return true;
     }
     case fui::QWERTY_KEY_LANG: {
@@ -206,16 +342,26 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
       layoutId = nextId;
       shifted = false;
       buildLayer();
-      scrollToCursor();
+      if (mode == Mode::Body) {
+        refreshArea();
+      } else {
+        scrollToCursor();
+      }
       return true;
     }
     case fui::QWERTY_KEY_ENTER:  // OK
-      setResult(KeyboardResult{text});
+      if (mode == Mode::Body) {
+        const pim::PString& body = area.doc().text();
+        setResult(KeyboardResult{std::string(body.data(), body.size())});
+      } else {
+        setResult(KeyboardResult{text});
+      }
       finish();
       return false;
     case fui::QWERTY_KEY_BACKSPACE:
-      backspace();
-      return true;
+      return backspace();
+    case kNewLineKey:
+      return enter();
     default: {
       const char* out = longPress ? fui::keyboardAltOutputFor(layer, value) : nullptr;
       if (!out) out = fui::keyboardOutputFor(layer, value);
@@ -230,6 +376,65 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
   }
 }
 
+bool PimEditorActivity::touchText(const bool pressedDown, const int downX, const int downY, const bool inContact,
+                                  const int heldX, const int heldY) {
+  const Area a = textArea();
+  if (pressedDown) {
+    touchDown = downY >= a.top && downY < a.bottom;
+    touchX = downX;
+    touchY = downY;
+    touchAt = millis();
+    longPressed = false;
+    bool start = false;
+    RenderLock lock;
+    if (area.handleAt(downX, downY, start)) {
+      dragging = true;
+      dragStart = start;
+      return true;
+    }
+  }
+  if (dragging) {
+    if (!inContact) {
+      dragging = false;
+      touchDown = false;
+      return true;
+    }
+    RenderLock lock;
+    pim::ui::StyledDoc& doc = area.doc();
+    const pim::ui::DocPos to = area.posAt(heldX, heldY - kDragLift);
+    const pim::ui::DocPos fixed = dragStart ? doc.selectionEnd() : doc.selectionStart();
+    const pim::ui::DocPos moved = dragStart ? doc.selectionStart() : doc.selectionEnd();
+    if (to == moved) return true;
+    doc.setSelection(fixed, to);
+    dragStart = to < fixed;  // the ends swap when one is dragged past the other
+    refreshArea();
+    requestUpdate();
+    return true;
+  }
+  if (!touchDown) return false;
+  if (!inContact) {
+    touchDown = false;
+    const bool used = longPressed;  // the lift after a long press is not a tap
+    longPressed = false;
+    return used;
+  }
+  if (longPressed) return true;
+  if (std::abs(heldX - touchX) > kTouchSlop || std::abs(heldY - touchY) > kTouchSlop) {
+    touchDown = false;  // a swipe, not a long press
+    return false;
+  }
+  if (millis() - touchAt < kLongPressMs) return false;
+  {
+    RenderLock lock;
+    area.doc().selectWord(area.posAt(touchX, touchY));
+    refreshArea();
+  }
+  longPressed = true;
+  haptic_feedback::touchAction(true);
+  requestUpdate();
+  return true;
+}
+
 void PimEditorActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     ActivityResult result;
@@ -242,40 +447,65 @@ void PimEditorActivity::loop() {
   int tapX = 0;
   int tapY = 0;
   const bool tapped = mappedInput.wasScreenTapped(tapX, tapY);
-  if (tapped && tapY < keyboardRect().y && tapY >= textArea().top) {
+  int downX = 0;
+  int downY = 0;
+  const bool pressedDown = mappedInput.wasScreenTouchDown(downX, downY);
+  int heldX = 0;
+  int heldY = 0;
+  const bool inContact = mappedInput.isScreenTouchHeld(heldX, heldY);
+
+  // The press edge itself: wasScreenTouchDown stays true while a tap is held.
+  int pressX = 0;
+  int pressY = 0;
+  const bool pressEdge = mappedInput.wasScreenTouchPressed(pressX, pressY);
+  if (mode == Mode::Body && touchText(pressEdge, pressX, pressY, inContact, heldX, heldY)) return;
+
+  const Area a = textArea();
+  if (tapped && tapY >= a.top && tapY < a.bottom) {
     placeCursor(tapX, tapY);
     touchRouter.reset();
     requestUpdate();
     return;
   }
+  const int formatTop = formatRowTop();
+  if (mode == Mode::Body && tapped && tapY >= formatTop && tapY < formatTop + kFormatHeight) {
+    const Rect content = UITheme::getContentArea(renderer);
+    const int count = static_cast<int>(Format::Count);
+    const int index = std::clamp((tapX - content.x) * count / std::max(1, content.width), 0, count - 1);
+    if (format(static_cast<Format>(index))) {
+      haptic_feedback::touchAction(false);
+      requestUpdate();
+    }
+    return;
+  }
 
   if (interactionsReady) {
-    int downX = 0;
-    int downY = 0;
-    const bool pressedDown = mappedInput.wasScreenTouchDown(downX, downY);
-    int heldX = 0;
-    int heldY = 0;
-    const bool inContact = mappedInput.isScreenTouchHeld(heldX, heldY);
-    const fui::TouchHoldRouter::Result result = touchRouter.update(
-        interactions, pressedDown, static_cast<int16_t>(downX), static_cast<int16_t>(downY), tapped,
-        static_cast<int16_t>(tapX), static_cast<int16_t>(tapY), inContact, millis());
+    const fui::TouchHoldRouter::Result result =
+        touchRouter.update(interactions, pressedDown, static_cast<int16_t>(downX), static_cast<int16_t>(downY), tapped,
+                           static_cast<int16_t>(tapX), static_cast<int16_t>(tapY), inContact, millis());
     if (result.event) {
       if (activate(result.event.value, result.event.longPress)) {
         haptic_feedback::touchAction(result.event.longPress);
+        RenderLock lock;
+        markChanged(keyboardRect().y);
         requestUpdate();
       }
       return;
     }
-    if (result.activeChanged) requestUpdate();
+    if (result.activeChanged) {
+      RenderLock lock;
+      markChanged(keyboardRect().y);
+      requestUpdate();
+    }
     if (pressedDown || tapped) return;
   }
 
   // The buttons move the cursor, which also scrolls a long note.
   bool moved = false;
   if (mappedInput.wasReleased(MappedInputManager::Button::Left)) {
-    moved = moveCursor(pim::ui::previousChar(text.data(), cursor));
+    moved = moveCursor(false);
   } else if (mappedInput.wasReleased(MappedInputManager::Button::Right)) {
-    moved = moveCursor(pim::ui::nextChar(text.data(), text.size(), cursor));
+    moved = moveCursor(true);
   } else if (mappedInput.wasReleased(MappedInputManager::Button::Up)) {
     moved = moveLine(-1);
   } else if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
@@ -284,33 +514,92 @@ void PimEditorActivity::loop() {
   if (moved) requestUpdate();
 }
 
+void PimEditorActivity::drawFormatRow() const {
+  const Rect content = UITheme::getContentArea(renderer);
+  const int top = formatRowTop();
+  const int count = static_cast<int>(Format::Count);
+  const int fontId = pim_text::fontFor(TextFont::Body);
+  for (int i = 0; i < count; ++i) {
+    const auto button = static_cast<Format>(i);
+    const int x = content.x + content.width * i / count;
+    const int w = content.width * (i + 1) / count - content.width * i / count;
+    const bool on = formatOn(button);
+    renderer.drawRect(x + 2, top + 4, w - 4, kFormatHeight - 8, true);
+    if (on) renderer.fillRect(x + 2, top + 4, w - 4, kFormatHeight - 8, true);
+    const int cx = x + w / 2;
+    const int cy = top + kFormatHeight / 2;
+    const char* label = nullptr;
+    uint8_t style = 0;
+    switch (button) {
+      case Format::Bold:
+        label = tr(STR_PIM_FORMAT_BOLD);
+        style = pim::ui::kStyleBold;
+        break;
+      case Format::Italic:
+        label = tr(STR_PIM_FORMAT_ITALIC);
+        style = pim::ui::kStyleItalic;
+        break;
+      case Format::Underline:
+        label = tr(STR_PIM_FORMAT_UNDERLINE);
+        style = pim::ui::kStyleUnderline;
+        break;
+      case Format::Bullets:
+        label = "\xE2\x80\xA2";  // •
+        break;
+      case Format::Checkbox:
+        renderer.drawRect(cx - 9, cy - 9, 18, 18, 2, !on);
+        break;
+      case Format::Heading:
+        label = tr(STR_PIM_FORMAT_HEADING);
+        style = pim::ui::kStyleBold;
+        break;
+      case Format::Count:
+        break;
+    }
+    if (!label) continue;
+    const EpdFontFamily::Style fontStyle = pim_text::fontStyle(style);
+    const int textW = renderer.getTextWidth(fontId, label, fontStyle);
+    const int textY = cy - renderer.getLineHeight(fontId) / 2;
+    renderer.drawText(fontId, cx - textW / 2, textY, label, !on, fontStyle);
+    if (style & pim::ui::kStyleUnderline) {
+      const int lineY = textY + renderer.getFontAscenderSize(fontId) + 2;
+      renderer.drawLine(cx - textW / 2, lineY, cx + textW / 2, lineY, !on);
+    }
+  }
+}
+
 void PimEditorActivity::render(RenderLock&&) {
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int pageWidth = renderer.getScreenWidth();
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, title.c_str());
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, header.c_str());
 
-  // The text, a line at a time, on dotted rules as in the note view.
-  const Area area = textArea();
-  const pim_text::RendererMeasure measure(renderer);
-  const int fontId = pim_text::fontFor(TextFont::Body);
-  const size_t cursorLine = pim::ui::lineOfCursor(lines, cursor);
-  char shown[256];
-  for (int row = 0; row < area.lines; ++row) {
-    const int y = area.top + row * area.lineHeight;
-    pim_text::drawRule(renderer, area.left, area.width, y + area.lineHeight - 2);
-    const size_t index = firstLine + static_cast<size_t>(row);
-    if (index >= lines.size()) continue;
-    const WrappedLine& line = lines[index];
-    const size_t n = pim_text::wholeChars(text.data() + line.start, line.end - line.start, sizeof(shown) - 1);
-    std::copy(text.data() + line.start, text.data() + line.start + n, shown);
-    shown[n] = '\0';
-    renderer.drawText(fontId, area.left, y, shown);
-    if (index == cursorLine) {
-      // Spaces may hang past the edge; the cursor stays at it.
-      const int x = area.left + std::min(area.width - 2, pim::ui::cursorX(text.data(), line, cursor, measure,
-                                                                          TextFont::Body));
-      renderer.fillRect(x, y + 2, 2, area.lineHeight - 4, true);
+  if (mode == Mode::Body) {
+    area.draw();
+    drawFormatRow();
+  } else {
+    // The text, a line at a time, on dotted rules as in the note view.
+    const Area a = textArea();
+    const pim_text::RendererMeasure measure(renderer);
+    const int fontId = pim_text::fontFor(TextFont::Body);
+    const size_t cursorLine = pim::ui::lineOfCursor(lines, cursor);
+    char shown[256];
+    for (int row = 0; row < a.lines; ++row) {
+      const int y = a.top + row * a.lineHeight;
+      pim_text::drawRule(renderer, a.left, a.width, y + a.lineHeight - 2);
+      const size_t index = firstLine + static_cast<size_t>(row);
+      if (index >= lines.size()) continue;
+      const WrappedLine& line = lines[index];
+      const size_t n = pim_text::wholeChars(text.data() + line.start, line.end - line.start, sizeof(shown) - 1);
+      std::copy(text.data() + line.start, text.data() + line.start + n, shown);
+      shown[n] = '\0';
+      renderer.drawText(fontId, a.left, y, shown);
+      if (index == cursorLine) {
+        // Spaces may hang past the edge; the cursor stays at it.
+        const int x =
+            a.left + std::min(a.width - 2, pim::ui::cursorX(text.data(), line, cursor, measure, TextFont::Body));
+        renderer.fillRect(x, y + 2, 2, a.lineHeight - 4, true);
+      }
     }
   }
 
@@ -343,7 +632,15 @@ void PimEditorActivity::render(RenderLock&&) {
   interactions.publish();
   interactionsReady = true;
 
-  renderer.displayBuffer();
+  // In Body mode only the band that changed is pushed, when that is known (design D7, D10).
+  const int pageHeight = renderer.getScreenHeight();
+  if (CROSSPDA_NO_DISPLAY_WINDOW || mode == Mode::Title || firstDraw || changedTop >= pageHeight) {
+    renderer.displayBuffer();
+  } else {
+    renderer.displayWindow(0, changedTop, pageWidth, pageHeight - changedTop);
+  }
+  firstDraw = false;
+  changedTop = INT_MAX;
 }
 
 #endif  // CROSSPDA_PIM

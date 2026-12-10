@@ -69,6 +69,9 @@ MarkdownBlock parseMarkdownLine(const char* text, uint32_t lineStart, uint32_t l
                                 PVector<MarkdownRun>& runs);
 // Whether a backslash before `c` hides itself and shows `c` as text.
 bool isMarkdownEscapable(char c);
+// The state after line [lineStart, lineEnd), without parsing its text, as
+// parseMarkdownLine() would leave it.
+void advanceLineState(const char* text, uint32_t lineStart, uint32_t lineEnd, MarkdownLineState& state);
 // Parses a whole body: one block per line, blank lines included. Uses about
 // 32 B of PSRAM per line and 20 B per run: for long bodies, parse only the
 // lines needed with parseMarkdownLine().

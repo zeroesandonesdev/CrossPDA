@@ -2,6 +2,38 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-10 (pim-apps-ui 7.2: the styled note editor)
+
+- Built 7.2 on the 7.1 caret map. `PimEditorActivity` now has Title and Body
+  modes; Body shows the Markdown formatted with markers hidden
+  (`StyledTextArea`), with a formatting row, an empty suggestion space, long
+  press to select a word and drag handles. New and Quick note use it (the
+  first line becomes the title); the note title uses Title mode; Add a line,
+  `kBodyEditMax` and the 300-byte new-note keyboard are gone.
+- Owner choices (asked this session): new note = editor, first line is the
+  title; note titles = editor, one line; lists behave as in a word processor
+  (Enter continues, Enter on an empty item ends, Backspace removes the marker
+  first); keep the 64 px suggestion space empty until 7.4.
+- New library code: `PimStyledDoc` (document, line table, caret, selection),
+  `PimStyledLayout` (the editor's own wrap, because the view's wrap collapses
+  spaces and the caret must stand on each one), list/heading marker helpers,
+  `advanceLineState`, `noteFromEditor`. `drawMarker` moved to `PimTextRender`.
+- Reviews (correctness, architecture, embedded, docs) led to fixes: a caret
+  move within a row is now pushed; dragging one handle past the other keeps
+  the fixed end; Bold can be removed across code lines; `topRow` is clamped
+  after an edit; a first line in code keeps the whole body; long-press word
+  selection shares `wordAround` (keeps "don't" whole); a handle can't catch a
+  format-row tap; `open()` refuses bodies over 900 KiB or that won't fit with
+  their line table (a body of only line breaks could have aborted); the memory
+  probe now counts string growth (doubling); `CROSSPDA_NO_DISPLAY_WINDOW`
+  defined once. Not changed, with reasons: `wasScreenLongPress` (it cancels
+  the keys' long presses too); a separate title activity (owner's choice).
+- Left open (in HANDOVER): no host tests for `StyledTextArea`'s scroll/band
+  maths; per-key line-table rescan and whole-body copies; handle drag, the
+  Left/Right buttons and device timing need the X4 Pro.
+- Checks: 1,641 PC tests pass; x4pro 5,697,938 B, default 5,476,183 B; the
+  emulator checks listed in HANDOVER.
+
 ## 2026-12-10 (pim-apps-ui 7.1: the caret map for the styled editor)
 
 - The owner approved 7.1 and 7.2 (7.3-7.4 later, after asking).

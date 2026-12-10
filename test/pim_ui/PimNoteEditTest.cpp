@@ -9,7 +9,7 @@ using namespace pim::ui;
 namespace {
 
 void typed(const std::string& text, PString& title, PString& body) {
-  noteFromTyping(text.c_str(), text.size(), title, body);
+  noteFromEditor(text.c_str(), text.size(), title, body);
 }
 
 }  // namespace
@@ -20,14 +20,26 @@ TEST(PimNoteEdit, ShortTextIsTheTitle) {
   typed("  Call the plumber ", title, body);
   EXPECT_EQ(title, "Call the plumber");
   EXPECT_TRUE(body.empty());
+  typed("", title, body);
+  EXPECT_TRUE(title.empty());
+  typed("\n  \n", title, body);
+  EXPECT_TRUE(title.empty());
+}
+
+// The first line with text is the title, as it shows; the rest is the body.
+TEST(PimNoteEdit, FirstLineIsTheTitle) {
+  PString title, body;
+  typed("\n# **Fencing** plan\n- [ ] Buy posts\nDig holes", title, body);
+  EXPECT_EQ(title, "Fencing plan");
+  EXPECT_EQ(body, "- [ ] Buy posts\nDig holes");
 }
 
 TEST(PimNoteEdit, LongTextIsKeptAsTheBody) {
   const std::string text =
       "Ask Bob about the gates and whether the posts should be set in concrete or gravel this time";  // 91 bytes
   PString title, body;
-  typed(text, title, body);
-  EXPECT_EQ(body, text.c_str());
+  typed(text + "\nmore", title, body);
+  EXPECT_EQ(body, (text + "\nmore").c_str());
   EXPECT_EQ(title, "Ask Bob about the gates and whether the posts should be set");
   EXPECT_LE(title.size(), kTypedTitleMax);
 
@@ -41,32 +53,23 @@ TEST(PimNoteEdit, LongTextIsKeptAsTheBody) {
   EXPECT_EQ(title.size(), kTypedTitleMax);  // 30 whole characters
 }
 
-TEST(PimNoteEdit, AddingLines) {
-  PString body;
-  appendLine(body, " - [ ] Buy posts ", 17);
-  EXPECT_EQ(body, "- [ ] Buy posts");
-  appendLine(body, "Dig holes", 9);
-  EXPECT_EQ(body, "- [ ] Buy posts\nDig holes");
-  body += "\n";
-  appendLine(body, "Done", 4);
-  EXPECT_EQ(body, "- [ ] Buy posts\nDig holes\nDone");
-  appendLine(body, "   ", 3);
-  EXPECT_EQ(body, "- [ ] Buy posts\nDig holes\nDone");
-}
-
-TEST(PimNoteEdit, BodiesUpToTheLimitAreEditedWhole) {
-  EXPECT_TRUE(bodyEditableWhole(PString("One line")));
-  EXPECT_TRUE(bodyEditableWhole(PString()));
-  EXPECT_TRUE(bodyEditableWhole(PString("Two\nlines")));
-  EXPECT_TRUE(bodyEditableWhole(PString(kBodyEditMax, 'x')));
-  EXPECT_FALSE(bodyEditableWhole(PString(kBodyEditMax + 1, 'x')));
-  EXPECT_FALSE(bodyEditableWhole(PString("Windows\r\nlines")));
-}
-
 TEST(PimNoteEdit, AnEmptyTitleKeepsTheOldOne) {
   PString title("Fencing plan");
   EXPECT_FALSE(titleFromTyping("   ", 3, title));
   EXPECT_EQ(title, "Fencing plan");
   EXPECT_TRUE(titleFromTyping(" Fence ", 7, title));
   EXPECT_EQ(title, "Fence");
+}
+
+TEST(PimNoteEdit, TitleFromAListOrCode) {
+  PString title;
+  PString body;
+  const std::string list = "- **Buy** posts\nmore";
+  noteFromEditor(list.data(), list.size(), title, body);
+  EXPECT_EQ(title, "Buy posts");
+  EXPECT_EQ(body, "more");
+  const std::string code = "```\nls -l\n```\nafter";
+  noteFromEditor(code.data(), code.size(), title, body);
+  EXPECT_EQ(title, "ls -l");
+  EXPECT_EQ(body, code.c_str());  // whole, so the block stays closed
 }

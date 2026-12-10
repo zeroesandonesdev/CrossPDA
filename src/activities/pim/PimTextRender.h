@@ -11,6 +11,13 @@
 
 // Note text on the screen, shared by the note view and the note editor: the
 // font for each kind of text, and measuring with the renderer.
+// The status strip and the editor push just the changed band with the SDK's
+// experimental displayWindow. Build with CROSSPDA_NO_DISPLAY_WINDOW=1 to
+// refresh the whole buffer instead (design D7).
+#ifndef CROSSPDA_NO_DISPLAY_WINDOW
+#define CROSSPDA_NO_DISPLAY_WINDOW 0
+#endif
+
 namespace pim_text {
 
 int fontFor(pim::ui::TextFont font);
@@ -22,6 +29,9 @@ void formatPlaceholder(char* out, size_t size, pim::ui::RunKind kind, const char
 // Bytes of `text` that fit `room`, not cutting a UTF-8 character.
 size_t wholeChars(const char* text, size_t length, size_t room);
 
+// A list item's bullet, number or tick box, before its text at `textX`, on
+// a line `height` tall at `y`.
+void drawMarker(const GfxRenderer& renderer, const pim::ui::MarkdownBlock& block, int textX, int y, int height);
 // A faint dotted rule, as on lined paper (e-ink has no grey that refreshes cleanly).
 void drawRule(const GfxRenderer& renderer, int left, int width, int y);
 

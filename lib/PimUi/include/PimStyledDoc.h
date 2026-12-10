@@ -1,0 +1,95 @@
+#pragma once
+
+// The styled editor's text (design D10, D11): the Markdown body, a table of
+// its lines, the caret and selection in visible columns, and the editing
+// rules behind the keys and the formatting row (owner choices 2026-12-10):
+// - Enter in a list item starts the next item; on an empty item it ends the
+//   list;
+// - Backspace at the start of a list item or heading removes its marker
+//   first, then joins the line to the one above;
+// - Bulleted list and Checkbox switch the selected lines (or the caret's line) on or off; Heading
+//   steps H1, H2, H3, then back to plain text.
+// Edits go through PimStyledEdit, so each changes nothing if it can't be
+// shown as asked.
+#include <PimItem.h>
+
+#include <cstddef>
+#include <cstdint>
+
+#include "PimStyledEdit.h"
+
+namespace pim::ui {
+
+// Bodies grow only to this size, under the store's 1 MB entry.
+constexpr size_t kStyledBodyMax = 900 * 1024;
+
+struct DocPos {
+  uint32_t line = 0;
+  uint32_t col = 0;  // in the line's visible text
+};
+inline bool operator==(const DocPos& a, const DocPos& b) { return a.line == b.line && a.col == b.col; }
+inline bool operator<(const DocPos& a, const DocPos& b) {
+  return a.line < b.line || (a.line == b.line && a.col < b.col);
+}
+
+enum class LineButton : uint8_t { Bullet, Checkbox, Heading };
+
+class StyledDoc {
+ public:
+  // False, leaving the document as it was, if the text is over
+  // kStyledBodyMax or PSRAM can't hold it and its line table.
+  bool open(const char* text, size_t length);
+  const PString& text() const { return body; }
+  uint32_t lineCount() const { return static_cast<uint32_t>(lines.size()); }
+  void readLine(uint32_t index, StyledLine& out) const;
+
+  DocPos caret() const { return caretPos; }
+  bool hasSelection() const { return !(caretPos == anchorPos); }
+  DocPos selectionStart() const { return anchorPos < caretPos ? anchorPos : caretPos; }
+  DocPos selectionEnd() const { return anchorPos < caretPos ? caretPos : anchorPos; }
+  uint8_t typingStyle() const { return typing; }
+
+  // Moves the caret; `select` keeps the other end of the selection. The
+  // typing style becomes the caret's.
+  void setCaret(DocPos at, bool select = false);
+  // Selects from `anchor` to `caret` (a dragged selection end).
+  void setSelection(DocPos anchor, DocPos caret);
+  // Selects the word at or touching `at`; with none, places the caret there.
+  void selectWord(DocPos at);
+  bool moveLeft();
+  bool moveRight();
+
+  // Edits. Each returns false, changing nothing, when it can't be made.
+  bool type(const char* text, size_t length);
+  bool backspace();
+  bool enter();
+  StyleButton styleButton(uint8_t bit);
+  bool lineButton(LineButton button);
+
+  // What the formatting row shows as on.
+  bool styleShown(uint8_t bit) const;
+  bool lineShown(LineButton button) const;
+
+  // The first line changed since the last call; lineCount() if none.
+  uint32_t takeChangedFrom();
+
+ private:
+  struct LineInfo {
+    uint32_t start = 0;
+    MarkdownLineState before;
+  };
+
+  void reindexFrom(uint32_t line);
+  void changed(uint32_t line);
+  bool deleteSelection();
+  DocPos clamped(DocPos at) const;
+
+  PString body;
+  PVector<LineInfo> lines = PVector<LineInfo>(1);  // never empty
+  DocPos caretPos;
+  DocPos anchorPos;
+  uint8_t typing = 0;
+  uint32_t changedFrom = UINT32_MAX;
+};
+
+}  // namespace pim::ui

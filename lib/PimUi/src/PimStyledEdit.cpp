@@ -3,6 +3,7 @@
 #include <PimMemory.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 #include "PimTextEdit.h"
@@ -201,8 +202,8 @@ void spaceStyles(const Chars& chars, PVector<uint8_t>& styles) {
   }
 }
 
-void appendContent(PString& out, const Chars& chars, const PVector<uint8_t>& styles, const int variant,
-                   const int tier, const bool paragraph) {
+void appendContent(PString& out, const Chars& chars, const PVector<uint8_t>& styles, const int variant, const int tier,
+                   const bool paragraph) {
   const LineStart start = lineStartOf(chars);
   uint32_t i = 0;
   while (i < chars.size()) {
@@ -252,6 +253,14 @@ void replace(PString& body, const uint32_t start, const uint32_t end, const PStr
 // checks need several copies of the line, and a body that grows may be
 // copied. Without this check a failed allocation would abort the firmware.
 bool roomFor(const size_t bodyCopy, const size_t lineLength) {
+  const PsramBuffer probe(bodyCopy + 12 * lineLength + 256);
+  return probe.ok();
+}
+
+// The same, for a body growing to `grown` bytes: past its capacity the string
+// allocates double while the old block is still held.
+bool roomFor(const PString& body, const size_t grown, const size_t lineLength) {
+  const size_t bodyCopy = grown > body.capacity() ? std::max(grown, 2 * body.capacity()) : grown;
   const PsramBuffer probe(bodyCopy + 12 * lineLength + 256);
   return probe.ok();
 }
@@ -395,7 +404,7 @@ uint8_t styleAt(const StyledLine& line, const uint32_t col) {
   return line.styles[0];
 }
 
-bool wordAround(const StyledLine& line, const uint32_t col, uint32_t& start, uint32_t& end) {
+bool wordAround(const StyledLine& line, const uint32_t col, uint32_t& start, uint32_t& end, const bool touching) {
   const auto word = [&line](const uint32_t i) {
     if (line.flags[i] & kCharLink) return false;
     if (isWordByte(line.text[i])) return true;
@@ -403,7 +412,9 @@ bool wordAround(const StyledLine& line, const uint32_t col, uint32_t& start, uin
     return line.text[i] == '\'' && i > 0 && i + 1 < line.size() && isWordByte(line.text[i - 1]) &&
            isWordByte(line.text[i + 1]);
   };
-  if (col == 0 || col >= line.size() || !word(col - 1) || !word(col)) return false;
+  const bool before = col > 0 && col <= line.size() && word(col - 1);
+  const bool after = col < line.size() && word(col);
+  if (touching ? !(before || after) : !(before && after)) return false;
   start = col;
   while (start > 0 && word(start - 1)) --start;
   end = col;
@@ -448,7 +459,7 @@ bool insertText(PString& body, const StyledLine& line, const uint32_t col, const
     return false;
   }
   const uint32_t lineLength = line.block.lineEnd - line.block.lineStart;
-  if (!roomFor(body.size() + length, lineLength + length)) return false;
+  if (!roomFor(body, body.size() + length, lineLength + length)) return false;
   const uint8_t typedStyle = line.isCode() ? 0 : style;
   Chars want;
   want.reserve(line.size() + length);
@@ -529,7 +540,7 @@ bool splitLine(PString& body, const StyledLine& line, const uint32_t col, const 
     return false;
   }
   const uint32_t lineLength = line.block.lineEnd - line.block.lineStart;
-  if (!roomFor(body.size() + prefixLength + 2, lineLength + prefixLength)) return false;
+  if (!roomFor(body, body.size() + prefixLength + 2, lineLength + prefixLength)) return false;
   const bool crlf = line.block.lineEnd < body.size() && body[line.block.lineEnd] == '\r';
 
   Chars first;
@@ -592,7 +603,7 @@ bool toggleStyle(PString& body, const StyledLine& line, const uint32_t start, co
   for (uint32_t i = start; i < end && !any; ++i) any = showsStyle(line, i, bit);
   if (!any) return false;
   const uint32_t lineLength = line.block.lineEnd - line.block.lineStart;
-  if (!roomFor(body.size() + 32, lineLength)) return false;
+  if (!roomFor(body, body.size() + 32, lineLength)) return false;
   const bool remove = allHaveStyle(line, start, end, bit);
   Chars want;
   want.reserve(line.size());
@@ -640,6 +651,94 @@ StyleButton pressStyleButton(PString& body, const StyledLine& line, const uint32
   if (!toggleStyle(body, line, start, end, bit, change)) return StyleButton::Refused;
   typingStyle = static_cast<uint8_t>(remove ? typingStyle & ~bit : typingStyle | bit);
   return StyleButton::Changed;
+}
+
+namespace {
+
+bool isListKind(const BlockKind kind) {
+  return kind == BlockKind::Bullet || kind == BlockKind::Numbered || kind == BlockKind::Checkbox;
+}
+
+// A list line's indent: its source before the marker.
+void appendIndent(const char* body, const StyledLine& line, PString& out) {
+  if (!isListKind(line.block.kind)) return;
+  for (uint32_t i = line.block.lineStart; i < line.block.lineEnd && isSpace(body[i]); ++i) out += body[i];
+}
+
+}  // namespace
+
+void markerFor(const char* body, const StyledLine& line, const BlockKind kind, const uint8_t level, PString& out) {
+  out.clear();
+  switch (kind) {
+    case BlockKind::Bullet:
+      appendIndent(body, line, out);
+      out += "- ";
+      break;
+    case BlockKind::Checkbox:
+      appendIndent(body, line, out);
+      out += "- [ ] ";
+      break;
+    case BlockKind::Heading:
+      out.append(std::clamp<uint8_t>(level, 1, 3), '#');
+      out += ' ';
+      break;
+    default:
+      break;
+  }
+}
+
+void continuationMarker(const char* body, const StyledLine& line, PString& out) {
+  out.clear();
+  const MarkdownBlock& block = line.block;
+  if (!isListKind(block.kind)) return;
+  appendIndent(body, line, out);
+  const uint32_t at = block.lineStart + static_cast<uint32_t>(out.size());  // the marker itself
+  if (block.kind == BlockKind::Numbered) {
+    uint32_t digits = at;
+    while (digits < block.lineEnd && body[digits] >= '0' && body[digits] <= '9') ++digits;
+    char number[16];
+    snprintf(number, sizeof(number), "%lu", static_cast<unsigned long>(block.number) + 1);
+    out += number;
+    out += body[digits];  // '.' or ')'
+    out += ' ';
+    return;
+  }
+  out += body[at];  // '-', '*' or '+'
+  out += block.kind == BlockKind::Checkbox ? " [ ] " : " ";
+}
+
+bool setLineMarker(PString& body, const StyledLine& line, const char* marker, BodyChange& change) {
+  change = BodyChange{};
+  if (line.isCode()) return false;
+  const size_t markerLength = std::strlen(marker);
+  if (std::memchr(marker, '\n', markerLength) || std::memchr(marker, '\r', markerLength)) return false;
+  const uint32_t lineLength = line.block.lineEnd - line.block.lineStart;
+  if (!roomFor(body, body.size() + markerLength, lineLength + markerLength)) return false;
+  // The new kind: what the marker parses to.
+  PString markerLine(marker);
+  markerLine += 'x';
+  MarkdownLineState state = line.before;
+  PVector<MarkdownRun> runs;
+  MarkdownBlock shape = parseMarkdownLine(markerLine.data(), 0, markerLine.size(), state, runs);
+  shape.contentStart = std::min<uint32_t>(shape.contentStart, markerLength);
+  Chars want;
+  want.reserve(line.size());
+  want.add(line, 0, line.size());
+  dropHeadingSpaces(want, shape);
+  Target target;
+  target.shape = shape;
+  target.before = line.before;
+  target.after = &line.after;
+  target.want = &want;
+  Checker checker;
+
+  PString candidate(marker);
+  candidate.append(body, line.block.contentStart, line.block.lineEnd - line.block.contentStart);
+  if (!shows(candidate.data(), candidate.size(), target, checker) && !writeLine(marker, target, candidate, checker)) {
+    return false;
+  }
+  replace(body, line.block.lineStart, line.block.lineEnd, candidate, change);
+  return true;
 }
 
 }  // namespace pim::ui

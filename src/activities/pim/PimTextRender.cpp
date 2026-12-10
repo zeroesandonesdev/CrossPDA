@@ -58,6 +58,37 @@ size_t wholeChars(const char* text, const size_t length, const size_t room) {
   return n;
 }
 
+void drawMarker(const GfxRenderer& renderer, const pim::ui::MarkdownBlock& block, const int textX, const int y,
+                const int height) {
+  const int fontId = fontFor(TextFont::Body);
+  const int markerX = textX - pim::ui::kMarkerWidth;
+  switch (block.kind) {
+    case pim::ui::BlockKind::Bullet:
+      renderer.drawText(fontId, markerX + 8, y, "\xE2\x80\xA2");  // •
+      break;
+    case pim::ui::BlockKind::Numbered: {
+      char number[16];
+      snprintf(number, sizeof(number), "%u.", static_cast<unsigned>(block.number));
+      const int w = renderer.getTextWidth(fontId, number);
+      renderer.drawText(fontId, textX - 8 - w, y, number);
+      break;
+    }
+    case pim::ui::BlockKind::Checkbox: {
+      const int size = std::min(22, height - 8);
+      const int boxX = markerX + 4;
+      const int boxY = y + (height - size) / 2;
+      renderer.drawRect(boxX, boxY, size, size, 2, true);
+      if (block.checked) {
+        renderer.drawLine(boxX + 4, boxY + size / 2, boxX + size / 2 - 1, boxY + size - 5, 3, true);
+        renderer.drawLine(boxX + size / 2 - 1, boxY + size - 5, boxX + size - 4, boxY + 4, 3, true);
+      }
+      break;
+    }
+    default:
+      break;
+  }
+}
+
 void drawRule(const GfxRenderer& renderer, const int left, const int width, const int y) {
   for (int x = left; x < left + width; x += 4) renderer.drawPixel(x, y);
 }
