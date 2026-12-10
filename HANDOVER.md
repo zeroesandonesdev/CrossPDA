@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6: 6.1 (Link picker), 6.2 (Details menu) and 6.3 (global search) done 2026-12-10. Next: 6.4 (approved); ask before group 7.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Next: group 7, not yet approved: ask the owner first.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -607,6 +607,20 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     (`pim::ui::linkableMatches()` in PimLinks). The search runs on the loop
     task, again on each Back: time it in 8.1 with bodies on the card.
     Sizes: x4pro 5,664,798 B, default 5,475,743 B (5 strings).
+  - New from a template (6.4, design D35): Organiser Settings has a
+    Templates row (notebook picker with None; settings area 9,
+    `ItemSettings`). When that notebook has items with the role New makes,
+    New asks first: the usual new item, then the templates by title
+    (`PimScreen::offerTemplates()`; the Calendar adds event templates after
+    its three choices). `pim::ui::newFromTemplate()` copies title, body,
+    roles, priority, tags, the subtask tree (breadth first, no recursion,
+    at most 100 items) and attached links; no dates, repeat, location or
+    contact fields (spec list only). Event templates ask date then start,
+    keeping the length. In a category-filtered Tasks list a copy without a
+    category gets the shown one (owner choices 2026-12-10). The copy is
+    linked under a parent only after the walk (New in the template's own
+    view would otherwise copy the copy). Sizes: x4pro 5,675,606 B,
+    default 5,475,903 B (2 strings).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

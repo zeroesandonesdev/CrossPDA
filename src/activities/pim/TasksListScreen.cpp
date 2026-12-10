@@ -108,6 +108,35 @@ const char* TasksListScreen::actionLabel(const uint8_t index) const {
   }
 }
 
+void TasksListScreen::newTopTask() {
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
+                                                           pim::ui::kTitleEditMax, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: new task keyboard");
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    pim::Item task;
+    task.roles = pim::kRoleTask;
+    pim::PimStore& store = PIM_SERVICE.store();
+    task.notebook = store.defaultNotebook();                                       // Tasks shows every notebook
+    if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;  // nothing typed
+    if (!store.createItem(task)) {
+      LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
+      return;
+    }
+    // Spec "Task categories": a task made while a category is shown gets it.
+    const pim::ui::CategoryFilter& shown = PIM_SERVICE.taskCategory();
+    if (shown.kind == pim::ui::CategoryFilter::Kind::Category &&
+        !pim::ui::setCategory(store, task.id, PIM_SERVICE.taskCategoryName())) {
+      LOG_ERR("PIM", "Category not set");
+    }
+    PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, pim::ui::AppSlot::Tasks, task.id);
+  });
+}
+
 void TasksListScreen::onAction(const uint8_t index) {
   app.clearTapFlash();
   if (index == kSearch) {
@@ -115,32 +144,19 @@ void TasksListScreen::onAction(const uint8_t index) {
     return;
   }
   if (index == kNew && PIM_SERVICE.isOpen()) {
-    auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
-                                                             pim::ui::kTitleEditMax, InputType::Text);
-    if (!keyboard) {
-      LOG_ERR("PIM", "OOM: new task keyboard");
-      return;
-    }
-    startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
-      if (result.isCancelled) return;
-      const std::string& text = std::get<KeyboardResult>(result.data).text;
-      pim::Item task;
-      task.roles = pim::kRoleTask;
-      pim::PimStore& store = PIM_SERVICE.store();
-      task.notebook = store.defaultNotebook();                                       // Tasks shows every notebook
-      if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;  // nothing typed
-      if (!store.createItem(task)) {
-        LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
-        return;
-      }
-      // Spec "Task categories": a task made while a category is shown gets it.
-      const pim::ui::CategoryFilter& shown = PIM_SERVICE.taskCategory();
-      if (shown.kind == pim::ui::CategoryFilter::Kind::Category &&
-          !pim::ui::setCategory(store, task.id, PIM_SERVICE.taskCategoryName())) {
-        LOG_ERR("PIM", "Category not set");
-      }
-      PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, pim::ui::AppSlot::Tasks, task.id);
-    });
+    // Tasks shows every notebook: new tasks go in the default one.
+    // A copy keeps the template's category; without one it gets the shown
+    // category, as a typed task does (owner 2026-12-10).
+    offerTemplates(
+        pim::kRoleTask, tr(STR_PIM_NEW_TASK), {PIM_SERVICE.store().defaultNotebook()}, [this] { newTopTask(); },
+        [](const pim::RecordId& made) {
+          pim::PimStore& store = PIM_SERVICE.store();
+          if (PIM_SERVICE.taskCategory().kind != pim::ui::CategoryFilter::Kind::Category ||
+              !pim::isZeroId(pim::ui::categoryOf(store, made))) {
+            return;
+          }
+          if (!pim::ui::setCategory(store, made, PIM_SERVICE.taskCategoryName())) LOG_ERR("PIM", "Category not set");
+        });
     return;
   }
   if (index != kShow) return;

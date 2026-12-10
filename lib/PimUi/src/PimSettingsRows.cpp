@@ -40,6 +40,7 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   if (settings.appearance.fullRefresh == FullRefresh::EveryNChanges) out[count++] = SettingRow::RefreshEvery;
   out[count++] = SettingRow::FirstWeekday;
   out[count++] = SettingRow::DateOrder;
+  out[count++] = SettingRow::Templates;
   out[count++] = SettingRow::Buttons;
   out[count++] = SettingRow::ReaderSettings;
   assert(count <= kMaxSettingRows);

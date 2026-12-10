@@ -19,6 +19,7 @@ enum class SettingRow : uint8_t {
   RefreshEvery,  // only shown with FullRefresh::EveryNChanges
   FirstWeekday,
   DateOrder,
+  Templates,       // opens the notebook picker (templates notebook)
   Buttons,         // opens the Buttons page
   ReaderSettings,  // opens CrossPoint's settings (including 12/24-hour time)
   HomeTap,
@@ -29,7 +30,7 @@ enum class SettingRow : uint8_t {
   RightHold,
 };
 
-constexpr size_t kMaxSettingRows = 8;
+constexpr size_t kMaxSettingRows = 9;
 // Choices for "refresh every N changes".
 constexpr uint8_t kRefreshEveryChoices[] = {5, 10, 15, 20, 30, 50};
 constexpr uint8_t kRefreshEveryChoiceCount = sizeof(kRefreshEveryChoices);

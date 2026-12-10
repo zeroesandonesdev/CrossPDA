@@ -240,3 +240,17 @@ TEST(PimSettings, CalendarViewRow) {
     EXPECT_EQ(row(decodeCalendar(fields)), (std::vector<int>{0, 1, 2, 3}));
   }
 }
+
+// Area 9: the templates notebook round-trips; none is not written.
+TEST(PimSettings, ItemsRoundTrip) {
+  ItemSettings items;
+  EXPECT_TRUE(encodeItems(items).empty());
+  items.templatesNotebook[0] = 7;
+  items.templatesNotebook[15] = 9;
+  const ItemSettings back = decodeItems(encodeItems(items));
+  EXPECT_EQ(back.templatesNotebook, items.templatesNotebook);
+  PVector<RawField> wrong(1);
+  wrong[0].tag = 1;
+  wrong[0].value.assign(3, 1);
+  EXPECT_TRUE(pim::isZeroId(decodeItems(wrong).templatesNotebook));
+}

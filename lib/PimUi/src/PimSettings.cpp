@@ -26,6 +26,8 @@ constexpr uint16_t kTagDayEndHour = 2;
 constexpr uint16_t kTagMonthTitles = 3;
 constexpr uint16_t kTagLastView = 4;
 constexpr uint16_t kTagViewRow = 5;
+// Area 9.
+constexpr uint16_t kTagTemplatesNotebook = 1;
 constexpr uint8_t kMaxLastView = 3;  // CalendarViewId::Month
 
 // The field's u8 value if it is one byte and in [low, high].
@@ -278,6 +280,8 @@ PimSettings loadSettings(const PimStore& store) {
   if (store.readSettings(kAreaNavigation, fields)) settings.navigation = decodeNavigation(fields);
   fields.clear();
   if (store.readSettings(kAreaCalendar, fields)) settings.calendar = decodeCalendar(fields);
+  fields.clear();
+  if (store.readSettings(kAreaItems, fields)) settings.items = decodeItems(fields);
   return settings;
 }
 
@@ -295,6 +299,34 @@ bool saveNavigation(PimStore& store, const NavigationSettings& settings) {
 
 bool saveCalendar(PimStore& store, const CalendarSettings& settings) {
   return store.writeSettings(kAreaCalendar, encodeCalendar(settings));
+}
+
+ItemSettings decodeItems(const PVector<RawField>& fields) {
+  ItemSettings settings;
+  for (const RawField& field : fields) {
+    if (field.tag == kTagTemplatesNotebook) {
+      RecordId id;
+      if (readId(field, id)) settings.templatesNotebook = id;
+    } else {
+      settings.unknown.push_back(field);
+    }
+  }
+  return settings;
+}
+
+PVector<RawField> encodeItems(const ItemSettings& settings) {
+  PVector<RawField> fields;
+  if (!isZeroId(settings.templatesNotebook)) {
+    PVector<RecordId> ids;
+    ids.push_back(settings.templatesNotebook);
+    addIds(fields, kTagTemplatesNotebook, ids);
+  }
+  addUnknown(fields, settings.unknown);
+  return fields;
+}
+
+bool saveItems(PimStore& store, const ItemSettings& settings) {
+  return store.writeSettings(kAreaItems, encodeItems(settings));
 }
 
 }  // namespace pim::ui

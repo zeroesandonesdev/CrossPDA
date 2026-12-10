@@ -5,6 +5,7 @@
 #include <PimButtons.h>
 #include <PimFrameLayout.h>
 #include <PimList.h>
+#include <PimTemplates.h>
 
 #include <atomic>
 
@@ -95,6 +96,21 @@ class PimScreen : public Activity, protected UiAppHost {
   // With `attachTo`, the note is attached to that item and opened in this
   // screen's app, as linked items are (Add note).
   void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{});
+  // New (spec "New from a template", design D35): with templates for `role`
+  // in the templates notebook, a popup of `newLabel` (which runs `plain`)
+  // then the templates; with none, `plain` at once. A copy goes where `use`
+  // says (an event's date question starts at `use.date`, else today), then
+  // `onMade` runs and the copy opens in its view.
+  void offerTemplates(uint8_t role, const char* newLabel, const pim::ui::TemplateUse& use, std::function<void()> plain,
+                      std::function<void(const pim::RecordId&)> onMade = {});
+  // The templates offered for `role`, at most kMaxTemplates (none if no notebook is set).
+  static pim::PVector<pim::RecordId> offeredTemplates(uint8_t role);
+  // Points `out` at each template's title (the popup copies them).
+  static void templateLabels(const pim::PVector<pim::RecordId>& templates, const char** out);
+  // Makes the copy; an event template asks its date and start first.
+  void useTemplate(const pim::RecordId& templateId, uint8_t role, pim::ui::TemplateUse use,
+                   std::function<void(const pim::RecordId&)> onMade = {});
+  static constexpr size_t kMaxTemplates = 20;
   // Search (design D34): the keyboard (with `again`, holding the last query),
   // then the results with `firstRole`'s group first (0: none); with `again`
   // they replace the current results.

@@ -335,7 +335,8 @@ settings (`pim-apps-ui` design D13).
 | 6 | Clock (fields added later) |
 | 7 | Security and typing (fields added later) |
 | 8 | Calendar views (below) |
-| 9–15 | Reserved. |
+| 9 | New items (below) |
+| 10–15 | Reserved. |
 
 Settings that may need to stay on one device (buttons, security) have areas
 of their own, so sync can leave those areas out. A missing field, or a value
@@ -394,6 +395,12 @@ Left and Right holds turn pages, whatever they are set to.
 Private records shown (with the PIN, task 11.1) gets its tag in this area
 too. Whether the last view used stays on one device is decided with sync.
 
+**Area 9, new items** (spec `pim-item-screens` "New from a template"):
+
+| Tag | Field | Type | Values (default first) |
+| --- | --- | --- | --- |
+| 1 | templates notebook | `id` | absent = none; the notebook whose items New offers as templates. Not written when none. A notebook that no longer exists offers no templates. |
+
 ## Spec coverage
 
 Every field the specs require has a tag above:
@@ -412,7 +419,8 @@ Every field the specs require has a tag above:
   CrossPDA settings (type `0x14`).
 - **`pim-appearance`, `pim-home`:** settings areas 2 and 3.
 - **`pim-item-screens`:** settings area 8 (Day view hours, Month titles,
-  the last view used for "Reopening", the view row).
+  the last view used for "Reopening", the view row) and area 9 (the
+  templates notebook).
 
 ## Open points
 

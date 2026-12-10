@@ -9,6 +9,7 @@
 
 #include <cstdio>
 
+#include "NotebookPickerScreen.h"
 #include "PimNavigation.h"
 #include "PimService.h"
 #include "activities/ActivityManager.h"
@@ -36,6 +37,8 @@ const char* rowLabel(const SettingRow row) {
       return tr(STR_PIM_FIRST_DAY);
     case SettingRow::DateOrder:
       return tr(STR_PIM_DATE_ORDER);
+    case SettingRow::Templates:
+      return tr(STR_PIM_TEMPLATES);
     case SettingRow::Buttons:
       return tr(STR_PIM_BUTTONS);
     case SettingRow::ReaderSettings:
@@ -133,7 +136,10 @@ const char* PimSettingsScreen::title() const {
   return page == pim::ui::SettingsPage::Buttons ? tr(STR_PIM_BUTTONS) : tr(STR_SETTINGS_TITLE);
 }
 
-void PimSettingsScreen::onEnterScreen() { app.on(kRowAction, &PimSettingsScreen::onRowEvent, this); }
+void PimSettingsScreen::onEnterScreen() {
+  app.on(kRowAction, &PimSettingsScreen::onRowEvent, this);
+  loadTemplatesName();
+}
 
 void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content*/) {
   const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
@@ -146,6 +152,8 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
     items[i].actionValue = static_cast<int16_t>(rows[i]);
     if (pim::ui::settingChoiceCount(rows[i]) > 0) {
       items[i].value = choiceLabel(rows[i], pim::ui::settingChoice(rows[i], settings), values[i]);
+    } else if (rows[i] == SettingRow::Templates) {
+      items[i].value = templatesName.empty() ? tr(STR_NONE_OPT) : templatesName.c_str();
     } else {
       items[i].value = ">";
     }
@@ -172,6 +180,10 @@ void PimSettingsScreen::openRow(const SettingRow row) {
   }
   if (row == SettingRow::ReaderSettings) {
     activityManager.goToSettings();
+    return;
+  }
+  if (row == SettingRow::Templates) {
+    pickTemplates();
     return;
   }
   const uint8_t count = pim::ui::settingChoiceCount(row);
@@ -205,6 +217,29 @@ void PimSettingsScreen::choose(const SettingRow row, const int index) {
   }
   if (!saved) LOG_ERR("PIM", "Setting not saved");
   requestUpdate();
+}
+
+void PimSettingsScreen::pickTemplates() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::RecordId current = PIM_SERVICE.settings().items.templatesNotebook;
+  // Starts as the current choice, so closing the picker changes nothing.
+  auto choice = std::make_shared<pim::RecordId>(current);
+  startActivityForResult(
+      std::make_unique<NotebookPickerScreen>(renderer, mappedInput, appSlot(), choice, current, true),
+      [this, choice](const ActivityResult&) {
+        pim::ui::ItemSettings items = PIM_SERVICE.settings().items;
+        items.templatesNotebook = *choice;
+        if (!PIM_SERVICE.setItems(items)) LOG_ERR("PIM", "Setting not saved");
+        loadTemplatesName();
+        requestUpdate();
+      });
+}
+
+void PimSettingsScreen::loadTemplatesName() {
+  const pim::Notebook* book =
+      PIM_SERVICE.isOpen() ? PIM_SERVICE.store().notebook(PIM_SERVICE.settings().items.templatesNotebook) : nullptr;
+  RenderLock lock;
+  templatesName = book ? book->name : pim::PString();
 }
 
 void PimSettingsScreen::onRowEvent(const fui::ActionEvent& event, void* user) {

@@ -102,17 +102,20 @@ void ContactViewScreen::onNew() {
   const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
   switch (appSlot()) {
     case pim::ui::AppSlot::Notes:
-      newNote(into);
+      offerTemplates(pim::kRoleNote, tr(STR_PIM_NEW_NOTE), {into}, [this, into] { newNote(into); });
       break;
     case pim::ui::AppSlot::Tasks:
-      newTask(into);
+      offerTemplates(pim::kRoleTask, tr(STR_PIM_NEW_TASK), {into}, [this, into] { newTask(into); });
       break;
     case pim::ui::AppSlot::Calendar:
-      newAppointment(today(), into);
+      offerTemplates(pim::kRoleEvent, tr(STR_PIM_NEW_APPOINTMENT), {into},
+                     [this, into] { newAppointment(today(), into); });
       break;
     default:
-      newContact(into, [this](const pim::RecordId& id) {
-        PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenContactView, appSlot(), id);
+      offerTemplates(pim::kRoleContact, tr(STR_PIM_NEW_CONTACT), {into}, [this, into] {
+        newContact(into, [this](const pim::RecordId& id) {
+          PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenContactView, appSlot(), id);
+        });
       });
       break;
   }

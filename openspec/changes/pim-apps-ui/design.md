@@ -448,14 +448,15 @@ words. It starts from the second letter.
 ### D13. Settings are store records
 
 All CrossPDA settings live in a few settings records, one per area: home and
-timeline, navigation and buttons, appearance and formats, calendar views, weather, clock,
-security and typing. They are read into a `PimSettings` struct at boot and
+timeline, navigation and buttons, appearance and formats, calendar views, new items
+(the templates notebook, D35), weather, clock, security and typing. They are read into a `PimSettings` struct at boot and
 written back on change (core task 4.7).
 
 - **Why:** settings survive flashing and clearing `/.crosspoint/`, and are
   included in backups and sync (`firmware-updates`, `pim-store`).
 - **Where they are changed:** an organiser Settings screen, opened from the
-  Launcher's Settings tile, with a Buttons page. Its last row opens
+  Launcher's Settings tile, with a Buttons page; its Templates row opens
+  the notebook picker (D35). Its last row opens
   CrossPoint's settings, which keep 12/24-hour time and everything for the
   reader. CrossPoint's settings screens are not changed (a non-goal), so
   they don't link back, and Back there goes Home. Choices are shown in
@@ -1122,6 +1123,22 @@ D3).
 - **Results:** `pim::ui::searchRows()` (PC-tested) groups the store's hits by main role under a heading for each role (Notes, Tasks, Events, Contacts; `ListItem::isHeader` rows) and keeps the store's order inside each group: title matches first, then the newest change. Each item is listed once, under its main role. Trashed items are left out, and at most 200 items are listed. A tap opens the item's view in the current app; Back returns to the results, on the same page: a page starting with a heading saves the item under it, and the results restore the page holding that item (`PimListScreen::pageAnchor()`, `alignedPages()`).
 - **Link picker:** `pim::ui::linkableMatches()` (PC-tested) keeps the matches that can be linked (not the item itself, not already linked, not trashed; done tasks stay, because the user named them). Up to 40 are shown in a popup, as "Role: Title" lines like the recent items; a tap links the item.
 - **Cost:** the search runs on the loop task, again each time Back returns to the results. Bodies in the store's cache are searched in place. Bodies only on the card are read one at a time, which may be slow with thousands of them: the 8.1 measurements cover it (HANDOVER carry-overs). Rows hold a copy of each title (at most 200); the store's search itself is not capped, so a one-letter query briefly holds every hit (about 30 bytes each, PSRAM).
+
+### D35. New from a template (6.4)
+
+- **Choosing the notebook (owner 2026-12-10):** a "Templates" row in Organiser Settings (after Date order) opens the notebook picker. In this mode its All row reads "None" and picks no notebook (`NotebookPickerScreen` `offersNone`). The choice is kept in settings area 9 (new items, `ItemSettings::templatesNotebook`, docs/pim-record-format.md). The default is none, so nothing changes until it is set. Only items directly in that notebook are templates: an "All in X" row picks X alone. Area 9 is separate from area 4 because a templates notebook belongs with the data and may sync, while area 4 may stay on the device; which areas sync is decided with sync.
+- **New (owner):** with templates for the role New makes, New asks first: one popup with the usual new item ("New note", "New task", "New subtask", "New appointment", "New contact"), then the templates by title (`PimScreen::offerTemplates()`). There is no separate "From template" line, so the spec's wording was changed to match. With no templates, New acts at once, as before. The role follows what New makes on each screen: the Notes, Tasks and Contacts lists, and every record view's New (by its app, as before). A task view's New in Tasks adds the copy as a subtask. The Calendar's New already asks (Appointment / To-do / Floating to-do), so its event templates follow those three lines.
+- **Which items:** `pim::ui::templatesFor()` (PC-tested) lists the templates notebook's items with the role, not trashed and not subtasks (a subtask comes with its template), by title, at most 20. Templates stay ordinary items, shown in the lists as usual (owner).
+- **The copy:** `pim::ui::newFromTemplate()` (PC-tested) copies what the spec lists: title, body, roles, priority and tags. It makes new copies of the subtasks (the whole tree, breadth first without recursion, at most 100 items) and links the same attached items.
+  - Dates are not copied, so a task has no due date and is not done. The repeat rule is not copied either, because it needs a date to start from.
+  - Every field the spec does not list is left at its default: floating (a floating to-do needs a due date), location, alarms, time zone, contact fields, source fields and the private mark. So a contact template gives only its name.
+  - The copy goes in the notebook a plain New would use, and opens in its view.
+- **Categories (owner 2026-12-10):** in the Tasks list with a category shown, a copy keeps the template's category; a template without one gets the shown category, as a typed task does. That way the copy stays in the list being looked at.
+- **Events (owner):** an event template asks its date and then its start, as "Schedule it" does.
+  - The date question starts at the shown day (the Calendar, an event view) or today. The start question starts at the template's start.
+  - A one-day copy keeps the template's length, ending by 23:59. One over several days keeps the number of days and its end time. An all-day template asks only the date.
+  - A task template asks no date, so an event among its subtasks is skipped.
+- **Failures:** if the first item can't be made, the screen shows the usual "The change could not be saved." under "New". A subtask, tag or link that fails later is skipped, and the copy made so far is kept.
 
 ## Open Questions
 

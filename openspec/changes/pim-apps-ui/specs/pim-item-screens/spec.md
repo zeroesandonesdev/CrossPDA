@@ -309,11 +309,11 @@ Deleting an item SHALL ask for confirmation, and SHALL say how many links will b
 - **THEN** the confirmation says the note will be removed from 2 tasks and the tasks kept
 
 ### Requirement: New from a template
-The user SHALL choose a notebook whose items act as templates. New SHALL offer "From template", creating a copy of the chosen template's title, body, roles, priority and tags, with new copies of its subtasks, and linking the same attached items. Dates SHALL NOT be copied.
+The user SHALL choose a notebook whose items act as templates. When there are templates for what New makes, New SHALL offer them after the usual new item, creating a copy of the chosen template's title, body, roles, priority and tags, with new copies of its subtasks, and linking the same attached items. Dates SHALL NOT be copied.
 
 #### Scenario: Training session plan
 - **GIVEN** a template task "Training session plan" with subtasks "Book pitch" and "Plan drills"
-- **WHEN** New, From template, Training session plan is chosen
+- **WHEN** New, then Training session plan, is chosen
 - **THEN** a new task with two new subtasks is created in the current notebook, and the template is unchanged
 
 ### Requirement: Trash screen

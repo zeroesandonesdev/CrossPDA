@@ -153,6 +153,14 @@ bool PimService::setCalendar(const pim::ui::CalendarSettings& calendar) {
   return true;
 }
 
+bool PimService::setItems(const pim::ui::ItemSettings& items) {
+  if (items.templatesNotebook == currentSettings.items.templatesNotebook) return true;  // unchanged
+  if (!opened || !pim::ui::saveItems(pimStore, items)) return false;
+  RenderLock lock;
+  currentSettings.items = items;
+  return true;
+}
+
 const pim::RecordId& PimService::currentNotebook(const pim::ui::AppSlot app) const {
   return notebooks[static_cast<uint8_t>(app)];
 }

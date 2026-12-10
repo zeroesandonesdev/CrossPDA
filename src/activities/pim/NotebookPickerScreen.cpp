@@ -41,8 +41,11 @@ NotebookPickerScreen::NotebookPickerScreen(GfxRenderer& renderer, MappedInputMan
 
 NotebookPickerScreen::NotebookPickerScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                            const pim::ui::AppSlot app, std::shared_ptr<pim::RecordId> choice,
-                                           const pim::RecordId& current)
-    : PimScreen("PimNotebookPicker", renderer, mappedInput, app), choice(std::move(choice)), current(current) {}
+                                           const pim::RecordId& current, const bool offersNone)
+    : PimScreen("PimNotebookPicker", renderer, mappedInput, app),
+      choice(std::move(choice)),
+      current(current),
+      offersNone(offersNone) {}
 
 const char* NotebookPickerScreen::title() const { return tr(STR_PIM_NOTEBOOKS); }
 
@@ -66,7 +69,7 @@ void NotebookPickerScreen::showLevel(const pim::RecordId& newLevel) {
     newRows.push_back(all);
   }
   const bool root = newRows.empty() || newRows[0].kind == PickerRowKind::All;
-  if (choice) {
+  if (choice && !offersNone) {
     // A record goes in one notebook, not All.
     newRows.erase(std::remove_if(newRows.begin(), newRows.end(),
                                  [](const PickerRow& row) { return row.kind == PickerRowKind::All; }),
@@ -105,7 +108,7 @@ void NotebookPickerScreen::buildContent(UiScreen& screen, const fui::Rect /*cont
         item.label = headingLabel(row.heading);
         break;
       case PickerRowKind::All:
-        item.label = tr(STR_PIM_ALL);
+        item.label = offersNone ? tr(STR_NONE_OPT) : tr(STR_PIM_ALL);
         break;
       case PickerRowKind::Up:
         std::snprintf(upText, sizeof(upText), "< %s", row.name.empty() ? tr(STR_PIM_NOTEBOOKS) : row.name.c_str());

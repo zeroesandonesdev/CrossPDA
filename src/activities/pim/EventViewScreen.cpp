@@ -107,10 +107,11 @@ void EventViewScreen::onNew() {
   if (!PIM_SERVICE.isOpen() || !found) return;
   const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
   if (appSlot() == pim::ui::AppSlot::Notes) {
-    newNote(into);
+    offerTemplates(pim::kRoleNote, tr(STR_PIM_NEW_NOTE), {into}, [this, into] { newNote(into); });
     return;
   }
-  newAppointment(shownDate, into);
+  offerTemplates(pim::kRoleEvent, tr(STR_PIM_NEW_APPOINTMENT), {into, pim::RecordId{}, shownDate},
+                 [this, into] { newAppointment(shownDate, into); });
 }
 
 void EventViewScreen::onDetails() {

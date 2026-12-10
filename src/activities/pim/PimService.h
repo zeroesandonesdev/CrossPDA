@@ -48,6 +48,7 @@ class PimService {
   bool setHome(const pim::ui::HomeSettings& home);
   bool setNavigation(const pim::ui::NavigationSettings& navigation);
   bool setCalendar(const pim::ui::CalendarSettings& calendar);
+  bool setItems(const pim::ui::ItemSettings& items);
 
   // The notebook each app shows (spec pim-navigation), zero = All. Kept in
   // RAM only: All after a restart. The render task may read both getters

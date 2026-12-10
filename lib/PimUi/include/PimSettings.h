@@ -19,6 +19,7 @@ enum SettingsArea : uint8_t {
   kAreaClock = 6,       // not used yet
   kAreaSecurity = 7,    // security and typing (not used yet)
   kAreaCalendar = 8,    // calendar views
+  kAreaItems = 9,       // new items (templates)
 };
 
 enum class Density : uint8_t { Small = 0, Medium = 1, Large = 2 };
@@ -90,11 +91,18 @@ bool showView(CalendarSettings& settings, uint8_t view, bool shown);
 bool moveView(CalendarSettings& settings, uint8_t view, int direction);
 bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b);  // ignoring `unknown`
 
+// Area 9.
+struct ItemSettings {
+  RecordId templatesNotebook{};  // zero: no templates
+  PVector<RawField> unknown;
+};
+
 struct PimSettings {
   AppearanceSettings appearance;
   HomeSettings home;
   NavigationSettings navigation;
   CalendarSettings calendar;
+  ItemSettings items;
 };
 
 // A missing or out-of-range field keeps its default.
@@ -109,6 +117,8 @@ PVector<RawField> encodeNavigation(const NavigationSettings& settings);
 // view new to a saved row is hidden.
 CalendarSettings decodeCalendar(const PVector<RawField>& fields);
 PVector<RawField> encodeCalendar(const CalendarSettings& settings);
+ItemSettings decodeItems(const PVector<RawField>& fields);
+PVector<RawField> encodeItems(const ItemSettings& settings);
 
 // Areas with no record get the defaults.
 PimSettings loadSettings(const PimStore& store);
@@ -116,5 +126,6 @@ bool saveAppearance(PimStore& store, const AppearanceSettings& settings);
 bool saveHome(PimStore& store, const HomeSettings& settings);
 bool saveNavigation(PimStore& store, const NavigationSettings& settings);
 bool saveCalendar(PimStore& store, const CalendarSettings& settings);
+bool saveItems(PimStore& store, const ItemSettings& settings);
 
 }  // namespace pim::ui

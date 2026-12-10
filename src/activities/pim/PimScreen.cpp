@@ -15,6 +15,7 @@
 #include <PimEventEdit.h>
 #include <PimNoteEdit.h>
 #include <PimStatusStrip.h>
+#include <PimTemplates.h>
 #include <PimTrash.h>
 
 #include <algorithm>
@@ -26,6 +27,7 @@
 #include "CrossPointState.h"
 #include "NotebookPickerScreen.h"
 #include "PimNavigation.h"
+#include "PimRecordScreen.h"
 #include "PimService.h"
 #include "PimStatusIcons.h"
 #include "activities/ActivityManager.h"
@@ -169,6 +171,81 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
     // If the item went meanwhile, the note is kept on its own.
     if (!pim::isZeroId(attachTo) && !store.attach(attachTo, note.id)) LOG_ERR("PIM", "Note not attached");
     PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, slot, note.id);
+  });
+}
+
+pim::PVector<pim::RecordId> PimScreen::offeredTemplates(const uint8_t role) {
+  if (!PIM_SERVICE.isOpen()) return {};
+  return pim::ui::templatesFor(PIM_SERVICE.store(), PIM_SERVICE.settings().items.templatesNotebook, role,
+                               kMaxTemplates);
+}
+
+void PimScreen::templateLabels(const pim::PVector<pim::RecordId>& templates, const char** out) {
+  for (size_t i = 0; i < templates.size(); ++i) {
+    const pim::ItemSummary* summary = PIM_SERVICE.store().summary(templates[i]);
+    out[i] = summary && !summary->title.empty() ? summary->title.c_str() : tr(STR_PIM_UNTITLED);
+  }
+}
+
+void PimScreen::offerTemplates(const uint8_t role, const char* newLabel, const pim::ui::TemplateUse& use,
+                               std::function<void()> plain, std::function<void(const pim::RecordId&)> onMade) {
+  pim::PVector<pim::RecordId> found = offeredTemplates(role);
+  if (found.empty()) {
+    plain();
+    return;
+  }
+  const char* labels[kMaxTemplates + 1];
+  labels[0] = newLabel;
+  templateLabels(found, labels + 1);
+  showOptions(tr(STR_PIM_NEW), labels, static_cast<int>(found.size() + 1), 0,
+              [this, role, use, found = std::move(found), plain = std::move(plain),
+               onMade = std::move(onMade)](const int choice) {
+                if (choice == 0) plain();
+                if (choice > 0 && static_cast<size_t>(choice) <= found.size()) {
+                  useTemplate(found[choice - 1], role, use, onMade);
+                }
+              });
+}
+
+void PimScreen::useTemplate(const pim::RecordId& templateId, const uint8_t role, pim::ui::TemplateUse use,
+                            std::function<void(const pim::RecordId&)> onMade) {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::ItemSummary* summary = PIM_SERVICE.store().summary(templateId);
+  if (!summary) return;
+  const AppSlot slot = appSlot();
+  const auto make = [this, templateId, role, slot, onMade](const pim::ui::TemplateUse& chosen) {
+    if (!PIM_SERVICE.isOpen()) return;
+    pim::RecordId made;
+    if (!pim::ui::newFromTemplate(PIM_SERVICE.store(), templateId, chosen, made)) {
+      LOG_ERR("PIM", "Not created from template: %u", static_cast<unsigned>(PIM_SERVICE.store().lastError()));
+      showMessage(tr(STR_PIM_NEW), tr(STR_PIM_NOT_SAVED));
+      return;
+    }
+    if (onMade) onMade(made);
+    PimNavigation::openItem(renderer, mappedInput, PimRecordScreen::viewOf(role), slot, made, chosen.date);
+  };
+  if (!(summary->roles & pim::kRoleEvent)) {
+    make(use);
+    return;
+  }
+  // Dates are not copied (spec): ask them as "Schedule it" does.
+  uint32_t today = 0;
+  uint32_t seconds = 0;
+  const uint32_t shown = use.date != 0 ? use.date : (PIM_SERVICE.localNow(today, seconds) ? today : 0);
+  const bool allDay = summary->is(pim::ItemSummary::kAllDay);
+  const uint16_t start = summary->startTime != pim::ItemSummary::kNoTime
+                             ? summary->startTime
+                             : static_cast<uint16_t>(PIM_SERVICE.settings().calendar.dayStartHour * 60);
+  typeDate(tr(STR_PIM_DATE), shown, [this, use, allDay, start, make](const uint32_t picked) mutable {
+    use.date = picked;
+    if (allDay) {
+      make(use);
+      return;
+    }
+    pickTime(tr(STR_PIM_STARTS_AT), start, [use, make](const uint16_t time) mutable {
+      use.start = time;
+      make(use);
+    });
   });
 }
 

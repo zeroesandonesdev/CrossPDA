@@ -88,7 +88,11 @@ NoteViewScreen::NoteViewScreen(GfxRenderer& renderer, MappedInputManager& mapped
 const char* NoteViewScreen::title() const { return tr(STR_PIM_NOTES); }
 
 // Spec pim-item-screens "Record action bar": in the record's notebook (or the default, if it is gone).
-void NoteViewScreen::onNew() { newNote(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store())); }
+void NoteViewScreen::onNew() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
+  offerTemplates(pim::kRoleNote, tr(STR_PIM_NEW_NOTE), {into}, [this, into] { newNote(into); });
+}
 
 void NoteViewScreen::onDetails() {
   DetailsEntry own[3] = {{tr(STR_PIM_TITLE), static_cast<uint8_t>(EditPart::Title)},

@@ -341,14 +341,21 @@ void CalendarScreen::chooseViews() {
 // Spec "New in the Calendar": on the shown day, in the current notebook.
 void CalendarScreen::newMenu() {
   if (!PIM_SERVICE.isOpen()) return;
-  const char* options[] = {tr(STR_PIM_APPOINTMENT), tr(STR_PIM_TODO), tr(STR_PIM_FLOATING_TODO)};
-  showOptions(tr(STR_PIM_NEW), options, 3, 0, [this](const int choice) {
-    if (!PIM_SERVICE.isOpen()) return;
-    const pim::RecordId into =
-        pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Calendar), PIM_SERVICE.store());
-    if (choice == 0) newAppointment(date, into);
-    if (choice == 1 || choice == 2) newTodo(into, choice == 2);
-  });
+  // The three choices, then the event templates (spec "New from a template").
+  pim::PVector<pim::RecordId> templates = offeredTemplates(pim::kRoleEvent);
+  const char* options[3 + kMaxTemplates] = {tr(STR_PIM_APPOINTMENT), tr(STR_PIM_TODO), tr(STR_PIM_FLOATING_TODO)};
+  templateLabels(templates, options + 3);
+  showOptions(tr(STR_PIM_NEW), options, static_cast<int>(3 + templates.size()), 0,
+              [this, templates = std::move(templates)](const int choice) {
+                if (!PIM_SERVICE.isOpen()) return;
+                const pim::RecordId into = pim::ui::newItemNotebook(
+                    PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Calendar), PIM_SERVICE.store());
+                if (choice == 0) newAppointment(date, into);
+                if (choice == 1 || choice == 2) newTodo(into, choice == 2);
+                if (choice >= 3 && static_cast<size_t>(choice - 3) < templates.size()) {
+                  useTemplate(templates[choice - 3], pim::kRoleEvent, {into, pim::RecordId{}, date});
+                }
+              });
 }
 
 void CalendarScreen::newTodo(const pim::RecordId& notebook, const bool floating) {

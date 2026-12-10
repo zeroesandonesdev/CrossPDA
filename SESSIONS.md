@@ -2,6 +2,52 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-10 (pim-apps-ui 6.4: New from a template)
+
+- New from a template (design D35). Owner choices:
+  - a Templates row in Organiser Settings (the notebook picker with None;
+    stored in a new settings area 9, `ItemSettings`, in the format doc);
+  - New asks first, only when there are templates: the usual new item,
+    then the templates. The spec's "From template" wording was changed to
+    match;
+  - an event template asks date then start, and keeps its length;
+  - templates stay in the lists;
+  - in a category-filtered Tasks list, a copy keeps the template's
+    category, or else gets the shown one.
+- `pim::ui::templatesFor()` / `newFromTemplate()` in lib/PimUi
+  (`PimTemplates.*`), PC-tested: the spec scenario, an event's date and
+  length, a subtask copy, nested subtasks.
+- The copy follows the spec's list: no location, alarms, contact fields
+  or repeat. A contact template gives only a name; widening that is a spec
+  change for the owner.
+- Review fixes:
+  - the copy recursed with two Items per level and no depth limit, which
+    could overflow the loop stack with a deep subtask chain. It is now
+    breadth first from a queue;
+  - the follow-up review found that the queue version linked the copy
+    under its parent first, so New in the template's own view copied the
+    copy, up to 100 items. It is now linked after the walk (host test
+    `CopyUnderItsTemplate`);
+  - the shown category was ignored (the owner chose the rule above);
+  - an event view's New started the date question at today;
+  - a store pointer was kept as the keyboard title;
+  - "New subtask" label in Tasks; shared template labels for the Calendar;
+    doc fixes (D13, D35, the format doc, the spec wording).
+- Checks: 1,599 PC tests pass. x4pro 5,675,606 B (+10.8 KB), default
+  5,475,903 B. Emulator checks:
+  - the Templates row shows None, and Extra 02 is saved;
+  - Tasks New with no templates opens the keyboard at once;
+  - with template "tsp" (two subtasks) in Extra 02: the task view's New
+    asks "New task / tsp", and the Tasks list New with tsp makes a copy in
+    Inbox with its own two subtasks, leaving the template unchanged;
+  - Calendar New lists the Football template; the date, then 14:00, gives
+    Thu 10 Dec 14:00-15:30 with no repeat;
+  - filtered by category "h", tsp's copy gets "h" and shows in the list;
+  - New in the template's own view ("New subtask / tsp"), with tsp: one
+    copy under the template, with exactly two subtasks.
+  Not checked on hardware.
+- Group 6 is done. Group 7 needs the owner's go-ahead.
+
 ## 2026-12-10 (pim-apps-ui 6.3: global search)
 
 - Global search (design D34). Owner choices:
