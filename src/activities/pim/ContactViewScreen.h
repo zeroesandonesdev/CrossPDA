@@ -39,45 +39,13 @@ class ContactViewScreen final : public PimRecordScreen {
   void load();
   void turnPage(int delta);
   const char* lineLabel(const pim::ui::ContactLine& line) const;
-  static const char* phoneLabel(uint8_t label);
-  static const char* emailLabel(uint8_t label);
   static void onEvent(const freeink::ui::ActionEvent& event, void* user);
 
-  // Editing (loop task). Each change is saved at once (design D28).
-  enum class EditPart : uint8_t {
-    FirstName,
-    LastName,
-    Company,
-    JobTitle,
-    Phones,
-    Emails,
-    Address,
-    Birthday,
-    Anniversary,
-    Custom,
-    CustomLabels,
-    AddNote,
-    Link
-  };  // Details order; the name menu uses the first four
-  static const char* partLabel(EditPart part);
-  void edit(EditPart part);
+  // Editing (loop task): the shared contact settings (design D31, D33),
+  // then Add note.
+  static constexpr uint8_t kAddNotePart = 0;
+  void editPart(uint8_t part) override;
   void editLine(int16_t line);  // a tapped field line, or kNameLine
-  // The keyboard starting with `current`; `set` puts the trimmed typing
-  // (maybe empty) into the contact (false: nothing to save). With `name`
-  // (a name or the company), the title is then rebuilt (core D4); with no
-  // name or company left, a message says so and nothing is saved.
-  void typeField(const char* title, const pim::PString& current,
-                 std::function<bool(pim::Item&, const pim::PString&)> set, bool name = false);
-  void editLabelledList(bool email);
-  void editLabelled(bool email, uint8_t index);
-  void pickLabel(bool email, uint8_t current, std::function<void(uint8_t)> onPicked);
-  void editAddress();
-  void editDate(bool birthday);
-  void typeDate(bool birthday);
-  void editCustomField(uint8_t index);
-  void editCustomLabels();
-
-  pim::Item card;  // loop task: the contact as loaded
 
   // Read by the render task under RenderLock.
   pim::PString name;

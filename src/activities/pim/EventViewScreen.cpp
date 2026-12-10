@@ -33,15 +33,8 @@ constexpr int kTitleFont =
     NOTOSANS_18_FONT_ID;
 #endif
 constexpr int16_t kGap = 8;
-constexpr size_t kLocationMax = 80;  // bytes typed
 
 bool clock24h() { return SETTINGS.clockFormat != 1; }
-
-uint32_t today() {
-  uint32_t date = 0;
-  uint32_t seconds = 0;
-  return PIM_SERVICE.localNow(date, seconds) ? date : 0;
-}
 
 }  // namespace
 
@@ -70,7 +63,9 @@ void EventViewScreen::load() {
   if (ok) {
     // A repeating event shows the occurrence opened.
     series = !event.repeatRule.empty();
-    shownDate = occurrence != 0 && series ? occurrence : event.startDate;
+    // A one-off event shows its start, so a later Repeat starts the series there.
+    if (!series) occurrence = 0;
+    shownDate = occurrence != 0 ? occurrence : event.startDate;
     shownIsOccurrence = false;
     if (series) {
       for (const pim::PimStore::Occurrence& o : PIM_SERVICE.store().eventOccurrences(shownDate, shownDate)) {
@@ -81,16 +76,13 @@ void EventViewScreen::load() {
       pim::ui::formatDate(day, sizeof(day), shownDate, pim::ui::DateStyle::Long, order, names);
     }
     pim::ui::formatEventTime(time, sizeof(time), event, shownDate, order, clock24h(), names, tr(STR_PIM_ALL_DAY));
-    repeat = pim::ui::eventRepeat(event);
+    const pim::ui::RepeatChoice repeat = pim::ui::eventRepeat(event);
     if (repeat != pim::ui::RepeatChoice::None) repeats = repeatLabel(repeat);
     if ((event.roles & pim::kRoleTask) && event.dueDate) {
       char date[pim::ui::kDateTextSize];
       pim::ui::formatDate(date, sizeof(date), *event.dueDate, pim::ui::DateStyle::Short, order, names);
       snprintf(due, sizeof(due), tr(STR_PIM_DUE_FORMAT), date);
     }
-    timed = !event.allDay && event.startTime.has_value();
-    startTime = timed ? *event.startTime : 0;
-    endTime = timed ? (event.endTime ? *event.endTime : startTime) : 0;
   }
   notebook = event.notebook;
   loadLinked();
@@ -123,120 +115,41 @@ void EventViewScreen::onNew() {
 
 void EventViewScreen::onDetails() {
   if (!found) return;
-  static constexpr EditPart kParts[] = {EditPart::Title,    EditPart::Date,    EditPart::Time, EditPart::Repeat,
-                                        EditPart::Location, EditPart::AddNote, EditPart::Link};
-  constexpr int kCount = static_cast<int>(std::size(kParts));
-  const char* options[kCount];
-  for (int i = 0; i < kCount; ++i) options[i] = partLabel(kParts[i]);
-  showOptions(tr(STR_DETAILS), options, kCount, 0, [this](const int choice) {
-    if (choice >= 0 && choice < kCount) edit(kParts[choice]);
-  });
+  DetailsEntry own[kMaxDetails];
+  size_t count = 0;
+  own[count++] = {tr(STR_PIM_TITLE), kTitlePart};
+  count += addRoleSettings(pim::kRoleEvent, own + count);
+  own[count++] = {tr(STR_PIM_ADD_NOTE), kAddNotePart};
+  showDetails(pim::kRoleEvent, own, count);
 }
 
-const char* EventViewScreen::partLabel(const EditPart part) {
-  switch (part) {
-    case EditPart::Title:
-      return tr(STR_PIM_TITLE);
-    case EditPart::Date:
-      return tr(STR_PIM_DATE);
-    case EditPart::Time:
-      return tr(STR_PIM_TIME);
-    case EditPart::Repeat:
-      return tr(STR_PIM_REPEAT);
-    case EditPart::Location:
-      return tr(STR_PIM_LOCATION);
-    case EditPart::AddNote:
-      return tr(STR_PIM_ADD_NOTE);
-    case EditPart::Link:
-      return tr(STR_PIM_LINK);
-  }
-  return "";
-}
-
-void EventViewScreen::edit(const EditPart part) {
-  switch (part) {
-    case EditPart::Title:
-      editTitle(eventTitle);
-      return;
-    case EditPart::Date:
-      editDate();
-      return;
-    case EditPart::Time:
-      editTime();
-      return;
-    case EditPart::Location:
-      editLocation();
-      return;
-    case EditPart::AddNote:
-      addNote();
-      return;
-    case EditPart::Link:
-      showLinkPicker(pim::kRoleEvent);
-      return;
-    case EditPart::Repeat:
-      pickRepeat(repeat, [this](const pim::ui::RepeatChoice picked) {
-        const uint32_t now = today();
-        PimRecordScreen::saveChange([picked, now](pim::Item& event) {
-          if (!pim::ui::setEventRepeat(event, picked)) return false;
-          // Also a task: count it from today, as the task view does.
-          if (event.roles & pim::kRoleTask) pim::ui::restartRepeat(event, now);
-          return true;
-        });
-      });
-      return;
+void EventViewScreen::editPart(const uint8_t part) {
+  if (part == kTitlePart) {
+    editTitle(eventTitle);
+  } else if (part == kAddNotePart) {
+    addNote();
   }
 }
 
-// Moves the shown date to Today, Tomorrow, In a week or a typed date; the
-// event keeps how many days it spans.
-void EventViewScreen::editDate() {
-  const char* options[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TOMORROW), tr(STR_PIM_IN_A_WEEK), tr(STR_PIM_OTHER_DATE)};
-  showOptions(tr(STR_PIM_DATE), options, 4, 0, [this](const int choice) {
-    if (choice == 3) {
-      typeStartDate();
-      return;
-    }
-    static constexpr pim::ui::QuickDue kQuick[] = {pim::ui::QuickDue::Today, pim::ui::QuickDue::Tomorrow,
-                                                   pim::ui::QuickDue::InAWeek};
-    if (choice < 0 || choice > 2) return;
-    const uint32_t date = pim::ui::quickDueDate(kQuick[choice], today());
-    if (date != 0) moveTo(date);  // 0: today is unknown
-  });
-}
-
-void EventViewScreen::typeStartDate() {
-  typeDate(tr(STR_PIM_DATE), shownDate, [this](const uint32_t date) { moveTo(date); });
-}
-
-void EventViewScreen::moveTo(const uint32_t date) {
+void EventViewScreen::moveEventTo(const uint32_t date) {
   if (date == shownDate) return;
-  const int32_t days = pim::dayNumber(date) - pim::dayNumber(shownDate);
-  const auto shift = [days](pim::Item& event) {
-    pim::ui::setEventDate(event, pim::addDays(event.startDate, days));
-    return true;
-  };
   if (!series) {
-    PimRecordScreen::saveChange(shift);
+    moveWholeEvent(shownDate, date);
     return;
   }
-  askWhich(tr(STR_PIM_CHANGE_WHICH), [this, date, shift](const bool all) {
+  askWhich(tr(STR_PIM_CHANGE_WHICH), [this, date](const bool all) {
     if (!all) {
-      saveOccurrence(shift);
+      const int32_t days = pim::dayNumber(date) - pim::dayNumber(shownDate);
+      saveOccurrence([days](pim::Item& event) {
+        pim::ui::setEventDate(event, pim::addDays(event.startDate, days));
+        return true;
+      });
       return;
     }
-    // Daily and weekly by days, monthly and yearly onto the new day.
     pim::Item event;
     if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(item, event)) return;
-    const pim::ui::SeriesShift step = pim::ui::seriesShift(event, shownDate, date);
-    occurrence = pim::ui::shiftDate(shownDate, step);  // the same occurrence, moved
-    PimRecordScreen::saveChange([step](pim::Item& series) {
-      pim::ui::moveSeries(series, step);
-      return true;
-    });
-    const auto move = [step](const uint32_t original) { return pim::ui::shiftDate(original, step); };
-    if (PIM_SERVICE.isOpen() && !PIM_SERVICE.store().shiftOccurrences(item, move)) {
-      LOG_ERR("PIM", "Changed occurrences not moved");
-    }
+    occurrence = pim::ui::shiftDate(shownDate, pim::ui::seriesShift(event, shownDate, date));  // the same one, moved
+    moveWholeEvent(shownDate, date);
   });
 }
 
@@ -256,14 +169,14 @@ void EventViewScreen::askWhich(const char* title, std::function<void(bool all)> 
   });
 }
 
-void EventViewScreen::saveChange(std::function<bool(pim::Item&)> change) {
+void EventViewScreen::saveShown(std::function<bool(pim::Item&)> change) {
   if (!series) {
-    PimRecordScreen::saveChange(std::move(change));
+    saveItem(std::move(change));
     return;
   }
   askWhich(tr(STR_PIM_CHANGE_WHICH), [this, change = std::move(change)](const bool all) mutable {
     if (all) {
-      PimRecordScreen::saveChange(std::move(change));
+      saveItem(std::move(change));
     } else {
       saveOccurrence(change);
     }
@@ -313,69 +226,6 @@ void EventViewScreen::confirmDelete() {
         return;
       }
       if (!PimNavigation::back(renderer, mappedInput)) PimNavigation::openApp(renderer, mappedInput, appSlot());
-    });
-  });
-}
-
-// All day, the start (keeping the length) or the end, each with the
-// hour-then-minutes picker.
-void EventViewScreen::editTime() {
-  char start[pim::ui::kDateTextSize] = "";
-  char end[pim::ui::kDateTextSize] = "";
-  char startLabel[pim::ui::kDateTextSize + 16];
-  char endLabel[pim::ui::kDateTextSize + 16];
-  if (timed) {
-    pim::ui::formatTime(start, sizeof(start), startTime, clock24h(), pim::ui::kEnglishDateNames);
-    pim::ui::formatTime(end, sizeof(end), endTime, clock24h(), pim::ui::kEnglishDateNames);
-  } else {
-    snprintf(start, sizeof(start), "-");
-  }
-  snprintf(startLabel, sizeof(startLabel), tr(STR_PIM_START_FORMAT), start);
-  snprintf(endLabel, sizeof(endLabel), tr(STR_PIM_END_FORMAT), end);
-  const char* options[] = {tr(STR_PIM_ALL_DAY), startLabel, endLabel};
-  showOptions(tr(STR_PIM_TIME), options, timed ? 3 : 2, timed ? 1 : 0, [this](const int choice) {
-    if (choice == 0) {
-      saveChange([](pim::Item& event) {
-        pim::ui::setAllDay(event);
-        return true;
-      });
-    } else if (choice == 1) {
-      const auto from = static_cast<uint16_t>(timed ? startTime : PIM_SERVICE.settings().calendar.dayStartHour * 60);
-      pickTime(tr(STR_PIM_STARTS_AT), from, [this](const uint16_t at) {
-        saveChange([at](pim::Item& event) {
-          pim::ui::setEventStart(event, at);
-          return true;
-        });
-      });
-    } else if (choice == 2) {
-      pickTime(tr(STR_PIM_ENDS_AT), endTime, [this](const uint16_t at) {
-        saveChange([this, at](pim::Item& event) {
-          if (pim::ui::setEventEnd(event, at)) return true;
-          showMessage(tr(STR_PIM_TIME), tr(STR_PIM_END_AFTER_START));
-          return false;
-        });
-      });
-    }
-  });
-}
-
-void EventViewScreen::editLocation() {
-  std::string start(locationText.c_str(), locationText.size());
-  const size_t limit = std::max(kLocationMax, start.size());
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_LOCATION),
-                                                           std::move(start), limit, InputType::Text);
-  if (!keyboard) {
-    LOG_ERR("PIM", "OOM: location keyboard");
-    return;
-  }
-  app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
-    if (result.isCancelled) return;
-    std::string text = std::get<KeyboardResult>(result.data).text;
-    saveChange([text = std::move(text)](pim::Item& event) {
-      // Empty clears it.
-      if (!pim::ui::titleFromTyping(text.c_str(), text.size(), event.location)) event.location.clear();
-      return true;
     });
   });
 }

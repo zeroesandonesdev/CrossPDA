@@ -26,7 +26,7 @@ class EventViewScreen final : public PimRecordScreen {
   // A repeating event asks "Only <date>" or "All dates" first (spec
   // "Changing a repeating event asks what to change"); Repeat always
   // changes the series.
-  void saveChange(std::function<bool(pim::Item&)> change) override;
+  void saveShown(std::function<bool(pim::Item&)> change) override;
   void reload() override { load(); }
   void onEnterScreen() override;
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
@@ -37,22 +37,20 @@ class EventViewScreen final : public PimRecordScreen {
 
   // Loop task: reads the event, then swaps its texts in under RenderLock.
   void load();
-  enum class EditPart : uint8_t { Title, Date, Time, Repeat, Location, AddNote, Link };  // Details order
-  static const char* partLabel(EditPart part);
-  void edit(EditPart part);
-  void editDate();
-  void typeStartDate();
-  // Moves the shown occurrence to `date`; for the series, every date by the
-  // same calendar step (pim::ui::seriesShift).
-  void moveTo(uint32_t date);
+  // Its own Details lines; the event settings are shared (design D33).
+  static constexpr uint8_t kTitlePart = 0;
+  static constexpr uint8_t kAddNotePart = 1;
+  void editPart(uint8_t part) override;
+  uint32_t eventDate() const override { return shownDate; }
+  // Moves the shown occurrence to `date`, or (asked) the series by the same
+  // calendar step (pim::ui::seriesShift).
+  void moveEventTo(uint32_t date) override;
   // Saves `change` to a copy of the shown occurrence in its place, then
   // shows the copy.
   void saveOccurrence(const std::function<bool(pim::Item&)>& change);
   // "Only Tue 8 Dec" (false) or "All dates" (true); all at once when the
   // shown date isn't one of the series'.
   void askWhich(const char* title, std::function<void(bool all)> onChoice);
-  void editTime();
-  void editLocation();
   static void onEvent(const freeink::ui::ActionEvent& event, void* user);
 
   uint32_t occurrence;  // loop task
@@ -69,10 +67,6 @@ class EventViewScreen final : public PimRecordScreen {
   uint32_t shownDate = 0;          // the occurrence shown
   bool series = false;             // repeats: changes ask which dates
   bool shownIsOccurrence = false;  // the series gives shownDate, so "Only" can work
-  uint16_t startTime = 0;
-  uint16_t endTime = 0;
-  bool timed = false;
-  pim::ui::RepeatChoice repeat = pim::ui::RepeatChoice::None;
 };
 
 #endif  // CROSSPDA_PIM

@@ -117,7 +117,9 @@ constexpr size_t kMaxListed = 40;   // in the list of all linked items, and to c
 constexpr size_t kRecentLinks = 5;  // recent items under the Link actions (owner)
 const fui::BitmapRef kLinkMark = fui::bitmapFromIcon(icon_pim_link_20);
 
-const char* roleLabel(const uint8_t role) {
+}  // namespace
+
+const char* PimRecordScreen::roleLabel(const uint8_t role) {
   switch (role) {
     case pim::kRoleTask:
       return tr(STR_PIM_ROLE_TASK);
@@ -130,7 +132,18 @@ const char* roleLabel(const uint8_t role) {
   }
 }
 
-}  // namespace
+PimNavigation::ScreenKind PimRecordScreen::viewOf(const uint8_t role) {
+  switch (role) {
+    case pim::kRoleTask:
+      return PimNavigation::kScreenTaskView;
+    case pim::kRoleEvent:
+      return PimNavigation::kScreenEventView;
+    case pim::kRoleContact:
+      return PimNavigation::kScreenContactView;
+    default:
+      return PimNavigation::kScreenNoteView;
+  }
+}
 
 void PimRecordScreen::registerLinked() { app.on(kLinkedAction, &PimRecordScreen::onLinkedEvent, this); }
 
@@ -218,25 +231,8 @@ void PimRecordScreen::openLinked(const pim::RecordId& id, const uint8_t role) {
     reload();
     return;
   }
-  PimNavigation::ScreenKind screen;
-  switch (role) {
-    case pim::kRoleTask:
-      screen = PimNavigation::kScreenTaskView;
-      break;
-    case pim::kRoleNote:
-      screen = PimNavigation::kScreenNoteView;
-      break;
-    case pim::kRoleEvent:
-      screen = PimNavigation::kScreenEventView;
-      break;
-    case pim::kRoleContact:
-      screen = PimNavigation::kScreenContactView;
-      break;
-    default:
-      return;
-  }
   app.clearTapFlash();
-  PimNavigation::openItem(renderer, mappedInput, screen, appSlot(), id);
+  PimNavigation::openItem(renderer, mappedInput, viewOf(role), appSlot(), id);
 }
 
 void PimRecordScreen::showAllLinked() {
@@ -291,7 +287,8 @@ uint32_t todayOrZero() {
 // "Role: Title"; a very long title ends cut, as in the list of all linked items.
 pim::PString itemLine(const pim::ItemSummary& summary) {
   char line[96];
-  snprintf(line, sizeof(line), tr(STR_PIM_LINKED_ROW_FORMAT), roleLabel(pim::ui::mainRole(summary.roles)),
+  snprintf(line, sizeof(line), tr(STR_PIM_LINKED_ROW_FORMAT),
+           PimRecordScreen::roleLabel(pim::ui::mainRole(summary.roles)),
            summary.title.empty() ? tr(STR_PIM_UNTITLED) : summary.title.c_str());
   return line;
 }
@@ -397,7 +394,7 @@ void PimRecordScreen::runLinkAction(const pim::ui::LinkAction action) {
   switch (action) {
     case LinkAction::MakeTask:
       // The record itself gains the role (spec "Make it a task keeps one item").
-      saveChange([](pim::Item& record) {
+      saveItem([](pim::Item& record) {
         if (record.has(pim::kRoleTask)) return false;
         pim::addRole(record, pim::kRoleTask);
         return true;
@@ -407,7 +404,7 @@ void PimRecordScreen::runLinkAction(const pim::ui::LinkAction action) {
       typeDate(tr(STR_PIM_SCHEDULE_IT), todayOrZero(), [this](const uint32_t date) {
         pickTime(tr(STR_PIM_STARTS_AT), static_cast<uint16_t>(PIM_SERVICE.settings().calendar.dayStartHour * 60),
                  [this, date](const uint16_t start) {
-                   saveChange([date, start](pim::Item& record) {
+                   saveItem([date, start](pim::Item& record) {
                      if (record.has(pim::kRoleEvent)) return false;
                      pim::addRole(record, pim::kRoleEvent);
                      pim::ui::startEvent(record, date, start);
@@ -500,7 +497,7 @@ void PimRecordScreen::chooseItem(const char* title, const uint8_t roles, const c
               });
 }
 
-void PimRecordScreen::saveChange(std::function<bool(pim::Item&)> change) {
+void PimRecordScreen::saveItem(const std::function<bool(pim::Item&)>& change) {
   pim::PimStore& store = PIM_SERVICE.store();
   pim::Item record;
   if (!PIM_SERVICE.isOpen() || !store.getItem(item, record) || record.trashedAt) {
@@ -508,9 +505,14 @@ void PimRecordScreen::saveChange(std::function<bool(pim::Item&)> change) {
     return;
   }
   if (!change(record)) return;
-  if (!store.saveItem(record)) LOG_ERR("PIM", "Item not saved: %u", static_cast<unsigned>(store.lastError()));
+  if (!store.saveItem(record)) {
+    LOG_ERR("PIM", "Item not saved: %u", static_cast<unsigned>(store.lastError()));
+    showMessage(tr(STR_DETAILS), tr(STR_PIM_NOT_SAVED));
+  }
   reload();
 }
+
+void PimRecordScreen::saveShown(std::function<bool(pim::Item&)> change) { saveItem(change); }
 
 void PimRecordScreen::editTitle(const pim::PString& current) {
   std::string start(current.c_str(), current.size());
@@ -525,7 +527,7 @@ void PimRecordScreen::editTitle(const pim::PString& current) {
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (result.isCancelled) return;
     std::string text = std::get<KeyboardResult>(result.data).text;
-    saveChange([text = std::move(text)](pim::Item& record) {
+    saveShown([text = std::move(text)](pim::Item& record) {
       return pim::ui::titleFromTyping(text.c_str(), text.size(), record.title);
     });
   });

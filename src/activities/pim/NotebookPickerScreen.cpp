@@ -39,6 +39,11 @@ NotebookPickerScreen::NotebookPickerScreen(GfxRenderer& renderer, MappedInputMan
                                            const pim::ui::AppSlot app)
     : PimScreen("PimNotebookPicker", renderer, mappedInput, app) {}
 
+NotebookPickerScreen::NotebookPickerScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                           const pim::ui::AppSlot app, std::shared_ptr<pim::RecordId> choice,
+                                           const pim::RecordId& current)
+    : PimScreen("PimNotebookPicker", renderer, mappedInput, app), choice(std::move(choice)), current(current) {}
+
 const char* NotebookPickerScreen::title() const { return tr(STR_PIM_NOTEBOOKS); }
 
 void NotebookPickerScreen::onEnterScreen() {
@@ -61,6 +66,12 @@ void NotebookPickerScreen::showLevel(const pim::RecordId& newLevel) {
     newRows.push_back(all);
   }
   const bool root = newRows.empty() || newRows[0].kind == PickerRowKind::All;
+  if (choice) {
+    // A record goes in one notebook, not All.
+    newRows.erase(std::remove_if(newRows.begin(), newRows.end(),
+                                 [](const PickerRow& row) { return row.kind == PickerRowKind::All; }),
+                  newRows.end());
+  }
   const size_t pages = std::max<size_t>(1, (newRows.size() + rowsPerPage - 1) / rowsPerPage);
   {
     RenderLock lock;
@@ -77,7 +88,7 @@ void NotebookPickerScreen::showLevel(const pim::RecordId& newLevel) {
 
 void NotebookPickerScreen::buildContent(UiScreen& screen, const fui::Rect /*content*/) {
   rowsDrawn = true;
-  const pim::RecordId& shown = PIM_SERVICE.currentNotebook(appSlot());
+  const pim::RecordId& shown = choice ? current : PIM_SERVICE.currentNotebook(appSlot());
   const size_t first = static_cast<size_t>(page) * rowsPerPage;
   const size_t end = std::min(rows.size(), first + rowsPerPage);
   fui::ListItem items[kMaxRowsPerPage];
@@ -169,7 +180,11 @@ bool NotebookPickerScreen::onBack() {
 }
 
 void NotebookPickerScreen::pick(const pim::RecordId& notebook) {
-  PIM_SERVICE.pickNotebook(appSlot(), notebook);
+  if (choice) {
+    *choice = notebook;
+  } else {
+    PIM_SERVICE.pickNotebook(appSlot(), notebook);
+  }
   app.clearTapFlash();
   finish();
 }

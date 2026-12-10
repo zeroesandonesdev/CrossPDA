@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6: 6.1 (Link picker) done 2026-12-10. Next: 6.2-6.4 (approved); ask before group 7.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6: 6.1 (Link picker) and 6.2 (Details menu) done 2026-12-10. Next: 6.3-6.4 (approved); ask before group 7.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -345,7 +345,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     back after a restart. `PimScreen` holds `showOptions`, `showMessage`,
     `confirmAction`, `newNote` (also used by list New and Quick note),
     `tickTask`, `typeDate`, `pickTime` and `newAppointment`; `confirmDelete`,
-    `saveChange`, `editTitle` and `pickRepeat` are in the `PimRecordScreen`
+    `saveItem`/`saveShown`, `editTitle`, `pickRepeat`, the shared Details
+    lines and every role's settings (6.2, D33) are in the `PimRecordScreen`
     base.
   - Tasks list (3.1, design D26): `TasksListScreen` draws its own rows (tick
     box, priority, title, link mark, done/total subtasks, due date) with a
@@ -564,8 +565,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     test). Custom labels renames the 4 shared labels. Sizes: x4pro
     5,635,058 B, default 5,472,519 B (17 strings). Emulator taps right after
     a keyboard closes are sometimes lost; a retry works.
-  - The Link picker (6.1, design D32): Link is the last line of Details on
-    the note, task, event and contact views. One popup (owner): the view's
+  - The Link picker (6.1, design D32): Link is the first shared Details line
+    on the note, task, event and contact views. One popup (owner): the view's
     actions (`pim::ui::linkActions()`, PC-tested), the 5 most recently
     changed linkable items (one tap links), then "New linked item..." (Note,
     Task, Event, Contact; owner). Events mirror tasks (owner). A repeating
@@ -578,6 +579,21 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     history anchor, so Back from a link returns there. The role column of
     linked rows is 92 px. Search in the picker comes with 6.3. Sizes: x4pro
     5,642,778 B, default 5,473,903 B (15 strings).
+  - The complete Details menu (6.2, design D33): every view's own lines,
+    then Link, "Notebook: <name>" (the notebook picker screen in a record
+    mode: no All, the record's notebook marked), "Also a..." (the four roles
+    as [x]/[  ]; removing asks and names every field that goes; the last
+    role stays; removing the open view's role switches view) and "Task /
+    Event / Contact settings..." for each other role (owner choices
+    2026-12-10). The task, event and contact edits moved from the views to
+    `PimRecordScreen` (`PimRecordSettings.cpp`, `PimRecordContact.cpp`);
+    `addRoleSettings()` lists a role's settings once and `runPart()` runs
+    them. Two saves: `saveItem()` (whole item, at once) and the virtual
+    `saveShown()` (the event view of a series asks Only/All dates), so task
+    and contact fields are never saved to one date. Private moved to 11.1.
+    A one-off event view now shows its start (a stale opened date made a
+    later series move skip the question). Sizes: x4pro 5,656,094 B,
+    default 5,475,407 B (14 strings).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

@@ -2,6 +2,50 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-10 (pim-apps-ui 6.2: the complete Details menu)
+
+- Every record view's Details: its own lines, then Link, "Notebook: <name>",
+  "Also a..." and "Task / Event / Contact settings..." for each other role
+  the item has. Design D33.
+- Owner choices: "Also a..." as one line, then the four roles ticked
+  ([x]/[  ]); a settings line per other role; the notebook picker screen
+  (now with a record mode: no All, the record's notebook marked); Private
+  moved to 11.1 with the PIN.
+- The task, event and contact edits moved from their views into
+  `PimRecordScreen` (`PimRecordSettings.cpp`, `PimRecordContact.cpp`), so
+  every view offers them. Each edit reads the item when it starts; the
+  contact view keeps no `card` copy.
+- Review fixes:
+  - the Custom labels menu pointed at freed strings;
+  - task and contact fields edited from a repeating event's view asked
+    "Only/All dates", and "Only" lost them. There are now two saves:
+    `saveItem()` (the whole item) and the virtual `saveShown()` (asks
+    which dates);
+  - unticking Event on a repeating task with no due date failed silently.
+    It now takes the event's start, and any failed save says "Not saved";
+  - role settings are listed and run in one place (`addRoleSettings()`,
+    `runPart()`);
+  - the removal messages name every field that goes;
+  - the notebook label falls back to the default notebook;
+  - stale design notes fixed.
+- Found while testing: a one-off event view kept the date it was opened
+  on, so after Repeat the next date change moved the series without
+  asking. A one-off event now shows its start.
+- Checks: 1,590 PC tests pass. x4pro 5,656,094 B (+13.3 KB), default
+  5,475,407 B (14 strings). Emulator checks:
+  - Details on a note, task, event and contact view;
+  - unticking Event, then Note (switches to the task view);
+  - Priority from the note view, and Notebook moved to Extra 01;
+  - Contact settings > Add phone from a task view;
+  - Football: one-off Date > Tomorrow, then weekly, where Date asks "Only
+    Wed 16 Dec / All dates" and All moves the series;
+  - Custom labels shows Club / shoe / Custom 3 / Custom 4;
+  - Job title on the repeating event saves without asking.
+  Not checked on hardware.
+- Left open: the shared Details reads the store more than once per edit
+  (latency only, PSRAM); the picker passes its choice through a small
+  `shared_ptr` (D33).
+
 ## 2026-12-10 (pim-apps-ui 6.1: the Link picker)
 
 - Link is the last line of Details on the note, task, event and contact

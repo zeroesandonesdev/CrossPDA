@@ -44,13 +44,10 @@ class TaskViewScreen final : public PimRecordScreen {
 
   // Loop task: reads the task and its subtasks, then swaps them in under RenderLock.
   void load();
-  enum class EditPart : uint8_t { Title, DueDate, Priority, Repeat, Category, AddNote, Link };  // Details order
-  static const char* partLabel(EditPart part);
-  void edit(EditPart part);
-  void editDueDate();
-  void typeDueDate();
-  void editCategory();
-  void typeCategory();
+  // Its own Details lines; the task settings are shared (design D33).
+  static constexpr uint8_t kTitlePart = 0;
+  static constexpr uint8_t kAddNotePart = 1;
+  void editPart(uint8_t part) override;
   void handleOccurrence(bool completed);
   static void onEvent(const freeink::ui::ActionEvent& event, void* user);
 

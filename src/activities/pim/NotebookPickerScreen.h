@@ -5,6 +5,7 @@
 #include <PimNotebookPicker.h>
 
 #include <atomic>
+#include <memory>
 
 #include "PimScreen.h"
 
@@ -15,6 +16,10 @@
 class NotebookPickerScreen final : public PimScreen {
  public:
   NotebookPickerScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
+  // Picks a notebook for a record (Details, Notebook): no All, `current`
+  // marked, and the pick written to `choice` instead of setting the app's.
+  NotebookPickerScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app,
+                       std::shared_ptr<pim::RecordId> choice, const pim::RecordId& current);
 
  protected:
   const char* title() const override;
@@ -48,6 +53,8 @@ class NotebookPickerScreen final : public PimScreen {
   // Set when the rows change; row taps are ignored until they are drawn, as
   // tap areas still carry the old rows' indexes.
   std::atomic<bool> rowsDrawn{false};
+  std::shared_ptr<pim::RecordId> choice;  // set: picking for a record
+  pim::RecordId current{};                // the record's notebook, marked
 };
 
 #endif  // CROSSPDA_PIM

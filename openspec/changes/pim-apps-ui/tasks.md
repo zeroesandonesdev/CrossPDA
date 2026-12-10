@@ -66,7 +66,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 ## 6. Links, Details, search and templates
 
 - [x] 6.1 Show linked items on the remaining record views (notes and tasks in 3.6, events in 4.7) and add the Link picker in Details suited to the open record; following a link pushes, Back returns to the same position; verify the `pim-item-screens` link scenarios and `pim-navigation` "Following a link" in the emulator
-- [ ] 6.2 Complete the Details menu (notebook, "Also a" roles, Private, and the settings of event and contact roles); verify the `pim-item-screens` Details scenarios in the emulator
+- [x] 6.2 Complete the Details menu (notebook, "Also a" roles, and the settings of event and contact roles; Private moved to 11.1, owner 2026-12-10); verify the `pim-item-screens` Details scenarios in the emulator
 - [ ] 6.3 Add global search (results grouped by role, title matches first) from the Launcher and a button action, and as Search in the Link picker (left from 6.1, design D32); verify the `pim-navigation` search scenarios in the emulator
 - [ ] 6.4 Add New from a template; verify the `pim-item-screens` template scenario in the emulator
 
@@ -99,7 +99,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 ## 11. Lock, PIN and Private
 
-- [ ] 11.1 Add the PIN (salted PBKDF2-SHA256 in the security settings), the PIN pad, Private records shown only after the PIN (flag in RAM), with the Calendar's Show... choice for them (moved from 4.6), and the private status mark; verify PC tests for the hash check and the `pim-item-screens` Private scenarios in the emulator
+- [ ] 11.1 Add the PIN (salted PBKDF2-SHA256 in the security settings), the PIN pad, Private records shown only after the PIN (flag in RAM), the Private choice in Details (moved from 6.2), with the Calendar's Show... choice for them (moved from 4.6), and the private status mark; verify PC tests for the hash check and the `pim-item-screens` Private scenarios in the emulator
 - [ ] 11.2 Add lock on wake and owner information on every sleep screen mode (hooks in the boot path and `SleepActivity`); state in the security screen that the SD card isn't encrypted; verify the `pim-security` scenarios in the emulator
 
 ## 12. Import and export
