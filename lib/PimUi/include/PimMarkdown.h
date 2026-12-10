@@ -67,6 +67,8 @@ struct MarkdownLineState {
 // a fence changes every line below it.
 MarkdownBlock parseMarkdownLine(const char* text, uint32_t lineStart, uint32_t lineEnd, MarkdownLineState& state,
                                 PVector<MarkdownRun>& runs);
+// Whether a backslash before `c` hides itself and shows `c` as text.
+bool isMarkdownEscapable(char c);
 // Parses a whole body: one block per line, blank lines included. Uses about
 // 32 B of PSRAM per line and 20 B per run: for long bodies, parse only the
 // lines needed with parseMarkdownLine().

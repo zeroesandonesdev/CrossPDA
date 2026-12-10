@@ -2,6 +2,46 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-10 (pim-apps-ui 7.1: the caret map for the styled editor)
+
+- The owner approved 7.1 and 7.2 (7.3-7.4 later, after asking).
+- `lib/PimUi` `PimStyledEdit.*` (design D10): the map between a line's
+  visible text and its Markdown, and the edits the styled editor (7.2)
+  will call. Each edit builds the new line, parses it back with the
+  viewer's parser and keeps it only if it shows exactly the asked text,
+  styles and line kind. This check is what keeps the run-edge cases (the
+  design's "hardest screen" risk) from corrupting a body.
+- Owner choices:
+  - typed Markdown characters show as typed (a backslash is stored where
+    they would format), so formatting comes from the buttons only;
+  - an edit that must move markers may rewrite that one line's markers in
+    one form (Joplin sees `__x__` become `**x**` on that line);
+  - deleting or joining may open or close a code fence; the lines below
+    then change, and the edit reports it.
+- Other rules (from the spec): at a run's edge typed text joins the run
+  whose style it takes; a space can't end a bold run, so it goes after the
+  marker until more bold text follows; Bold acts on the word the caret is
+  inside, and at a word's edge sets the style for the next typing.
+- Parser fixes found by the tests: an escaped `\*` or `\</u>` could close
+  a run (`*a\*` showed italic "a\"); now it can't. `\~` is an escape,
+  so a typed `~~~` can be stored as text.
+- Review fixes: fence edits (delete within or across lines changed lines
+  below unchecked; Enter at a fence was refused); deleting a heading's
+  first word was refused; underline on spaces couldn't be removed; one
+  scratch parse per edit instead of one per try; a PSRAM check before
+  each edit so a large line returns false instead of aborting; a
+  quadratic escape check made linear; split rewrite shares the line
+  writer; link names kept for 7.2's placeholders; fewer added
+  backslashes. The follow-up review found that Enter inside code could
+  open or close a fence, and spaces typed at a heading's start were
+  dropped but reported as typed; both are now refused.
+- Checks: 1,626 PC tests pass (27 new for 7.1, and new parser cases). A style
+  change on a 100 KB line takes 6 ms on the PC. Firmware builds: x4pro
+  5,675,746 B (+140 B, parser only; the library is linked from 7.2),
+  default 5,475,903 B. Nothing to see on screen yet.
+- Open: the time per key on the device for long single paragraphs is not
+  measured; 7.2 should check it in the emulator and the owner on hardware.
+
 ## 2026-12-10 (pim-apps-ui 6.4: New from a template)
 
 - New from a template (design D35). Owner choices:

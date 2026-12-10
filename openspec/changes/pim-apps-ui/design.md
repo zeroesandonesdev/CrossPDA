@@ -329,11 +329,42 @@ and the `.txt` export (D23).
 - The Markdown source stays the single source of truth.
 - The editor shows only the visible text of each run, and keeps a map between
   visible caret positions and source offsets.
-- Typing inserts into the source at the mapped offset, inside the run's
-  markers, so new text takes the run's style.
+- Typing inserts into the source at the mapped offset, so new text takes the
+  run's style; see the rules below.
 - Bold, Italic and Underline add or remove the markers around the selection, or
   around the word at the caret. With nothing to act on, they set a pending style
   that wraps the next text typed.
+- The caret map and edits are `lib/PimUi` `PimStyledEdit.h` (7.1). Each
+  edit builds the line it wants, parses it back, and keeps it only if it
+  shows exactly the asked text and styles, in the same line kind. Otherwise
+  the body is unchanged and the edit returns false; it also returns false
+  if PSRAM is short, rather than abort. Rules (owner choices 2026-12-10):
+  - typed Markdown characters show as typed: a backslash is stored before
+    typed characters when they would otherwise format, so formatting comes
+    only from the buttons;
+  - plain typing changes only the typed bytes. When an edit must move or
+    add markers (a new style, typing or deleting at a run's edge, joining
+    lines, splitting a run), that one line's markers are written again as
+    `**bold**`, `*italic*` and `<u>`, with `_` or `__` where `*` markers
+    would touch. The visible text is unchanged, and links and existing
+    backslashes are kept byte for byte; a backslash may be added before a
+    Markdown character if the line can't be written otherwise;
+  - at a run's edge, typed text goes into the run whose style it takes; a
+    space can't end a bold or italic run, so it goes after the marker
+    until more text of that style follows;
+  - the word for Bold, Italic and Underline is the one the caret is inside;
+    at a word's edge the button sets the style of the text typed next;
+  - a selection that is partly bold becomes all bold; a selection that is
+    all bold (spaces don't count) loses bold. The same goes for italic.
+    Underline shows on spaces, so for underline spaces count;
+  - code lines show their source and are typed into as is; styles can't be
+    set there, and typing or Enter that would open or close a fence is
+    refused;
+  - deleting or joining may open or close a fence (the fence lines are
+    visible text), and then the lines below show differently; the edit
+    reports this so the editor reads them again;
+  - a heading can't show spaces before its text: typing them there is
+    refused, and an edit that leaves some drops them.
 - FreeInkUI's `text-area` assumes one source byte per visible character, so it
   can't hide markers. The editor uses its own `StyledTextArea` in
   `src/activities/pim/`, which reuses `text-area`'s caret and selection drawing
@@ -367,7 +398,7 @@ band of changed lines (D7).
   it with an Enter key before OK (two key widths taken from Space). Lines wrap
   after spaces (`lib/PimUi` `PimTextEdit.*`); the view scrolls to keep the
   cursor line shown. OK saves; Back cancels. The body is edited as Markdown
-  source, so list markers and `**` show as typed.
+  source: list markers and `**` are shown, not hidden.
 - A body over `kBodyEditMax` (8000 bytes), or one with CR line ends, gets Add
   a line instead (appends, so it is never flattened). Each key re-wraps the
   whole text at about one measure per word; 8000 bytes bounds that and the

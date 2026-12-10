@@ -190,6 +190,11 @@ TEST(PimMarkdown, Escapes) {
   EXPECT_EQ(Parsed("\\*not italic\\*").line(), ":*not italic|:*");
   EXPECT_EQ(Parsed("a \\_b_").line(), ":a |:_b_");
   EXPECT_EQ(Parsed("C:\\path").line(), ":C:\\path");  // not a marker: the backslash stays
+  // An escaped marker can't close one before it; an escaped backslash can.
+  EXPECT_EQ(Parsed("a *b\\*").line(), ":a *b|:*");
+  EXPECT_EQ(Parsed("*b\\\\*").line(), "I:b|I:\\");
+  EXPECT_EQ(Parsed("<u>a\\</u>").line(), ":<u>a|:</u>");
+  EXPECT_EQ(Parsed("\\~~~").line(), ":~~~");
 }
 
 TEST(PimMarkdown, FencedCodeIsPlain) {

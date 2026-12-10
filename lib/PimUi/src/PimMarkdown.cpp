@@ -55,10 +55,23 @@ bool parseLink(const char* text, const uint32_t open, const uint32_t end, uint32
   return close < end && close > targetStart;
 }
 
-// The closing run of exactly `count` `marker` characters, or `end`.
-uint32_t findCloser(const char* text, uint32_t from, const uint32_t end, const char marker, const uint32_t count) {
+// Whether the byte at `at` follows an odd number of backslashes, so shows as text.
+bool escaped(const char* text, const uint32_t lineStart, const uint32_t at) {
+  uint32_t backslashes = 0;
+  while (at - backslashes > lineStart && text[at - backslashes - 1] == '\\') ++backslashes;
+  return (backslashes & 1) != 0;
+}
+
+// The closing run of exactly `count` `marker` characters, or `end`. An
+// escaped marker (\*) is text, so it cannot close.
+uint32_t findCloser(const char* text, const uint32_t lineStart, uint32_t from, const uint32_t end, const char marker,
+                    const uint32_t count) {
   while (from < end) {
     if (text[from] != marker) {
+      ++from;
+      continue;
+    }
+    if (escaped(text, lineStart, from)) {
       ++from;
       continue;
     }
@@ -69,29 +82,6 @@ uint32_t findCloser(const char* text, uint32_t from, const uint32_t end, const c
     from += length;
   }
   return end;
-}
-
-bool isEscapable(const char c) {
-  switch (c) {
-    case '\\':
-    case '*':
-    case '_':
-    case '[':
-    case ']':
-    case '(':
-    case ')':
-    case '<':
-    case '>':
-    case '#':
-    case '!':
-    case '`':
-    case '-':
-    case '+':
-    case '.':
-      return true;
-    default:
-      return false;
-  }
 }
 
 // Nesting beyond this is shown as text. Real notes nest two or three deep;
@@ -114,7 +104,7 @@ void parseInline(const char* text, const uint32_t start, const uint32_t end, con
   while (i < end) {
     const char c = text[i];
     // A backslash hides itself and makes the next character plain text.
-    if (c == '\\' && i + 1 < end && isEscapable(text[i + 1])) {
+    if (c == '\\' && i + 1 < end && isMarkdownEscapable(text[i + 1])) {
       addText(runs, textStart, i, style);
       textStart = i + 1;
       i += 2;
@@ -144,7 +134,8 @@ void parseInline(const char* text, const uint32_t start, const uint32_t end, con
       }
     }
     if (i + 3 < noUnderlineCloseFrom && startsWith(text, i, end, "<u>")) {
-      const uint32_t close = find(text, i + 3, end, "</u>");
+      uint32_t close = find(text, i + 3, end, "</u>");
+      while (close < end && escaped(text, start, close)) close = find(text, close + 1, end, "</u>");
       if (close >= end) noUnderlineCloseFrom = i + 3;
       if (close < end && close > i + 3) {
         addText(runs, textStart, i, style);
@@ -162,7 +153,7 @@ void parseInline(const char* text, const uint32_t start, const uint32_t end, con
         uint32_t& failedFrom = noCloserFrom[c == '_'][count];
         const uint32_t searchFrom = i + count + 1;
         if (searchFrom < failedFrom) {
-          close = findCloser(text, searchFrom, end, c, count);
+          close = findCloser(text, start, searchFrom, end, c, count);
           if (close >= end) failedFrom = searchFrom;
         }
       }
@@ -189,6 +180,30 @@ uint32_t skipSpaces(const char* text, uint32_t at, const uint32_t end) {
 }
 
 }  // namespace
+
+bool isMarkdownEscapable(const char c) {
+  switch (c) {
+    case '\\':
+    case '*':
+    case '_':
+    case '[':
+    case ']':
+    case '(':
+    case ')':
+    case '<':
+    case '>':
+    case '#':
+    case '!':
+    case '`':
+    case '-':
+    case '+':
+    case '.':
+    case '~':
+      return true;
+    default:
+      return false;
+  }
+}
 
 MarkdownBlock parseMarkdownLine(const char* text, const uint32_t lineStart, const uint32_t lineEnd,
                                 MarkdownLineState& state, PVector<MarkdownRun>& runs) {
