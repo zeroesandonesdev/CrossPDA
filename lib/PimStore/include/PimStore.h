@@ -235,8 +235,8 @@ class PimStore {
   // breaks; ASCII letters ignore case, other text is compared byte for byte
   // (no Unicode case folding or normalisation). Title matches come first,
   // then body matches; each group newest change first. Bodies outside the
-  // cache are read from the card, so with many of them this is slow: run it
-  // off the UI task.
+  // cache are read from the card, so with many of them this is slow; the
+  // search screens run it on the loop task for now (pim-apps-ui D34).
   PVector<SearchHit> search(const PString& query);
   // Items with a created, changed or completed time (`kinds`, TimeKind bits)
   // in [from, to], each once, in time order. Uses a sorted index, so only

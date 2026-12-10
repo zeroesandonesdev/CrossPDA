@@ -20,7 +20,7 @@ class LauncherScreen final : public PimScreen {
   bool filtersByNotebook() const override { return false; }
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void onEnterScreen() override;
-  uint8_t actionCount() const override { return 2; }
+  uint8_t actionCount() const override { return 3; }
   const char* actionLabel(uint8_t index) const override;
   void onAction(uint8_t index) override;
 

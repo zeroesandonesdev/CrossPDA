@@ -58,6 +58,7 @@ class PimScreen : public Activity, protected UiAppHost {
   // The screen's own actions, after Back; more than kMaxScreenActions are
   // not drawn (and logged).
   static constexpr uint8_t kMaxScreenActions = pim::ui::kMaxActions - 1;
+  static constexpr size_t kSearchMax = 64;  // typed search length
   virtual uint8_t actionCount() const { return 0; }
   virtual const char* actionLabel(uint8_t index) const { return ""; }
   // A disabled action is greyed and ignores taps.
@@ -94,6 +95,15 @@ class PimScreen : public Activity, protected UiAppHost {
   // With `attachTo`, the note is attached to that item and opened in this
   // screen's app, as linked items are (Add note).
   void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{});
+  // Search (design D34): the keyboard (with `again`, holding the last query),
+  // then the results with `firstRole`'s group first (0: none); with `again`
+  // they replace the current results.
+  void startSearch(uint8_t firstRole, bool again = false);
+  // The search keyboard, starting with `start`; `onQuery` gets the text
+  // unless it is cancelled or blank.
+  void askSearchText(const pim::PString& start, std::function<void(const pim::PString&)> onQuery);
+  // The role whose group comes first when searching from `app`'s screens.
+  static uint8_t searchRoleOf(pim::ui::AppSlot app);
   // New task: the keyboard, then the task in `notebook` (last subtask of
   // `parent` if given; attached to `attachTo` if given), opened in its view
   // in this screen's app.

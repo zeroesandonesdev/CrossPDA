@@ -19,7 +19,6 @@ class TasksListScreen final : public PimListScreen {
   const char* title() const override;
   uint8_t actionCount() const override { return 3; }
   const char* actionLabel(uint8_t index) const override;
-  bool actionEnabled(uint8_t index) const override;
   void onAction(uint8_t index) override;
   void onEnterScreen() override;
   void onNotebookChanged() override;

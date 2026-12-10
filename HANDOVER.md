@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6: 6.1 (Link picker) and 6.2 (Details menu) done 2026-12-10. Next: 6.3-6.4 (approved); ask before group 7.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6: 6.1 (Link picker), 6.2 (Details menu) and 6.3 (global search) done 2026-12-10. Next: 6.4 (approved); ask before group 7.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -300,7 +300,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     (history kind `kScreenNotes`; the Launcher tile and app strip open it)
     shows each note's title (standing in for the spec's "first line"), "Untitled"
     when empty, and a link mark only for attached items (not tags or
-    subtasks). Search (6.3) is greyed: `PimScreen`
+    subtasks). Search opens global search (6.3). `PimScreen`
     `actionEnabled()` greys an action and ignores its taps. Moving notes:
     Show... > Move notes, tap a note, then Up / Down / To top / Done; Back
     also ends it. In the All view a note only moves within its own
@@ -577,7 +577,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     `PimScreen::newTask()`/`newAppointment()` take an `attachTo`. The
     contact view keeps its page, and the task view its subtask page, in the
     history anchor, so Back from a link returns there. The role column of
-    linked rows is 92 px. Search in the picker comes with 6.3. Sizes: x4pro
+    linked rows is 92 px. "Search..." in the picker came with 6.3. Sizes: x4pro
     5,642,778 B, default 5,473,903 B (15 strings).
   - The complete Details menu (6.2, design D33): every view's own lines,
     then Link, "Notebook: <name>" (the notebook picker screen in a record
@@ -594,6 +594,19 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     A one-off event view now shows its start (a stale opened date made a
     later series move skip the question). Sizes: x4pro 5,656,094 B,
     default 5,475,407 B (14 strings).
+  - Global search (6.3, design D34): Search is the Launcher's fourth action
+    (Back / Resume / Library / Search); the Notes, Tasks and Contacts Search
+    buttons and the Search button action search everything, with that app's
+    group first (owner choices 2026-12-10). `SearchResultsScreen` (history
+    kind `kScreenSearch`) lists `pim::ui::searchRows()` under Notes / Tasks /
+    Events / Contacts headings, title matches first, at most 200; Back from
+    an opened item returns to the same page. Search again replaces the
+    results. The query and first role live in `PimService` (one last
+    search; a page turn resets a history anchor, so they can't go there).
+    The Link picker has "Search..." above "New linked item..."
+    (`pim::ui::linkableMatches()` in PimLinks). The search runs on the loop
+    task, again on each Back: time it in 8.1 with bodies on the card.
+    Sizes: x4pro 5,664,798 B, default 5,475,743 B (5 strings).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`
@@ -983,7 +996,7 @@ are where conflicts will appear. Each hook is small and, in C++, behind
        open with 10,000 items and 4 MB of bodies, and during `backupNow()`
        and `restoreBackup()` (about 1.7 MB of buffers); time
        `rebuildTimeIndex()`, a save at 10,000 items (the time index moves
-       up to ~0.5 MB per save), search with all bodies cached and with
+       up to ~0.5 MB per save), search (`searchRows()` with a one-letter query; it runs on the loop task and again on each Back, D34) with all bodies cached and with
        5,000 on the card, and `backupIfDue()` with a 5-10 MB log; heap
        after 100 searches.
      - Sync (step 3): a bulk import must rebuild the time index once at the

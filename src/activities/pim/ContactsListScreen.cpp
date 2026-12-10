@@ -146,12 +146,12 @@ const char* ContactsListScreen::actionLabel(const uint8_t index) const {
   return index == kNew ? tr(STR_PIM_NEW) : tr(STR_SEARCH);
 }
 
-bool ContactsListScreen::actionEnabled(const uint8_t index) const {
-  return index != kSearch;  // Search arrives with task 6.3
-}
-
 void ContactsListScreen::onAction(const uint8_t index) {
   app.clearTapFlash();
+  if (index == kSearch) {
+    startSearch(searchRoleOf(appSlot()));
+    return;
+  }
   if (index != kNew || !PIM_SERVICE.isOpen()) return;
   newContact(pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Contacts), PIM_SERVICE.store()),
              [this](const pim::RecordId& id) { loadContacts(id, false); });

@@ -198,10 +198,17 @@ class PimRecordScreen : public PimScreen {
   // "New linked item...": Note, Task, Event or Contact, made in the record's
   // notebook, linked to it and opened.
   void newLinkedItem();
+  // Link picker Search...: the keyboard, then the matches that can be linked.
+  void searchToLink();
+  // Links `chosen` to this record and shows it.
+  void linkHere(const pim::RecordId& chosen);
   // A popup of items with one of `roles` (0: any) that can be linked, most
   // recently changed first (up to 40); `noneText` if there are none.
   void chooseItem(const char* title, uint8_t roles, const char* noneText,
                   std::function<void(const pim::RecordId&)> onChosen);
+  // A popup of `items` as "Role: Title" lines; `noneText` if there are none.
+  void showItemChoice(const char* title, pim::PVector<pim::RecordId> items, const char* noneText,
+                      std::function<void(const pim::RecordId&)> onChosen);
   static void onLinkedEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::PVector<LinkedRow> linked;  // read by the render task under RenderLock

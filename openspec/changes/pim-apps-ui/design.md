@@ -975,7 +975,7 @@ side, always shown; the old 5.1 is split into 5.1 list, 5.2 view, 5.3 editing.
   not starting with A-Z (digits, accented letters) sort last and have no
   pair. Tap budget: frame 10 + 12 rows + 13 pairs = 35 of 36, so rows can't
   gain their own tap areas.
-- **Action bar:** Back / New / Search (greyed until 6.3). A row tap opens the
+- **Action bar:** Back / New / Search (global search, D34). A row tap opens the
   contact view (D30). `PimNavigation::appBuilt()` is gone: every app exists.
 
 ### D30. Contact view (5.2)
@@ -1051,7 +1051,7 @@ text; first and last name are separate entries.
 
 ### D32. The Link picker (6.1)
 
-- **Where:** Link is the first of the shared Details lines (D33) on the note, task, event and contact views. It opens one popup (owner 2026-12-10, "One menu"): the actions for the view, then the 5 most recently changed items that can be linked, then "New linked item...". Search, which the spec also lists, comes with global search (6.3).
+- **Where:** Link is the first of the shared Details lines (D33) on the note, task, event and contact views. It opens one popup (owner 2026-12-10, "One menu"): the actions for the view, then the 5 most recently changed items that can be linked, then "New linked item...". "Search..." (6.3, D34) sits just above "New linked item...".
 - **Actions:** `pim::ui::linkActions(view, roles)` in lib/PimUi returns them, so they are tested on the PC. A note: Make it a task, Schedule it, Attach to a task, Attach to an event, Link a contact. A task: Schedule it, Add a subtask, Attach a note, Add a contact, New note for it. An event mirrors the task (owner): Make it a task, Attach a note, Add a contact, New note for it. A contact: New note about / New task for / New meeting with (the first name), Link existing. A role the record already has is not offered, and a repeating record is offered no new role (owner 2026-12-10): the task and event roles share one repeat rule, but a task repeats from its due date and an event from its start, so adding the other role would move the repeats.
 - **What they do:** Make it a task and Schedule it add the role to the open record itself (spec "Make it a task keeps one item"); Schedule it asks for the date, then the start time, like a new appointment. Attach to a task/event puts the open record on the chosen item; Link a contact, Add a contact and Link existing put the chosen item on the open record. New items are made in the record's notebook (or the default one, if it is gone) and attached to the record: `newTask` and `newAppointment` gained an `attachTo` argument. New meeting with asks for the day when the clock is not set. Attached links read the same both ways; the direction only follows the words.
 - **Choosing an item:** a popup of "Role: Title" lines, most recently changed first, up to 40 (owner, "Popup, recent first"). `pim::ui::linkableItems(store, id, roles, limit)` replaces `attachableNotes`: it leaves out the record itself, trashed items, items already linked to it and done tasks (unless another of their roles is wanted). With nothing to choose, a message says so.
@@ -1114,6 +1114,14 @@ in D24's order is flashed with `pio run -e x4pro -t upload`, which keeps data
 and settings (`firmware-updates`). Rollback is flashing the previous build;
 settings it doesn't know are kept, because unknown fields are preserved (core
 D3).
+
+### D34. Global search (6.3)
+
+- **Where (owner 2026-12-10):** Search is the fourth action of the Launcher's bar (Back / Resume / Library / Search; the 12 tiles stay). The Search button of the Notes, Tasks and Contacts lists, and the Search button action, open the same global search, with the group of the app it came from listed first ("Everything, this app first"; from Home no group is moved). In the Link picker, "Search..." sits just above "New linked item...".
+- **Flow:** `PimScreen::askSearchText()` opens the keyboard (64 bytes; blank text does nothing) for both global search and the Link picker. `startSearch()` keeps the query and the role listed first in `PimService` (`searchQuery()`, `searchFirstRole()`) and opens `SearchResultsScreen` (history kind `kScreenSearch`). They are not kept in the history entry, because a page turn replaces its anchor. Search again opens the keyboard holding the last query, and its results replace the current ones in the history, so Back goes to where the search started. There is one last search in RAM, not one per history entry: Back to an older results screen after a newer search shows the newer search, and after a restart the screen says "Nothing found.".
+- **Results:** `pim::ui::searchRows()` (PC-tested) groups the store's hits by main role under a heading for each role (Notes, Tasks, Events, Contacts; `ListItem::isHeader` rows) and keeps the store's order inside each group: title matches first, then the newest change. Each item is listed once, under its main role. Trashed items are left out, and at most 200 items are listed. A tap opens the item's view in the current app; Back returns to the results, on the same page: a page starting with a heading saves the item under it, and the results restore the page holding that item (`PimListScreen::pageAnchor()`, `alignedPages()`).
+- **Link picker:** `pim::ui::linkableMatches()` (PC-tested) keeps the matches that can be linked (not the item itself, not already linked, not trashed; done tasks stay, because the user named them). Up to 40 are shown in a popup, as "Role: Title" lines like the recent items; a tap links the item.
+- **Cost:** the search runs on the loop task, again each time Back returns to the results. Bodies in the store's cache are searched in place. Bodies only on the card are read one at a time, which may be slow with thousands of them: the 8.1 measurements cover it (HANDOVER carry-overs). Rows hold a copy of each title (at most 200); the store's search itself is not capped, so a one-letter query briefly holds every hit (about 30 bytes each, PSRAM).
 
 ## Open Questions
 

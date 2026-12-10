@@ -93,6 +93,10 @@ class PimService {
   pim::ui::RefreshPolicy& refreshPolicy() { return policy; }
   // Where Back goes (design D4); see PimNavigation. Loop task only.
   pim::ui::ScreenHistory& history() { return screenHistory; }
+  // The last global search and the role listed first (0: none), shown by
+  // the results screen (design D34). Loop task only.
+  pim::PString& searchQuery() { return lastSearch; }
+  uint8_t& searchFirstRole() { return lastSearchRole; }
 
  private:
   PimService() : pimStore(fs, clock, random) {}
@@ -112,6 +116,8 @@ class PimService {
   pim::PString notebookNames[pim::ui::kAppSlotCount];
   pim::ui::CategoryFilter category;
   pim::PString categoryName;
+  pim::PString lastSearch;
+  uint8_t lastSearchRole = 0;
 };
 
 #define PIM_SERVICE PimService::getInstance()

@@ -108,12 +108,12 @@ const char* TasksListScreen::actionLabel(const uint8_t index) const {
   }
 }
 
-bool TasksListScreen::actionEnabled(const uint8_t index) const {
-  return index != kSearch;  // Search arrives with task 6.3
-}
-
 void TasksListScreen::onAction(const uint8_t index) {
   app.clearTapFlash();
+  if (index == kSearch) {
+    startSearch(searchRoleOf(appSlot()));
+    return;
+  }
   if (index == kNew && PIM_SERVICE.isOpen()) {
     auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
                                                              pim::ui::kTitleEditMax, InputType::Text);

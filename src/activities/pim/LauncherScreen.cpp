@@ -96,11 +96,14 @@ void LauncherScreen::buildContent(UiScreen& screen, const fui::Rect content) {
 }
 
 const char* LauncherScreen::actionLabel(const uint8_t index) const {
-  return index == 0 ? tr(STR_PIM_RESUME_BOOK) : tr(STR_LIBRARY);  // short: Back takes a quarter of the bar
+  // Short: each action takes a quarter of the bar.
+  return index == 0 ? tr(STR_PIM_RESUME_BOOK) : index == 1 ? tr(STR_LIBRARY) : tr(STR_SEARCH);
 }
 
 void LauncherScreen::onAction(const uint8_t index) {
-  runButtonAction(index == 0 ? pim::ui::ButtonAction::ContinueReading : pim::ui::ButtonAction::Library);
+  constexpr pim::ui::ButtonAction kActions[] = {pim::ui::ButtonAction::ContinueReading, pim::ui::ButtonAction::Library,
+                                                pim::ui::ButtonAction::Search};
+  if (index < 3) runButtonAction(kActions[index]);
 }
 
 void LauncherScreen::onTileEvent(const fui::ActionEvent& event, void* user) {

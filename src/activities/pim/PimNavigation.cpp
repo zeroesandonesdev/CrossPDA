@@ -14,6 +14,7 @@
 #include "NotesListScreen.h"
 #include "PimService.h"
 #include "PimSettingsScreen.h"
+#include "SearchResultsScreen.h"
 #include "TaskViewScreen.h"
 #include "TasksListScreen.h"
 #include "TrashScreen.h"
@@ -54,6 +55,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<ContactViewScreen>(renderer, mappedInput, entry.item, entry.app);
     case PimNavigation::kScreenCalendar:
       return std::make_unique<CalendarScreen>(renderer, mappedInput, static_cast<uint32_t>(entry.anchor.time));
+    case PimNavigation::kScreenSearch:
+      return std::make_unique<SearchResultsScreen>(renderer, mappedInput, entry.app);
     case PimNavigation::kScreenLauncher:
       break;
     default:
@@ -125,6 +128,16 @@ void PimNavigation::replaceItem(GfxRenderer& renderer, MappedInputManager& mappe
                                 const pim::ui::AppSlot app, const pim::RecordId& item, const uint32_t date) {
   PIM_SERVICE.history().pop();
   openItem(renderer, mappedInput, screen, app, item, date);
+}
+
+void PimNavigation::openSearch(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::ui::AppSlot app,
+                               const bool replace) {
+  if (replace) PIM_SERVICE.history().pop();
+  pim::ui::HistoryEntry entry;
+  entry.screen = kScreenSearch;
+  entry.app = app;
+  PIM_SERVICE.history().push(entry);
+  activityManager.replaceActivity(makeScreen(entry, renderer, mappedInput));
 }
 
 bool PimNavigation::back(GfxRenderer& renderer, MappedInputManager& mappedInput) {

@@ -2,6 +2,49 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-10 (pim-apps-ui 6.3: global search)
+
+- Global search (design D34). Owner choices:
+  - Search is the Launcher's fourth action (Back / Resume / Library /
+    Search); the 12 tiles stay.
+  - The Notes, Tasks and Contacts Search buttons, and the Search button
+    action, search everything, with that app's group first.
+  - Results are on their own screen (`SearchResultsScreen`). Back from an
+    opened item returns to them.
+  - The Link picker has "Search..." just above "New linked item...".
+- Results: `pim::ui::searchRows()` puts the hits under Notes / Tasks /
+  Events / Contacts headings. Title matches come first, and at most 200
+  are listed. Search again replaces the results, so Back goes to where the
+  search started. Picker matches come from `pim::ui::linkableMatches()`
+  in PimLinks, which shares its rules with `linkableItems()`.
+- Review fixes:
+  - a page turn wiped the role listed first, which was kept in the history
+    anchor. The query and role now live in `PimService`;
+  - Back lost the page when it started with a heading, or came back one
+    row off. A heading now saves the item under it, and the results
+    restore page-aligned (`pageAnchor()`, `alignedPages()` in
+    `PimListScreen`);
+  - the heading could cut a UTF-8 character (now `shortTitle`);
+  - the popup code was duplicated. It is now `showItemChoice()` and
+    `linkHere()`, with one search keyboard (`askSearchText()`);
+  - stale docs; the store's "off the UI task" note now points to D34.
+- Checks: 1,594 PC tests pass (4 new). x4pro 5,664,798 B (+8.7 KB),
+  default 5,475,743 B (5 strings). Emulator checks:
+  - Launcher "fo" shows Notes and Events groups;
+  - open a result and Back returns to it;
+  - "plan fe" finds "Fencing plan" (words in any order);
+  - from Tasks, "e" lists Tasks first, including after a page turn,
+    opening an item and Back, and the same page comes back (pages 2 and 3);
+  - Search again, then Back, goes to the Tasks list;
+  - Link > Search... "suo" says "Nothing found.", and "fen" links the
+    tapped match.
+  Not checked: Search mapped to a hardware button; on hardware.
+- Left open:
+  - the search runs on the loop task, again on each Back. Time it in 8.1
+    with bodies on the card;
+  - one last search is kept, so Back to an older results screen shows the
+    newer search.
+
 ## 2026-12-10 (pim-apps-ui 6.2: the complete Details menu)
 
 - Every record view's Details: its own lines, then Link, "Notebook: <name>",

@@ -26,7 +26,8 @@ void PimListScreen::rowsChanged(const bool restorePage) {
   if (restorePage && anchor != pim::RecordId{}) {
     for (uint32_t i = 0; i < count; ++i) {
       if (rowId(i) == anchor) {
-        listTop = i;  // the anchor is the page's first row (a letter jump's too)
+        // The anchor is the page's first row (a letter jump's too).
+        listTop = alignedPages() ? pim::ui::listPageTop(i, rowsPerPage()) : i;
         break;
       }
     }
@@ -44,7 +45,7 @@ void PimListScreen::showRow(const uint32_t index, const bool atTop) {
     rowsDrawn = false;
   }
   pim::ui::ScrollAnchor anchor;
-  if (listTop < listCount()) anchor.item = rowId(listTop);
+  if (listTop < listCount()) anchor.item = pageAnchor(listTop);
   if (!PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
   app.clearTapFlash();
   requestUpdate();

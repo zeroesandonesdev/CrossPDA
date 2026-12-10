@@ -172,6 +172,48 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
   });
 }
 
+uint8_t PimScreen::searchRoleOf(const AppSlot app) {
+  switch (app) {
+    case AppSlot::Calendar:
+      return pim::kRoleEvent;
+    case AppSlot::Contacts:
+      return pim::kRoleContact;
+    case AppSlot::Tasks:
+      return pim::kRoleTask;
+    case AppSlot::Notes:
+      return pim::kRoleNote;
+    default:
+      return 0;
+  }
+}
+
+void PimScreen::askSearchText(const pim::PString& start, std::function<void(const pim::PString&)> onQuery) {
+  if (!PIM_SERVICE.isOpen()) return;
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(
+      renderer, mappedInput, tr(STR_SEARCH), std::string(start.c_str(), start.size()), kSearchMax, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: search keyboard");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard), [onQuery = std::move(onQuery)](const ActivityResult& result) {
+    if (result.isCancelled || !PIM_SERVICE.isOpen()) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    if (text.find_first_not_of(" \t") == std::string::npos) return;  // nothing typed
+    onQuery(pim::PString(text.c_str(), text.size()));
+  });
+}
+
+void PimScreen::startSearch(const uint8_t firstRole, const bool again) {
+  const AppSlot slot = appSlot();
+  askSearchText(again ? PIM_SERVICE.searchQuery() : pim::PString(),
+                [this, firstRole, again, slot](const pim::PString& query) {
+                  PIM_SERVICE.searchQuery() = query;
+                  PIM_SERVICE.searchFirstRole() = firstRole;
+                  PimNavigation::openSearch(renderer, mappedInput, slot, again);
+                });
+}
+
 void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& parent, const pim::RecordId& attachTo) {
   if (!PIM_SERVICE.isOpen()) return;
   const bool subtask = !pim::isZeroId(parent);
@@ -515,6 +557,9 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
     case ButtonAction::Library:
       app.clearTapFlash();
       activityManager.goToLibrary();
+      return;
+    case ButtonAction::Search:
+      startSearch(searchRoleOf(appSlot()));
       return;
     default:
       LOG_DBG("PIM", "Button action %u not available here", static_cast<unsigned>(action));

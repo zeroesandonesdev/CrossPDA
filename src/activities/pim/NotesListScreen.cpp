@@ -130,7 +130,7 @@ const char* NotesListScreen::actionLabel(const uint8_t index) const {
 
 bool NotesListScreen::actionEnabled(const uint8_t index) const {
   if (arranging) return selectedRow >= 0;
-  return index != kSearch;  // Search arrives with task 6.3
+  return true;
 }
 
 void NotesListScreen::onAction(const uint8_t index) {
@@ -138,6 +138,10 @@ void NotesListScreen::onAction(const uint8_t index) {
   if (!arranging) {
     if (index == kNew && PIM_SERVICE.isOpen()) {
       newNote(pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Notes), PIM_SERVICE.store()));
+      return;
+    }
+    if (index == kSearch) {
+      startSearch(searchRoleOf(appSlot()));
       return;
     }
     if (index != kShow) return;

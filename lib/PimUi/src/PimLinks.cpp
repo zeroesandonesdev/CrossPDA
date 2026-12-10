@@ -46,11 +46,38 @@ PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id) {
   return items;
 }
 
-PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, const uint8_t roles, const size_t limit) {
+namespace {
+
+// The items `id` is already attached to, either way.
+PVector<RecordId> attachedTo(const PimStore& store, const RecordId& id) {
   PVector<RecordId> linked;
   for (const PimStore::LinkView& link : store.linksOf(id)) {
     if (link.type == LinkType::Attached) linked.push_back(link.other);
   }
+  return linked;
+}
+
+// Not trashed, not `id` itself, with a role and not already linked.
+bool canLink(const ItemSummary& summary, const RecordId& id, const PVector<RecordId>& linked) {
+  return !summary.is(ItemSummary::kTrashed) && summary.id != id && summary.roles != 0 &&
+         std::find(linked.begin(), linked.end(), summary.id) == linked.end();
+}
+
+}  // namespace
+
+PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PString& query, const size_t limit) {
+  const PVector<RecordId> linked = attachedTo(store, id);
+  PVector<RecordId> items;
+  for (const PimStore::SearchHit& hit : store.search(query)) {
+    if (items.size() >= limit) break;
+    const ItemSummary* summary = store.summary(hit.item);
+    if (summary && canLink(*summary, id, linked)) items.push_back(hit.item);
+  }
+  return items;
+}
+
+PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, const uint8_t roles, const size_t limit) {
+  const PVector<RecordId> linked = attachedTo(store, id);
   // The newest `limit` kept in order as the items go by: one pass, no copy of the store.
   struct Candidate {
     RecordId id;
@@ -62,14 +89,13 @@ PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, const
     return a.changed != b.changed ? a.changed > b.changed : a.id < b.id;
   };
   store.forEachItem([&](const ItemSummary& summary) {
-    if (limit == 0 || summary.is(ItemSummary::kTrashed) || summary.id == id) return;
-    if (roles != 0 ? !(summary.roles & roles) : summary.roles == 0) return;
+    if (limit == 0 || !canLink(summary, id, linked)) return;
+    if (roles != 0 && !(summary.roles & roles)) return;
     // A done task is left out, unless it is wanted for another role (a note that was a task).
     const uint8_t wanted = roles != 0 ? roles : 0xFF;
     if ((summary.roles & kRoleTask) && summary.is(ItemSummary::kDone) && !(summary.roles & wanted & ~kRoleTask)) {
       return;
     }
-    if (std::find(linked.begin(), linked.end(), summary.id) != linked.end()) return;
     const Candidate candidate{summary.id, summary.changed};
     if (newest.size() == limit && !newer(candidate, newest.back())) return;
     newest.insert(std::upper_bound(newest.begin(), newest.end(), candidate, newer), candidate);

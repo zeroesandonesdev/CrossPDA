@@ -29,7 +29,8 @@ class PimNavigation {
     kScreenCalendar = 9,    // anchor.time: the day shown
     kScreenEventView = 10,  // anchor.time: the occurrence's date, or 0
     kScreenContacts = 11,
-    kScreenContactView = 12
+    kScreenContactView = 12,
+    kScreenSearch = 13
   };
 
   // The chosen home screen, with the history reset to it. Today opens the
@@ -50,6 +51,9 @@ class PimNavigation {
   // As openItem(), in place of the current screen in the history.
   static void replaceItem(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen,
                           pim::ui::AppSlot app, const pim::RecordId& item, uint32_t date = 0);
+  // The results of PIM_SERVICE.searchQuery() from `app`; with `replace`, in
+  // place of the current screen.
+  static void openSearch(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app, bool replace);
   // Back: the previous screen. False at Home, where Back does nothing.
   static bool back(GfxRenderer& renderer, MappedInputManager& mappedInput);
 };

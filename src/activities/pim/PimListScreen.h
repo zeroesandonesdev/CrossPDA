@@ -42,6 +42,11 @@ class PimListScreen : public PimScreen {
   // Loop task, before a page starting at `top` is shown: a list can read
   // what the page needs here, so it is drawn once.
   virtual void beforePage(uint32_t /*top*/) {}
+  // The record saved in the history for a page starting at `top`.
+  virtual pim::RecordId pageAnchor(uint32_t top) const { return rowId(top); }
+  // True if pages always start at multiples of rowsPerPage() (no jumps):
+  // restoring then shows the page holding the anchor.
+  virtual bool alignedPages() const { return false; }
 
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void onEnterScreen() override;
