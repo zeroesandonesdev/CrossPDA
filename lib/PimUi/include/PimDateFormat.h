@@ -5,10 +5,10 @@
 // the caller's buffer, so a redraw allocates nothing.
 //
 // Date styles, for Saturday 6 December 2025:
-//   order            Short       DayMonth  Long              Numeric
-//   day-month-year   Sat 6 Dec   6 Dec     Sat 6 Dec 2025    06/12/2025
-//   month-day-year   Sat Dec 6   Dec 6     Sat Dec 6, 2025   12/06/2025
-//   year-month-day   Sat 12-06   12-06     Sat 2025-12-06    2025-12-06
+//   order            Short       DayMonth  Long              Numeric     Date
+//   day-month-year   Sat 6 Dec   6 Dec     Sat 6 Dec 2025    06/12/2025  6 Dec 2025
+//   month-day-year   Sat Dec 6   Dec 6     Sat Dec 6, 2025   12/06/2025  Dec 6, 2025
+//   year-month-day   Sat 12-06   12-06     Sat 2025-12-06    2025-12-06  2025-12-06
 // A date with year 0000 (a birthday with no year) has no weekday and no year.
 #include <cstddef>
 #include <cstdint>
@@ -26,7 +26,7 @@ struct DateNames {
 };
 extern const DateNames kEnglishDateNames;
 
-enum class DateStyle : uint8_t { Short, DayMonth, Long, Numeric };
+enum class DateStyle : uint8_t { Short, DayMonth, Long, Numeric, Date };
 
 // Fits every style with names up to 8 bytes (bytes, not characters: UTF-8).
 constexpr size_t kDateTextSize = 32;

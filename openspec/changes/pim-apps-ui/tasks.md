@@ -60,7 +60,7 @@ or a `core-data-model` hardware check.
 The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 - [x] 5.1 Build the Contacts list (sorted by last name, then first name, with company; letter jump; New with a name); verify the `pim-item-screens` "Contacts list" scenarios in the emulator, and PC tests for the sort and display-name rule (core D4: title = display name). Done 2026-12-09: 3 UI tests and 1 store test; emulator checked (design D29)
-- [ ] 5.2 Build the contact view (every field with a value, custom fields under their shared labels, linked items) and make birthday and anniversary taps in the Calendar open the contact; verify in the emulator
+- [x] 5.2 Build the contact view (every field with a value, custom fields under their shared labels, linked items) and make birthday and anniversary taps in the Calendar open the contact; verify in the emulator. Done 2026-12-10: 2 UI tests and the date-format test extended; emulator checked (design D30)
 - [ ] 5.3 Add contact editing with Palm's fields and custom labels in Details; verify in the emulator
 
 ## 6. Links, Details, search and templates

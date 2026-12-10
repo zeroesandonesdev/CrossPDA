@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "PimListIcons.h"
@@ -142,7 +143,6 @@ void PimRecordScreen::loadLinked() {
       LinkedRow row;
       row.id = linkedItem.id;
       row.role = linkedItem.role;
-      row.opens = (summary->roles & (pim::kRoleTask | pim::kRoleNote | pim::kRoleEvent)) != 0;
       row.title = summary->title;
       rows.push_back(std::move(row));
     }
@@ -192,11 +192,7 @@ void PimRecordScreen::drawLinked(UiScreen& screen, const fui::Rect area) {
     const fui::Rect titleRect{titleX, static_cast<int16_t>(rect.y + (kLinkedRowHeight - bodyHeight) / 2), titleWidth,
                               bodyHeight};
     target.text(titleRect, shown, body);
-    if (moreRow || linked[i].opens) {
-      screen.frame().hit(rect, kLinkedAction, moreRow ? kMoreLinked : static_cast<int16_t>(i), fui::InputTouch);
-    } else {
-      greyOut(rect);  // a contact, which has no view yet
-    }
+    screen.frame().hit(rect, kLinkedAction, moreRow ? kMoreLinked : static_cast<int16_t>(i), fui::InputTouch);
   }
 }
 
@@ -208,38 +204,44 @@ void PimRecordScreen::onLinkedEvent(const fui::ActionEvent& event, void* user) {
   }
   // The loop task is the only writer of `linked`, so it reads without the lock.
   if (event.value < 0 || static_cast<size_t>(event.value) >= self->linked.size()) return;
-  self->openLinked(self->linked[event.value].id);
+  self->openLinked(self->linked[event.value].id, self->linked[event.value].role);
 }
 
 // Spec pim-navigation "Following a link": pushed in the current app, so Back returns here.
-void PimRecordScreen::openLinked(const pim::RecordId& id) {
+void PimRecordScreen::openLinked(const pim::RecordId& id, const uint8_t role) {
   if (!PIM_SERVICE.isOpen()) return;
   const pim::ItemSummary* summary = PIM_SERVICE.store().summary(id);
-  if (!summary || summary->is(pim::ItemSummary::kTrashed)) {
+  if (!summary || summary->is(pim::ItemSummary::kTrashed) || !(summary->roles & role)) {
     reload();
     return;
   }
   PimNavigation::ScreenKind screen;
-  if (summary->roles & pim::kRoleTask) {
-    screen = PimNavigation::kScreenTaskView;
-  } else if (summary->roles & pim::kRoleNote) {
-    screen = PimNavigation::kScreenNoteView;
-  } else if (summary->roles & pim::kRoleEvent) {
-    screen = PimNavigation::kScreenEventView;
-  } else {
-    return;
+  switch (role) {
+    case pim::kRoleTask:
+      screen = PimNavigation::kScreenTaskView;
+      break;
+    case pim::kRoleNote:
+      screen = PimNavigation::kScreenNoteView;
+      break;
+    case pim::kRoleEvent:
+      screen = PimNavigation::kScreenEventView;
+      break;
+    case pim::kRoleContact:
+      screen = PimNavigation::kScreenContactView;
+      break;
+    default:
+      return;
   }
   app.clearTapFlash();
   PimNavigation::openItem(renderer, mappedInput, screen, appSlot(), id);
 }
 
-// Every linked item; contacts are listed but don't open yet.
 void PimRecordScreen::showAllLinked() {
   const size_t count = std::min(linked.size(), kMaxListed);
   // Short-lived: the popup copies the labels.
   std::vector<std::string> labels;
   std::vector<const char*> options;
-  pim::PVector<pim::RecordId> ids;
+  pim::PVector<std::pair<pim::RecordId, uint8_t>> ids;  // and the main role
   labels.reserve(count);
   options.reserve(count);
   ids.reserve(count);
@@ -249,12 +251,13 @@ void PimRecordScreen::showAllLinked() {
     snprintf(label, sizeof(label), tr(STR_PIM_LINKED_ROW_FORMAT), roleLabel(row.role),
              row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str());
     labels.emplace_back(label);
-    ids.push_back(row.id);
+    ids.emplace_back(row.id, row.role);
   }
   for (const std::string& label : labels) options.push_back(label.c_str());
   showOptions(tr(STR_PIM_LINKED), options.data(), static_cast<int>(options.size()), 0,
               [this, ids = std::move(ids)](const int choice) {
-                if (choice >= 0 && static_cast<size_t>(choice) < ids.size()) openLinked(ids[choice]);
+                if (choice >= 0 && static_cast<size_t>(choice) < ids.size())
+                  openLinked(ids[choice].first, ids[choice].second);
               });
 }
 

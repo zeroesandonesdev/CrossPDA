@@ -2,11 +2,13 @@
 
 // The Contacts list (pim-apps-ui design D29): the display name kept as the
 // title (core-data-model D4), the order by last name, then first name, and
-// the letter strip.
+// the letter strip. The contact view's lines and pages (design D30).
 #include <PimStore.h>
 
 #include <cstddef>
 #include <cstdint>
+
+#include "PimDateFormat.h"
 
 namespace pim::ui {
 
@@ -32,5 +34,28 @@ constexpr uint8_t kLetterPairs = 13;
 // The first index in `letters` (one per sorted contact) whose letter is in
 // the pair, or `letters.size()` if none.
 size_t firstInPair(const PVector<char>& letters, uint8_t pair);
+
+// "Acme Ltd · Engineer": the company (unless it is the title) and the job
+// title; empty if neither.
+void contactSubtitle(const Item& contact, PString& out);
+
+// One line of the contact view: a field with a value, in Palm's order.
+enum class ContactField : uint8_t { Phone, Email, Address, Birthday, Anniversary, Custom };
+struct ContactLine {
+  ContactField field = ContactField::Phone;
+  uint8_t label = 0;       // the phone or email label, or the custom field (0-3)
+  bool continued = false;  // a further address line: no label
+  PString text;
+};
+// Phones, emails, the address (street lines, "City, Region", postcode,
+// country), birthday, anniversary, custom fields 1-4.
+void contactLines(const Item& contact, DateOrder order, const DateNames& names, PVector<ContactLine>& out);
+
+// Splits blocks of the given heights into pages: the first page has
+// `firstHeight`, the others `height`. A block goes whole to the next page
+// if it doesn't fit; one taller than a page has a page of its own. `starts`
+// (room for `count` + 1) gets each page's first block; returns the page
+// count (at least 1).
+uint16_t pageStarts(const int16_t* heights, size_t count, int16_t firstHeight, int16_t height, uint16_t* starts);
 
 }  // namespace pim::ui

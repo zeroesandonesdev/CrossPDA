@@ -4,17 +4,13 @@
 
 #include <I18n.h>
 #include <Logging.h>
-#include <Memory.h>
 #include <PimFrameLayout.h>
-#include <PimNoteEdit.h>
 #include <PimNotebookPicker.h>
 
 #include <algorithm>
-#include <string>
 
 #include "PimNavigation.h"
 #include "PimService.h"
-#include "activities/util/KeyboardEntryActivity.h"
 
 namespace fui = freeink::ui;
 
@@ -22,7 +18,6 @@ namespace {
 
 enum ListAction : uint8_t { kNew, kSearch };
 constexpr int16_t kStripWidth = pim::ui::kMinTouchSize;  // cells are content/13 high: ~46 px portrait
-constexpr size_t kNameMax = 60;                          // bytes typed for a name
 
 }  // namespace
 
@@ -102,8 +97,9 @@ void ContactsListScreen::fillRow(const uint32_t index, fui::ListItem& item) cons
 }
 
 void ContactsListScreen::onRow(const uint32_t index) {
-  // The contact view arrives with task 5.2.
-  LOG_DBG("PIM", "Contact %u has no view yet", static_cast<unsigned>(index));
+  app.clearTapFlash();
+  PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenContactView, pim::ui::AppSlot::Contacts,
+                          rows[index].id);
 }
 
 void ContactsListScreen::buildContent(UiScreen& screen, const fui::Rect content) {
@@ -156,51 +152,9 @@ bool ContactsListScreen::actionEnabled(const uint8_t index) const {
 
 void ContactsListScreen::onAction(const uint8_t index) {
   app.clearTapFlash();
-  if (index == kNew) newContact();
-}
-
-// The first name, then the last name; either may be left empty. The other
-// fields come with editing (task 5.3).
-void ContactsListScreen::newContact() {
-  if (!PIM_SERVICE.isOpen()) return;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_FIRST_NAME), "", kNameMax,
-                                                           InputType::Text);
-  if (!keyboard) {
-    LOG_ERR("PIM", "OOM: contact keyboard");
-    return;
-  }
-  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
-    if (result.isCancelled) return;
-    const std::string& text = std::get<KeyboardResult>(result.data).text;
-    pim::PString first;
-    pim::ui::titleFromTyping(text.c_str(), text.size(), first);  // may be empty
-    typeLastName(std::move(first));
-  });
-}
-
-void ContactsListScreen::typeLastName(pim::PString first) {
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_LAST_NAME), "", kNameMax,
-                                                           InputType::Text);
-  if (!keyboard) {
-    LOG_ERR("PIM", "OOM: contact keyboard");
-    return;
-  }
-  startActivityForResult(std::move(keyboard), [this, first = std::move(first)](const ActivityResult& result) {
-    if (result.isCancelled || !PIM_SERVICE.isOpen()) return;
-    const std::string& text = std::get<KeyboardResult>(result.data).text;
-    pim::Item contact;
-    contact.roles = pim::kRoleContact;
-    contact.firstName = first;
-    pim::ui::titleFromTyping(text.c_str(), text.size(), contact.lastName);
-    if (!pim::ui::contactTitle(contact, contact.title)) return;  // nothing typed
-    pim::PimStore& store = PIM_SERVICE.store();
-    contact.notebook = pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Contacts), store);
-    if (!store.createItem(contact)) {
-      LOG_ERR("PIM", "Contact not created: %u", static_cast<unsigned>(store.lastError()));
-      return;
-    }
-    loadContacts(contact.id, false);
-  });
+  if (index != kNew || !PIM_SERVICE.isOpen()) return;
+  newContact(pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Contacts), PIM_SERVICE.store()),
+             [this](const pim::RecordId& id) { loadContacts(id, false); });
 }
 
 #endif  // CROSSPDA_PIM

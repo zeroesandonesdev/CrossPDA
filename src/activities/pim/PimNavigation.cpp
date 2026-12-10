@@ -6,6 +6,7 @@
 #include <PimHistory.h>
 
 #include "CalendarScreen.h"
+#include "ContactViewScreen.h"
 #include "ContactsListScreen.h"
 #include "EventViewScreen.h"
 #include "LauncherScreen.h"
@@ -49,6 +50,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
                                                static_cast<uint32_t>(entry.anchor.time));
     case PimNavigation::kScreenContacts:
       return std::make_unique<ContactsListScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenContactView:
+      return std::make_unique<ContactViewScreen>(renderer, mappedInput, entry.item, entry.app);
     case PimNavigation::kScreenCalendar:
       return std::make_unique<CalendarScreen>(renderer, mappedInput, static_cast<uint32_t>(entry.anchor.time));
     case PimNavigation::kScreenLauncher:

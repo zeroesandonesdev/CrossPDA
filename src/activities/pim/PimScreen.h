@@ -94,6 +94,12 @@ class PimScreen : public Activity, protected UiAppHost {
   // With `attachTo`, the note is attached to that item and opened in this
   // screen's app, as linked items are (Add note).
   void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{});
+  // New task: the keyboard, then the task in `notebook` (last subtask of
+  // `parent` if given), opened in its view in this screen's app.
+  void newTask(const pim::RecordId& notebook, const pim::RecordId& parent = pim::RecordId{});
+  // New contact (design D29): the first name, then the last name (either
+  // may be empty, not both), in `notebook`; then `onCreated` with its id.
+  void newContact(const pim::RecordId& notebook, std::function<void(const pim::RecordId&)> onCreated);
   // Ticks or unticks `task` (for a repeating task, completes its missed or
   // next date), then calls `reload`. After the last open subtask, offers to
   // tick the parent (spec "Last subtask done"). Loop task.

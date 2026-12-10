@@ -757,8 +757,8 @@ and Show... were greyed until 4.7 and 4.6 built them). Left and Right move by th
 the tap's position again (`wasScreenTapped`, which reports the same frame)
 and `calendarHit()` picks the box, as a month has more boxes than
 UiAppHost has tap areas. Days, day boxes and "N more" open the Day view;
-a task opens its view; events and empty hours work since 4.7; birthdays do
-nothing until the contact view (5.2).
+a task opens its view; events and empty hours work since 4.7; birthdays and
+anniversaries open their contact (5.2).
 
 *Pages.* When a Day view or Week grid doesn't fit, a 48 px Later bar
 shows at the bottom and, on later pages, an Earlier bar at the top
@@ -928,7 +928,7 @@ Delete was first placed inside Details; since the owner's review of 2026-12-08 i
 - **Shared base:** `PimRecordScreen` sits between `PimScreen` and the note, task and event views. It owns the record action bar (Back / New / Delete / Details, D28) and `confirmDelete()`. Each view supplies `onNew()` and `onDetails()`. `newNote()` stays in `PimScreen`, because list New and Quick note use it too. Rows and ticking are shared with the Tasks list: `TaskRows.*` fills and draws a row, and `PimScreen::tickTask()` holds the tick and the "Mark it done too?" offer.
 - **Layout:** title (with a tick box unless it repeats), then the due date and priority. For a repeating task the repeat ("Every week") replaces the due date, followed by the missed date (if any) and the next date. Done and Skip sit on the first of these and act on the missed date first (the store's `handleTaskOccurrence`). Then up to 3 lines of the task's notes as plain text (7.x renders them), then the subtasks two levels deep, each tickable and openable, paged with Previous/Next at up to 8 rows. A third level is reached by opening its parent. Linked items (3.6) sit between the notes and the subtasks.
 - **Details menu (3.6, 3.7):** Title, Due date, Priority, Repeat, Category, Add note (the title is also edited by tapping it). Link is left out, not greyed, until 6.1 builds the Link picker: CrossPoint's `OptionPopup` has no disabled entries, and adding them means changing that upstream file for one temporary entry. Existing note lists the 20 most recently changed notes not yet linked (as the Link picker's recent items); Search comes with the Link picker. New note opens the keyboard, creates the note in the task's notebook, attaches it and opens it.
-- **Linked items on the view (3.6):** `PimRecordScreen` lists them (`pim::ui::linkedItems()`: attached links either way, trashed items left out, grouped by main role (task, event, contact, note), then by title) under the note's title or above the task's subtasks: a link mark, the main role and the title, one tap opening the item's view in the current app (Back returns). Up to three rows; with more, the third row ("N more linked items") opens a list of them all (up to 40). This departs from the spec's "never in a menu" for the fourth link on: the screen has 36 tap areas, and the task view already uses up to 33 (awaiting the owner's comment). Contacts are shown greyed, and do nothing in the list, until their view exists (5.2); events open their view (4.7). The role column is 76 px; longer translated role names are cut. A new note from Add note opens in the current app too. The Delete confirmation counts the same linked items.
+- **Linked items on the view (3.6):** `PimRecordScreen` lists them (`pim::ui::linkedItems()`: attached links either way, trashed items left out, grouped by main role (task, event, contact, note), then by title) under the note's title or above the task's subtasks: a link mark, the main role and the title, one tap opening the item's view in the current app (Back returns). Up to three rows; with more, the third row ("N more linked items") opens a list of them all (up to 40). This departs from the spec's "never in a menu" for the fourth link on: the screen has 36 tap areas, and the task view already uses up to 33 (awaiting the owner's comment). Contacts open their view (5.2, D30) and events theirs (4.7); a row opens the view of the role its label shows. The role column is 76 px; longer translated role names are cut. A new note from Add note opens in the current app too. The Delete confirmation counts the same linked items.
 - **Categories (3.7):** `pim::ui::setCategory()` tags the task with the chosen name (made if new) and removes any other tag; a task tagged twice by an import counts its first tag by name, and tags whose names differ only in case are one category. The view shows "Category: House" on the line after the due date (or the repeat). The Tasks filter goes by each task's topmost parent, so an open subtask of a done step still shows under its tree's category; so Details offers Category only on top-level tasks. Menus list at most 40 categories (an import can bring hundreds). Choosing a category removes the task's other tags, which an import may have brought. A category nobody uses stays offered: there is no way to delete one yet (tags are not edited anywhere else either). The filter is kept in RAM, like the notebook choice. The keyboard for a new category is headed "New category...", the menu label.
 - **Due date:** Today, Tomorrow, In a week, Other date..., and No due date (not offered for a repeating task: a repeat needs a start). Other date... is typed on the keyboard, which starts with the due date (or today) in the user's date order so the order shows. Parsing is in `lib/PimUi` `PimTaskEdit.*`: day and month with an optional year, two-digit years are 20xx, no year means the next such date. Typing a date is `PimScreen::typeDate()`, shared with the Calendar's Go to and an event's Date; 6.2 may replace it with a date picker.
 - **Repeat:** Does not repeat, every day, week, 2 weeks, month or year, all counted from the due date (a task with none gets today). The rules name no weekday or month day, so they follow the due date when it moves. The rule text comes from `repeatRuleText()`, which events share (counted from their start). Any other rule (from a sync) shows as "Custom repeat", is listed last in the picker, and is kept unless another choice is picked. A rule the firmware can't read counts as no repeat, so the task can still be ticked.
@@ -974,8 +974,44 @@ side, always shown; the old 5.1 is split into 5.1 list, 5.2 view, 5.3 editing.
   not starting with A-Z (digits, accented letters) sort last and have no
   pair. Tap budget: frame 10 + 12 rows + 13 pairs = 35 of 36, so rows can't
   gain their own tap areas.
-- **Action bar:** Back / New / Search (greyed until 6.3). Row taps do nothing
-  until 5.2. `PimNavigation::appBuilt()` is gone: every app exists.
+- **Action bar:** Back / New / Search (greyed until 6.3). A row tap opens the
+  contact view (D30). `PimNavigation::appBuilt()` is gone: every app exists.
+
+### D30. Contact view (5.2)
+
+Owner, 2026-12-10: a Palm-style label column; a long contact turns pages
+with small up/down arrows and an "n/m" indicator, not Earlier/Later bars;
+dates show no age.
+
+- **Content** (`ContactViewScreen`, logic in `lib/PimUi` `PimContacts.*`):
+  the name, then "Company · Job" (`contactSubtitle()`; the company is left
+  out when it is the title). Then one line per field with a value
+  (`contactLines()`), in Palm's order: phones by label; emails (Email, Work
+  email, Home email); the address (street lines, "City, Region", postcode,
+  country); birthday and anniversary; custom 1-4 under the store's shared
+  labels, or "Custom N". Then up to 3 lines of notes and the linked items.
+  Labels sit in a 136 px column. At most 64 field lines are shown.
+- **Dates:** `DateStyle::Date`, the date without a weekday (a weekday means
+  nothing for a birth date): "14 Mar 1980", "Mar 14, 1980" or "1980-03-14"
+  by the date order; "1 Dec" with no year.
+- **Pages:** the render task splits the blocks (`pageStarts()`: a block goes
+  whole to the next page; one taller than a page gets its own; a first block
+  too tall for the first page runs past it, which today's sizes can't reach)
+  and feeds the count back; the loop task turns pages from the arrows or the
+  side buttons, starting from the page shown, as a reload may leave fewer.
+  Room for the arrows (48 px) is kept only when there is more than one page.
+  An arrow with nowhere to go is greyed. Tap budget: frame + 3 linked rows +
+  2 arrows.
+- **New** depends on the app the view was opened from, in the contact's
+  notebook: Notes a note, Tasks a task, Calendar an appointment today (none
+  without a clock), Contacts a contact, which then opens. `newTask()` and
+  `newContact()` moved to `PimScreen` for this; the Tasks list and Calendar
+  keep their own new-task code, as they set the category, due date or
+  floating and don't open the task.
+- **Details:** Add note only; the fields come with 5.3 and Link with 6.1.
+  The title is "Contacts" from any app, as each view is titled by its kind.
+- **Entry points:** Contacts list rows, Calendar birthday and anniversary
+  taps, and linked rows in any view (history kind `kScreenContactView`, 12).
 
 ## Risks / Trade-offs
 

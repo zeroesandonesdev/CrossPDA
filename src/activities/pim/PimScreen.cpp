@@ -10,6 +10,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimContacts.h>
 #include <PimDateFormat.h>
 #include <PimEventEdit.h>
 #include <PimNoteEdit.h>
@@ -169,6 +170,80 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
     if (!pim::isZeroId(attachTo) && !store.attach(attachTo, note.id)) LOG_ERR("PIM", "Note not attached");
     PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, slot, note.id);
   });
+}
+
+void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& parent) {
+  if (!PIM_SERVICE.isOpen()) return;
+  const bool subtask = !pim::isZeroId(parent);
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput,
+                                                           subtask ? tr(STR_PIM_NEW_SUBTASK) : tr(STR_PIM_NEW_TASK), "",
+                                                           pim::ui::kTitleEditMax, InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: new task keyboard");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard), [this, notebook, parent, subtask](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    pim::Item task;
+    task.roles = pim::kRoleTask;
+    task.notebook = notebook;
+    if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;
+    pim::PimStore& store = PIM_SERVICE.store();
+    if (!store.createItem(task)) {
+      LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
+      return;
+    }
+    // Last among the subtasks. If the parent went meanwhile, the new one stays a plain task.
+    if (subtask && !store.addSubtask(parent, task.id, pim::RecordId{})) LOG_ERR("PIM", "Not made a subtask");
+    PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, appSlot(), task.id);
+  });
+}
+
+namespace {
+constexpr size_t kNameMax = 60;  // bytes typed for a name
+}  // namespace
+
+void PimScreen::newContact(const pim::RecordId& notebook, std::function<void(const pim::RecordId&)> onCreated) {
+  if (!PIM_SERVICE.isOpen()) return;
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_FIRST_NAME), "", kNameMax,
+                                                           InputType::Text);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: contact keyboard");
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(
+      std::move(keyboard), [this, notebook, onCreated = std::move(onCreated)](const ActivityResult& result) mutable {
+        if (result.isCancelled) return;
+        const std::string& text = std::get<KeyboardResult>(result.data).text;
+        pim::PString first;
+        pim::ui::titleFromTyping(text.c_str(), text.size(), first);  // may be empty
+        auto last = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_LAST_NAME), "", kNameMax,
+                                                             InputType::Text);
+        if (!last) {
+          LOG_ERR("PIM", "OOM: contact keyboard");
+          return;
+        }
+        startActivityForResult(std::move(last), [notebook, first = std::move(first),
+                                                 onCreated = std::move(onCreated)](const ActivityResult& lastResult) {
+          if (lastResult.isCancelled || !PIM_SERVICE.isOpen()) return;
+          const std::string& typed = std::get<KeyboardResult>(lastResult.data).text;
+          pim::Item contact;
+          contact.roles = pim::kRoleContact;
+          contact.notebook = notebook;
+          contact.firstName = first;
+          pim::ui::titleFromTyping(typed.c_str(), typed.size(), contact.lastName);
+          if (!pim::ui::contactTitle(contact, contact.title)) return;  // nothing typed
+          pim::PimStore& store = PIM_SERVICE.store();
+          if (!store.createItem(contact)) {
+            LOG_ERR("PIM", "Contact not created: %u", static_cast<unsigned>(store.lastError()));
+            return;
+          }
+          onCreated(contact.id);
+        });
+      });
 }
 
 void PimScreen::typeDate(const char* title, const uint32_t shown, std::function<void(uint32_t)> onDate) {

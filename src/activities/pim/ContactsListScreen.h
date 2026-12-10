@@ -44,8 +44,6 @@ class ContactsListScreen final : public PimListScreen {
   void loadContacts(const pim::RecordId& select, bool restorePage);
   // Reads the page's companies from their cards.
   void beforePage(uint32_t top) override;
-  void newContact();
-  void typeLastName(pim::PString first);
   static void onLetter(const freeink::ui::ActionEvent& event, void* user);
 
   // Read by the render task under RenderLock.

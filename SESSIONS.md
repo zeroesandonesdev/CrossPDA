@@ -2,6 +2,36 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-10 (pim-apps-ui 5.2: the contact view)
+
+- Built `ContactViewScreen`: the name, "Company · Job", every field with a
+  value in a label column (phones, emails, address, birthday, anniversary,
+  custom fields under the shared labels or "Custom N"), notes and linked
+  items. Logic in `lib/PimUi` `PimContacts.*`; new `DateStyle::Date`.
+  Design D30.
+- Owner choices: a Palm-style label column; long contacts page with small
+  up/down arrows and "n/m" (not Earlier/Later bars), plus the side buttons;
+  dates show no age.
+- Calendar birthday and anniversary taps open the contact; linked contacts
+  open from any view, and a linked row now opens the view of the role its
+  label shows (it used to go by a fixed role order).
+- New on the view depends on the app; `PimScreen::newTask()` and
+  `newContact()` were extracted from the task view and the Contacts list.
+  The Tasks list and Calendar keep their own new-task code (they set the
+  category, due date or floating).
+- Review fixes: paging no longer sticks after a reload shrinks the contact;
+  page starts are a fixed array, not a per-frame allocation; "Custom N" is
+  built at load; the emulator showed a too-narrow label column (now 136 px)
+  and a cut town line (the postcode now has its own line).
+- Checks: 1,587 PC tests pass; x4pro 5,622,710 B, default 5,471,223 B (+1,112
+  B, 14 strings). Emulator: Bob Smith over 2 pages with the arrows; Jane
+  Adams's birthday on Wed 9 Dec opens her contact and Back returns. The
+  emulator's old store was moved aside, not deleted, to re-seed. Not checked
+  on hardware.
+- Left open: field editing (5.3); Link (6.1); more than 64 field lines are
+  cut; `customLabel()` copies the store settings once per custom field
+  (loop task, small).
+
 ## 2026-12-09 (pim-apps-ui 5.1: the Contacts list)
 
 - Built the Contacts list (`ContactsListScreen`, logic in `lib/PimUi`

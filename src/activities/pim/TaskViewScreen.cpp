@@ -168,32 +168,9 @@ void TaskViewScreen::load() {
 // then opened; opened from Tasks, it is made a subtask of this task.
 void TaskViewScreen::onNew() {
   if (!PIM_SERVICE.isOpen()) return;
-  const bool subtask = appSlot() == pim::ui::AppSlot::Tasks;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput,
-                                                           subtask ? tr(STR_PIM_NEW_SUBTASK) : tr(STR_PIM_NEW_TASK), "",
-                                                           pim::ui::kTitleEditMax, InputType::Text);
-  if (!keyboard) {
-    LOG_ERR("PIM", "OOM: new task keyboard");
-    return;
-  }
-  app.clearTapFlash();
-  const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
-  startActivityForResult(std::move(keyboard), [this, into, subtask](const ActivityResult& result) {
-    if (result.isCancelled) return;
-    const std::string& text = std::get<KeyboardResult>(result.data).text;
-    pim::Item task;
-    task.roles = pim::kRoleTask;
-    task.notebook = into;
-    if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;
-    pim::PimStore& store = PIM_SERVICE.store();
-    if (!store.createItem(task)) {
-      LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
-      return;
-    }
-    // Last among the subtasks. If this task went meanwhile, the new one stays a plain task.
-    if (subtask && !store.addSubtask(item, task.id, pim::RecordId{})) LOG_ERR("PIM", "Not made a subtask");
-    PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, appSlot(), task.id);
-  });
+  // From Tasks, a subtask of this task (spec "Record action bar").
+  newTask(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store()),
+          appSlot() == pim::ui::AppSlot::Tasks ? item : pim::RecordId{});
 }
 
 // Spec pim-item-screens "Details menu for settings and links"; each choice

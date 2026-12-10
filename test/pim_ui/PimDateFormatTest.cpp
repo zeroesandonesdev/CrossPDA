@@ -42,11 +42,13 @@ TEST_P(DateFormatCombination, FollowsEverySetting) {
   static const char* kDayMonth[] = {"6 Dec", "Dec 6", "12-06"};
   static const char* kLong[] = {"Sat 6 Dec 2025", "Sat Dec 6, 2025", "Sat 2025-12-06"};
   static const char* kNumeric[] = {"06/12/2025", "12/06/2025", "2025-12-06"};
+  static const char* kDate[] = {"6 Dec 2025", "Dec 6, 2025", "2025-12-06"};
   const int o = static_cast<int>(order);
   EXPECT_EQ(dateText(kSat6Dec2025, DateStyle::Short, order), kShort[o]);
   EXPECT_EQ(dateText(kSat6Dec2025, DateStyle::DayMonth, order), kDayMonth[o]);
   EXPECT_EQ(dateText(kSat6Dec2025, DateStyle::Long, order), kLong[o]);
   EXPECT_EQ(dateText(kSat6Dec2025, DateStyle::Numeric, order), kNumeric[o]);
+  EXPECT_EQ(dateText(kSat6Dec2025, DateStyle::Date, order), kDate[o]);
 
   // The week of Saturday 6 December 2025 starts on the chosen day.
   static const uint32_t kWeekStart[] = {20251201, 20251202, 20251203, 20251204, 20251205, 20251206, 20251130};

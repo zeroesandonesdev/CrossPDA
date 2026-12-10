@@ -64,6 +64,8 @@ size_t formatDate(char* out, size_t size, uint32_t date, DateStyle style, DateOr
           return written(snprintf(out, size, "%s %d %s %d", weekday, day, monthName, year), size);
         case DateStyle::Numeric:
           return written(snprintf(out, size, "%02d/%02d/%04d", day, month, year), size);
+        case DateStyle::Date:
+          return written(snprintf(out, size, "%d %s %d", day, monthName, year), size);
       }
       break;
     case DateOrder::MonthDayYear:
@@ -76,6 +78,8 @@ size_t formatDate(char* out, size_t size, uint32_t date, DateStyle style, DateOr
           return written(snprintf(out, size, "%s %s %d, %d", weekday, monthName, day, year), size);
         case DateStyle::Numeric:
           return written(snprintf(out, size, "%02d/%02d/%04d", month, day, year), size);
+        case DateStyle::Date:
+          return written(snprintf(out, size, "%s %d, %d", monthName, day, year), size);
       }
       break;
     case DateOrder::YearMonthDay:
@@ -87,6 +91,7 @@ size_t formatDate(char* out, size_t size, uint32_t date, DateStyle style, DateOr
         case DateStyle::Long:
           return written(snprintf(out, size, "%s %04d-%02d-%02d", weekday, year, month, day), size);
         case DateStyle::Numeric:
+        case DateStyle::Date:
           return written(snprintf(out, size, "%04d-%02d-%02d", year, month, day), size);
       }
       break;

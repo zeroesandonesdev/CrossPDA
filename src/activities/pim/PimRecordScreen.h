@@ -71,10 +71,10 @@ class PimRecordScreen : public PimScreen {
   struct LinkedRow {
     pim::RecordId id;
     uint8_t role = 0;
-    bool opens = false;  // a note, task or event; contacts have no view yet
     pim::PString title;
   };
-  void openLinked(const pim::RecordId& id);
+  // Opens the view of `role` (the row's main role).
+  void openLinked(const pim::RecordId& id, uint8_t role);
   void showAllLinked();
   void attachExisting();
   static void onLinkedEvent(const freeink::ui::ActionEvent& event, void* user);

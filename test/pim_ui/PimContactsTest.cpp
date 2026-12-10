@@ -81,3 +81,56 @@ TEST(PimContacts, LetterJump) {
   EXPECT_EQ(firstInPair(letters, 2), 4u);   // E-F: none
   EXPECT_EQ(firstInPair(letters, 12), 3u);  // Y-Z
 }
+
+// Spec "Contacts list": the view shows every field with a value.
+TEST(PimContacts, ViewLines) {
+  Item c;
+  c.title = "Bob Smith";
+  c.company = "Acme Ltd";
+  c.jobTitle = "Engineer";
+  c.phones.push_back(LabelledText{static_cast<uint8_t>(PhoneLabel::Mobile), "07700 900123"});
+  c.phones.push_back(LabelledText{static_cast<uint8_t>(PhoneLabel::Work), ""});  // empty: left out
+  c.emails.push_back(LabelledText{static_cast<uint8_t>(EmailLabel::Home), "bob@example.org"});
+  c.street = "1 High Street\nFlat 2";
+  c.city = "Leeds";
+  c.postcode = "LS1 1AA";
+  c.birthday = 19800314;
+  c.anniversary = 1201;  // no year
+  c.custom[2] = "Rovers FC";
+  PString subtitle;
+  contactSubtitle(c, subtitle);
+  EXPECT_EQ(subtitle, "Acme Ltd \xC2\xB7 Engineer");
+  PVector<ContactLine> lines;
+  contactLines(c, DateOrder::DayMonthYear, kEnglishDateNames, lines);
+  std::vector<std::string> texts;
+  for (const ContactLine& line : lines) texts.emplace_back(line.text.c_str(), line.text.size());
+  EXPECT_EQ(texts, (std::vector<std::string>{"07700 900123", "bob@example.org", "1 High Street", "Flat 2", "Leeds",
+                                             "LS1 1AA", "14 Mar 1980", "1 Dec", "Rovers FC"}));
+  ASSERT_EQ(lines.size(), 9u);
+  EXPECT_EQ(lines[0].label, static_cast<uint8_t>(PhoneLabel::Mobile));
+  EXPECT_FALSE(lines[2].continued);
+  EXPECT_TRUE(lines[3].continued);
+  EXPECT_TRUE(lines[5].continued);
+  EXPECT_EQ(lines[6].field, ContactField::Birthday);
+  EXPECT_EQ(lines[7].field, ContactField::Anniversary);
+  EXPECT_EQ(lines[8].field, ContactField::Custom);
+  EXPECT_EQ(lines[8].label, 2);
+
+  // A company-only contact: its company is the title, so not repeated.
+  Item company;
+  company.title = "Widget Supplies";
+  company.company = "Widget Supplies";
+  contactSubtitle(company, subtitle);
+  EXPECT_TRUE(subtitle.empty());
+}
+
+TEST(PimContacts, Pages) {
+  uint16_t starts[8];
+  const int16_t lines[] = {40, 40, 40, 40, 120};
+  ASSERT_EQ(pageStarts(lines, 5, 100, 130, starts), 3);  // 2 lines; 3 lines; then the block
+  EXPECT_EQ(std::vector<uint16_t>(starts, starts + 3), (std::vector<uint16_t>{0, 2, 4}));
+  EXPECT_EQ(pageStarts(lines, 0, 100, 130, starts), 1);
+  const int16_t tall[] = {40, 400, 40};  // taller than a page: a page of its own
+  ASSERT_EQ(pageStarts(tall, 3, 100, 130, starts), 3);
+  EXPECT_EQ(std::vector<uint16_t>(starts, starts + 3), (std::vector<uint16_t>{0, 1, 2}));
+}
