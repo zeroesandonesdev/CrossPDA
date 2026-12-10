@@ -81,7 +81,7 @@ source .venv/bin/activate          # has cmake 4.5 and clang-format 21 (pip)
 cmake -S test -B build/test        # once; fetches GoogleTest
 cmake --build build/test --target PimStoreTest -j8
 ctest --test-dir build/test -R PimStoreTest --output-on-failure
-ctest --test-dir build/test -j8    # whole suite: 1,587 tests, all passing (2026-12-10)
+ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026-12-10)
 ```
 
 - Needs system packages `zlib1g-dev libexpat1-dev` (for CrossPoint's own
@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,587 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; 5.1-5.2 are done. Next: 5.3, then group 6 (all approved); ask before group 7.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Next: group 6 (approved); ask before group 7.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -550,7 +550,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,587 tests, all passing (2026
     contacts page with up/down arrows and "n/m" at the bottom right, or the
     side buttons (owner: not Earlier/Later). Dates with no age
     (`DateStyle::Date`). New by app (note, task, appointment today, contact);
-    Details has only Add note until 5.3. Calendar birthday and anniversary
+    Details lists every field (5.3). Calendar birthday and anniversary
     taps and linked rows open it; a linked row opens the view of the role
     its label shows. `PimScreen::newTask()`/`newContact()` are shared.
     Logic in `PimContacts.*` (2 more PC tests). Sizes: x4pro 5,622,710 B,
@@ -558,6 +558,14 @@ ctest --test-dir build/test -j8    # whole suite: 1,587 tests, all passing (2026
     Jane Adams's birthday opens her contact and Back returns. The
     emulator's old store was moved aside to
     `data\sdcard\CrossPDA.seed-20261209` in the builder folder to re-seed it.
+  - Contact editing (5.3, design D31): tap a line or use Details, which
+    lists every field (owner). Each change saves at once; name and company
+    edits rebuild the title and are refused if no name or company is left.
+    Phones/emails: the label, then the text; Change, Change label or Delete.
+    Address in 5 parts. Dates may have no year (`parseContactDate`, 1 PC
+    test). Custom labels renames the 4 shared labels. Sizes: x4pro
+    5,635,058 B, default 5,472,519 B (17 strings). Emulator taps right after
+    a keyboard closes are sometimes lost; a retry works.
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

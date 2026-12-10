@@ -953,7 +953,8 @@ side, always shown; the old 5.1 is split into 5.1 list, 5.2 view, 5.3 editing.
 - **Title:** `pim::ui::contactTitle()` (`lib/PimUi` `PimContacts.*`) gives
   "First Last", or whichever name exists, or else the company. New asks for
   the first name, then the last name; either may be empty, not both. Cancel
-  on either keyboard creates nothing. Other fields wait for 5.3.
+  on either keyboard creates nothing. Other fields are added from the
+  contact view (D31).
 - **Sort without reading cards:** `ItemSummary::lastNameAt` is where the last
   name starts in the title, set only when the title ends in " " + last name
   (0 otherwise: the whole title is the key). The order is that key, then the
@@ -1008,10 +1009,45 @@ dates show no age.
   `newContact()` moved to `PimScreen` for this; the Tasks list and Calendar
   keep their own new-task code, as they set the category, due date or
   floating and don't open the task.
-- **Details:** Add note only; the fields come with 5.3 and Link with 6.1.
+- **Details:** every field and Add note (D31); Link comes with 6.1.
   The title is "Contacts" from any app, as each view is titled by its kind.
 - **Entry points:** Contacts list rows, Calendar birthday and anniversary
   taps, and linked rows in any view (history kind `kScreenContactView`, 12).
+
+### D31. Contact editing (5.3)
+
+Owner, 2026-12-10: tapping a line edits it, and Details lists every field,
+empty ones too; a new phone or email asks for the label first, then the
+text; first and last name are separate entries.
+
+- **Details order:** First name, Last name, Company, Job title, Phones,
+  Emails, Address, Birthday, Anniversary, Custom fields, Custom labels, Add
+  note (Link comes with 6.1). Tapping the name block offers the first four.
+- **Saving:** each change is saved at once (D28); empty typing clears a
+  field. Name and company edits rebuild the title (`contactTitle()`, core
+  D4) and are refused with a message if no name or company would be left;
+  other edits leave the title alone. `card` is the loaded contact (moved in
+  after the view's texts are swapped out), read by the menus.
+- **Phones and emails:** Add asks for the label (Mobile first; Email for
+  emails), then the text. An existing entry offers Change, Change label or
+  Delete; clearing the text deletes it. Saves check the entry at that index
+  is still the one shown. Up to 15 are listed before Add; all are reachable
+  by tapping their line.
+- **Address:** Street, City, Region, Postcode, Country. An imported street
+  with several lines is shown joined by ", " and, if changed, saved as one
+  line; OK on it unchanged keeps the lines.
+- **Dates:** Change or Delete. `pim::ui::parseContactDate()`: typed without
+  a year it keeps none (stored as 0000MMDD); a two-digit year is the latest
+  year not after this one ("80" is 1980), and is refused without a clock.
+- **Custom labels** renames the four shared labels for the whole store (spec
+  "Custom contact field labels are shared"); no contact's values change, and
+  an empty label goes back to "Custom N". Custom fields edits the values.
+- **Taps and memory:** 4 of 6 handlers (frame, page, field, linked); field
+  lines use what the frame, name, arrows and linked rows leave (about 18 of
+  36, more than a portrait page). Menu labels are built as `PString`, so a
+  long value is not cut mid-character. `load()` reads the four labels from
+  the store's in-memory settings on each reload (small; a one-read
+  `customLabels()` could replace it).
 
 ## Risks / Trade-offs
 

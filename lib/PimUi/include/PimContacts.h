@@ -44,12 +44,19 @@ enum class ContactField : uint8_t { Phone, Email, Address, Birthday, Anniversary
 struct ContactLine {
   ContactField field = ContactField::Phone;
   uint8_t label = 0;       // the phone or email label, or the custom field (0-3)
+  uint8_t index = 0;       // which phone or email
   bool continued = false;  // a further address line: no label
   PString text;
 };
 // Phones, emails, the address (street lines, "City, Region", postcode,
 // country), birthday, anniversary, custom fields 1-4.
 void contactLines(const Item& contact, DateOrder order, const DateNames& names, PVector<ContactLine>& out);
+
+// A birthday or anniversary typed as for parseTypedDate(), except that
+// without a year it is kept without one (year 0000), and a two-digit year
+// is the latest year not after this one ("80" is 1980; refused if `today`
+// is 0). False if it isn't a real date.
+bool parseContactDate(const char* text, size_t length, DateOrder order, uint32_t today, uint32_t& date);
 
 // Splits blocks of the given heights into pages: the first page has
 // `firstHeight`, the others `height`. A block goes whole to the next page

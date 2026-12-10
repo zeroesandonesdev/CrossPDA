@@ -108,6 +108,7 @@ TEST(PimContacts, ViewLines) {
                                              "LS1 1AA", "14 Mar 1980", "1 Dec", "Rovers FC"}));
   ASSERT_EQ(lines.size(), 9u);
   EXPECT_EQ(lines[0].label, static_cast<uint8_t>(PhoneLabel::Mobile));
+  EXPECT_EQ(lines[1].index, 0);  // the first email
   EXPECT_FALSE(lines[2].continued);
   EXPECT_TRUE(lines[3].continued);
   EXPECT_TRUE(lines[5].continued);
@@ -133,4 +134,30 @@ TEST(PimContacts, Pages) {
   const int16_t tall[] = {40, 400, 40};  // taller than a page: a page of its own
   ASSERT_EQ(pageStarts(tall, 3, 100, 130, starts), 3);
   EXPECT_EQ(std::vector<uint16_t>(starts, starts + 3), (std::vector<uint16_t>{0, 1, 2}));
+}
+
+TEST(PimContacts, TypedBirthday) {
+  uint32_t date = 0;
+  const uint32_t today = 20261210;
+  ASSERT_TRUE(parseContactDate("14 3", 4, DateOrder::DayMonthYear, today, date));
+  EXPECT_EQ(date, 314u);  // no year
+  ASSERT_TRUE(parseContactDate("29/2", 4, DateOrder::DayMonthYear, today, date));
+  EXPECT_EQ(date, 229u);
+  ASSERT_TRUE(parseContactDate("14/3/80", 7, DateOrder::DayMonthYear, today, date));
+  EXPECT_EQ(date, 19800314u);
+  ASSERT_TRUE(parseContactDate("1/5/19", 6, DateOrder::DayMonthYear, today, date));
+  EXPECT_EQ(date, 20190501u);
+  ASSERT_TRUE(parseContactDate("3/14/1980", 9, DateOrder::MonthDayYear, today, date));
+  EXPECT_EQ(date, 19800314u);
+  ASSERT_TRUE(parseContactDate("80-3-14", 7, DateOrder::YearMonthDay, today, date));
+  EXPECT_EQ(date, 19800314u);
+  ASSERT_TRUE(parseContactDate("14/3/1980", 9, DateOrder::DayMonthYear, 0, date));  // no clock
+  EXPECT_EQ(date, 19800314u);
+  ASSERT_TRUE(parseContactDate("14 3", 4, DateOrder::DayMonthYear, 0, date));
+  EXPECT_EQ(date, 314u);
+  EXPECT_FALSE(parseContactDate("14/3/80", 7, DateOrder::DayMonthYear, 0, date));      // which century?
+  ASSERT_TRUE(parseContactDate("25/12/26", 8, DateOrder::DayMonthYear, today, date));  // later this year
+  EXPECT_EQ(date, 20261225u);
+  EXPECT_FALSE(parseContactDate("31 2", 4, DateOrder::DayMonthYear, today, date));
+  EXPECT_FALSE(parseContactDate("Bob", 3, DateOrder::DayMonthYear, today, date));
 }

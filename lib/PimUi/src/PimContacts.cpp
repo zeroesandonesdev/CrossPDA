@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "PimTaskEdit.h"
+
 namespace pim::ui {
 
 namespace {
@@ -136,12 +138,15 @@ void addDate(PVector<ContactLine>& out, const ContactField field, const std::opt
 
 void contactLines(const Item& contact, const DateOrder order, const DateNames& names, PVector<ContactLine>& out) {
   out.clear();
-  for (const LabelledText& phone : contact.phones) {
-    if (!phone.text.empty()) addLine(out, ContactField::Phone, phone.label, phone.text.c_str(), phone.text.size());
-  }
-  for (const LabelledText& email : contact.emails) {
-    if (!email.text.empty()) addLine(out, ContactField::Email, email.label, email.text.c_str(), email.text.size());
-  }
+  const auto addLabelled = [&out](const PVector<LabelledText>& list, const ContactField field) {
+    for (size_t i = 0; i < list.size() && i <= UINT8_MAX; ++i) {
+      if (list[i].text.empty()) continue;
+      addLine(out, field, list[i].label, list[i].text.c_str(), list[i].text.size());
+      out.back().index = static_cast<uint8_t>(i);
+    }
+  };
+  addLabelled(contact.phones, ContactField::Phone);
+  addLabelled(contact.emails, ContactField::Email);
   // The address: one line per street line, then "City, Region", the postcode and the country.
   bool first = true;
   const auto addAddress = [&](const char* text, const size_t size) {
@@ -188,6 +193,31 @@ uint16_t pageStarts(const int16_t* heights, const size_t count, const int16_t fi
     room = static_cast<int16_t>(room - heights[i]);
   }
   return pages;
+}
+
+bool parseContactDate(const char* text, const size_t length, const DateOrder order, const uint32_t today,
+                      uint32_t& date) {
+  // Numbers split as parseTypedDate() splits them.
+  const int yearNumber = order == DateOrder::YearMonthDay ? 1 : 3;  // which number is the year
+  int numbers = 0;
+  int yearLength = 0;
+  bool inNumber = false;
+  for (size_t i = 0; i < length; ++i) {
+    const bool digit = text[i] >= '0' && text[i] <= '9';
+    if (digit && !inNumber) ++numbers;
+    if (digit && numbers == yearNumber) ++yearLength;
+    inNumber = digit;
+  }
+  if (numbers == 2) {
+    // Checked in a leap year from its first day, so 29 February is a date.
+    if (!parseTypedDate(text, length, order, 20000101, date)) return false;
+    date %= 10000;  // no year
+    return true;
+  }
+  if (yearLength <= 2 && today == 0) return false;  // no clock: the century is unknown
+  if (!parseTypedDate(text, length, order, today, date)) return false;
+  if (yearLength <= 2 && date / 10000 > today / 10000) date -= 1000000;  // a later year: 19xx
+  return true;
 }
 
 }  // namespace pim::ui

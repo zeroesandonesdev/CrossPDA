@@ -2,6 +2,30 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-10 (pim-apps-ui 5.3: contact editing; group 5 done)
+
+- Contact editing in `ContactViewScreen`: tap a line, or use Details, which
+  lists every field. Each change saves at once. New
+  `pim::ui::parseContactDate()` (a date may have no year; a two-digit year
+  is the latest year not after this one, refused without a clock). Design
+  D31.
+- Owner choices: tapping a line plus a Details list of every field; the
+  label first, then the number; first and last name as separate entries.
+- Review fixes: only name and company edits rebuild the title (a phone edit
+  on a nameless contact was refused); "25/12/26" no longer becomes 1926;
+  phone/email saves check the entry is still the one shown; menus built as
+  strings (no cut characters); unchanged imported streets keep their lines;
+  the loaded contact is moved, not copied; "Delete" reuses `STR_DELETE`.
+- Checks: 1,588 PC tests pass. x4pro 5,635,058 B, default 5,472,519 B
+  (+1,296 B, 17 strings). Emulator: Mobile relabelled Main; Smith renamed
+  Smythe (title rebuilt, list re-sorted); Add phone Mobile 0791; birthday
+  "1 5" shown as "1 May"; Custom 2 renamed "shoe"; a phone changed after the
+  fixes. Some taps right after a keyboard closed were lost; a retry worked.
+  The list's shorter rows came from the fresh store's default density. Not
+  checked on hardware.
+- Left open: Link (6.1); `load()` copies the store settings for the four
+  labels on each reload.
+
 ## 2026-12-10 (pim-apps-ui 5.2: the contact view)
 
 - Built `ContactViewScreen`: the name, "Company · Job", every field with a
