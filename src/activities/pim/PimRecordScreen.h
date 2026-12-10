@@ -47,6 +47,10 @@ class PimRecordScreen : public PimScreen {
   // Add note (task Details): a new note attached to this item, or a recent
   // existing one. Loop task.
   void addNote();
+  // Link in Details (spec "The Link picker suits the open record", design
+  // D32): the actions for a record open in the view of `view` (one role),
+  // then recent items, one tap linking them. Loop task.
+  void showLinkPicker(uint8_t view);
 
   // Details choices shared by the task and event views; each saves at once
   // (design D28). saveChange() re-reads the item, lets `change` edit it
@@ -77,6 +81,14 @@ class PimRecordScreen : public PimScreen {
   void openLinked(const pim::RecordId& id, uint8_t role);
   void showAllLinked();
   void attachExisting();
+  void runLinkAction(pim::ui::LinkAction action);
+  // "New linked item...": Note, Task, Event or Contact, made in the record's
+  // notebook, linked to it and opened.
+  void newLinkedItem();
+  // A popup of items with one of `roles` (0: any) that can be linked, most
+  // recently changed first (up to 40); `noneText` if there are none.
+  void chooseItem(const char* title, uint8_t roles, const char* noneText,
+                  std::function<void(const pim::RecordId&)> onChosen);
   static void onLinkedEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::PVector<LinkedRow> linked;  // read by the render task under RenderLock

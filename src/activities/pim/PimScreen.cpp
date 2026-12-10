@@ -172,7 +172,7 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
   });
 }
 
-void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& parent) {
+void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& parent, const pim::RecordId& attachTo) {
   if (!PIM_SERVICE.isOpen()) return;
   const bool subtask = !pim::isZeroId(parent);
   auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput,
@@ -183,22 +183,24 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this, notebook, parent, subtask](const ActivityResult& result) {
-    if (result.isCancelled) return;
-    const std::string& text = std::get<KeyboardResult>(result.data).text;
-    pim::Item task;
-    task.roles = pim::kRoleTask;
-    task.notebook = notebook;
-    if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;
-    pim::PimStore& store = PIM_SERVICE.store();
-    if (!store.createItem(task)) {
-      LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
-      return;
-    }
-    // Last among the subtasks. If the parent went meanwhile, the new one stays a plain task.
-    if (subtask && !store.addSubtask(parent, task.id, pim::RecordId{})) LOG_ERR("PIM", "Not made a subtask");
-    PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, appSlot(), task.id);
-  });
+  startActivityForResult(
+      std::move(keyboard), [this, notebook, parent, subtask, attachTo](const ActivityResult& result) {
+        if (result.isCancelled) return;
+        const std::string& text = std::get<KeyboardResult>(result.data).text;
+        pim::Item task;
+        task.roles = pim::kRoleTask;
+        task.notebook = notebook;
+        if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;
+        pim::PimStore& store = PIM_SERVICE.store();
+        if (!store.createItem(task)) {
+          LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
+          return;
+        }
+        // Last among the subtasks. If the parent went meanwhile, the new one stays a plain task.
+        if (subtask && !store.addSubtask(parent, task.id, pim::RecordId{})) LOG_ERR("PIM", "Not made a subtask");
+        if (!pim::isZeroId(attachTo) && !store.attach(attachTo, task.id)) LOG_ERR("PIM", "Task not attached");
+        PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, appSlot(), task.id);
+      });
 }
 
 namespace {
@@ -314,7 +316,8 @@ void PimScreen::pickTime(const char* title, const uint16_t current, std::functio
               });
 }
 
-void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& notebook, const int start) {
+void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& notebook, const int start,
+                               const pim::RecordId& attachTo) {
   if (!PIM_SERVICE.isOpen() || date == 0) return;
   auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_APPOINTMENT), "",
                                                            pim::ui::kTitleEditMax, InputType::Text);
@@ -323,12 +326,12 @@ void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& noteboo
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this, date, notebook, start](const ActivityResult& result) {
+  startActivityForResult(std::move(keyboard), [this, date, notebook, start, attachTo](const ActivityResult& result) {
     if (result.isCancelled) return;
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     pim::PString title;
     if (!pim::ui::titleFromTyping(text.c_str(), text.size(), title)) return;  // nothing typed
-    const auto create = [this, date, notebook, title](const uint16_t at) {
+    const auto create = [this, date, notebook, title, attachTo](const uint16_t at) {
       if (!PIM_SERVICE.isOpen()) return;
       pim::Item event;
       event.title = title;
@@ -339,6 +342,7 @@ void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& noteboo
         LOG_ERR("PIM", "Event not created: %u", static_cast<unsigned>(store.lastError()));
         return;
       }
+      if (!pim::isZeroId(attachTo) && !store.attach(attachTo, event.id)) LOG_ERR("PIM", "Event not attached");
       PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenEventView, AppSlot::Calendar, event.id,
                               date);
     };

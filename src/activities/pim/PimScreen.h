@@ -95,8 +95,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // screen's app, as linked items are (Add note).
   void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{});
   // New task: the keyboard, then the task in `notebook` (last subtask of
-  // `parent` if given), opened in its view in this screen's app.
-  void newTask(const pim::RecordId& notebook, const pim::RecordId& parent = pim::RecordId{});
+  // `parent` if given; attached to `attachTo` if given), opened in its view
+  // in this screen's app.
+  void newTask(const pim::RecordId& notebook, const pim::RecordId& parent = pim::RecordId{},
+               const pim::RecordId& attachTo = pim::RecordId{});
   // New contact (design D29): the first name, then the last name (either
   // may be empty, not both), in `notebook`; then `onCreated` with its id.
   void newContact(const pim::RecordId& notebook, std::function<void(const pim::RecordId&)> onCreated);
@@ -115,8 +117,10 @@ class PimScreen : public Activity, protected UiAppHost {
   void pickTime(const char* title, uint16_t current, std::function<void(uint16_t)> onTime);
   // Spec "New in the Calendar": types a title, then (if `start` is
   // negative) picks the start time, makes an appointment an hour long
-  // (ending by 23:59) on `date` in `notebook` and opens its view.
-  void newAppointment(uint32_t date, const pim::RecordId& notebook, int start = -1);
+  // (ending by 23:59) on `date` in `notebook` (attached to `attachTo` if
+  // given) and opens its view.
+  void newAppointment(uint32_t date, const pim::RecordId& notebook, int start = -1,
+                      const pim::RecordId& attachTo = pim::RecordId{});
   // True if content rows take long presses (they need fui::InputLongPress).
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.

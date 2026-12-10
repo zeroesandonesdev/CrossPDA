@@ -107,6 +107,11 @@ void ContactViewScreen::onEnterScreen() {
   app.on(kPageAction, &ContactViewScreen::onEvent, this);
   app.on(kFieldAction, &ContactViewScreen::onEvent, this);
   registerLinked();
+  // Back from a followed link returns to the page it was on (spec "Following a link and coming back").
+  const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
+  if (!history.empty() && history.top().item == item) {
+    page = static_cast<uint16_t>(std::clamp<int64_t>(history.top().anchor.time, 0, UINT16_MAX));
+  }
   load();
 }
 
@@ -168,10 +173,10 @@ void ContactViewScreen::onNew() {
   }
 }
 
-// Every field, empty ones too (design D31); Link comes with 6.1.
+// Every field, empty ones too (design D31), Add note and Link (D32).
 void ContactViewScreen::onDetails() {
   if (!found) return;
-  constexpr int kCount = static_cast<int>(EditPart::AddNote) + 1;
+  constexpr int kCount = static_cast<int>(EditPart::Link) + 1;
   const char* options[kCount];
   for (int i = 0; i < kCount; ++i) options[i] = partLabel(static_cast<EditPart>(i));
   showOptions(tr(STR_DETAILS), options, kCount, 0, [this](const int choice) {
@@ -205,6 +210,8 @@ const char* ContactViewScreen::partLabel(const EditPart part) {
       return tr(STR_PIM_CUSTOM_LABELS);
     case EditPart::AddNote:
       return tr(STR_PIM_ADD_NOTE);
+    case EditPart::Link:
+      return tr(STR_PIM_LINK);
   }
   return "";
 }
@@ -276,6 +283,9 @@ void ContactViewScreen::edit(const EditPart part) {
       break;
     case EditPart::AddNote:
       addNote();
+      break;
+    case EditPart::Link:
+      showLinkPicker(pim::kRoleContact);
       break;
   }
 }
@@ -601,6 +611,10 @@ void ContactViewScreen::turnPage(const int delta) {
     page = static_cast<uint16_t>(next);
     drawn = false;
   }
+  // The anchor's time holds the page shown.
+  pim::ui::ScrollAnchor anchor;
+  anchor.time = page;
+  if (!PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
   requestUpdate();
 }
 

@@ -2,6 +2,8 @@
 #include <PimTrash.h>
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include "../pim_store/StoreFixture.h"
 
 using namespace pim;
@@ -24,7 +26,7 @@ TEST(PimLinks, LinkedItemsShowFromBothEnds) {
   ASSERT_TRUE(s.store.addSubtask(fence.id, step.id, RecordId{}));
 
   const PVector<LinkedItem> fromTask = linkedItems(s.store, fence.id);
-  ASSERT_EQ(fromTask.size(), 2u);  // the subtask is not a linked item
+  ASSERT_EQ(fromTask.size(), 2u);         // the subtask is not a linked item
   EXPECT_EQ(fromTask[0].id, measure.id);  // by title
   EXPECT_EQ(fromTask[1].id, ideas.id);
   EXPECT_EQ(fromTask[0].role, kRoleNote);
@@ -76,11 +78,11 @@ TEST(PimLinks, AttachableNotesAreRecentAndNotYetLinked) {
   ASSERT_TRUE(s.store.trashItem(gone.id));
   ASSERT_TRUE(s.store.attach(fence.id, linked.id));
 
-  PVector<RecordId> notes = attachableNotes(s.store, fence.id, 10);
+  PVector<RecordId> notes = linkableItems(s.store, fence.id, kRoleNote, 10);
   ASSERT_EQ(notes.size(), 2u);
   EXPECT_EQ(notes[0], recent.id);
   EXPECT_EQ(notes[1], old.id);
-  notes = attachableNotes(s.store, fence.id, 1);
+  notes = linkableItems(s.store, fence.id, kRoleNote, 1);
   ASSERT_EQ(notes.size(), 1u);
   EXPECT_EQ(notes[0], recent.id);
 }
@@ -97,4 +99,53 @@ TEST(PimLinks, TwoWayLinksCountOnce) {
   ASSERT_TRUE(s.store.attach(note.id, task.id));
   EXPECT_EQ(linkedItems(s.store, task.id).size(), 1u);
   EXPECT_EQ(deleteEffect(s.store, task.id).linked, 1u);
+}
+
+// Link existing: any role, recent first; done tasks left out.
+TEST(PimLinks, LinkableItemsOfAnyRole) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item bob = store_test::withRoles("Bob Smith", kRoleContact);
+  Item done = store_test::withRoles("Done task", kRoleTask);
+  done.done = true;
+  Item open = store_test::withRoles("Open task", kRoleTask);
+  ASSERT_TRUE(s.store.createItem(bob));
+  ASSERT_TRUE(s.store.createItem(done));
+  device.clock.now += store_test::kDay;
+  Item doneNote = store_test::withRoles("Done note", kRoleTask | kRoleNote);
+  doneNote.done = true;
+  ASSERT_TRUE(s.store.createItem(doneNote));
+  device.clock.now += store_test::kDay;
+  ASSERT_TRUE(s.store.createItem(open));
+  const PVector<RecordId> any = linkableItems(s.store, bob.id, 0, 10);
+  ASSERT_EQ(any.size(), 2u);  // a done task that is also a note stays
+  EXPECT_EQ(any[0], open.id);
+  EXPECT_EQ(any[1], doneNote.id);
+  ASSERT_EQ(linkableItems(s.store, bob.id, kRoleNote, 10).size(), 1u);
+  EXPECT_EQ(linkableItems(s.store, bob.id, kRoleTask, 10).size(), 1u);  // only the open task
+}
+
+std::vector<LinkAction> actionsFor(const uint8_t view, const uint8_t roles, const bool repeats = false) {
+  LinkAction out[kMaxLinkActions];
+  return std::vector<LinkAction>(out, out + linkActions(view, roles, repeats, out));
+}
+
+// Spec "Link on a note", "Link on a task", "Link on a contact"; events mirror tasks (owner).
+TEST(PimLinks, PickerActionsSuitTheRecord) {
+  using A = LinkAction;
+  EXPECT_EQ(actionsFor(kRoleNote, kRoleNote),
+            (std::vector<A>{A::MakeTask, A::Schedule, A::AttachToTask, A::AttachToEvent, A::LinkContact}));
+  EXPECT_EQ(actionsFor(kRoleTask, kRoleTask),
+            (std::vector<A>{A::Schedule, A::AddSubtask, A::AttachNote, A::AddContact, A::NewNoteForIt}));
+  EXPECT_EQ(actionsFor(kRoleContact, kRoleContact),
+            (std::vector<A>{A::NewNoteAbout, A::NewTaskFor, A::NewMeetingWith, A::LinkExisting}));
+  EXPECT_EQ(actionsFor(kRoleEvent, kRoleEvent),
+            (std::vector<A>{A::MakeTask, A::AttachNote, A::AddContact, A::NewNoteForIt}));
+  // A note that is already a task isn't offered Make it a task.
+  EXPECT_EQ(actionsFor(kRoleNote, kRoleNote | kRoleTask),
+            (std::vector<A>{A::Schedule, A::AttachToTask, A::AttachToEvent, A::LinkContact}));
+  // A repeating record is offered no new role (owner 2026-12-10).
+  EXPECT_EQ(actionsFor(kRoleTask, kRoleTask, true),
+            (std::vector<A>{A::AddSubtask, A::AttachNote, A::AddContact, A::NewNoteForIt}));
+  EXPECT_EQ(actionsFor(kRoleEvent, kRoleEvent, true), (std::vector<A>{A::AttachNote, A::AddContact, A::NewNoteForIt}));
 }

@@ -44,7 +44,7 @@ class TaskViewScreen final : public PimRecordScreen {
 
   // Loop task: reads the task and its subtasks, then swaps them in under RenderLock.
   void load();
-  enum class EditPart : uint8_t { Title, DueDate, Priority, Repeat, Category, AddNote };  // Details order
+  enum class EditPart : uint8_t { Title, DueDate, Priority, Repeat, Category, AddNote, Link };  // Details order
   static const char* partLabel(EditPart part);
   void edit(EditPart part);
   void editDueDate();

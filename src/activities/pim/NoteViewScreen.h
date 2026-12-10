@@ -44,7 +44,7 @@ class NoteViewScreen final : public PimRecordScreen {
   // Under RenderLock: shows `note`, keeping the page.
   void show(pim::Item& note, bool ok);
   void toggleBox(uint32_t block);
-  enum class EditPart : uint8_t { Title, AddLine, Body };
+  enum class EditPart : uint8_t { Title, AddLine, Body, Link };  // Details order; edit() takes the first three
   void edit(EditPart part);
   void editBody();
   void saveEdit(EditPart part, const std::string& text);

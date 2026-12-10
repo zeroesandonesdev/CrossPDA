@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
 #include <string>
 
 #include "CrossPointSettings.h"
@@ -122,12 +123,13 @@ void EventViewScreen::onNew() {
 
 void EventViewScreen::onDetails() {
   if (!found) return;
-  static constexpr EditPart kParts[] = {EditPart::Title,  EditPart::Date,     EditPart::Time,
-                                        EditPart::Repeat, EditPart::Location, EditPart::AddNote};
-  const char* options[6];
-  for (int i = 0; i < 6; ++i) options[i] = partLabel(kParts[i]);
-  showOptions(tr(STR_DETAILS), options, 6, 0, [this](const int choice) {
-    if (choice >= 0 && choice < 6) edit(kParts[choice]);
+  static constexpr EditPart kParts[] = {EditPart::Title,    EditPart::Date,    EditPart::Time, EditPart::Repeat,
+                                        EditPart::Location, EditPart::AddNote, EditPart::Link};
+  constexpr int kCount = static_cast<int>(std::size(kParts));
+  const char* options[kCount];
+  for (int i = 0; i < kCount; ++i) options[i] = partLabel(kParts[i]);
+  showOptions(tr(STR_DETAILS), options, kCount, 0, [this](const int choice) {
+    if (choice >= 0 && choice < kCount) edit(kParts[choice]);
   });
 }
 
@@ -145,6 +147,8 @@ const char* EventViewScreen::partLabel(const EditPart part) {
       return tr(STR_PIM_LOCATION);
     case EditPart::AddNote:
       return tr(STR_PIM_ADD_NOTE);
+    case EditPart::Link:
+      return tr(STR_PIM_LINK);
   }
   return "";
 }
@@ -165,6 +169,9 @@ void EventViewScreen::edit(const EditPart part) {
       return;
     case EditPart::AddNote:
       addNote();
+      return;
+    case EditPart::Link:
+      showLinkPicker(pim::kRoleEvent);
       return;
     case EditPart::Repeat:
       pickRepeat(repeat, [this](const pim::ui::RepeatChoice picked) {

@@ -66,6 +66,11 @@ void TaskViewScreen::onEnterScreen() {
   app.on(kOccurrenceAction, &TaskViewScreen::onEvent, this);
   app.on(kTitleAction, &TaskViewScreen::onEvent, this);
   registerLinked();
+  // Back from a followed link or subtask returns to the subtask page it was on.
+  const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
+  if (!history.empty() && history.top().item == item) {
+    subtaskTop = static_cast<uint32_t>(std::clamp<int64_t>(history.top().anchor.time, 0, UINT32_MAX));
+  }
   load();
 }
 
@@ -177,10 +182,10 @@ void TaskViewScreen::onNew() {
 // saves at once (design D28). Link is not here yet (design D27).
 // A subtask has no Category: it is listed under its top task's (design D27).
 void TaskViewScreen::onDetails() {
-  static constexpr EditPart kParts[] = {EditPart::Title,  EditPart::DueDate,  EditPart::Priority,
-                                        EditPart::Repeat, EditPart::Category, EditPart::AddNote};
-  EditPart parts[6];
-  const char* options[6];
+  static constexpr EditPart kParts[] = {EditPart::Title,    EditPart::DueDate, EditPart::Priority, EditPart::Repeat,
+                                        EditPart::Category, EditPart::AddNote, EditPart::Link};
+  EditPart parts[7];
+  const char* options[7];
   int count = 0;
   for (const EditPart part : kParts) {
     if (part == EditPart::Category && !topLevel) continue;
@@ -207,6 +212,8 @@ const char* TaskViewScreen::partLabel(const EditPart part) {
       return tr(STR_PIM_CATEGORY);
     case EditPart::AddNote:
       return tr(STR_PIM_ADD_NOTE);
+    case EditPart::Link:
+      return tr(STR_PIM_LINK);
   }
   return "";
 }
@@ -278,6 +285,9 @@ void TaskViewScreen::edit(const EditPart part) {
       return;
     case EditPart::AddNote:
       addNote();
+      return;
+    case EditPart::Link:
+      showLinkPicker(pim::kRoleTask);
       return;
     case EditPart::DueDate:
       editDueDate();
@@ -393,6 +403,10 @@ bool TaskViewScreen::onButtonAction(const pim::ui::ButtonAction action) {
       subtaskTop = top;
       rowsDrawn = false;
     }
+    // The anchor's time holds the first subtask shown.
+    pim::ui::ScrollAnchor anchor;
+    anchor.time = top;
+    if (!PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
     requestUpdate();
   }
   return true;

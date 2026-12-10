@@ -56,7 +56,8 @@ class ContactViewScreen final : public PimRecordScreen {
     Anniversary,
     Custom,
     CustomLabels,
-    AddNote
+    AddNote,
+    Link
   };  // Details order; the name menu uses the first four
   static const char* partLabel(EditPart part);
   void edit(EditPart part);

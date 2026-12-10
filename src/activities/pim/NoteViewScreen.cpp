@@ -10,6 +10,7 @@
 #include <PimNotebookPicker.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -90,9 +91,26 @@ const char* NoteViewScreen::title() const { return tr(STR_PIM_NOTES); }
 void NoteViewScreen::onNew() { newNote(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store())); }
 
 void NoteViewScreen::onDetails() {
-  const char* options[3] = {tr(STR_PIM_TITLE), tr(STR_PIM_ADD_LINE), tr(STR_PIM_NOTE_TEXT)};
-  const int count = pim::ui::bodyEditableWhole(body) ? 3 : 2;
-  showOptions(tr(STR_DETAILS), options, count, 0, [this](const int choice) { edit(static_cast<EditPart>(choice)); });
+  // Note text only when the body is editable whole.
+  std::array<EditPart, 4> parts{};
+  const char* options[4];
+  int count = 0;
+  const auto add = [&](const EditPart part, const char* label) {
+    parts[count] = part;
+    options[count++] = label;
+  };
+  add(EditPart::Title, tr(STR_PIM_TITLE));
+  add(EditPart::AddLine, tr(STR_PIM_ADD_LINE));
+  if (pim::ui::bodyEditableWhole(body)) add(EditPart::Body, tr(STR_PIM_NOTE_TEXT));
+  add(EditPart::Link, tr(STR_PIM_LINK));
+  showOptions(tr(STR_DETAILS), options, count, 0, [this, parts, count](const int choice) {
+    if (choice < 0 || choice >= count) return;
+    if (parts[choice] == EditPart::Link) {
+      showLinkPicker(pim::kRoleNote);
+    } else {
+      edit(parts[choice]);
+    }
+  });
 }
 
 void NoteViewScreen::editBody() { edit(pim::ui::bodyEditableWhole(body) ? EditPart::Body : EditPart::AddLine); }

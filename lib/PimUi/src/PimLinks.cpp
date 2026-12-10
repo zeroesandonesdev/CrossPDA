@@ -46,7 +46,7 @@ PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id) {
   return items;
 }
 
-PVector<RecordId> attachableNotes(const PimStore& store, const RecordId& id, const size_t limit) {
+PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, const uint8_t roles, const size_t limit) {
   PVector<RecordId> linked;
   for (const PimStore::LinkView& link : store.linksOf(id)) {
     if (link.type == LinkType::Attached) linked.push_back(link.other);
@@ -62,17 +62,61 @@ PVector<RecordId> attachableNotes(const PimStore& store, const RecordId& id, con
     return a.changed != b.changed ? a.changed > b.changed : a.id < b.id;
   };
   store.forEachItem([&](const ItemSummary& summary) {
-    if (limit == 0 || !(summary.roles & kRoleNote) || summary.is(ItemSummary::kTrashed) || summary.id == id) return;
+    if (limit == 0 || summary.is(ItemSummary::kTrashed) || summary.id == id) return;
+    if (roles != 0 ? !(summary.roles & roles) : summary.roles == 0) return;
+    // A done task is left out, unless it is wanted for another role (a note that was a task).
+    const uint8_t wanted = roles != 0 ? roles : 0xFF;
+    if ((summary.roles & kRoleTask) && summary.is(ItemSummary::kDone) && !(summary.roles & wanted & ~kRoleTask)) {
+      return;
+    }
     if (std::find(linked.begin(), linked.end(), summary.id) != linked.end()) return;
     const Candidate candidate{summary.id, summary.changed};
     if (newest.size() == limit && !newer(candidate, newest.back())) return;
     newest.insert(std::upper_bound(newest.begin(), newest.end(), candidate, newer), candidate);
     if (newest.size() > limit) newest.pop_back();
   });
-  PVector<RecordId> notes;
-  notes.reserve(newest.size());
-  for (const Candidate& candidate : newest) notes.push_back(candidate.id);
-  return notes;
+  PVector<RecordId> items;
+  items.reserve(newest.size());
+  for (const Candidate& candidate : newest) items.push_back(candidate.id);
+  return items;
+}
+
+size_t linkActions(const uint8_t view, const uint8_t roles, const bool repeats, LinkAction (&out)[kMaxLinkActions]) {
+  size_t count = 0;
+  const auto add = [&](const LinkAction action) {
+    if (count < kMaxLinkActions) out[count++] = action;
+  };
+  switch (view) {
+    case kRoleNote:
+      if (!(roles & kRoleTask) && !repeats) add(LinkAction::MakeTask);
+      if (!(roles & kRoleEvent) && !repeats) add(LinkAction::Schedule);
+      add(LinkAction::AttachToTask);
+      add(LinkAction::AttachToEvent);
+      add(LinkAction::LinkContact);
+      break;
+    case kRoleTask:
+      if (!(roles & kRoleEvent) && !repeats) add(LinkAction::Schedule);
+      add(LinkAction::AddSubtask);
+      add(LinkAction::AttachNote);
+      add(LinkAction::AddContact);
+      add(LinkAction::NewNoteForIt);
+      break;
+    case kRoleEvent:
+      if (!(roles & kRoleTask) && !repeats) add(LinkAction::MakeTask);
+      add(LinkAction::AttachNote);
+      add(LinkAction::AddContact);
+      add(LinkAction::NewNoteForIt);
+      break;
+    case kRoleContact:
+      add(LinkAction::NewNoteAbout);
+      add(LinkAction::NewTaskFor);
+      add(LinkAction::NewMeetingWith);
+      add(LinkAction::LinkExisting);
+      break;
+    default:
+      break;
+  }
+  return count;
 }
 
 }  // namespace pim::ui

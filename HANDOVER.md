@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Next: group 6 (approved); ask before group 7.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6: 6.1 (Link picker) done 2026-12-10. Next: 6.2-6.4 (approved); ask before group 7.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -316,8 +316,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     Previous/Next. Layout runs on the render task (only it measures with the
     renderer) and lazily, so the page count shows once the last page is
     reached ("2", then "7/7"). Tapping a checklist item's first line ticks it
-    and saves the item. Link (6.1) and Details (6.2) are
-    greyed. Emulator: formatting, underline, lists, placeholders, long-word
+    and saves the item. The bar is now Back/New/Delete/Details (3.4);
+    Link is in Details (6.1). Emulator: formatting, underline, lists, placeholders, long-word
     breaking, headings moved to the next page, ticking on the first and last
     page and the tick after a restart, all checked. Not checked: Back to the
     same page (gesture). The view derives from `PimRecordScreen` (3.2).
@@ -362,7 +362,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     Rows come from `TaskRows.*`, shared with the list; ticking is
     `PimScreen::tickTask`. Details menu: Title, Due date (quick choices
     or a typed date), Priority, Repeat (simple choices), Add note (3.6);
-    Category comes with 3.7, Link with 6.1. Logic in `lib/PimUi` `PimTaskEdit.*`
+    then Category (3.7) and Link (6.1). Logic in `lib/PimUi` `PimTaskEdit.*`
     (6 PC tests) and `PimList` `subtaskRows()`. Emulator: Done 8 -> 15 Dec
     and Skip 15 -> 22 Dec on the weekly "Bins", Done 24 Dec -> 24 Jan on a
     monthly task, two levels of subtasks and the third by opening, tick,
@@ -376,8 +376,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     else the history. A screen whose `onBack()` acts must override
     `backEnabled()` (the picker: always; Notes while moving notes). By
     default Back is live when the history had a screen behind this one on
-    entry (read in `onEnter()`, not on the render task). `STR_PIM_LINK` is
-    unused until the Link picker (6.1). Shortened labels
+    entry (read in `onEnter()`, not on the render task). Shortened labels
     (owner kept them, 2026-12-08): Launcher "Resume", Trash
     "Delete" / "Empty", picker "Previous" / "Next"; moving notes ends with
     Back instead of Done. Emulator: Launcher greyed, note -> list ->
@@ -417,9 +416,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     5,536,114 B; default 5,464,551 B (no organiser code).
   - Details menu and linked items (3.6, design D27 "Details menu", "Linked
     items on the view"): task Details is Title, Due date, Priority, Repeat,
-    Add note (New note / Existing note: the 20 most recently changed notes
-    not yet linked). Link is left out until the 6.1 Link picker
-    (`OptionPopup` can't grey an entry; owner agreed 2026-12-08). `PimRecordScreen` draws linked
+    Add note (New note / Existing note: up to 40 notes not yet linked, most
+    recently changed first) and Link (6.1). `PimRecordScreen` draws linked
     items (link mark, role, title; up to 3 rows, then "N more linked items"
     opens a list; owner agreed 2026-12-08, though the spec says never in a
     menu, because the task view has only 3 tap areas left) under a note's title and above a task's subtasks; a tap
@@ -566,6 +564,20 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     test). Custom labels renames the 4 shared labels. Sizes: x4pro
     5,635,058 B, default 5,472,519 B (17 strings). Emulator taps right after
     a keyboard closes are sometimes lost; a retry works.
+  - The Link picker (6.1, design D32): Link is the last line of Details on
+    the note, task, event and contact views. One popup (owner): the view's
+    actions (`pim::ui::linkActions()`, PC-tested), the 5 most recently
+    changed linkable items (one tap links), then "New linked item..." (Note,
+    Task, Event, Contact; owner). Events mirror tasks (owner). A repeating
+    record is offered no new role (owner: the task repeats from its due
+    date, the event from its start). Item choosers, Add note's Existing note
+    too, are one popup, "Role: Title", recent first, up to 40
+    (`pim::ui::linkableItems()`, which replaced `attachableNotes()`).
+    `PimScreen::newTask()`/`newAppointment()` take an `attachTo`. The
+    contact view keeps its page, and the task view its subtask page, in the
+    history anchor, so Back from a link returns there. The role column of
+    linked rows is 92 px. Search in the picker comes with 6.3. Sizes: x4pro
+    5,642,778 B, default 5,473,903 B (15 strings).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

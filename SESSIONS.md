@@ -2,6 +2,39 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-10 (pim-apps-ui 6.1: the Link picker)
+
+- Link is the last line of Details on the note, task, event and contact
+  views. One popup: the view's actions, the 5 most recently changed items
+  that can be linked (one tap links), then "New linked item...". The
+  actions come from `pim::ui::linkActions()` in lib/PimUi (PC-tested);
+  `linkableItems()` replaced `attachableNotes()`. `newTask()` and
+  `newAppointment()` take an `attachTo`. Design D32.
+- Owner choices: one menu; item choosers are a popup, recent first (up to
+  40); events mirror tasks; "New linked item..." then Note/Task/Event/
+  Contact; a repeating record is offered no new role (Schedule it / Make it a
+  task would move its repeats, because a task repeats from its due date and
+  an event from its start).
+- Back from a followed link returns to the same contact page and task
+  subtask page (both kept in the history anchor, as the note view does).
+  The linked rows' role column is 92 px, so "Contact" is no longer cut.
+- Review fixes: Add note > Existing note uses the same chooser (it was 20
+  notes, title only); New meeting with asks for the day when there is no
+  clock (it did nothing before); a done task that is also a note stays
+  linkable; item lines are capped at 96 bytes and use the translatable
+  "%s: %s"; the note's Details maps through `EditPart`; stale design notes
+  fixed.
+- Checks: 1,590 PC tests pass. x4pro 5,642,778 B, default 5,473,903 B
+  (15 strings). Emulator: the contact, note and task pickers match the spec
+  scenarios; Link existing; Back to page 2 of Bob; Make it a task (Garden
+  plan stays one item); Attach a recent item in one tap; Schedule it
+  (Thu 10 Dec 14:00-15:00); New task for Bob; no Schedule it on the
+  repeating "Bins"; the shared Existing note chooser. Not checked on
+  hardware.
+- Left open: Search in the Link picker moves to 6.3; the task view's Back
+  position was not re-checked in the emulator (no task there has a second
+  subtask page); four copies of a `today()` helper could become one.
+
 ## 2026-12-10 (pim-apps-ui 5.3: contact editing; group 5 done)
 
 - Contact editing in `ContactViewScreen`: tap a line, or use Details, which

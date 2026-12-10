@@ -37,7 +37,7 @@ class EventViewScreen final : public PimRecordScreen {
 
   // Loop task: reads the event, then swaps its texts in under RenderLock.
   void load();
-  enum class EditPart : uint8_t { Title, Date, Time, Repeat, Location, AddNote };  // Details order
+  enum class EditPart : uint8_t { Title, Date, Time, Repeat, Location, AddNote, Link };  // Details order
   static const char* partLabel(EditPart part);
   void edit(EditPart part);
   void editDate();
