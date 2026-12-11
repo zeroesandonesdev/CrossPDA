@@ -2,6 +2,28 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 7.3: the word-list generator)
+
+- The owner approved 7.3 and 7.4 ("yes continue").
+- Added `tools/words/make_word_lists.py` with a README and
+  `test/test_word_lists.py` (also in CI's unit-tests job). It runs SCOWLv2's
+  `scowl word-list` (size 60, spelling B or A, variant level 1, no
+  possessives, no special categories, no vulgar or offensive words) and adds
+  wordfreq's English Zipf value x 100. `LICENSES.txt` copies SCOWL's notice
+  and wordfreq's licence section with its citations.
+- Owner choices: SCOWL size 60 (its checked default, about 90,000 words);
+  commit only the script, not the generated lists.
+- Review fixes: capitalised twins ("WHO", "May") get 0 so the lowercase word
+  wins; wordfreq's citations kept; notice says how the data was changed;
+  Python 3.10+; SCOWL arguments tested.
+- Checked: real generation with SCOWL 2026.02.25 and wordfreq 3.1.1 (90,156
+  British, 90,341 American words; sorted, one tab per line, no duplicates);
+  "colour" is absent from en-US.
+- Owner choices for 7.4, asked now: learned words are removed from a list in
+  Settings; suggestions and auto-capitalise in all organiser fields (task,
+  event and contact fields move to the organiser's editor); typing settings
+  in Organiser Settings (area 7).
+
 ## 2026-12-10 (pim-apps-ui 7.2: the styled note editor)
 
 - Built 7.2 on the 7.1 caret map. `PimEditorActivity` now has Title and Body

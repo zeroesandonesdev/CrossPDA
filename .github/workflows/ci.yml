@@ -207,9 +207,10 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Test firmware comment and measurements
+      - name: Test firmware comment, measurements and word lists
         run: |
           python3 -m unittest discover -s test -p test_firmware_stats.py
+          python3 -m unittest discover -s test -p test_word_lists.py
           node --test test/firmware_comment.test.js
 
       - name: Install build tools

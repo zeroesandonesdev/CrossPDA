@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10. Next: 7.3 (word-list generator), needs the owner's go-ahead.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) done 2026-12-11. Next: 7.4 (the suggester, approved 2026-12-11); ask the owner before 7.5.
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -664,6 +664,15 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     a very long single paragraph is re-laid out per key; whole-body copies
     when opening and saving (up to about 4x the body) are not probed. Sizes:
     x4pro 5,697,938 B; default 5,476,183 B (strings only).
+  - Word lists (7.3, design D12): `tools/words/make_word_lists.py` makes
+    `en-GB.txt`, `en-US.txt` and `LICENSES.txt` for `/CrossPDA/words/` from
+    a SCOWLv2 checkout (built with `make`) and wordfreq; `tools/words/README.md`
+    has the commands and the file format (`word<TAB>Zipf x 100`, sorted by
+    ASCII-folded bytes). Owner choices 2026-12-11: SCOWL size 60; the lists
+    are not committed (about 1.2 MB each, CC BY-SA), only the script. With
+    SCOWL 2026.02.25 and wordfreq 3.1.1: 90,156 / 90,341 words, made in
+    1.5 s. Tests: `python3 -m unittest discover -s test -p
+    test_word_lists.py` (6, also run in CI's unit-tests job).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

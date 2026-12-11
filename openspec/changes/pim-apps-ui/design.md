@@ -457,7 +457,21 @@ words. It starts from the second letter.
 2. **The common-words list.** This is a file on the SD card, one per language
    (`/CrossPDA/words/en-GB.txt`, `en-US.txt`), sorted, with `word<TAB>frequency`
    lines.
-   - **Source:** the files are generated on the PC by a script in `tools/words/`.
+   - **Source:** the files are generated on the PC by
+     `tools/words/make_word_lists.py` (7.3; its README has the commands). They
+     are not kept in the repository (owner's choice, 2026-12-11): about 1.2 MB
+     each, and share-alike.
+   - **Contents (7.3):** SCOWLv2 size 60 (owner's choice: SCOWL's checked
+     default; about 90,200 British and 90,300 American words), variant level
+     1, without most possessives, SCOWL's special categories (Roman
+     numerals, programmers' slang) and words SCOWL marks as vulgar or
+     offensive. Contractions and names stay.
+   - **Format:** UTF-8, LF, no header; the frequency is wordfreq's Zipf value
+     times 100, rounded (0-800; 0 = no count, and 0 for a capitalised word
+     whose lowercase form is listed, as wordfreq ignores case). Lines are
+     sorted by the word
+     with only `A`-`Z` folded to `a`-`z`, then by its bytes, so the
+     firmware's prefix table folds ASCII only.
    - **SCOWL** decides which words are valid British or American spellings.
    - **wordfreq** supplies how common each word is, and its English frequencies
      are shared by both files.

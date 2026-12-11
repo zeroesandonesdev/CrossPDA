@@ -74,7 +74,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 - [x] 7.1 Add the caret map between visible text and Markdown source (D10) in `lib/PimUi`: typing inside runs, toggling styles on a selection or word, pending styles, deleting across runs; verify PC tests for each case named in the design's editor risk
 - [x] 7.2 Build `StyledTextArea` into the 3.5 `PimEditorActivity` (D11) with the formatting row, selection by long press, per-line rewrap and band redraws; replace keyboard typing for new notes and note titles (2.4); verify the `pim-text-entry` editing, formatting row, selecting and long-body scenarios in the emulator
-- [ ] 7.3 Add `tools/words/` to generate `en-GB.txt`, `en-US.txt` and `LICENSES.txt` from SCOWL and wordfreq (D12); verify the script's output format and that the licence notice names both sources
+- [x] 7.3 Add `tools/words/` to generate `en-GB.txt`, `en-US.txt` and `LICENSES.txt` from SCOWL and wordfreq (D12); verify the script's output format and that the licence notice names both sources
 - [ ] 7.4 Add the suggester (user's words learned from non-private saves, common-words file by prefix block, StarDict headwords, merged and de-duplicated, capitalisation copied) with the suggestion bar, auto-capitalise and double-space full stop; verify PC tests for every `pim-text-entry` suggestion scenario and that private items teach nothing
 - [ ] 7.5 **(device)** Bluetooth keyboard typing (hidden on-screen keyboard, landscape, Tab, Shift+arrows, Ctrl+B/I/U), after `core-data-model` hardware check 1.2; verify the `pim-text-entry` Bluetooth scenarios on the device
 
