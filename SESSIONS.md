@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (owner review: suggestion bar fit, plan for group 16)
+
+- Owner accepted 7.4. Fixed long suggestions being cut ("Challeng…" hid
+  challenging and challenged): each word takes 14 pt, 12 pt or the 10 pt UI
+  font, and only then loses its start, since the end tells similar words
+  apart (`pim_text::fitWord`). Two reviews (correctness/embedded,
+  architecture/docs), no blockers; the font list moved next to `fontFor`.
+  Emulator checked; no OMIT_FONTS build exists to check.
+- Planned group 16 from the owner's review (design D36, D37, specs updated):
+  - Calendar: no notebook picker ("Why does a calendar have a notebook?");
+    an Events / Tasks switch in its place. Events mode shows no tasks;
+    Tasks mode shows tasks only, Day and Week grid without hours, and today
+    gathers every undone overdue task in every view. New follows the mode.
+  - Week boxes: no week-number box; two columns in date order with the
+    shown day twice as tall (landscape: twice as wide in its row).
+  - Linking: no recent items in the Link picker or Add note; a search
+    screen with Notes/Tasks/Events/Contacts tabs (only the needed tab for
+    one-role actions) replaces the 40-item popups.
+  - Settings: one screen in the organiser's look for every section,
+    reader and organiser, settings placed by what they affect (reverses
+    the "don't change CrossPoint's settings screens" non-goal).
+- Owner approved doing 16.1-16.6 in order, each committed and pushed.
+
 ## 2026-12-11 (pim-apps-ui 7.4: word suggestions and typing aids)
 
 - Built the suggester, the suggestion bar, auto-capitalise and double-space

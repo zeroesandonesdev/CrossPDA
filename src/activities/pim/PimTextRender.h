@@ -21,6 +21,11 @@
 namespace pim_text {
 
 int fontFor(pim::ui::TextFont font);
+// Writes `word` into `out` as it fits `room` px and returns its font: the
+// largest of the body font, 12 pt and the 10 pt UI font that holds it whole,
+// else the smallest with "…" and the word's end, since the start is what the
+// user typed and the end tells similar words apart. `size` must hold "…" too.
+int fitWord(const GfxRenderer& renderer, const char* word, int room, char* out, size_t size);
 // The note title's font.
 extern const int kTitleFont;
 EpdFontFamily::Style fontStyle(uint8_t style);

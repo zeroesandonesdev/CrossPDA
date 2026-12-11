@@ -70,7 +70,7 @@ By default, Home tap SHALL go to the chosen home screen and Home hold to the oth
 - **THEN** the second screen of the same note is shown
 
 ### Requirement: Notebook picker selects the category in every app
-Each app except Tasks SHALL show the current notebook in its title bar (Tasks shows its category filter instead, see `pim-item-screens` "Task categories"). Tapping it SHALL open a picker listing All, recent notebooks, pinned notebooks, then the notebook tree one level at a time. Choosing a notebook SHALL include all notebooks below it.
+Each app except Tasks and Calendar SHALL show the current notebook in its title bar (Tasks shows its category filter instead, see `pim-item-screens` "Task categories"; Calendar shows its Events / Tasks switch, see `pim-item-screens` "Calendar shows events or tasks"). Tapping it SHALL open a picker listing All, recent notebooks, pinned notebooks, then the notebook tree one level at a time. Choosing a notebook SHALL include all notebooks below it.
 
 #### Scenario: Deep notebook
 - **WHEN** the user browses 02 LIFE, then Technology, then Servers & VPS, and picks VPS
@@ -82,12 +82,24 @@ Each app except Tasks SHALL show the current notebook in its title bar (Tasks sh
 - **THEN** Football Coaching is listed under recent and can be chosen with one tap
 
 ### Requirement: New items go to the current notebook
-An item created in an app SHALL go into the notebook the app is showing. If the app is showing All, it SHALL go into the default notebook.
+An item created in an app SHALL go into the notebook the app is showing. If the app is showing All, or has no notebook picker (Calendar), it SHALL go into the default notebook.
 
 #### Scenario: Creating inside a filter
 - **GIVEN** Tasks is filtered to Football Coaching
 - **WHEN** New is tapped and a task is saved
 - **THEN** the task is in Football Coaching
+
+### Requirement: One Settings screen
+Builds with the organiser SHALL have one Settings screen, in the organiser's layout, listing General, Display, Reader, Controls, Library, Network and Organiser; every section SHALL be shown in the same layout. The Launcher's Settings and the reader's Settings SHALL both open it. Each setting SHALL be in the section of what it affects: the home screen, date order, first weekday and typing in General; the organiser's button actions in Controls beside the reader's; density, full refresh and templates in Organiser.
+
+#### Scenario: From the reader
+- **GIVEN** the reader's home screen is shown
+- **WHEN** Settings is opened
+- **THEN** the same Settings screen as from the Launcher is shown, with Organiser among its sections
+
+#### Scenario: Organiser buttons in Controls
+- **WHEN** Controls is opened in Settings
+- **THEN** it lists the reader's button settings and Organiser buttons
 
 ### Requirement: Following a link and coming back
 Opening a linked item from a detail screen SHALL push it onto the screen history, and Back SHALL return to the previous screen at the same position.

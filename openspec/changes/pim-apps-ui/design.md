@@ -62,8 +62,9 @@ code on 2026-12-06.
 - Fit in program space with headroom, and keep enough internal heap for TLS.
 
 **Non-Goals:**
-- Changing CrossPoint's reader, library or settings screens beyond the status
-  strip date, the reader's top strip and the highlight menu entry.
+- Changing CrossPoint's reader or library screens beyond the status strip
+  date, the reader's top strip and the highlight menu entry. (Its settings
+  screens were a non-goal too until the owner asked for one Settings, D37.)
 - Encrypting the SD card. The lock screen and Private hide data on the device
   but do not encrypt it (see Risks).
 - A WYSIWYG editor. Bodies are edited as Markdown text.
@@ -426,7 +427,7 @@ exception.
   Heading; six equal buttons, 80 px at 480 px wide). A button is drawn filled when its style or line
   kind applies at the caret or to the selection, or is pending. Heading cycles
   H1, H2, H3, plain;
-- a 64 px suggestion bar (three 160 px cells; D12). Its space was kept from
+- a 64 px suggestion bar (three 160 px cells; D12); a long word shrinks to 12 pt, then the 10 pt UI font, and only then loses its start, as in "…ponsibilities", because the end tells similar words apart (owner, 2026-12-11, after "Challeng…" hid challenging and challenged). Its space was kept from
   7.2, before suggestions existed, so the layout didn't move (owner's choice);
 - the keyboard.
 
@@ -562,7 +563,8 @@ written back on change (core task 4.7).
   the notebook picker (D35). Its last row opens
   CrossPoint's settings, which keep 12/24-hour time and everything for the
   reader. CrossPoint's settings screens are not changed (a non-goal), so
-  they don't link back, and Back there goes Home. Choices are shown in
+  they don't link back, and Back there goes Home. Replaced by one Settings
+  in the organiser's look (D37, group 16). Choices are shown in
   CrossPoint's option popup. "Full refresh after" offers 5, 10, 15, 20, 30
   or 50 changes; another stored value shows as the nearest choice.
 
@@ -1155,10 +1157,10 @@ text; first and last name are separate entries.
 
 ### D32. The Link picker (6.1)
 
-- **Where:** Link is the first of the shared Details lines (D33) on the note, task, event and contact views. It opens one popup (owner 2026-12-10, "One menu"): the actions for the view, then the 5 most recently changed items that can be linked, then "New linked item...". "Search..." (6.3, D34) sits just above "New linked item...".
+- **Where:** Link is the first of the shared Details lines (D33) on the note, task, event and contact views. It opens one popup (owner 2026-12-10, "One menu"): the actions for the view, then "New linked item...". The 5 recent items it listed were removed by the owner on 2026-12-11 as clutter (D36). "Search..." (6.3, D34) sits just above "New linked item...".
 - **Actions:** `pim::ui::linkActions(view, roles)` in lib/PimUi returns them, so they are tested on the PC. A note: Make it a task, Schedule it, Attach to a task, Attach to an event, Link a contact. A task: Schedule it, Add a subtask, Attach a note, Add a contact, New note for it. An event mirrors the task (owner): Make it a task, Attach a note, Add a contact, New note for it. A contact: New note about / New task for / New meeting with (the first name), Link existing. A role the record already has is not offered, and a repeating record is offered no new role (owner 2026-12-10): the task and event roles share one repeat rule, but a task repeats from its due date and an event from its start, so adding the other role would move the repeats.
 - **What they do:** Make it a task and Schedule it add the role to the open record itself (spec "Make it a task keeps one item"); Schedule it asks for the date, then the start time, like a new appointment. Attach to a task/event puts the open record on the chosen item; Link a contact, Add a contact and Link existing put the chosen item on the open record. New items are made in the record's notebook (or the default one, if it is gone) and attached to the record: `newTask` and `newAppointment` gained an `attachTo` argument. New meeting with asks for the day when the clock is not set. Attached links read the same both ways; the direction only follows the words.
-- **Choosing an item:** a popup of "Role: Title" lines, most recently changed first, up to 40 (owner, "Popup, recent first"). `pim::ui::linkableItems(store, id, roles, limit)` replaces `attachableNotes`: it leaves out the record itself, trashed items, items already linked to it and done tasks (unless another of their roles is wanted). With nothing to choose, a message says so.
+- **Choosing an item:** was a popup of "Role: Title" lines, most recently changed first, up to 40 (owner, "Popup, recent first"); replaced by the link search screen in D36. `pim::ui::linkableItems(store, id, roles, limit)` replaces `attachableNotes`: it leaves out the record itself, trashed items, items already linked to it and done tasks (unless another of their roles is wanted). With nothing to choose, a message says so.
 - **New linked item...:** a short list (Note, Task, Event, Contact, owner 2026-12-10); the new item is made in the usual way, linked to the record and opened.
 - **Back to the same place:** the contact view keeps its page, and the task view its first shown subtask, in the history anchor (as the note view keeps its page), so Back from a followed link returns there.
 
@@ -1242,6 +1244,87 @@ D3).
   - A one-day copy keeps the template's length, ending by 23:59. One over several days keeps the number of days and its end time. An all-day template asks only the date.
   - A task template asks no date, so an event among its subtasks is skipped.
 - **Failures:** if the first item can't be made, the screen shows the usual "The change could not be saved." under "New". A subtask, tag or link that fails later is skipped, and the copy made so far is kept.
+
+### D36. Owner review of 2026-12-11: Calendar modes, Week boxes, link search
+
+The owner found floating tasks at the top of the Calendar cluttered, the
+notebook chip meaningless there ("Why does a calendar have a notebook?"),
+the week-number box wasted space, and the link popups too long to use.
+
+- **Events / Tasks instead of notebooks.** The Calendar shows every notebook.
+  The title row's right slot, the notebook picker elsewhere, is a switch:
+  one tap toggles Events and Tasks. The mode is saved with the last view
+  (settings area 8, a new tag), so the Calendar reopens in it. New items go
+  to the default notebook (`newItemNotebook` with no notebook chosen).
+- **What each mode shows.** `CalendarDataSource` builds only the entries of
+  the mode, so every view stays unchanged in how it lays out entries:
+  Events gets event occurrences, birthdays and anniversaries; Tasks gets
+  dated tasks and, on today, every undone task due earlier (not only
+  floating ones, owner), first and marked with its due date, in every view
+  (owner: "all views agree"). An item with both roles is an event in Events
+  mode and a task in Tasks mode. The D22 floating rule (own date and
+  today, not the days between) now applies to every task in Tasks mode;
+  repeating tasks keep their rule.
+- **Tasks mode without hours.** Tasks have no times, so the Day view is a
+  list of the day's tasks and the Week grid seven columns of task lines;
+  both page with the Earlier/Later bars like now. Week boxes and Month work
+  as in Events mode. New offers To-do and Floating to-do; in Events mode,
+  Appointment (and an empty hour still starts one).
+- **Week boxes (owner: "Day double, 2 columns").** The week number moves to
+  the title and its cell goes. Portrait keeps two columns in date order
+  (Monday to Thursday, then Friday to Sunday); the shown day gets twice the
+  height of the others in its column, so with it in the right-hand column
+  the eight cells are filled exactly, and in the left-hand column the left
+  boxes are a fifth of the height and the right ones a third. Landscape
+  keeps two rows of four across and the shown day is twice as wide in its
+  row. The shown day is the view's date, which is today after Today.
+  Rejected: the shown day across the top (reading order lost) and equal
+  boxes (no emphasis).
+- **Link search screen (owner: "Search row + role tabs").** One pushed
+  screen replaces the link popups and the Link picker's recent items:
+  a search row (tap to type, holding the query), then the tabs Notes,
+  Tasks, Events and Contacts, then a list of "Title" rows that can be
+  linked (`linkableItems` before typing, most recently changed first;
+  `linkableMatches` after), paged like the other lists. A tap links the
+  item and goes back to the record. An action needing one role shows only
+  its tab (owner); Link existing and Search show all four, starting on
+  Notes. Rejected: type-first with no list, and only Search.
+
+### D37. One Settings for books and the organiser (owner, 2026-12-11)
+
+The owner wants one Settings screen with the reader's and the organiser's
+settings, each where it belongs, in the organiser's look ("Organiser look",
+"Every section").
+
+- **Top level:** a PIM screen (status strip, title, action bar, app strip)
+  listing General, Display, Reader, Controls, Library, Network and
+  Organiser. The Launcher's Settings tile and the reader's own Settings
+  entry both open it in builds with the organiser; builds without it keep
+  CrossPoint's screens unchanged.
+- **Sections:** each is an organiser-style list built from the same sources
+  CrossPoint's `SettingsActivity` uses (the shared settings table, its
+  section rule `sectionFor()` and its action rows), so a setting added
+  upstream appears without a CrossPDA change. Values are chosen in the same
+  option popup as now and saved the way CrossPoint saves them. Rows that open
+  their own CrossPoint screen (Wi-Fi, KOReader sync, OPDS, fonts, text
+  settings, status bar, updates, About and so on) open that screen as
+  before; Back returns to the section. To keep upstream merges small, the
+  section rule and the action rows are shared from CrossPoint's files, not
+  copied.
+- **Placement by what a setting affects (owner):** General gains Home
+  screen (Today, Launcher or Books: where the device starts), Date order
+  and First weekday beside Clock, and Typing beside Keyboard layouts.
+  Controls gains Organiser buttons (the Home, Left and Right tap and hold
+  actions, which apply only on organiser screens) beside the reader's
+  button remap. Organiser keeps Density, Full refresh and Templates. The
+  organiser's "Reader settings" row goes. Nothing is merged with a reader
+  setting of a similar name: their stored values and meanings differ.
+- **Storage is unchanged:** reader settings stay in CrossPoint's file,
+  organiser settings in their store records (D13).
+- **Risk:** CrossPoint's settings code changes upstream more often than
+  most; the sections depend on its table and action list, so an upstream
+  change there needs a look at this screen (listed in `HANDOVER.md`'s
+  merge watch list).
 
 ## Open Questions
 

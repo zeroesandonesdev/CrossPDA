@@ -17,7 +17,7 @@ Opening any item from any app SHALL show a view screen led by its content: title
 - **THEN** both show the same view, with its due date, event time and linked items
 
 ### Requirement: Details menu for settings and links
-A Details action SHALL open a menu of the item's settings and link actions. For a task it SHALL hold Title, Due date, Priority, Repeat, Category, Add note (a new note or an existing one), Link, notebook, the "Also a" role choices (note, task, event, contact) and Private; other roles SHALL offer the settings that apply to them. Each choice SHALL be saved as soon as it is made.
+A Details action SHALL open a menu of the item's settings and link actions. For a task it SHALL hold Title, Due date, Priority, Repeat, Category, Add note (a new note, or an existing one found by search; no recent notes), Link, notebook, the "Also a" role choices (note, task, event, contact) and Private; other roles SHALL offer the settings that apply to them. Each choice SHALL be saved as soon as it is made.
 
 #### Scenario: Note becomes a task
 - **GIVEN** note "Fencing ideas" is open
@@ -96,32 +96,53 @@ A note with a source SHALL show a short header naming the kind, who it was from 
 - **THEN** a header such as "Email from Bob Smith, 3 Dec" is shown above the body
 
 ### Requirement: The Link picker suits the open record
-The Link picker SHALL list, in order: actions suited to the open record, recent items to link with one tap, Search, and creating a new linked item. Actions that add a role (such as Make it a task or Schedule it) SHALL change the open record itself; the others SHALL create or attach other items. A new item SHALL be created in the open record's notebook.
+The Link picker SHALL list, in order: actions suited to the open record, Search, and creating a new linked item. It SHALL NOT list recent items. Actions that add a role (such as Make it a task or Schedule it) SHALL change the open record itself; the others SHALL create or attach other items. A new item SHALL be created in the open record's notebook.
 
 #### Scenario: Link on a note
 - **GIVEN** note "Fencing ideas" is open
 - **WHEN** Link is chosen in Details
-- **THEN** the picker offers Make it a task, Schedule it, Attach to a task, Attach to an event and Link a contact, followed by recent items
+- **THEN** the picker offers Make it a task, Schedule it, Attach to a task, Attach to an event and Link a contact, then Search and New linked item
 
 #### Scenario: Link on a task
 - **GIVEN** task "Fix fence" is open
 - **WHEN** Link is chosen in Details
-- **THEN** the picker offers Schedule it, Add a subtask, Attach a note, Add a contact and New note for it, followed by recent items
+- **THEN** the picker offers Schedule it, Add a subtask, Attach a note, Add a contact and New note for it, then Search and New linked item
 
 #### Scenario: Link on a contact
 - **GIVEN** contact "Bob Smith" is open
 - **WHEN** Link is chosen in Details
-- **THEN** the picker offers New note about Bob, New task for Bob, New meeting with Bob and Link existing, followed by recent items
+- **THEN** the picker offers New note about Bob, New task for Bob, New meeting with Bob and Link existing, then Search and New linked item
 
 #### Scenario: Make it a task keeps one item
 - **GIVEN** note "Fencing ideas" is open
 - **WHEN** Make it a task is chosen from Link
 - **THEN** "Fencing ideas" itself gains the task role and no new item is created
 
-#### Scenario: Attach a recent note
-- **GIVEN** "Fencing ideas" was edited a minute ago
-- **WHEN** Link is chosen in Details on "Fix fence"
-- **THEN** "Fencing ideas" is among the recent items and one tap attaches it
+#### Scenario: Attach a note by searching
+- **GIVEN** task "Fix fence" is open and there are 300 notes
+- **WHEN** Attach a note is chosen from Link and "fen" is typed
+- **THEN** only notes matching "fen", such as "Fencing ideas", are listed, and one tap attaches it
+
+### Requirement: Choosing an item to link is a search
+Every choice of an existing item to link (Attach to a task or an event, Link a contact, Add a contact, Attach a note, Link existing, Existing note in Add note, and Search in the Link picker) SHALL open a screen with a search row and the role tabs Notes, Tasks, Events and Contacts, instead of a list of every item. Before anything is typed, the tab SHALL list its items that can be linked, most recently changed first; typing SHALL narrow the list to matching items. Tapping an item SHALL link it and return to the record.
+
+#### Scenario: Picking a found item
+- **GIVEN** the search screen lists "Fencing ideas"
+- **WHEN** it is tapped
+- **THEN** it is linked and the record is shown again with it among its linked items
+
+### Requirement: The link search shows the tabs the action allows
+An action that needs one kind of item SHALL show only that kind's tab; Link existing and Search SHALL show all four tabs.
+
+#### Scenario: Attach to a task shows only tasks
+- **GIVEN** note "Fencing ideas" is open
+- **WHEN** Attach to a task is chosen from Link
+- **THEN** the search screen opens on Tasks with no other tabs
+
+#### Scenario: Link existing on a contact
+- **GIVEN** contact "Bob Smith" is open
+- **WHEN** Link existing is chosen and the Events tab is tapped
+- **THEN** events that can be linked are listed, most recently changed first
 
 ### Requirement: Notes are edited where they are shown
 A note's view SHALL show its title above its body, with the body on faint ruled lines like lined paper. Tapping the title SHALL edit the title, and tapping the body SHALL edit the body, without an Edit action. A task's title SHALL be edited by tapping it in the same way.
@@ -192,8 +213,29 @@ The Calendar SHALL offer a Day view, a Week grid, Week boxes and a Month view. A
 - **WHEN** it is opened again
 - **THEN** it opens in Week boxes
 
+### Requirement: Calendar shows events or tasks
+The Calendar SHALL show items from every notebook and SHALL NOT have a notebook picker. Its title bar SHALL hold an Events / Tasks switch in the notebook picker's place; one tap SHALL change the mode, and the Calendar SHALL reopen in the last mode used.
+
+#### Scenario: Switching to tasks
+- **GIVEN** the Calendar shows the Week grid in Events mode
+- **WHEN** Events in the title bar is tapped
+- **THEN** it reads Tasks and the Week grid shows the week's tasks
+
+### Requirement: What each Calendar mode shows
+In Events mode every view SHALL show events, birthdays and anniversaries and no tasks; an item that is both a task and an event SHALL show as an event. In Tasks mode every view SHALL show tasks by due date and no events, birthdays or anniversaries, and today SHALL also list each undone task due earlier, first and marked with its due date.
+
+#### Scenario: No tasks among the events
+- **GIVEN** a floating to-do from Monday is not done, and today is Wednesday
+- **WHEN** Wednesday's Day view is shown in Events mode
+- **THEN** the to-do is not shown
+
+#### Scenario: Overdue tasks on today
+- **GIVEN** task "Pay invoice" was due Monday and is not done, and today is Wednesday
+- **WHEN** the Calendar is switched to Tasks and the Week boxes for this week are shown
+- **THEN** "Pay invoice" is in Monday's box and first in Wednesday's box, marked Monday
+
 ### Requirement: Calendar action bar
-The Calendar's action bar SHALL hold Back, New (a menu, see "New in the Calendar"), Go to (pick a date) and Show...; Today SHALL be the first button of the view row (view options such as the day's hours, titles or marks in Month, and private records). Left and Right SHALL move by the current view's step: a day, a week or a month.
+The Calendar's action bar SHALL hold Back, New (a menu, see "New in the Calendar"), Go to (pick a date) and Show...; Today SHALL be the first button of the view row. Show... SHALL hold view options such as the day's hours, titles or marks in Month, and private records. Left and Right SHALL move by the current view's step: a day, a week or a month.
 
 #### Scenario: Next week
 - **GIVEN** the Week grid for week 49 is shown
@@ -201,12 +243,12 @@ The Calendar's action bar SHALL hold Back, New (a menu, see "New in the Calendar
 - **THEN** week 50 is shown
 
 ### Requirement: Day view
-The Day view SHALL show, top to bottom: a strip of the current week's days for one-tap moves within the week; the day's untimed items; then the day's hours with events in their slots. Untimed items SHALL include all-day and multi-day events, birthdays and anniversaries, and tasks due that day. An undone floating task due earlier SHALL also be shown on today, and not on the days between. Rows SHALL show a mark when the item has a body or links.
+The Day view SHALL show, top to bottom: a strip of the current week's days for one-tap moves within the week; in Events mode the day's untimed items (all-day and multi-day events, birthdays and anniversaries), then the day's hours with events in their slots; in Tasks mode the day's tasks as a list, without hours. Rows SHALL show a mark when the item has a body or links.
 
-#### Scenario: Floating task at the top
+#### Scenario: Tasks of the day
 - **GIVEN** a floating to-do from Monday is not done, and today is Wednesday
-- **WHEN** Wednesday's Day view is shown
-- **THEN** it is listed with the untimed items, marked with its date, Monday
+- **WHEN** Wednesday's Day view is shown in Tasks mode
+- **THEN** the to-do is listed first, marked with its date, Monday, followed by Wednesday's tasks
 
 #### Scenario: Weekday strip
 - **GIVEN** the Day view for Monday 7 December
@@ -227,19 +269,24 @@ The Day view SHALL show the hours from a user-set start hour to end hour, defaul
 - **THEN** the 06:30 event is shown before 08:00
 
 ### Requirement: Week grid
-The Week grid SHALL show seven day columns with the week number, timed events as blocks in their hours, and untimed items above the grid. Tapping a block SHALL open the event; tapping a day's header SHALL open that day.
+The Week grid SHALL show seven day columns with the week number; in Events mode, timed events as blocks in their hours and untimed items above the grid; in Tasks mode, each day's tasks as lines in its column, without hours. Tapping a block SHALL open the event; tapping a day's header SHALL open that day.
 
 #### Scenario: Week number
 - **WHEN** the week of Monday 7 December 2026 is shown with weeks starting Monday
 - **THEN** week 50 is shown
 
 ### Requirement: Week boxes
-Week boxes SHALL show the week as seven boxes, each with its date and its items' times and titles in compact lines, and the week number: in portrait two columns of four, in landscape four columns of two. Tapping anywhere in a box SHALL open that day's Day view, from which its items are opened. The lines are too small to be tap targets.
+Week boxes SHALL show the week as seven boxes, each with its date and its items' times and titles in compact lines, with the week number in the title. In portrait the days SHALL be in two columns in date order, the shown day twice as tall as the other days in its column; in landscape, in two rows of four columns in date order, the shown day twice as wide as the other days in its row. The shown day is today when today is in the week. Tapping anywhere in a box SHALL open that day's Day view, from which its items are opened. The lines are too small to be tap targets.
 
 #### Scenario: Busy Saturday
 - **GIVEN** Saturday has three events
 - **WHEN** Week boxes is shown
 - **THEN** Saturday's box lists all three with times, or as many as fit and how many more
+
+#### Scenario: Today is largest
+- **GIVEN** today is Thursday and the screen is in portrait
+- **WHEN** Week boxes for this week is shown
+- **THEN** Thursday's box is twice as tall as the other boxes in its column, and no box holds only the week number
 
 #### Scenario: Tapping a box
 - **GIVEN** Saturday has an event
@@ -260,18 +307,18 @@ The Month view SHALL show the month as a grid with week numbers, days from the n
 - **THEN** the whole month is shown and each day shows marks for its items
 
 ### Requirement: New in the Calendar
-New in the Calendar SHALL offer: Appointment, To-do due on the shown day, and Floating to-do on the shown day. Tapping an empty hour in the Day view SHALL start a new appointment at that hour. New items SHALL go into the current notebook.
+New in the Calendar SHALL offer an Appointment in Events mode, and a To-do due on the shown day or a Floating to-do on the shown day in Tasks mode. Tapping an empty hour in the Events Day view SHALL start a new appointment at that hour. New items SHALL go into the default notebook.
 
 #### Scenario: Tap an empty hour
 - **WHEN** the empty 14:00 line in Tuesday's Day view is tapped
 - **THEN** a new appointment on Tuesday at 14:00 is opened for its title
 
 #### Scenario: Floating to-do
-- **WHEN** New, Floating to-do is chosen on Monday and the to-do is left undone, and today is Wednesday
-- **THEN** on Wednesday it appears at the top of the Day view, marked with its original date, Monday
+- **WHEN** New, Floating to-do is chosen on Monday in Tasks mode and the to-do is left undone, and today is Wednesday
+- **THEN** on Wednesday it appears first in the Tasks Day view, marked with its original date, Monday
 
 ### Requirement: Birthdays and anniversaries appear in the calendar
-Contacts' birthdays and anniversaries SHALL appear every year as untimed entries in every calendar view, without creating event items. Tapping one SHALL open the contact, except in Week boxes, where a tap opens the day.
+Contacts' birthdays and anniversaries SHALL appear every year as untimed entries in every calendar view in Events mode, without creating event items. Tapping one SHALL open the contact, except in Week boxes, where a tap opens the day.
 
 #### Scenario: Birthday in the day view
 - **GIVEN** Bob Smith's birthday is 14 March

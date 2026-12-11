@@ -704,17 +704,17 @@ void PimEditorActivity::drawSuggestions() const {
   const Rect content = UITheme::getContentArea(renderer);
   const int top = suggestTop();
   const int count = static_cast<int>(pim::ui::kSuggestions);
-  const int fontId = pim_text::fontFor(TextFont::Body);
-  const int textY = top + (kSuggestHeight - renderer.getLineHeight(fontId)) / 2;
   renderer.drawLine(content.x, top, content.x + content.width - 1, top, true);
   for (int i = 0; i < count; ++i) {
     const int x = content.x + content.width * i / count;
     const int w = content.width * (i + 1) / count - content.width * i / count;
     if (i > 0) renderer.drawLine(x, top + 12, x, top + kSuggestHeight - 12, true);
     if (static_cast<size_t>(i) >= suggestionCount) continue;
-    const std::string shown = renderer.truncatedText(fontId, suggestions[i].c_str(), w - 8);
-    const int textW = renderer.getTextWidth(fontId, shown.c_str());
-    renderer.drawText(fontId, x + (w - textW) / 2, textY, shown.c_str());
+    char shown[pim::ui::kWordMax + 4];  // "…" (3 bytes), the word, NUL
+    const int fontId = pim_text::fitWord(renderer, suggestions[i].c_str(), w - 8, shown, sizeof(shown));
+    const int textW = renderer.getTextWidth(fontId, shown);
+    const int textY = top + (kSuggestHeight - renderer.getLineHeight(fontId)) / 2;
+    renderer.drawText(fontId, x + (w - textW) / 2, textY, shown);
   }
 }
 

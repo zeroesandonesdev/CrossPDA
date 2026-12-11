@@ -31,6 +31,29 @@ int fontFor(const TextFont font) {
 #endif
 }
 
+int fitWord(const GfxRenderer& renderer, const char* word, const int room, char* out, const size_t size) {
+  const int fonts[] = {fontFor(TextFont::Body),
+#ifndef OMIT_FONTS
+                       NOTOSANS_12_FONT_ID,
+#endif
+                       UI_10_FONT_ID};
+  snprintf(out, size, "%s", word);
+  for (const int font : fonts) {
+    if (renderer.getTextWidth(font, out) <= room) return font;
+  }
+  const int font = fonts[sizeof(fonts) / sizeof(fonts[0]) - 1];
+  // Whole UTF-8 characters drop from the start.
+  const char* tail = word;
+  while (*tail) {
+    do {
+      ++tail;
+    } while ((static_cast<uint8_t>(*tail) & 0xC0) == 0x80);
+    snprintf(out, size, "\xE2\x80\xA6%s", tail);
+    if (renderer.getTextWidth(font, out) <= room) break;
+  }
+  return font;
+}
+
 const int kTitleFont =
 #ifdef OMIT_FONTS
     NOTOSANS_14_FONT_ID;

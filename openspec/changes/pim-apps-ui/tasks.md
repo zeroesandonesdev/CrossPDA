@@ -78,6 +78,16 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 - [x] 7.4 Add the suggester (user's words learned from non-private saves, common-words file by prefix block, StarDict headwords, merged and de-duplicated, capitalisation copied) with the suggestion bar, auto-capitalise and double-space full stop; verify PC tests for every `pim-text-entry` suggestion scenario and that private items teach nothing
 - [ ] 7.5 **(device)** Bluetooth keyboard typing (hidden on-screen keyboard, landscape, Tab, Shift+arrows, Ctrl+B/I/U), after `core-data-model` hardware check 1.2; verify the `pim-text-entry` Bluetooth scenarios on the device
 
+## 16. Owner review of 2026-12-11 (before group 8)
+
+- [ ] 16.1 Give the Calendar data source an Events / Tasks mode (D36): Events without tasks; Tasks without events, birthdays and anniversaries, with every undone task due earlier also on today, first and marked; no notebook filter; verify PC tests for both modes and the `pim-item-screens` "Calendar shows events or tasks" scenarios
+- [ ] 16.2 Put the Events / Tasks switch in the Calendar's title row (saved with the last view), show the Tasks Day view and Week grid without hours, make New follow the mode and put new items in the default notebook; verify the Calendar scenarios in the emulator in both modes
+- [ ] 16.3 Lay out Week boxes with the week number in the title and the shown day twice the size of the others in its column (portrait) or row (landscape); verify PC tests for both orientations and every weekday, and the "Today is largest" scenario in the emulator
+- [ ] 16.4 Build the link search screen (search row, role tabs, linkable items recent first, narrowed by typing) for every choice of an existing item, and remove the recent items from the Link picker and Add note; verify the `pim-item-screens` link scenarios in the emulator
+
+- [ ] 16.5 Build the one Settings screen (D37) in the organiser's look: the section list, and each section as an organiser-style list from CrossPoint's shared settings table, section rule and action rows, with CrossPoint's own sub-screens opening as before; point the Launcher tile and the reader's Settings at it; verify every reader setting can still be changed and is saved, in the emulator, and that a build without the organiser is unchanged
+- [ ] 16.6 Move the organiser's settings by what they affect (D37: Home screen, Date order, First weekday and Typing to General; Organiser buttons to Controls; drop the "Reader settings" row); update `HANDOVER.md`'s merge watch list; verify the `pim-navigation` "One Settings screen" scenarios in the emulator
+
 ## 8. Today and the timeline
 
 - [ ] 8.1 Write the timeline page builder (D9) in `lib/PimUi`: anchor and direction in, one page and the next/previous anchors out, merging the time index, occurrences and due/birthday sources, day headers, settings filters; verify PC tests for every `pim-timeline` scenario and that building a page touches only nearby entries

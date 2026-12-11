@@ -9,7 +9,7 @@ user setting for how the screen clears ghosting.
 ## ADDED Requirements
 
 ### Requirement: Palm-inspired screen layout
-Every PIM screen SHALL have the same layout: a title tab at top left, the notebook picker (in Tasks, the category filter) at top right, the screen's content separated by ruled lines, an action bar of that screen's main actions, and the app strip at the bottom. Screens SHALL use black and white only. The design SHALL NOT use Palm's own fonts, icons or artwork.
+Every PIM screen SHALL have the same layout: a title tab at top left, the notebook picker (in Tasks, the category filter; in Calendar, the Events / Tasks switch) at top right, the screen's content separated by ruled lines, an action bar of that screen's main actions, and the app strip at the bottom. Screens SHALL use black and white only. The design SHALL NOT use Palm's own fonts, icons or artwork.
 
 #### Scenario: Same layout in every app
 - **WHEN** Notes, Tasks, Calendar and Contacts are opened in turn
