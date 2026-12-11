@@ -481,7 +481,7 @@ words. It starts from the second letter.
      computer, and before a firmware install's backup (owner's choice,
      2026-12-11). A crash or a flat battery can lose the last few minutes'
      words. Forgetting a word writes at once.
-   - **Removing:** Organiser Settings > Typing > Learned words lists the words
+   - **Removing:** Organiser Settings > Typing (since D37: Settings > System > Typing) > Learned words lists the words
      with their counts; tapping one asks, then forgets it (owner's choice,
      2026-12-11: a list in Settings rather than holding a suggestion).
    - **Words already on the card** before 7.4 are not learned: a save counts
@@ -541,7 +541,7 @@ words for older text. With the caret inside a word the bar is empty (owner's
 choice, 2026-12-11), since a suggestion would leave the word's end behind it.
 
 **Settings:** the Typing page in Organiser Settings (owner's choice,
-2026-12-11) holds Word list (default English (UK)), Auto-capitalise and
+2026-12-11; since D37 opened from Settings > System) holds Word list (default English (UK)), Auto-capitalise and
 Double-space full stop (both on by default), and Learned words. They are kept
 in settings area 7.
 
@@ -560,7 +560,7 @@ written back on change (core task 4.7).
   included in backups and sync (`firmware-updates`, `pim-store`).
 - **Where they are changed:** an organiser Settings screen, opened from the
   Launcher's Settings tile, with a Buttons page; its Templates row opens
-  the notebook picker (D35). Its last row opens
+  the notebook picker (D35). Its last row opened
   CrossPoint's settings, which keep 12/24-hour time and everything for the
   reader. CrossPoint's settings screens are not changed (a non-goal), so
   they don't link back, and Back there goes Home. Replaced by one Settings
@@ -1238,7 +1238,7 @@ D3).
 
 ### D35. New from a template (6.4)
 
-- **Choosing the notebook (owner 2026-12-10):** a "Templates" row in Organiser Settings (after Date order) opens the notebook picker. In this mode its All row reads "None" and picks no notebook (`NotebookPickerScreen` `offersNone`). The choice is kept in settings area 9 (new items, `ItemSettings::templatesNotebook`, docs/pim-record-format.md). The default is none, so nothing changes until it is set. Only items directly in that notebook are templates: an "All in X" row picks X alone. Area 9 is separate from area 4 because a templates notebook belongs with the data and may sync, while area 4 may stay on the device; which areas sync is decided with sync.
+- **Choosing the notebook (owner 2026-12-10):** a "Templates" row in Organiser Settings (after Date order; since D37 on the Organiser page) opens the notebook picker. In this mode its All row reads "None" and picks no notebook (`NotebookPickerScreen` `offersNone`). The choice is kept in settings area 9 (new items, `ItemSettings::templatesNotebook`, docs/pim-record-format.md). The default is none, so nothing changes until it is set. Only items directly in that notebook are templates: an "All in X" row picks X alone. Area 9 is separate from area 4 because a templates notebook belongs with the data and may sync, while area 4 may stay on the device; which areas sync is decided with sync.
 - **New (owner):** with templates for the role New makes, New asks first: one popup with the usual new item ("New note", "New task", "New subtask", "New appointment", "New contact"), then the templates by title (`PimScreen::offerTemplates()`). There is no separate "From template" line, so the spec's wording was changed to match. With no templates, New acts at once, as before. The role follows what New makes on each screen: the Notes, Tasks and Contacts lists, and every record view's New (by its app, as before). A task view's New in Tasks adds the copy as a subtask. The Calendar's New already asks, so its event templates follow its lines; since D36 only in Events mode.
 - **Which items:** `pim::ui::templatesFor()` (PC-tested) lists the templates notebook's items with the role, not trashed and not subtasks (a subtask comes with its template), by title, at most 20. Templates stay ordinary items, shown in the lists as usual (owner).
 - **The copy:** `pim::ui::newFromTemplate()` (PC-tested) copies what the spec lists: title, body, roles, priority and tags. A private template's copy stays private (owner, 2026-12-11), so its words are not learned (D12). It makes new copies of the subtasks (the whole tree, breadth first without recursion, at most 100 items) and links the same attached items.
@@ -1348,7 +1348,8 @@ settings, each where it belongs, in the organiser's look ("Organiser look",
   section rule and the action rows are shared from CrossPoint's files, not
   copied.
 - **Placement by what a setting affects (owner):** General gains Home
-  screen (Today, Launcher or Books: where the device starts), Date order
+  screen (Today, Launcher or Books: where the device starts; as built it
+  still offers Today and Launcher only, Books is open), Date order
   and First weekday beside Clock, and Typing beside Keyboard layouts.
   Controls gains Organiser buttons (the Home, Left and Right tap and hold
   actions, which apply only on organiser screens) beside the reader's
@@ -1382,6 +1383,19 @@ settings, each where it belongs, in the organiser's look ("Organiser look",
   section), so Back from there goes to the organiser's home, not the
   reader's (rejected: a Back that remembers where Settings was opened from,
   as the history has no entry for CrossPoint's screens).
+- **As built (16.6):** `SettingsSectionScreen::copyRows()` adds the
+  organiser rows to CrossPoint's: Typing after Keyboard Layouts, then Home
+  screen, Date order and First weekday before the first update or About
+  row (so after Clock when there is one) in General, and "Organiser
+  buttons" after Home Button Gestures in Controls; with those rows missing
+  they go at the end (Typing too). On a board without a Home key, Organiser
+  buttons ends the Controls list. `PimSettingsScreen`'s static helpers (`rowLabel`,
+  `currentChoice`, `showChoices`, `saveChoice`, `openPage`) serve both
+  screens, so the choices and saving are written once
+  (`PimScreen::showOptions()` is public for this). The Organiser page is
+  Row size, Full refresh (and its count) and Templates;
+  `SettingRow::ReaderSettings` and its string are gone, and the Buttons
+  page is titled "Organiser buttons".
 
 ## Open Questions
 

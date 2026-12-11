@@ -4,15 +4,28 @@
 
 #include <PimSettingsRows.h>
 
+#include <functional>
+
 #include "PimScreen.h"
 
-// The organiser's own settings (Launcher > Settings), saved in the store.
-// Rows with choices open a popup; Templates opens the notebook picker,
-// Buttons the button page, and the last row opens CrossPoint's settings, which keep
-// 12/24-hour time and everything for the reader.
+// The organiser's own settings pages (Settings > Organiser, Organiser
+// buttons, Typing), saved in the store. Rows with choices open a popup;
+// Templates opens the notebook picker. The static helpers also serve the
+// organiser rows shown in Settings' General and Controls (design D37).
 class PimSettingsScreen final : public PimScreen {
  public:
   PimSettingsScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::SettingsPage page);
+
+  static constexpr size_t kChoiceTextSize = 32;
+  static const char* rowLabel(pim::ui::SettingRow row);
+  // The current choice's text, in `buffer` when it has to be built.
+  static const char* currentChoice(pim::ui::SettingRow row, char (&buffer)[kChoiceTextSize]);
+  // Buttons, Typing and Learned words open their page; false for other rows.
+  static bool openPage(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::SettingRow row);
+  // The row's choices in `screen`'s popup; `onChoice` runs on the loop task.
+  static void showChoices(PimScreen& screen, pim::ui::SettingRow row, std::function<void(int)> onChoice);
+  // Saves choice `index` of `row` in the store (logged if it fails).
+  static void saveChoice(pim::ui::SettingRow row, int index);
 
  protected:
   const char* title() const override;
@@ -29,7 +42,6 @@ class PimSettingsScreen final : public PimScreen {
   void pickWordList();
   // Loop task: the templates notebook's name for its row.
   void loadTemplatesName();
-  void choose(pim::ui::SettingRow row, int index);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::ui::SettingsPage page;

@@ -2,6 +2,8 @@
 
 #if CROSSPDA_PIM
 
+#include <PimSettingsRows.h>
+
 #include <atomic>
 
 #include "PimScreen.h"
@@ -10,7 +12,8 @@
 // One of CrossPoint's settings sections (or a Controls group) in the
 // organiser's look (design D37). The rows and what a tap does come from
 // SettingsRows, shared with CrossPoint's SettingsActivity; popups are the
-// frame's, and sub-screens open over this one as before.
+// frame's, and sub-screens open over this one as before. General and
+// Controls also list the organiser rows that belong there.
 //
 // SettingsRows replaces its rows on the loop task while the render task may
 // draw, so the render task draws from a copy refreshed by loop(). Its popups
@@ -43,6 +46,8 @@ class SettingsSectionScreen final : public PimScreen, private SettingsRows::Host
   struct Row {
     const char* label = "";
     char value[kValueSize] = "";
+    int16_t source = -1;  // index into SettingsRows::rows(), or -1: `organiser`
+    pim::ui::SettingRow organiser{};
   };
 
   // SettingsRows::Host
@@ -57,10 +62,15 @@ class SettingsSectionScreen final : public PimScreen, private SettingsRows::Host
 
   // Loop task, no lock held: copies the rows for the render task.
   void copyRows();
+  // Under RenderLock: appends a row to `shown` if there is room.
+  void addCrossPointRow(size_t index, const SettingInfo& setting);
+  void addOrganiserRow(pim::ui::SettingRow row);
+  void openOrganiserRow(pim::ui::SettingRow row);
   void turnPage(int delta);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
 
   SettingsSection section;
+  ControlsGroup group;
   SettingsRows rows;
   uint8_t rowsPerPage = 1;
   std::atomic<bool> stale{true};

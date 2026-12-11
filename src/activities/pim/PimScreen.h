@@ -41,6 +41,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // Call before the screen is shown: its first draw is a cleaning refresh
   // whatever the refresh setting (after waking, to clear the sleep image).
   void cleanFirstDraw() { cleanFirst = true; }
+  // A choice popup over this screen (CrossPoint's OptionPopup). While it is
+  // open it takes every input; onSelect runs on the loop task. Loop task.
+  void showOptions(const char* title, const char* const* labels, int count, int current,
+                   std::function<void(int)> onSelect);
   // Greys what is drawn in `rect` by clearing every other pixel: the SDK
   // draws disabled icons and labels black on this renderer. Render task.
   void greyOut(freeink::ui::Rect rect) const;
@@ -83,10 +87,6 @@ class PimScreen : public Activity, protected UiAppHost {
   // Drawn over the finished frame, on the render task (after the popup's
   // owner screen has drawn; the popup itself is drawn last).
   virtual void renderOverlay() {}
-  // A choice popup over this screen (CrossPoint's OptionPopup). While it is
-  // open it takes every input; onSelect runs on the loop task. Loop task.
-  void showOptions(const char* title, const char* const* labels, int count, int current,
-                   std::function<void(int)> onSelect);
   // A wrapped message of up to six lines with an OK button. Loop task.
   void showMessage(const char* title, const char* message);
   // The choice popup itself, for code that drives an OptionPopup (CrossPoint's

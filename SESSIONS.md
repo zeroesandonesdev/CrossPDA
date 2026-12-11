@@ -2,6 +2,30 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 16.6: settings by what they affect)
+
+- System (General) now lists Typing after Keyboard Layouts and Home
+  screen, Date order, First day of week after Clock; Controls lists
+  Organiser buttons after Home Button Gestures. The Organiser page keeps
+  Row size, Full refresh and Templates; "Reader and device settings" is
+  gone. The organiser rows' labels, popups and saving are shared static
+  helpers on `PimSettingsScreen`.
+- Emulator: System with the new rows; First day of week to Sun shown, then
+  back to Mon; Typing opens and Back returns; Controls lists Organiser
+  buttons, which opens its page; Organiser page with three rows. A stray
+  tap set the language to Arabic: the rows re-translated, and English was
+  restored.
+- Review (2 reviewers covering the four areas, no blockers). Fixed: Typing
+  had no fallback if Keyboard Layouts goes upstream; the choice popup's
+  callback no longer wraps another `std::function` (a heap copy); an
+  unused helper; stale design and HANDOVER text; the watch-list wording.
+  Open: Home screen still offers only Today and Launcher (D37 names Books
+  too); the emulator board has a Home key, so the no-Home-key placement of
+  Organiser buttons (end of Controls) was not seen.
+- After the fixes: Typing still after Keyboard Layouts; Date order changed
+  to US (the status strip followed at once) and back.
+- Sizes: x4pro 5,728,714 B, default 5,477,465 B.
+
 ## 2026-12-11 (pim-apps-ui 16.5: one Settings screen)
 
 - CrossPoint's section logic (rows, toggles, popups, sub-screens) moved from

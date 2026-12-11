@@ -10,10 +10,12 @@ using namespace pim::ui;
 TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  EXPECT_EQ(settingRows(SettingsPage::Main, settings, rows), 9u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 3u);
+  EXPECT_EQ(rows[0], SettingRow::Density);
+  EXPECT_EQ(rows[2], SettingRow::Templates);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 10u);
-  EXPECT_EQ(rows[3], SettingRow::RefreshEvery);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 4u);
+  EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
   EXPECT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 6u);
   EXPECT_EQ(rows[5], SettingRow::RightHold);
   ASSERT_EQ(settingRows(SettingsPage::Typing, settings, rows), 4u);
@@ -35,7 +37,7 @@ TEST(PimSettingsRows, ChoicesRoundTrip) {
   }
   EXPECT_EQ(settingChoiceCount(SettingRow::Buttons), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::Templates), 0);
-  EXPECT_EQ(settingChoiceCount(SettingRow::ReaderSettings), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::Typing), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::WordList), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::LearnedWords), 0);
 }

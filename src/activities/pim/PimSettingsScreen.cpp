@@ -14,7 +14,6 @@
 #include "NotebookPickerScreen.h"
 #include "PimNavigation.h"
 #include "PimService.h"
-#include "activities/ActivityManager.h"
 
 namespace fui = freeink::ui;
 using pim::ui::SettingRow;
@@ -23,10 +22,9 @@ namespace {
 
 constexpr int16_t kRowHeight = pim::ui::kMinTouchSize;
 constexpr uint32_t kSampleDate = 20251206;  // Saturday 6 December 2025, as in the spec
-constexpr size_t kChoiceTextSize = 32;
 constexpr size_t kMaxWordLists = 8;
 
-const char* rowLabel(const SettingRow row) {
+const char* labelOf(const SettingRow row) {
   switch (row) {
     case SettingRow::HomeScreen:
       return tr(STR_PIM_HOME_SCREEN);
@@ -43,7 +41,7 @@ const char* rowLabel(const SettingRow row) {
     case SettingRow::Templates:
       return tr(STR_PIM_TEMPLATES);
     case SettingRow::Buttons:
-      return tr(STR_PIM_BUTTONS);
+      return tr(STR_PIM_ORGANISER_BUTTONS);
     case SettingRow::Typing:
       return tr(STR_PIM_TYPING);
     case SettingRow::WordList:
@@ -54,8 +52,6 @@ const char* rowLabel(const SettingRow row) {
       return tr(STR_PIM_DOUBLE_SPACE_STOP);
     case SettingRow::LearnedWords:
       return tr(STR_PIM_LEARNED_WORDS);
-    case SettingRow::ReaderSettings:
-      return tr(STR_PIM_READER_SETTINGS);
     case SettingRow::HomeTap:
       return tr(STR_PIM_HOME_TAP);
     case SettingRow::HomeHold:
@@ -117,7 +113,7 @@ const char* wordListLabel(const pim::PString& name) {
 }
 
 // The text of choice `index` of `row`, in `buffer` when it has to be built.
-const char* choiceLabel(const SettingRow row, const uint8_t index, char (&buffer)[kChoiceTextSize]) {
+const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)[PimSettingsScreen::kChoiceTextSize]) {
   if (row >= SettingRow::HomeTap && row <= SettingRow::RightHold) return actionLabel(index);
   switch (row) {
     case SettingRow::AutoCapitalise:
@@ -151,6 +147,43 @@ const char* choiceLabel(const SettingRow row, const uint8_t index, char (&buffer
 
 }  // namespace
 
+const char* PimSettingsScreen::rowLabel(const SettingRow row) { return labelOf(row); }
+
+const char* PimSettingsScreen::currentChoice(const SettingRow row, char (&buffer)[kChoiceTextSize]) {
+  return choiceText(row, pim::ui::settingChoice(row, PIM_SERVICE.settings()), buffer);
+}
+
+bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mappedInput, const SettingRow row) {
+  switch (row) {
+    case SettingRow::Buttons:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenButtonSettings);
+      return true;
+    case SettingRow::Typing:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTypingSettings);
+      return true;
+    case SettingRow::LearnedWords:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenLearnedWords);
+      return true;
+    default:
+      return false;
+  }
+}
+
+void PimSettingsScreen::showChoices(PimScreen& screen, const SettingRow row, std::function<void(int)> onChoice) {
+  const uint8_t count = pim::ui::settingChoiceCount(row);
+  if (count == 0) return;
+  // Only Refresh every and Date order build their labels; the popup copies
+  // them, so the buffers only live for this call.
+  static_assert(3 <= pim::ui::kRefreshEveryChoiceCount, "Date order needs a buffer per choice");
+  char buffers[pim::ui::kRefreshEveryChoiceCount][kChoiceTextSize];
+  const char* labels[pim::ui::kButtonActionCount];
+  for (uint8_t i = 0; i < count; ++i) {
+    labels[i] = choiceText(row, i, buffers[i < pim::ui::kRefreshEveryChoiceCount ? i : 0]);
+  }
+  screen.showOptions(labelOf(row), labels, count, pim::ui::settingChoice(row, PIM_SERVICE.settings()),
+                     std::move(onChoice));
+}
+
 PimSettingsScreen::PimSettingsScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                      const pim::ui::SettingsPage page)
     : PimScreen("PimSettings", renderer, mappedInput, pim::ui::AppSlot::Home), page(page) {}
@@ -158,7 +191,7 @@ PimSettingsScreen::PimSettingsScreen(GfxRenderer& renderer, MappedInputManager& 
 const char* PimSettingsScreen::title() const {
   switch (page) {
     case pim::ui::SettingsPage::Buttons:
-      return tr(STR_PIM_BUTTONS);
+      return tr(STR_PIM_ORGANISER_BUTTONS);
     case pim::ui::SettingsPage::Typing:
       return tr(STR_PIM_TYPING);
     case pim::ui::SettingsPage::Main:
@@ -177,12 +210,12 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
   SettingRow rows[pim::ui::kMaxSettingRows];
   const size_t count = pim::ui::settingRows(page, settings, rows);
   fui::ListItem items[pim::ui::kMaxSettingRows];
-  char values[pim::ui::kMaxSettingRows][kChoiceTextSize];
+  char values[pim::ui::kMaxSettingRows][PimSettingsScreen::kChoiceTextSize];
   for (size_t i = 0; i < count; ++i) {
-    items[i].label = rowLabel(rows[i]);
+    items[i].label = labelOf(rows[i]);
     items[i].actionValue = static_cast<int16_t>(rows[i]);
     if (pim::ui::settingChoiceCount(rows[i]) > 0) {
-      items[i].value = choiceLabel(rows[i], pim::ui::settingChoice(rows[i], settings), values[i]);
+      items[i].value = choiceText(rows[i], pim::ui::settingChoice(rows[i], settings), values[i]);
     } else if (rows[i] == SettingRow::Templates) {
       items[i].value = templatesName.empty() ? tr(STR_NONE_OPT) : templatesName.c_str();
     } else if (rows[i] == SettingRow::WordList) {
@@ -207,45 +240,22 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
 
 void PimSettingsScreen::openRow(const SettingRow row) {
   app.clearTapFlash();
-  if (row == SettingRow::Buttons) {
-    PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenButtonSettings);
-    return;
-  }
-  if (row == SettingRow::ReaderSettings) {
-    activityManager.goToSettings();
-    return;
-  }
+  if (openPage(renderer, mappedInput, row)) return;
   if (row == SettingRow::Templates) {
     pickTemplates();
-    return;
-  }
-  if (row == SettingRow::Typing) {
-    PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTypingSettings);
-    return;
-  }
-  if (row == SettingRow::LearnedWords) {
-    PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenLearnedWords);
     return;
   }
   if (row == SettingRow::WordList) {
     pickWordList();
     return;
   }
-  const uint8_t count = pim::ui::settingChoiceCount(row);
-  if (count == 0) return;
-  // Only Refresh every and Date order build their labels; the popup copies
-  // them, so the buffers only live for this call.
-  static_assert(3 <= pim::ui::kRefreshEveryChoiceCount, "Date order needs a buffer per choice");
-  char buffers[pim::ui::kRefreshEveryChoiceCount][kChoiceTextSize];
-  const char* labels[pim::ui::kButtonActionCount];
-  for (uint8_t i = 0; i < count; ++i) {
-    labels[i] = choiceLabel(row, i, buffers[i < pim::ui::kRefreshEveryChoiceCount ? i : 0]);
-  }
-  showOptions(rowLabel(row), labels, count, pim::ui::settingChoice(row, PIM_SERVICE.settings()),
-              [this, row](const int index) { choose(row, index); });
+  showChoices(*this, row, [this, row](const int index) {
+    saveChoice(row, index);
+    requestUpdate();
+  });
 }
 
-void PimSettingsScreen::choose(const SettingRow row, const int index) {
+void PimSettingsScreen::saveChoice(const SettingRow row, const int index) {
   if (index < 0 || index >= pim::ui::settingChoiceCount(row)) return;
   pim::ui::PimSettings settings = PIM_SERVICE.settings();
   bool saved = false;
@@ -264,7 +274,6 @@ void PimSettingsScreen::choose(const SettingRow row, const int index) {
       break;
   }
   if (!saved) LOG_ERR("PIM", "Setting not saved");
-  requestUpdate();
 }
 
 void PimSettingsScreen::pickTemplates() {

@@ -41,16 +41,11 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     out[count++] = SettingRow::LearnedWords;
     return count;
   }
-  out[count++] = SettingRow::HomeScreen;
+  // The rest sit in Settings' General and Controls (design D37).
   out[count++] = SettingRow::Density;
   out[count++] = SettingRow::FullRefresh;
   if (settings.appearance.fullRefresh == FullRefresh::EveryNChanges) out[count++] = SettingRow::RefreshEvery;
-  out[count++] = SettingRow::FirstWeekday;
-  out[count++] = SettingRow::DateOrder;
   out[count++] = SettingRow::Templates;
-  out[count++] = SettingRow::Buttons;
-  out[count++] = SettingRow::Typing;
-  out[count++] = SettingRow::ReaderSettings;
   assert(count <= kMaxSettingRows);
   return count;
 }

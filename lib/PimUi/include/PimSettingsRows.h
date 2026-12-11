@@ -1,8 +1,10 @@
 #pragma once
 
-// The rows of the organiser settings screens (Settings > CrossPDA) and how a
-// choice changes PimSettings. The screen in src/activities/pim draws the
-// rows and labels and saves the area applySettingChoice() names.
+// The rows of the organiser's settings and how a choice changes PimSettings.
+// The Organiser, Organiser buttons and Typing pages list their rows here;
+// the Home screen, Date order, First weekday, Typing and Organiser buttons
+// rows are shown in Settings' General and Controls (design D37). The screens in src/activities/pim draw
+// the rows and labels and save the area applySettingChoice() names.
 #include <cstddef>
 #include <cstdint>
 
@@ -19,10 +21,9 @@ enum class SettingRow : uint8_t {
   RefreshEvery,  // only shown with FullRefresh::EveryNChanges
   FirstWeekday,
   DateOrder,
-  Templates,       // opens the notebook picker (templates notebook)
-  Buttons,         // opens the Buttons page
-  Typing,          // opens the Typing page
-  ReaderSettings,  // opens CrossPoint's settings (including 12/24-hour time)
+  Templates,  // opens the notebook picker (templates notebook)
+  Buttons,    // opens the Buttons page ("Organiser buttons")
+  Typing,     // opens the Typing page
   HomeTap,
   HomeHold,
   LeftTap,

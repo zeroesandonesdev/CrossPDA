@@ -10,6 +10,7 @@
 #include <cstdio>
 
 #include "PimNavigation.h"
+#include "PimSettingsScreen.h"
 
 namespace fui = freeink::ui;
 
@@ -21,6 +22,7 @@ SettingsSectionScreen::SettingsSectionScreen(GfxRenderer& renderer, MappedInputM
                                              const SettingsSection section, const ControlsGroup group)
     : PimScreen("PimSettingsSection", renderer, mappedInput, pim::ui::AppSlot::Home),
       section(section < SettingsSection::End ? section : SettingsSection::General),
+      group(group),
       rows(renderer, mappedInput, choicePopup(), *this, this->section, group) {}
 
 void SettingsSectionScreen::onEnterScreen() {
@@ -33,28 +35,91 @@ void SettingsSectionScreen::onEnterScreen() {
 }
 
 void SettingsSectionScreen::copyRows() {
+  using pim::ui::SettingRow;
   stale = false;
   const std::vector<SettingInfo>& settings = rows.rows();
-  if (settings.size() > kMaxRows && rowsChanged) {
-    LOG_ERR("PIM", "Settings: %u rows, %u shown", static_cast<unsigned>(settings.size()),
-            static_cast<unsigned>(kMaxRows));
-  }
+  const bool general = section == SettingsSection::General;
+  const bool controls = section == SettingsSection::Controls && group == ControlsGroup::Root;
+  const auto isAction = [](const SettingInfo& setting, const SettingAction action) {
+    return setting.type == SettingType::ACTION && setting.action == action;
+  };
   RenderLock lock;
   snprintf(heading, sizeof(heading), "%s", rows.title());
-  shownCount = static_cast<uint8_t>(std::min(settings.size(), kMaxRows));
-  for (size_t i = 0; i < shownCount; ++i) {
+  shownCount = 0;
+  // By what they affect (D37): Typing beside Keyboard layouts; Home screen,
+  // Date order and First weekday after Clock (before the update rows);
+  // Organiser buttons beside Home Button Gestures.
+  bool datesAdded = !general;
+  bool typingAdded = !general;
+  bool buttonsAdded = !controls;
+  for (size_t i = 0; i < settings.size(); ++i) {
     const SettingInfo& setting = settings[i];
-    shown[i].label = I18N.get(setting.nameId);
-    if (SettingsRows::isCheckbox(setting)) {
-      snprintf(shown[i].value, kValueSize, "%s", SettingsRows::isChecked(setting) ? tr(STR_STATE_ON) : tr(STR_STATE_OFF));
-      continue;
+    if (!datesAdded &&
+        (isAction(setting, SettingAction::CheckForUpdates) || isAction(setting, SettingAction::SdFirmwareUpdate) ||
+         isAction(setting, SettingAction::About))) {
+      addOrganiserRow(SettingRow::HomeScreen);
+      addOrganiserRow(SettingRow::DateOrder);
+      addOrganiserRow(SettingRow::FirstWeekday);
+      datesAdded = true;
     }
-    const std::string text = SettingsRows::settingValueText(setting);
-    snprintf(shown[i].value, kValueSize, "%s", text.empty() && setting.type == SettingType::ACTION ? ">" : text.c_str());
+    addCrossPointRow(i, setting);
+    if (!typingAdded && isAction(setting, SettingAction::KeyboardLayouts)) {
+      addOrganiserRow(SettingRow::Typing);
+      typingAdded = true;
+    }
+    if (!buttonsAdded && isAction(setting, SettingAction::HomeButton)) {
+      addOrganiserRow(SettingRow::Buttons);
+      buttonsAdded = true;
+    }
   }
+  if (!datesAdded) {
+    addOrganiserRow(SettingRow::HomeScreen);
+    addOrganiserRow(SettingRow::DateOrder);
+    addOrganiserRow(SettingRow::FirstWeekday);
+  }
+  if (!typingAdded) addOrganiserRow(SettingRow::Typing);
+  if (!buttonsAdded) addOrganiserRow(SettingRow::Buttons);
   pageCount = static_cast<uint16_t>(std::max(1, (shownCount + rowsPerPage - 1) / rowsPerPage));
   if (page >= pageCount) page = static_cast<uint16_t>(pageCount - 1);
   if (rowsChanged.exchange(false)) rowsDrawn = false;
+}
+
+void SettingsSectionScreen::addCrossPointRow(const size_t index, const SettingInfo& setting) {
+  if (shownCount >= kMaxRows) {
+    if (rowsChanged) LOG_ERR("PIM", "Settings: row %u not shown", static_cast<unsigned>(index));
+    return;
+  }
+  Row& row = shown[shownCount++];
+  row.source = static_cast<int16_t>(index);
+  row.label = I18N.get(setting.nameId);
+  if (SettingsRows::isCheckbox(setting)) {
+    snprintf(row.value, kValueSize, "%s", SettingsRows::isChecked(setting) ? tr(STR_STATE_ON) : tr(STR_STATE_OFF));
+    return;
+  }
+  const std::string text = SettingsRows::settingValueText(setting);
+  snprintf(row.value, kValueSize, "%s", text.empty() && setting.type == SettingType::ACTION ? ">" : text.c_str());
+}
+
+void SettingsSectionScreen::addOrganiserRow(const pim::ui::SettingRow organiser) {
+  if (shownCount >= kMaxRows) {
+    if (rowsChanged) LOG_ERR("PIM", "Settings: organiser row %u not shown", static_cast<unsigned>(organiser));
+    return;
+  }
+  Row& row = shown[shownCount++];
+  row.source = -1;
+  row.organiser = organiser;
+  row.label = PimSettingsScreen::rowLabel(organiser);
+  char buffer[PimSettingsScreen::kChoiceTextSize];
+  snprintf(row.value, kValueSize, "%s",
+           pim::ui::settingChoiceCount(organiser) > 0 ? PimSettingsScreen::currentChoice(organiser, buffer) : ">");
+}
+
+void SettingsSectionScreen::openOrganiserRow(const pim::ui::SettingRow row) {
+  if (PimSettingsScreen::openPage(renderer, mappedInput, row)) return;
+  PimSettingsScreen::showChoices(*this, row, [this, row](const int index) {
+    PimSettingsScreen::saveChoice(row, index);
+    stale = true;
+  });
 }
 
 void SettingsSectionScreen::loop() {
@@ -96,11 +161,11 @@ void SettingsSectionScreen::startSettingsChild(std::unique_ptr<Activity>&& activ
   app.clearTapFlash();
   // The child may change a value shown here; ActivityManager's redraw on
   // return bypasses requestUpdate() above.
-  startActivityForResult(std::move(activity), [this, resultHandler = std::move(resultHandler)](
-                                                  const ActivityResult& result) {
-    stale = true;
-    if (resultHandler) resultHandler(result);
-  });
+  startActivityForResult(std::move(activity),
+                         [this, resultHandler = std::move(resultHandler)](const ActivityResult& result) {
+                           stale = true;
+                           if (resultHandler) resultHandler(result);
+                         });
 }
 
 void SettingsSectionScreen::openControlsGroup(const ControlsGroup group) {
@@ -138,7 +203,12 @@ void SettingsSectionScreen::onRowEvent(const fui::ActionEvent& event, void* user
   auto* self = static_cast<SettingsSectionScreen*>(user);
   if (!self->rowsDrawn || self->rowsChanged || event.value < 0 || event.value >= self->shownCount) return;
   self->app.clearTapFlash();
-  self->rows.activate(event.value);
+  const Row& row = self->shown[event.value];
+  if (row.source >= 0) {
+    self->rows.activate(row.source);
+  } else {
+    self->openOrganiserRow(row.organiser);
+  }
   self->stale = true;
 }
 

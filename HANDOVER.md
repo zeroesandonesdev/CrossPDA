@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) and 7.4 (word suggestions and typing aids) done 2026-12-11. Owner review of 2026-12-11 added group 16 (design D36, D37): Calendar Events/Tasks modes without notebooks (16.1-16.2), Week boxes with the shown day double and no week-number box (16.3), a link search screen with role tabs replacing recent items and long popups (16.4), and one Settings screen for reader and organiser in the organiser's look (16.5-16.6). 16.1-16.5 done 2026-12-11 (one Settings screen in the organiser's look: `SettingsScreen` lists CrossPoint's sections and Organiser, `SettingsSectionScreen` shows a section from the shared `SettingsRows`, opened from the Launcher and the reader; link search screen with role tabs, no recent items in Link or Add note; Week boxes: today double, no week-number box; Events / Tasks switch in the Calendar's title row, saved as area 8 tag 6; Tasks mode without hours; New by mode; design D36 "As built"). Standing approval: do 16.1-16.6 in order, committing and pushing each; then ask before group 8 or 7.5 (Bluetooth keyboard, a device task).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) and 7.4 (word suggestions and typing aids) done 2026-12-11. Owner review of 2026-12-11 added group 16 (design D36, D37): Calendar Events/Tasks modes without notebooks (16.1-16.2), Week boxes with the shown day double and no week-number box (16.3), a link search screen with role tabs replacing recent items and long popups (16.4), and one Settings screen for reader and organiser in the organiser's look (16.5-16.6). 16.1-16.6 done 2026-12-11 (organiser settings placed by what they affect: Home screen, Date order, First weekday and Typing in System, Organiser buttons in Controls, the Organiser page keeps Row size, Full refresh and Templates; one Settings screen in the organiser's look: `SettingsScreen` lists CrossPoint's sections and Organiser, `SettingsSectionScreen` shows a section from the shared `SettingsRows`, opened from the Launcher and the reader; link search screen with role tabs, no recent items in Link or Add note; Week boxes: today double, no week-number box; Events / Tasks switch in the Calendar's title row, saved as area 8 tag 6; Tasks mode without hours; New by mode; design D36 "As built"). Standing approval: do 16.1-16.6 in order, committing and pushing each; then ask before group 8 or 7.5 (Bluetooth keyboard, a device task).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -694,7 +694,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     nothing mid-word, turns Shift on at a sentence start and makes ". " from
     two spaces. Every organiser text field now uses the editor (Title mode)
     except search and typed dates; phone, email and postcode turn the aids
-    off. Settings: Organiser Settings > Typing (word list, auto-capitalise,
+    off. Settings: Settings > System > Typing since 16.6 (word list, auto-capitalise,
     double-space full stop, Learned words list with Forget; area 7 tags
     1-3). Private template copies now stay private. Owner choices
     2026-12-11 are in D12/D35. Emulator checks passed (bar, capitals,
@@ -715,19 +715,23 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     16.5 the Organiser row of the one Settings screen, D37): `PimSettingsScreen`
     (history kinds `kScreenOrganiserSettings` 17, `kScreenButtonSettings`;
     `PimNavigation::openScreen()` pushes them; the Launcher's Settings tile,
-    kind `kScreenSettings` 2, opens the top-level `SettingsScreen`). Rows: home screen, row size (density), full refresh,
-    "full refresh after" (5/10/15/20/30/50 changes, shown only with "after
-    some changes"), first day of week (English names), date order (sample
-    dates), Buttons (six tap/hold rows, all 15 actions offered: Quick note,
-    Jump to today, Search and Sync do nothing until their apps exist), and
-    "Reader and device settings", which since 16.5 opens the one Settings
-    screen with the history reset to Home, Settings (the row goes in 16.6). Row and choice logic is `lib/PimUi` `PimSettingsRows.h`
+    kind `kScreenSettings` 2, opens the top-level `SettingsScreen`). Since
+    16.6 the Organiser page has row size (density), full refresh, "full
+    refresh after" (5/10/15/20/30/50 changes, shown only with "after some
+    changes") and Templates. Home screen, date order (sample dates) and
+    first day of week (English names) sit in Settings > System after Clock,
+    Typing after Keyboard Layouts, and "Organiser buttons" (six tap/hold
+    rows, all 15 actions offered: Quick note, Jump to today, Search and Sync
+    do nothing until their apps exist) in Controls after Home Button
+    Gestures; `SettingsSectionScreen::copyRows()` places them and
+    `PimSettingsScreen`'s static helpers label, offer and save them. The
+    "Reader and device settings" row is gone. Row and choice logic is `lib/PimUi` `PimSettingsRows.h`
     (PC tests); choices use CrossPoint's `OptionPopup`, drawn through
     `PimScreen::renderOverlay()`, and `show()` is called under `RenderLock`.
     The home screen choice is saved but Home opens the Launcher until Today
     exists. Emulator: screen, popups, the extra refresh row, Buttons page,
-    Left hold -> Quick note and both choices surviving a restart, and the
-    reader-settings row opening CrossPoint's settings, all checked.
+    Left hold -> Quick note and both choices surviving a restart, all
+    checked in 1.15.
   - Notebook picker (1.14, spec `pim-navigation`, design D4): `lib/PimUi`
     `PimNotebookPicker.h` builds the rows (All, Recent, Pinned, then the
     tree one level at a time: Up, "All in X" picks X with its subtree, a
@@ -1063,6 +1067,7 @@ are where conflicts will appear. Each hook is small and, in C++, behind
 | `src/activities/ActivityManager.{h,cpp}` | `renderedFrames` counter (not guarded; used by `main.cpp`); `goHome()` with no item opens the organiser home; `goToBooks()` opens CrossPoint's home; each frame tells `MappedInputManager` whether the screen uses organiser buttons; the control-centre tap band can come from the screen (`controlCentreTapBand()`; the upstream status-bar tap condition was rewritten outside the guard, same behaviour). |
 | `src/activities/Activity.h` | Virtuals `controlCentreTapBand()` and `usesOrganiserButtons()`. |
 | `src/activities/settings/SettingsActivity.{h,cpp}` | Since 16.5 (D37, not guarded): the rows of a section and what a tap does moved, almost unchanged, from `SettingsActivity` into `SettingsRows` in the same files, behind a small `SettingsRows::Host` (child screens, Controls groups, redraw, theme). `SettingsActivity` and the organiser's `SettingsSectionScreen` are both hosts. An upstream change to `rebuildSettings()`, `toggleSelectedSetting()` (now `SettingsRows::activate()`), the action list or `sectionFor()` needs porting here and a look at the organiser's Settings. 450 B more flash on the default env (the virtual `Host`). |
+| `src/activities/settings/SettingsActivity.cpp` action names | `SettingsSectionScreen::copyRows()` places the organiser rows by CrossPoint's `SettingAction::KeyboardLayouts`, `CheckForUpdates`/`SdFirmwareUpdate`/`About` and `HomeButton`; a removed action row moves them to the end of the section; a renamed enumerator breaks the build. |
 | `src/activities/ActivityManager.cpp` `goToSettings()` | With the organiser, opens its Settings (`PimNavigation::openSettings()`) instead of `SettingsListActivity`. |
 | `src/components/UiAppHost.h` | `FreeInkApp<36, 6>` under `CROSSPDA_PIM` (upstream 24): the Tasks list needs a row and a tick-box tap area per row. 384 B more RAM per open screen on the X4 Pro; other builds unchanged. |
 | `src/activities/home/HomeActivity.h` | `isHomeActivity()` is false, as the organiser home is home. |
