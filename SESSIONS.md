@@ -2,6 +2,26 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 16.4: link search screen)
+
+- New `LinkSearchScreen`: a search row (tap to type; Back clears it), the
+  Notes / Tasks / Events / Contacts tabs (only the needed tab for
+  one-role actions), and the linkable items, recent first or matching the
+  search, ten a page. It replaces the 40-item popups for Attach to a
+  task/event, Link a contact, Add a contact, Link existing, Existing note
+  and the Link picker's Search...; the picker's five recent items are gone.
+- Emulator: Link picker without recent items; Attach to a task (tasks
+  only), search "ts", tap links and returns; Search... with tabs; Contacts
+  tab page 2 (Next greyed on the last page), a tap there links the right
+  contact; Back clears a search, a second Back closes without linking.
+  Not run separately: Add note > Existing note (same `chooseItem()` path).
+- Review (2 reviewers covering the four areas, no blockers). Fixed: the
+  search was capped at 200 hits before the tab's role filter
+  (`linkableMatches()` now takes `roles`, PC-tested); row taps carry the
+  whole list's index, so a tap during a page turn can't pick a row of the
+  new page; stale HANDOVER/design text. Sizes: x4pro 5,727,402 B, default
+  5,477,031 B.
+
 ## 2026-12-11 (pim-apps-ui 16.3: Week boxes layout)
 
 - Week boxes lose the week-number box (the number is in the title). The

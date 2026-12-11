@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) and 7.4 (word suggestions and typing aids) done 2026-12-11. Owner review of 2026-12-11 added group 16 (design D36, D37): Calendar Events/Tasks modes without notebooks (16.1-16.2), Week boxes with the shown day double and no week-number box (16.3), a link search screen with role tabs replacing recent items and long popups (16.4), and one Settings screen for reader and organiser in the organiser's look (16.5-16.6). 16.1-16.3 done 2026-12-11 (Week boxes: today double, no week-number box; Events / Tasks switch in the Calendar's title row, saved as area 8 tag 6; Tasks mode without hours; New by mode; design D36 "As built"). Standing approval: do 16.1-16.6 in order, committing and pushing each; then ask before group 8 or 7.5 (Bluetooth keyboard, a device task).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) and 7.4 (word suggestions and typing aids) done 2026-12-11. Owner review of 2026-12-11 added group 16 (design D36, D37): Calendar Events/Tasks modes without notebooks (16.1-16.2), Week boxes with the shown day double and no week-number box (16.3), a link search screen with role tabs replacing recent items and long popups (16.4), and one Settings screen for reader and organiser in the organiser's look (16.5-16.6). 16.1-16.4 done 2026-12-11 (link search screen with role tabs, no recent items in Link or Add note; Week boxes: today double, no week-number box; Events / Tasks switch in the Calendar's title row, saved as area 8 tag 6; Tasks mode without hours; New by mode; design D36 "As built"). Standing approval: do 16.1-16.6 in order, committing and pushing each; then ask before group 8 or 7.5 (Bluetooth keyboard, a device task).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -412,8 +412,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     5,536,114 B; default 5,464,551 B (no organiser code).
   - Details menu and linked items (3.6, design D27 "Details menu", "Linked
     items on the view"): task Details is Title, Due date, Priority, Repeat,
-    Add note (New note / Existing note: up to 40 notes not yet linked, most
-    recently changed first) and Link (6.1). `PimRecordScreen` draws linked
+    Add note (New note / Existing note, found in the link search screen
+    since 16.4) and Link (6.1). `PimRecordScreen` draws linked
     items (link mark, role, title; up to 3 rows, then "N more linked items"
     opens a list; owner agreed 2026-12-08, though the spec says never in a
     menu, because the task view has only 3 tap areas left) under a note's title and above a task's subtasks; a tap
@@ -564,13 +564,13 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     a keyboard closes are sometimes lost; a retry works.
   - The Link picker (6.1, design D32): Link is the first shared Details line
     on the note, task, event and contact views. One popup (owner): the view's
-    actions (`pim::ui::linkActions()`, PC-tested), the 5 most recently
-    changed linkable items (one tap links), then "New linked item..." (Note,
+    actions (`pim::ui::linkActions()`, PC-tested), Search... (the 5 recent
+    items were removed in 16.4), then "New linked item..." (Note,
     Task, Event, Contact; owner). Events mirror tasks (owner). A repeating
     record is offered no new role (owner: the task repeats from its due
     date, the event from its start). Item choosers, Add note's Existing note
-    too, are one popup, "Role: Title", recent first, up to 40
-    (`pim::ui::linkableItems()`, which replaced `attachableNotes()`).
+    too, open `LinkSearchScreen` since 16.4 (search row, role tabs, recent
+    first; `pim::ui::linkableItems()` / `linkableMatches()`).
     `PimScreen::newTask()`/`newAppointment()` take an `attachTo`. The
     contact view keeps its page, and the task view its subtask page, in the
     history anchor, so Back from a link returns there. The role column of
@@ -970,7 +970,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
   Calendar, Contacts, Tasks, Notes). Row taps always open the record; no
   hidden gestures. **Link** opens a picker suited to the open record (on a
   note: Make it a task, Schedule it, Attach to a task...; on a contact: New note
-  about..., New meeting with...), then recent items.
+  about..., New meeting with...), then Search... and New linked item;
+  choosing an existing item is a search screen with role tabs (D36).
 - **Today is a timeline** (like Pebble's): a Now block of user-chosen widgets
   in the middle, past above (events, completed tasks, edited notes, shared
   items), future below (events, dated tasks, birthdays, forecasts on day

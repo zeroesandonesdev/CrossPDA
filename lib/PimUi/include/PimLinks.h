@@ -26,10 +26,11 @@ PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id);
 // is wanted.
 PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, uint8_t roles, size_t limit);
 
-// Link picker Search...: the hits of `query` that can be linked to `id`, by
-// the same rules, in the store's search order, at most `limit`. Done tasks
-// are kept: the user asked for them by name.
-PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PString& query, size_t limit);
+// The link search screen: the hits of `query` with one of `roles` (0: any)
+// that can be linked to `id`, by the same rules, in the store's search order,
+// at most `limit`. Done tasks are kept: the user asked for them by name.
+PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PString& query, uint8_t roles,
+                                  size_t limit);
 
 // The Link picker's actions (spec "The Link picker suits the open record";
 // events mirror tasks, owner 2026-12-10; design D32).

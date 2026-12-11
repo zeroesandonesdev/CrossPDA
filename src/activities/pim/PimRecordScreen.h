@@ -52,12 +52,12 @@ class PimRecordScreen : public PimScreen {
   void loadLinked();
   int16_t linkedHeight() const;
   void drawLinked(UiScreen& screen, freeink::ui::Rect area);
-  // Add note (task Details): a new note attached to this item, or a recent
-  // existing one. Loop task.
+  // Add note (task Details): a new note attached to this item, or an
+  // existing one found by search. Loop task.
   void addNote();
   // Link in Details (spec "The Link picker suits the open record", design
-  // D32): the actions for a record open in the view of `view` (one role),
-  // then recent items, one tap linking them. Loop task.
+  // D32, D36): the actions for a record open in the view of `view` (one
+  // role), Search... and New linked item. Loop task.
   void showLinkPicker(uint8_t view);
 
   // ---- Details (spec "Details menu for settings and links", design D33) ----
@@ -200,17 +200,11 @@ class PimRecordScreen : public PimScreen {
   // "New linked item...": Note, Task, Event or Contact, made in the record's
   // notebook, linked to it and opened.
   void newLinkedItem();
-  // Link picker Search...: the keyboard, then the matches that can be linked.
-  void searchToLink();
   // Links `chosen` to this record and shows it.
   void linkHere(const pim::RecordId& chosen);
-  // A popup of items with one of `roles` (0: any) that can be linked, most
-  // recently changed first (up to 40); `noneText` if there are none.
-  void chooseItem(const char* title, uint8_t roles, const char* noneText,
-                  std::function<void(const pim::RecordId&)> onChosen);
-  // A popup of `items` as "Role: Title" lines; `noneText` if there are none.
-  void showItemChoice(const char* title, pim::PVector<pim::RecordId> items, const char* noneText,
-                      std::function<void(const pim::RecordId&)> onChosen);
+  // The link search screen (D36) for items with one of `roles` (0: any,
+  // with tabs) that can be linked; `onChosen` runs with the item tapped.
+  void chooseItem(const char* title, uint8_t roles, std::function<void(const pim::RecordId&)> onChosen);
   static void onLinkedEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::PVector<LinkedRow> linked;  // read by the render task under RenderLock

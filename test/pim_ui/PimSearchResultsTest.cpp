@@ -70,7 +70,7 @@ TEST(PimSearchResults, FirstRoleTrashAndLimit) {
   EXPECT_EQ(shape(searchRows(s.store, PString("fence"), kRoleContact, 1)), "8: Fence Ltd");
 }
 
-// Link picker search: not itself, not already linked, not trashed; done tasks kept.
+// Link search: not itself, not already linked, not trashed; done tasks kept.
 TEST(PimSearchResults, LinkableMatches) {
   store_test::Device device;
   store_test::Device::Session s(device);
@@ -85,7 +85,15 @@ TEST(PimSearchResults, LinkableMatches) {
   ASSERT_TRUE(s.store.createItem(gone));
   ASSERT_TRUE(s.store.trashItem(gone.id));
   ASSERT_TRUE(s.store.attach(self.id, linked.id));
-  const PVector<RecordId> found = linkableMatches(s.store, self.id, PString("fence"), 10);
+  const PVector<RecordId> found = linkableMatches(s.store, self.id, PString("fence"), 0, 10);
   ASSERT_EQ(found.size(), 1u);
   EXPECT_EQ(found[0], done.id);
+
+  // A role filter applies before the limit, so a tab is never filled by another role's hits.
+  Item contact = store_test::withRoles("Fence Ltd", kRoleContact);
+  ASSERT_TRUE(s.store.createItem(contact));
+  const PVector<RecordId> contacts = linkableMatches(s.store, self.id, PString("fence"), kRoleContact, 1);
+  ASSERT_EQ(contacts.size(), 1u);
+  EXPECT_EQ(contacts[0], contact.id);
+  EXPECT_TRUE(linkableMatches(s.store, self.id, PString("fence"), kRoleEvent, 10).empty());
 }

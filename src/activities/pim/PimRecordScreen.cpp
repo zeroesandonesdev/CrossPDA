@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+#include "LinkSearchScreen.h"
 #include "PimEditorActivity.h"
 #include "PimListIcons.h"
 #include "PimNavigation.h"
@@ -113,8 +114,7 @@ namespace {
 constexpr int16_t kLinkedRowHeight = 44;
 constexpr int16_t kSide = 16;
 constexpr int16_t kRoleWidth = 92;  // "Contact" in the bold small font
-constexpr size_t kMaxListed = 40;   // in the list of all linked items, and to choose from
-constexpr size_t kRecentLinks = 5;  // recent items under the Link actions (owner)
+constexpr size_t kMaxListed = 40;   // in the list of all linked items
 const fui::BitmapRef kLinkMark = fui::bitmapFromIcon(icon_pim_link_20);
 
 }  // namespace
@@ -270,7 +270,7 @@ void PimRecordScreen::addNote() {
 
 // Spec pim-item-screens "Attaching an existing note".
 void PimRecordScreen::attachExisting() {
-  chooseItem(tr(STR_PIM_EXISTING_NOTE), pim::kRoleNote, tr(STR_PIM_NO_NOTES_TO_ADD), [this](const pim::RecordId& note) {
+  chooseItem(tr(STR_PIM_EXISTING_NOTE), pim::kRoleNote, [this](const pim::RecordId& note) {
     if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().attach(item, note)) LOG_ERR("PIM", "Note not attached");
     reload();
   });
@@ -282,15 +282,6 @@ uint32_t todayOrZero() {
   uint32_t date = 0;
   uint32_t seconds = 0;
   return PIM_SERVICE.localNow(date, seconds) ? date : 0;
-}
-
-// "Role: Title"; a very long title ends cut, as in the list of all linked items.
-pim::PString itemLine(const pim::ItemSummary& summary) {
-  char line[96];
-  snprintf(line, sizeof(line), tr(STR_PIM_LINKED_ROW_FORMAT),
-           PimRecordScreen::roleLabel(pim::ui::mainRole(summary.roles)),
-           summary.title.empty() ? tr(STR_PIM_UNTITLED) : summary.title.c_str());
-  return line;
 }
 
 // A contact's first name for "New note about Bob", or its whole title.
@@ -348,11 +339,9 @@ void PimRecordScreen::showLinkPicker(const uint8_t view) {
   pim::ui::LinkAction actions[pim::ui::kMaxLinkActions];
   const size_t actionCount = pim::ui::linkActions(view, self->roles, self->is(pim::ItemSummary::kRepeats), actions);
   const pim::PString name = firstName(*self);
-  pim::PVector<pim::RecordId> recent = pim::ui::linkableItems(store, item, 0, kRecentLinks);
   pim::PVector<pim::PString> labels;  // short-lived: the popup copies them
-  labels.reserve(actionCount + recent.size());
+  labels.reserve(actionCount + 2);
   for (size_t i = 0; i < actionCount; ++i) labels.push_back(linkActionLabel(actions[i], name));
-  for (const pim::RecordId& id : recent) labels.push_back(itemLine(*store.summary(id)));
   labels.push_back(tr(STR_PIM_SEARCH_DOTS));
   labels.push_back(tr(STR_PIM_NEW_LINKED_ITEM));
   std::vector<const char*> options;
@@ -361,30 +350,16 @@ void PimRecordScreen::showLinkPicker(const uint8_t view) {
   std::array<pim::ui::LinkAction, pim::ui::kMaxLinkActions> shown{};
   std::copy(actions, actions + actionCount, shown.begin());
   showOptions(tr(STR_PIM_LINK), options.data(), static_cast<int>(options.size()), 0,
-              [this, shown, actionCount, recent = std::move(recent)](const int choice) {
+              [this, shown, actionCount](const int choice) {
                 if (choice < 0) return;
                 if (static_cast<size_t>(choice) < actionCount) {
                   runLinkAction(shown[choice]);
-                  return;
-                }
-                const size_t at = static_cast<size_t>(choice) - actionCount;
-                if (at == recent.size()) {
-                  searchToLink();
-                  return;
-                }
-                if (at == recent.size() + 1) {
+                } else if (static_cast<size_t>(choice) == actionCount) {
+                  chooseItem(tr(STR_PIM_LINK), 0, [this](const pim::RecordId& chosen) { linkHere(chosen); });
+                } else {
                   newLinkedItem();
-                  return;
                 }
-                if (at < recent.size()) linkHere(recent[at]);
               });
-}
-
-void PimRecordScreen::searchToLink() {
-  askSearchText(pim::PString(), [this](const pim::PString& query) {
-    showItemChoice(tr(STR_PIM_LINK), pim::ui::linkableMatches(PIM_SERVICE.store(), item, query, kMaxListed),
-                   tr(STR_PIM_NOTHING_FOUND), [this](const pim::RecordId& chosen) { linkHere(chosen); });
-  });
 }
 
 void PimRecordScreen::linkHere(const pim::RecordId& chosen) {
@@ -426,17 +401,17 @@ void PimRecordScreen::runLinkAction(const pim::ui::LinkAction action) {
       });
       break;
     case LinkAction::AttachToTask:
-      chooseItem(tr(STR_PIM_ATTACH_TO_TASK), pim::kRoleTask, tr(STR_PIM_NOTHING_TO_LINK), attachTo);
+      chooseItem(tr(STR_PIM_ATTACH_TO_TASK), pim::kRoleTask, attachTo);
       break;
     case LinkAction::AttachToEvent:
-      chooseItem(tr(STR_PIM_ATTACH_TO_EVENT), pim::kRoleEvent, tr(STR_PIM_NOTHING_TO_LINK), attachTo);
+      chooseItem(tr(STR_PIM_ATTACH_TO_EVENT), pim::kRoleEvent, attachTo);
       break;
     case LinkAction::LinkContact:
     case LinkAction::AddContact:
-      chooseItem(tr(STR_PIM_CONTACTS), pim::kRoleContact, tr(STR_PIM_NOTHING_TO_LINK), attachHere);
+      chooseItem(tr(STR_PIM_CONTACTS), pim::kRoleContact, attachHere);
       break;
     case LinkAction::LinkExisting:
-      chooseItem(tr(STR_PIM_LINK_EXISTING), 0, tr(STR_PIM_NOTHING_TO_LINK), attachHere);
+      chooseItem(tr(STR_PIM_LINK_EXISTING), 0, attachHere);
       break;
     case LinkAction::AddSubtask:
       newTask(into, item);
@@ -488,30 +463,19 @@ void PimRecordScreen::newLinkedItem() {
   });
 }
 
-void PimRecordScreen::chooseItem(const char* title, const uint8_t roles, const char* noneText,
+void PimRecordScreen::chooseItem(const char* title, const uint8_t roles,
                                  std::function<void(const pim::RecordId&)> onChosen) {
   if (!PIM_SERVICE.isOpen()) return;
-  showItemChoice(title, pim::ui::linkableItems(PIM_SERVICE.store(), item, roles, kMaxListed), noneText,
-                 std::move(onChosen));
-}
-
-void PimRecordScreen::showItemChoice(const char* title, pim::PVector<pim::RecordId> items, const char* noneText,
-                                     std::function<void(const pim::RecordId&)> onChosen) {
-  if (items.empty()) {
-    showMessage(title, noneText);
+  auto chosen = std::make_shared<pim::RecordId>();
+  auto search = makeUniqueNoThrow<LinkSearchScreen>(renderer, mappedInput, appSlot(), title, item, roles, chosen);
+  if (!search) {
+    LOG_ERR("PIM", "OOM: link search");
     return;
   }
-  const pim::PimStore& store = PIM_SERVICE.store();
-  pim::PVector<pim::PString> labels;  // short-lived: the popup copies them
-  labels.reserve(items.size());
-  for (const pim::RecordId& id : items) labels.push_back(itemLine(*store.summary(id)));
-  std::vector<const char*> options;
-  options.reserve(labels.size());
-  for (const pim::PString& label : labels) options.push_back(label.c_str());
-  showOptions(title, options.data(), static_cast<int>(options.size()), 0,
-              [items = std::move(items), onChosen = std::move(onChosen)](const int choice) {
-                if (choice >= 0 && static_cast<size_t>(choice) < items.size()) onChosen(items[choice]);
-              });
+  app.clearTapFlash();
+  startActivityForResult(std::move(search), [chosen, onChosen = std::move(onChosen)](const ActivityResult&) {
+    if (*chosen != pim::RecordId{}) onChosen(*chosen);
+  });
 }
 
 void PimRecordScreen::saveItem(const std::function<bool(pim::Item&)>& change) {

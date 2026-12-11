@@ -65,13 +65,16 @@ bool canLink(const ItemSummary& summary, const RecordId& id, const PVector<Recor
 
 }  // namespace
 
-PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PString& query, const size_t limit) {
+PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PString& query, const uint8_t roles,
+                                  const size_t limit) {
   const PVector<RecordId> linked = attachedTo(store, id);
   PVector<RecordId> items;
   for (const PimStore::SearchHit& hit : store.search(query)) {
     if (items.size() >= limit) break;
     const ItemSummary* summary = store.summary(hit.item);
-    if (summary && canLink(*summary, id, linked)) items.push_back(hit.item);
+    if (summary && (roles == 0 || (summary->roles & roles)) && canLink(*summary, id, linked)) {
+      items.push_back(hit.item);
+    }
   }
   return items;
 }
