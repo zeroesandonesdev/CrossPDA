@@ -103,9 +103,9 @@ An event within the next 7 days whose location matches a saved place's name, ign
 - **THEN** it shows the Club forecast for Saturday 13:00
 
 ### Requirement: Rain warnings for outdoor events
-The user SHALL choose which notebooks (and optionally which tag) mark events as outdoor, and a rain threshold (default 50%). Today SHALL warn about outdoor events in the next 48 hours whose forecast rain chance at their time reaches the threshold.
+An event SHALL count as outdoor when it has a location. The user SHALL choose a rain-warning threshold (default 50%), separate from the threshold for the quick answers' wet hours (default 50%, or 0.5 mm of rain). Today SHALL warn about outdoor events in the next 48 hours whose forecast rain chance at their time reaches the warning threshold; an all-day event spanning several days SHALL be warned on its wettest day in the window. Forecast hours SHALL be shown in the device's time zone for every place.
 
 #### Scenario: Wet training
-- **GIVEN** "Football Coaching" is an outdoor notebook and Saturday's training has an 80% rain chance
+- **GIVEN** Saturday's training has a location and an 80% rain chance
 - **WHEN** Today is shown on Friday
 - **THEN** it warns that Saturday's training is likely to be wet

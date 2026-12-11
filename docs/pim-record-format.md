@@ -426,6 +426,56 @@ learned", `pim-apps-ui` design D12):
 | --- | --- | --- | --- |
 | 1 | learned words | `bytes` | UTF-8 lines `word<TAB>count<LF>`, sorted by the word with `A`–`Z` folded. At most 3000 lines; count 1 to 2^32−1. Lines that don't parse are dropped. Absent = no words. |
 
+## Weather cache
+
+`/CrossPDA/cache/weather/w_<lat>_<lon>.bin` holds the last forecast for one
+position (design D14). `<lat>` and `<lon>` are the rounded request
+coordinates in hundredths of a degree, as signed decimals
+(`w_5277_-122.bin`), so a renamed place or the Current place finds its
+forecast by where it is. The file is a copy of an Open-Meteo answer, not part
+of the store: it is not synced or backed up, and deleting it only means
+fetching again. Written and read by `encodeForecast` / `decodeForecast`
+(`lib/PimUi` `PimWeather.*`). All numbers are little-endian.
+
+| Bytes | Field |
+| --- | --- |
+| 3 | `PWF` |
+| 1 | version, 1 |
+| 8 | i64: when it was fetched, milliseconds since 1970 UTC |
+| 4 + 4 | i32: the rounded request latitude and longitude, hundredths of a degree |
+| 4 | i32: the place's offset from UTC when fetched, seconds |
+| 8 | i64: the time of the first hour, seconds since 1970 UTC |
+| 2 + 2 | u16: number of hours (at most 384), number of days (at most 16) |
+| | the hour records (24 bytes each), then the day records (35 bytes each) |
+
+The hours follow each other one hour apart from the first. Any change to this
+layout takes a new version number. A reader ignores the file, and fetches
+again, if:
+
+- the magic or the version is not one it knows;
+- the size is not exactly the header plus the counted records;
+- a count is above its limit;
+- the first hour is outside 2000-2099, or the offset is beyond ±18 hours.
+
+Missing readings (null in the answer) are stored as `0x8000` for signed
+16-bit fields, `0xFFFF` for unsigned 16-bit fields and `0xFF` for bytes.
+Rain, rain chance and gusts describe the hour before the reading's time, as
+in Open-Meteo. Days are the place's local dates, so for a place in another
+time zone they are offset from the device's days.
+
+**Hour record (24 bytes):** i16 temperature, i16 feels-like temperature,
+i16 dew point (all 0.1 °C); u16 rain (0.1 mm in the hour), u16 wind and u16
+gusts (0.1 km/h), u16 wind direction (degrees), u16 pressure at sea level
+(0.1 hPa), u16 visibility (10 m); u8 WMO weather code, u8 day (1) or night
+(0), u8 rain chance (%), u8 humidity (%), u8 cloud cover (%), u8 UV index
+(0.1).
+
+**Day record (35 bytes):** u32 date (YYYYMMDD, the place's local date); i64
+sunrise and i64 sunset (seconds since 1970 UTC, 0 = none); i16 high and i16
+low (0.1 °C); u16 rain (0.1 mm in the day); u16 highest wind and u16 highest
+gusts (0.1 km/h); u16 main wind direction (degrees); u8 WMO weather code;
+u8 highest rain chance (%); u8 highest UV index (0.1).
+
 ## Spec coverage
 
 Every field the specs require has a tag above:

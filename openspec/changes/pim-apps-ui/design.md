@@ -622,9 +622,12 @@ written back on change (core task 4.7).
   - `latitude` and `longitude`, rounded to 2 decimal places;
   - the hourly and daily fields listed below;
   - `forecast_days=7`;
-  - `timezone=auto`.
-- The response is parsed with an ArduinoJson filter as it streams, so only the
-  needed arrays are kept.
+  - `timezone=auto` and `timeformat=unixtime` (text times would be an hour
+    out after a daylight-saving change).
+- `HttpDownloader` hands the body over in chunks, which ArduinoJson cannot
+  take one at a time, so the body (about 15 KB for 7 days, capped) is kept in
+  PSRAM and then parsed with an ArduinoJson filter, so only the needed arrays
+  are kept.
 - The fields requested are:
   - **hourly:** `temperature_2m`, `apparent_temperature`, `weather_code`, `is_day`,
     `precipitation_probability`, `precipitation`, `wind_speed_10m`,
@@ -651,6 +654,24 @@ written back on change (core task 4.7).
 
 **Using the forecast:** quick answers, the nearest-hour reading, day headers and
 rain warnings are all worked out in `lib/PimUi` from the cached arrays.
+
+- **As built (9.1, 2026-12-11):** `lib/PimUi` `PimWeather.*` (17 PC tests on
+  hand-made responses in `test/pim_ui/weather/`; no network here).
+  `parseForecast(json, length, …)` keeps metric values in fixed point
+  (24 B an hour), with ArduinoJson's memory in PSRAM: 51 KB peak for a
+  15 KB, 7-day reply on the PC (device figure: 9.4). Daily dates are
+  rounded to the nearest day so a daylight-saving change cannot repeat one.
+  Rain amounts and chances cover the hour before each reading, so rain
+  times are moved an hour earlier. Today's high is the daily maximum. The
+  cache (`w_<lat>_<lon>.bin`, by rounded position, so Current and renamed
+  places work) has a 36 B header and fixed records, and any layout change
+  takes a new version (docs/pim-record-format.md). Owner choices
+  (2026-12-11): outdoor means the event has a location; the warning
+  threshold and the quick answers' wet-hour threshold are separate
+  settings; 7 days; hours in the device's zone for every place, so a
+  far-away place's day summary may be a day off. `PimWeather.cpp` is built
+  only with `CROSSPDA_PIM` (or on the PC): unguarded, the linker kept its
+  ArduinoJson copies and X4/X3 grew 752 B.
 
 ### D15. Waking for alarms and timers
 

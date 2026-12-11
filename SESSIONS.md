@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 9.1: weather parsing and cache)
+
+- Owner chose group 9 next, same way as before (commit and push each task,
+  stop after group 9).
+- 9.1, built by a forked agent and checked here: `lib/PimUi` `PimWeather.*`,
+  Open-Meteo parsing from memory into fixed-point hours and days, quick
+  answers, rain warnings, and a versioned binary cache. Fixtures are
+  hand-made (no network here); a real reply should be saved when one can be
+  fetched.
+- Owner choices: outdoor means an event with a location (spec changed from
+  notebooks/tag); separate thresholds for warnings and wet hours; 7 days;
+  hours in the device's zone for every place.
+- My choices (D14): keep the body in PSRAM and parse it, because
+  `HttpDownloader` delivers chunks; `timeformat=unixtime`; rain readings
+  cover the hour before; Today's high from the daily maximum; cache named
+  by rounded position.
+- Reviews (two) fixed: a shrinking reallocate that could return null;
+  repeated dates after clocks go forward; per-index array walks (quadratic);
+  multi-day outdoor events warned only on their first day; hostile input
+  limits; cache layout rules made exact.
+- Found: an unguarded ArduinoJson user in `lib/PimUi` costs X4/X3 about
+  750 B, so `PimWeather.cpp` is built only with `CROSSPDA_PIM`.
+- 1,719 PC tests pass. Sizes: default 5,478,473 B (unchanged), x4pro
+  5,763,642 B (+772 B, no caller yet).
+
 ## 2026-12-11 (pim-apps-ui 8.2: the Today screen; group 8 done)
 
 - Built by a forked agent, checked here: `TodayScreen`, `lib/PimUi`

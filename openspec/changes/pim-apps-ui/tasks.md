@@ -95,7 +95,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 ## 9. Weather
 
-- [ ] 9.1 Add Open-Meteo parsing with quick answers, nearest-hour "now", day summaries and rain warnings in `lib/PimUi`, and the binary cache format; verify PC tests against saved example responses
+- [x] 9.1 Add Open-Meteo parsing with quick answers, nearest-hour "now", day summaries and rain warnings in `lib/PimUi`, and the binary cache format; verify PC tests against saved example responses
 - [ ] 9.2 Add fetching (D14: rounded coordinates, 20-second limit, Wi-Fi only for a saved network, only when stale, after Today is drawn) and place search; verify by code review that requests carry only rounded coordinates, and the offline scenarios in the emulator (Wi-Fi isn't emulated)
 - [ ] 9.3 Build the weather screens (Now, hourly, seven-day, details, saved places, units) and weather on calendar days, event locations and Today; verify the `pim-weather` scenarios in the emulator from a cached forecast
 - [ ] 9.4 **(device)** Check a real fetch on Wi-Fi with 40 KB of free internal heap kept for TLS; record the heap figures in `HANDOVER.md`
