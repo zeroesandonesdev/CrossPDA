@@ -8,11 +8,13 @@
 #include <PimDateFormat.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <memory>
 
 #include "NotebookPickerScreen.h"
 #include "PimNavigation.h"
+#include "PimRowText.h"
 #include "PimService.h"
 
 namespace fui = freeink::ui;
@@ -64,9 +66,45 @@ const char* labelOf(const SettingRow row) {
       return tr(STR_PIM_RIGHT_TAP);
     case SettingRow::RightHold:
       return tr(STR_PIM_RIGHT_HOLD);
+    case SettingRow::Today:
+      return tr(STR_PIM_TODAY);
+    case SettingRow::TodayWidgets:
+      return tr(STR_PIM_WIDGETS);
+    case SettingRow::TodayTimeline:
+      return tr(STR_PIM_TIMELINE);
+    case SettingRow::WidgetDate:
+    case SettingRow::WidgetReading:
+    case SettingRow::WidgetSchedule:
+    case SettingRow::WidgetDueTasks:
+    case SettingRow::WidgetRecentNotes:
+    case SettingRow::WidgetPinnedNotebooks:
+    case SettingRow::WidgetBirthdays:
+    case SettingRow::WidgetQuickNote:
+      return pim_rows::widgetName(pim::ui::widgetOfRow(row));
+    case SettingRow::ShowPastEvents:
+      return tr(STR_PIM_PAST_EVENTS);
+    case SettingRow::ShowCompletedTasks:
+      return tr(STR_PIM_COMPLETED_TASKS);
+    case SettingRow::ShowNotes:
+      return tr(STR_PIM_EDITED_NOTES);
+    case SettingRow::ShowFutureEvents:
+      return tr(STR_PIM_FUTURE_EVENTS);
+    case SettingRow::ShowDueTasks:
+      return tr(STR_PIM_DUE_TASKS);
+    case SettingRow::ShowBirthdays:
+      return tr(STR_PIM_BIRTHDAYS);
+    case SettingRow::TimelineNotebooks:
+      return tr(STR_PIM_NOTEBOOKS);
+    case SettingRow::DaysBack:
+      return tr(STR_PIM_DAYS_BACK);
+    case SettingRow::DaysAhead:
+      return tr(STR_PIM_DAYS_AHEAD);
   }
   return "";
 }
+
+// The schedule widget's choices, in days: today, or a week.
+constexpr uint8_t kScheduleDayChoices[] = {1, 7};
 
 // Indexed by pim::ui::ButtonAction.
 const char* actionLabel(const uint8_t action) {
@@ -118,7 +156,17 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
   switch (row) {
     case SettingRow::AutoCapitalise:
     case SettingRow::DoubleSpaceStop:
+    case SettingRow::ShowPastEvents:
+    case SettingRow::ShowCompletedTasks:
+    case SettingRow::ShowNotes:
+    case SettingRow::ShowFutureEvents:
+    case SettingRow::ShowDueTasks:
+    case SettingRow::ShowBirthdays:
       return index == 0 ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+    case SettingRow::DaysBack:
+    case SettingRow::DaysAhead:
+      std::snprintf(buffer, sizeof(buffer), "%u", static_cast<unsigned>(pim::ui::kTimelineDayChoices[index]));
+      return buffer;
     case SettingRow::HomeScreen:
       return index == 0 ? tr(STR_PIM_TODAY) : tr(STR_PIM_LAUNCHER);
     case SettingRow::Density: {
@@ -164,6 +212,15 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
     case SettingRow::LearnedWords:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenLearnedWords);
       return true;
+    case SettingRow::Today:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTodaySettings);
+      return true;
+    case SettingRow::TodayWidgets:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTodayWidgets);
+      return true;
+    case SettingRow::TodayTimeline:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTodayTimeline);
+      return true;
     default:
       return false;
   }
@@ -172,13 +229,14 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
 void PimSettingsScreen::showChoices(PimScreen& screen, const SettingRow row, std::function<void(int)> onChoice) {
   const uint8_t count = pim::ui::settingChoiceCount(row);
   if (count == 0) return;
-  // Only Refresh every and Date order build their labels; the popup copies
-  // them, so the buffers only live for this call.
-  static_assert(3 <= pim::ui::kRefreshEveryChoiceCount, "Date order needs a buffer per choice");
-  char buffers[pim::ui::kRefreshEveryChoiceCount][kChoiceTextSize];
+  // Only Refresh every, Date order and the days rows build their labels; the
+  // popup copies them, so the buffers only live for this call.
+  constexpr uint8_t kBuilt = std::max(pim::ui::kRefreshEveryChoiceCount, pim::ui::kTimelineDayChoiceCount);
+  char buffers[kBuilt][kChoiceTextSize];
   const char* labels[pim::ui::kButtonActionCount];
+  static_assert(pim::ui::kButtonActionCount >= kBuilt, "a label per choice");
   for (uint8_t i = 0; i < count; ++i) {
-    labels[i] = choiceText(row, i, buffers[i < pim::ui::kRefreshEveryChoiceCount ? i : 0]);
+    labels[i] = choiceText(row, i, buffers[i < kBuilt ? i : 0]);
   }
   screen.showOptions(labelOf(row), labels, count, pim::ui::settingChoice(row, PIM_SERVICE.settings()),
                      std::move(onChoice));
@@ -194,6 +252,12 @@ const char* PimSettingsScreen::title() const {
       return tr(STR_PIM_ORGANISER_BUTTONS);
     case pim::ui::SettingsPage::Typing:
       return tr(STR_PIM_TYPING);
+    case pim::ui::SettingsPage::Today:
+      return tr(STR_PIM_TODAY);
+    case pim::ui::SettingsPage::TodayWidgets:
+      return tr(STR_PIM_WIDGETS);
+    case pim::ui::SettingsPage::TodayTimeline:
+      return tr(STR_PIM_TIMELINE);
     case pim::ui::SettingsPage::Main:
       break;
   }
@@ -203,6 +267,7 @@ const char* PimSettingsScreen::title() const {
 void PimSettingsScreen::onEnterScreen() {
   app.on(kRowAction, &PimSettingsScreen::onRowEvent, this);
   loadTemplatesName();
+  loadNotebooksText();
 }
 
 void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content*/) {
@@ -220,6 +285,10 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
       items[i].value = templatesName.empty() ? tr(STR_NONE_OPT) : templatesName.c_str();
     } else if (rows[i] == SettingRow::WordList) {
       items[i].value = wordListLabel(settings.typing.wordList);
+    } else if (pim::ui::isWidgetRow(rows[i])) {
+      items[i].value = widgetValue(pim::ui::widgetOfRow(rows[i]), values[i]);
+    } else if (rows[i] == SettingRow::TimelineNotebooks) {
+      items[i].value = notebooksText.empty() ? tr(STR_PIM_ALL) : notebooksText.c_str();
     } else {
       items[i].value = ">";
     }
@@ -247,6 +316,14 @@ void PimSettingsScreen::openRow(const SettingRow row) {
   }
   if (row == SettingRow::WordList) {
     pickWordList();
+    return;
+  }
+  if (pim::ui::isWidgetRow(row)) {
+    chooseWidgetAction(pim::ui::widgetOfRow(row));
+    return;
+  }
+  if (row == SettingRow::TimelineNotebooks) {
+    chooseTimelineNotebooks();
     return;
   }
   showChoices(*this, row, [this, row](const int index) {
@@ -316,6 +393,155 @@ void PimSettingsScreen::pickWordList() {
                 if (!PIM_SERVICE.setTyping(typing)) LOG_ERR("PIM", "Setting not saved");
                 requestUpdate();
               });
+}
+
+// Show or hide, move up or down, and the widget's own option.
+void PimSettingsScreen::chooseWidgetAction(const pim::ui::WidgetKind widget) {
+  using pim::ui::WidgetKind;
+  enum Act : uint8_t { kToggle, kUp, kDown, kOption };
+  const pim::ui::WidgetSettings& now = PIM_SERVICE.settings().home.widgets;
+  const bool shown = pim::ui::widgetShown(now, widget);
+  uint8_t at = 0;
+  while (at < now.shownCount && now.order[at] != static_cast<uint8_t>(widget)) ++at;
+  std::array<Act, 4> acts{};
+  const char* labels[4];
+  char option[kChoiceTextSize];
+  int count = 0;
+  acts[count] = kToggle;
+  labels[count++] = shown ? tr(STR_HIDE) : tr(STR_SHOW);
+  if (shown && at > 0) {
+    acts[count] = kUp;
+    labels[count++] = tr(STR_PIM_MOVE_UP);
+  }
+  if (shown && at + 1 < now.shownCount) {
+    acts[count] = kDown;
+    labels[count++] = tr(STR_PIM_MOVE_DOWN);
+  }
+  if (widget == WidgetKind::Schedule || widget == WidgetKind::DueTasks) {
+    acts[count] = kOption;
+    labels[count++] = widgetOption(widget, option);
+  }
+  showOptions(pim_rows::widgetName(widget), labels, count, 0, [this, widget, acts, count](const int action) {
+    if (action < 0 || action >= count) return;
+    pim::ui::HomeSettings home = PIM_SERVICE.settings().home;
+    switch (acts[action]) {
+      case kToggle:
+        pim::ui::showWidget(home.widgets, widget, !pim::ui::widgetShown(home.widgets, widget));
+        break;
+      case kUp:
+      case kDown:
+        pim::ui::moveWidget(home.widgets, widget, acts[action] == kUp ? -1 : 1);
+        break;
+      case kOption:
+        chooseWidgetOption(widget);
+        return;
+    }
+    if (!PIM_SERVICE.setHome(home)) LOG_ERR("PIM", "Setting not saved");
+    requestUpdate();
+  });
+}
+
+// Off, or On (the schedule and due tasks widgets: their choice).
+const char* PimSettingsScreen::widgetValue(const pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]) {
+  if (!pim::ui::widgetShown(PIM_SERVICE.settings().home.widgets, widget)) return tr(STR_STATE_OFF);
+  if (widget == pim::ui::WidgetKind::Schedule || widget == pim::ui::WidgetKind::DueTasks) {
+    return widgetOption(widget, buffer);
+  }
+  return tr(STR_STATE_ON);
+}
+
+const char* PimSettingsScreen::widgetOption(const pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]) {
+  const pim::ui::WidgetSettings& widgets = PIM_SERVICE.settings().home.widgets;
+  if (widget == pim::ui::WidgetKind::Schedule) {
+    return widgets.scheduleDays > 1 ? tr(STR_PIM_VIEW_WEEK) : tr(STR_PIM_TODAY);
+  }
+  const char* modes[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TODAY_AND_OVERDUE), tr(STR_PIM_OPEN_TASKS)};
+  std::snprintf(buffer, sizeof(buffer), "%s", modes[static_cast<uint8_t>(widgets.dueTasks) % 3]);
+  return buffer;
+}
+
+void PimSettingsScreen::chooseWidgetOption(const pim::ui::WidgetKind widget) {
+  const pim::ui::WidgetSettings& widgets = PIM_SERVICE.settings().home.widgets;
+  if (widget == pim::ui::WidgetKind::Schedule) {
+    const char* labels[] = {tr(STR_PIM_TODAY), tr(STR_PIM_VIEW_WEEK)};
+    showOptions(pim_rows::widgetName(widget), labels, 2, widgets.scheduleDays > 1 ? 1 : 0, [this](const int choice) {
+      if (choice < 0 || choice > 1) return;
+      pim::ui::HomeSettings home = PIM_SERVICE.settings().home;
+      home.widgets.scheduleDays = kScheduleDayChoices[choice];
+      if (!PIM_SERVICE.setHome(home)) LOG_ERR("PIM", "Setting not saved");
+      requestUpdate();
+    });
+    return;
+  }
+  const char* labels[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TODAY_AND_OVERDUE), tr(STR_PIM_OPEN_TASKS)};
+  showOptions(pim_rows::widgetName(widget), labels, 3, static_cast<uint8_t>(widgets.dueTasks),
+              [this](const int choice) {
+                if (choice < 0 || choice > 2) return;
+                pim::ui::HomeSettings home = PIM_SERVICE.settings().home;
+                home.widgets.dueTasks = static_cast<pim::ui::DueTasksShown>(choice);
+                if (!PIM_SERVICE.setHome(home)) LOG_ERR("PIM", "Setting not saved");
+                requestUpdate();
+              });
+}
+
+// All clears the list; Notebooks opens the picker, and the notebook picked
+// is added, or taken out if it was in the list.
+void PimSettingsScreen::chooseTimelineNotebooks() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const char* labels[] = {tr(STR_PIM_ALL), tr(STR_PIM_NOTEBOOKS)};
+  const bool all = PIM_SERVICE.settings().home.timeline.notebooks.empty();
+  showOptions(tr(STR_PIM_NOTEBOOKS), labels, 2, all ? 0 : 1, [this](const int choice) {
+    if (choice == 0) {
+      pim::ui::HomeSettings home = PIM_SERVICE.settings().home;
+      home.timeline.notebooks.clear();
+      if (!PIM_SERVICE.setHome(home)) LOG_ERR("PIM", "Setting not saved");
+      loadNotebooksText();
+      requestUpdate();
+      return;
+    }
+    if (choice != 1) return;
+    const pim::PVector<pim::RecordId>& chosen = PIM_SERVICE.settings().home.timeline.notebooks;
+    const pim::RecordId current = chosen.empty() ? pim::RecordId{} : chosen.front();
+    auto picked = std::make_shared<pim::RecordId>();
+    startActivityForResult(
+        std::make_unique<NotebookPickerScreen>(renderer, mappedInput, appSlot(), picked, current, false),
+        [this, picked](const ActivityResult&) {
+          if (*picked != pim::RecordId{}) {
+            pim::ui::HomeSettings home = PIM_SERVICE.settings().home;
+            pim::PVector<pim::RecordId>& list = home.timeline.notebooks;
+            const auto found = std::find(list.begin(), list.end(), *picked);
+            if (found != list.end()) {
+              list.erase(found);
+            } else if (list.size() < pim::ui::kMaxTimelineNotebooks) {
+              list.push_back(*picked);
+            }
+            if (!PIM_SERVICE.setHome(home)) LOG_ERR("PIM", "Setting not saved");
+          }
+          loadNotebooksText();
+          requestUpdate();
+        });
+  });
+}
+
+// "Work", or "Work +2" for more than one; empty for every notebook.
+void PimSettingsScreen::loadNotebooksText() {
+  pim::PString text;
+  if (PIM_SERVICE.isOpen()) {
+    const pim::PVector<pim::RecordId>& chosen = PIM_SERVICE.settings().home.timeline.notebooks;
+    size_t named = 0;
+    for (const pim::RecordId& id : chosen) {
+      const pim::Notebook* book = PIM_SERVICE.store().notebook(id);
+      if (book == nullptr) continue;
+      if (named++ == 0) text = book->name;
+    }
+    if (named > 1) {
+      char more[12];
+      std::snprintf(more, sizeof(more), " +%u", static_cast<unsigned>(named - 1));
+      text += more;
+    }
+  }
+  RenderLock lock;
+  notebooksText = std::move(text);
 }
 
 void PimSettingsScreen::loadTemplatesName() {

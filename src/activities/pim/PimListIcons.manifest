@@ -1,7 +1,15 @@
-# Organiser list row marks (spec pim-item-screens). Regenerate from the repository root with:
+# Organiser list row marks (spec pim-item-screens) and Today's row kinds
+# (owner, 2026-12-11). Regenerate from the repository root with:
 #   python3 freeink-sdk/libs/assets/Icons/tools/gen_icons.py \
 #     --manifest src/activities/pim/PimListIcons.manifest \
 #     --svgdir freeink-sdk/libs/assets/Icons/lucide/icons \
 #     --sizes 20 --out src/activities/pim/PimListIcons.h
-# Needs rsvg-convert (librsvg) and Pillow.
+# Needs rsvg-convert (librsvg) and Pillow; then run bin/clang-format-fix.
 pim-link = link
+pim-event = calendar
+pim-task-open = square
+pim-task-done = square-check
+pim-task-overdue = clock-alert
+pim-note = file-text
+pim-birthday = cake
+pim-anniversary = heart

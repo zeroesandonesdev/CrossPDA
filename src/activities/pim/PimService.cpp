@@ -71,12 +71,16 @@ void PimService::begin() {
 bool PimService::localNow(uint32_t& date, uint32_t& seconds) {
   const int64_t nowMs = clock.nowMs();
   if (nowMs == 0) return false;
-  const time_t now = static_cast<time_t>(nowMs / 1000);
+  localTime(nowMs, date, seconds);
+  return true;
+}
+
+void PimService::localTime(const int64_t ms, uint32_t& date, uint32_t& seconds) {
+  const time_t at = static_cast<time_t>(ms / 1000);
   tm local{};
-  localtime_r(&now, &local);
+  localtime_r(&at, &local);
   date = static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday);
   seconds = static_cast<uint32_t>(local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec);
-  return true;
 }
 
 void PimService::backupIfDue() {
@@ -133,7 +137,10 @@ bool PimService::setAppearance(const pim::ui::AppearanceSettings& appearance) {
 }
 
 bool PimService::setHome(const pim::ui::HomeSettings& home) {
-  if (home.home == currentSettings.home.home && home.pinnedNotebooks == currentSettings.home.pinnedNotebooks) {
+  const pim::ui::HomeSettings& now = currentSettings.home;
+  if (home.home == now.home && home.pinnedNotebooks == now.pinnedNotebooks &&
+      pim::ui::sameTimelineSettings(home.timeline, now.timeline) &&
+      pim::ui::sameWidgetSettings(home.widgets, now.widgets)) {
     return true;
   }
   if (!opened || !pim::ui::saveHome(pimStore, home)) return false;

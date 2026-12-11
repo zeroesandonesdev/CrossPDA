@@ -87,6 +87,8 @@ class PimService {
   // Local date (YYYYMMDD) and seconds since midnight; false until the clock is
   // trusted. Any task.
   bool localNow(uint32_t& date, uint32_t& seconds);
+  // A stored time (ms since 1970, UTC) as the local date and seconds of the day.
+  static void localTime(int64_t ms, uint32_t& date, uint32_t& seconds);
   // UTC ms since 1970, 0 while the clock is not trusted. Any task.
   int64_t nowMs() { return clock.nowMs(); }
 
@@ -122,6 +124,11 @@ class PimService {
   // the results screen (design D34). Loop task only.
   pim::PString& searchQuery() { return lastSearch; }
   uint8_t& searchFirstRole() { return lastSearchRole; }
+  // The date and minute Today's timeline pages were built for, so a page
+  // restored after opening an entry is built the same way (PimTimeline.h);
+  // set when Today shows its Now page. Date 0: none yet. Loop task only.
+  uint32_t& todayDate() { return todaySessionDate; }
+  uint16_t& todayMinute() { return todaySessionMinute; }
 
  private:
   PimService();
@@ -148,6 +155,8 @@ class PimService {
   pim::PString categoryName;
   pim::PString lastSearch;
   uint8_t lastSearchRole = 0;
+  uint32_t todaySessionDate = 0;
+  uint16_t todaySessionMinute = 0;
   pim::ui::LearnedWords learned;
   bool learnedUnsaved = false;
   unsigned long learnedSavedAt = 0;  // millis()

@@ -4,6 +4,7 @@
 
 #include <PimEntry.h>
 #include <PimFrameLayout.h>
+#include <PimSettings.h>
 
 #include <memory>
 
@@ -34,18 +35,25 @@ class PimNavigation {
     kScreenTypingSettings = 14,
     kScreenLearnedWords = 15,
     kScreenSettingsSection = 16,  // anchor.time: settingsAnchor(section, group)
-    kScreenOrganiserSettings = 17
+    kScreenOrganiserSettings = 17,
+    kScreenTodaySettings = 18,
+    kScreenToday = 19,  // anchor: pim::ui::toAnchor(TodayPlace)
+    kScreenTodayWidgets = 20,
+    kScreenTodayTimeline = 21,
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group
   // (ControlsGroup), as stored in a kScreenSettingsSection entry.
   static int64_t settingsAnchor(uint8_t section, uint8_t group) { return section | (group << 8); }
 
-  // The chosen home screen, with the history reset to it. Today opens the
-  // Launcher until Today exists. Called by ActivityManager::goHome(); `clean`
-  // makes its first draw a cleaning refresh.
+  // The chosen home screen (Today at its Now page, or the Launcher), with the
+  // history reset to it. Called by ActivityManager::goHome(); `clean` makes
+  // its first draw a cleaning refresh.
   static std::unique_ptr<Activity> homeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                               bool clean = false);
+  // The Today and Launcher actions: the home screen if it is that one,
+  // otherwise that screen over it (Back returns home).
+  static void openHomeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::HomeScreen which);
   // App strip and app actions: Home, then the app's list. False, and
   // nothing changes, unless the app's screen exists.
   static bool openApp(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);

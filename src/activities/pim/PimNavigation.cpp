@@ -20,17 +20,21 @@
 #include "SettingsSectionScreen.h"
 #include "TaskViewScreen.h"
 #include "TasksListScreen.h"
+#include "TodayScreen.h"
 #include "TrashScreen.h"
 #include "activities/ActivityManager.h"
 
 namespace {
 
-pim::ui::HistoryEntry homeEntry() {
+pim::ui::HistoryEntry entryFor(const pim::ui::HomeScreen screen) {
   pim::ui::HistoryEntry entry;
-  entry.screen = PimNavigation::kScreenLauncher;  // also for Today, until it exists (task 8.2)
+  entry.screen = screen == pim::ui::HomeScreen::Today ? PimNavigation::kScreenToday : PimNavigation::kScreenLauncher;
   entry.app = pim::ui::AppSlot::Home;
   return entry;
 }
+
+// The home screen's entry: at its Now page, for Today.
+pim::ui::HistoryEntry homeEntry() { return entryFor(PIM_SERVICE.settings().home.home); }
 
 std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRenderer& renderer,
                                       MappedInputManager& mappedInput) {
@@ -47,6 +51,14 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Buttons);
     case PimNavigation::kScreenTypingSettings:
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Typing);
+    case PimNavigation::kScreenTodaySettings:
+      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Today);
+    case PimNavigation::kScreenTodayWidgets:
+      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::TodayWidgets);
+    case PimNavigation::kScreenTodayTimeline:
+      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::TodayTimeline);
+    case PimNavigation::kScreenToday:
+      return std::make_unique<TodayScreen>(renderer, mappedInput, entry.anchor);
     case PimNavigation::kScreenLearnedWords:
       return std::make_unique<LearnedWordsScreen>(renderer, mappedInput);
     case PimNavigation::kScreenNotes:
@@ -88,6 +100,17 @@ std::unique_ptr<Activity> PimNavigation::homeScreen(GfxRenderer& renderer, Mappe
   std::unique_ptr<PimScreen> screen = makeScreen(home, renderer, mappedInput);
   if (clean) screen->cleanFirstDraw();
   return screen;
+}
+
+void PimNavigation::openHomeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                   const pim::ui::HomeScreen which) {
+  if (which == PIM_SERVICE.settings().home.home) {
+    openApp(renderer, mappedInput, pim::ui::AppSlot::Home);
+    return;
+  }
+  const pim::ui::HistoryEntry other = entryFor(which);
+  PIM_SERVICE.history().resetTo(homeEntry(), &other);
+  activityManager.replaceActivity(makeScreen(other, renderer, mappedInput));
 }
 
 bool PimNavigation::openApp(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::ui::AppSlot app) {

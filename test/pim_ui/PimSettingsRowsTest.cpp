@@ -10,24 +10,62 @@ using namespace pim::ui;
 TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 3u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 4u);
   EXPECT_EQ(rows[0], SettingRow::Density);
   EXPECT_EQ(rows[2], SettingRow::Templates);
+  EXPECT_EQ(rows[3], SettingRow::Today);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 4u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 5u);
   EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
   EXPECT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 6u);
   EXPECT_EQ(rows[5], SettingRow::RightHold);
   ASSERT_EQ(settingRows(SettingsPage::Typing, settings, rows), 4u);
   EXPECT_EQ(rows[0], SettingRow::WordList);
   EXPECT_EQ(rows[3], SettingRow::LearnedWords);
+  ASSERT_EQ(settingRows(SettingsPage::Today, settings, rows), 2u);
+  EXPECT_EQ(rows[0], SettingRow::TodayWidgets);
+  EXPECT_EQ(rows[1], SettingRow::TodayTimeline);
+  ASSERT_EQ(settingRows(SettingsPage::TodayTimeline, settings, rows), 9u);
+  EXPECT_EQ(rows[0], SettingRow::ShowPastEvents);
+  EXPECT_EQ(rows[8], SettingRow::DaysAhead);
+  // Widgets: shown ones first, in their order.
+  showWidget(settings.home.widgets, WidgetKind::QuickNote, true);
+  moveWidget(settings.home.widgets, WidgetKind::QuickNote, -1);
+  ASSERT_EQ(settingRows(SettingsPage::TodayWidgets, settings, rows), 8u);
+  EXPECT_EQ(rows[0], SettingRow::WidgetDate);
+  EXPECT_EQ(rows[3], SettingRow::WidgetQuickNote);
+  EXPECT_EQ(rows[4], SettingRow::WidgetDueTasks);
+  EXPECT_EQ(rows[5], SettingRow::WidgetRecentNotes);
+  EXPECT_TRUE(isWidgetRow(rows[7]));
+  EXPECT_EQ(widgetOfRow(rows[7]), WidgetKind::Birthdays);
+}
+
+// The Today page's timeline rows change area 3's filters and reach.
+TEST(PimSettingsRows, TimelineRows) {
+  PimSettings settings;
+  EXPECT_EQ(settingChoice(SettingRow::ShowNotes, settings), 0);
+  EXPECT_EQ(applySettingChoice(SettingRow::ShowNotes, 1, settings), kAreaHome);
+  EXPECT_FALSE(settings.home.timeline.notes);
+  EXPECT_TRUE(settings.home.timeline.pastEvents);
+  EXPECT_EQ(settingChoice(SettingRow::ShowNotes, settings), 1);
+  EXPECT_EQ(settingChoice(SettingRow::DaysBack, settings), 3);   // 30
+  EXPECT_EQ(settingChoice(SettingRow::DaysAhead, settings), 5);  // 90
+  EXPECT_EQ(applySettingChoice(SettingRow::DaysAhead, 7, settings), kAreaHome);
+  EXPECT_EQ(settings.home.timeline.daysAhead, 365);
+  settings.home.timeline.daysBack = 100;  // not a choice: the nearest
+  EXPECT_EQ(settingChoice(SettingRow::DaysBack, settings), 5);
+  EXPECT_EQ(settingChoiceCount(SettingRow::Today), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::TodayWidgets), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::WidgetSchedule), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::TimelineNotebooks), 0);
 }
 
 TEST(PimSettingsRows, ChoicesRoundTrip) {
-  const SettingRow choosable[] = {SettingRow::HomeScreen,     SettingRow::Density,      SettingRow::FullRefresh,
-                                  SettingRow::RefreshEvery,   SettingRow::FirstWeekday, SettingRow::DateOrder,
-                                  SettingRow::HomeTap,        SettingRow::RightHold,    SettingRow::AutoCapitalise,
-                                  SettingRow::DoubleSpaceStop};
+  const SettingRow choosable[] = {SettingRow::HomeScreen,      SettingRow::Density,        SettingRow::FullRefresh,
+                                  SettingRow::RefreshEvery,    SettingRow::FirstWeekday,   SettingRow::DateOrder,
+                                  SettingRow::HomeTap,         SettingRow::RightHold,      SettingRow::AutoCapitalise,
+                                  SettingRow::DoubleSpaceStop, SettingRow::ShowPastEvents, SettingRow::ShowBirthdays,
+                                  SettingRow::DaysBack,        SettingRow::DaysAhead};
   for (const SettingRow row : choosable) {
     for (uint8_t i = 0; i < settingChoiceCount(row); ++i) {
       PimSettings settings;

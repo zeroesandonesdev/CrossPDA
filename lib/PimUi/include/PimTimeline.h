@@ -11,11 +11,10 @@
 //   anniversaries, all day.
 // A page is filled from its anchor in one direction, a window of dates at a
 // time: a week, doubled after each window that added nothing, up to 56 days.
-// A window keeps only the page's worth of rows nearest the anchor. The time index (notes, completed tasks) is read only within
-// each window. Events, due tasks and birthdays are found by going through
-// every item once per window, so a page costs (items x windows read); the
-// reach only matters through the number of windows.
-// A page never holds both sides: the screen draws the Now block between them.
+// A window keeps only the page's worth of rows nearest the anchor. The time index (notes, completed tasks) is read only
+// within each window. Events, due tasks and birthdays are found by going through every item once per window, so a page
+// costs (items x windows read); the reach only matters through the number of windows. A page never holds both sides:
+// the screen draws the Now block between them.
 //
 // Restoring a page: the history keeps the request's anchor (toAnchor), not
 // the rows. Calling buildTimelinePage again with that anchor, the same
@@ -41,8 +40,8 @@ class LocalTime {
   ~LocalTime() = default;
 };
 
-// A fixed offset from UTC, in minutes, for the tests. The device will use
-// one based on localtime_r and mktime (task 8.2).
+// A fixed offset from UTC, in minutes, for the tests. The device uses one
+// based on localtime_r and mktime (TodayScreen.cpp).
 class FixedOffsetTime final : public LocalTime {
  public:
   explicit FixedOffsetTime(int32_t offsetMinutes = 0) : offset(offsetMinutes) {}
@@ -133,10 +132,10 @@ struct TimelinePage {
 
 // For tests: what building a page read.
 struct TimelineStats {
-  uint32_t windows = 0;        // date windows read
-  size_t timedVisited = 0;     // time-index entries visited
-  size_t maxCandidates = 0;    // the most rows one window held
-  size_t maxOccurrences = 0;   // the most event occurrences one window read
+  uint32_t windows = 0;       // date windows read
+  size_t timedVisited = 0;    // time-index entries visited
+  size_t maxCandidates = 0;   // the most rows one window held
+  size_t maxOccurrences = 0;  // the most event occurrences one window read
 };
 
 // Builds one page. Notebook IDs in the filter that no longer exist are

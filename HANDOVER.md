@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) and 7.4 (word suggestions and typing aids) done 2026-12-11. Owner review of 2026-12-11 added group 16 (design D36, D37): Calendar Events/Tasks modes without notebooks (16.1-16.2), Week boxes with the shown day double and no week-number box (16.3), a link search screen with role tabs replacing recent items and long popups (16.4), and one Settings screen for reader and organiser in the organiser's look (16.5-16.6). 8.1 (timeline page builder, `PimTimeline.*`, settings in area 3 tags 3-11) done 2026-12-11; group 8 under a standing approval (commit and push each task, stop after group 8). 16.1-16.6 done 2026-12-11 (organiser settings placed by what they affect: Home screen, Date order, First weekday and Typing in System, Organiser buttons in Controls, the Organiser page keeps Row size, Full refresh and Templates; one Settings screen in the organiser's look: `SettingsScreen` lists CrossPoint's sections and Organiser, `SettingsSectionScreen` shows a section from the shared `SettingsRows`, opened from the Launcher and the reader; link search screen with role tabs, no recent items in Link or Add note; Week boxes: today double, no week-number box; Events / Tasks switch in the Calendar's title row, saved as area 8 tag 6; Tasks mode without hours; New by mode; design D36 "As built"). Standing approval: do 16.1-16.6 in order, committing and pushing each; then ask before group 8 or 7.5 (Bluetooth keyboard, a device task).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) and 7.4 (word suggestions and typing aids) done 2026-12-11. Owner review of 2026-12-11 added group 16 (design D36, D37): Calendar Events/Tasks modes without notebooks (16.1-16.2), Week boxes with the shown day double and no week-number box (16.3), a link search screen with role tabs replacing recent items and long popups (16.4), and one Settings screen for reader and organiser in the organiser's look (16.5-16.6). group 8 (Today) done 2026-12-11: 8.1 timeline page builder (`PimTimeline.*`, settings in area 3 tags 3-11) and 8.2 Today screen (`TodayScreen`, `PimToday.*`, `PimRowText.*`, widget settings in area 3 tags 12-14, row icons). Next needs the owner: group 9 (weather), 7.5, or others. 16.1-16.6 done 2026-12-11 (organiser settings placed by what they affect: Home screen, Date order, First weekday and Typing in System, Organiser buttons in Controls, the Organiser page keeps Row size, Full refresh and Templates; one Settings screen in the organiser's look: `SettingsScreen` lists CrossPoint's sections and Organiser, `SettingsSectionScreen` shows a section from the shared `SettingsRows`, opened from the Launcher and the reader; link search screen with role tabs, no recent items in Link or Add note; Week boxes: today double, no week-number box; Events / Tasks switch in the Calendar's title row, saved as area 8 tag 6; Tasks mode without hours; New by mode; design D36 "As built"). Standing approval: do 16.1-16.6 in order, committing and pushing each; then ask before group 8 or 7.5 (Bluetooth keyboard, a device task).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -1025,8 +1025,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
   linked note/contact from New, alarm list.
 - **Books access:** Launcher -> Books (CrossPoint's library), Files, the
   reading widget (on by default, shows progress, resumes the book), and button
-  actions Continue reading / Library. **Wake always opens Today** (owner's
-  choice), even mid-book; the widget resumes the page. No Books slot in the
+  actions Continue reading / Library. Waking mid-book reopens the book, as
+  in CrossPoint (owner, 2026-12-11); otherwise wake opens Today at Now. No Books slot in the
   app strip.
 - **Notes formatting:** bold, italic, underline (`<u>`, as Joplin uses) shown
   formatted in the viewer **and while editing** (markers hidden; own
@@ -1057,7 +1057,8 @@ building anything; they hold the agreed decisions and the reasons for them.**
 How this fork reads `.agents/rules/hardware-resources.md` "unused features
 must cost nothing": it is strict for the X4/X3 (ESP32-C3) builds (the
 `default` env and the other C3 envs). Organiser-driven changes may cost
-those builds at most **1 KB of flash in total, no new static RAM, and
+those builds at most **2 KB of flash in total (raised from 1 KB on
+2026-12-11 for 8.2's labels), no new static RAM, and
 256 B of heap held only while a screen is open**. Each use is measured on
 the `default` env and recorded here with its reason; going past the budget
 needs the owner. Other builds without the organiser may take small costs;
@@ -1067,7 +1068,8 @@ the X4 Pro's organiser code is held to its own budget
 | Change | Flash | Heap while open | Reason |
 | --- | --- | --- | --- |
 | 16.5 `SettingsRows`/`Host` | 450 B | ~20 B (settings screen) | share CrossPoint's settings rows instead of copying them (D37) |
-| **Left** | **574 B** | **~236 B** | |
+| 8.2 Today labels (12 `STR_PIM_*`) | 1,008 B | none | every label has a slot in all 35 language tables, so each costs about 84 B even where it is never shown |
+| **Left** | **590 B** | **~236 B** | |
 
 ## Merge-conflict watch list
 

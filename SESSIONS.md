@@ -2,6 +2,30 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 8.2: the Today screen; group 8 done)
+
+- Built by a forked agent, checked here: `TodayScreen`, `lib/PimUi`
+  `PimToday.*`, `PimRowText.*`. Now block is its own page; Earlier / Today
+  / Later; entries open their record and Back returns to the same page.
+- Owner choices: build every widget with data now; defaults Date, Continue
+  reading, Calendar, Due tasks; settings in Organiser > Today (Widgets and
+  Timeline sub-pages); Date widget without a clock (no per-minute redraw);
+  icons mark row kinds instead of "Done"/"Note"/"Due" words; waking
+  mid-book stays in the book (spec amended).
+- Budget: 8.2's 12 labels cost X4/X3 1,008 B; the owner raised the
+  small-device budget from 1 KB to 2 KB (1,458 B used).
+- Reviews: two, then a follow-up. Fixed: per-minute rebuild reloading the
+  book; Home slot doing nothing on timeline pages; capped "+N more"
+  counts; stale date/minute after midnight; unbounded All-open list;
+  setHome not saving timeline settings (8.1 bug); Continue reading now
+  picks the same book as Books.
+- Emulator: Now page, future and past pages with icons, open and Back,
+  Home key and slot, filter off/on, widget reorder and back, both
+  sub-pages. Now page 3 ms, timeline page under 1 ms (sample store).
+- 1,702 PC tests pass. Sizes: default 5,478,473 B, x4pro 5,762,870 B.
+- Open: a tapped pinned notebook changes Notes' current notebook; icons
+  sit 20 px in from headings; device timing with 10,000 items (15.3).
+
 ## 2026-12-11 (pim-apps-ui 8.1: timeline page builder; small-device budget)
 
 - Owner settled the flash rule: strict for X4/X3 (ESP32-C3) builds, a

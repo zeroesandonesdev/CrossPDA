@@ -9,11 +9,11 @@ e-ink and configurable by the user.
 ## ADDED Requirements
 
 ### Requirement: Past above, Now in the middle, future below
-The timeline SHALL show entries in time order, with the Now block (see `pim-home`) between past and future entries. Entries SHALL be grouped under day headers, and days with no entries SHALL be skipped.
+The timeline SHALL show entries in time order, with the Now block (see `pim-home`) between past and future entries. The Now block SHALL be a page of its own; the next page SHALL start with today's later entries and the previous page SHALL end with today's earlier ones. Entries SHALL be grouped under day headers, and days with no entries SHALL be skipped. Each entry SHALL show an icon for its kind (event, task to do, overdue task, done task, note, birthday, anniversary) and its time or date.
 
 #### Scenario: Opening Today
 - **WHEN** Today is opened at 11:40
-- **THEN** the Now block is shown first, followed by later entries for today, then tomorrow's
+- **THEN** the Now block is shown, and the next page shows later entries for today, then tomorrow's
 
 #### Scenario: Empty day
 - **GIVEN** nothing is on Sunday
@@ -73,11 +73,11 @@ The user SHALL set how far back and how far ahead the timeline reaches, defaulti
 - **THEN** paging stops at entries 30 days ago
 
 ### Requirement: Paging and returning to Now
-The timeline SHALL move one page at a time towards the past or the future with the Previous and Next actions (Left and Right by default) or a swipe. A Now action in the action bar, and the Jump to today button action, SHALL return to the Now block.
+The timeline SHALL move one page at a time towards the past or the future with the Previous and Next actions (Left and Right by default) or a swipe. A Today action in the action bar, the Home slot, and the Jump to today button action SHALL return to the Now block.
 
 #### Scenario: Back to now
 - **GIVEN** the user has paged three pages into the past
-- **WHEN** Now is tapped
+- **WHEN** Today is tapped
 - **THEN** the Now block is shown
 
 ### Requirement: Entries open their record

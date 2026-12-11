@@ -7,6 +7,7 @@
 
 #include "PimLauncherIcons.h"
 #include "PimNavigation.h"
+#include "PimService.h"
 #include "activities/ActivityManager.h"
 
 namespace fui = freeink::ui;
@@ -42,6 +43,10 @@ LauncherScreen::LauncherScreen(GfxRenderer& renderer, MappedInputManager& mapped
     : PimScreen("PimLauncher", renderer, mappedInput, AppSlot::Home) {}
 
 const char* LauncherScreen::title() const { return tr(STR_PIM_LAUNCHER); }
+
+bool LauncherScreen::isHomeActivity() const {
+  return PIM_SERVICE.settings().home.home == pim::ui::HomeScreen::Launcher;
+}
 
 bool LauncherScreen::tileEnabled(const LauncherApp tile) {
   switch (tile) {

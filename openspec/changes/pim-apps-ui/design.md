@@ -126,8 +126,8 @@ CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
 - **Details:** a caller that names a CrossPoint home item (`goHome(item)`)
   still gets CrossPoint's home; `goToBooks()` opens it from the Launcher.
   On CrossPDA builds `HomeActivity` is not "the home activity", so the Home
-  gesture (key or swipe) leaves Books for the organiser's home. Until Today exists (task 8.2)
-  a Today home opens the Launcher (owner decision, 2026-12-07).
+  gesture (key or swipe) leaves Books for the organiser's home. Since 8.2 a Today home opens
+  Today at its Now page; Home or Launcher actions open the other one over it.
 - **Alternative rejected:** rewriting `HomeActivity`. It is large, theme-driven
   and actively changed upstream.
 
@@ -306,6 +306,28 @@ same page.
   area 3 (tags 3-11, days capped at 365); a Today row on the Organiser
   page comes in 8.2. Birthdays use `yearlyDate()`, shared with the
   Calendar. Open: shared items (sync), weather on headers (group 9).
+
+- **As built (8.2, 2026-12-11):** `TodayScreen` (`src/activities/pim/`)
+  with the host-tested parts in `lib/PimUi` `PimToday.*` and the row text
+  and icons in `PimRowText.*`. Owner choices: the Now block is a page of its
+  own (Earlier / Today / Later in the action bar; Earlier and Later are
+  greyed by a 2-row probe page when nothing is that way); widgets built now:
+  Date (date and battery, no clock, so Today redraws only on a new day),
+  Continue reading, Calendar (today or 7 days), Due tasks (today, today and
+  overdue, all open), Notes, Pinned, Birthdays and anniversaries, Quick
+  note; on by default in that order: Date, Continue reading, Calendar,
+  Due tasks. Rows carry a 20 px Lucide icon for their kind (calendar,
+  square, square-check, clock-alert, file-text, cake, heart) and only a time
+  or date on the right. Widget order, on/off and options are stored in area
+  3 tags 12-14; Settings > Organiser > Today has Widgets and Timeline pages.
+  A page is restored from the history anchor (place bits above the 49-bit
+  key) with the date and minute it was built for (kept in `PimService`); a
+  stale date opens Now. Waking mid-book stays in the book (owner, reversing
+  the earlier "wake always opens Today"). Emulator timing with the sample
+  store: Now page 3 ms, timeline page under 1 ms; a 10,000-item device
+  check stays with 15.3. Open: weather, rain, alarm and sync widgets (groups
+  9-10, sync); a tapped pinned notebook also becomes Notes' current one and
+  joins the picker's recent list.
 
 ### D10. Bodies: Markdown underneath, formatted on screen
 

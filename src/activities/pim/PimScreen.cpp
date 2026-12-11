@@ -6,7 +6,6 @@
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
-#include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -24,7 +23,6 @@
 #include <vector>
 
 #include "CrossPointSettings.h"
-#include "CrossPointState.h"
 #include "NotebookPickerScreen.h"
 #include "PimEditorActivity.h"
 #include "PimNavigation.h"
@@ -32,6 +30,7 @@
 #include "PimService.h"
 #include "PimStatusIcons.h"
 #include "PimTextRender.h"
+#include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
 #include "activities/util/KeyboardEntryActivity.h"
 
@@ -605,12 +604,15 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
   if (onButtonAction(action)) return;
   switch (action) {
     case ButtonAction::Today:
-    case ButtonAction::Launcher:
-      // Until Today exists (task 8.2), both open the Launcher.
-      if (isHomeActivity()) return;
+    case ButtonAction::Launcher: {
+      // Today handles Today itself (back to its Now page).
+      const pim::ui::HomeScreen which =
+          action == ButtonAction::Today ? pim::ui::HomeScreen::Today : pim::ui::HomeScreen::Launcher;
+      if (isHomeActivity() && which == PIM_SERVICE.settings().home.home) return;
       app.clearTapFlash();
-      PimNavigation::openApp(renderer, mappedInput, AppSlot::Home);
+      PimNavigation::openHomeScreen(renderer, mappedInput, which);
       return;
+    }
     case ButtonAction::Calendar:
     case ButtonAction::Contacts:
     case ButtonAction::Tasks:
@@ -625,14 +627,17 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
     case ButtonAction::QuickNote:
       if (PIM_SERVICE.isOpen()) newNote(PIM_SERVICE.store().defaultNotebook());
       return;
-    case ButtonAction::ContinueReading:
+    case ButtonAction::ContinueReading: {
       app.clearTapFlash();
-      if (!APP_STATE.openEpubPath.empty() && Storage.exists(APP_STATE.openEpubPath.c_str())) {
-        activityManager.goToReader(APP_STATE.openEpubPath);
+      std::string path;
+      std::string title;
+      if (bookBeingRead(path, title)) {
+        activityManager.goToReader(path);
       } else {
         activityManager.goToLibrary();
       }
       return;
+    }
     case ButtonAction::Library:
       app.clearTapFlash();
       activityManager.goToLibrary();
@@ -644,6 +649,16 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       LOG_DBG("PIM", "Button action %u not available here", static_cast<unsigned>(action));
       return;
   }
+}
+
+bool PimScreen::bookBeingRead(std::string& path, std::string& title) {
+  for (const auto& book : RECENT_BOOKS.getBooks()) {
+    if (RecentBooksStore::isMissing(book)) continue;
+    path = book.path;
+    title = book.title;
+    return true;
+  }
+  return false;
 }
 
 void PimScreen::requestUpdate(const bool immediate) {

@@ -23,6 +23,40 @@ Press pressOf(const SettingRow row) {
   return static_cast<Press>((static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::HomeTap)) % 2);
 }
 
+// The timeline filter a Show row sets, or null.
+bool* filterOf(const SettingRow row, TimelineSettings& timeline) {
+  switch (row) {
+    case SettingRow::ShowPastEvents:
+      return &timeline.pastEvents;
+    case SettingRow::ShowCompletedTasks:
+      return &timeline.completedTasks;
+    case SettingRow::ShowNotes:
+      return &timeline.notes;
+    case SettingRow::ShowFutureEvents:
+      return &timeline.futureEvents;
+    case SettingRow::ShowDueTasks:
+      return &timeline.dueTasks;
+    case SettingRow::ShowBirthdays:
+      return &timeline.birthdays;
+    default:
+      return nullptr;
+  }
+}
+
+const bool* filterOf(const SettingRow row, const TimelineSettings& timeline) {
+  return filterOf(row, const_cast<TimelineSettings&>(timeline));  // only read through
+}
+
+// The index of the list value nearest `value`.
+template <typename T, size_t N>
+uint8_t nearestChoice(const T (&choices)[N], const int value) {
+  uint8_t best = 0;
+  for (uint8_t i = 1; i < N; ++i) {
+    if (std::abs(choices[i] - value) < std::abs(choices[best] - value)) best = i;
+  }
+  return best;
+}
+
 }  // namespace
 
 size_t settingRows(const SettingsPage page, const PimSettings& settings, SettingRow (&out)[kMaxSettingRows]) {
@@ -32,6 +66,26 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
          ++row) {
       out[count++] = static_cast<SettingRow>(row);
     }
+    return count;
+  }
+  if (page == SettingsPage::Today) {
+    out[count++] = SettingRow::TodayWidgets;
+    out[count++] = SettingRow::TodayTimeline;
+    return count;
+  }
+  if (page == SettingsPage::TodayWidgets) {
+    // Shown widgets in their order, then the hidden ones.
+    for (const uint8_t widget : settings.home.widgets.order) {
+      out[count++] = rowOfWidget(static_cast<WidgetKind>(widget));
+    }
+    return count;
+  }
+  if (page == SettingsPage::TodayTimeline) {
+    for (uint8_t row = static_cast<uint8_t>(SettingRow::ShowPastEvents);
+         row <= static_cast<uint8_t>(SettingRow::DaysAhead); ++row) {
+      out[count++] = static_cast<SettingRow>(row);
+    }
+    assert(count <= kMaxSettingRows);
     return count;
   }
   if (page == SettingsPage::Typing) {
@@ -46,6 +100,7 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   out[count++] = SettingRow::FullRefresh;
   if (settings.appearance.fullRefresh == FullRefresh::EveryNChanges) out[count++] = SettingRow::RefreshEvery;
   out[count++] = SettingRow::Templates;
+  out[count++] = SettingRow::Today;
   assert(count <= kMaxSettingRows);
   return count;
 }
@@ -56,7 +111,16 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::HomeScreen:
     case SettingRow::AutoCapitalise:
     case SettingRow::DoubleSpaceStop:
+    case SettingRow::ShowPastEvents:
+    case SettingRow::ShowCompletedTasks:
+    case SettingRow::ShowNotes:
+    case SettingRow::ShowFutureEvents:
+    case SettingRow::ShowDueTasks:
+    case SettingRow::ShowBirthdays:
       return 2;
+    case SettingRow::DaysBack:
+    case SettingRow::DaysAhead:
+      return kTimelineDayChoiceCount;
     case SettingRow::Density:
     case SettingRow::FullRefresh:
     case SettingRow::DateOrder:
@@ -82,16 +146,12 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return static_cast<uint8_t>(appearance.density);
     case SettingRow::FullRefresh:
       return static_cast<uint8_t>(appearance.fullRefresh);
-    case SettingRow::RefreshEvery: {
-      uint8_t best = 0;
-      for (uint8_t i = 1; i < kRefreshEveryChoiceCount; ++i) {
-        if (std::abs(kRefreshEveryChoices[i] - appearance.refreshEveryN) <
-            std::abs(kRefreshEveryChoices[best] - appearance.refreshEveryN)) {
-          best = i;
-        }
-      }
-      return best;
-    }
+    case SettingRow::RefreshEvery:
+      return nearestChoice(kRefreshEveryChoices, appearance.refreshEveryN);
+    case SettingRow::DaysBack:
+      return nearestChoice(kTimelineDayChoices, settings.home.timeline.daysBack);
+    case SettingRow::DaysAhead:
+      return nearestChoice(kTimelineDayChoices, settings.home.timeline.daysAhead);
     case SettingRow::FirstWeekday:
       return static_cast<uint8_t>(static_cast<uint8_t>(appearance.firstWeekday) - 1);
     case SettingRow::DateOrder:
@@ -100,8 +160,10 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return settings.typing.autoCapitalise ? 0 : 1;
     case SettingRow::DoubleSpaceStop:
       return settings.typing.doubleSpaceStop ? 0 : 1;
-    default:
-      return 0;
+    default: {
+      const bool* shown = filterOf(row, settings.home.timeline);
+      return shown != nullptr && !*shown ? 1 : 0;
+    }
   }
 }
 
@@ -114,9 +176,19 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
                     static_cast<ButtonAction>(index));
     return kAreaNavigation;
   }
+  if (bool* shown = filterOf(row, settings.home.timeline)) {
+    *shown = index == 0;
+    return kAreaHome;
+  }
   switch (row) {
     case SettingRow::HomeScreen:
       settings.home.home = static_cast<HomeScreen>(index);
+      return kAreaHome;
+    case SettingRow::DaysBack:
+      settings.home.timeline.daysBack = kTimelineDayChoices[index];
+      return kAreaHome;
+    case SettingRow::DaysAhead:
+      settings.home.timeline.daysAhead = kTimelineDayChoices[index];
       return kAreaHome;
     case SettingRow::AutoCapitalise:
       settings.typing.autoCapitalise = index == 0;

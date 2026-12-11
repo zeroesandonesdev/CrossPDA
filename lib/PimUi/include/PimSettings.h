@@ -63,11 +63,48 @@ struct TimelineSettings {
   uint16_t daysAhead = 90;  // 0-365
 };
 
+// Today's Now block widgets (spec pim-home "Available widgets"). The values
+// are stored in area 3, so never renumber them. Weather, rain warnings,
+// alarm and timer notices and the last sync time come with their groups.
+enum class WidgetKind : uint8_t {
+  DateClock = 0,  // date, clock and battery
+  Reading = 1,    // the book being read
+  Schedule = 2,   // today's events, or the next days'
+  DueTasks = 3,
+  RecentNotes = 4,
+  PinnedNotebooks = 5,
+  Birthdays = 6,  // birthdays and anniversaries in the next 7 days
+  QuickNote = 7,  // a button that makes a note
+};
+constexpr uint8_t kWidgetKinds = 8;
+// Which tasks the due tasks widget lists.
+enum class DueTasksShown : uint8_t { Today = 0, TodayAndOverdue = 1, AllOpen = 2 };
+constexpr uint8_t kMaxScheduleDays = 7;
+
+struct WidgetSettings {
+  // Every widget once: the Now block's, top to bottom (the first
+  // shownCount), then the hidden ones in id order. Change it only through
+  // showWidget() and moveWidget().
+  uint8_t order[kWidgetKinds] = {0, 1, 2, 3, 4, 5, 6, 7};
+  uint8_t shownCount = 4;    // date, reading, schedule, due tasks (owner, 2026-12-11)
+  uint8_t scheduleDays = 1;  // 1: today; up to kMaxScheduleDays from today
+  DueTasksShown dueTasks = DueTasksShown::TodayAndOverdue;
+};
+
+bool widgetShown(const WidgetSettings& settings, WidgetKind widget);
+// Adds `widget` at the bottom of the Now block, or takes it out; false (and
+// no change) if it already is so.
+bool showWidget(WidgetSettings& settings, WidgetKind widget, bool shown);
+// Moves a shown widget one place up (-1) or down (+1); false at an end.
+bool moveWidget(WidgetSettings& settings, WidgetKind widget, int direction);
+bool sameWidgetSettings(const WidgetSettings& a, const WidgetSettings& b);
+
 struct HomeSettings {
   HomeScreen home = HomeScreen::Today;
   // Notebooks pinned in the picker, in pin order; Today's widget shows them too.
   PVector<RecordId> pinnedNotebooks;
   TimelineSettings timeline;
+  WidgetSettings widgets;
   PVector<RawField> unknown;
 };
 

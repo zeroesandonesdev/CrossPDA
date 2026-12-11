@@ -20,7 +20,8 @@ class PimSettingsScreen final : public PimScreen {
   static const char* rowLabel(pim::ui::SettingRow row);
   // The current choice's text, in `buffer` when it has to be built.
   static const char* currentChoice(pim::ui::SettingRow row, char (&buffer)[kChoiceTextSize]);
-  // Buttons, Typing and Learned words open their page; false for other rows.
+  // Rows that open a page (Organiser buttons, Typing, Learned words, Today
+  // and its two sub-pages) open it; false for other rows.
   static bool openPage(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::SettingRow row);
   // The row's choices in `screen`'s popup; `onChoice` runs on the loop task.
   static void showChoices(PimScreen& screen, pim::ui::SettingRow row, std::function<void(int)> onChoice);
@@ -42,10 +43,20 @@ class PimSettingsScreen final : public PimScreen {
   void pickWordList();
   // Loop task: the templates notebook's name for its row.
   void loadTemplatesName();
+  // Today > Widgets and Today > Timeline (owner, 2026-12-11): a widget's
+  // choices, and the timeline's notebooks. Changes are saved at once.
+  void chooseWidgetAction(pim::ui::WidgetKind widget);
+  static const char* widgetValue(pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]);
+  void chooseWidgetOption(pim::ui::WidgetKind widget);
+  static const char* widgetOption(pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]);
+  void chooseTimelineNotebooks();
+  // Loop task: the timeline notebooks' row text.
+  void loadNotebooksText();
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::ui::SettingsPage page;
   pim::PString templatesName;  // empty: none; read by the render task under RenderLock
+  pim::PString notebooksText;  // empty: every notebook; the same
 };
 
 #endif  // CROSSPDA_PIM

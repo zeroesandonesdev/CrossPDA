@@ -25,6 +25,9 @@ constexpr uint16_t kTagShowBirthdays = 8;
 constexpr uint16_t kTagTimelineNotebook = 9;  // repeated
 constexpr uint16_t kTagDaysBack = 10;
 constexpr uint16_t kTagDaysAhead = 11;
+constexpr uint16_t kTagWidgetRow = 12;
+constexpr uint16_t kTagScheduleDays = 13;
+constexpr uint16_t kTagDueTasksShown = 14;
 // Area 4, buttons: tags 1-6 are Home tap, Home hold, Left tap, Left hold,
 // Right tap, Right hold.
 constexpr uint16_t kTagFirstButton = 1;
@@ -104,6 +107,30 @@ void addUnknown(PVector<RawField>& fields, const PVector<RawField>& unknown) {
   for (const RawField& field : unknown) fields.push_back(field);
 }
 
+// The Now block's widgets, top to bottom. Ids this firmware doesn't know (a
+// newer one's widgets) are skipped; a repeated id makes the row invalid, and
+// the defaults stay.
+static_assert(kWidgetKinds <= 8, "the seen ids fit a uint8_t");
+void decodeWidgetRow(const RawField& field, WidgetSettings& out) {
+  WidgetSettings decoded;
+  uint8_t seen = 0;
+  uint8_t count = 0;
+  for (const uint8_t id : field.value) {
+    if (id >= kWidgetKinds) continue;
+    if (seen & (1u << id)) return;
+    seen = static_cast<uint8_t>(seen | (1u << id));
+    decoded.order[count++] = id;
+  }
+  decoded.shownCount = count;
+  // The hidden widgets follow, in id order (see WidgetSettings::order).
+  for (uint8_t id = 0; id < kWidgetKinds; ++id) {
+    if (!(seen & (1u << id))) decoded.order[count++] = id;
+  }
+  decoded.scheduleDays = out.scheduleDays;
+  decoded.dueTasks = out.dueTasks;
+  out = decoded;
+}
+
 }  // namespace
 
 AppearanceSettings decodeAppearance(const PVector<RawField>& fields) {
@@ -178,6 +205,12 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
       readU16(field, kMaxTimelineDays, timeline.daysBack);
     } else if (field.tag == kTagDaysAhead) {
       readU16(field, kMaxTimelineDays, timeline.daysAhead);
+    } else if (field.tag == kTagWidgetRow) {
+      decodeWidgetRow(field, settings.widgets);
+    } else if (field.tag == kTagScheduleDays) {
+      readU8(field, 1, kMaxScheduleDays, settings.widgets.scheduleDays);
+    } else if (field.tag == kTagDueTasksShown) {
+      if (readU8(field, 0, 2, value)) settings.widgets.dueTasks = static_cast<DueTasksShown>(value);
     } else {
       settings.unknown.push_back(field);
     }
@@ -199,6 +232,13 @@ PVector<RawField> encodeHome(const HomeSettings& settings) {
   addIds(fields, kTagTimelineNotebook, timeline.notebooks);
   addU16(fields, kTagDaysBack, timeline.daysBack);
   addU16(fields, kTagDaysAhead, timeline.daysAhead);
+  const WidgetSettings& widgets = settings.widgets;
+  RawField row;
+  row.tag = kTagWidgetRow;
+  for (uint8_t i = 0; i < widgets.shownCount && i < kWidgetKinds; ++i) row.value.push_back(widgets.order[i]);
+  fields.push_back(std::move(row));  // always written: an empty row means no widgets
+  addU8(fields, kTagScheduleDays, widgets.scheduleDays);
+  addU8(fields, kTagDueTasksShown, static_cast<uint8_t>(widgets.dueTasks));
   addUnknown(fields, settings.unknown);
   return fields;
 }
@@ -328,6 +368,47 @@ bool moveView(CalendarSettings& settings, const uint8_t view, const int directio
     return true;
   }
   return false;
+}
+
+bool widgetShown(const WidgetSettings& settings, const WidgetKind widget) {
+  for (uint8_t i = 0; i < settings.shownCount; ++i) {
+    if (settings.order[i] == static_cast<uint8_t>(widget)) return true;
+  }
+  return false;
+}
+
+bool showWidget(WidgetSettings& settings, const WidgetKind widget, const bool shown) {
+  const auto id = static_cast<uint8_t>(widget);
+  if (id >= kWidgetKinds || widgetShown(settings, widget) == shown) return false;
+  uint8_t at = 0;
+  while (at < kWidgetKinds && settings.order[at] != id) ++at;
+  if (at == kWidgetKinds) return false;
+  if (shown) {
+    for (; at > settings.shownCount; --at) settings.order[at] = settings.order[at - 1];
+    settings.order[settings.shownCount++] = id;
+  } else {
+    for (; at + 1 < kWidgetKinds; ++at) settings.order[at] = settings.order[at + 1];
+    settings.order[kWidgetKinds - 1] = id;
+    --settings.shownCount;
+    std::sort(settings.order + settings.shownCount, settings.order + kWidgetKinds);
+  }
+  return true;
+}
+
+bool moveWidget(WidgetSettings& settings, const WidgetKind widget, const int direction) {
+  for (uint8_t i = 0; i < settings.shownCount; ++i) {
+    if (settings.order[i] != static_cast<uint8_t>(widget)) continue;
+    const int to = i + (direction < 0 ? -1 : 1);
+    if (to < 0 || to >= settings.shownCount) return false;
+    std::swap(settings.order[i], settings.order[to]);
+    return true;
+  }
+  return false;
+}
+
+bool sameWidgetSettings(const WidgetSettings& a, const WidgetSettings& b) {
+  return a.shownCount == b.shownCount && a.scheduleDays == b.scheduleDays && a.dueTasks == b.dueTasks &&
+         std::equal(a.order, a.order + kWidgetKinds, b.order);
 }
 
 bool sameTimelineSettings(const TimelineSettings& a, const TimelineSettings& b) {

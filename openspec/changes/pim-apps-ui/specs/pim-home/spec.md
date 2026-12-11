@@ -36,10 +36,10 @@ Today SHALL be the timeline defined in `pim-timeline`. Its Now block SHALL be ma
 #### Scenario: Waking after reading
 - **GIVEN** the device went to sleep on page 112 of a book
 - **WHEN** it wakes with Today as the home screen
-- **THEN** Today opens at the Now block, and the reading widget resumes the book at page 112
+- **THEN** the book opens at page 112, as in CrossPoint; Home from the book opens Today at the Now block
 
 ### Requirement: Available widgets
-The widgets SHALL include: date, clock and battery; today's schedule or the next N days; due tasks (today, overdue, or all open including undated); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; rain warnings for outdoor events; and alarm and timer notices that have not been dismissed.
+The widgets SHALL include: date and battery (the time is in the status strip); today's schedule or the next N days; due tasks (today, overdue, or all open including undated); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; rain warnings for outdoor events; and alarm and timer notices that have not been dismissed.
 
 #### Scenario: Due tasks widget
 - **GIVEN** a task due today and one overdue

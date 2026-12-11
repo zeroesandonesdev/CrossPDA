@@ -18,6 +18,7 @@
 #include "PimEditorActivity.h"
 #include "PimListIcons.h"
 #include "PimNavigation.h"
+#include "PimRowText.h"
 #include "PimService.h"
 
 namespace fui = freeink::ui;
@@ -122,10 +123,8 @@ void CalendarScreen::show(const CalendarViewId shown, const uint32_t day) {
         if (summary == nullptr) continue;
         if (entries[i].kind == CalendarEntry::Kind::Birthday || entries[i].kind == CalendarEntry::Kind::Anniversary) {
           char text[120];
-          snprintf(text, sizeof(text),
-                   entries[i].kind == CalendarEntry::Kind::Birthday ? tr(STR_PIM_BIRTHDAY_FORMAT)
-                                                                    : tr(STR_PIM_ANNIVERSARY_FORMAT),
-                   summary->title.c_str());
+          pim_rows::birthdayText(entries[i].kind == CalendarEntry::Kind::Birthday, summary->title.c_str(), text,
+                                 sizeof(text));
           loadedTitles[index] = text;
         } else {
           loadedTitles[index] = summary->title;
