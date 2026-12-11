@@ -117,23 +117,28 @@ TEST(PimCalendarWeek, GridBlocksAndUntimedRows) {
 }
 
 // Scenario "Busy Saturday", and a tap anywhere in a box opens the day.
+// Saturday is shown: twice the height of Friday and Sunday.
 TEST(PimCalendarWeek, BoxesInPortrait) {
   store_test::Device device;
   store_test::Device::Session s(device);
   for (int i = 0; i < 3; ++i) addEvent(s.store, "Match", 20261212, (9 + i) * 60, (10 + i) * 60);
   for (int i = 0; i < 5; ++i) addEvent(s.store, "Call", 20261213, (9 + i) * 60, (10 + i) * 60);
-  Week week(s.store, CalendarViewId::WeekBoxes, 20261209);
+  Week week(s.store, CalendarViewId::WeekBoxes, 20261212);
 
   const std::vector<CalendarBox> days = week.of(CalendarBox::Kind::DayBox);
   ASSERT_EQ(days.size(), 7u);
   EXPECT_EQ(days[0].rect.x, 0);  // Monday at the top left
-  EXPECT_EQ(days[3].rect.y, 88 + 536 * 3 / 4);
-  EXPECT_EQ(days[5].date, 20261212u);  // Saturday: right column, second row
-  EXPECT_EQ(days[5].rect.x, 240);
+  EXPECT_EQ(days[0].rect.y, 88);
+  EXPECT_EQ(days[3].rect.y, 88 + 402);  // Thursday: the left column's last
+  EXPECT_EQ(days[3].rect.height, 134);
+  EXPECT_EQ(days[4].rect.x, 240);  // Friday: the right column's first
+  EXPECT_EQ(days[4].rect.y, 88);
+  EXPECT_EQ(days[5].date, 20261212u);
+  EXPECT_TRUE(days[5].selected);
   EXPECT_EQ(days[5].rect.y, 88 + 134);
-  const std::vector<CalendarBox> number = week.of(CalendarBox::Kind::WeekNumber);
-  ASSERT_EQ(number.size(), 1u);
-  EXPECT_EQ(number[0].rect.y, 88 + 536 * 3 / 4);
+  EXPECT_EQ(days[5].rect.height, 268);
+  EXPECT_EQ(days[6].rect.y + days[6].rect.height, 88 + 536);  // no space left over
+  EXPECT_TRUE(week.of(CalendarBox::Kind::WeekNumber).empty());
 
   int saturday = 0;
   int sunday = 0;
@@ -145,8 +150,8 @@ TEST(PimCalendarWeek, BoxesInPortrait) {
       sundayMore = b.more;
     }
   }
-  EXPECT_EQ(saturday, 3);  // 134 px: the date and three lines of 28
-  EXPECT_EQ(sunday, 3);    // two calls and "3 more"
+  EXPECT_EQ(saturday, 3);
+  EXPECT_EQ(sunday, 3);  // 134 px: the date, two calls and "3 more"
   EXPECT_EQ(sundayMore, 3);
 
   // On Saturday's first line: drawn only, so the box is hit.
@@ -156,17 +161,51 @@ TEST(PimCalendarWeek, BoxesInPortrait) {
   EXPECT_EQ(hit->date, 20261212u);
 }
 
+// Scenario "Today is largest", for every shown day: the shown day is twice
+// the others in its column, and the columns fill the area with no gaps.
+TEST(PimCalendarWeek, BoxesShownDayIsDouble) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  for (const FrameRect area : {kPortrait, kLandscape}) {
+    const bool landscape = area.width > area.height;
+    for (int shown = 0; shown < 7; ++shown) {
+      const uint32_t date = 20261207 + static_cast<uint32_t>(shown);
+      const Week week(s.store, CalendarViewId::WeekBoxes, date, area);
+      const std::vector<CalendarBox> days = week.of(CalendarBox::Kind::DayBox);
+      ASSERT_EQ(days.size(), 7u);
+      const auto size = [&](const CalendarBox& b) { return landscape ? b.rect.width : b.rect.height; };
+      const int group = shown < 4 ? 0 : 4;
+      const int other = shown == group ? group + 1 : group;
+      EXPECT_NEAR(size(days[shown]), 2 * size(days[other]), 2) << shown;
+      for (int first : {0, 4}) {
+        const int last = first == 0 ? 3 : 6;
+        const int from = landscape ? days[first].rect.x : days[first].rect.y;
+        const int to =
+            landscape ? days[last].rect.x + days[last].rect.width : days[last].rect.y + days[last].rect.height;
+        EXPECT_EQ(from, landscape ? area.x : area.y);
+        EXPECT_EQ(to, landscape ? area.x + area.width : area.y + area.height);
+        for (int d = first; d < last; ++d) {
+          EXPECT_EQ(landscape ? days[d].rect.x + days[d].rect.width : days[d].rect.y + days[d].rect.height,
+                    landscape ? days[d + 1].rect.x : days[d + 1].rect.y);
+        }
+      }
+    }
+  }
+}
+
 TEST(PimCalendarWeek, BoxesInLandscape) {
   store_test::Device device;
   store_test::Device::Session s(device);
-  Week week(s.store, CalendarViewId::WeekBoxes, 20261209, kLandscape);
+  Week week(s.store, CalendarViewId::WeekBoxes, 20261209, kLandscape);  // Wednesday
   const std::vector<CalendarBox> days = week.of(CalendarBox::Kind::DayBox);
   ASSERT_EQ(days.size(), 7u);
-  EXPECT_EQ(days[3].rect.x, 600);  // Thursday: top right
+  EXPECT_EQ(days[2].rect.x, 320);  // Wednesday: twice as wide in the top row
+  EXPECT_EQ(days[2].rect.width, 320);
+  EXPECT_EQ(days[3].rect.x, 640);  // Thursday: top right
   EXPECT_EQ(days[3].rect.y, 88);
   EXPECT_EQ(days[4].rect.x, 0);  // Friday: bottom left
   EXPECT_EQ(days[4].rect.y, 88 + 108);
-  EXPECT_EQ(week.of(CalendarBox::Kind::WeekNumber)[0].rect.x, 600);
+  EXPECT_TRUE(week.of(CalendarBox::Kind::WeekNumber).empty());
 }
 
 TEST(PimCalendarWeek, GridInLandscapeHasWiderColumns) {
@@ -234,4 +273,53 @@ TEST(PimCalendarWeek, TaskGridHasNoHours) {
   EXPECT_EQ(headers[0].rect.x, 0);  // the full width
   EXPECT_EQ(headers[6].rect.x + headers[6].rect.width, 480);
   EXPECT_EQ(week.layout.contentHeight, 4 * kMinTouchSize);
+}
+
+// Today is the big box when it is in the week, whatever day is shown; with
+// weeks starting Sunday the groups are Sunday-Wednesday and Thursday-Saturday.
+// A 107 px box (the big day in its column) holds one line and "N more".
+TEST(PimCalendarWeek, BoxesTodayAndSundayStart) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  for (int i = 0; i < 4; ++i) addEvent(s.store, "Call", 20261208, (9 + i) * 60, (10 + i) * 60);  // Tuesday
+  CalendarDataSource source;
+  source.build(s.store, calendarView(CalendarViewId::WeekBoxes).range(20261207, Weekday::Monday), 20261209,
+               CalendarMode::Events);
+  CalendarLayout layout;
+  CalendarLayoutInput in;
+  in.area = kPortrait;
+  in.date = 20261212;   // Saturday shown
+  in.today = 20261209;  // Wednesday: today wins
+  in.source = &source;
+  layoutWeekBoxes(in, layout);
+  std::vector<CalendarBox> days;
+  int tuesday = 0;
+  int tuesdayMore = 0;
+  for (const CalendarBox& b : layout.boxes) {
+    if (b.kind == CalendarBox::Kind::DayBox) days.push_back(b);
+    if (b.kind == CalendarBox::Kind::Line && b.date == 20261208u) {
+      ++tuesday;
+      tuesdayMore = b.more;
+    }
+  }
+  ASSERT_EQ(days.size(), 7u);
+  EXPECT_EQ(days[2].rect.height, 2 * days[0].rect.height);   // Wednesday
+  EXPECT_NEAR(days[5].rect.height, days[4].rect.height, 1);  // Saturday is not
+  EXPECT_EQ(days[1].rect.height, 107);
+  EXPECT_EQ(tuesday, 2);  // one call and "3 more"
+  EXPECT_EQ(tuesdayMore, 3);
+
+  in.today = 20261201;  // another week: the shown day
+  in.firstWeekday = Weekday::Sunday;
+  layoutWeekBoxes(in, layout);
+  days.clear();
+  for (const CalendarBox& b : layout.boxes) {
+    if (b.kind == CalendarBox::Kind::DayBox) days.push_back(b);
+  }
+  ASSERT_EQ(days.size(), 7u);
+  EXPECT_EQ(days[0].date, 20261206u);  // Sunday first
+  EXPECT_EQ(days[4].date, 20261210u);  // Thursday heads the right column
+  EXPECT_EQ(days[4].rect.x, 240);
+  EXPECT_EQ(days[6].date, 20261212u);  // Saturday, shown: twice Thursday
+  EXPECT_EQ(days[6].rect.height, 2 * days[4].rect.height);
 }

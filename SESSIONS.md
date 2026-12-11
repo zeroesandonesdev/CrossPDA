@@ -2,6 +2,18 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 16.3: Week boxes layout)
+
+- Week boxes lose the week-number box (the number is in the title). The
+  first four days and the last three form two columns (portrait) or rows
+  (landscape); today, when in the week, else the shown day, is twice the
+  size of the others in its group.
+- Review (2 reviewers covering the four areas, no blockers). Fixed: the
+  big day followed the view's date, not today as the spec says; spec and
+  D36 described landscape as "two rows of four"; stale D22 and HANDOVER
+  text; added tests for today vs the shown day, a Sunday start and the
+  107 px box (date, one line and "N more").
+
 ## 2026-12-11 (pim-apps-ui 16.1-16.2: Calendar Events / Tasks modes)
 
 - The Calendar's notebook chip is now an Events / Tasks switch (saved,

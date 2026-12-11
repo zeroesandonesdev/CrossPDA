@@ -172,8 +172,10 @@ void layoutDay(const CalendarLayoutInput& in, CalendarLayout& out);
 // events in its column.
 void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out);
 
-// Week boxes (spec "Week boxes"): seven day boxes and the week number, in
-// two columns of four in portrait and four columns of two in landscape.
+// Week boxes (spec "Week boxes"): seven day boxes in date order, the first
+// four days then the last three, as two columns in portrait or two rows in
+// landscape. Today, if in the week (else the shown day), is twice the size
+// of the others in its column or row.
 // Each box lists its entries as lines, then how many more; a tap anywhere
 // in it opens the day.
 void layoutWeekBoxes(const CalendarLayoutInput& in, CalendarLayout& out);

@@ -276,7 +276,7 @@ The Week grid SHALL show seven day columns with the week number (in Tasks mode, 
 - **THEN** week 50 is shown
 
 ### Requirement: Week boxes
-Week boxes SHALL show the week as seven boxes, each with its date and its items' times and titles in compact lines, with the week number in the title. In portrait the days SHALL be in two columns in date order, the shown day twice as tall as the other days in its column; in landscape, in two rows of four columns in date order, the shown day twice as wide as the other days in its row. The shown day is today when today is in the week. Tapping anywhere in a box SHALL open that day's Day view, from which its items are opened. The lines are too small to be tap targets.
+Week boxes SHALL show the week as seven boxes, each with its date and its items' times and titles in compact lines, with the week number in the title. In portrait the days SHALL be in two columns in date order, the first four days then the last three, the big day twice as tall as the other days in its column; in landscape, in two rows the same way, the big day twice as wide as the other days in its row. The big day SHALL be today when today is in the week, and otherwise the shown day. Tapping anywhere in a box SHALL open that day's Day view, from which its items are opened. The lines are too small to be tap targets.
 
 #### Scenario: Busy Saturday
 - **GIVEN** Saturday has three events

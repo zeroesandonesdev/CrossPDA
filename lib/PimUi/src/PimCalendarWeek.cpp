@@ -79,27 +79,35 @@ void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out) { grid::
 void layoutWeekBoxes(const CalendarLayoutInput& in, CalendarLayout& out) {
   grid::begin(in, out, in.area.height);  // no pages: contentHeight and nextScroll stay 0
   const uint32_t weekStart = startOfWeek(in.date, in.firstWeekday);
-  // Portrait: two columns of four, down then across. Landscape: four
-  // columns of two, across then down. The eighth cell holds the week number.
+  // The first four days, then the last three; the big day weighs 2.
   const bool landscape = in.area.width > in.area.height;
-  const int columns = landscape ? 4 : 2;
-  const int rows = landscape ? 2 : 4;
+  const int along = landscape ? in.area.width : in.area.height;
   const int line = std::max<int>(in.lineHeight, 8);
-  for (int cell = 0; cell < 8; ++cell) {
-    const int column = landscape ? cell % 4 : cell / 4;
-    const int row = landscape ? cell / 4 : cell % 4;
+  const int32_t first = dayNumber(weekStart);
+  const bool todayShown = in.today >= weekStart && in.today <= addDays(weekStart, 6);
+  const int big = static_cast<int>(dayNumber(todayShown ? in.today : in.date) - first);
+  const auto weight = [big](const int d) { return d == big ? 2 : 1; };
+  for (int cell = 0; cell < 7; ++cell) {
+    const int group = cell < 4 ? 0 : 1;
+    int total = 0;
+    int before = 0;
+    for (int d = group * 4; d <= (group == 0 ? 3 : 6); ++d) {
+      total += weight(d);
+      if (d < cell) before += weight(d);
+    }
+    const int start = along * before / total;
+    const int end = along * (before + weight(cell)) / total;
     FrameRect rect;
-    rect.x = static_cast<int16_t>(in.area.x + in.area.width * column / columns);
-    rect.width = static_cast<int16_t>(in.area.x + in.area.width * (column + 1) / columns - rect.x);
-    rect.y = static_cast<int16_t>(in.area.y + in.area.height * row / rows);
-    rect.height = static_cast<int16_t>(in.area.y + in.area.height * (row + 1) / rows - rect.y);
-    if (cell == 7) {
-      CalendarBox number;
-      number.kind = CalendarBox::Kind::WeekNumber;
-      number.date = weekStart;
-      number.rect = rect;
-      out.boxes.push_back(number);
-      continue;
+    if (landscape) {
+      rect.x = static_cast<int16_t>(in.area.x + start);
+      rect.width = static_cast<int16_t>(end - start);
+      rect.y = static_cast<int16_t>(in.area.y + in.area.height * group / 2);
+      rect.height = static_cast<int16_t>(in.area.y + in.area.height * (group + 1) / 2 - rect.y);
+    } else {
+      rect.x = static_cast<int16_t>(in.area.x + in.area.width * group / 2);
+      rect.width = static_cast<int16_t>(in.area.x + in.area.width * (group + 1) / 2 - rect.x);
+      rect.y = static_cast<int16_t>(in.area.y + start);
+      rect.height = static_cast<int16_t>(end - start);
     }
     CalendarBox day;
     day.kind = CalendarBox::Kind::DayBox;

@@ -829,7 +829,7 @@ Week boxes share one view class: their range and step are the same, and
   the hour labels belong to no day. The week number is drawn in the
   corner above the labels. Landscape keeps one untimed row, so its 168 px
   page shows two hours.
-- **Week boxes (owner, 2026-12-09):** seven day boxes and the week number
+- **Week boxes (owner, 2026-12-09; replaced by D36 in 16.3):** seven day boxes and the week number
   in the eighth cell: two columns of four in portrait (down, then across),
   four columns of two in landscape (across, then down), which the owner
   chose because in landscape (216 px high) two columns of four would leave
@@ -1294,12 +1294,16 @@ the week-number box wasted space, and the link popups too long to use.
   Calendar and a contact's New in the Calendar still assume events.
 - **Week boxes (owner: "Day double, 2 columns").** The week number moves to
   the title and its cell goes. Portrait keeps two columns in date order
-  (Monday to Thursday, then Friday to Sunday); the shown day gets twice the
+  (Monday to Thursday, then Friday to Sunday); the big day gets twice the
   height of the others in its column, so with it in the right-hand column
-  the eight cells are filled exactly, and in the left-hand column the left
+  all four rows line up, and in the left-hand column the left
   boxes are a fifth of the height and the right ones a third. Landscape
-  keeps two rows of four across and the shown day is twice as wide in its
-  row. The shown day is the view's date, which is today after Today.
+  has the same two groups as rows (four across, then three across the
+  full width), the big day twice as wide in its row. The big day is today
+  when today is in the week, otherwise the view's date.
+  **As built (16.3):** `layoutWeekBoxes()`; a box next to the big day in
+  its portrait column is 107 px, the date and two lines (or one and
+  "N more"); landscape boxes are 108 px high as before.
   Rejected: the shown day across the top (reading order lost) and equal
   boxes (no emphasis).
 - **Link search screen (owner: "Search row + role tabs").** One pushed
