@@ -18,15 +18,18 @@ constexpr int kWeekUntimedRowsLandscape = 1;
 void weekGridPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool downBar) {
   grid::begin(in, out, kMinTouchSize, downBar);
   grid::Page page{in, out};
-  const int left = in.area.x + in.labelWidth;
-  const int width = std::max(0, in.area.width - in.labelWidth);
+  const int labels = in.hours ? in.labelWidth : 0;
+  const int left = in.area.x + labels;
+  const int width = std::max(0, in.area.width - labels);
   const uint32_t weekStart = startOfWeek(in.date, in.firstWeekday);
 
-  CalendarBox number;  // in the corner above the hour labels
-  number.kind = CalendarBox::Kind::WeekNumber;
-  number.date = weekStart;
-  number.rect = {in.area.x, in.area.y, in.labelWidth, kMinTouchSize};
-  out.boxes.push_back(number);
+  if (in.hours) {
+    CalendarBox number;  // in the corner above the hour labels
+    number.kind = CalendarBox::Kind::WeekNumber;
+    number.date = weekStart;
+    number.rect = {in.area.x, in.area.y, in.labelWidth, kMinTouchSize};
+    out.boxes.push_back(number);
+  }
   grid::dayHeaders(in, out, left, width);
 
   grid::Column columns[7];
@@ -43,10 +46,11 @@ void weekGridPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool
   }
 
   // Untimed entries above the hours, at most kWeekUntimedRows per day; the
-  // last row says how many more when they don't fit.
+  // last row says how many more when they don't fit. Without hours, every
+  // entry has its row, by pages.
   const int rowHeight = std::max<int>(in.rowHeight, kMinTouchSize);
   const bool landscape = in.area.width > in.area.height;
-  const size_t cap = landscape ? kWeekUntimedRowsLandscape : kWeekUntimedRows;
+  const size_t cap = !in.hours ? mostUntimed : landscape ? kWeekUntimedRowsLandscape : kWeekUntimedRows;
   const int rows = static_cast<int>(std::min(mostUntimed, cap));
   for (int r = 0; r < rows; ++r) {
     for (int c = 0; c < 7; ++c) {
@@ -65,7 +69,7 @@ void weekGridPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool
       page.whole(box, r * rowHeight, rowHeight);
     }
   }
-  out.contentHeight = grid::hours(page, columns, 7, rows * rowHeight);
+  out.contentHeight = in.hours ? grid::hours(page, columns, 7, rows * rowHeight) : rows * rowHeight;
 }
 
 }  // namespace

@@ -2,6 +2,30 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 16.1-16.2: Calendar Events / Tasks modes)
+
+- The Calendar's notebook chip is now an Events / Tasks switch (saved,
+  area 8 tag 6). Events mode has no tasks; Tasks mode has no events,
+  birthdays or anniversaries, the Day view and Week grid lose their hours,
+  and today lists every undone overdue task first, oldest first, marked
+  with its due date (day number only in narrow Week grid columns and
+  Month titles). New follows the mode and uses the default notebook;
+  templates stay in Events mode (a task copy has no due date).
+- `PimStore::tasksDueBetween()` now carries every undone non-repeating
+  task, not only floating ones; only the Calendar calls it.
+- Committed 16.1 and 16.2 together: the data source change is unusable
+  without the switch.
+- Review (4 reviewers, 1 round, no blockers). Fixed: the switch now
+  changes in RAM even if its save fails; carried tasks marked in Week grid
+  and Month; oldest first; stale comments and design/HANDOVER passages;
+  spec states the repeating-task exception, the week number in the title
+  and templates in Events mode only; a test for a done non-floating task.
+- Open for the owner: "Floating to-do" now behaves like "To-do" in the
+  Calendar (every overdue task is carried); search from the Calendar and a
+  contact's New in the Calendar still assume events; Week grid task
+  titles are cut short in 68 px columns. Device: redraw time with about
+  1,000 overdue tasks.
+
 ## 2026-12-11 (owner review: suggestion bar fit, plan for group 16)
 
 - Owner accepted 7.4. Fixed long suggestions being cut ("Challeng…" hid

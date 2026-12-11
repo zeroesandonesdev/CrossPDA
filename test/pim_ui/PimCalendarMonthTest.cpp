@@ -29,7 +29,7 @@ struct Month {
 
   Month(const PimStore& store, uint32_t date, bool titles = false, FrameRect area = kPortrait) {
     const CalendarView& v = calendarView(CalendarViewId::Month);
-    source.build(store, v.range(date, Weekday::Monday), 20261209);
+    source.build(store, v.range(date, Weekday::Monday), 20261209, CalendarMode::Events);
     in.area = area;
     in.date = date;
     in.today = 20261209;
@@ -78,7 +78,7 @@ TEST(PimCalendarMonth, GridOfWeeks) {
   EXPECT_TRUE(month.day(20261130)->outside);  // greyed
   EXPECT_TRUE(month.day(20270103)->outside);
   EXPECT_FALSE(month.day(20261231)->outside);
-  EXPECT_EQ(month.day(20261130)->rect.x, 40);  // after the week numbers
+  EXPECT_EQ(month.day(20261130)->rect.x, 40);       // after the week numbers
   EXPECT_EQ(month.day(20261130)->rect.y, 88 + 28);  // under the weekday names
 
   // Tapping a day opens its Day view.
@@ -162,7 +162,7 @@ TEST(PimCalendarMonth, SmallTextKeepsTheRules) {
   in.source = &source;
   in.monthTitles = true;
   in.lineHeight = 16;
-  source.build(s.store, calendarView(CalendarViewId::Month).range(in.date, Weekday::Monday), 0);
+  source.build(s.store, calendarView(CalendarViewId::Month).range(in.date, Weekday::Monday), 0, CalendarMode::Events);
 
   in.area = kPortrait;
   layoutMonth(in, layout);
@@ -192,7 +192,7 @@ TEST(PimCalendarMonth, SundayFirst) {
   in.date = 20270815;
   in.firstWeekday = Weekday::Sunday;
   in.source = &source;
-  source.build(s.store, calendarView(CalendarViewId::Month).range(in.date, Weekday::Sunday), 0);
+  source.build(s.store, calendarView(CalendarViewId::Month).range(in.date, Weekday::Sunday), 0, CalendarMode::Events);
   layoutMonth(in, layout);
   std::vector<CalendarBox> names;
   size_t weeks = 0;

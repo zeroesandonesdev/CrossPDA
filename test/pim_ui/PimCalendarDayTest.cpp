@@ -28,7 +28,7 @@ struct Day {
   CalendarLayoutInput in;
 
   Day(const PimStore& store, uint32_t date, int16_t scroll = 0) {
-    source.build(store, calendarView(CalendarViewId::Day).range(date, Weekday::Monday), date);
+    source.build(store, calendarView(CalendarViewId::Day).range(date, Weekday::Monday), date, CalendarMode::Events);
     in.area = kArea;
     in.date = date;
     in.today = date;
@@ -148,7 +148,7 @@ TEST(PimCalendarDay, PagesShowWholeRowsAndHours) {
   in.source = &source;
   in.dayStartHour = 0;
   in.dayEndHour = 24;
-  source.build(s.store, DateRange{20270803, 20270803}, 0);
+  source.build(s.store, DateRange{20270803, 20270803}, 0, CalendarMode::Events);
   layoutDay(in, layout);
   // The first page: no bar above, a bar below; nine whole hours in 440 px.
   EXPECT_EQ(layout.scrollTop, kArea.y + 48);
@@ -225,9 +225,10 @@ TEST(PimCalendarDay, NearMidnightAndLongDays) {
   late.startTime = 23 * 60 + 45;  // no end
   ASSERT_TRUE(s.store.createItem(late));
   for (int i = 0; i < 800; ++i) {
-    Item task = store_test::withRoles("Overdue", kRoleTask);
-    task.dueDate = 20270803;
-    ASSERT_TRUE(s.store.createItem(task));
+    Item allDay = store_test::withRoles("All day", kRoleEvent);
+    allDay.startDate = 20270803;
+    allDay.allDay = true;
+    ASSERT_TRUE(s.store.createItem(allDay));
   }
   CalendarDataSource source;
   CalendarLayout layout;
@@ -235,7 +236,7 @@ TEST(PimCalendarDay, NearMidnightAndLongDays) {
   in.area = kArea;
   in.date = 20270803;
   in.source = &source;
-  source.build(s.store, DateRange{20270803, 20270803}, 0);
+  source.build(s.store, DateRange{20270803, 20270803}, 0, CalendarMode::Events);
   layoutDay(in, layout);
   EXPECT_EQ(layout.contentHeight, 800 * 48 + (24 - 8) * 48);  // no int16 wrap
   EXPECT_EQ(layout.nextScroll, 9 * 48);                       // 440 px under the strip, less the bar below
@@ -251,4 +252,35 @@ TEST(PimCalendarDay, NearMidnightAndLongDays) {
   EXPECT_EQ(block->minutes, 23 * 60 + 45);
   EXPECT_EQ(block->rect.y, layout.scrollTop);
   EXPECT_EQ(block->rect.height, 48);
+}
+
+// Spec "Tasks of the day": a list of the day's tasks, with no hours.
+TEST(PimCalendarDay, TasksHaveNoHours) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  for (const char* title : {"Archive", "Bins"}) {
+    Item task = store_test::withRoles(title, kRoleTask);
+    task.dueDate = 20270803;
+    ASSERT_TRUE(s.store.createItem(task));
+  }
+  CalendarDataSource source;
+  source.build(s.store, DateRange{20270802, 20270808}, 20270803, CalendarMode::Tasks);
+  CalendarLayout layout;
+  CalendarLayoutInput in;
+  in.area = kArea;
+  in.date = 20270803;
+  in.source = &source;
+  in.hours = false;
+  layoutDay(in, layout);
+  int rows = 0;
+  for (const CalendarBox& b : layout.boxes) {
+    EXPECT_NE(b.kind, CalendarBox::Kind::HourLine);
+    if (b.kind == CalendarBox::Kind::EntryRow) {
+      ++rows;
+      EXPECT_EQ(b.rect.x, 0);
+      EXPECT_EQ(b.rect.width, 480);
+    }
+  }
+  EXPECT_EQ(rows, 2);
+  EXPECT_EQ(layout.contentHeight, 2 * kMinTouchSize);
 }

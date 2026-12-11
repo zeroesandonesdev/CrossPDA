@@ -401,6 +401,7 @@ come with task 11.1):
 | 3 | Month view titles | `bool` | false = marks for a day's items; true = the start of their titles (portrait only: landscape always shows marks) |
 | 4 | last view used | `u8` | 0 = Day, 1 = Week grid, 2 = Week boxes, 3 = Month; the Calendar reopens in it (or in the row's first view, if it was taken out) |
 | 5 | view row | `bytes` | the shown views' ids (as tag 4), left to right; 1–4 bytes, each id once, else all four in id order. Always written. A view a newer firmware adds is hidden in a row saved before it. |
+| 6 | last mode used | `bool` | false = Events, true = Tasks; the Calendar reopens in it |
 
 Private records shown (with the PIN, task 11.1) gets its tag in this area
 too. Whether the last view used stays on one device is decided with sync.
@@ -436,7 +437,8 @@ Every field the specs require has a tag above:
   CrossPDA settings (type `0x14`).
 - **`pim-appearance`, `pim-home`:** settings areas 2 and 3.
 - **`pim-item-screens`:** settings area 8 (Day view hours, Month titles,
-  the last view used for "Reopening", the view row) and area 9 (the
+  the last view used for "Reopening", the view row, the last Events / Tasks
+  mode) and area 9 (the
   templates notebook).
 - **`pim-text-entry`:** settings area 7 (word list, auto-capitalise,
   double-space full stop) and area 10 (the user's learned words).

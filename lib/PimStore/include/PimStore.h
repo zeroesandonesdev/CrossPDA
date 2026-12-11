@@ -309,9 +309,9 @@ class PimStore {
   // The calendar's tasks from `from` to `to` (inclusive), in no particular
   // order: each dated task on its due date, done or not; a repeating task on
   // each rule date after the last one handled, but before `today` only on
-  // the latest missed one; an undone floating task due earlier also on
-  // `today` (spec pim-item-screens "Day view"). `today` 0: no missed rule
-  // and no carrying.
+  // the latest missed one; an undone task due earlier, floating or not,
+  // also on `today` (spec pim-item-screens "What each Calendar mode
+  // shows"). `today` 0: no missed rule and no carrying.
   struct DueTask {
     RecordId task{};
     uint32_t date = 0;     // the due date

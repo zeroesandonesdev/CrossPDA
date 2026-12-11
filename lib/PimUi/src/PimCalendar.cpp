@@ -110,7 +110,7 @@ int weekNumber(const uint32_t weekStart) {
 }
 
 void CalendarDataSource::build(const PimStore& store, const DateRange range, const uint32_t today,
-                               const RecordId& notebook) {
+                               const CalendarMode mode) {
   all.clear();
   dayFirst.clear();
   shown = range;
@@ -119,30 +119,8 @@ void CalendarDataSource::build(const PimStore& store, const DateRange range, con
   const uint32_t days = std::min<uint32_t>(static_cast<uint32_t>(dayNumber(range.last) - firstDay) + 1, kMaxDays);
   shown.last = addDays(range.first, static_cast<int32_t>(days) - 1);
 
-  // The notebook and those below it, when one is shown.
-  PVector<RecordId> scope;
-  if (!isZeroId(notebook)) {
-    scope.push_back(notebook);
-    for (size_t i = 0; i < scope.size(); ++i) {
-      for (const RecordId& child : store.childNotebooks(scope[i])) {
-        // Synced moves can join notebooks in a loop: add each once.
-        if (std::find(scope.begin(), scope.end(), child) == scope.end()) scope.push_back(child);
-      }
-    }
-  }
-  RecordId lastScoped{};
-  bool lastInScope = true;
-  const auto inScope = [&](const RecordId& id) {
-    if (scope.empty()) return true;
-    if (id != lastScoped) {
-      const ItemSummary* s = store.summary(id);
-      lastScoped = id;
-      lastInScope = s && std::find(scope.begin(), scope.end(), store.notebookOf(*s)) != scope.end();
-    }
-    return lastInScope;
-  };
   const auto add = [&](const uint32_t on, CalendarEntry entry) {
-    if (on < shown.first || on > shown.last || !inScope(entry.item)) return;
+    if (on < shown.first || on > shown.last) return;
     entry.day = static_cast<uint8_t>(dayNumber(on) - firstDay);
     all.push_back(entry);
   };
@@ -159,57 +137,59 @@ void CalendarDataSource::build(const PimStore& store, const DateRange range, con
     return lastMark;
   };
 
-  for (const PimStore::Occurrence& o : store.eventOccurrences(shown.first, shown.last)) {
-    CalendarEntry e;
-    e.kind = CalendarEntry::Kind::Event;
-    e.item = o.item;
-    e.series = o.series;
-    e.date = o.date;
-    e.endDate = std::max(o.endDate, o.date);
-    e.startTime = o.startTime;
-    e.endTime = o.endTime;
-    e.repeating = o.repeating;
-    e.marked = markOf(o.item);
-    const uint32_t from = std::max(e.date, shown.first);
-    const uint32_t to = std::min(e.endDate, shown.last);
-    for (uint32_t d = from; d <= to; d = addDays(d, 1)) add(d, e);
-  }
-
-  for (const PimStore::DueTask& t : store.tasksDueBetween(shown.first, shown.last, today)) {
-    const ItemSummary* s = store.summary(t.task);
-    if (!s) continue;
-    CalendarEntry e;
-    e.kind = CalendarEntry::Kind::Task;
-    e.item = t.task;
-    e.date = e.endDate = t.date;
-    e.repeating = t.repeating;
-    e.done = s->is(ItemSummary::kDone) && !t.repeating;
-    e.carried = t.shownOn != t.date;
-    e.marked = markOf(t.task);
-    add(t.shownOn, e);
-  }
-
-  // Birthdays and anniversaries show every year, without the year: 29
-  // February is shown on the 28th in other years.
-  const int firstYear = static_cast<int>(shown.first / 10000);
-  const int lastYear = static_cast<int>(shown.last / 10000);
-  store.forEachItem([&](const ItemSummary& s) {
-    if (s.birthday == 0 && s.anniversary == 0) return;
-    const uint16_t dates[] = {s.birthday, s.anniversary};
-    for (int k = 0; k < 2; ++k) {
-      const int month = dates[k] / 100;
-      if (month < 1 || month > 12 || dates[k] % 100 == 0) continue;
-      for (int year = firstYear; year <= lastYear; ++year) {
-        const int day = std::min(dates[k] % 100, daysInMonth(year, month));
-        CalendarEntry e;
-        e.kind = k == 0 ? CalendarEntry::Kind::Birthday : CalendarEntry::Kind::Anniversary;
-        e.item = s.id;
-        e.date = e.endDate = static_cast<uint32_t>(year * 10000 + month * 100 + day);
-        e.marked = markOf(s.id);
-        add(e.date, e);
-      }
+  if (mode == CalendarMode::Tasks) {
+    for (const PimStore::DueTask& t : store.tasksDueBetween(shown.first, shown.last, today)) {
+      const ItemSummary* s = store.summary(t.task);
+      if (!s) continue;
+      CalendarEntry e;
+      e.kind = CalendarEntry::Kind::Task;
+      e.item = t.task;
+      e.date = e.endDate = t.date;
+      e.repeating = t.repeating;
+      e.done = s->is(ItemSummary::kDone) && !t.repeating;
+      e.carried = t.shownOn != t.date;
+      e.marked = markOf(t.task);
+      add(t.shownOn, e);
     }
-  });
+  } else {
+    for (const PimStore::Occurrence& o : store.eventOccurrences(shown.first, shown.last)) {
+      CalendarEntry e;
+      e.kind = CalendarEntry::Kind::Event;
+      e.item = o.item;
+      e.series = o.series;
+      e.date = o.date;
+      e.endDate = std::max(o.endDate, o.date);
+      e.startTime = o.startTime;
+      e.endTime = o.endTime;
+      e.repeating = o.repeating;
+      e.marked = markOf(o.item);
+      const uint32_t from = std::max(e.date, shown.first);
+      const uint32_t to = std::min(e.endDate, shown.last);
+      for (uint32_t d = from; d <= to; d = addDays(d, 1)) add(d, e);
+    }
+
+    // Birthdays and anniversaries show every year, without the year: 29
+    // February is shown on the 28th in other years.
+    const int firstYear = static_cast<int>(shown.first / 10000);
+    const int lastYear = static_cast<int>(shown.last / 10000);
+    store.forEachItem([&](const ItemSummary& s) {
+      if (s.birthday == 0 && s.anniversary == 0) return;
+      const uint16_t dates[] = {s.birthday, s.anniversary};
+      for (int k = 0; k < 2; ++k) {
+        const int month = dates[k] / 100;
+        if (month < 1 || month > 12 || dates[k] % 100 == 0) continue;
+        for (int year = firstYear; year <= lastYear; ++year) {
+          const int day = std::min(dates[k] % 100, daysInMonth(year, month));
+          CalendarEntry e;
+          e.kind = k == 0 ? CalendarEntry::Kind::Birthday : CalendarEntry::Kind::Anniversary;
+          e.item = s.id;
+          e.date = e.endDate = static_cast<uint32_t>(year * 10000 + month * 100 + day);
+          e.marked = markOf(s.id);
+          add(e.date, e);
+        }
+      }
+    });
+  }
 
   std::sort(all.begin(), all.end(), [&store](const CalendarEntry& a, const CalendarEntry& b) {
     if (a.day != b.day) return a.day < b.day;
@@ -217,6 +197,7 @@ void CalendarDataSource::build(const PimStore& store, const DateRange range, con
     const int ob = order(b);
     if (oa != ob) return oa < ob;
     if (a.startTime != b.startTime) return a.startTime < b.startTime;
+    if (a.carried && b.carried && a.date != b.date) return a.date < b.date;  // the oldest first
     if (a.item != b.item) {
       // Entries come from live summaries, so both are there.
       const ItemSummary* sa = store.summary(a.item);

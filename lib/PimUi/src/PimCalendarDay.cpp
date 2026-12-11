@@ -14,8 +14,9 @@ void dayPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool down
 
   grid::Column column;
   column.date = in.date;
-  column.x = in.area.x + in.labelWidth;
-  column.width = std::max(0, in.area.width - in.labelWidth);
+  const int labels = in.hours ? in.labelWidth : 0;
+  column.x = in.area.x + labels;
+  column.width = std::max(0, in.area.width - labels);
   if (in.source) column.entries = in.source->entries(in.date, column.count);
 
   // Untimed entries, which the source puts first, then the hours.
@@ -31,7 +32,7 @@ void dayPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool down
     page.whole(box, y, rowHeight);
     y += rowHeight;
   }
-  out.contentHeight = grid::hours(page, &column, 1, y);
+  out.contentHeight = in.hours ? grid::hours(page, &column, 1, y) : y;
 }
 
 }  // namespace

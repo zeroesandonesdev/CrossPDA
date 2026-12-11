@@ -205,7 +205,7 @@ PVector<PimStore::DueTask> PimStore::tasksDueBetween(uint32_t from, uint32_t to,
     const RepeatInfo* repeat = repeatOf(s.id);
     if (repeat == nullptr) {
       if (s.dueDate >= from && s.dueDate <= to) out.push_back(DueTask{s.id, s.dueDate, s.dueDate, false});
-      const bool carried = s.is(ItemSummary::kFloating) && !s.is(ItemSummary::kDone) && s.dueDate < today;
+      const bool carried = !s.is(ItemSummary::kDone) && s.dueDate < today;
       if (carried && today >= from && today <= to) out.push_back(DueTask{s.id, s.dueDate, today, false});
       return;
     }

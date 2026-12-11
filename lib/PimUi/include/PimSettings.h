@@ -74,6 +74,7 @@ struct CalendarSettings {
   uint8_t dayEndHour = 18;   // 1-24, after the start
   bool monthTitles = false;  // Month view: titles in the days, not marks
   uint8_t lastView = 0;      // the Calendar reopens in it
+  bool showTasks = false;    // true: the Calendar reopens in Tasks mode
   // Every view id once: the row's views left to right (the first
   // viewCount), then the hidden ones in id order. Change it only through
   // showView() and moveView().

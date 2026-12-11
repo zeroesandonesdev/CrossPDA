@@ -222,7 +222,7 @@ The Calendar SHALL show items from every notebook and SHALL NOT have a notebook 
 - **THEN** it reads Tasks and the Week grid shows the week's tasks
 
 ### Requirement: What each Calendar mode shows
-In Events mode every view SHALL show events, birthdays and anniversaries and no tasks; an item that is both a task and an event SHALL show as an event. In Tasks mode every view SHALL show tasks by due date and no events, birthdays or anniversaries, and today SHALL also list each undone task due earlier, first and marked with its due date.
+In Events mode every view SHALL show events, birthdays and anniversaries and no tasks; an item that is both a task and an event SHALL show as an event. In Tasks mode every view SHALL show tasks by due date and no events, birthdays or anniversaries, and today SHALL also list each undone task due earlier, first (the oldest first) and marked with its due date; a repeating task SHALL instead show its latest missed date, as in `pim-recurrence`.
 
 #### Scenario: No tasks among the events
 - **GIVEN** a floating to-do from Monday is not done, and today is Wednesday
@@ -269,7 +269,7 @@ The Day view SHALL show the hours from a user-set start hour to end hour, defaul
 - **THEN** the 06:30 event is shown before 08:00
 
 ### Requirement: Week grid
-The Week grid SHALL show seven day columns with the week number; in Events mode, timed events as blocks in their hours and untimed items above the grid; in Tasks mode, each day's tasks as lines in its column, without hours. Tapping a block SHALL open the event; tapping a day's header SHALL open that day.
+The Week grid SHALL show seven day columns with the week number (in Tasks mode, in the title); in Events mode, timed events as blocks in their hours and untimed items above the grid; in Tasks mode, each day's tasks as lines in its column, without hours. Tapping a block SHALL open the event; tapping a day's header SHALL open that day.
 
 #### Scenario: Week number
 - **WHEN** the week of Monday 7 December 2026 is shown with weeks starting Monday
@@ -307,7 +307,7 @@ The Month view SHALL show the month as a grid with week numbers, days from the n
 - **THEN** the whole month is shown and each day shows marks for its items
 
 ### Requirement: New in the Calendar
-New in the Calendar SHALL offer an Appointment in Events mode, and a To-do due on the shown day or a Floating to-do on the shown day in Tasks mode. Tapping an empty hour in the Events Day view SHALL start a new appointment at that hour. New items SHALL go into the default notebook.
+New in the Calendar SHALL offer an Appointment in Events mode, and a To-do due on the shown day or a Floating to-do on the shown day in Tasks mode. Tapping an empty hour in the Events Day view SHALL start a new appointment at that hour. New items SHALL go into the default notebook. Templates SHALL be offered in Events mode only: a task template's copy has no due date, so it would not show on the day.
 
 #### Scenario: Tap an empty hour
 - **WHEN** the empty 14:00 line in Tuesday's Day view is tapped

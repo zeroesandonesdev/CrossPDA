@@ -29,7 +29,8 @@ class CalendarScreen final : public PimScreen {
   bool actionEnabled(uint8_t index) const override;
   void onAction(uint8_t index) override;
   void onEnterScreen() override;
-  void onNotebookChanged() override;
+  const char* pickerLabel() const override;
+  void onNotebookPicker() override;
   bool onButtonAction(pim::ui::ButtonAction action) override;
   bool onSideHold(bool right) override;
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
@@ -61,6 +62,8 @@ class CalendarScreen final : public PimScreen {
 
   // Written on the loop task under RenderLock; read by the render task.
   pim::ui::CalendarViewId view = pim::ui::CalendarViewId::Day;
+  pim::ui::CalendarMode mode = pim::ui::CalendarMode::Events;  // what `source` holds
+  bool wantTasks = false;                                      // the switch; loop task only
   uint32_t date = 0;
   uint32_t today = 0;
   pim::ui::CalendarDataSource source;

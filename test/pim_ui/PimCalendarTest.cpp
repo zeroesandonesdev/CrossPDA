@@ -54,7 +54,8 @@ TEST(PimCalendar, WeekNumbersAtYearEnds) {
   EXPECT_EQ(weekNumber(20210103), 1);   // Wed 6 Jan 2021
 }
 
-// Spec "Multi-day event", "Floating task at the top", "Birthday in the day view".
+// Spec "Multi-day event", "Birthday in the day view", "No tasks among the
+// events", "Tasks of the day".
 TEST(PimCalendar, DayEntriesInOrder) {
   store_test::Device device;
   store_test::Device::Session s(device);
@@ -73,32 +74,55 @@ TEST(PimCalendar, DayEntriesInOrder) {
   Item todo = store_test::withRoles("Call plumber", kRoleTask);
   todo.dueDate = 20270802;  // Monday
   todo.floating = true;
+  Item invoice = store_test::withRoles("Pay invoice", kRoleTask);
+  invoice.dueDate = 20270801;  // not floating: carried all the same
+  Item today = store_test::withRoles("Archive", kRoleTask);
+  today.dueDate = 20270803;
+  Item both = store_test::withRoles("Dentist", kRoleTask | kRoleEvent);
+  both.dueDate = 20270803;
+  both.startDate = 20270803;
+  both.startTime = 9 * 60;
+  both.endTime = 10 * 60;
   Item bob = store_test::withRoles("Bob Smith", kRoleContact);
   bob.birthday = 803;
   bob.body = "Likes cake";
-  for (Item* item : {&holiday, &meeting, &early, &todo, &bob}) ASSERT_TRUE(s.store.createItem(*item));
+  for (Item* item : {&holiday, &meeting, &early, &todo, &invoice, &today, &both, &bob}) {
+    ASSERT_TRUE(s.store.createItem(*item));
+  }
 
   CalendarDataSource source;
-  source.build(s.store, DateRange{20270803, 20270803}, 20270803);
-  const std::vector<CalendarEntry> day = on(source, 20270803);
-  ASSERT_EQ(day.size(), 5u);
-  EXPECT_EQ(day[0].item, holiday.id);  // untimed: events, birthdays, tasks
+  source.build(s.store, DateRange{20270803, 20270803}, 20270803, CalendarMode::Events);
+  std::vector<CalendarEntry> day = on(source, 20270803);
+  ASSERT_EQ(day.size(), 5u);           // no tasks
+  EXPECT_EQ(day[0].item, holiday.id);  // untimed: events, then birthdays
   EXPECT_FALSE(day[0].timed());
   EXPECT_EQ(day[1].kind, CalendarEntry::Kind::Birthday);
-  EXPECT_TRUE(day[1].marked);  // Bob's card has a body
-  EXPECT_EQ(day[2].item, todo.id);
-  EXPECT_TRUE(day[2].carried);
-  EXPECT_EQ(day[2].date, 20270802u);  // marked with its own date
-  EXPECT_EQ(day[3].item, early.id);   // then timed events by start
+  EXPECT_TRUE(day[1].marked);        // Bob's card has a body
+  EXPECT_EQ(day[2].item, early.id);  // then timed events by start
+  EXPECT_EQ(day[3].item, both.id);   // a task and event shows as an event
+  EXPECT_EQ(day[3].kind, CalendarEntry::Kind::Event);
   EXPECT_EQ(day[4].item, meeting.id);
   EXPECT_EQ(day[4].startTime, 14 * 60);
 
-  // Carried only to today, not to the days between (owner's choice, D22).
-  source.build(s.store, DateRange{20270802, 20270804}, 20270804);
-  EXPECT_EQ(on(source, 20270802).size(), 2u);  // the holiday and the task on its date
-  EXPECT_EQ(on(source, 20270803).size(), 4u);  // no task
-  ASSERT_EQ(on(source, 20270804).size(), 2u);  // the holiday and the carried task
-  EXPECT_TRUE(on(source, 20270804)[1].carried);
+  source.build(s.store, DateRange{20270803, 20270803}, 20270803, CalendarMode::Tasks);
+  day = on(source, 20270803);
+  ASSERT_EQ(day.size(), 4u);  // carried first, the oldest first; then the day's tasks, by title
+  EXPECT_EQ(day[0].item, invoice.id);
+  EXPECT_TRUE(day[0].carried);
+  EXPECT_EQ(day[0].date, 20270801u);  // marked with its own date
+  EXPECT_EQ(day[1].item, todo.id);
+  EXPECT_TRUE(day[1].carried);
+  EXPECT_EQ(day[2].item, today.id);
+  EXPECT_EQ(day[3].item, both.id);
+  EXPECT_EQ(day[3].kind, CalendarEntry::Kind::Task);
+
+  // Carried only to today, not to the days between (D22, D36).
+  source.build(s.store, DateRange{20270801, 20270804}, 20270804, CalendarMode::Tasks);
+  EXPECT_EQ(on(source, 20270801).size(), 1u);  // the invoice on its date
+  EXPECT_EQ(on(source, 20270802).size(), 1u);  // the to-do on its date
+  EXPECT_EQ(on(source, 20270803).size(), 2u);  // Archive and Dentist; nothing carried
+  ASSERT_EQ(on(source, 20270804).size(), 4u);  // everything undone, carried
+  for (const CalendarEntry& e : on(source, 20270804)) EXPECT_TRUE(e.carried);
 }
 
 // A timed event over two days keeps its times but is untimed on each day;
@@ -127,18 +151,22 @@ TEST(PimCalendar, TasksAndLongEvents) {
   for (Item* item : {&overnight, &report, &bins, &posted, &anna}) ASSERT_TRUE(s.store.createItem(*item));
 
   CalendarDataSource source;
-  source.build(s.store, DateRange{20270802, 20270803}, 20270803);
-  const std::vector<CalendarEntry> day = on(source, 20270803);
-  ASSERT_EQ(day.size(), 4u);
+  source.build(s.store, DateRange{20270802, 20270803}, 20270803, CalendarMode::Events);
+  std::vector<CalendarEntry> day = on(source, 20270803);
+  ASSERT_EQ(day.size(), 2u);
   EXPECT_EQ(day[0].item, overnight.id);
   EXPECT_FALSE(day[0].timed());
   EXPECT_EQ(day[0].startTime, 22 * 60);
   EXPECT_EQ(day[1].kind, CalendarEntry::Kind::Anniversary);
-  EXPECT_EQ(day[2].item, bins.id);  // tasks by title
-  EXPECT_TRUE(day[2].repeating);
-  EXPECT_FALSE(day[2].done);
-  EXPECT_EQ(day[3].item, report.id);
-  EXPECT_TRUE(day[3].done);
+
+  source.build(s.store, DateRange{20270802, 20270803}, 20270803, CalendarMode::Tasks);
+  day = on(source, 20270803);
+  ASSERT_EQ(day.size(), 2u);        // the done floating task isn't carried
+  EXPECT_EQ(day[0].item, bins.id);  // tasks by title
+  EXPECT_TRUE(day[0].repeating);
+  EXPECT_FALSE(day[0].done);
+  EXPECT_EQ(day[1].item, report.id);
+  EXPECT_TRUE(day[1].done);
 }
 
 TEST(PimCalendar, RangeAndRepeats) {
@@ -155,7 +183,7 @@ TEST(PimCalendar, RangeAndRepeats) {
   ASSERT_TRUE(s.store.createItem(leap));
 
   CalendarDataSource source;
-  source.build(s.store, calendarView(CalendarViewId::Month).range(20270201, Weekday::Monday), 0);
+  source.build(s.store, calendarView(CalendarViewId::Month).range(20270201, Weekday::Monday), 0, CalendarMode::Events);
   EXPECT_EQ(source.range().first, 20270201u);
   EXPECT_EQ(on(source, 20270206).size(), 1u);
   EXPECT_TRUE(on(source, 20270206)[0].repeating);
@@ -165,20 +193,18 @@ TEST(PimCalendar, RangeAndRepeats) {
   EXPECT_TRUE(on(source, 20270401).empty());  // outside the range
 
   // At most six weeks are built.
-  source.build(s.store, DateRange{20270101, 20271231}, 0);
+  source.build(s.store, DateRange{20270101, 20271231}, 0, CalendarMode::Events);
   EXPECT_EQ(source.range().last, 20270211u);
 }
 
-// The Calendar shows the picked notebook and those below it (spec
-// pim-navigation "Notebook picker"); firstOf() finds a day's first entry.
-TEST(PimCalendar, NotebookScopeAndFirstOf) {
+// The Calendar shows every notebook (spec "Calendar shows events or
+// tasks"); firstOf() finds a day's first entry.
+TEST(PimCalendar, EveryNotebookAndFirstOf) {
   store_test::Device device;
   store_test::Device::Session s(device);
   RecordId garden{};
-  RecordId fence{};
   RecordId work{};
   ASSERT_TRUE(s.store.createNotebook("Garden", RecordId{}, garden));
-  ASSERT_TRUE(s.store.createNotebook("Fence", garden, fence));
   ASSERT_TRUE(s.store.createNotebook("Work", RecordId{}, work));
   const auto add = [&](const char* title, const RecordId& notebook, uint32_t date) {
     Item e = store_test::withRoles(title, kRoleEvent);
@@ -188,20 +214,12 @@ TEST(PimCalendar, NotebookScopeAndFirstOf) {
     ASSERT_TRUE(s.store.createItem(e));
   };
   add("Mow", garden, 20261208);
-  add("Posts", fence, 20261209);
   add("Meeting", work, 20261209);
 
   CalendarDataSource source;
-  source.build(s.store, DateRange{20261207, 20261213}, 0, garden);
-  EXPECT_EQ(source.entryCount(), 2u);  // Mow and Posts, not Meeting
-  ASSERT_EQ(on(source, 20261209).size(), 1u);
+  source.build(s.store, DateRange{20261207, 20261213}, 0, CalendarMode::Events);
+  EXPECT_EQ(source.entryCount(), 2u);
   EXPECT_EQ(source.firstOf(20261209), 1u);
   EXPECT_EQ(source.firstOf(20261207), 0u);
   EXPECT_EQ(source.firstOf(20261214), 2u);  // outside: the end
-
-  source.build(s.store, DateRange{20261207, 20261213}, 0, work);
-  EXPECT_EQ(source.entryCount(), 1u);
-  source.build(s.store, DateRange{20261207, 20261213}, 0);
-  EXPECT_EQ(source.entryCount(), 3u);
-  EXPECT_EQ(source.firstOf(20261209), 1u);
 }

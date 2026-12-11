@@ -23,6 +23,7 @@
 namespace fui = freeink::ui;
 using pim::ui::CalendarBox;
 using pim::ui::CalendarEntry;
+using pim::ui::CalendarMode;
 using pim::ui::CalendarViewId;
 
 namespace {
@@ -71,6 +72,7 @@ CalendarScreen::CalendarScreen(GfxRenderer& renderer, MappedInputManager& mapped
 void CalendarScreen::onEnterScreen() {
   app.on(kViewRowAction, &CalendarScreen::onViewRowEvent, this);
   app.on(kContentAction, &CalendarScreen::onContentEvent, this);
+  wantTasks = PIM_SERVICE.settings().calendar.showTasks;
   // The last view used, or the row's first if it has left the row.
   const pim::ui::CalendarSettings& calendar = PIM_SERVICE.settings().calendar;
   const uint8_t last = pim::ui::viewShown(calendar, calendar.lastView) ? calendar.lastView : calendar.views[0];
@@ -80,18 +82,32 @@ void CalendarScreen::onEnterScreen() {
   show(shown, start != 0 ? start : kNoClockDate);
 }
 
-void CalendarScreen::onNotebookChanged() { show(view, date); }
+const char* CalendarScreen::pickerLabel() const {
+  return mode == CalendarMode::Tasks ? tr(STR_PIM_TASKS) : tr(STR_PIM_EVENTS);
+}
+
+// Spec "Calendar shows events or tasks": one tap switches, and the Calendar
+// reopens in the mode. A failed save still switches; the next save of the
+// view tries again.
+void CalendarScreen::onNotebookPicker() {
+  app.clearTapFlash();
+  wantTasks = !wantTasks;
+  pim::ui::CalendarSettings calendar = PIM_SERVICE.settings().calendar;
+  calendar.showTasks = wantTasks;
+  if (!PIM_SERVICE.setCalendar(calendar)) LOG_ERR("PIM", "Calendar mode not saved");
+  show(view, date);
+}
 
 void CalendarScreen::show(const CalendarViewId shown, const uint32_t day) {
   const uint32_t now = localToday();
   const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
   const pim::ui::CalendarView& calendarView = pim::ui::calendarView(shown);
+  const CalendarMode showing = wantTasks ? CalendarMode::Tasks : CalendarMode::Events;
   pim::ui::CalendarDataSource loaded;
   pim::PVector<pim::PString> loadedTitles;
   if (PIM_SERVICE.isOpen()) {
     const pim::PimStore& store = PIM_SERVICE.store();
-    loaded.build(store, calendarView.range(day, settings.appearance.firstWeekday), now,
-                 PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Calendar));
+    loaded.build(store, calendarView.range(day, settings.appearance.firstWeekday), now, showing);
     // Month with marks draws no titles: don't copy them.
     const bool needTitles = shown != CalendarViewId::Month || settings.calendar.monthTitles;
     if (needTitles) loadedTitles.resize(loaded.entryCount());
@@ -134,6 +150,7 @@ void CalendarScreen::show(const CalendarViewId shown, const uint32_t day) {
   {
     RenderLock lock;
     view = shown;
+    mode = showing;
     date = day;
     today = now;
     source.swap(loaded);
@@ -153,9 +170,11 @@ void CalendarScreen::show(const CalendarViewId shown, const uint32_t day) {
   requestUpdate();
   // Saved when the view changes, so it survives a power-off (one small
   // record each time); a failed save is tried again at the next change.
-  if (viewChanged && settings.calendar.lastView != static_cast<uint8_t>(shown)) {
+  if (viewChanged &&
+      (settings.calendar.lastView != static_cast<uint8_t>(shown) || settings.calendar.showTasks != wantTasks)) {
     pim::ui::CalendarSettings calendar = settings.calendar;
     calendar.lastView = static_cast<uint8_t>(shown);
+    calendar.showTasks = wantTasks;
     if (!PIM_SERVICE.setCalendar(calendar)) LOG_ERR("PIM", "Calendar view not saved");
   }
 }
@@ -338,22 +357,37 @@ void CalendarScreen::chooseViews() {
   });
 }
 
-// Spec "New in the Calendar": on the shown day, in the current notebook.
+// Spec "New in the Calendar": on the shown day, in the default notebook (the
+// Calendar has no notebook choice); events or tasks by the mode.
 void CalendarScreen::newMenu() {
   if (!PIM_SERVICE.isOpen()) return;
-  // The three choices, then the event templates (spec "New from a template").
-  pim::PVector<pim::RecordId> templates = offeredTemplates(pim::kRoleEvent);
-  const char* options[3 + kMaxTemplates] = {tr(STR_PIM_APPOINTMENT), tr(STR_PIM_TODO), tr(STR_PIM_FLOATING_TODO)};
-  templateLabels(templates, options + 3);
-  showOptions(tr(STR_PIM_NEW), options, static_cast<int>(3 + templates.size()), 0,
-              [this, templates = std::move(templates)](const int choice) {
-                if (!PIM_SERVICE.isOpen()) return;
-                const pim::RecordId into = pim::ui::newItemNotebook(
-                    PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Calendar), PIM_SERVICE.store());
-                if (choice == 0) newAppointment(date, into);
-                if (choice == 1 || choice == 2) newTodo(into, choice == 2);
-                if (choice >= 3 && static_cast<size_t>(choice - 3) < templates.size()) {
-                  useTemplate(templates[choice - 3], pim::kRoleEvent, {into, pim::RecordId{}, date});
+  const bool tasks = mode == CalendarMode::Tasks;
+  // The usual choices, then the event templates (spec "New from a template";
+  // a task template's copy has no due date, so it wouldn't show here).
+  pim::PVector<pim::RecordId> templates;
+  if (!tasks) templates = offeredTemplates(pim::kRoleEvent);
+  const size_t fixed = tasks ? 2 : 1;
+  const char* options[2 + kMaxTemplates] = {};
+  if (tasks) {
+    options[0] = tr(STR_PIM_TODO);
+    options[1] = tr(STR_PIM_FLOATING_TODO);
+  } else {
+    options[0] = tr(STR_PIM_APPOINTMENT);
+  }
+  templateLabels(templates, options + fixed);
+  showOptions(tr(STR_PIM_NEW), options, static_cast<int>(fixed + templates.size()), 0,
+              [this, tasks, fixed, templates = std::move(templates)](const int choice) {
+                if (!PIM_SERVICE.isOpen() || choice < 0) return;
+                const pim::RecordId into = pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store());
+                const auto index = static_cast<size_t>(choice);
+                if (index >= fixed) {
+                  if (index - fixed < templates.size()) {
+                    useTemplate(templates[index - fixed], pim::kRoleEvent, {into, pim::RecordId{}, date});
+                  }
+                } else if (tasks) {
+                  newTodo(into, index == 1);
+                } else {
+                  newAppointment(date, into);
                 }
               });
 }
@@ -478,10 +512,7 @@ void CalendarScreen::onBox(const CalendarBox& box) {
     case CalendarBox::Kind::HourLine:
       // Spec "Tap an empty hour".
       if (PIM_SERVICE.isOpen()) {
-        newAppointment(
-            box.date,
-            pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Calendar), PIM_SERVICE.store()),
-            box.minutes);
+        newAppointment(box.date, pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()), box.minutes);
       }
       return;
     default:
@@ -543,6 +574,7 @@ void CalendarScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   in.dayStartHour = settings.calendar.dayStartHour;
   in.dayEndHour = settings.calendar.dayEndHour;
   in.monthTitles = settings.calendar.monthTitles;
+  in.hours = mode == CalendarMode::Events;
   in.scroll = scroll;
   pim::ui::calendarView(view).layout(in, layout);
   layoutLeft = in.area.x;
@@ -640,7 +672,7 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
       }
       if (!compact) {
         if (entry->carried) {
-          // Spec "Floating task at the top": marked with its own date.
+          // Spec "Overdue tasks on today": marked with its own date.
           pim::ui::formatDate(text, sizeof(text), entry->date, pim::ui::DateStyle::Short, order, names);
           const int16_t width = target.measureText(small.font, text, small).width;
           if (right - width > x) {
@@ -656,9 +688,17 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
                         kLinkMark, fui::BitmapMode::Center);
           right = static_cast<int16_t>(right - kPad);
         }
-      } else if (isLine && entry->timed() && view == CalendarViewId::WeekBoxes) {
-        // Week boxes: the time before the title (Month shows titles only).
-        pim::ui::formatTime(text, sizeof(text), entry->startTime, clock24h(), names);
+      } else if (entry->carried || (isLine && entry->timed() && view == CalendarViewId::WeekBoxes)) {
+        // Before the title: a carried task's due date (spec "Overdue tasks
+        // on today"; only its day number in a Week grid column or a Month
+        // day), or in Week boxes the time (Month shows no times).
+        if (entry->carried && view == CalendarViewId::WeekBoxes) {
+          pim::ui::formatDate(text, sizeof(text), entry->date, pim::ui::DateStyle::Short, order, names);
+        } else if (entry->carried) {
+          snprintf(text, sizeof(text), "%u", static_cast<unsigned>(entry->date % 100));
+        } else {
+          pim::ui::formatTime(text, sizeof(text), entry->startTime, clock24h(), names);
+        }
         const int16_t width = target.measureText(small.font, text, small).width;
         target.text(fui::Rect{x, textY, width, lineHeight}, text, small);
         x = static_cast<int16_t>(x + width + kPad);

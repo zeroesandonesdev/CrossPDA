@@ -158,6 +158,9 @@ TEST(PimSettings, CalendarHours) {
   EXPECT_EQ(back.lastView, 0);
   early.lastView = 2;  // Week boxes
   EXPECT_EQ(decodeCalendar(encodeCalendar(early)).lastView, 2);
+  EXPECT_FALSE(back.showTasks);  // Events first
+  early.showTasks = true;
+  EXPECT_TRUE(decodeCalendar(encodeCalendar(early)).showTasks);
 
   // An end not after the start: both defaults.
   PVector<RawField> wrong;
@@ -177,6 +180,7 @@ TEST(PimSettings, CalendarHours) {
   store_test::Device::Session s(device);
   EXPECT_EQ(loadSettings(s.store).calendar.dayStartHour, 6);
   EXPECT_EQ(loadSettings(s.store).calendar.lastView, 2);
+  EXPECT_TRUE(loadSettings(s.store).calendar.showTasks);
 }
 
 // Spec pim-item-screens "Calendar views and the view row": which views, in

@@ -35,10 +35,12 @@ struct Week {
   CalendarLayout layout;
   CalendarLayoutInput in;
 
-  Week(const PimStore& store, CalendarViewId view, uint32_t date, FrameRect area = kPortrait) {
+  Week(const PimStore& store, CalendarViewId view, uint32_t date, FrameRect area = kPortrait,
+       CalendarMode mode = CalendarMode::Events) {
     const CalendarView& v = calendarView(view);
-    source.build(store, v.range(date, Weekday::Monday), date);
+    source.build(store, v.range(date, Weekday::Monday), date, mode);
     in.area = area;
+    in.hours = mode == CalendarMode::Events;
     in.date = date;
     in.today = date;
     in.source = &source;
@@ -207,4 +209,29 @@ TEST(PimCalendarWeek, GridInLandscapeHasOneUntimedRow) {
   for (const CalendarBox& b : week.of(CalendarBox::Kind::HourLine)) hourRows += b.date == 20261207u;
   EXPECT_EQ(hourRows, 1);  // 168 px: one row, an hour and the bar
   EXPECT_EQ(week.of(CalendarBox::Kind::PageDown).size(), 1u);
+}
+
+// Spec "Switching to tasks": the Week grid lists each day's tasks as rows,
+// all of them, with no hours, week number box or label column.
+TEST(PimCalendarWeek, TaskGridHasNoHours) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  for (int i = 0; i < 4; ++i) {
+    Item task = store_test::withRoles("Task", kRoleTask);
+    task.dueDate = 20261209;  // Wednesday
+    ASSERT_TRUE(s.store.createItem(task));
+  }
+  addEvent(s.store, "Meeting", 20261209, 10 * 60, 11 * 60);
+  const Week week(s.store, CalendarViewId::WeekGrid, 20261207, kPortrait, CalendarMode::Tasks);
+  EXPECT_TRUE(week.of(CalendarBox::Kind::WeekNumber).empty());
+  EXPECT_TRUE(week.of(CalendarBox::Kind::HourLine).empty());
+  EXPECT_TRUE(week.of(CalendarBox::Kind::MoreRow).empty());
+  const std::vector<CalendarBox> rows = week.of(CalendarBox::Kind::EntryRow);
+  ASSERT_EQ(rows.size(), 4u);
+  for (const CalendarBox& row : rows) EXPECT_EQ(row.date, 20261209u);
+  const std::vector<CalendarBox> headers = week.of(CalendarBox::Kind::DayHeader);
+  ASSERT_EQ(headers.size(), 7u);
+  EXPECT_EQ(headers[0].rect.x, 0);  // the full width
+  EXPECT_EQ(headers[6].rect.x + headers[6].rect.width, 480);
+  EXPECT_EQ(week.layout.contentHeight, 4 * kMinTouchSize);
 }

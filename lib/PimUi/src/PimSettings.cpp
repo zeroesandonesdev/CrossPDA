@@ -26,6 +26,7 @@ constexpr uint16_t kTagDayEndHour = 2;
 constexpr uint16_t kTagMonthTitles = 3;
 constexpr uint16_t kTagLastView = 4;
 constexpr uint16_t kTagViewRow = 5;
+constexpr uint16_t kTagShowTasks = 6;
 // Area 9.
 constexpr uint16_t kTagTemplatesNotebook = 1;
 // Area 7, typing.
@@ -186,6 +187,8 @@ CalendarSettings decodeCalendar(const PVector<RawField>& fields) {
       if (field.value.size() == 1) settings.monthTitles = field.value[0] != 0;
     } else if (field.tag == kTagLastView) {
       if (readU8(field, 0, kMaxLastView, value)) settings.lastView = value;
+    } else if (field.tag == kTagShowTasks) {
+      if (field.value.size() == 1) settings.showTasks = field.value[0] != 0;
     } else if (field.tag == kTagViewRow) {
       // The shown views' ids in order; kept only if valid (each once).
       bool valid = !field.value.empty() && field.value.size() <= CalendarSettings::kViews;
@@ -221,6 +224,7 @@ PVector<RawField> encodeCalendar(const CalendarSettings& settings) {
   addU8(fields, kTagDayEndHour, settings.dayEndHour);
   addU8(fields, kTagMonthTitles, settings.monthTitles ? 1 : 0);
   addU8(fields, kTagLastView, settings.lastView);
+  addU8(fields, kTagShowTasks, settings.showTasks ? 1 : 0);
   RawField row;
   row.tag = kTagViewRow;
   for (uint8_t i = 0; i < settings.viewCount && i < CalendarSettings::kViews; ++i)
@@ -270,7 +274,7 @@ bool moveView(CalendarSettings& settings, const uint8_t view, const int directio
 
 bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b) {
   return a.dayStartHour == b.dayStartHour && a.dayEndHour == b.dayEndHour && a.monthTitles == b.monthTitles &&
-         a.lastView == b.lastView && a.viewCount == b.viewCount &&
+         a.lastView == b.lastView && a.showTasks == b.showTasks && a.viewCount == b.viewCount &&
          std::equal(a.views, a.views + CalendarSettings::kViews, b.views);
 }
 

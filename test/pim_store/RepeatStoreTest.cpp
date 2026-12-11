@@ -322,7 +322,7 @@ TEST(RepeatingTasks, AllRepeatingTasksInOneQuery) {
 
 // The calendar's due tasks for a range: single dates, done or not; each
 // repeating date after the last one handled, but only the latest missed one
-// before today; undone floating tasks carried to today.
+// before today; undone tasks, floating or not, carried to today.
 TEST(Repeats, TasksDueBetween) {
   Device d;
   Device::Session s(d);
@@ -343,6 +343,13 @@ TEST(Repeats, TasksDueBetween) {
   finished.floating = true;
   finished.done = true;
   ASSERT_TRUE(s.store.createItem(finished));
+  Item late = withRoles("Late", pim::kRoleTask);
+  late.dueDate = 20270110;
+  ASSERT_TRUE(s.store.createItem(late));
+  Item paid = withRoles("Paid", pim::kRoleTask);
+  paid.dueDate = 20270111;
+  paid.done = true;
+  ASSERT_TRUE(s.store.createItem(paid));
 
   // {task, due date, shown on}
   using Row = std::tuple<RecordId, uint32_t, uint32_t>;
@@ -368,16 +375,21 @@ TEST(Repeats, TasksDueBetween) {
   // No today: every date after the last handled one, nothing carried.
   EXPECT_EQ(rows(0), sorted({{floating.id, 20270104, 20270104},
                              {finished.id, 20270104, 20270104},
+                             {late.id, 20270110, 20270110},
+                             {paid.id, 20270111, 20270111},
                              {once.id, 20270115, 20270115},
                              {weekly, 20270119, 20270119},
                              {weekly, 20270126, 20270126}}));
   // Today the 28th: the 19th and 26th were missed and only the 26th counts;
-  // the undone floating task is also on today, the done one isn't.
+  // the undone tasks are also on today, floating or not; done ones aren't.
   EXPECT_EQ(rows(20270128), sorted({{floating.id, 20270104, 20270104},
                                     {finished.id, 20270104, 20270104},
+                                    {late.id, 20270110, 20270110},
+                                    {paid.id, 20270111, 20270111},
                                     {once.id, 20270115, 20270115},
                                     {weekly, 20270126, 20270126},
-                                    {floating.id, 20270104, 20270128}}));
+                                    {floating.id, 20270104, 20270128},
+                                    {late.id, 20270110, 20270128}}));
   EXPECT_TRUE(s.store.tasksDueBetween(20270131, 20270101, 0).empty());
 }
 

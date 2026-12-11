@@ -725,7 +725,8 @@ A shared `CalendarDataSource` builds each day's entries once for the visible
 range and hands the same lists to whichever view is active. The entries are:
 - event occurrences (task 6.2);
 - birthdays and anniversaries;
-- tasks due that day, and floating tasks carried forward.
+- tasks due that day, and floating tasks carried forward (since D36: one
+  mode at a time, and every undone task carried).
 
 The views are listed in one registry table. The view row, the "which views and
 in what order" setting, and Left/Right stepping are all built from that table.
@@ -741,7 +742,9 @@ The Week grid and Week boxes views share one class (see 4.3). The views are
 constant objects (no virtual destructor, no static constructor), so builds
 without the organiser don't keep them.
 
-The data source builds at most six weeks, in three store queries: one
+(Since D36 a build runs either the event query and the birthday pass, or
+the task query, by mode, and takes no notebook.) The data source builds at
+most six weeks, in three store queries: one
 `eventOccurrences()` call, one `PimStore::tasksDueBetween()` call, and one
 pass over the items for birthdays and anniversaries. It runs on the loop
 task; the screen must hold RenderLock while it rebuilds, because the
@@ -753,7 +756,8 @@ are to be filtered here, once, not in each view.
   repeating task shows on each rule date after the last one handled, but
   before today only on the latest missed date, as the Tasks list does (spec
   pim-recurrence). Its dates are never shown done.
-- **Floating tasks (owner, 2026-12-08).** An undone floating task due
+- **Floating tasks (owner, 2026-12-08; widened to every task in Tasks
+  mode by D36).** An undone floating task due
   earlier shows on its own date and on today, marked with its date, and not
   on the days between. The owner chose this Palm Date Book rule over every
   day from the due date, to keep Week and Month views clear. The store's
@@ -765,7 +769,7 @@ are to be filtered here, once, not in each view.
   for 5,000 items. They show every year, also before the year given; 29
   February shows on the 28th in other years.
 - **Order.** A multi-day event is untimed on every day it covers but keeps
-  its times. Entries come untimed first (events, birthdays and
+  its times. (Since D36 the modes don't mix; see D36.) Entries come untimed first (events, birthdays and
   anniversaries, carried tasks, other tasks), then timed events by start.
 - **Marks.** A row is marked when the item has a body or attached items
   (`PimStore::hasAttached()`, which allocates nothing). Birthday rows are
@@ -877,7 +881,8 @@ earlier pages' starts, so Earlier returns exactly. Landscape's Week grid
 then shows one untimed row and one hour per page.
 
 *State.* The data source is built on the loop task for the view's range
-and the notebook picked (the notebook and those below it), with each
+and the notebook picked (the notebook and those below it; since D36 the
+mode, from every notebook), with each
 entry's title copied, as the render task can't read the store; it is
 swapped in under RenderLock. The layout is made on the render task, and
 taps are ignored until the new layout is drawn. The last view used is
@@ -905,6 +910,8 @@ show no time; Week boxes lines do. Private records
 moved to 11.1, which adds the PIN that makes hiding them meaningful.
 
 **As built (4.7), New and the event view (owner, 2026-12-09):**
+- (Since D36: Appointment and event templates in Events mode, To-do and
+  Floating to-do in Tasks mode, in the default notebook.)
 - New is a menu: Appointment, To-do, Floating to-do, all on the shown day
   in the Calendar's notebook (`newItemNotebook`). A to-do stays on the
   Calendar (it is listed on its day); an appointment opens its view.
@@ -1232,7 +1239,7 @@ D3).
 ### D35. New from a template (6.4)
 
 - **Choosing the notebook (owner 2026-12-10):** a "Templates" row in Organiser Settings (after Date order) opens the notebook picker. In this mode its All row reads "None" and picks no notebook (`NotebookPickerScreen` `offersNone`). The choice is kept in settings area 9 (new items, `ItemSettings::templatesNotebook`, docs/pim-record-format.md). The default is none, so nothing changes until it is set. Only items directly in that notebook are templates: an "All in X" row picks X alone. Area 9 is separate from area 4 because a templates notebook belongs with the data and may sync, while area 4 may stay on the device; which areas sync is decided with sync.
-- **New (owner):** with templates for the role New makes, New asks first: one popup with the usual new item ("New note", "New task", "New subtask", "New appointment", "New contact"), then the templates by title (`PimScreen::offerTemplates()`). There is no separate "From template" line, so the spec's wording was changed to match. With no templates, New acts at once, as before. The role follows what New makes on each screen: the Notes, Tasks and Contacts lists, and every record view's New (by its app, as before). A task view's New in Tasks adds the copy as a subtask. The Calendar's New already asks (Appointment / To-do / Floating to-do), so its event templates follow those three lines.
+- **New (owner):** with templates for the role New makes, New asks first: one popup with the usual new item ("New note", "New task", "New subtask", "New appointment", "New contact"), then the templates by title (`PimScreen::offerTemplates()`). There is no separate "From template" line, so the spec's wording was changed to match. With no templates, New acts at once, as before. The role follows what New makes on each screen: the Notes, Tasks and Contacts lists, and every record view's New (by its app, as before). A task view's New in Tasks adds the copy as a subtask. The Calendar's New already asks, so its event templates follow its lines; since D36 only in Events mode.
 - **Which items:** `pim::ui::templatesFor()` (PC-tested) lists the templates notebook's items with the role, not trashed and not subtasks (a subtask comes with its template), by title, at most 20. Templates stay ordinary items, shown in the lists as usual (owner).
 - **The copy:** `pim::ui::newFromTemplate()` (PC-tested) copies what the spec lists: title, body, roles, priority and tags. A private template's copy stays private (owner, 2026-12-11), so its words are not learned (D12). It makes new copies of the subtasks (the whole tree, breadth first without recursion, at most 100 items) and links the same attached items.
   - Dates are not copied, so a task has no due date and is not done. The repeat rule is not copied either, because it needs a date to start from.
@@ -1269,7 +1276,22 @@ the week-number box wasted space, and the link popups too long to use.
   list of the day's tasks and the Week grid seven columns of task lines;
   both page with the Earlier/Later bars like now. Week boxes and Month work
   as in Events mode. New offers To-do and Floating to-do; in Events mode,
-  Appointment (and an empty hour still starts one).
+  Appointment (and an empty hour still starts one). Templates only in
+  Events mode: a task template's copy has no due date (D35), so it would
+  not appear on the shown day.
+- **As built (16.1-16.2):** `CalendarMode` on `CalendarDataSource::build()`
+  (the notebook parameter is gone); `PimStore::tasksDueBetween()` carries
+  every undone non-repeating task (only the Calendar calls it;
+  `tasksDueOn()` keeps the core floating rule, unused for now). Carried
+  tasks come first, the oldest first, marked with their due date: the
+  short date in the Day view and Week boxes, the day number in a Week grid
+  column or a Month title. `CalendarLayoutInput::hours` false gives the
+  Day view and Week grid without hours, label column or week-number box
+  (the number is in the title). `CalendarSettings::showTasks` is area 8
+  tag 6. The switch reuses the title row's picker slot (`pickerLabel()`,
+  `onNotebookPicker()`), as Tasks does for categories; the mode switches
+  in RAM and its save is best effort, like the last view. Search from the
+  Calendar and a contact's New in the Calendar still assume events.
 - **Week boxes (owner: "Day double, 2 columns").** The week number moves to
   the title and its cell goes. Portrait keeps two columns in date order
   (Monday to Thursday, then Friday to Sunday); the shown day gets twice the

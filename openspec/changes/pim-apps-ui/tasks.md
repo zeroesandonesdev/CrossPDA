@@ -80,8 +80,8 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 ## 16. Owner review of 2026-12-11 (before group 8)
 
-- [ ] 16.1 Give the Calendar data source an Events / Tasks mode (D36): Events without tasks; Tasks without events, birthdays and anniversaries, with every undone task due earlier also on today, first and marked; no notebook filter; verify PC tests for both modes and the `pim-item-screens` "Calendar shows events or tasks" scenarios
-- [ ] 16.2 Put the Events / Tasks switch in the Calendar's title row (saved with the last view), show the Tasks Day view and Week grid without hours, make New follow the mode and put new items in the default notebook; verify the Calendar scenarios in the emulator in both modes
+- [x] 16.1 Give the Calendar data source an Events / Tasks mode (D36): Events without tasks; Tasks without events, birthdays and anniversaries, with every undone task due earlier also on today, first and marked; no notebook filter; verify PC tests for both modes and the `pim-item-screens` "Calendar shows events or tasks" scenarios
+- [x] 16.2 Put the Events / Tasks switch in the Calendar's title row (saved with the last view), show the Tasks Day view and Week grid without hours, make New follow the mode and put new items in the default notebook; verify the Calendar scenarios in the emulator in both modes
 - [ ] 16.3 Lay out Week boxes with the week number in the title and the shown day twice the size of the others in its column (portrait) or row (landscape); verify PC tests for both orientations and every weekday, and the "Today is largest" scenario in the emulator
 - [ ] 16.4 Build the link search screen (search row, role tabs, linkable items recent first, narrowed by typing) for every choice of an existing item, and remove the recent items from the Link picker and Add note; verify the `pim-item-screens` link scenarios in the emulator
 

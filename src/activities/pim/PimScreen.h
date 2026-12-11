@@ -67,12 +67,14 @@ class PimScreen : public Activity, protected UiAppHost {
   virtual void onAction(uint8_t index) {}  // clear the tap flash first if it leaves the screen
   // Whether the title row shows the notebook picker (spec pim-navigation),
   // and what it says: the notebook, or All. Tasks puts its category filter
-  // there instead (design D28). Render task, like title().
+  // there instead (design D28), and the Calendar its Events / Tasks switch
+  // (D36). Render task, like title().
   virtual bool filtersByNotebook() const { return true; }
   virtual const char* pickerLabel() const;
-  // Opens the notebook picker over this screen (Tasks: its category
-  // filter). It changes PIM_SERVICE.currentNotebook(appSlot());
-  // onNotebookChanged() then runs on the loop task and this screen redraws.
+  // A tap on that slot. Here: opens the notebook picker, which changes
+  // PIM_SERVICE.currentNotebook(appSlot()); onNotebookChanged() then runs on
+  // the loop task. Tasks opens its category filter and the Calendar switches
+  // mode instead, leaving the notebook alone.
   virtual void onNotebookPicker();
   virtual void onNotebookChanged() {}
   // Asks for a strip redraw when the minute or marks change; loop() calls it

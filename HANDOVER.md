@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) and 7.4 (word suggestions and typing aids) done 2026-12-11. Owner review of 2026-12-11 added group 16 (design D36, D37): Calendar Events/Tasks modes without notebooks (16.1-16.2), Week boxes with the shown day double and no week-number box (16.3), a link search screen with role tabs replacing recent items and long popups (16.4), and one Settings screen for reader and organiser in the organiser's look (16.5-16.6). Standing approval: do 16.1-16.6 in order, committing and pushing each; then ask before group 8 or 7.5 (Bluetooth keyboard, a device task).
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) and 7.4 (word suggestions and typing aids) done 2026-12-11. Owner review of 2026-12-11 added group 16 (design D36, D37): Calendar Events/Tasks modes without notebooks (16.1-16.2), Week boxes with the shown day double and no week-number box (16.3), a link search screen with role tabs replacing recent items and long popups (16.4), and one Settings screen for reader and organiser in the organiser's look (16.5-16.6). 16.1-16.2 done 2026-12-11 (Events / Tasks switch in the Calendar's title row, saved as area 8 tag 6; Tasks mode without hours; New by mode; design D36 "As built"). Standing approval: do 16.1-16.6 in order, committing and pushing each; then ask before group 8 or 7.5 (Bluetooth keyboard, a device task).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -446,9 +446,9 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   - Calendar data (4.1, design D22 "As built"): `lib/PimUi` `PimCalendar.*`:
     the `CalendarView` registry (Day, Week grid, Week boxes, Month; range
     and step per view; `weekNumber()` is ISO), and `CalendarDataSource`,
-    which builds up to six weeks of day entries (events, due and carried
-    floating tasks, birthdays and anniversaries) once per range (5 PC
-    tests). Store additions: `ItemSummary::birthday` / `anniversary`
+    which builds up to six weeks of day entries once per range: events,
+    birthdays and anniversaries, or (Tasks mode, since 16.1) due tasks
+    with every undone overdue task carried to today. Store additions: `ItemSummary::birthday` / `anniversary`
     (month * 100 + day; +8 B per summary), `PimStore::tasksDueBetween()`
     and `PimStore::hasAttached()` (2 PC tests). No screen yet (4.5). Keep
     the views constant objects with no virtual destructor: a static
@@ -493,7 +493,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     box; taps are ignored until the new layout is made (`laidOut`). Pages
     (owner): Earlier/Later bars and holding Left/Right
     (`PimScreen::onSideHold()`, which overrides mapped holds here). Data
-    is built on the loop task for the picked notebook and those below it,
+    is built on the loop task for the mode (Events / Tasks, 16.2; every notebook),
     with titles copied (none for Month with marks), swapped in under
     RenderLock. Without a clock it shows 1 January 2026 and Today does
     nothing. The last view is saved in area 8 tag 4 when it changes.
@@ -508,7 +508,8 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     save. Adding a view: see D22 "Adding a view". Private records in
     Show... moved to 11.1.
   - Calendar New and the event view (4.7, design D22 "As built (4.7)"):
-    New is Appointment / To-do / Floating to-do on the shown day; an empty
+    New is Appointment (Events mode) or To-do / Floating to-do (Tasks
+    mode, since 16.2) on the shown day, in the default notebook; an empty
     hour tap starts an appointment there. `EventViewScreen` (history
     `kScreenEventView`, `anchor.time` = the occurrence) with Details Title,
     Date, Time, Repeat, Location, Add note. Times: hour, then 00/15/30/45
@@ -607,7 +608,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     `ItemSettings`). When that notebook has items with the role New makes,
     New asks first: the usual new item, then the templates by title
     (`PimScreen::offerTemplates()`; the Calendar adds event templates after
-    its three choices). `pim::ui::newFromTemplate()` copies title, body,
+    Appointment, in Events mode only). `pim::ui::newFromTemplate()` copies title, body,
     roles, priority, tags, the subtask tree (breadth first, no recursion,
     at most 100 items) and attached links; no dates, repeat, location or
     contact fields (spec list only). Event templates ask date then start,

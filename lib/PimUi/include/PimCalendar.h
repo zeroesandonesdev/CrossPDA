@@ -24,6 +24,10 @@ struct DateRange {
 
 enum class CalendarViewId : uint8_t { Day = 0, WeekGrid = 1, WeekBoxes = 2, Month = 3 };
 
+// What the Calendar shows (spec pim-item-screens "What each Calendar mode
+// shows"): events, birthdays and anniversaries, or tasks.
+enum class CalendarMode : uint8_t { Events = 0, Tasks = 1 };
+
 // One box a view lays out; the screen draws it by kind and a tap on it
 // hits its date, time or entry.
 struct CalendarBox {
@@ -77,7 +81,10 @@ struct CalendarLayoutInput {
   int16_t labelWidth = 64;             // the hour labels at the left
   int16_t lineHeight = 28;             // a drawn-only line of small text
   bool monthTitles = false;            // Month: titles in the days, not marks
-  int32_t scroll = 0;                  // where the scrolling part starts: 0 or a nextScroll
+  // Day and Week grid: false for tasks, which have no times: rows only, with
+  // no hours, label column or week-number box. Week boxes and Month ignore it.
+  bool hours = true;
+  int32_t scroll = 0;  // where the scrolling part starts: 0 or a nextScroll
 };
 
 struct CalendarLayout {
@@ -143,7 +150,7 @@ struct CalendarEntry {
   uint16_t endTime = ItemSummary::kNoTime;
   bool repeating = false;  // event from a series, or a repeating task
   bool done = false;       // task
-  bool carried = false;    // an undone floating task carried to today
+  bool carried = false;    // an undone task due earlier, carried to today
   bool marked = false;     // the item has a body or attached items
 
   // In an hour slot: a one-day event with a start time. Multi-day events
@@ -180,18 +187,17 @@ void layoutMonth(const CalendarLayoutInput& in, CalendarLayout& out);
 
 class CalendarDataSource {
  public:
-  // Builds the entries of every day in `range` once. A range longer than
-  // kMaxDays is cut to kMaxDays from its start (see range()). `today` (0 if
-  // unknown) is where undone floating tasks due earlier are carried to;
-  // repeating tasks show only their latest missed date before it. With a
-  // `notebook`, only items in it and the notebooks below it are shown
-  // (spec pim-navigation "Notebook picker").
+  // Builds the entries of `mode` for every day in `range` once, from every
+  // notebook. A range longer than kMaxDays is cut to kMaxDays from its start
+  // (see range()). `today` (0 if unknown) is where undone tasks due earlier
+  // are carried to; repeating tasks show only their latest missed date
+  // before it.
   static constexpr uint32_t kMaxDays = 42;  // six weeks: the Month view
-  void build(const PimStore& store, DateRange range, uint32_t today, const RecordId& notebook = {});
+  void build(const PimStore& store, DateRange range, uint32_t today, CalendarMode mode);
   DateRange range() const { return shown; }
-  // The entries of `date`, untimed first (events, birthdays and
-  // anniversaries, carried tasks, other tasks), then timed events by start
-  // time; none outside the range. Valid until the next build().
+  // The entries of `date`: events, birthdays and anniversaries untimed
+  // first, then timed events by start time; or carried tasks (the oldest
+  // first), then the day's tasks. None outside the range. Valid until the next build().
   const CalendarEntry* entries(uint32_t date, size_t& count) const;
   // All the entries, day by day, and where `date`'s entries start; a screen keeps
   // what it draws for each (titles) in the same order.
