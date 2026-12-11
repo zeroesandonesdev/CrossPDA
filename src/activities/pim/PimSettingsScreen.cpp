@@ -164,7 +164,7 @@ const char* PimSettingsScreen::title() const {
     case pim::ui::SettingsPage::Main:
       break;
   }
-  return tr(STR_SETTINGS_TITLE);
+  return tr(STR_PIM_ORGANISER);
 }
 
 void PimSettingsScreen::onEnterScreen() {

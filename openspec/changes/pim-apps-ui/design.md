@@ -1361,6 +1361,27 @@ settings, each where it belongs, in the organiser's look ("Organiser look",
   most; the sections depend on its table and action list, so an upstream
   change there needs a look at this screen (listed in `HANDOVER.md`'s
   merge watch list).
+- **As built (16.5):** the rows of a section and what a tap does moved,
+  with their bodies almost unchanged, from `SettingsActivity` into
+  `SettingsRows` (same files), which talks to its screen through
+  `SettingsRows::Host`: start a child screen, open a Controls group, redraw,
+  re-derive the theme. `SettingsActivity` is one host, so builds without
+  the organiser behave as before (450 B more flash on the default env, from the virtual `Host`; the owner's call). The organiser's hosts
+  are `SettingsScreen` (history kind 2: the six sections, then Organiser)
+  and `SettingsSectionScreen` (kind 16; the section and Controls group in
+  the history anchor), which pages ten-odd rows with Previous / Next, shows
+  check rows as On / Off and other screens as ">", and uses the frame's
+  popup. `SettingsRows` replaces its rows on the loop task while the render task
+  may draw, so the section screen draws from its own copy, refreshed in
+  `loop()` when a host call, `requestUpdate()` or a child screen's return
+  marks it stale. The old organiser page is kind 17, titled Organiser.
+  The sections keep CrossPoint's titles (General shows as "System",
+  Network as "Connectivity"). `ActivityManager::goToSettings()` opens
+  Settings from the reader and after the
+  Wi-Fi restart, with the history reset to Home, Settings (and the
+  section), so Back from there goes to the organiser's home, not the
+  reader's (rejected: a Back that remembers where Settings was opened from,
+  as the history has no entry for CrossPoint's screens).
 
 ## Open Questions
 

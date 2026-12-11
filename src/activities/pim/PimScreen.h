@@ -89,6 +89,9 @@ class PimScreen : public Activity, protected UiAppHost {
                    std::function<void(int)> onSelect);
   // A wrapped message of up to six lines with an OK button. Loop task.
   void showMessage(const char* title, const char* message);
+  // The choice popup itself, for code that drives an OptionPopup (CrossPoint's
+  // settings rows). Create it before the screen is shown.
+  OptionPopup& choicePopup();
   // A Cancel (or `cancelLabel`) / `confirmLabel` popup with a wrapped
   // message of up to six lines; `onConfirm` runs on the loop task.
   void confirmAction(const char* title, const char* message, const char* confirmLabel, std::function<void()> onConfirm,

@@ -32,8 +32,14 @@ class PimNavigation {
     kScreenContactView = 12,
     kScreenSearch = 13,
     kScreenTypingSettings = 14,
-    kScreenLearnedWords = 15
+    kScreenLearnedWords = 15,
+    kScreenSettingsSection = 16,  // anchor.time: settingsAnchor(section, group)
+    kScreenOrganiserSettings = 17
   };
+
+  // A CrossPoint settings section (SettingsSection) and Controls group
+  // (ControlsGroup), as stored in a kScreenSettingsSection entry.
+  static int64_t settingsAnchor(uint8_t section, uint8_t group) { return section | (group << 8); }
 
   // The chosen home screen, with the history reset to it. Today opens the
   // Launcher until Today exists. Called by ActivityManager::goHome(); `clean`
@@ -45,7 +51,12 @@ class PimNavigation {
   static bool openApp(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
   // Opens a screen with no app of its own (shown under Home), adding it to
   // the history.
-  static void openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen);
+  static void openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen,
+                         int64_t anchorTime = 0);
+  // Settings from outside the organiser (the reader, a restart into
+  // Network): the history reset to Home, Settings and, unless `section` is
+  // SettingsSection::End, that section.
+  static void openSettings(GfxRenderer& renderer, MappedInputManager& mappedInput, uint8_t section);
   // Opens a record's view from `app` (a list row or a link), adding it to
   // the history; `date` is the event occurrence opened (0 = its first).
   static void openItem(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen, pim::ui::AppSlot app,

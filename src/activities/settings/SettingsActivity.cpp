@@ -105,7 +105,7 @@ bool belongsToControlsGroup(const SettingInfo& setting, ControlsGroup group) {
 constexpr size_t EXTRA_ROWS_PER_SECTION = 6;
 }  // namespace
 
-void SettingsActivity::rebuildSettings() {
+void SettingsRows::rebuildSettings() {
   // Pick up any fonts uploaded/deleted over the web server since the last
   // reader activity ran — otherwise the font-family picker shows stale list.
   sdFontSystem.refreshIfDirty();
@@ -205,16 +205,29 @@ void SettingsActivity::rebuildSettings() {
     addAction(SettingsSection::General, StrId::STR_SD_FIRMWARE_UPDATE, SettingAction::SdFirmwareUpdate);
   }
   addAction(SettingsSection::General, StrId::STR_ABOUT, SettingAction::About);
-  rebuildRowItems();
+  host.settingsRowsRebuilt();
 }
+
+SettingsRows::SettingsRows(GfxRenderer& renderer, MappedInputManager& mappedInput, OptionPopup& optionPopup, Host& host,
+                           const SettingsSection section, const ControlsGroup controlsGroup)
+    : renderer(renderer),
+      mappedInput(mappedInput),
+      optionPopup(optionPopup),
+      host(host),
+      section(section),
+      controlsGroup(controlsGroup) {}
 
 SettingsActivity::SettingsActivity(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                    const SettingsSection section, const ControlsGroup controlsGroup)
-    : UiListActivity("Settings", renderer, mappedInput), section(section), controlsGroup(controlsGroup) {}
+    : UiListActivity("Settings", renderer, mappedInput),
+      rows_(renderer, mappedInput, optionPopup, *this, section, controlsGroup) {}
 
 void SettingsActivity::onEnter() {
   UiListActivity::onEnter();
+  rows_.onEnter();
+}
 
+void SettingsRows::onEnter() {
   preserveQuickResumeTimeoutOn =
       SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT;
   quickResumeTimeoutAutoEnabled = false;
@@ -228,6 +241,7 @@ void SettingsActivity::onEnter() {
 // buildScreen(), which only refreshes rowValues_ content and rowItems_[].value
 // pointers in place.
 void SettingsActivity::rebuildRowItems() {
+  const std::vector<SettingInfo>& settings = rows_.rows();
   rowValues_.assign(settings.size(), std::string());
   rowItems_.clear();
   rowItems_.reserve(settings.size());
@@ -239,7 +253,7 @@ void SettingsActivity::rebuildRowItems() {
   }
 }
 
-const char* SettingsActivity::headerTitle() const {
+const char* SettingsRows::title() const {
   switch (controlsGroup) {
     case ControlsGroup::Power:
       return tr(STR_POWER_BUTTON);
@@ -261,11 +275,23 @@ void SettingsActivity::activateIndex(const int index) {
   // a lingering tap flash would gray an unrelated element.
   app.clearTapFlash();
   nav.selected = index;
-  toggleSelectedSetting();
+  rows_.activate(index);
+  // Rows can appear/disappear with a change (e.g. the footnote-back toggle).
+  nav.selected = std::min(index, static_cast<int>(rows_.rows().size()) - 1);
   requestUpdate();
 }
 
-void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::* valuePtr) {
+void SettingsActivity::openControlsGroup(const ControlsGroup group) {
+  // The activity stack owns the child until Back returns to this menu.
+  auto activity = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, SettingsSection::Controls, group);
+  if (!activity) {
+    LOG_ERR("SET", "OOM: Controls settings (%u bytes)", static_cast<unsigned>(sizeof(SettingsActivity)));
+    return;
+  }
+  startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
+}
+
+void SettingsRows::applyUiSettingChange(uint8_t CrossPointSettings::* valuePtr) {
   // Theme changes take effect immediately, on this screen — reload the theme
   // and re-derive the app's tokens so the very next repaint is in the new look.
   if (valuePtr != &CrossPointSettings::uiTheme) {
@@ -281,9 +307,9 @@ bool SettingsActivity::handleCustomInput() {
   return optionPopup.handleInput(mappedInput, [this] { requestUpdate(); });
 }
 
-void SettingsActivity::toggleSelectedSetting() {
+void SettingsRows::activate(const int index) {
   mappedInput.resetHomeButtonInput();
-  const int selectedSetting = nav.selected;
+  const int selectedSetting = index;
   if (selectedSetting < 0 || selectedSetting >= static_cast<int>(settings.size())) {
     return;
   }
@@ -374,13 +400,7 @@ void SettingsActivity::toggleSelectedSetting() {
           default:
             break;  // Only the four group actions reach this branch.
         }
-        // The activity stack owns the child until Back returns to this menu.
-        auto activity = makeUniqueNoThrow<SettingsActivity>(renderer, mappedInput, SettingsSection::Controls, group);
-        if (!activity) {
-          LOG_ERR("SET", "OOM: Controls settings (%u bytes)", static_cast<unsigned>(sizeof(SettingsActivity)));
-          return;
-        }
-        startActivityForResult(std::move(activity), [this](const ActivityResult&) { requestUpdate(); });
+        host.openControlsGroup(group);
         return;
       }
       case SettingAction::HomeButton: {
@@ -572,11 +592,9 @@ void SettingsActivity::toggleSelectedSetting() {
   const auto valuePtr = setting.valuePtr;  // rebuildSettings() replaces `setting`
   rebuildSettings();
   applyUiSettingChange(valuePtr);
-  // Rows can appear/disappear with a change (e.g. the footnote-back toggle).
-  nav.selected = std::min(selectedSetting, static_cast<int>(settings.size()) - 1);
 }
 
-void SettingsActivity::syncQuickResumeTimeoutForSleepScreen(bool sleepScreenChanged, bool quickResumeTimeoutChanged) {
+void SettingsRows::syncQuickResumeTimeoutForSleepScreen(bool sleepScreenChanged, bool quickResumeTimeoutChanged) {
   if (quickResumeTimeoutChanged) {
     preserveQuickResumeTimeoutOn =
         SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT;
@@ -599,7 +617,7 @@ void SettingsActivity::syncQuickResumeTimeoutForSleepScreen(bool sleepScreenChan
   }
 }
 
-void SettingsActivity::openSleepTimeoutPicker() {
+void SettingsRows::openSleepTimeoutPicker() {
   startActivityForResult(
       std::make_unique<IntervalSelectionActivity>(
           renderer, mappedInput, "SleepTimeoutInterval", StrId::STR_TIME_TO_SLEEP, SETTINGS.sleepTimeoutMinutes,
@@ -614,7 +632,7 @@ void SettingsActivity::openSleepTimeoutPicker() {
       });
 }
 
-std::string SettingsActivity::settingValueText(const SettingInfo& setting) {
+std::string SettingsRows::settingValueText(const SettingInfo& setting) {
   if (setting.action == SettingAction::UiFont) {
     const char* name = sdFontSystem.activeUiFontName();
     return name[0] == '\0' ? tr(STR_DEFAULT_VALUE) : name;
@@ -664,18 +682,14 @@ void SettingsActivity::buildScreen(UiScreen& screen) {
   // rowItems_ (label/actionValue) was built by rebuildRowItems(); only the
   // live value text needs refreshing here, by assigning into the existing
   // rowValues_ strings (no vector growth).
+  const std::vector<SettingInfo>& settings = rows_.rows();
   for (size_t i = 0; i < settings.size(); i++) {
     const auto& setting = settings[i];
-    const auto labels = setting.enumLabels();
-    const bool checkbox = setting.type == SettingType::TOGGLE ||
-                          (setting.type == SettingType::ENUM && setting.enumStringValues.empty() &&
-                           labels.size() == 2 && labels[0] == StrId::STR_STATE_OFF && labels[1] == StrId::STR_STATE_ON);
-    if (checkbox && (setting.valuePtr || setting.valueGetter)) {
-      const bool checked = setting.valuePtr ? SETTINGS.*(setting.valuePtr) != 0 : setting.valueGetter() != 0;
+    if (SettingsRows::isCheckbox(setting)) {
       rowValues_[i].clear();
-      GUI.setCheckboxRow(rowItems_[i], checked);
+      GUI.setCheckboxRow(rowItems_[i], SettingsRows::isChecked(setting));
     } else {
-      rowValues_[i] = settingValueText(setting);
+      rowValues_[i] = SettingsRows::settingValueText(setting);
       rowItems_[i].value = rowValues_[i].empty() ? nullptr : rowValues_[i].c_str();
     }
   }
@@ -695,6 +709,7 @@ void SettingsActivity::buildScreen(UiScreen& screen) {
 }
 
 void SettingsActivity::drawFooter() {
+  const std::vector<SettingInfo>& settings = rows_.rows();
   const int selected = nav.selected;
   const bool picker =
       selected >= 0 && selected < static_cast<int>(settings.size()) &&
@@ -705,7 +720,7 @@ void SettingsActivity::drawFooter() {
 }
 
 void SettingsActivity::render(RenderLock&& lock) {
-  if (std::exchange(redrawFontPopupBackground, false) && optionPopup.isActive()) {
+  if (std::exchange(rows_.redrawFontPopupBackground, false) && optionPopup.isActive()) {
     renderer.clearScreen();
     drawChrome();
     renderUi();

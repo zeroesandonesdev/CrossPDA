@@ -322,7 +322,12 @@ void ActivityManager::goToUsbDrive() {
 }
 
 void ActivityManager::goToSettings(const SettingsSection openSection) {
+#if CROSSPDA_PIM
+  // One Settings for the reader and the organiser (CrossPDA D37).
+  PimNavigation::openSettings(renderer, mappedInput, static_cast<uint8_t>(openSection));
+#else
   replaceActivity(std::make_unique<SettingsListActivity>(renderer, mappedInput, openSection));
+#endif
 }
 
 void ActivityManager::goToFileBrowser(std::string path) {

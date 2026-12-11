@@ -16,6 +16,8 @@
 #include "PimService.h"
 #include "PimSettingsScreen.h"
 #include "SearchResultsScreen.h"
+#include "SettingsScreen.h"
+#include "SettingsSectionScreen.h"
 #include "TaskViewScreen.h"
 #include "TasksListScreen.h"
 #include "TrashScreen.h"
@@ -34,6 +36,12 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
                                       MappedInputManager& mappedInput) {
   switch (entry.screen) {
     case PimNavigation::kScreenSettings:
+      return std::make_unique<SettingsScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenSettingsSection:
+      return std::make_unique<SettingsSectionScreen>(renderer, mappedInput,
+                                                     static_cast<SettingsSection>(entry.anchor.time & 0xFF),
+                                                     static_cast<ControlsGroup>((entry.anchor.time >> 8) & 0xFF));
+    case PimNavigation::kScreenOrganiserSettings:
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Main);
     case PimNavigation::kScreenButtonSettings:
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Buttons);
@@ -110,12 +118,26 @@ bool PimNavigation::openApp(GfxRenderer& renderer, MappedInputManager& mappedInp
   return true;
 }
 
-void PimNavigation::openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const ScreenKind screen) {
+void PimNavigation::openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const ScreenKind screen,
+                               const int64_t anchorTime) {
   pim::ui::HistoryEntry entry;
   entry.screen = screen;
   entry.app = pim::ui::AppSlot::Home;
+  entry.anchor.time = anchorTime;
   PIM_SERVICE.history().push(entry);
   activityManager.replaceActivity(makeScreen(entry, renderer, mappedInput));
+}
+
+void PimNavigation::openSettings(GfxRenderer& renderer, MappedInputManager& mappedInput, const uint8_t section) {
+  pim::ui::HistoryEntry settings;
+  settings.screen = kScreenSettings;
+  PIM_SERVICE.history().resetTo(homeEntry(), &settings);
+  if (section == static_cast<uint8_t>(SettingsSection::End)) {
+    activityManager.replaceActivity(makeScreen(settings, renderer, mappedInput));
+    return;
+  }
+  openScreen(renderer, mappedInput, kScreenSettingsSection,
+             settingsAnchor(section, static_cast<uint8_t>(ControlsGroup::Root)));
 }
 
 void PimNavigation::openItem(GfxRenderer& renderer, MappedInputManager& mappedInput, const ScreenKind screen,

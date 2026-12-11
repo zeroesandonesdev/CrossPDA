@@ -141,6 +141,11 @@ void PimScreen::showOptions(const char* title, const char* const* labels, const 
   requestUpdate();
 }
 
+OptionPopup& PimScreen::choicePopup() {
+  if (!popup) popup = std::make_unique<OptionPopup>();
+  return *popup;
+}
+
 void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo) {
   if (!PIM_SERVICE.isOpen()) return;
   // The note editor; its first line becomes the title.

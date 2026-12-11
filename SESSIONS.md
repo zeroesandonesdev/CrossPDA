@@ -2,6 +2,37 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 16.5: one Settings screen)
+
+- CrossPoint's section logic (rows, toggles, popups, sub-screens) moved from
+  `SettingsActivity` into `SettingsRows` in the same files, behind a
+  `Host` interface, so the organiser can show the same rows (D37 says
+  shared, not copied). Builds without the organiser behave as before.
+- New `SettingsScreen` (top level: System, Display, Reader, Controls,
+  Library, Connectivity, Organiser) and `SettingsSectionScreen` (a section
+  or Controls group in the organiser's look). The Launcher tile and the
+  reader's Settings both open it; the old organiser page is "Organiser".
+- Emulator: top level from the Launcher and from the books home; System
+  toggle saved to `settings.json` and back; Display popup (Refresh
+  Frequency) saved and restored; Time to Sleep sub-screen returns with the
+  new value (restored); Controls > Side buttons; Reader > Text Settings
+  and back; Connectivity; Library; Organiser. After review: UI theme to
+  Lyra and back from a section screen (frame redraws, taps still work),
+  Refresh Library (index rebuilt, screen returns), Controls > Home Button
+  Gestures and back. Every changed value was set back.
+- Sizes: x4pro 5,727,306 B (CrossPoint's section list is no longer linked),
+  default 5,477,481 B (+450 B, from the virtual `Host`; needs the owner's OK).
+- Review (2 reviewers covering the four areas, no blockers). Fixed: values
+  changed by a CrossPoint sub-screen stayed stale on return (ActivityManager
+  redraws without `requestUpdate()`; the child's handler now marks the copy
+  stale); a value refresh no longer drops taps; rows per page capped at 16
+  (stack, tap budget); the checkbox helpers inline (default env 494 B to
+  450 B); stale HANDOVER/design text.
+- Open: Back from Settings opened in the reader goes to the organiser's
+  home. Not checked in the emulator: the build without the organiser (the
+  emulator runs the X4 Pro build), Wi-Fi restart into Network, UI font
+  load failure, language change.
+
 ## 2026-12-11 (pim-apps-ui 16.4: link search screen)
 
 - New `LinkSearchScreen`: a search row (tap to type; Back clears it), the
