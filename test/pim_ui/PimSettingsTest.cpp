@@ -104,10 +104,10 @@ TEST(PimSettings, UnknownFieldsAreKept) {
   EXPECT_EQ(kept->value, (PVector<uint8_t>{1, 2, 3}));
   EXPECT_EQ(findTag(out, 1)->value[0], 0);  // Small
 
-  HomeSettings h = decodeHome({field(1, {1}), field(9, {7})});
+  HomeSettings h = decodeHome({field(1, {1}), field(40, {7})});
   EXPECT_EQ(h.home, HomeScreen::Launcher);
   const PVector<RawField> homeOut = encodeHome(h);
-  ASSERT_NE(findTag(homeOut, 9), nullptr);
+  ASSERT_NE(findTag(homeOut, 40), nullptr);
 }
 
 TEST(PimSettings, NewStoreLoadsDefaults) {
@@ -283,4 +283,62 @@ TEST(PimSettings, TypingRoundTripsAndChecksTheListName) {
   }
   store_test::Device::Session s(device);
   EXPECT_EQ(loadSettings(s.store).typing.wordList, "en-US");
+}
+
+// Spec pim-timeline "What the timeline shows is configurable", "Reach": area 3 tags 3-11.
+TEST(PimSettings, TimelineRoundTrips) {
+  HomeSettings home;
+  EXPECT_TRUE(sameTimelineSettings(decodeHome({}).timeline, TimelineSettings{}));
+  EXPECT_EQ(decodeHome({}).timeline.daysBack, 30);
+  EXPECT_EQ(decodeHome({}).timeline.daysAhead, 90);
+
+  home.timeline.notes = false;
+  home.timeline.birthdays = false;
+  home.timeline.daysBack = 7;
+  home.timeline.daysAhead = 365;
+  pim::RecordId a{};
+  a[0] = 1;
+  pim::RecordId b{};
+  b[0] = 2;
+  home.timeline.notebooks.push_back(a);
+  home.timeline.notebooks.push_back(b);
+  const PVector<RawField> fields = encodeHome(home);
+  const RawField* ahead = findTag(fields, 11);
+  ASSERT_NE(ahead, nullptr);
+  ASSERT_EQ(ahead->value.size(), 2u);
+  EXPECT_EQ(ahead->value[0], 365 & 0xFF);  // little-endian
+  EXPECT_EQ(ahead->value[1], 365 >> 8);
+  const HomeSettings back = decodeHome(fields);
+  EXPECT_TRUE(sameTimelineSettings(back.timeline, home.timeline));
+  EXPECT_TRUE(back.unknown.empty());
+
+  TimelineSettings other = home.timeline;
+  other.dueTasks = false;
+  EXPECT_FALSE(sameTimelineSettings(other, home.timeline));
+
+  // A bool of the wrong size keeps its default; timeline tags among unknown ones round-trip.
+  const HomeSettings mixed =
+      decodeHome({field(30, {1}), field(5, {0, 0}), field(4, {0}), field(31, {2, 3}), field(11, {200, 0})});
+  EXPECT_TRUE(mixed.timeline.notes);
+  EXPECT_FALSE(mixed.timeline.completedTasks);
+  EXPECT_EQ(mixed.timeline.daysAhead, 200);
+  ASSERT_EQ(mixed.unknown.size(), 2u);
+  const HomeSettings mixedBack = decodeHome(encodeHome(mixed));
+  EXPECT_TRUE(sameTimelineSettings(mixedBack.timeline, mixed.timeline));
+  ASSERT_EQ(mixedBack.unknown.size(), 2u);
+  EXPECT_EQ(mixedBack.unknown[1].value, (PVector<uint8_t>{2, 3}));
+
+  // Days are capped at 365; a wrong size keeps the default.
+  const HomeSettings capped = decodeHome({field(10, {0xFF, 0x7F}), field(11, {5})});
+  EXPECT_EQ(capped.timeline.daysBack, 365);
+  EXPECT_EQ(capped.timeline.daysAhead, 90);
+
+  // Stored and read back through the store.
+  store_test::Device device;
+  {
+    store_test::Device::Session s(device);
+    ASSERT_TRUE(saveHome(s.store, home));
+  }
+  store_test::Device::Session s(device);
+  EXPECT_TRUE(sameTimelineSettings(loadSettings(s.store).home.timeline, home.timeline));
 }

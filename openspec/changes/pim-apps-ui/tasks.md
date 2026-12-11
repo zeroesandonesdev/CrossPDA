@@ -90,7 +90,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 ## 8. Today and the timeline
 
-- [ ] 8.1 Write the timeline page builder (D9) in `lib/PimUi`: anchor and direction in, one page and the next/previous anchors out, merging the time index, occurrences and due/birthday sources, day headers, settings filters; verify PC tests for every `pim-timeline` scenario and that building a page touches only nearby entries
+- [x] 8.1 Write the timeline page builder (D9) in `lib/PimUi`: anchor and direction in, one page and the next/previous anchors out, merging the time index, occurrences and due/birthday sources, day headers, settings filters; verify PC tests for every `pim-timeline` scenario and that building a page touches only nearby entries
 - [ ] 8.2 Build Today: the timeline around the Now block with user-chosen widgets (reading widget on by default), paging, returning to Now, entries opening their record; verify the `pim-home` and `pim-timeline` scenarios in the emulator
 
 ## 9. Weather

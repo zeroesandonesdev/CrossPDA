@@ -42,4 +42,9 @@ uint32_t startOfWeek(uint32_t date, Weekday first);
 // The weekday shown in week-view column 0-6.
 Weekday weekdayInColumn(int column, Weekday first);
 
+// A birthday or anniversary (month * 100 + day) in `year`, as YYYYMMDD; a day
+// past the month's end (29 February in a common year) falls on its last day.
+// 0 if the month or day is not valid.
+uint32_t yearlyDate(uint16_t monthDay, int year);
+
 }  // namespace pim::ui

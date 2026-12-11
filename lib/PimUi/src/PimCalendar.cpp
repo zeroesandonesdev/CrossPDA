@@ -176,14 +176,13 @@ void CalendarDataSource::build(const PimStore& store, const DateRange range, con
       if (s.birthday == 0 && s.anniversary == 0) return;
       const uint16_t dates[] = {s.birthday, s.anniversary};
       for (int k = 0; k < 2; ++k) {
-        const int month = dates[k] / 100;
-        if (month < 1 || month > 12 || dates[k] % 100 == 0) continue;
         for (int year = firstYear; year <= lastYear; ++year) {
-          const int day = std::min(dates[k] % 100, daysInMonth(year, month));
+          const uint32_t date = yearlyDate(dates[k], year);
+          if (date == 0) break;
           CalendarEntry e;
           e.kind = k == 0 ? CalendarEntry::Kind::Birthday : CalendarEntry::Kind::Anniversary;
           e.item = s.id;
-          e.date = e.endDate = static_cast<uint32_t>(year * 10000 + month * 100 + day);
+          e.date = e.endDate = date;
           e.marked = markOf(s.id);
           add(e.date, e);
         }

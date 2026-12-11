@@ -363,12 +363,16 @@ choice for an existing setting needs a new tag.
 | 5 | first day of the week | `u8` | 1 = Monday ... 7 = Sunday |
 | 6 | date order | `u8` | 0 = day-month-year, 1 = month-day-year, 2 = year-month-day |
 
-**Area 3, home and timeline** (spec `pim-home`):
+**Area 3, home and timeline** (specs `pim-home`, `pim-timeline`):
 
 | Tag | Field | Type | Values (default first) |
 | --- | --- | --- | --- |
 | 1 | home screen | `u8` | 0 = Today, 1 = Launcher |
 | 2 | pinned notebook | `id`, repeated | In the order pinned, at most 8 (spec `pim-navigation` notebook picker; Today's pinned-notebooks widget). Absent = none. |
+| 3–8 | timeline shows: past events, completed tasks, notes created or edited, future events, tasks due, birthdays and anniversaries | `bool` | true (spec `pim-timeline` "What the timeline shows is configurable") |
+| 9 | timeline notebook | `id`, repeated | The timeline shows only these notebooks and the notebooks below them; at most 16. Absent = every notebook. A notebook that no longer exists is ignored; if none is left, every notebook is shown. |
+| 10 | timeline days back | `u16` | 30, 0–365; a larger value is read as 365 |
+| 11 | timeline days ahead | `u16` | 90, 0–365; a larger value is read as 365 |
 
 **Area 4, navigation and buttons** (spec `pim-navigation`):
 

@@ -16,6 +16,15 @@ constexpr uint16_t kTagDateOrder = 6;
 // Area 3, home and timeline.
 constexpr uint16_t kTagHomeScreen = 1;
 constexpr uint16_t kTagPinnedNotebook = 2;  // repeated
+constexpr uint16_t kTagShowPastEvents = 3;
+constexpr uint16_t kTagShowCompletedTasks = 4;
+constexpr uint16_t kTagShowNotes = 5;
+constexpr uint16_t kTagShowFutureEvents = 6;
+constexpr uint16_t kTagShowDueTasks = 7;
+constexpr uint16_t kTagShowBirthdays = 8;
+constexpr uint16_t kTagTimelineNotebook = 9;  // repeated
+constexpr uint16_t kTagDaysBack = 10;
+constexpr uint16_t kTagDaysAhead = 11;
 // Area 4, buttons: tags 1-6 are Home tap, Home hold, Left tap, Left hold,
 // Right tap, Right hold.
 constexpr uint16_t kTagFirstButton = 1;
@@ -49,6 +58,26 @@ void addU8(PVector<RawField>& fields, uint16_t tag, uint8_t value) {
   field.tag = tag;
   field.value.push_back(value);
   fields.push_back(std::move(field));
+}
+
+// A u16 (little-endian) capped at `high`.
+bool readU16(const RawField& field, uint16_t high, uint16_t& out) {
+  if (field.value.size() != 2) return false;
+  out = std::min<uint16_t>(static_cast<uint16_t>(field.value[0] | (field.value[1] << 8)), high);
+  return true;
+}
+
+void addU16(PVector<RawField>& fields, uint16_t tag, uint16_t value) {
+  RawField field;
+  field.tag = tag;
+  field.value.push_back(static_cast<uint8_t>(value & 0xFF));
+  field.value.push_back(static_cast<uint8_t>(value >> 8));
+  fields.push_back(std::move(field));
+}
+
+// bool: any non-zero value is true (docs/pim-record-format.md).
+void readBool(const RawField& field, bool& out) {
+  if (field.value.size() == 1) out = field.value[0] != 0;
 }
 
 bool readId(const RawField& field, RecordId& out) {
@@ -123,6 +152,7 @@ PVector<RawField> encodeAppearance(const AppearanceSettings& settings) {
 
 HomeSettings decodeHome(const PVector<RawField>& fields) {
   HomeSettings settings;
+  TimelineSettings& timeline = settings.timeline;
   uint8_t value = 0;
   for (const RawField& field : fields) {
     RecordId id{};
@@ -130,6 +160,24 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
       if (readU8(field, 0, 1, value)) settings.home = static_cast<HomeScreen>(value);
     } else if (field.tag == kTagPinnedNotebook) {
       if (readId(field, id)) addDecodedId(settings.pinnedNotebooks, id, kMaxPinnedNotebooks);
+    } else if (field.tag == kTagShowPastEvents) {
+      readBool(field, timeline.pastEvents);
+    } else if (field.tag == kTagShowCompletedTasks) {
+      readBool(field, timeline.completedTasks);
+    } else if (field.tag == kTagShowNotes) {
+      readBool(field, timeline.notes);
+    } else if (field.tag == kTagShowFutureEvents) {
+      readBool(field, timeline.futureEvents);
+    } else if (field.tag == kTagShowDueTasks) {
+      readBool(field, timeline.dueTasks);
+    } else if (field.tag == kTagShowBirthdays) {
+      readBool(field, timeline.birthdays);
+    } else if (field.tag == kTagTimelineNotebook) {
+      if (readId(field, id)) addDecodedId(timeline.notebooks, id, kMaxTimelineNotebooks);
+    } else if (field.tag == kTagDaysBack) {
+      readU16(field, kMaxTimelineDays, timeline.daysBack);
+    } else if (field.tag == kTagDaysAhead) {
+      readU16(field, kMaxTimelineDays, timeline.daysAhead);
     } else {
       settings.unknown.push_back(field);
     }
@@ -141,6 +189,16 @@ PVector<RawField> encodeHome(const HomeSettings& settings) {
   PVector<RawField> fields;
   addU8(fields, kTagHomeScreen, static_cast<uint8_t>(settings.home));
   addIds(fields, kTagPinnedNotebook, settings.pinnedNotebooks);
+  const TimelineSettings& timeline = settings.timeline;
+  addU8(fields, kTagShowPastEvents, timeline.pastEvents ? 1 : 0);
+  addU8(fields, kTagShowCompletedTasks, timeline.completedTasks ? 1 : 0);
+  addU8(fields, kTagShowNotes, timeline.notes ? 1 : 0);
+  addU8(fields, kTagShowFutureEvents, timeline.futureEvents ? 1 : 0);
+  addU8(fields, kTagShowDueTasks, timeline.dueTasks ? 1 : 0);
+  addU8(fields, kTagShowBirthdays, timeline.birthdays ? 1 : 0);
+  addIds(fields, kTagTimelineNotebook, timeline.notebooks);
+  addU16(fields, kTagDaysBack, timeline.daysBack);
+  addU16(fields, kTagDaysAhead, timeline.daysAhead);
   addUnknown(fields, settings.unknown);
   return fields;
 }
@@ -270,6 +328,12 @@ bool moveView(CalendarSettings& settings, const uint8_t view, const int directio
     return true;
   }
   return false;
+}
+
+bool sameTimelineSettings(const TimelineSettings& a, const TimelineSettings& b) {
+  return a.pastEvents == b.pastEvents && a.completedTasks == b.completedTasks && a.notes == b.notes &&
+         a.futureEvents == b.futureEvents && a.dueTasks == b.dueTasks && a.birthdays == b.birthdays &&
+         a.notebooks == b.notebooks && a.daysBack == b.daysBack && a.daysAhead == b.daysAhead;
 }
 
 bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b) {

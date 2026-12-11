@@ -45,10 +45,29 @@ struct AppearanceSettings {
 constexpr size_t kMaxPinnedNotebooks = 8;
 constexpr size_t kMaxRecentNotebooks = 3;
 
+constexpr size_t kMaxTimelineNotebooks = 16;
+constexpr uint16_t kMaxTimelineDays = 365;
+
+// What Today's timeline shows (spec pim-timeline "What the timeline shows is
+// configurable", "Reach"). Stored in area 3.
+struct TimelineSettings {
+  bool pastEvents = true;
+  bool completedTasks = true;
+  bool notes = true;  // notes created or edited
+  bool futureEvents = true;
+  bool dueTasks = true;
+  bool birthdays = true;  // birthdays and anniversaries
+  // Only these notebooks and those below them; empty: every notebook.
+  PVector<RecordId> notebooks;
+  uint16_t daysBack = 30;   // 0-365
+  uint16_t daysAhead = 90;  // 0-365
+};
+
 struct HomeSettings {
   HomeScreen home = HomeScreen::Today;
   // Notebooks pinned in the picker, in pin order; Today's widget shows them too.
   PVector<RecordId> pinnedNotebooks;
+  TimelineSettings timeline;
   PVector<RawField> unknown;
 };
 
@@ -123,8 +142,10 @@ struct PimSettings {
 // A missing or out-of-range field keeps its default.
 AppearanceSettings decodeAppearance(const PVector<RawField>& fields);
 PVector<RawField> encodeAppearance(const AppearanceSettings& settings);
+// Timeline days above 365 are read as 365.
 HomeSettings decodeHome(const PVector<RawField>& fields);
 PVector<RawField> encodeHome(const HomeSettings& settings);
+bool sameTimelineSettings(const TimelineSettings& a, const TimelineSettings& b);
 NavigationSettings decodeNavigation(const PVector<RawField>& fields);
 PVector<RawField> encodeNavigation(const NavigationSettings& settings);
 // Hours that don't leave the end after the start fall back to both defaults;

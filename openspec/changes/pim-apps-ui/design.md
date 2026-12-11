@@ -283,6 +283,30 @@ same page.
 - **Alternative rejected:** building the whole reach into a list on open. A
   365-day reach with weekly repeats is thousands of rows.
 
+- **As built (8.1, 2026-12-11):** `pim::ui::buildTimelinePage()` in
+  `lib/PimUi` `PimTimeline.*` (20 PC tests). A page is filled from an
+  exclusive `TimelineKey` anchor in one direction, a window of dates at a
+  time: 7 days, doubling after an empty window up to 56, so a sparse reach
+  takes few windows and a dense one stays small. Only the `maxRows` rows
+  nearest the anchor are kept while building (a bulk import of 300 notes
+  holds 12). The time index (notes, completed tasks) is read per window;
+  events, due tasks and birthdays scan every item once per window, and
+  repeating tasks' dates are read once per page. A page never holds both
+  sides; `reachesNow` tells the screen to show the Now block. The key packs
+  into the history's `ScrollAnchor` (49 bits; 0 is Now); a page is
+  restored by rebuilding from the request anchor with the same today and
+  minute. Ties at one time go by kind (the Calendar's order) then record
+  ID, not title, so a kept anchor still works after a rename or delete.
+  Owner choices (2026-12-11): overdue tasks and missed dates of repeating
+  tasks show on today with their date, oldest first; multi-day events
+  show on every day they cover (day n of m); an item that is a note and a
+  done task shows once, at the later time, as a done task, and as a note
+  when completed tasks are hidden (a note that is also an event shows as a
+  note only when both event filters are off). The settings are stored in
+  area 3 (tags 3-11, days capped at 365); a Today row on the Organiser
+  page comes in 8.2. Birthdays use `yearlyDate()`, shared with the
+  Calendar. Open: shared items (sync), weather on headers (group 9).
+
 ### D10. Bodies: Markdown underneath, formatted on screen
 
 **One parser for viewing and editing.** A small parser in `lib/PimUi` turns a

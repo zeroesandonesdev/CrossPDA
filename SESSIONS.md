@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 8.1: timeline page builder; small-device budget)
+
+- Owner settled the flash rule: strict for X4/X3 (ESP32-C3) builds, a
+  1 KB flash / 0 static RAM / 256 B temporary heap budget for organiser
+  changes in total, recorded in HANDOVER.md; 16.5's 450 B and ~20 B heap
+  accepted within it.
+- 8.1: `pim::ui::buildTimelinePage()` (`lib/PimUi` `PimTimeline.*`),
+  written by a forked agent and checked here. Windows of 7 days doubling
+  to 56 after empty ones; only the nearest `maxRows` rows kept; anchors
+  packed into `ScrollAnchor` (0 is Now). Timeline settings stored in area
+  3, tags 3-11 (docs/pim-record-format.md). `yearlyDate()` now shared by
+  the Calendar and the timeline.
+- Owner choices: overdue tasks and missed repeating dates on today with
+  their date; multi-day events on every day; a note that is a done task
+  once (as a note if completed tasks are hidden); settings on the
+  Organiser page (8.2).
+- Reviews: two, then a follow-up. Fixed: a zero anchor opened 30 days back;
+  the restore recipe could drop an entry; sparse pages scanned the store
+  many times; dense windows could hold ~70 KB; duplicate birthday rules.
+  Not done as asked: ties by title (kept by record ID so anchors survive
+  renames). GCC 15 `-Wstringop-overflow` in `PimSettings.cpp` is older
+  than this change (host build only).
+- 1,690 PC tests pass. Sizes: x4pro 5,729,814 B (+1,100 B, settings code;
+  the builder is linked from 8.2), default 5,477,465 B (unchanged).
+
 ## 2026-12-11 (pim-apps-ui 16.6: settings by what they affect)
 
 - System (General) now lists Typing after Keyboard Layouts and Home

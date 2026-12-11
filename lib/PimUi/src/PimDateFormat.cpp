@@ -2,6 +2,7 @@
 
 #include <PimRecurrence.h>
 
+#include <algorithm>
 #include <cstdio>
 
 namespace pim::ui {
@@ -103,6 +104,13 @@ uint32_t startOfWeek(uint32_t date, Weekday first) {
   // weekdayOf: 0 = Monday; Weekday: 1 = Monday.
   const int offset = (weekdayOf(date) - (static_cast<int>(first) - 1) + 7) % 7;
   return addDays(date, -offset);
+}
+
+uint32_t yearlyDate(uint16_t monthDay, int year) {
+  const int month = monthDay / 100;
+  if (month < 1 || month > 12 || monthDay % 100 == 0) return 0;
+  const int day = std::min(monthDay % 100, daysInMonth(year, month));
+  return static_cast<uint32_t>(year * 10000 + month * 100 + day);
 }
 
 Weekday weekdayInColumn(int column, Weekday first) {
