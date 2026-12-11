@@ -5,6 +5,7 @@
 #include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
 #include <PimTextEdit.h>
+#include <PimWords.h>
 
 #include <atomic>
 #include <climits>
@@ -19,16 +20,21 @@
 // - Title: one line of plain text; OK saves.
 // - Body: a Markdown body shown formatted with its markers hidden
 //   (StyledTextArea), an Enter key, a formatting row (Bold, Italic,
-//   Underline, Bulleted list, Checkbox, Heading) and the space the word
-//   suggestions will take (7.4). A long press selects a word, whose ends can
-//   then be dragged. Typing pushes only the band of the screen that changed.
+//   Underline, Bulleted list, Checkbox, Heading). A long press selects a
+//   word, whose ends can then be dragged. Typing pushes only the band of the
+//   screen that changed.
+// With typing aids (design D12), a bar above the keys offers three words for
+// the word being typed, shift turns on where a sentence starts, and two
+// spaces after a word make a full stop; the last two follow the Typing
+// settings. Fields such as phone numbers turn the aids off.
 // Tapping the text moves the caret; Left/Right and Up/Down move it too. OK
 // returns the text as a KeyboardResult; Back cancels.
 class PimEditorActivity final : public Activity {
  public:
   enum class Mode : uint8_t { Title, Body };
   PimEditorActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string header, std::string text,
-                    Mode mode, size_t maxLength = 0);  // maxLength: Title mode only
+                    Mode mode, size_t maxLength = 0,  // maxLength: Title mode only
+                    bool typingAids = true);
 
   void onEnter() override;
   void loop() override;
@@ -57,6 +63,17 @@ class PimEditorActivity final : public Activity {
   void buildLayer();
   bool activate(int16_t value, bool longPress);
   bool format(Format button);
+  // Loop task, after the text, caret or layer changed: sets the automatic
+  // shift, and marks the suggestions for refreshSuggestions().
+  void updateTypingAids();
+  // Loop task, once typing pauses: looks the word up (reads the card).
+  // True if the bar changed.
+  bool refreshSuggestions();
+  bool caretInWord() const;
+  void beforeCaret(pim::PString& out) const;
+  bool acceptSuggestion(size_t index);
+  // Two spaces after a word: the first becomes a full stop. True if it did.
+  bool fullStop();
   // Body mode: long presses and handle drags in the text. True if it used the touch.
   bool touchText(bool pressedDown, int downX, int downY, bool inContact, int heldX, int heldY);
 
@@ -67,14 +84,23 @@ class PimEditorActivity final : public Activity {
   void markChanged(int y);
   Area textArea() const;
   int formatRowTop() const;
+  int suggestTop() const;
   freeink::ui::Rect keyboardRect() const;
   const freeink::ui::KeyboardLayout& builtinLayer() const;
   void drawFormatRow() const;
+  void drawSuggestions() const;
   bool formatOn(Format button) const;
 
   std::string header;
   Mode mode;
   size_t maxLength;
+  bool typingAids;
+  // Read by render() under the render lock.
+  pim::PString suggestions[pim::ui::kSuggestions];
+  size_t suggestionCount = 0;
+  // Loop task: the bar no longer matches the text; looked up after a pause.
+  bool suggestionsStale = false;
+  unsigned long typedAt = 0;
   // Title mode, read by render() under the render lock.
   std::string text;
   size_t cursor = 0;
@@ -97,6 +123,7 @@ class PimEditorActivity final : public Activity {
   freeink::ui::KeyboardLayoutId layoutId = freeink::ui::KeyboardLayoutId::QwertyEn;
   bool showLangKey = false;
   bool shifted = false;
+  bool autoShift = false;  // shifted by a sentence start, not by the Shift key
   bool symbols = false;
   // The current layer, with Enter added before OK in Body mode.
   static constexpr int kMaxBottomKeys = 6;

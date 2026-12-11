@@ -392,3 +392,19 @@ TEST(Summary, BirthdaysAsMonthAndDay) {
   EXPECT_EQ(s.store.summary(bob.id)->birthday, 314);
   EXPECT_EQ(s.store.summary(bob.id)->anniversary, 620);
 }
+
+// The save hook sees the series as a changed occurrence's earlier version.
+TEST(Repeats, ChangedOccurrenceHookSeesTheSeries) {
+  Device d;
+  Device::Session s(d);
+  const RecordId id = training(s.store);
+  std::string before = "unset";
+  s.store.setSaveHooks([&before](const Item* was, const Item&) { before = was ? was->title.c_str() : "-"; },
+                       [](const pim::PString&, const pim::PString&) {});
+  Item changed;
+  ASSERT_TRUE(s.store.occurrenceTemplate(id, 20270116, changed));
+  changed.startTime = 15 * 60;
+  changed.endTime = 16 * 60;
+  ASSERT_TRUE(s.store.changeOccurrence(id, 20270116, changed));
+  EXPECT_EQ(before, "Training");
+}

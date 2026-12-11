@@ -414,3 +414,27 @@ TEST(RecordCodec, UnknownFieldsAndLinkTypesSurvive) {
   ASSERT_EQ(out.unknown.size(), 1u);
   EXPECT_EQ(out.unknown[0].tag, 40);
 }
+
+// The organiser learns words from saves through these hooks (pim-apps-ui D12).
+TEST(Notebooks, SaveHooksSeeEachVersion) {
+  Device d;
+  Device::Session s(d);
+  std::vector<std::pair<std::string, std::string>> items;
+  std::vector<std::pair<std::string, std::string>> names;
+  s.store.setSaveHooks(
+      [&items](const pim::Item* before, const pim::Item& after) {
+        items.emplace_back(before ? before->title.c_str() : "-", after.title.c_str());
+      },
+      [&names](const pim::PString& before, const pim::PString& after) {
+        names.emplace_back(before.c_str(), after.c_str());
+      });
+  Item item = withRoles("Fence", pim::kRoleNote);
+  ASSERT_TRUE(s.store.createItem(item));
+  item.title = "Gate";
+  ASSERT_TRUE(s.store.saveItem(item));
+  const RecordId nb = makeNotebook(s.store, "Garden");
+  ASSERT_TRUE(s.store.renameNotebook(nb, "Yard"));
+  using Pairs = std::vector<std::pair<std::string, std::string>>;
+  EXPECT_EQ(items, (Pairs{{"-", "Fence"}, {"Fence", "Gate"}}));
+  EXPECT_EQ(names, (Pairs{{"", "Garden"}, {"Garden", "Yard"}}));
+}

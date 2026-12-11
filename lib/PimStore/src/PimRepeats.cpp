@@ -151,7 +151,9 @@ bool PimStore::changeOccurrence(const RecordId& series, uint32_t date, Item& cha
   // `date` must be an occurrence the series still produces.
   if (!producesDate(series, date) || !changed.repeatRule.empty() || !changed.has(kRoleEvent)) return false;
   changed.roles = kRoleEvent;  // a changed occurrence is only an event
-  if (!createItem(changed)) return false;
+  Item source;                 // for the save hook: only the words the change adds are new
+  const bool hasSource = itemSaved && getItem(series, source);
+  if (!createItem(changed, hasSource ? &source : nullptr)) return false;
   Link link;
   link.id = newRecordId(random);
   link.from = changed.id;

@@ -12,9 +12,9 @@
 #include <cstdio>
 #include <vector>
 
+#include "PimEditorActivity.h"
 #include "PimNavigation.h"
 #include "PimService.h"
-#include "activities/util/KeyboardEntryActivity.h"
 
 namespace fui = freeink::ui;
 
@@ -109,8 +109,8 @@ const char* TasksListScreen::actionLabel(const uint8_t index) const {
 }
 
 void TasksListScreen::newTopTask() {
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
-                                                           pim::ui::kTitleEditMax, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
+                                                       PimEditorActivity::Mode::Title, pim::ui::kTitleEditMax);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: new task keyboard");
     return;

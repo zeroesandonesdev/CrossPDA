@@ -7,7 +7,9 @@
 #include <PimButtons.h>
 #include <PimDateFormat.h>
 
+#include <algorithm>
 #include <cstdio>
+#include <memory>
 
 #include "NotebookPickerScreen.h"
 #include "PimNavigation.h"
@@ -22,6 +24,7 @@ namespace {
 constexpr int16_t kRowHeight = pim::ui::kMinTouchSize;
 constexpr uint32_t kSampleDate = 20251206;  // Saturday 6 December 2025, as in the spec
 constexpr size_t kChoiceTextSize = 32;
+constexpr size_t kMaxWordLists = 8;
 
 const char* rowLabel(const SettingRow row) {
   switch (row) {
@@ -41,6 +44,16 @@ const char* rowLabel(const SettingRow row) {
       return tr(STR_PIM_TEMPLATES);
     case SettingRow::Buttons:
       return tr(STR_PIM_BUTTONS);
+    case SettingRow::Typing:
+      return tr(STR_PIM_TYPING);
+    case SettingRow::WordList:
+      return tr(STR_PIM_WORD_LIST);
+    case SettingRow::AutoCapitalise:
+      return tr(STR_PIM_AUTO_CAPITALISE);
+    case SettingRow::DoubleSpaceStop:
+      return tr(STR_PIM_DOUBLE_SPACE_STOP);
+    case SettingRow::LearnedWords:
+      return tr(STR_PIM_LEARNED_WORDS);
     case SettingRow::ReaderSettings:
       return tr(STR_PIM_READER_SETTINGS);
     case SettingRow::HomeTap:
@@ -96,10 +109,20 @@ const char* actionLabel(const uint8_t action) {
   return "";
 }
 
+// A word list's name: the two English lists by name, others as their file.
+const char* wordListLabel(const pim::PString& name) {
+  if (name == "en-GB") return tr(STR_PIM_ENGLISH_UK);
+  if (name == "en-US") return tr(STR_PIM_ENGLISH_US);
+  return name.c_str();
+}
+
 // The text of choice `index` of `row`, in `buffer` when it has to be built.
 const char* choiceLabel(const SettingRow row, const uint8_t index, char (&buffer)[kChoiceTextSize]) {
-  if (row >= SettingRow::HomeTap) return actionLabel(index);
+  if (row >= SettingRow::HomeTap && row <= SettingRow::RightHold) return actionLabel(index);
   switch (row) {
+    case SettingRow::AutoCapitalise:
+    case SettingRow::DoubleSpaceStop:
+      return index == 0 ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
     case SettingRow::HomeScreen:
       return index == 0 ? tr(STR_PIM_TODAY) : tr(STR_PIM_LAUNCHER);
     case SettingRow::Density: {
@@ -133,7 +156,15 @@ PimSettingsScreen::PimSettingsScreen(GfxRenderer& renderer, MappedInputManager& 
     : PimScreen("PimSettings", renderer, mappedInput, pim::ui::AppSlot::Home), page(page) {}
 
 const char* PimSettingsScreen::title() const {
-  return page == pim::ui::SettingsPage::Buttons ? tr(STR_PIM_BUTTONS) : tr(STR_SETTINGS_TITLE);
+  switch (page) {
+    case pim::ui::SettingsPage::Buttons:
+      return tr(STR_PIM_BUTTONS);
+    case pim::ui::SettingsPage::Typing:
+      return tr(STR_PIM_TYPING);
+    case pim::ui::SettingsPage::Main:
+      break;
+  }
+  return tr(STR_SETTINGS_TITLE);
 }
 
 void PimSettingsScreen::onEnterScreen() {
@@ -154,6 +185,8 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
       items[i].value = choiceLabel(rows[i], pim::ui::settingChoice(rows[i], settings), values[i]);
     } else if (rows[i] == SettingRow::Templates) {
       items[i].value = templatesName.empty() ? tr(STR_NONE_OPT) : templatesName.c_str();
+    } else if (rows[i] == SettingRow::WordList) {
+      items[i].value = wordListLabel(settings.typing.wordList);
     } else {
       items[i].value = ">";
     }
@@ -186,6 +219,18 @@ void PimSettingsScreen::openRow(const SettingRow row) {
     pickTemplates();
     return;
   }
+  if (row == SettingRow::Typing) {
+    PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTypingSettings);
+    return;
+  }
+  if (row == SettingRow::LearnedWords) {
+    PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenLearnedWords);
+    return;
+  }
+  if (row == SettingRow::WordList) {
+    pickWordList();
+    return;
+  }
   const uint8_t count = pim::ui::settingChoiceCount(row);
   if (count == 0) return;
   // Only Refresh every and Date order build their labels; the popup copies
@@ -211,6 +256,9 @@ void PimSettingsScreen::choose(const SettingRow row, const int index) {
     case pim::ui::kAreaNavigation:
       saved = PIM_SERVICE.setNavigation(settings.navigation);
       break;
+    case pim::ui::kAreaSecurity:
+      saved = PIM_SERVICE.setTyping(settings.typing);
+      break;
     default:
       saved = PIM_SERVICE.setAppearance(settings.appearance);
       break;
@@ -233,6 +281,32 @@ void PimSettingsScreen::pickTemplates() {
         loadTemplatesName();
         requestUpdate();
       });
+}
+
+// The lists found in /CrossPDA/words, and the chosen one even if its file is
+// gone, so the popup always shows the current choice.
+void PimSettingsScreen::pickWordList() {
+  if (!PIM_SERVICE.isOpen()) return;
+  pim::PVector<pim::PString> found;
+  PIM_SERVICE.wordLists(found);
+  const pim::PString& current = PIM_SERVICE.settings().typing.wordList;
+  if (std::find(found.begin(), found.end(), current) == found.end()) found.insert(found.begin(), current);
+  if (found.size() > kMaxWordLists) found.resize(kMaxWordLists);
+  const char* labels[kMaxWordLists];
+  int chosen = 0;
+  for (size_t i = 0; i < found.size(); ++i) {
+    labels[i] = wordListLabel(found[i]);
+    if (found[i] == current) chosen = static_cast<int>(i);
+  }
+  auto names = std::make_shared<pim::PVector<pim::PString>>(std::move(found));
+  showOptions(tr(STR_PIM_WORD_LIST), labels, static_cast<uint8_t>(names->size()), chosen,
+              [this, names](const int index) {
+                if (index < 0 || index >= static_cast<int>(names->size())) return;
+                pim::ui::TypingSettings typing = PIM_SERVICE.settings().typing;
+                typing.wordList = (*names)[index];
+                if (!PIM_SERVICE.setTyping(typing)) LOG_ERR("PIM", "Setting not saved");
+                requestUpdate();
+              });
 }
 
 void PimSettingsScreen::loadTemplatesName() {

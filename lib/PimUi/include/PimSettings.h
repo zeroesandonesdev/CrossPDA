@@ -12,14 +12,15 @@ namespace pim::ui {
 // Settings record areas. Area 1 is the store's own. Settings that may need to
 // stay on one device (buttons, security) have areas of their own for sync.
 enum SettingsArea : uint8_t {
-  kAreaAppearance = 2,  // appearance and formats
-  kAreaHome = 3,        // home and timeline
-  kAreaNavigation = 4,  // navigation and buttons
-  kAreaWeather = 5,     // not used yet
-  kAreaClock = 6,       // not used yet
-  kAreaSecurity = 7,    // security and typing (not used yet)
-  kAreaCalendar = 8,    // calendar views
-  kAreaItems = 9,       // new items (templates)
+  kAreaAppearance = 2,     // appearance and formats
+  kAreaHome = 3,           // home and timeline
+  kAreaNavigation = 4,     // navigation and buttons
+  kAreaWeather = 5,        // not used yet
+  kAreaClock = 6,          // not used yet
+  kAreaSecurity = 7,       // security and typing (typing only, so far)
+  kAreaCalendar = 8,       // calendar views
+  kAreaItems = 9,          // new items (templates)
+  kAreaLearnedWords = 10,  // the user's learned words (PimWords.h)
 };
 
 enum class Density : uint8_t { Small = 0, Medium = 1, Large = 2 };
@@ -97,12 +98,25 @@ struct ItemSettings {
   PVector<RawField> unknown;
 };
 
+// Area 7, kept on this device: typing (spec pim-text-entry). The PIN and
+// private settings (task 11.1) go in this struct too, not a second one for
+// the same area: each would keep the other's fields as unknown and write
+// back an old copy of them.
+constexpr size_t kWordListNameMax = 32;
+struct TypingSettings {
+  PString wordList{"en-GB"};  // the common-words file, /CrossPDA/words/<name>.txt
+  bool autoCapitalise = true;
+  bool doubleSpaceStop = true;
+  PVector<RawField> unknown;
+};
+
 struct PimSettings {
   AppearanceSettings appearance;
   HomeSettings home;
   NavigationSettings navigation;
   CalendarSettings calendar;
   ItemSettings items;
+  TypingSettings typing;
 };
 
 // A missing or out-of-range field keeps its default.
@@ -119,6 +133,10 @@ CalendarSettings decodeCalendar(const PVector<RawField>& fields);
 PVector<RawField> encodeCalendar(const CalendarSettings& settings);
 ItemSettings decodeItems(const PVector<RawField>& fields);
 PVector<RawField> encodeItems(const ItemSettings& settings);
+// A word-list name must be 1-kWordListNameMax letters, digits, '-' or '_'.
+TypingSettings decodeTyping(const PVector<RawField>& fields);
+PVector<RawField> encodeTyping(const TypingSettings& settings);
+bool validWordListName(const char* name, size_t length);
 
 // Areas with no record get the defaults.
 PimSettings loadSettings(const PimStore& store);
@@ -127,5 +145,6 @@ bool saveHome(PimStore& store, const HomeSettings& settings);
 bool saveNavigation(PimStore& store, const NavigationSettings& settings);
 bool saveCalendar(PimStore& store, const CalendarSettings& settings);
 bool saveItems(PimStore& store, const ItemSettings& settings);
+bool saveTyping(PimStore& store, const TypingSettings& settings);
 
 }  // namespace pim::ui

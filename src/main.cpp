@@ -189,6 +189,9 @@ static void armSilentReboot(const uint32_t target) {
 // running in that case.
 static void silentRestartTo(const uint32_t target, const char* targetName) {
   if (deepSleepInProgress) return;  // sleeping supersedes the heap-defrag reboot
+#if CROSSPDA_PIM
+  PIM_SERVICE.saveLearnedWordsNow();  // they are saved in batches
+#endif
   armSilentReboot(target);
   LOG_DBG("MAIN", "Silent restart (target=%s)", targetName);
   // E-ink retains the previous frame until the target's first paint lands
@@ -214,6 +217,9 @@ void silentRestartToJoinNetwork() {
   // into Join Network without the fresh-heap reboot (return, don't stop WiFi —
   // this runs on the way *in*, unlike the exit-time silentRestart()).
   if (BoardConfig::hasTouch()) return;
+#endif
+#if CROSSPDA_PIM
+  PIM_SERVICE.saveLearnedWordsNow();
 #endif
   armSilentReboot(SILENT_REBOOT_TARGET_JOIN_NETWORK);
   LOG_DBG("MAIN", "Silent restart (target=join-network)");
@@ -612,6 +618,9 @@ void enterDeepSleep(bool fromTimeout = false) {
   APP_STATE.showBootScreen = false;
 
   APP_STATE.saveToFile();
+#if CROSSPDA_PIM
+  PIM_SERVICE.saveLearnedWordsNow();  // they are saved in batches
+#endif
 
   activityManager.goToSleep(fromTimeout);
 

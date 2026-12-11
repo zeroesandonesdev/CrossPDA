@@ -15,10 +15,10 @@
 #include <cstdio>
 
 #include "CrossPointSettings.h"
+#include "PimEditorActivity.h"
 #include "PimListIcons.h"
 #include "PimNavigation.h"
 #include "PimService.h"
-#include "activities/util/KeyboardEntryActivity.h"
 
 namespace fui = freeink::ui;
 using pim::ui::CalendarBox;
@@ -359,8 +359,8 @@ void CalendarScreen::newMenu() {
 }
 
 void CalendarScreen::newTodo(const pim::RecordId& notebook, const bool floating) {
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
-                                                           pim::ui::kTitleEditMax, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
+                                                       PimEditorActivity::Mode::Title, pim::ui::kTitleEditMax);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: new to-do keyboard");
     return;

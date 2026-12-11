@@ -114,7 +114,10 @@ bool PimStore::createNotebook(const PString& name, const RecordId& parent, Recor
         nb.position = position;
         return writeNotebook(nb);
       });
-  if (ok) outId = nb.id;
+  if (ok) {
+    outId = nb.id;
+    if (notebookNamed) notebookNamed(PString(), name);
+  }
   return ok;
 }
 
@@ -122,8 +125,11 @@ bool PimStore::renameNotebook(const RecordId& id, const PString& name) {
   const Notebook* nb = notebook(id);
   if (nb == nullptr) return false;
   Notebook renamed = *nb;
+  const PString before = nb->name;  // writeNotebook() replaces *nb
   renamed.name = name;
-  return writeNotebook(renamed);
+  if (!writeNotebook(renamed)) return false;
+  if (notebookNamed) notebookNamed(before, name);
+  return true;
 }
 
 bool PimStore::moveNotebook(const RecordId& id, const RecordId& parent, const RecordId& before) {

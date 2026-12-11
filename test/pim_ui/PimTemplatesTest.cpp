@@ -159,3 +159,26 @@ TEST(PimTemplates, CopyUnderItsTemplate) {
   ASSERT_EQ(under.size(), 3u);
   EXPECT_EQ(under[2], made);
 }
+
+// The save hook sees a copy's template as its earlier version, so a template's
+// words aren't counted again on each use; a private template's copy stays private.
+TEST(PimTemplates, CopiesTeachOnlyNewWordsAndStayPrivate) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  const RecordId templates = makeNotebook(s.store, "Templates");
+  Item plan = store_test::withRoles("Weekly review", kRoleTask);
+  plan.notebook = templates;
+  plan.isPrivate = true;
+  ASSERT_TRUE(s.store.createItem(plan));
+  std::string before = "unset";
+  s.store.setSaveHooks([&before](const Item* was, const Item&) { before = was ? was->title.c_str() : "-"; },
+                       [](const PString&, const PString&) {});
+  TemplateUse use;
+  use.notebook = templates;
+  RecordId made;
+  ASSERT_TRUE(newFromTemplate(s.store, plan.id, use, made));
+  EXPECT_EQ(before, "Weekly review");
+  Item copy;
+  ASSERT_TRUE(s.store.getItem(made, copy));
+  EXPECT_TRUE(copy.isPrivate);
+}

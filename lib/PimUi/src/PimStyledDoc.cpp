@@ -1,14 +1,15 @@
 #include "PimStyledDoc.h"
 
+#include <PimMemory.h>
+
 #include <algorithm>
 #include <cstring>
 
-#include <PimMemory.h>
+#include "PimWords.h"
 
 namespace pim::ui {
 
 namespace {
-
 
 bool isListKind(const BlockKind kind) {
   return kind == BlockKind::Bullet || kind == BlockKind::Numbered || kind == BlockKind::Checkbox;
@@ -26,7 +27,8 @@ void segmentOf(const StyledLine& line, const uint32_t index, const DocPos& start
 bool StyledDoc::open(const char* text, const size_t length) {
   if (length > kStyledBodyMax) return false;
   size_t count = 1;
-  for (const char* p = text; length > 0 && (p = static_cast<const char*>(std::memchr(p, '\n', text + length - p))); ++p) ++count;
+  for (const char* p = text; length > 0 && (p = static_cast<const char*>(std::memchr(p, '\n', text + length - p))); ++p)
+    ++count;
   {
     // The body, and the line table twice over, as it doubles when it grows.
     const PsramBuffer probe(length + 2 * (count + 1) * sizeof(LineInfo) + 256);
@@ -160,6 +162,33 @@ bool StyledDoc::deleteSelection() {
   changed(start.line);
   caretPos = anchorPos = start;
   return true;
+}
+
+void StyledDoc::visibleBeforeCaret(PString& out) const {
+  StyledLine line;
+  readLine(caretPos.line, line);
+  out.assign(line.text.data(), std::min<size_t>(caretPos.col, line.size()));
+}
+
+bool StyledDoc::caretInWord() const {
+  StyledLine line;
+  readLine(caretPos.line, line);
+  return caretPos.col < line.size() && (isWordChar(line.text[caretPos.col]) || line.text[caretPos.col] == '\'');
+}
+
+bool StyledDoc::acceptSuggestion(const char* word, const size_t length) {
+  if (length == 0 || hasSelection()) return false;
+  PString before;
+  visibleBeforeCaret(before);
+  const auto start = static_cast<uint32_t>(wordStartBefore(before.data(), before.size()));
+  if (body.size() + length + 1 > kStyledBodyMax) return false;  // checked before the word is selected
+  PString replacement(word, length);
+  replacement.push_back(' ');
+  const DocPos caret = caretPos;
+  if (start < caretPos.col) setSelection(DocPos{caretPos.line, start}, caretPos);
+  if (type(replacement.data(), replacement.size())) return true;
+  if (hasSelection()) setSelection(caret, caret);  // refused: the partial word stays as typed
+  return false;
 }
 
 bool StyledDoc::type(const char* text, const size_t length) {

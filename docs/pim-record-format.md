@@ -333,10 +333,11 @@ settings (`pim-apps-ui` design D13).
 | 4 | Navigation and buttons (below) |
 | 5 | Weather (fields added later) |
 | 6 | Clock (fields added later) |
-| 7 | Security and typing (fields added later) |
+| 7 | Security and typing (below) |
 | 8 | Calendar views (below) |
 | 9 | New items (below) |
-| 10–15 | Reserved. |
+| 10 | Learned words (below) |
+| 11–15 | Reserved. |
 
 Settings that may need to stay on one device (buttons, security) have areas
 of their own, so sync can leave those areas out. A missing field, or a value
@@ -382,6 +383,15 @@ Home hold to the other one, so these follow a change of home screen; Left
 and Right taps are Previous and Next; holds are None. In the Calendar,
 Left and Right holds turn pages, whatever they are set to.
 
+**Area 7, security and typing** (spec `pim-text-entry`; security fields
+come with task 11.1):
+
+| Tag | Field | Type | Values (default first) |
+| --- | --- | --- | --- |
+| 1 | word list | `text` | `en-GB`; the common-words file used, `/CrossPDA/words/<name>.txt`. 1–32 of `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`; anything else means the default. |
+| 2 | auto-capitalise | `bool` | true |
+| 3 | double-space full stop | `bool` | true |
+
 **Area 8, calendar views** (spec `pim-item-screens`):
 
 | Tag | Field | Type | Values (default first) |
@@ -400,6 +410,13 @@ too. Whether the last view used stays on one device is decided with sync.
 | Tag | Field | Type | Values (default first) |
 | --- | --- | --- | --- |
 | 1 | templates notebook | `id` | absent = none; the notebook whose items New offers as templates. Not written when none. A notebook that no longer exists offers no templates. |
+
+**Area 10, learned words** (spec `pim-text-entry` "The user's words are
+learned", `pim-apps-ui` design D12):
+
+| Tag | Field | Type | Values |
+| --- | --- | --- | --- |
+| 1 | learned words | `bytes` | UTF-8 lines `word<TAB>count<LF>`, sorted by the word with `A`–`Z` folded. At most 3000 lines; count 1 to 2^32−1. Lines that don't parse are dropped. Absent = no words. |
 
 ## Spec coverage
 
@@ -421,6 +438,8 @@ Every field the specs require has a tag above:
 - **`pim-item-screens`:** settings area 8 (Day view hours, Month titles,
   the last view used for "Reopening", the view row) and area 9 (the
   templates notebook).
+- **`pim-text-entry`:** settings area 7 (word list, auto-capitalise,
+  double-space full stop) and area 10 (the user's learned words).
 
 ## Open points
 

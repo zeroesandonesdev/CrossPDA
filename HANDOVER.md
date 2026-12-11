@@ -130,7 +130,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   `ctest --test-dir build/test -R 'PimStoreTest|PimRecurrenceTest'` (176
   tests). Next: group 8 (on-device checks), which needs the X4 Pro.
   Planning for steps 1-2 is captured in OpenSpec (below).
-- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) done 2026-12-11. Next: 7.4 (the suggester, approved 2026-12-11); ask the owner before 7.5.
+- **UI progress (step 2, `pim-apps-ui`):** group 1 (1.1-1.16) done; group 2 (Notes) done (2.1-2.5); group 3 (Tasks) done (3.1-3.7); the owner's review of 2026-12-08 added 3.3-3.4 and 3.6-3.7 (Back in every action bar, record bar Back/New/Delete/Details, tap-to-edit notes with ruled lines, New makes a subtask, Details menu with Add note and linked items, task categories as tags; design D28). 3.5 (the plain note editor) was brought forward from 7.2 at the owner's request. Group 4 (Calendar) done (4.1-4.8: the Calendar screen, Show..., New, the event view and repeating-event edits). Group 5 (Contacts) was split by the owner on 2026-12-09 into 5.1 list, 5.2 view, 5.3 editing; all three are done (2026-12-10). Group 6 (6.1-6.4: Link picker, Details menu, global search, templates) done 2026-12-10. Group 7 (styled editor): 7.1 (the caret map, `PimStyledEdit`) and 7.2 (the styled note editor) done 2026-12-10; 7.3 (word-list generator) and 7.4 (word suggestions and typing aids) done 2026-12-11. Next: ask the owner before 7.5 (Bluetooth keyboard, a device task).
   - `lib/PimUi/` (namespace `pim::ui`) is the host-safe library for the
     organiser's UI logic (design D2): no display, input or Arduino code. It is
     in `[crosspda]` `lib_deps` next to `PimStore`. Host tests:
@@ -638,8 +638,7 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     modes. Title: one plain line, no Enter, no formatting row. Body: the
     Markdown body shown formatted with markers hidden (`StyledTextArea` in
     `src/activities/pim/`), Enter, a formatting row (B, I, U, bullet,
-    checkbox, H; filled when on), an empty 64 px space for 7.4's
-    suggestions, long press (500 ms, hand-timed, because
+    checkbox, H; filled when on), the 64 px suggestion bar (7.4), long press (500 ms, hand-timed, because
     `wasScreenLongPress` would also cancel the keys' long presses) to
     select a word, handles to drag its ends. Library: `lib/PimUi`
     `PimStyledDoc.*` (body in PSRAM up to `kStyledBodyMax` 900 KiB, line
@@ -673,6 +672,39 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
     SCOWL 2026.02.25 and wordfreq 3.1.1: 90,156 / 90,341 words, made in
     1.5 s. Tests: `python3 -m unittest discover -s test -p
     test_word_lists.py` (6, also run in CI's unit-tests job).
+  - Word suggestions and typing aids (7.4, design D11/D12, spec
+    `pim-text-entry`): `lib/PimUi/PimWords.*` has the word rules
+    (`forEachWord`), `LearnedWords` (area 10 tag 1, `word<TAB>count` lines,
+    at most 3000), `CommonWords` (binary search of the sorted list file with
+    128-byte reads, then up to 4000 lines of the prefix; no prefix table, a
+    recorded change from D12), `mergeSuggestions` and the capital/sentence
+    helpers. `PimStore::setSaveHooks` reports each item and notebook-name
+    save (copies pass their source via `createItem(item, copiedFrom)`);
+    `PimService` learns from them (not from private items), keeps the list
+    in RAM and writes it at most every 5 minutes and always before sleep,
+    a silent restart, USB drive mode and an update backup
+    (`saveLearnedWordsNow`; owner's choice). `PimService::suggest` merges
+    learned, common (`/CrossPDA/words/<list>.txt`) and, only to fill gaps,
+    StarDict headwords (`Dictionary::forEachHeadwordWithPrefix`, under
+    `CROSSPDA_PIM`; skipped while the dictionary's index isn't built).
+    `PimEditorActivity` shows the bar in both modes, looks words up after a
+    250 ms typing pause (never per key), ignores bar taps while stale, shows
+    nothing mid-word, turns Shift on at a sentence start and makes ". " from
+    two spaces. Every organiser text field now uses the editor (Title mode)
+    except search and typed dates; phone, email and postcode turn the aids
+    off. Settings: Organiser Settings > Typing (word list, auto-capitalise,
+    double-space full stop, Learned words list with Forget; area 7 tags
+    1-3). Private template copies now stay private. Owner choices
+    2026-12-11 are in D12/D35. Emulator checks passed (bar, capitals,
+    accept, double space, auto-shift, learning, Typing page, US list, Title
+    mode, Forget, mid-word, symbols and back). Not checked: StarDict
+    suggestions (no dictionary in the emulator), saving before a silent
+    restart or USB drive (not in the emulator), and all device timing:
+    per-pause lookup time (about 20 file opens plus up to 40 KB), whether a
+    quick tap during a lookup is lost, loop-task stack high-water mark,
+    sleep-time cost of the learned-words write. Words already on the card
+    before 7.4 are never learned (a save counts only the words it adds).
+    Sizes: x4pro 5,723,034 B; default 5,477,055 B (strings only).
   - Organiser settings (1.15, design D13 "Where they are changed"): the
     Launcher's Settings tile opens `PimSettingsScreen` (history kinds
     `kScreenSettings`, `kScreenButtonSettings`; `PimNavigation::openScreen()`

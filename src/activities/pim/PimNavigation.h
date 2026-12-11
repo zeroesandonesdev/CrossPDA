@@ -30,7 +30,9 @@ class PimNavigation {
     kScreenEventView = 10,  // anchor.time: the occurrence's date, or 0
     kScreenContacts = 11,
     kScreenContactView = 12,
-    kScreenSearch = 13
+    kScreenSearch = 13,
+    kScreenTypingSettings = 14,
+    kScreenLearnedWords = 15
   };
 
   // The chosen home screen, with the history reset to it. Today opens the

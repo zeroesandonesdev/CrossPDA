@@ -10,18 +10,22 @@ using namespace pim::ui;
 TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  EXPECT_EQ(settingRows(SettingsPage::Main, settings, rows), 8u);
+  EXPECT_EQ(settingRows(SettingsPage::Main, settings, rows), 9u);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 9u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 10u);
   EXPECT_EQ(rows[3], SettingRow::RefreshEvery);
   EXPECT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 6u);
   EXPECT_EQ(rows[5], SettingRow::RightHold);
+  ASSERT_EQ(settingRows(SettingsPage::Typing, settings, rows), 4u);
+  EXPECT_EQ(rows[0], SettingRow::WordList);
+  EXPECT_EQ(rows[3], SettingRow::LearnedWords);
 }
 
 TEST(PimSettingsRows, ChoicesRoundTrip) {
-  const SettingRow choosable[] = {SettingRow::HomeScreen,   SettingRow::Density,      SettingRow::FullRefresh,
-                                  SettingRow::RefreshEvery, SettingRow::FirstWeekday, SettingRow::DateOrder,
-                                  SettingRow::HomeTap,      SettingRow::RightHold};
+  const SettingRow choosable[] = {SettingRow::HomeScreen,     SettingRow::Density,      SettingRow::FullRefresh,
+                                  SettingRow::RefreshEvery,   SettingRow::FirstWeekday, SettingRow::DateOrder,
+                                  SettingRow::HomeTap,        SettingRow::RightHold,    SettingRow::AutoCapitalise,
+                                  SettingRow::DoubleSpaceStop};
   for (const SettingRow row : choosable) {
     for (uint8_t i = 0; i < settingChoiceCount(row); ++i) {
       PimSettings settings;
@@ -32,6 +36,8 @@ TEST(PimSettingsRows, ChoicesRoundTrip) {
   EXPECT_EQ(settingChoiceCount(SettingRow::Buttons), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::Templates), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::ReaderSettings), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::WordList), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::LearnedWords), 0);
 }
 
 TEST(PimSettingsRows, Areas) {
@@ -42,6 +48,8 @@ TEST(PimSettingsRows, Areas) {
   EXPECT_EQ(buttonAction(settings.navigation, settings.home.home, PimButton::Left, Press::Hold),
             ButtonAction::QuickNote);
   EXPECT_EQ(settings.appearance.density, Density::Large);
+  EXPECT_EQ(applySettingChoice(SettingRow::AutoCapitalise, 1, settings), kAreaSecurity);
+  EXPECT_FALSE(settings.typing.autoCapitalise);
 }
 
 // Picking Home tap's default stores nothing, so it keeps following the home screen.

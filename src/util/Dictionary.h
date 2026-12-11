@@ -132,6 +132,15 @@ class Dictionary {
   // distinguish a genuine miss from a decompression / low-memory / read failure.
   bool lookup(const char* word, std::string& definitionOut, std::string& matchedHeadwordOut,
               LookupResult* outResult = nullptr);
+#if CROSSPDA_PIM
+  // Calls visit(headword, ctx) for each headword starting with `prefix`
+  // (ASCII case folded), in index order, until visit returns false or
+  // `scanMax` of them were visited. For the organiser's typing suggestions.
+  // Uses the .qidx samples and does nothing without them, so typing never
+  // waits for an index build. False if the index couldn't be read.
+  bool forEachHeadwordWithPrefix(const char* prefix, size_t scanMax, bool (*visit)(const char* headword, void* ctx),
+                                 void* ctx);
+#endif
 
   // Reload the exact entry, including synonym targets with duplicate headwords.
   // With exceedsLimit, enforce the combined-output cap and report a size rejection separately from IO failure.

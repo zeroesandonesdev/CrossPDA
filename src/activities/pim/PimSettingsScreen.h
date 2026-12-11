@@ -26,6 +26,7 @@ class PimSettingsScreen final : public PimScreen {
   void openRow(pim::ui::SettingRow row);
   // Templates: the notebook picker with None; the choice is saved on return.
   void pickTemplates();
+  void pickWordList();
   // Loop task: the templates notebook's name for its row.
   void loadTemplatesName();
   void choose(pim::ui::SettingRow row, int index);

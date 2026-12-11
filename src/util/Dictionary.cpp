@@ -587,6 +587,40 @@ void Dictionary::locateAll(LookupSession& session, const char* target, DictEntry
   }
 }
 
+#if CROSSPDA_PIM
+bool Dictionary::forEachHeadwordWithPrefix(const char* prefix, const size_t scanMax,
+                                           bool (*visit)(const char* headword, void* ctx), void* ctx) {
+  LookupSession session;
+  if (!openSession(session) || session.sampleCount == 0) return false;
+  const size_t prefixLength = strlen(prefix);
+  const uint32_t startByte = bisectSamples(session.qidx, session.idx, session.sampleCount, prefix);
+  if (!session.idx.seekSet(startByte)) return false;
+  // The prefix's first entry is within one sample interval of the start;
+  // after it, `scanMax` matches are read at most.
+  size_t skipped = 0;
+  size_t matched = 0;
+  while (matched < scanMax && skipped <= SAMPLE_INTERVAL &&
+         static_cast<uint32_t>(session.idx.position()) < session.idxSize) {
+    if (readWordInto(session.idx, wordBuf, sizeof(wordBuf)) < 0) break;
+    uint8_t suffix[8];
+    if (session.idx.read(suffix, 8) != 8) break;
+    bool matches = true;
+    for (size_t i = 0; i < prefixLength && matches; ++i) {
+      matches =
+          std::tolower(static_cast<unsigned char>(wordBuf[i])) == std::tolower(static_cast<unsigned char>(prefix[i]));
+    }
+    if (matches) {
+      ++matched;
+      if (!visit(wordBuf, ctx)) break;
+      continue;
+    }
+    if (matched > 0 || StringUtils::asciiCaseCmp(wordBuf, prefix) > 0) break;  // past the prefix's entries
+    ++skipped;
+  }
+  return true;
+}
+#endif
+
 DictLocation Dictionary::locateByOrdinal(LookupSession& session, uint32_t ordinal) {
   DictLocation result;
 

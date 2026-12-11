@@ -2,6 +2,33 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-11 (pim-apps-ui 7.4: word suggestions and typing aids)
+
+- Built the suggester, the suggestion bar, auto-capitalise and double-space
+  full stop (design D12), with the Typing page in Organiser Settings and a
+  Learned words list. All organiser text fields moved to the organiser's
+  editor (Title mode), except search and typed dates; phone, email and
+  postcode turn the aids off.
+- Decided: the common-words list is binary-searched in the file instead of a
+  two-letter prefix table (no memory held, no rebuild when a file changes).
+- Review (4 reviewers, 2 rounds). Fixes: StarDict scan stopped before most
+  prefixes; per-key card reads moved to a 250 ms typing pause; copies
+  (changed occurrence, template) no longer count their source's words;
+  word sources looked for again when an editor opens; shift kept after the
+  symbols/language keys; failed accept restores the caret; full list no
+  longer rewritten when nothing was learned; learned words saved before
+  silent restarts and USB drive mode; doc corrections.
+- Owner choices (asked this session): learned words written at most every
+  5 minutes and before sleep (each write is the whole list, up to 150 KB of
+  log); a private template's copies stay private; no suggestions with the
+  caret inside a word.
+- Checked: 1,659 host tests; both builds; emulator for the bar, capitals,
+  learning, settings, US list, Title mode, Forget, mid-word, symbols.
+- Open: device timing (lookup after a pause, tap loss during it, stack,
+  sleep-time write); StarDict suggestions with a real dictionary; the
+  emulator's Home key closing the editor also sends the note view Home
+  (pre-existing, same in the reader's keyboard). Next: ask before 7.5.
+
 ## 2026-12-11 (pim-apps-ui 7.3: the word-list generator)
 
 - The owner approved 7.3 and 7.4 ("yes continue").

@@ -11,8 +11,13 @@
 #include <PimSettings.h>
 #include <PimStatusStrip.h>
 #include <PimStore.h>
+#include <PimWords.h>
 
 #include <atomic>
+#include <memory>
+#include <string>
+
+class Dictionary;
 
 // Owns the one organiser store. Use it from the main loop task only, except
 // where a member says otherwise.
@@ -49,6 +54,25 @@ class PimService {
   bool setNavigation(const pim::ui::NavigationSettings& navigation);
   bool setCalendar(const pim::ui::CalendarSettings& calendar);
   bool setItems(const pim::ui::ItemSettings& items);
+  bool setTyping(const pim::ui::TypingSettings& typing);
+
+  // Word suggestions (design D12). Loop task only.
+  // Up to pim::ui::kSuggestions words for the word being typed; none until it
+  // has pim::ui::kSuggestFromBytes bytes.
+  size_t suggest(const char* typed, size_t length, pim::PString* out);
+  // The user's learned words, kept up to date by every save. They are
+  // written to the store (settings area 10) at most every 5 minutes, and by
+  // saveLearnedWordsNow(): each write is the whole list (owner's choice,
+  // 2026-12-11).
+  const pim::ui::LearnedWords& learnedWords() const { return learned; }
+  bool forgetWord(const char* word, size_t length);
+  // Before sleep, a restart, USB drive mode or a firmware install. Loop task.
+  void saveLearnedWordsNow();
+  // Looks for the word list and the dictionary's index again: either may have
+  // been copied or built since the last look. Called when an editor opens.
+  void recheckWordSources();
+  // The common-words lists on the card: "en-GB" for /CrossPDA/words/en-GB.txt.
+  void wordLists(pim::PVector<pim::PString>& names);
 
   // The notebook each app shows (spec pim-navigation), zero = All. Kept in
   // RAM only: All after a restart. The render task may read both getters
@@ -100,8 +124,13 @@ class PimService {
   uint8_t& searchFirstRole() { return lastSearchRole; }
 
  private:
-  PimService() : pimStore(fs, clock, random) {}
+  PimService();
+  ~PimService();
   void backupIfDue();
+  void learnFrom(const pim::Item* before, const pim::Item& after);
+  void learnName(const pim::PString& before, const pim::PString& after);
+  size_t dictionaryWords(const char* typed, size_t length, pim::PString* out);
+  void learnedWordsChanged();
 
   // Declared before pimStore, which keeps references to them.
   pim::SdFileSystem fs;
@@ -119,6 +148,14 @@ class PimService {
   pim::PString categoryName;
   pim::PString lastSearch;
   uint8_t lastSearchRole = 0;
+  pim::ui::LearnedWords learned;
+  bool learnedUnsaved = false;
+  unsigned long learnedSavedAt = 0;  // millis()
+  // Made on the first suggestion, so a reader who never types pays nothing.
+  std::unique_ptr<pim::ui::CommonWords> commonWords;
+  std::unique_ptr<Dictionary> dictionary;
+  std::string dictionaryName;  // SETTINGS.dictionaryName it was opened for
+  bool dictionaryUsable = false;
 };
 
 #define PIM_SERVICE PimService::getInstance()

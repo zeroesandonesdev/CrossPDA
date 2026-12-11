@@ -8,6 +8,9 @@
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
 #include "components/UITheme.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimService.h"
+#endif
 
 namespace fui = freeink::ui;
 
@@ -22,6 +25,9 @@ void UsbDriveActivity::onEnter() {
 
   // Show the safety instructions before giving the raw SD card to the USB host.
   requestUpdateAndWait();
+#if CROSSPDA_PIM
+  PIM_SERVICE.saveLearnedWordsNow();  // before the computer has the card, and the restart after it
+#endif
   if (!Storage.beginUsbDrive()) {
     LOG_ERR("USB", "Unable to start USB Drive");
     preparing = false;

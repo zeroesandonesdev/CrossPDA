@@ -28,6 +28,10 @@ constexpr uint16_t kTagLastView = 4;
 constexpr uint16_t kTagViewRow = 5;
 // Area 9.
 constexpr uint16_t kTagTemplatesNotebook = 1;
+// Area 7, typing.
+constexpr uint16_t kTagWordList = 1;
+constexpr uint16_t kTagAutoCapitalise = 2;
+constexpr uint16_t kTagDoubleSpaceStop = 3;
 constexpr uint8_t kMaxLastView = 3;  // CalendarViewId::Month
 
 // The field's u8 value if it is one byte and in [low, high].
@@ -282,6 +286,8 @@ PimSettings loadSettings(const PimStore& store) {
   if (store.readSettings(kAreaCalendar, fields)) settings.calendar = decodeCalendar(fields);
   fields.clear();
   if (store.readSettings(kAreaItems, fields)) settings.items = decodeItems(fields);
+  fields.clear();
+  if (store.readSettings(kAreaSecurity, fields)) settings.typing = decodeTyping(fields);
   return settings;
 }
 
@@ -327,6 +333,54 @@ PVector<RawField> encodeItems(const ItemSettings& settings) {
 
 bool saveItems(PimStore& store, const ItemSettings& settings) {
   return store.writeSettings(kAreaItems, encodeItems(settings));
+}
+
+bool validWordListName(const char* name, const size_t length) {
+  if (length == 0 || length > kWordListNameMax) return false;
+  for (size_t i = 0; i < length; ++i) {
+    const char c = name[i];
+    const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+    if (!ok) return false;
+  }
+  return true;
+}
+
+TypingSettings decodeTyping(const PVector<RawField>& fields) {
+  TypingSettings settings;
+  for (const RawField& field : fields) {
+    switch (field.tag) {
+      case kTagWordList: {
+        const auto* text = reinterpret_cast<const char*>(field.value.data());
+        if (validWordListName(text, field.value.size())) settings.wordList.assign(text, field.value.size());
+        break;
+      }
+      case kTagAutoCapitalise:
+        if (field.value.size() == 1) settings.autoCapitalise = field.value[0] != 0;
+        break;
+      case kTagDoubleSpaceStop:
+        if (field.value.size() == 1) settings.doubleSpaceStop = field.value[0] != 0;
+        break;
+      default:
+        settings.unknown.push_back(field);
+    }
+  }
+  return settings;
+}
+
+PVector<RawField> encodeTyping(const TypingSettings& settings) {
+  PVector<RawField> fields;
+  RawField list;
+  list.tag = kTagWordList;
+  list.value.assign(settings.wordList.begin(), settings.wordList.end());
+  fields.push_back(std::move(list));
+  addU8(fields, kTagAutoCapitalise, settings.autoCapitalise ? 1 : 0);
+  addU8(fields, kTagDoubleSpaceStop, settings.doubleSpaceStop ? 1 : 0);
+  addUnknown(fields, settings.unknown);
+  return fields;
+}
+
+bool saveTyping(PimStore& store, const TypingSettings& settings) {
+  return store.writeSettings(kAreaSecurity, encodeTyping(settings));
 }
 
 }  // namespace pim::ui

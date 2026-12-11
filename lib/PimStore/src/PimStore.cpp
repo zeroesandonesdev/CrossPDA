@@ -243,13 +243,16 @@ bool PimStore::writeItem(Item& item, bool validate) {
   return true;
 }
 
-bool PimStore::createItem(Item& item) {
+bool PimStore::createItem(Item& item, const Item* copiedFrom) {
   item.id = newRecordId(random);
   item.created = item.changed = now();
   item.trashedAt.reset();
   if (isZeroId(item.notebook)) item.notebook = defaultNotebook();
   if (item.has(kRoleNote) && item.notePosition == 0) item.notePosition = nextNotePosition(item.notebook);
-  if (writeItem(item, true)) return true;
+  if (writeItem(item, true)) {
+    if (itemSaved) itemSaved(copiedFrom, item);
+    return true;
+  }
   item.id = RecordId{};
   return false;
 }
@@ -265,7 +268,11 @@ bool PimStore::saveItem(Item& item) {
   } else {
     item.trashedAt.reset();
   }
-  return writeItem(item, true);
+  Item before;
+  const bool hasBefore = itemSaved && readItem(item.id, true, before);
+  if (!writeItem(item, true)) return false;
+  if (itemSaved) itemSaved(hasBefore ? &before : nullptr, item);
+  return true;
 }
 
 bool PimStore::getItem(const RecordId& id, Item& out) { return summary(id) != nullptr && readItem(id, true, out); }

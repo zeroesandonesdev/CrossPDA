@@ -426,8 +426,8 @@ exception.
   Heading; six equal buttons, 80 px at 480 px wide). A button is drawn filled when its style or line
   kind applies at the caret or to the selection, or is pending. Heading cycles
   H1, H2, H3, plain;
-- a 64 px suggestion bar (three 160 px cells), left empty until 7.4 (owner's
-  choice: keep the space now so the layout doesn't move later);
+- a 64 px suggestion bar (three 160 px cells; D12). Its space was kept from
+  7.2, before suggestions existed, so the layout didn't move (owner's choice);
 - the keyboard.
 
 **Selecting:** a long press (500 ms, within 16 px) selects a word, shown in
@@ -437,7 +437,15 @@ so the text stays visible. `MappedInputManager::wasScreenLongPress` isn't
 used: it suppresses the rest of the contact, which the drag needs.
 
 **Typing aids:**
-- auto-capitalise and double-space full stop run in the editor's key handler;
+- auto-capitalise and double-space full stop run in the editor's key handler
+  (D12). Auto-capitalise turns Shift on where the next letter starts the
+  field, a line or a sentence, and turns off only a shift it turned on.
+  Double space replaces the first space with ". ". Both follow the Typing
+  settings;
+- Title mode (one line) has the suggestion bar too. Every organiser text
+  field uses it except search and the typed dates, which keep CrossPoint's
+  keyboard (owner's choice, 2026-12-11: all organiser fields get the aids).
+  Phone numbers, email addresses and postcodes turn the aids off;
 - with a Bluetooth keyboard (SDK `BleKeyboardHost`, if hardware check 1.2
   passes), the on-screen keyboard is hidden, landscape is offered, Tab
   accepts the first suggestion, Shift with the arrows selects, and Ctrl+B,
@@ -451,9 +459,32 @@ words. It starts from the second letter.
 **Sources, in order:**
 
 1. **The user's words.** These are a sorted list of words with use counts, held
-   in PSRAM and kept as a store record, so they are backed up and synced. On each
-   save of a non-private item, words that are new in that version add 1 to their
-   count. Words are not counted again just because they appear in a saved body.
+   in PSRAM and kept as a store record (settings area 10), so they are backed
+   up and synced. On each save of a non-private item, words that are new in
+   that version add 1 to their count. Words are not counted again just because
+   they appear in a saved body. A notebook name counts when it is made or
+   renamed. A copy (a changed occurrence of a repeating event, New from a
+   template) counts only the words it adds to its source.
+   - **A word** is 2–40 bytes of letters, inner apostrophes and non-ASCII
+     bytes, with at least one letter and no digits. Link targets and
+     `<autolinks>` are skipped (`<u>` and `</u>` are not autolinks).
+   - **Spelling:** a word seen in lower case is kept in lower case; one only
+     ever seen capitalised ("Kieran") keeps its capital.
+   - **Size:** at most 3000 words. When full, a new word replaces the least
+     used one only if that was used once, so words in use stay.
+   - **Saving:** each write is the whole record, typically about 40 KB and
+     at most about 150 KB (3000 words of 40 bytes), and the log grows by that
+     much until a later boot compacts it. So the list changes in memory and
+     is written at most every 5 minutes, and always before sleep, before the
+     firmware restarts itself, before USB drive mode gives the card to a
+     computer, and before a firmware install's backup (owner's choice,
+     2026-12-11). A crash or a flat battery can lose the last few minutes'
+     words. Forgetting a word writes at once.
+   - **Removing:** Organiser Settings > Typing > Learned words lists the words
+     with their counts; tapping one asks, then forgets it (owner's choice,
+     2026-12-11: a list in Settings rather than holding a suggestion).
+   - **Words already on the card** before 7.4 are not learned: a save counts
+     only the words it adds, and nothing scans the store.
 2. **The common-words list.** This is a file on the SD card, one per language
    (`/CrossPDA/words/en-GB.txt`, `en-US.txt`), sorted, with `word<TAB>frequency`
    lines.
@@ -471,7 +502,7 @@ words. It starts from the second letter.
      whose lowercase form is listed, as wordfreq ignores case). Lines are
      sorted by the word
      with only `A`-`Z` folded to `a`-`z`, then by its bytes, so the
-     firmware's prefix table folds ASCII only.
+     firmware's search folds ASCII only.
    - **SCOWL** decides which words are valid British or American spellings.
    - **wordfreq** supplies how common each word is, and its English frequencies
      are shared by both files.
@@ -479,19 +510,42 @@ words. It starts from the second letter.
      permissive licence, and wordfreq's CC BY-SA 4.0 with attribution. The
      share-alike term covers only the generated list files, not the firmware.
    - Other languages need only another generated file.
-   - At load, a two-letter prefix table of file offsets is built in memory.
-   - A query reads only its prefix's block and keeps the three most frequent
-     words.
-3. **StarDict headwords.** The dictionary's sorted `.idx` is binary-searched with
-   the reader's existing code. These have no frequency, so shorter words come
-   first.
+   - A query binary-searches the sorted file with 128-byte reads (about 20
+     for a 1.2 MB file), then reads the prefix's lines (at most 4000 lines,
+     about 40 KB for a common two-letter prefix) and keeps the three most
+     frequent words. (7.4 changed this from a two-letter prefix table built at
+     load: the search needs no memory between queries and no rebuild when a
+     file is replaced.)
+   - The Typing settings choose the list (area 7); the choice offers up to 8
+     `.txt` files in `/CrossPDA/words/` with valid names (area 7 tag 1),
+     except `LICENSES.txt`.
+   - The file, and the dictionary below, are looked for again each time an
+     editor opens, so a list copied or an index built meanwhile is used.
+3. **StarDict headwords.** The reader's chosen dictionary's sorted `.idx` is
+   searched with its `.qidx` samples (`Dictionary::forEachHeadwordWithPrefix`):
+   up to one sample interval (256 entries) to reach the prefix, then at most
+   48 matching headwords. A dictionary whose index isn't built yet is
+   skipped, so typing never waits for indexing. Phrases and headwords with
+   digits or symbols are skipped. These have no frequency, so shorter words
+   come first. The dictionary is read only when the other two sources give
+   fewer than three different words.
 
 **Merging results:**
 - The sources are merged in that order and de-duplicated ignoring case.
 - A suggestion copies the typed capitalisation ("Gr" suggests "Gravel").
 
+**When:** the words are looked up once typing pauses for 250 ms, so the card
+reads never delay a key; a bar tap before then is ignored, as the bar shows
+words for older text. With the caret inside a word the bar is empty (owner's
+choice, 2026-12-11), since a suggestion would leave the word's end behind it.
+
+**Settings:** the Typing page in Organiser Settings (owner's choice,
+2026-12-11) holds Word list (default English (UK)), Auto-capitalise and
+Double-space full stop (both on by default), and Learned words. They are kept
+in settings area 7.
+
 - **Why:** word lists stay on the SD card, so they cost no program space, and
-  adding a language means copying a file. Reading only one prefix block keeps
+  adding a language means copying a file. Reading only the prefix's lines keeps
   memory use flat.
 
 ### D13. Settings are store records
@@ -1178,9 +1232,9 @@ D3).
 - **Choosing the notebook (owner 2026-12-10):** a "Templates" row in Organiser Settings (after Date order) opens the notebook picker. In this mode its All row reads "None" and picks no notebook (`NotebookPickerScreen` `offersNone`). The choice is kept in settings area 9 (new items, `ItemSettings::templatesNotebook`, docs/pim-record-format.md). The default is none, so nothing changes until it is set. Only items directly in that notebook are templates: an "All in X" row picks X alone. Area 9 is separate from area 4 because a templates notebook belongs with the data and may sync, while area 4 may stay on the device; which areas sync is decided with sync.
 - **New (owner):** with templates for the role New makes, New asks first: one popup with the usual new item ("New note", "New task", "New subtask", "New appointment", "New contact"), then the templates by title (`PimScreen::offerTemplates()`). There is no separate "From template" line, so the spec's wording was changed to match. With no templates, New acts at once, as before. The role follows what New makes on each screen: the Notes, Tasks and Contacts lists, and every record view's New (by its app, as before). A task view's New in Tasks adds the copy as a subtask. The Calendar's New already asks (Appointment / To-do / Floating to-do), so its event templates follow those three lines.
 - **Which items:** `pim::ui::templatesFor()` (PC-tested) lists the templates notebook's items with the role, not trashed and not subtasks (a subtask comes with its template), by title, at most 20. Templates stay ordinary items, shown in the lists as usual (owner).
-- **The copy:** `pim::ui::newFromTemplate()` (PC-tested) copies what the spec lists: title, body, roles, priority and tags. It makes new copies of the subtasks (the whole tree, breadth first without recursion, at most 100 items) and links the same attached items.
+- **The copy:** `pim::ui::newFromTemplate()` (PC-tested) copies what the spec lists: title, body, roles, priority and tags. A private template's copy stays private (owner, 2026-12-11), so its words are not learned (D12). It makes new copies of the subtasks (the whole tree, breadth first without recursion, at most 100 items) and links the same attached items.
   - Dates are not copied, so a task has no due date and is not done. The repeat rule is not copied either, because it needs a date to start from.
-  - Every field the spec does not list is left at its default: floating (a floating to-do needs a due date), location, alarms, time zone, contact fields, source fields and the private mark. So a contact template gives only its name.
+  - Every field the spec does not list is left at its default: floating (a floating to-do needs a due date), location, alarms, time zone, contact fields and source fields. So a contact template gives only its name.
   - The copy goes in the notebook a plain New would use, and opens in its view.
 - **Categories (owner 2026-12-10):** in the Tasks list with a category shown, a copy keeps the template's category; a template without one gets the shown category, as a typed task does. That way the copy stays in the list being looked at.
 - **Events (owner):** an event template asks its date and then its start, as "Schedule it" does.

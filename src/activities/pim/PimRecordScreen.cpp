@@ -18,10 +18,10 @@
 #include <utility>
 #include <vector>
 
+#include "PimEditorActivity.h"
 #include "PimListIcons.h"
 #include "PimNavigation.h"
 #include "PimService.h"
-#include "activities/util/KeyboardEntryActivity.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -534,8 +534,8 @@ void PimRecordScreen::saveShown(std::function<bool(pim::Item&)> change) { saveIt
 void PimRecordScreen::editTitle(const pim::PString& current) {
   std::string start(current.c_str(), current.size());
   const size_t limit = std::max(pim::ui::kTitleEditMax, start.size());
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_TITLE), std::move(start),
-                                                           limit, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_TITLE), std::move(start),
+                                                       PimEditorActivity::Mode::Title, limit);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: title keyboard");
     return;

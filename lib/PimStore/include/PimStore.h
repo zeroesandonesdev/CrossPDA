@@ -138,8 +138,23 @@ class PimStore {
   // read with getItem(), since every field is written. Both normalise the
   // item (normaliseItem) and validate it; lastError() says why a save failed.
   // Both change the caller's item in place; a failed create clears its ID.
-  bool createItem(Item& item);
+  // A copy of another item passes it as `copiedFrom`, so the save hook sees
+  // only the words the copy adds.
+  bool createItem(Item& item, const Item* copiedFrom = nullptr);
   bool saveItem(Item& item);
+  // Called after each successful createItem() or saveItem(), with the version
+  // it replaced (null for a new item, or if it couldn't be read; the source
+  // for a copy), and after a notebook is created or renamed (empty `before`
+  // for a new one). The organiser learns the user's words from them
+  // (pim-apps-ui design D12). With a hook set, saveItem() reads the old
+  // version first. The hooks may write settings records, but must not change
+  // items or notebooks. A bulk import should clear them and learn once after.
+  using ItemSavedHook = std::function<void(const Item* before, const Item& after)>;
+  using NameSavedHook = std::function<void(const PString& before, const PString& after)>;
+  void setSaveHooks(ItemSavedHook onItem, NameSavedHook onNotebookName) {
+    itemSaved = std::move(onItem);
+    notebookNamed = std::move(onNotebookName);
+  }
   // Reads the full item, body included, from the card.
   bool getItem(const RecordId& id, Item& out);
   // The item's summary, or null. Valid until the next change to the store.
@@ -395,6 +410,8 @@ class PimStore {
   size_t textBudget = kDefaultTextBudget;
   size_t bodyBytes = 0;
   ItemError error = ItemError::None;
+  ItemSavedHook itemSaved;
+  NameSavedHook notebookNamed;
 };
 
 RecordId settingsId(uint8_t area);

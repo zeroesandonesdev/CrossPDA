@@ -39,6 +39,15 @@ class StyledDoc {
   // False, leaving the document as it was, if the text is over
   // kStyledBodyMax or PSRAM can't hold it and its line table.
   bool open(const char* text, size_t length);
+  // The caret's line as shown, up to the caret (for suggestions and the
+  // typing aids).
+  void visibleBeforeCaret(PString& out) const;
+  // True if the caret is inside a word (a word character or an apostrophe
+  // follows it).
+  bool caretInWord() const;
+  // Replaces the word being typed (wordStartBefore the caret) with `word` and
+  // a space. False if nothing changed.
+  bool acceptSuggestion(const char* word, size_t length);
   const PString& text() const { return body; }
   uint32_t lineCount() const { return static_cast<uint32_t>(lines.size()); }
   void readLine(uint32_t index, StyledLine& out) const;

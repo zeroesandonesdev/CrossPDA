@@ -31,6 +31,7 @@ bool copyOne(PimStore& store, const RecordId& source, const TemplateUse& use, Re
   copy.body = from.body;
   copy.roles = from.roles;
   copy.priority = from.priority;
+  copy.isPrivate = from.isPrivate;  // a private template's copies stay private (owner, 2026-12-11)
   copy.notebook = use.notebook;
   if (from.has(kRoleEvent)) {
     if (use.date == 0) return false;
@@ -42,7 +43,7 @@ bool copyOne(PimStore& store, const RecordId& source, const TemplateUse& use, Re
     setEventDate(copy, use.date);                      // keeps the days it spans
     if (!copy.allDay) setEventStart(copy, use.start);  // keeps a one-day event's length
   }
-  if (!store.createItem(copy)) return false;
+  if (!store.createItem(copy, &from)) return false;
   out = copy.id;
   for (const RecordId& tag : store.tagsOf(source)) {
     const Tag* named = store.tag(tag);

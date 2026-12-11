@@ -173,9 +173,11 @@ class PimRecordScreen : public PimScreen {
   // The keyboard starting with `current`; `set` puts the trimmed typing
   // (maybe empty) into the contact (false: nothing to save). With `name`
   // (a name or the company), the title is then rebuilt (core D4); with no
-  // name or company left, a message says so and nothing is saved.
+  // name or company left, a message says so and nothing is saved. Phone
+  // numbers, emails and postcodes turn `typingAids` off.
   void typeContactField(const char* title, const pim::PString& current,
-                        std::function<bool(pim::Item&, const pim::PString&)> set, bool name = false);
+                        std::function<bool(pim::Item&, const pim::PString&)> set, bool name = false,
+                        bool typingAids = true);
   void editLabelledList(bool email);
   void pickContactLabel(bool email, uint8_t current, std::function<void(uint8_t)> onPicked);
   void typeContactDate(bool birthday);

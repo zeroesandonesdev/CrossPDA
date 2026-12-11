@@ -13,7 +13,7 @@ static_assert(static_cast<uint8_t>(SettingRow::RightHold) - static_cast<uint8_t>
                   kPimButtonCount * kPressCount,
               "button rows go Home, Left, Right, each tap then hold");
 
-bool isButtonRow(const SettingRow row) { return row >= SettingRow::HomeTap; }
+bool isButtonRow(const SettingRow row) { return row >= SettingRow::HomeTap && row <= SettingRow::RightHold; }
 
 PimButton buttonOf(const SettingRow row) {
   return static_cast<PimButton>((static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::HomeTap)) / 2);
@@ -34,6 +34,13 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     }
     return count;
   }
+  if (page == SettingsPage::Typing) {
+    out[count++] = SettingRow::WordList;
+    out[count++] = SettingRow::AutoCapitalise;
+    out[count++] = SettingRow::DoubleSpaceStop;
+    out[count++] = SettingRow::LearnedWords;
+    return count;
+  }
   out[count++] = SettingRow::HomeScreen;
   out[count++] = SettingRow::Density;
   out[count++] = SettingRow::FullRefresh;
@@ -42,6 +49,7 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   out[count++] = SettingRow::DateOrder;
   out[count++] = SettingRow::Templates;
   out[count++] = SettingRow::Buttons;
+  out[count++] = SettingRow::Typing;
   out[count++] = SettingRow::ReaderSettings;
   assert(count <= kMaxSettingRows);
   return count;
@@ -51,6 +59,8 @@ uint8_t settingChoiceCount(const SettingRow row) {
   if (isButtonRow(row)) return kButtonActionCount;
   switch (row) {
     case SettingRow::HomeScreen:
+    case SettingRow::AutoCapitalise:
+    case SettingRow::DoubleSpaceStop:
       return 2;
     case SettingRow::Density:
     case SettingRow::FullRefresh:
@@ -91,6 +101,10 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return static_cast<uint8_t>(static_cast<uint8_t>(appearance.firstWeekday) - 1);
     case SettingRow::DateOrder:
       return static_cast<uint8_t>(appearance.dateOrder);
+    case SettingRow::AutoCapitalise:
+      return settings.typing.autoCapitalise ? 0 : 1;
+    case SettingRow::DoubleSpaceStop:
+      return settings.typing.doubleSpaceStop ? 0 : 1;
     default:
       return 0;
   }
@@ -109,6 +123,12 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
     case SettingRow::HomeScreen:
       settings.home.home = static_cast<HomeScreen>(index);
       return kAreaHome;
+    case SettingRow::AutoCapitalise:
+      settings.typing.autoCapitalise = index == 0;
+      return kAreaSecurity;
+    case SettingRow::DoubleSpaceStop:
+      settings.typing.doubleSpaceStop = index == 0;
+      return kAreaSecurity;
     case SettingRow::Density:
       appearance.density = static_cast<Density>(index);
       break;

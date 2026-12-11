@@ -10,7 +10,7 @@
 
 namespace pim::ui {
 
-enum class SettingsPage : uint8_t { Main, Buttons };
+enum class SettingsPage : uint8_t { Main, Buttons, Typing };
 
 enum class SettingRow : uint8_t {
   HomeScreen,
@@ -21,6 +21,7 @@ enum class SettingRow : uint8_t {
   DateOrder,
   Templates,       // opens the notebook picker (templates notebook)
   Buttons,         // opens the Buttons page
+  Typing,          // opens the Typing page
   ReaderSettings,  // opens CrossPoint's settings (including 12/24-hour time)
   HomeTap,
   HomeHold,
@@ -28,9 +29,14 @@ enum class SettingRow : uint8_t {
   LeftHold,
   RightTap,
   RightHold,
+  // The Typing page (spec pim-text-entry).
+  WordList,         // choices are the list files on the card, so the screen offers them
+  AutoCapitalise,   // On, Off
+  DoubleSpaceStop,  // On, Off
+  LearnedWords,     // opens the learned words list
 };
 
-constexpr size_t kMaxSettingRows = 9;
+constexpr size_t kMaxSettingRows = 10;
 // Choices for "refresh every N changes".
 constexpr uint8_t kRefreshEveryChoices[] = {5, 10, 15, 20, 30, 50};
 constexpr uint8_t kRefreshEveryChoiceCount = sizeof(kRefreshEveryChoices);

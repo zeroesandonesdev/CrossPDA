@@ -291,9 +291,9 @@ void PimScreen::startSearch(const uint8_t firstRole, const bool again) {
 void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& parent, const pim::RecordId& attachTo) {
   if (!PIM_SERVICE.isOpen()) return;
   const bool subtask = !pim::isZeroId(parent);
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput,
-                                                           subtask ? tr(STR_PIM_NEW_SUBTASK) : tr(STR_PIM_NEW_TASK), "",
-                                                           pim::ui::kTitleEditMax, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput,
+                                                       subtask ? tr(STR_PIM_NEW_SUBTASK) : tr(STR_PIM_NEW_TASK), "",
+                                                       PimEditorActivity::Mode::Title, pim::ui::kTitleEditMax);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: new task keyboard");
     return;
@@ -325,8 +325,8 @@ constexpr size_t kNameMax = 60;  // bytes typed for a name
 
 void PimScreen::newContact(const pim::RecordId& notebook, std::function<void(const pim::RecordId&)> onCreated) {
   if (!PIM_SERVICE.isOpen()) return;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_FIRST_NAME), "", kNameMax,
-                                                           InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_FIRST_NAME), "",
+                                                       PimEditorActivity::Mode::Title, kNameMax);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: contact keyboard");
     return;
@@ -338,8 +338,8 @@ void PimScreen::newContact(const pim::RecordId& notebook, std::function<void(con
         const std::string& text = std::get<KeyboardResult>(result.data).text;
         pim::PString first;
         pim::ui::titleFromTyping(text.c_str(), text.size(), first);  // may be empty
-        auto last = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_LAST_NAME), "", kNameMax,
-                                                             InputType::Text);
+        auto last = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_LAST_NAME), "",
+                                                         PimEditorActivity::Mode::Title, kNameMax);
         if (!last) {
           LOG_ERR("PIM", "OOM: contact keyboard");
           return;
@@ -435,8 +435,8 @@ void PimScreen::pickTime(const char* title, const uint16_t current, std::functio
 void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& notebook, const int start,
                                const pim::RecordId& attachTo) {
   if (!PIM_SERVICE.isOpen() || date == 0) return;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_APPOINTMENT), "",
-                                                           pim::ui::kTitleEditMax, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_APPOINTMENT), "",
+                                                       PimEditorActivity::Mode::Title, pim::ui::kTitleEditMax);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: new appointment keyboard");
     return;

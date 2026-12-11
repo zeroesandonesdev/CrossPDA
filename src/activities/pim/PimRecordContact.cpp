@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "PimEditorActivity.h"
 #include "PimRecordScreen.h"
 #include "PimService.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -51,6 +52,7 @@ pim::PString menuLine(const char* label, const pim::PString& value) {
 
 // The address fields in menu order: Street, City, Region, Postcode, Country.
 constexpr int kAddressParts = 5;
+constexpr int kPostcodePart = 3;  // in addressName() order
 pim::PString& addressField(pim::Item& contact, const int part) {
   pim::PString* fields[] = {&contact.street, &contact.city, &contact.region, &contact.postcode, &contact.country};
   return *fields[part];
@@ -198,10 +200,12 @@ void PimRecordScreen::editContactPart(const ContactPart part) {
 }
 
 void PimRecordScreen::typeContactField(const char* title, const pim::PString& current,
-                                       std::function<bool(pim::Item&, const pim::PString&)> set, const bool name) {
+                                       std::function<bool(pim::Item&, const pim::PString&)> set, const bool name,
+                                       const bool typingAids) {
   std::string start(current.c_str(), current.size());
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, title, std::move(start),
-                                                           std::max(kFieldMax, current.size()), InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, title, std::move(start),
+                                                       PimEditorActivity::Mode::Title,
+                                                       std::max(kFieldMax, current.size()), typingAids);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: contact field keyboard");
     return;
@@ -277,12 +281,14 @@ void PimRecordScreen::editLabelledList(const bool email) {
                 const uint8_t first =
                     email ? static_cast<uint8_t>(kEmailLabels[0]) : static_cast<uint8_t>(kPhoneLabels[0]);
                 pickContactLabel(email, first, [this, email](const uint8_t label) {
-                  typeContactField(email ? emailLabel(label) : phoneLabel(label), pim::PString(),
-                                   [email, label](pim::Item& c, const pim::PString& typed) {
-                                     if (typed.empty()) return false;
-                                     labelledList(c, email).push_back(pim::LabelledText{label, typed});
-                                     return true;
-                                   });
+                  typeContactField(
+                      email ? emailLabel(label) : phoneLabel(label), pim::PString(),
+                      [email, label](pim::Item& c, const pim::PString& typed) {
+                        if (typed.empty()) return false;
+                        labelledList(c, email).push_back(pim::LabelledText{label, typed});
+                        return true;
+                      },
+                      false, false);
                 });
               });
 }
@@ -304,17 +310,19 @@ void PimRecordScreen::editLabelled(const bool email, const uint8_t index) {
                 if (index >= shown.size()) return;
                 if (choice == 0) {
                   const pim::PString was = shown[index].text;
-                  typeContactField(email ? emailLabel(label) : phoneLabel(label), was,
-                                   [email, index, was](pim::Item& c, const pim::PString& typed) {
-                                     pim::PVector<pim::LabelledText>& items = labelledList(c, email);
-                                     if (!sameEntry(items, index, was)) return false;
-                                     if (typed.empty()) {
-                                       items.erase(items.begin() + index);
-                                     } else {
-                                       items[index].text = typed;
-                                     }
-                                     return true;
-                                   });
+                  typeContactField(
+                      email ? emailLabel(label) : phoneLabel(label), was,
+                      [email, index, was](pim::Item& c, const pim::PString& typed) {
+                        pim::PVector<pim::LabelledText>& items = labelledList(c, email);
+                        if (!sameEntry(items, index, was)) return false;
+                        if (typed.empty()) {
+                          items.erase(items.begin() + index);
+                        } else {
+                          items[index].text = typed;
+                        }
+                        return true;
+                      },
+                      false, false);
                 } else if (choice == 1) {
                   pickContactLabel(email, label, [this, email, index, was = shown[index].text](const uint8_t picked) {
                     saveItem([email, index, picked, was](pim::Item& c) {
@@ -379,14 +387,16 @@ void PimRecordScreen::editAddress() {
     pim::Item now;  // read again: the popup may have waited
     if (choice < 0 || choice >= kAddressParts || !loadContact(now)) return;
     const pim::PString& value = addressField(now, choice);
-    typeContactField(addressName(choice), choice == 0 ? oneLineStreet(value) : value,
-                     [choice](pim::Item& c, const pim::PString& typed) {
-                       pim::PString& field = addressField(c, choice);
-                       // OK on an imported street, unchanged, keeps its lines.
-                       if (choice == 0 && typed == oneLineStreet(field)) return false;
-                       field = typed;
-                       return true;
-                     });
+    typeContactField(
+        addressName(choice), choice == 0 ? oneLineStreet(value) : value,
+        [choice](pim::Item& c, const pim::PString& typed) {
+          pim::PString& field = addressField(c, choice);
+          // OK on an imported street, unchanged, keeps its lines.
+          if (choice == 0 && typed == oneLineStreet(field)) return false;
+          field = typed;
+          return true;
+        },
+        false, choice != kPostcodePart);
   });
 }
 
@@ -471,8 +481,8 @@ void PimRecordScreen::editCustomLabels() {
     if (choice < 0 || choice >= 4 || !PIM_SERVICE.isOpen()) return;
     const pim::PString current = PIM_SERVICE.store().customLabel(choice);
     std::string start(current.c_str(), current.size());
-    auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, customLabelText(choice).c_str(),
-                                                             std::move(start), 40, InputType::Text);
+    auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, customLabelText(choice).c_str(),
+                                                         std::move(start), PimEditorActivity::Mode::Title, 40);
     if (!keyboard) {
       LOG_ERR("PIM", "OOM: label keyboard");
       return;

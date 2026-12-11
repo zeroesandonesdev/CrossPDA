@@ -5,12 +5,16 @@
 #include <Arduino.h>
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <PimNotebookPicker.h>
 
+#include <algorithm>
 #include <cstring>
 #include <ctime>
 
+#include "CrossPointSettings.h"
 #include "activities/RenderLock.h"
+#include "util/Dictionary.h"
 
 namespace {
 const char* statusName(pim::Log::OpenStatus status) {
@@ -27,6 +31,9 @@ const char* statusName(pim::Log::OpenStatus status) {
   return "failed";
 }
 }  // namespace
+
+PimService::PimService() : pimStore(fs, clock, random) {}
+PimService::~PimService() = default;
 
 void PimService::begin() {
   const unsigned long start = millis();
@@ -48,6 +55,9 @@ void PimService::begin() {
     RenderLock lock;
     currentSettings = std::move(loaded);
   }
+  pim::ui::loadLearnedWords(pimStore, learned);
+  pimStore.setSaveHooks([this](const pim::Item* before, const pim::Item& after) { learnFrom(before, after); },
+                        [this](const pim::PString& before, const pim::PString& after) { learnName(before, after); });
   if (!pimStore.writable()) {
     LOG_ERR("PIM", "Store is read-only; saves are refused");
     return;
@@ -92,6 +102,7 @@ const char* PimService::backupBeforeUpdate() {
     LOG_ERR("PIM", "Store not open or not writable; installing without a backup");
     return nullptr;
   }
+  saveLearnedWordsNow();  // so the backup has them
   uint32_t date = 0;
   uint32_t seconds = 0;
   if (!localNow(date, seconds)) {
@@ -159,6 +170,141 @@ bool PimService::setItems(const pim::ui::ItemSettings& items) {
   RenderLock lock;
   currentSettings.items = items;
   return true;
+}
+
+bool PimService::setTyping(const pim::ui::TypingSettings& typing) {
+  if (!opened || !pim::ui::saveTyping(pimStore, typing)) return false;
+  if (typing.wordList != currentSettings.typing.wordList) commonWords.reset();  // another file
+  RenderLock lock;
+  currentSettings.typing = typing;
+  return true;
+}
+
+namespace {
+constexpr unsigned long kLearnedSaveEveryMs = 5 * 60 * 1000;
+}
+
+void PimService::learnFrom(const pim::Item* before, const pim::Item& after) {
+  if (pim::ui::learnFromItem(learned, before, after)) learnedWordsChanged();
+}
+
+void PimService::learnName(const pim::PString& before, const pim::PString& after) {
+  if (learned.learn(before.data(), before.size(), after.data(), after.size())) learnedWordsChanged();
+}
+
+// Each write appends the whole list to the log, so a burst of saves writes it once.
+void PimService::learnedWordsChanged() {
+  learnedUnsaved = true;
+  if (millis() - learnedSavedAt >= kLearnedSaveEveryMs) saveLearnedWordsNow();
+}
+
+void PimService::saveLearnedWordsNow() {
+  if (!learnedUnsaved || !opened) return;
+  learnedSavedAt = millis();
+  if (pim::ui::saveLearnedWords(pimStore, learned)) {
+    learnedUnsaved = false;
+  } else {
+    LOG_ERR("PIM", "Learned words not saved");
+  }
+}
+
+bool PimService::forgetWord(const char* word, const size_t length) {
+  if (!opened || !learned.remove(word, length)) return false;
+  learnedUnsaved = true;
+  saveLearnedWordsNow();
+  return !learnedUnsaved;
+}
+
+void PimService::recheckWordSources() {
+  commonWords.reset();
+  dictionaryName.clear();  // opened again on the next suggestion
+}
+
+namespace {
+
+constexpr const char* kWordsDir = "/CrossPDA/words";
+constexpr size_t kHeadwordScan = 48;  // .idx entries read per suggestion
+constexpr size_t kHeadwordsKept = 12;
+
+struct Headwords {
+  pim::PString words[kHeadwordsKept];
+  size_t count = 0;
+};
+
+bool takeHeadword(const char* headword, void* ctx) {
+  auto& found = *static_cast<Headwords*>(ctx);
+  const size_t n = strlen(headword);
+  bool word = n > 0 && n <= pim::ui::kWordMax;
+  for (size_t i = 0; i < n && word; ++i) {
+    const char c = headword[i];
+    word = (pim::ui::isWordChar(c) && !(c >= '0' && c <= '9')) || c == '\'';
+  }
+  if (word) found.words[found.count++].assign(headword, n);  // phrases and symbols are skipped
+  return found.count < kHeadwordsKept;
+}
+
+class ListNames final : public pim::DirSink {
+ public:
+  explicit ListNames(pim::PVector<pim::PString>& names) : names(names) {}
+  void onEntry(const char* name, const bool isDirectory) override {
+    const size_t n = strlen(name);
+    if (isDirectory || n <= 4 || strcmp(name + n - 4, ".txt") != 0) return;
+    if (!pim::ui::validWordListName(name, n - 4)) return;
+    if (strcmp(name, "LICENSES.txt") == 0) return;  // a valid name, but not a list
+    names.emplace_back(name, n - 4);
+  }
+  pim::PVector<pim::PString>& names;
+};
+
+}  // namespace
+
+void PimService::wordLists(pim::PVector<pim::PString>& names) {
+  names.clear();
+  ListNames sink(names);
+  fs.listDir(kWordsDir, sink);
+  std::sort(names.begin(), names.end());
+}
+
+// StarDict headwords have no frequency, so shorter ones come first (D12).
+size_t PimService::dictionaryWords(const char* typed, const size_t length, pim::PString* out) {
+  if (SETTINGS.dictionaryName[0] == '\0') return 0;
+  if (!dictionary || dictionaryName != SETTINGS.dictionaryName) {
+    dictionaryName = SETTINGS.dictionaryName;
+    if (!dictionary) dictionary = makeUniqueNoThrow<Dictionary>();
+    if (!dictionary) return 0;
+    // An index still to be built is left to the reader: typing never waits for it.
+    dictionaryUsable = dictionary->open(dictionaryName.c_str()) && !dictionary->needsIndex();
+  }
+  if (!dictionaryUsable) return 0;
+  char prefix[pim::ui::kWordMax + 1];
+  const size_t n = std::min(length, pim::ui::kWordMax);
+  memcpy(prefix, typed, n);
+  prefix[n] = '\0';
+  Headwords found;
+  dictionary->forEachHeadwordWithPrefix(prefix, kHeadwordScan, takeHeadword, &found);
+  std::stable_sort(found.words, found.words + found.count,
+                   [](const pim::PString& a, const pim::PString& b) { return a.size() < b.size(); });
+  const size_t count = std::min(found.count, pim::ui::kSuggestions);
+  for (size_t i = 0; i < count; ++i) out[i] = std::move(found.words[i]);
+  return count;
+}
+
+size_t PimService::suggest(const char* typed, const size_t length, pim::PString* out) {
+  if (!opened || length < pim::ui::kSuggestFromBytes || length > pim::ui::kWordMax) return 0;
+  pim::PString fromLearned[pim::ui::kSuggestions];
+  pim::PString fromList[pim::ui::kSuggestions];
+  pim::PString fromDictionary[pim::ui::kSuggestions];
+  const size_t a = learned.suggest(typed, length, fromLearned, pim::ui::kSuggestions);
+  if (!commonWords) {
+    char path[64];
+    snprintf(path, sizeof(path), "%s/%s.txt", kWordsDir, currentSettings.typing.wordList.c_str());
+    commonWords = makeUniqueNoThrow<pim::ui::CommonWords>(fs, path);
+  }
+  const size_t b = !commonWords ? 0 : commonWords->suggest(typed, length, fromList, pim::ui::kSuggestions);
+  const size_t merged = pim::ui::mergeSuggestions(typed, length, fromLearned, a, fromList, b, nullptr, 0, out);
+  if (merged == pim::ui::kSuggestions) return merged;  // the dictionary only fills gaps
+  const size_t c = dictionaryWords(typed, length, fromDictionary);
+  return pim::ui::mergeSuggestions(typed, length, fromLearned, a, fromList, b, fromDictionary, c, out);
 }
 
 const pim::RecordId& PimService::currentNotebook(const pim::ui::AppSlot app) const {

@@ -254,3 +254,29 @@ TEST(PimSettings, ItemsRoundTrip) {
   wrong[0].value.assign(3, 1);
   EXPECT_TRUE(pim::isZeroId(decodeItems(wrong).templatesNotebook));
 }
+
+TEST(PimSettings, TypingRoundTripsAndChecksTheListName) {
+  const TypingSettings defaults;
+  EXPECT_EQ(defaults.wordList, "en-GB");
+  EXPECT_TRUE(defaults.autoCapitalise);
+  EXPECT_TRUE(defaults.doubleSpaceStop);
+  TypingSettings changed;
+  changed.wordList = "en-US";
+  changed.autoCapitalise = false;
+  const TypingSettings back = decodeTyping(encodeTyping(changed));
+  EXPECT_EQ(back.wordList, "en-US");
+  EXPECT_FALSE(back.autoCapitalise);
+  EXPECT_TRUE(back.doubleSpaceStop);
+
+  pim::PVector<pim::RawField> fields = encodeTyping(changed);
+  fields[0].value.assign({'.', '.', '/', 'x'});  // a path, not a name
+  EXPECT_EQ(decodeTyping(fields).wordList, "en-GB");
+
+  store_test::Device device;
+  {
+    store_test::Device::Session s(device);
+    ASSERT_TRUE(saveTyping(s.store, changed));
+  }
+  store_test::Device::Session s(device);
+  EXPECT_EQ(loadSettings(s.store).typing.wordList, "en-US");
+}

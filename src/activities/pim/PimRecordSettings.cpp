@@ -17,10 +17,10 @@
 
 #include "CrossPointSettings.h"
 #include "NotebookPickerScreen.h"
+#include "PimEditorActivity.h"
 #include "PimNavigation.h"
 #include "PimRecordScreen.h"
 #include "PimService.h"
-#include "activities/util/KeyboardEntryActivity.h"
 
 namespace {
 
@@ -369,8 +369,8 @@ void PimRecordScreen::editCategory() {
 }
 
 void PimRecordScreen::typeCategory() {
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_NEW_CATEGORY), "",
-                                                           kCategoryMax, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_CATEGORY), "",
+                                                       PimEditorActivity::Mode::Title, kCategoryMax);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: category keyboard");
     return;
@@ -518,8 +518,8 @@ void PimRecordScreen::editLocation() {
   if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(item, event)) return;
   std::string start(event.location.c_str(), event.location.size());
   const size_t limit = std::max(kLocationMax, start.size());
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_LOCATION),
-                                                           std::move(start), limit, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_LOCATION), std::move(start),
+                                                       PimEditorActivity::Mode::Title, limit);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: location keyboard");
     return;

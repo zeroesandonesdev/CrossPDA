@@ -10,6 +10,7 @@
 
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
+#include "PimService.h"
 #include "PimTextRender.h"
 #include "activities/util/KeyboardLayoutSet.h"
 #include "components/UITheme.h"
@@ -31,7 +32,10 @@ constexpr int kPanelPadding = 4;
 
 // Body mode, above the keys (design D11 layout).
 constexpr int kFormatHeight = 48;
-constexpr int kSuggestHeight = 64;  // the word suggestions' place (7.4), empty until then
+constexpr int kSuggestHeight = 64;  // the word suggestions, with typing aids
+// Suggestions are looked up once typing pauses this long, so the card reads
+// never delay a key.
+constexpr unsigned long kSuggestPauseMs = 250;
 // Timed here rather than with MappedInputManager::wasScreenLongPress, which
 // cancels the rest of any contact, so it would also eat the keys' long presses.
 constexpr unsigned long kLongPressMs = 500;
@@ -47,11 +51,12 @@ int keysHeight(const ThemeMetrics& metrics, const int rows) {
 }  // namespace
 
 PimEditorActivity::PimEditorActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string header,
-                                     std::string text, const Mode mode, const size_t maxLength)
+                                     std::string text, const Mode mode, const size_t maxLength, const bool typingAids)
     : Activity("PimEditor", renderer, mappedInput),
       header(std::move(header)),
       mode(mode),
       maxLength(maxLength),
+      typingAids(typingAids),
       text(std::move(text)),
       area(renderer) {}
 
@@ -62,6 +67,7 @@ void PimEditorActivity::onEnter() {
   showLangKey = (enabledLayouts & (enabledLayouts - 1)) != 0;
   touchRouter.reset();
   interactionsReady = false;
+  if (typingAids) PIM_SERVICE.recheckWordSources();
   {
     RenderLock lock;
     buildLayer();
@@ -85,6 +91,7 @@ void PimEditorActivity::onEnter() {
       rewrap();
     }
   }
+  updateTypingAids();
   requestUpdate();
 }
 
@@ -134,7 +141,9 @@ fui::Rect PimEditorActivity::keyboardRect() const {
                    static_cast<int16_t>(pageHeight - y)};
 }
 
-int PimEditorActivity::formatRowTop() const { return keyboardRect().y - kSuggestHeight - kFormatHeight; }
+int PimEditorActivity::suggestTop() const { return keyboardRect().y - (typingAids ? kSuggestHeight : 0); }
+
+int PimEditorActivity::formatRowTop() const { return suggestTop() - kFormatHeight; }
 
 PimEditorActivity::Area PimEditorActivity::textArea() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
@@ -144,7 +153,7 @@ PimEditorActivity::Area PimEditorActivity::textArea() const {
   a.left = content.x + kSide;
   a.width = content.width - 2 * kSide;
   a.top = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
-  a.bottom = (mode == Mode::Body ? formatRowTop() : keyboardRect().y) - metrics.verticalSpacing;
+  a.bottom = (mode == Mode::Body ? formatRowTop() : suggestTop()) - metrics.verticalSpacing;
   a.lineHeight = std::max(1, measure.lineHeight(TextFont::Body));
   a.lines = std::max(1, (a.bottom - a.top) / a.lineHeight);
   return a;
@@ -314,39 +323,134 @@ bool PimEditorActivity::formatOn(const Format button) const {
   return false;
 }
 
+void PimEditorActivity::beforeCaret(pim::PString& out) const {
+  if (mode == Mode::Body) {
+    area.doc().visibleBeforeCaret(out);
+  } else {
+    out.assign(text.data(), cursor);
+  }
+}
+
+bool PimEditorActivity::caretInWord() const {
+  if (mode == Mode::Body) return area.doc().caretInWord();
+  return cursor < text.size() && (pim::ui::isWordChar(text[cursor]) || text[cursor] == '\'');
+}
+
+bool PimEditorActivity::refreshSuggestions() {
+  suggestionsStale = false;
+  pim::PString found[pim::ui::kSuggestions];
+  size_t count = 0;
+  if (!caretInWord()) {  // none mid-word: a suggestion would leave the word's end behind it
+    pim::PString before;
+    beforeCaret(before);
+    const size_t start = pim::ui::wordStartBefore(before.data(), before.size());
+    // Reads the card, so outside the render lock.
+    count = PIM_SERVICE.suggest(before.data() + start, before.size() - start, found);
+  }
+  RenderLock lock;
+  bool changed = count != suggestionCount;
+  for (size_t i = 0; i < count; ++i) {
+    changed = changed || found[i] != suggestions[i];
+    suggestions[i] = std::move(found[i]);
+  }
+  suggestionCount = count;
+  if (changed) markChanged(suggestTop());
+  return changed;
+}
+
+void PimEditorActivity::updateTypingAids() {
+  if (!typingAids) return;
+  suggestionsStale = true;
+  typedAt = millis();
+  pim::PString before;
+  beforeCaret(before);
+  const bool wantShift =
+      PIM_SERVICE.settings().typing.autoCapitalise && !symbols && pim::ui::startsSentence(before.data(), before.size());
+  RenderLock lock;
+  // Only a shift it turned on is turned off again.
+  if (wantShift ? !shifted : (shifted && autoShift)) {
+    shifted = wantShift;
+    autoShift = wantShift;
+    buildLayer();
+    markChanged(keyboardRect().y);
+  }
+}
+
+bool PimEditorActivity::acceptSuggestion(const size_t index) {
+  if (index >= suggestionCount) return false;
+  {
+    RenderLock lock;
+    const pim::PString& word = suggestions[index];
+    if (mode == Mode::Body) {
+      if (!area.doc().acceptSuggestion(word.data(), word.size())) return false;
+      refreshArea();
+    } else {
+      const size_t start = pim::ui::wordStartBefore(text.data(), cursor);
+      if (maxLength != 0 && text.size() - (cursor - start) + word.size() + 1 > maxLength) return false;
+      text.replace(start, cursor - start, word.c_str(), word.size());
+      text.insert(start + word.size(), 1, ' ');
+      cursor = start + word.size() + 1;
+      rewrap();
+    }
+    if (shifted && !autoShift) {  // a word used the shift, as a typed letter would
+      shifted = false;
+      buildLayer();
+    }
+  }
+  updateTypingAids();
+  return true;
+}
+
+bool PimEditorActivity::fullStop() {
+  if (!typingAids || !PIM_SERVICE.settings().typing.doubleSpaceStop) return false;
+  if (mode == Mode::Body && area.doc().hasSelection()) return false;  // the space replaces the selection
+  pim::PString before;
+  beforeCaret(before);
+  if (!pim::ui::wantsFullStop(before.data(), before.size()) || !backspace()) return false;
+  if (!insert(". ")) insert(" ");  // no room for both: the space is put back
+  return true;
+}
+
 bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
   switch (value) {
     case fui::QWERTY_KEY_SHIFT: {
       RenderLock lock;
       shifted = !shifted;
+      autoShift = false;
       buildLayer();
       return true;
     }
     case fui::QWERTY_KEY_MODE: {
-      RenderLock lock;
-      symbols = !symbols;
-      shifted = false;
-      buildLayer();
-      // The keyboard's height, and so the lines shown, can change.
-      if (mode == Mode::Body) {
-        refreshArea();
-      } else {
-        scrollToCursor();
+      {
+        RenderLock lock;
+        symbols = !symbols;
+        shifted = false;
+        buildLayer();
+        // The keyboard's height, and so the lines shown, can change.
+        if (mode == Mode::Body) {
+          refreshArea();
+        } else {
+          scrollToCursor();
+        }
       }
+      updateTypingAids();  // back to letters at a sentence start: shift again
       return true;
     }
     case fui::QWERTY_KEY_LANG: {
       const fui::KeyboardLayoutId nextId = keyboard_layouts::next(layoutId);
       if (nextId == layoutId) return false;
-      RenderLock lock;
-      layoutId = nextId;
-      shifted = false;
-      buildLayer();
-      if (mode == Mode::Body) {
-        refreshArea();
-      } else {
-        scrollToCursor();
+      {
+        RenderLock lock;
+        layoutId = nextId;
+        shifted = false;
+        buildLayer();
+        if (mode == Mode::Body) {
+          refreshArea();
+        } else {
+          scrollToCursor();
+        }
       }
+      updateTypingAids();
       return true;
     }
     case fui::QWERTY_KEY_ENTER:  // OK
@@ -359,18 +463,25 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
       finish();
       return false;
     case fui::QWERTY_KEY_BACKSPACE:
-      return backspace();
+      if (!backspace()) return false;
+      updateTypingAids();
+      return true;
     case kNewLineKey:
-      return enter();
+      if (!enter()) return false;
+      updateTypingAids();
+      return true;
     default: {
       const char* out = longPress ? fui::keyboardAltOutputFor(layer, value) : nullptr;
       if (!out) out = fui::keyboardOutputFor(layer, value);
-      if (!out || !insert(out)) return false;
+      if (!out) return false;
+      if (!(strcmp(out, " ") == 0 && fullStop()) && !insert(out)) return false;
       if (shifted && !symbols) {  // shift lets go after one character
         RenderLock lock;
         shifted = false;
+        autoShift = false;
         buildLayer();
       }
+      updateTypingAids();
       return true;
     }
   }
@@ -458,13 +569,31 @@ void PimEditorActivity::loop() {
   int pressX = 0;
   int pressY = 0;
   const bool pressEdge = mappedInput.wasScreenTouchPressed(pressX, pressY);
+  if (typingAids && suggestionsStale && !inContact && !tapped && !pressedDown &&
+      millis() - typedAt >= kSuggestPauseMs && refreshSuggestions()) {
+    requestUpdate();
+  }
   if (mode == Mode::Body && touchText(pressEdge, pressX, pressY, inContact, heldX, heldY)) return;
 
   const Area a = textArea();
   if (tapped && tapY >= a.top && tapY < a.bottom) {
     placeCursor(tapX, tapY);
+    updateTypingAids();
     touchRouter.reset();
     requestUpdate();
+    return;
+  }
+  const int barTop = suggestTop();
+  // A tap before the bar caught up with the typing would pick a word for older text: ignored.
+  if (typingAids && tapped && tapY >= barTop && tapY < barTop + kSuggestHeight) {
+    if (suggestionsStale) return;
+    const Rect content = UITheme::getContentArea(renderer);
+    const int count = static_cast<int>(pim::ui::kSuggestions);
+    const int index = std::clamp((tapX - content.x) * count / std::max(1, content.width), 0, count - 1);
+    if (acceptSuggestion(static_cast<size_t>(index))) {
+      haptic_feedback::touchAction(false);
+      requestUpdate();
+    }
     return;
   }
   const int formatTop = formatRowTop();
@@ -511,7 +640,10 @@ void PimEditorActivity::loop() {
   } else if (mappedInput.wasReleased(MappedInputManager::Button::Down)) {
     moved = moveLine(1);
   }
-  if (moved) requestUpdate();
+  if (moved) {
+    updateTypingAids();
+    requestUpdate();
+  }
 }
 
 void PimEditorActivity::drawFormatRow() const {
@@ -568,12 +700,31 @@ void PimEditorActivity::drawFormatRow() const {
   }
 }
 
+void PimEditorActivity::drawSuggestions() const {
+  const Rect content = UITheme::getContentArea(renderer);
+  const int top = suggestTop();
+  const int count = static_cast<int>(pim::ui::kSuggestions);
+  const int fontId = pim_text::fontFor(TextFont::Body);
+  const int textY = top + (kSuggestHeight - renderer.getLineHeight(fontId)) / 2;
+  renderer.drawLine(content.x, top, content.x + content.width - 1, top, true);
+  for (int i = 0; i < count; ++i) {
+    const int x = content.x + content.width * i / count;
+    const int w = content.width * (i + 1) / count - content.width * i / count;
+    if (i > 0) renderer.drawLine(x, top + 12, x, top + kSuggestHeight - 12, true);
+    if (static_cast<size_t>(i) >= suggestionCount) continue;
+    const std::string shown = renderer.truncatedText(fontId, suggestions[i].c_str(), w - 8);
+    const int textW = renderer.getTextWidth(fontId, shown.c_str());
+    renderer.drawText(fontId, x + (w - textW) / 2, textY, shown.c_str());
+  }
+}
+
 void PimEditorActivity::render(RenderLock&&) {
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int pageWidth = renderer.getScreenWidth();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, header.c_str());
 
+  if (typingAids) drawSuggestions();
   if (mode == Mode::Body) {
     area.draw();
     drawFormatRow();
