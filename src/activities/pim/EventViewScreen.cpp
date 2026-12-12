@@ -6,6 +6,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <PimEventEdit.h>
+#include <PimEventTime.h>
 #include <PimNoteEdit.h>
 #include <PimNotebookPicker.h>
 
@@ -61,11 +62,13 @@ void EventViewScreen::load() {
   const pim::ui::DateNames& names = pim::ui::kEnglishDateNames;
   char day[sizeof(dayText)] = "";
   char time[sizeof(timeText)] = "";
+  char zone[sizeof(zoneText)] = "";
   char due[sizeof(dueText)] = "";
   char weatherLine[sizeof(weatherText)] = "";
   pim::ui::WeatherSymbol symbol = pim::ui::WeatherSymbol::None;
   const char* repeats = "";
   if (ok) {
+    const pim::PimStore& store = PIM_SERVICE.store();
     // A repeating event shows the occurrence opened.
     series = !event.repeatRule.empty();
     // A one-off event shows its start, so a later Repeat starts the series there.
@@ -73,14 +76,27 @@ void EventViewScreen::load() {
     shownDate = occurrence != 0 ? occurrence : event.startDate;
     shownIsOccurrence = false;
     if (series) {
-      for (const pim::PimStore::Occurrence& o : PIM_SERVICE.store().eventOccurrences(shownDate, shownDate)) {
+      for (const pim::PimStore::Occurrence& o : store.eventOccurrences(shownDate, shownDate)) {
         if (o.item == item && o.date == shownDate) shownIsOccurrence = true;
       }
     }
-    if (pim::ui::occurrenceEnd(event, shownDate) == shownDate) {
-      pim::ui::formatDate(day, sizeof(day), shownDate, pim::ui::DateStyle::Long, order, names);
+    // In this device's time; one whose zone reads differently also shows
+    // its own times, which edits change.
+    const pim_time::DeviceLocalTime device;
+    const pim::ui::EventTimes times(device, &pim_time::tableRule);
+    pim::ui::ShownTimes shown;
+    if (pim::ui::eventInDeviceTime(store, event, shownDate, times, shown)) {
+      if (const char* city = pim_time::eventZoneName(store, *store.summary(item))) {
+        pim::ui::formatOwnZoneTime(zone, sizeof(zone), event, shownDate, shown.startDate, order, clock24h(), names,
+                                   city);
+      }
     }
-    pim::ui::formatEventTime(time, sizeof(time), event, shownDate, order, clock24h(), names, tr(STR_PIM_ALL_DAY));
+    if (shown.endDate == shown.startDate) {
+      pim::ui::formatDate(day, sizeof(day), shown.startDate, pim::ui::DateStyle::Long, order, names);
+    }
+    pim::ui::formatEventSpan(time, sizeof(time), shown.allDay, shown.startDate, shown.endDate, shown.startTime,
+                             shown.endTime, order, clock24h(), names, tr(STR_PIM_ALL_DAY));
+    shownDeviceDate = shown.startDate;
     const pim::ui::RepeatChoice repeat = pim::ui::eventRepeat(event);
     if (repeat != pim::ui::RepeatChoice::None) repeats = repeatLabel(repeat);
     if ((event.roles & pim::kRoleTask) && event.dueDate) {
@@ -88,7 +104,7 @@ void EventViewScreen::load() {
       pim::ui::formatDate(date, sizeof(date), *event.dueDate, pim::ui::DateStyle::Short, order, names);
       snprintf(due, sizeof(due), tr(STR_PIM_DUE_FORMAT), date);
     }
-    loadWeather(event, weatherLine, symbol);
+    loadWeather(shown, event.location, weatherLine, symbol);
   }
   notebook = event.notebook;
   loadLinked();
@@ -100,6 +116,7 @@ void EventViewScreen::load() {
     locationText.swap(event.location);
     std::copy(day, day + sizeof(day), dayText);
     std::copy(time, time + sizeof(time), timeText);
+    std::copy(zone, zone + sizeof(zone), zoneText);
     std::copy(due, due + sizeof(due), dueText);
     std::copy(weatherLine, weatherLine + sizeof(weatherLine), weatherText);
     weatherSymbol = symbol;
@@ -109,30 +126,32 @@ void EventViewScreen::load() {
   requestUpdate();
 }
 
-void EventViewScreen::loadWeather(const pim::Item& event, char (&text)[40], pim::ui::WeatherSymbol& symbol) const {
-  if (!pim_weather::weatherOn() || event.location.empty()) return;
+void EventViewScreen::loadWeather(const pim::ui::ShownTimes& shown, const pim::PString& location, char (&text)[40],
+                                  pim::ui::WeatherSymbol& symbol) const {
+  if (!pim_weather::weatherOn() || location.empty()) return;
   const pim::ui::WeatherSettings& settings = PIM_SERVICE.settings().weather;
-  const int index = pim::ui::matchPlace(settings, event.location.c_str(), event.location.size());
+  const int index = pim::ui::matchPlace(settings, location.c_str(), location.size());
+  const uint32_t start = shown.startDate;
   uint32_t today = 0;
   uint32_t seconds = 0;
   if (index < 0 || !PIM_SERVICE.localNow(today, seconds)) return;
   // The first of its days within the next 7: a multi-day event already
   // running shows today's.
-  const uint32_t date = std::max(shownDate, today);
-  if (pim::ui::occurrenceEnd(event, shownDate) < today || !pim::ui::weatherShownOn(today, date)) return;
+  const uint32_t date = std::max(start, today);
+  if (shown.endDate < today || !pim::ui::weatherShownOn(today, date)) return;
   const pim::ui::WeatherPlace& place = settings.places[index];
   pim::ui::Forecast forecast;  // PSRAM, only while this runs
   if (!pim_weather::readCachedForecast(place.latitude, place.longitude, forecast)) return;
-  if (event.startTime && date == shownDate) {
+  if (!shown.allDay && shown.startTime != pim::ItemSummary::kNoTime && date == start) {
     // At its start: "12°C  60%  12 mph". The temperature and wind are the
     // nearest reading's; the rain chance is the hour's from the start, as
     // the rain warnings take it.
     const pim_time::DeviceLocalTime time;
-    const int64_t start = time.join(shownDate, *event.startTime);
-    const int hour = pim::ui::nearestHour(forecast, start);
+    const int64_t startMs = time.join(start, shown.startTime);
+    const int hour = pim::ui::nearestHour(forecast, startMs);
     if (hour < 0) return;
     const pim::ui::WeatherHour& at = forecast.hours[hour];
-    const int wet = pim::ui::rainHour(forecast, start);
+    const int wet = pim::ui::rainHour(forecast, startMs);
     const uint8_t chance = wet >= 0 ? forecast.hours[wet].rainChance : pim::ui::kNoValue8;
     char temperature[16];
     char wind[16];
@@ -158,8 +177,9 @@ void EventViewScreen::onNew() {
     offerTemplates(pim::kRoleNote, tr(STR_PIM_NEW_NOTE), {into}, [this, into] { newNote(into); });
     return;
   }
-  offerTemplates(pim::kRoleEvent, tr(STR_PIM_NEW_APPOINTMENT), {into, pim::RecordId{}, shownDate},
-                 [this, into] { newAppointment(shownDate, into); });
+  // On the day shown, which is this device's.
+  offerTemplates(pim::kRoleEvent, tr(STR_PIM_NEW_APPOINTMENT), {into, pim::RecordId{}, shownDeviceDate},
+                 [this, into] { newAppointment(shownDeviceDate, into); });
 }
 
 void EventViewScreen::onDetails() {
@@ -207,10 +227,9 @@ void EventViewScreen::askWhich(const char* title, std::function<void(bool all)> 
     onChoice(true);
     return;
   }
-  char day[pim::ui::kDateTextSize];
-  pim::ui::formatDate(day, sizeof(day), shownDate, pim::ui::DateStyle::Short,
-                      PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
-  char only[pim::ui::kDateTextSize + 16];
+  char day[64];
+  eventDayLabel(shownDate, day, sizeof(day));
+  char only[sizeof(day) + 16];
   snprintf(only, sizeof(only), tr(STR_PIM_ONLY_FORMAT), day);
   const char* options[] = {only, tr(STR_PIM_ALL_DATES)};
   showOptions(title, options, 2, 0, [onChoice = std::move(onChoice)](const int choice) {
@@ -264,10 +283,9 @@ void EventViewScreen::confirmDelete() {
       PimRecordScreen::confirmDelete();
       return;
     }
-    char day[pim::ui::kDateTextSize];
-    pim::ui::formatDate(day, sizeof(day), shownDate, pim::ui::DateStyle::Short,
-                        PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
-    char message[96];
+    char day[64];
+    eventDayLabel(shownDate, day, sizeof(day));
+    char message[128];
     snprintf(message, sizeof(message), tr(STR_PIM_DELETE_DATE_FORMAT), day);
     confirmAction(tr(STR_DELETE), message, tr(STR_DELETE), [this] {
       if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().deleteOccurrence(item, shownDate)) {
@@ -309,13 +327,15 @@ void EventViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
                     EpdFontFamily::BOLD);
   y = static_cast<int16_t>(y + headingHeight + kGap);
 
-  const char* lines[] = {dayText, timeText, repeatText, locationText.c_str(), weatherText, dueText};
+  const char* lines[] = {dayText, timeText, zoneText, repeatText, locationText.c_str(), weatherText, dueText};
   for (const char* line : lines) {
     if (!line[0]) continue;
     const fui::Rect rect{left, y, width, bodyHeight};
     if (line == weatherText) {
       // The weather at the location, after its symbol.
       pim_rows::drawIconText(target, rect, pim_weather::symbolIcon(weatherSymbol), line, body, kGap);
+    } else if (line == zoneText) {
+      target.text(rect, line, small);
     } else {
       target.text(rect, line, body);
     }

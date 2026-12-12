@@ -108,6 +108,8 @@ using TimelineFilter = TimelineSettings;
 // The stored settings as a filter, with the days capped at 365.
 TimelineFilter timelineFilter(const HomeSettings& settings);
 
+class EventTimes;  // PimEventTime.h
+
 struct TimelineRequest {
   TimelineKey anchor;     // exclusive: the page starts just past it
   bool forward = true;    // towards the future
@@ -138,9 +140,10 @@ struct TimelineStats {
   size_t maxOccurrences = 0;  // the most event occurrences one window read
 };
 
-// Builds one page. Notebook IDs in the filter that no longer exist are
+// Builds one page, in the device's time (`times`, which also moves events
+// with a time zone). Notebook IDs in the filter that no longer exist are
 // ignored; if none is left, every notebook is shown.
-void buildTimelinePage(const PimStore& store, const LocalTime& time, const TimelineFilter& filter,
+void buildTimelinePage(const PimStore& store, const EventTimes& times, const TimelineFilter& filter,
                        const TimelineRequest& request, TimelinePage& page, TimelineStats* stats = nullptr);
 
 }  // namespace pim::ui

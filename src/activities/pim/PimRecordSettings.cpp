@@ -6,6 +6,7 @@
 #include <Memory.h>
 #include <PimCategories.h>
 #include <PimEventEdit.h>
+#include <PimEventTime.h>
 #include <PimNoteEdit.h>
 #include <PimRecurrence.h>
 
@@ -395,6 +396,42 @@ uint32_t PimRecordScreen::eventDate() const {
   return event.startDate;
 }
 
+const char* PimRecordScreen::eventZoneShown() const {
+  pim::Item event;
+  if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(item, event)) return nullptr;
+  const pim::PimStore& store = PIM_SERVICE.store();
+  const pim_time::DeviceLocalTime device;
+  const pim::ui::EventTimes times(device, &pim_time::tableRule);
+  pim::ui::ShownTimes shown;
+  if (!pim::ui::eventInDeviceTime(store, event, eventDate(), times, shown)) return nullptr;
+  const pim::ItemSummary* summary = store.summary(item);
+  return summary != nullptr ? pim_time::eventZoneName(store, *summary) : nullptr;
+}
+
+uint32_t PimRecordScreen::eventToday() const {
+  const uint32_t device = today();
+  if (device == 0 || !PIM_SERVICE.isOpen()) return device;
+  const pim::PimStore& store = PIM_SERVICE.store();
+  const pim::ItemSummary* summary = store.summary(item);
+  if (summary == nullptr || summary->zone == 0 || summary->is(pim::ItemSummary::kAllDay)) return device;
+  const pim_time::DeviceLocalTime local;
+  const pim::ui::EventTimes times(local, &pim_time::tableRule);
+  const pim::ui::PosixZone* zone = times.zone(store, summary->zone);
+  if (zone == nullptr) return device;
+  uint32_t date = 0;
+  uint16_t minute = 0;
+  pim::ui::ZoneTime(*zone).split(PIM_SERVICE.nowMs(), date, minute);
+  return date;
+}
+
+void PimRecordScreen::eventDayLabel(const uint32_t date, char* out, const size_t size) const {
+  char day[pim::ui::kDateTextSize];
+  pim::ui::formatDate(day, sizeof(day), date, pim::ui::DateStyle::Short, PIM_SERVICE.settings().appearance.dateOrder,
+                      pim::ui::kEnglishDateNames);
+  const char* zone = eventZoneShown();
+  snprintf(out, size, zone != nullptr ? "%s  %s" : "%s", day, zone);
+}
+
 void PimRecordScreen::moveEventTo(const uint32_t date) {
   const uint32_t from = eventDate();
   if (from != 0 && date != from) moveWholeEvent(from, date);
@@ -427,16 +464,22 @@ void PimRecordScreen::editEventPart(const EventPart part) {
   switch (part) {
     case EventPart::Date: {
       // Today, Tomorrow, In a week or a typed date; the event keeps how many days it spans.
+      // Dates are in the event's own zone, which the title names.
       const char* options[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TOMORROW), tr(STR_PIM_IN_A_WEEK), tr(STR_PIM_OTHER_DATE)};
-      showOptions(tr(STR_PIM_DATE), options, 4, 0, [this](const int choice) {
+      char title[64];
+      const char* zone = eventZoneShown();
+      snprintf(title, sizeof(title), zone != nullptr ? "%s  %s" : "%s", tr(STR_PIM_DATE), zone);
+      showOptions(title, options, 4, 0, [this, zone](const int choice) {
         if (choice == 3) {
-          typeDate(tr(STR_PIM_DATE), eventDate(), [this](const uint32_t date) { moveEventTo(date); });
+          char typed[64];
+          snprintf(typed, sizeof(typed), zone != nullptr ? "%s  %s" : "%s", tr(STR_PIM_DATE), zone);
+          typeDate(typed, eventDate(), [this](const uint32_t date) { moveEventTo(date); });
           return;
         }
         static constexpr pim::ui::QuickDue kQuick[] = {pim::ui::QuickDue::Today, pim::ui::QuickDue::Tomorrow,
                                                        pim::ui::QuickDue::InAWeek};
         if (choice < 0 || choice > 2) return;
-        const uint32_t date = pim::ui::quickDueDate(kQuick[choice], today());
+        const uint32_t date = pim::ui::quickDueDate(kQuick[choice], eventToday());
         if (date != 0) moveEventTo(date);  // 0: today is unknown
       });
       return;
@@ -486,32 +529,34 @@ void PimRecordScreen::editEventTime() {
   snprintf(startLabel, sizeof(startLabel), tr(STR_PIM_START_FORMAT), start);
   snprintf(endLabel, sizeof(endLabel), tr(STR_PIM_END_FORMAT), end);
   const char* options[] = {tr(STR_PIM_ALL_DAY), startLabel, endLabel};
-  showOptions(tr(STR_PIM_TIME), options, timed ? 3 : 2, timed ? 1 : 0,
-              [this, timed, startTime, endTime](const int choice) {
-                if (choice == 0) {
-                  saveShown([](pim::Item& record) {
-                    pim::ui::setAllDay(record);
-                    return true;
-                  });
-                } else if (choice == 1) {
-                  const auto from =
-                      static_cast<uint16_t>(timed ? startTime : PIM_SERVICE.settings().calendar.dayStartHour * 60);
-                  pickTime(tr(STR_PIM_STARTS_AT), from, [this](const uint16_t at) {
-                    saveShown([at](pim::Item& record) {
-                      pim::ui::setEventStart(record, at);
-                      return true;
-                    });
-                  });
-                } else if (choice == 2) {
-                  pickTime(tr(STR_PIM_ENDS_AT), endTime, [this](const uint16_t at) {
-                    saveShown([this, at](pim::Item& record) {
-                      if (pim::ui::setEventEnd(record, at)) return true;
-                      showMessage(tr(STR_PIM_TIME), tr(STR_PIM_END_AFTER_START));
-                      return false;
-                    });
-                  });
-                }
-              });
+  // Times are edited in the event's own zone, which the title names.
+  char title[64];
+  const char* zone = eventZoneShown();
+  snprintf(title, sizeof(title), zone != nullptr ? "%s  %s" : "%s", tr(STR_PIM_TIME), zone);
+  showOptions(title, options, timed ? 3 : 2, timed ? 1 : 0, [this, timed, startTime, endTime](const int choice) {
+    if (choice == 0) {
+      saveShown([](pim::Item& record) {
+        pim::ui::setAllDay(record);
+        return true;
+      });
+    } else if (choice == 1) {
+      const auto from = static_cast<uint16_t>(timed ? startTime : PIM_SERVICE.settings().calendar.dayStartHour * 60);
+      pickTime(tr(STR_PIM_STARTS_AT), from, [this](const uint16_t at) {
+        saveShown([at](pim::Item& record) {
+          pim::ui::setEventStart(record, at);
+          return true;
+        });
+      });
+    } else if (choice == 2) {
+      pickTime(tr(STR_PIM_ENDS_AT), endTime, [this](const uint16_t at) {
+        saveShown([this, at](pim::Item& record) {
+          if (pim::ui::setEventEnd(record, at)) return true;
+          showMessage(tr(STR_PIM_TIME), tr(STR_PIM_END_AFTER_START));
+          return false;
+        });
+      });
+    }
+  });
 }
 
 void PimRecordScreen::editLocation() {

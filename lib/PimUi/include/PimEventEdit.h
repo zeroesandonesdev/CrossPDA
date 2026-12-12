@@ -60,5 +60,10 @@ uint32_t occurrenceEnd(const Item& event, uint32_t start);
 // "Sat 1 Aug - Sat 8 Aug", with times if it has them.
 size_t formatEventTime(char* out, size_t size, const Item& event, uint32_t start, DateOrder order, bool clock24h,
                        const DateNames& names, const char* allDay);
+// The same from its parts: days `start` to `end`; kNoTime for no start
+// (untimed) or no end.
+size_t formatEventSpan(char* out, size_t size, bool allDay, uint32_t start, uint32_t end, uint16_t startTime,
+                       uint16_t endTime, DateOrder order, bool clock24h, const DateNames& names,
+                       const char* allDayText);
 
 }  // namespace pim::ui

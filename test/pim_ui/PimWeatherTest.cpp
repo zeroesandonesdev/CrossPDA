@@ -386,7 +386,7 @@ TEST(PimWeather, RainWarningsForOutdoorEvents) {
 
   const Forecast f = parsed("forecast-unixtime.json");
   PVector<RainWarning> warnings;
-  rainWarnings(s.store, f, kUtc, 50, at(20261211, 10), warnings);
+  rainWarnings(s.store, f, EventTimes(kUtc, nullptr), 50, at(20261211, 10), warnings);
   ASSERT_EQ(warnings.size(), 4u);
   EXPECT_EQ(warnings[0].item, match);
   EXPECT_EQ(warnings[0].chance, 80);
@@ -408,12 +408,12 @@ TEST(PimWeather, RainWarningsForOutdoorEvents) {
   EXPECT_EQ(warnings[3].startTime, 13 * 60);
 
   // The warning threshold is its own setting.
-  rainWarnings(s.store, f, kUtc, 85, at(20261211, 10), warnings);
+  rainWarnings(s.store, f, EventTimes(kUtc, nullptr), 85, at(20261211, 10), warnings);
   EXPECT_TRUE(warnings.empty());
-  rainWarnings(s.store, f, kUtc, 75, at(20261211, 10), warnings);
+  rainWarnings(s.store, f, EventTimes(kUtc, nullptr), 75, at(20261211, 10), warnings);
   EXPECT_EQ(warnings.size(), 4u);
   // On Saturday at 14:00 the training has started; the camp is still on.
-  rainWarnings(s.store, f, kUtc, 50, at(20261212, 14), warnings);
+  rainWarnings(s.store, f, EventTimes(kUtc, nullptr), 50, at(20261212, 14), warnings);
   ASSERT_EQ(warnings.size(), 2u);
   EXPECT_NE(warnings[0].item, training);
   EXPECT_NE(warnings[1].item, training);

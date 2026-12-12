@@ -15,6 +15,7 @@
 #include <cstdio>
 
 #include "CrossPointSettings.h"
+#include "PimDeviceTime.h"
 #include "PimEditorActivity.h"
 #include "PimListIcons.h"
 #include "PimNavigation.h"
@@ -161,7 +162,9 @@ void CalendarScreen::show(const CalendarViewId shown, const uint32_t day) {
   pim::PVector<pim::PString> loadedTitles;
   if (PIM_SERVICE.isOpen()) {
     const pim::PimStore& store = PIM_SERVICE.store();
-    loaded.build(store, calendarView.range(day, settings.appearance.firstWeekday), now, showing);
+    const pim_time::DeviceLocalTime device;
+    const pim::ui::EventTimes times(device, &pim_time::tableRule);
+    loaded.build(store, calendarView.range(day, settings.appearance.firstWeekday), now, showing, times);
     // Month with marks draws no titles: don't copy them.
     const bool needTitles = shown != CalendarViewId::Month || settings.calendar.monthTitles;
     if (needTitles) loadedTitles.resize(loaded.entryCount());
@@ -553,7 +556,7 @@ void CalendarScreen::onBox(const CalendarBox& box) {
       } else if (entry.kind == CalendarEntry::Kind::Event) {
         app.clearTapFlash();
         PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenEventView, pim::ui::AppSlot::Calendar,
-                                entry.item, entry.date);
+                                entry.item, entry.occurrence);
       } else {  // a birthday or anniversary: its contact
         app.clearTapFlash();
         PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenContactView, pim::ui::AppSlot::Calendar,

@@ -128,23 +128,23 @@ uint32_t occurrenceEnd(const Item& event, const uint32_t start) {
   return addDays(start, dayNumber(lastDay(event)) - dayNumber(event.startDate));
 }
 
-size_t formatEventTime(char* out, const size_t size, const Item& event, uint32_t start, const DateOrder order,
-                       const bool clock24h, const DateNames& names, const char* allDay) {
+size_t formatEventSpan(char* out, const size_t size, const bool allDay, const uint32_t start, const uint32_t end,
+                       const uint16_t startTime, const uint16_t endTime, const DateOrder order, const bool clock24h,
+                       const DateNames& names, const char* allDayText) {
   if (size == 0) return 0;
-  if (start == 0) start = event.startDate;
-  const bool timed = !event.allDay && event.startTime;
+  const bool timed = !allDay && startTime != ItemSummary::kNoTime;
+  const bool ends = endTime != ItemSummary::kNoTime;
   char from[kDateTextSize] = "";
   char to[kDateTextSize] = "";
   if (timed) {
-    formatTime(from, sizeof(from), *event.startTime, clock24h, names);
-    formatTime(to, sizeof(to), event.endTime ? *event.endTime : *event.startTime, clock24h, names);
+    formatTime(from, sizeof(from), startTime, clock24h, names);
+    formatTime(to, sizeof(to), ends ? endTime : startTime, clock24h, names);
   }
   int written = 0;
-  const uint32_t end = occurrenceEnd(event, start);
   if (end == start) {
     if (!timed) {
-      written = snprintf(out, size, "%s", allDay);
-    } else if (!event.endTime || *event.endTime == *event.startTime) {
+      written = snprintf(out, size, "%s", allDayText);
+    } else if (!ends || endTime == startTime) {
       written = snprintf(out, size, "%s", from);  // no end (an import)
     } else {
       written = snprintf(out, size, "%s-%s", from, to);
@@ -158,6 +158,14 @@ size_t formatEventTime(char* out, const size_t size, const Item& event, uint32_t
                     : snprintf(out, size, "%s - %s", first, last);
   }
   return written < 0 ? 0 : std::min(static_cast<size_t>(written), size - 1);
+}
+
+size_t formatEventTime(char* out, const size_t size, const Item& event, uint32_t start, const DateOrder order,
+                       const bool clock24h, const DateNames& names, const char* allDay) {
+  if (start == 0) start = event.startDate;
+  return formatEventSpan(out, size, event.allDay, start, occurrenceEnd(event, start),
+                         event.startTime.value_or(ItemSummary::kNoTime), event.endTime.value_or(ItemSummary::kNoTime),
+                         order, clock24h, names, allDay);
 }
 
 }  // namespace pim::ui

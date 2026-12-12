@@ -105,6 +105,14 @@ class PimRecordScreen : public PimScreen {
   virtual void moveEventTo(uint32_t date);
   // Moves the whole event, or series, from `from` to `date`.
   void moveWholeEvent(uint32_t from, uint32_t date);
+  // Edits work in the event's own time zone (design D19). The zone's table
+  // name when the event's times read differently on this device at
+  // `eventDate()`, to label menus and dates with; otherwise null.
+  const char* eventZoneShown() const;
+  // Today in the event's own zone, for Today, Tomorrow and In a week.
+  uint32_t eventToday() const;
+  // `date`, short, then the zone when eventZoneShown() names one.
+  void eventDayLabel(uint32_t date, char* out, size_t size) const;
 
   // ---- Contact settings used by the contact view's taps (PimRecordContact.cpp) ----
   enum class ContactPart : uint8_t {

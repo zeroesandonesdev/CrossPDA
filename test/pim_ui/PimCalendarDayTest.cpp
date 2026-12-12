@@ -12,6 +12,10 @@ using namespace pim::ui;
 
 namespace {
 
+// Events keep their stored times: no zone table.
+const FixedOffsetTime kStoredClock;
+const EventTimes kStoredTimes(kStoredClock, nullptr);
+
 constexpr FrameRect kArea{0, 88, 480, 536};  // portrait content less the view row
 
 bool addEvent(PimStore& store, const char* title, uint32_t date, int start, int end) {
@@ -28,7 +32,8 @@ struct Day {
   CalendarLayoutInput in;
 
   Day(const PimStore& store, uint32_t date, int16_t scroll = 0) {
-    source.build(store, calendarView(CalendarViewId::Day).range(date, Weekday::Monday), date, CalendarMode::Events);
+    source.build(store, calendarView(CalendarViewId::Day).range(date, Weekday::Monday), date, CalendarMode::Events,
+                 kStoredTimes);
     in.area = kArea;
     in.date = date;
     in.today = date;
@@ -148,7 +153,7 @@ TEST(PimCalendarDay, PagesShowWholeRowsAndHours) {
   in.source = &source;
   in.dayStartHour = 0;
   in.dayEndHour = 24;
-  source.build(s.store, DateRange{20270803, 20270803}, 0, CalendarMode::Events);
+  source.build(s.store, DateRange{20270803, 20270803}, 0, CalendarMode::Events, kStoredTimes);
   layoutDay(in, layout);
   // The first page: no bar above, a bar below; nine whole hours in 440 px.
   EXPECT_EQ(layout.scrollTop, kArea.y + 48);
@@ -236,7 +241,7 @@ TEST(PimCalendarDay, NearMidnightAndLongDays) {
   in.area = kArea;
   in.date = 20270803;
   in.source = &source;
-  source.build(s.store, DateRange{20270803, 20270803}, 0, CalendarMode::Events);
+  source.build(s.store, DateRange{20270803, 20270803}, 0, CalendarMode::Events, kStoredTimes);
   layoutDay(in, layout);
   EXPECT_EQ(layout.contentHeight, 800 * 48 + (24 - 8) * 48);  // no int16 wrap
   EXPECT_EQ(layout.nextScroll, 9 * 48);                       // 440 px under the strip, less the bar below
@@ -264,7 +269,7 @@ TEST(PimCalendarDay, TasksHaveNoHours) {
     ASSERT_TRUE(s.store.createItem(task));
   }
   CalendarDataSource source;
-  source.build(s.store, DateRange{20270802, 20270808}, 20270803, CalendarMode::Tasks);
+  source.build(s.store, DateRange{20270802, 20270808}, 20270803, CalendarMode::Tasks, kStoredTimes);
   CalendarLayout layout;
   CalendarLayoutInput in;
   in.area = kArea;

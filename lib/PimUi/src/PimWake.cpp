@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstring>
 
+#include "PimEventTime.h"
+
 namespace pim::ui {
 namespace {
 
@@ -11,29 +13,7 @@ constexpr int64_t kMinuteMs = 60 * 1000;
 // An event with alarms, read once per search.
 struct AlarmedEvent {
   RecordId id{};
-  int zone = -1;  // table index; -1 floating
   PVector<uint32_t> alarms;
-};
-
-// Parsed zones, one per index met in a search (events rarely use many).
-struct ZoneCache {
-  struct Entry {
-    int index = -1;
-    PosixZone zone;
-  };
-  PVector<Entry> entries;
-
-  const PosixZone* find(const int index, const ZoneRuleLookup rules) {
-    for (const Entry& e : entries) {
-      if (e.index == index) return &e.zone;
-    }
-    const char* rule = rules != nullptr ? rules(static_cast<uint8_t>(index)) : nullptr;
-    Entry entry;
-    entry.index = index;
-    if (rule == nullptr || !parsePosixZone(rule, entry.zone)) return nullptr;
-    entries.push_back(entry);
-    return &entries.back().zone;
-  }
 };
 
 }  // namespace
@@ -54,8 +34,8 @@ EventAlarm eventCursorAt(const int64_t atMs) {
   return cursor;
 }
 
-EventAlarm nextEventAlarm(PimStore& store, const LocalTime& device, const ZoneRuleLookup rules,
-                          const EventAlarm& after, const int64_t toMs) {
+EventAlarm nextEventAlarm(PimStore& store, const LocalTime& device, const ZoneRuleLookup rules, const EventAlarm& after,
+                          const int64_t toMs) {
   EventAlarm best;
   if (after.at <= 0 || toMs < after.at) return best;
   // An alarm is due at or before its start, so its start is at or after
@@ -69,7 +49,7 @@ EventAlarm nextEventAlarm(PimStore& store, const LocalTime& device, const ZoneRu
   toDate = addDays(toDate, static_cast<int32_t>(kAlarmLeadDays) + 2);
   const PVector<PimStore::Occurrence> occurrences = store.eventOccurrences(fromDate, toDate);
   PVector<AlarmedEvent> read;
-  ZoneCache zones;
+  const EventTimes times(device, rules);
   for (const PimStore::Occurrence& o : occurrences) {
     if (o.date < fromDate) continue;  // started earlier and still running
     const ItemSummary* s = store.summary(o.item);
@@ -80,19 +60,12 @@ EventAlarm nextEventAlarm(PimStore& store, const LocalTime& device, const ZoneRu
       if (!store.getItem(o.item, item)) continue;
       AlarmedEvent loaded;
       loaded.id = o.item;
-      loaded.zone = ianaZoneIndex(item.timeZone.data(), item.timeZone.size());
       loaded.alarms.assign(item.alarms.begin(), item.alarms.end());
       read.push_back(std::move(loaded));
       event = read.end() - 1;
     }
     const bool allDay = s->is(ItemSummary::kAllDay) || o.startTime == ItemSummary::kNoTime;
-    int64_t start = 0;
-    if (allDay) {
-      start = device.join(o.date, 0);
-    } else {
-      const PosixZone* zone = event->zone >= 0 ? zones.find(event->zone, rules) : nullptr;
-      start = zone != nullptr ? ZoneTime(*zone).join(o.date, o.startTime) : device.join(o.date, o.startTime);
-    }
+    const int64_t start = times.startMs(store, *s, o);
     for (const uint32_t offset : event->alarms) {
       const uint32_t before = std::min<uint32_t>(offset, kAlarmLeadDays * 24 * 60);
       EventAlarm candidate;

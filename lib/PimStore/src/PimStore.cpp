@@ -103,7 +103,7 @@ struct PimStore::Loader final : RecordVisitor {
       const uint32_t length = bodyLength(entry, header);
       Item item;
       damagedFields += decodeItem(entry, header, store.bodyBytes + length <= store.textBudget, item);
-      store.items[id] = summarise(item, length);
+      store.items[id] = store.summaryOf(item, length);
       store.rememberRepeat(item);
       if (!item.body.empty()) {
         store.bodyBytes += item.body.size();
@@ -150,8 +150,26 @@ struct PimStore::Loader final : RecordVisitor {
 PimStore::PimStore(FileSystem& fs, WallClock& clock, RandomSource& random, std::string dir)
     : versions(clock), log(fs, versions, random, std::move(dir)), clock(clock), random(random), fs(fs) {}
 
+ItemSummary PimStore::summaryOf(const Item& item, const uint32_t bodyLength) {
+  ItemSummary s = summarise(item, bodyLength);
+  if (!item.has(kRoleEvent) || item.timeZone.empty()) return s;
+  const auto found = std::find(zoneNames.begin(), zoneNames.end(), item.timeZone);
+  if (found != zoneNames.end()) {
+    s.zone = static_cast<uint8_t>(found - zoneNames.begin() + 1);
+  } else if (zoneNames.size() < 0xFF) {
+    zoneNames.push_back(item.timeZone);
+    s.zone = static_cast<uint8_t>(zoneNames.size());
+  }
+  return s;
+}
+
+const PString* PimStore::zoneName(const uint8_t zone) const {
+  return zone != 0 && zone <= zoneNames.size() ? &zoneNames[zone - 1] : nullptr;
+}
+
 void PimStore::clearMemory() {
   items.clear();
+  zoneNames.clear();
   bodies.clear();
   repeats.clear();
   times.clear();
@@ -205,7 +223,7 @@ void PimStore::remember(const Item& item) {
   auto old = items.find(item.id);
   if (old != items.end()) unindexTimes(old->second);
   ItemSummary& s = items[item.id];
-  s = summarise(item, static_cast<uint32_t>(item.body.size()));
+  s = summaryOf(item, static_cast<uint32_t>(item.body.size()));
   indexTimes(s);
   rememberRepeat(item);
   if (!item.body.empty() && bodyBytes + item.body.size() <= textBudget) {

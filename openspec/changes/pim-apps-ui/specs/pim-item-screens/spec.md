@@ -332,6 +332,24 @@ Editing or deleting an occurrence of a repeating event SHALL ask whether to chan
 - **WHEN** one training occurrence's time is changed and "this one only" is chosen
 - **THEN** only that date's training moves
 
+### Requirement: Events with a time zone are shown in this device's time
+A timed event whose time zone the device knows SHALL be shown in this device's time, on this device's dates, in every Calendar view, on Today and the timeline, in rain warnings and on the event view. All-day events and events with no or an unknown time zone SHALL be shown as stored. When the event's own time differs, the event view SHALL also show its start and end in its own zone with the zone's name, and the date when it differs. Dates and times SHALL be changed in the event's own zone, and the Date and Time choices SHALL name that zone.
+
+#### Scenario: New York event on a London device
+- **GIVEN** a London device and a 09:00-10:00 America/New_York event on 10 December
+- **WHEN** that day is shown
+- **THEN** the event is at 14:00-15:00, and its view also shows "09:00-10:00 New York / Toronto"
+
+#### Scenario: Moving to the next day
+- **GIVEN** a London device and a 21:00 New York event on Saturday
+- **WHEN** the calendar is shown
+- **THEN** the event is listed on Sunday at 02:00
+
+#### Scenario: Editing in the event's zone
+- **GIVEN** that 09:00 New York event viewed on a London device
+- **WHEN** Time is chosen
+- **THEN** the start offered is 09:00 and the title names New York
+
 ### Requirement: On-screen alarms
 If the device can wake on a timer, an event alarm SHALL wake the device at the alarm time and show a notice with the event's start (in this device's time) and title, offering Done and Snooze. With no interaction, the device SHALL return to sleep after one minute with the alarm still listed on Today. If timer wake is not possible, alarms SHALL be shown when the device is next woken. Alarms on all-day events SHALL count from 00:00 on the event's day. An alarm set more than 28 days before its event SHALL ring 28 days before. Event alarms arrive by sync or import; this build has no screen for setting them.
 

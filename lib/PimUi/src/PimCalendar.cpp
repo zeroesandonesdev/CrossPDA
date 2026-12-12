@@ -110,7 +110,7 @@ int weekNumber(const uint32_t weekStart) {
 }
 
 void CalendarDataSource::build(const PimStore& store, const DateRange range, const uint32_t today,
-                               const CalendarMode mode) {
+                               const CalendarMode mode, const EventTimes& times) {
   all.clear();
   dayFirst.clear();
   shown = range;
@@ -152,13 +152,14 @@ void CalendarDataSource::build(const PimStore& store, const DateRange range, con
       add(t.shownOn, e);
     }
   } else {
-    for (const PimStore::Occurrence& o : store.eventOccurrences(shown.first, shown.last)) {
+    for (const PimStore::Occurrence& o : deviceOccurrences(store, shown.first, shown.last, times)) {
       CalendarEntry e;
       e.kind = CalendarEntry::Kind::Event;
       e.item = o.item;
       e.series = o.series;
       e.date = o.date;
       e.endDate = std::max(o.endDate, o.date);
+      e.occurrence = o.eventDate;
       e.startTime = o.startTime;
       e.endTime = o.endTime;
       e.repeating = o.repeating;

@@ -10,6 +10,10 @@ using namespace pim::ui;
 
 namespace {
 
+// Events keep their stored times: no zone table.
+const FixedOffsetTime kStoredClock;
+const EventTimes kStoredTimes(kStoredClock, nullptr);
+
 std::vector<CalendarEntry> on(const CalendarDataSource& source, uint32_t date) {
   size_t count = 0;
   const CalendarEntry* e = source.entries(date, count);
@@ -91,7 +95,7 @@ TEST(PimCalendar, DayEntriesInOrder) {
   }
 
   CalendarDataSource source;
-  source.build(s.store, DateRange{20270803, 20270803}, 20270803, CalendarMode::Events);
+  source.build(s.store, DateRange{20270803, 20270803}, 20270803, CalendarMode::Events, kStoredTimes);
   std::vector<CalendarEntry> day = on(source, 20270803);
   ASSERT_EQ(day.size(), 5u);           // no tasks
   EXPECT_EQ(day[0].item, holiday.id);  // untimed: events, then birthdays
@@ -104,7 +108,7 @@ TEST(PimCalendar, DayEntriesInOrder) {
   EXPECT_EQ(day[4].item, meeting.id);
   EXPECT_EQ(day[4].startTime, 14 * 60);
 
-  source.build(s.store, DateRange{20270803, 20270803}, 20270803, CalendarMode::Tasks);
+  source.build(s.store, DateRange{20270803, 20270803}, 20270803, CalendarMode::Tasks, kStoredTimes);
   day = on(source, 20270803);
   ASSERT_EQ(day.size(), 4u);  // carried first, the oldest first; then the day's tasks, by title
   EXPECT_EQ(day[0].item, invoice.id);
@@ -117,7 +121,7 @@ TEST(PimCalendar, DayEntriesInOrder) {
   EXPECT_EQ(day[3].kind, CalendarEntry::Kind::Task);
 
   // Carried only to today, not to the days between (D22, D36).
-  source.build(s.store, DateRange{20270801, 20270804}, 20270804, CalendarMode::Tasks);
+  source.build(s.store, DateRange{20270801, 20270804}, 20270804, CalendarMode::Tasks, kStoredTimes);
   EXPECT_EQ(on(source, 20270801).size(), 1u);  // the invoice on its date
   EXPECT_EQ(on(source, 20270802).size(), 1u);  // the to-do on its date
   EXPECT_EQ(on(source, 20270803).size(), 2u);  // Archive and Dentist; nothing carried
@@ -151,7 +155,7 @@ TEST(PimCalendar, TasksAndLongEvents) {
   for (Item* item : {&overnight, &report, &bins, &posted, &anna}) ASSERT_TRUE(s.store.createItem(*item));
 
   CalendarDataSource source;
-  source.build(s.store, DateRange{20270802, 20270803}, 20270803, CalendarMode::Events);
+  source.build(s.store, DateRange{20270802, 20270803}, 20270803, CalendarMode::Events, kStoredTimes);
   std::vector<CalendarEntry> day = on(source, 20270803);
   ASSERT_EQ(day.size(), 2u);
   EXPECT_EQ(day[0].item, overnight.id);
@@ -159,7 +163,7 @@ TEST(PimCalendar, TasksAndLongEvents) {
   EXPECT_EQ(day[0].startTime, 22 * 60);
   EXPECT_EQ(day[1].kind, CalendarEntry::Kind::Anniversary);
 
-  source.build(s.store, DateRange{20270802, 20270803}, 20270803, CalendarMode::Tasks);
+  source.build(s.store, DateRange{20270802, 20270803}, 20270803, CalendarMode::Tasks, kStoredTimes);
   day = on(source, 20270803);
   ASSERT_EQ(day.size(), 2u);        // the done floating task isn't carried
   EXPECT_EQ(day[0].item, bins.id);  // tasks by title
@@ -183,7 +187,8 @@ TEST(PimCalendar, RangeAndRepeats) {
   ASSERT_TRUE(s.store.createItem(leap));
 
   CalendarDataSource source;
-  source.build(s.store, calendarView(CalendarViewId::Month).range(20270201, Weekday::Monday), 0, CalendarMode::Events);
+  source.build(s.store, calendarView(CalendarViewId::Month).range(20270201, Weekday::Monday), 0, CalendarMode::Events,
+               kStoredTimes);
   EXPECT_EQ(source.range().first, 20270201u);
   EXPECT_EQ(on(source, 20270206).size(), 1u);
   EXPECT_TRUE(on(source, 20270206)[0].repeating);
@@ -193,7 +198,7 @@ TEST(PimCalendar, RangeAndRepeats) {
   EXPECT_TRUE(on(source, 20270401).empty());  // outside the range
 
   // At most six weeks are built.
-  source.build(s.store, DateRange{20270101, 20271231}, 0, CalendarMode::Events);
+  source.build(s.store, DateRange{20270101, 20271231}, 0, CalendarMode::Events, kStoredTimes);
   EXPECT_EQ(source.range().last, 20270211u);
 }
 
@@ -217,7 +222,7 @@ TEST(PimCalendar, EveryNotebookAndFirstOf) {
   add("Meeting", work, 20261209);
 
   CalendarDataSource source;
-  source.build(s.store, DateRange{20261207, 20261213}, 0, CalendarMode::Events);
+  source.build(s.store, DateRange{20261207, 20261213}, 0, CalendarMode::Events, kStoredTimes);
   EXPECT_EQ(source.entryCount(), 2u);
   EXPECT_EQ(source.firstOf(20261209), 1u);
   EXPECT_EQ(source.firstOf(20261207), 0u);

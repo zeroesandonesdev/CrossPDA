@@ -50,6 +50,8 @@ struct ItemSummary {
   // Contact: where the last name starts in the title ("Bob Smith": 4), so
   // the list sorts by last name without reading the card; 0 = whole title.
   uint8_t lastNameAt = 0;
+  // Event: its time zone, as PimStore::zoneName(); 0 = none (floating).
+  uint8_t zone = 0;
 
   bool has(Role role) const { return (roles & role) != 0; }
   bool is(Flag flag) const { return (flags & flag) != 0; }
@@ -89,6 +91,9 @@ class PimStore {
     uint16_t endTime = ItemSummary::kNoTime;
     bool repeating = false;  // from a series, not a single event
     RecordId series{};       // the series of a repeat or a changed occurrence; zero for a single event
+    // The start date in the event's own zone, which names the occurrence
+    // (opening, editing). Equals `date` unless moved to another zone's days.
+    uint32_t eventDate = 0;
   };
 
   // A repeating task's outstanding dates; 0 = none.
@@ -160,6 +165,8 @@ class PimStore {
   bool getItem(const RecordId& id, Item& out);
   // The item's summary, or null. Valid until the next change to the store.
   const ItemSummary* summary(const RecordId& id) const;
+  // An event time zone name (ItemSummary::zone), or null for 0 or unknown.
+  const PString* zoneName(uint8_t zone) const;
   // The body text, from the cache or the card.
   bool getBody(const RecordId& id, PString& out);
   ItemError lastError() const { return error; }
@@ -347,6 +354,8 @@ class PimStore {
   void remember(const Item& item);
   void clearMemory();
   void forgetItem(const RecordId& id);
+  // The summary of `item`, with its time zone named in zoneNames.
+  ItemSummary summaryOf(const Item& item, uint32_t bodyLength);
   void forgetBody(const RecordId& id);
   bool deleteRecord(uint8_t type, const RecordId& id);
   bool setTrashed(const RecordId& id, bool trashed, int64_t at);
@@ -402,6 +411,9 @@ class PimStore {
   RandomSource& random;
   FileSystem& fs;  // for backups; the log owns the record files
   IdMap<ItemSummary> items;
+  // ItemSummary::zone - 1: the distinct names seen, which only grow until the
+  // store reopens; past 255, further zones show as floating.
+  PVector<PString> zoneNames;
   IdMap<Notebook> notebooks;
   IdMap<Tag> tags;
   IdMap<Link> links;

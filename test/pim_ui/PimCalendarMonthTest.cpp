@@ -12,6 +12,10 @@ using namespace pim::ui;
 
 namespace {
 
+// Events keep their stored times: no zone table.
+const FixedOffsetTime kStoredClock;
+const EventTimes kStoredTimes(kStoredClock, nullptr);
+
 constexpr FrameRect kPortrait{0, 88, 480, 536};
 constexpr FrameRect kLandscape{0, 88, 800, 216};
 
@@ -29,7 +33,7 @@ struct Month {
 
   Month(const PimStore& store, uint32_t date, bool titles = false, FrameRect area = kPortrait) {
     const CalendarView& v = calendarView(CalendarViewId::Month);
-    source.build(store, v.range(date, Weekday::Monday), 20261209, CalendarMode::Events);
+    source.build(store, v.range(date, Weekday::Monday), 20261209, CalendarMode::Events, kStoredTimes);
     in.area = area;
     in.date = date;
     in.today = 20261209;
@@ -162,7 +166,8 @@ TEST(PimCalendarMonth, SmallTextKeepsTheRules) {
   in.source = &source;
   in.monthTitles = true;
   in.lineHeight = 16;
-  source.build(s.store, calendarView(CalendarViewId::Month).range(in.date, Weekday::Monday), 0, CalendarMode::Events);
+  source.build(s.store, calendarView(CalendarViewId::Month).range(in.date, Weekday::Monday), 0, CalendarMode::Events,
+               kStoredTimes);
 
   in.area = kPortrait;
   layoutMonth(in, layout);
@@ -192,7 +197,8 @@ TEST(PimCalendarMonth, SundayFirst) {
   in.date = 20270815;
   in.firstWeekday = Weekday::Sunday;
   in.source = &source;
-  source.build(s.store, calendarView(CalendarViewId::Month).range(in.date, Weekday::Sunday), 0, CalendarMode::Events);
+  source.build(s.store, calendarView(CalendarViewId::Month).range(in.date, Weekday::Sunday), 0, CalendarMode::Events,
+               kStoredTimes);
   layoutMonth(in, layout);
   std::vector<CalendarBox> names;
   size_t weeks = 0;

@@ -2,6 +2,26 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 10.5: zoned events in device time)
+
+- New task from the owner's choice during 10.3. Built by a forked agent in
+  two passes, checked here: events with a known time zone show in device
+  time on the calendar, Today, timeline, rain warnings and event view; the
+  event view adds the own-zone time when it differs; editing stays in the
+  event's zone, with the zone named in the Date and Time menus.
+- Reviews (two), fixed: the event view's weather used an uninitialised
+  time (a shadowed variable; the firmware build has no -Wshadow); opening by
+  device date could pick the wrong occurrence in the US/EU gap weeks (now
+  opened by the stored date); a zone line on events in the device's own
+  zone; "Today" in the Date menu used the device's day.
+- Emulator (store backed up and restored): 09:00 New York at 14:00 on a UTC
+  reader; 21:00 New York on Sunday 02:00 with "21:00-21:30 Sat 12 Dec New
+  York / Toronto"; Lisbon with no zone line; Date menu named the zone and
+  Tomorrow moved the event to Sunday in New York.
+- 1,791 PC tests pass. Sizes: default 5,479,361 B (unchanged), x4pro
+  5,870,150 B.
+- Group 10 is done except 10.4 (device; needs hardware check 1.1).
+
 ## 2026-12-12 (pim-apps-ui 10.3: the wake scheduler)
 
 - Built by a forked agent in two passes, checked here: `PimWake.*` (next

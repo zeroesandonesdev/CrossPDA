@@ -12,6 +12,10 @@ using namespace pim::ui;
 
 namespace {
 
+// Events keep their stored times: no zone table.
+const FixedOffsetTime kStoredClock;
+const EventTimes kStoredTimes(kStoredClock, nullptr);
+
 constexpr FrameRect kPortrait{0, 88, 480, 536};
 constexpr FrameRect kLandscape{0, 88, 800, 216};
 
@@ -38,7 +42,7 @@ struct Week {
   Week(const PimStore& store, CalendarViewId view, uint32_t date, FrameRect area = kPortrait,
        CalendarMode mode = CalendarMode::Events) {
     const CalendarView& v = calendarView(view);
-    source.build(store, v.range(date, Weekday::Monday), date, mode);
+    source.build(store, v.range(date, Weekday::Monday), date, mode, kStoredTimes);
     in.area = area;
     in.hours = mode == CalendarMode::Events;
     in.date = date;
@@ -284,7 +288,7 @@ TEST(PimCalendarWeek, BoxesTodayAndSundayStart) {
   for (int i = 0; i < 4; ++i) addEvent(s.store, "Call", 20261208, (9 + i) * 60, (10 + i) * 60);  // Tuesday
   CalendarDataSource source;
   source.build(s.store, calendarView(CalendarViewId::WeekBoxes).range(20261207, Weekday::Monday), 20261209,
-               CalendarMode::Events);
+               CalendarMode::Events, kStoredTimes);
   CalendarLayout layout;
   CalendarLayoutInput in;
   in.area = kPortrait;

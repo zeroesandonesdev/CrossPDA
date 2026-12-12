@@ -50,12 +50,12 @@ void keepFirst(PVector<T>& kept, const size_t limit, const T& value, Before befo
 }  // namespace
 
 size_t scheduleEntries(const PimStore& store, const uint32_t today, const uint8_t days, const size_t limit,
-                       PVector<WidgetEntry>& out) {
+                       PVector<WidgetEntry>& out, const EventTimes& times) {
   out.clear();
   if (today == 0) return 0;
   const uint8_t span = std::clamp<uint8_t>(days, 1, kMaxScheduleDays);
   CalendarDataSource source;
-  source.build(store, DateRange{today, addDays(today, span - 1)}, today, CalendarMode::Events);
+  source.build(store, DateRange{today, addDays(today, span - 1)}, today, CalendarMode::Events, times);
   size_t total = 0;
   PVector<WidgetEntry> day;
   for (uint8_t d = 0; d < span; ++d) {
@@ -70,6 +70,7 @@ size_t scheduleEntries(const PimStore& store, const uint32_t today, const uint8_
       entry.kind = WidgetEntry::Kind::Event;
       entry.item = e.item;
       entry.date = e.date;
+      entry.occurrence = e.occurrence;
       entry.day = date;
       entry.dayCount = static_cast<uint16_t>(dayNumber(e.endDate) - dayNumber(e.date) + 1);
       if (e.date == date) entry.minute = e.startTime;  // timed on its first day only
@@ -98,7 +99,8 @@ size_t dueTaskEntries(const PimStore& store, const uint32_t today, const DueTask
   // Today's tasks with the overdue ones carried to today, as the Calendar's
   // Tasks mode lists them: the oldest carried first.
   CalendarDataSource source;
-  source.build(store, DateRange{today, today}, today, CalendarMode::Tasks);
+  const FixedOffsetTime unused;  // tasks only: no event times
+  source.build(store, DateRange{today, today}, today, CalendarMode::Tasks, EventTimes(unused, nullptr));
   size_t count = 0;
   const CalendarEntry* entries = source.entries(today, count);
   size_t total = 0;
@@ -157,7 +159,9 @@ size_t recentNoteEntries(const PimStore& store, const size_t limit, PVector<Widg
     int64_t time;
     RecordId item;
   };
-  const auto newer = [](const Recent& a, const Recent& b) { return a.time != b.time ? a.time > b.time : a.item < b.item; };
+  const auto newer = [](const Recent& a, const Recent& b) {
+    return a.time != b.time ? a.time > b.time : a.item < b.item;
+  };
   PVector<Recent> kept;
   kept.reserve(limit + 1);
   size_t total = 0;
@@ -181,7 +185,9 @@ size_t birthdayEntries(const PimStore& store, const uint32_t today, const size_t
   if (today == 0) return 0;
   constexpr int kDays = 7;
   CalendarDataSource source;
-  source.build(store, DateRange{today, addDays(today, kDays - 1)}, today, CalendarMode::Events);
+  const FixedOffsetTime unused;  // birthdays only: no event times
+  source.build(store, DateRange{today, addDays(today, kDays - 1)}, today, CalendarMode::Events,
+               EventTimes(unused, nullptr));
   size_t total = 0;
   for (int d = 0; d < kDays; ++d) {
     const uint32_t date = addDays(today, d);

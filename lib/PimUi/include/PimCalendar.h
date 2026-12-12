@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <utility>
 
+#include "PimEventTime.h"
 #include "PimFrameLayout.h"
 #include "PimSettings.h"
 
@@ -146,6 +147,7 @@ struct CalendarEntry {
   uint32_t date = 0;                          // event: this occurrence's start; task: its due date
                                               // (earlier than the day when carried); others: the day
   uint32_t endDate = 0;                       // event: inclusive; others: `date`
+  uint32_t occurrence = 0;                    // event: its start date in its own zone, to open it
   uint16_t startTime = ItemSummary::kNoTime;  // event
   uint16_t endTime = ItemSummary::kNoTime;
   bool repeating = false;  // event from a series, or a repeating task
@@ -195,7 +197,8 @@ class CalendarDataSource {
   // are carried to; repeating tasks show only their latest missed date
   // before it.
   static constexpr uint32_t kMaxDays = 42;  // six weeks: the Month view
-  void build(const PimStore& store, DateRange range, uint32_t today, CalendarMode mode);
+  // Events with a time zone are shown in the device's time (`times`).
+  void build(const PimStore& store, DateRange range, uint32_t today, CalendarMode mode, const EventTimes& times);
   DateRange range() const { return shown; }
   // The entries of `date`: events, birthdays and anniversaries untimed
   // first, then timed events by start time; or carried tasks (the oldest

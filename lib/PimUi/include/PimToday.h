@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "PimEventTime.h"
 #include "PimHistory.h"
 #include "PimSettings.h"
 #include "PimTimeline.h"
@@ -35,6 +36,7 @@ struct WidgetEntry {
   // none; before today: overdue). Birthday, anniversary: the day.
   uint32_t date = 0;
   uint32_t day = 0;                        // event: the day it is listed on
+  uint32_t occurrence = 0;                 // event: its start date in its own zone, to open it
   uint16_t minute = ItemSummary::kNoTime;  // event: its start, on its first day only
   uint16_t dayCount = 1;                   // event: the days it covers
 };
@@ -45,7 +47,8 @@ struct WidgetEntry {
 // lists untimed entries first, then by start time, as the timeline does: a
 // multi-day event is at its start time on its first day and untimed on the
 // others.
-size_t scheduleEntries(const PimStore& store, uint32_t today, uint8_t days, size_t limit, PVector<WidgetEntry>& out);
+size_t scheduleEntries(const PimStore& store, uint32_t today, uint8_t days, size_t limit, PVector<WidgetEntry>& out,
+                       const EventTimes& times);
 // Due tasks not done: overdue ones (the oldest first, if `shown` includes
 // them), today's, then for AllOpen later ones by due date and undated ones
 // by title.

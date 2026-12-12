@@ -3,6 +3,7 @@
 #if CROSSPDA_PIM
 
 #include <PimDateFormat.h>
+#include <PimEventTime.h>
 #include <PimTaskEdit.h>
 #include <PimWeatherView.h>
 
@@ -55,7 +56,9 @@ class EventViewScreen final : public PimRecordScreen {
   // Loop task (reads the card): the forecast at the event's place and time,
   // if its location is a saved place and it falls within the next 7 days,
   // or runs into them (spec "Weather for an event's location"); "" otherwise.
-  void loadWeather(const pim::Item& event, char (&text)[40], pim::ui::WeatherSymbol& symbol) const;
+  // `shown`: the occurrence in device time (pim::ui::eventInDeviceTime).
+  void loadWeather(const pim::ui::ShownTimes& shown, const pim::PString& location, char (&text)[40],
+                   pim::ui::WeatherSymbol& symbol) const;
   static void onEvent(const freeink::ui::ActionEvent& event, void* user);
 
   uint32_t occurrence;  // loop task
@@ -64,6 +67,8 @@ class EventViewScreen final : public PimRecordScreen {
   pim::PString eventBody;
   char dayText[pim::ui::kDateTextSize] = "";
   char timeText[2 * pim::ui::kDateTextSize + 16] = "";
+  // An event whose zone reads differently: its own times, "09:00-10:00  New York / Toronto".
+  char zoneText[64] = "";
   const char* repeatText = "";  // a translated string, or "" if it doesn't repeat
   pim::PString locationText;
   char dueText[pim::ui::kDateTextSize + 32] = "";  // also a task: "Due Mon 7 Dec"
@@ -71,7 +76,8 @@ class EventViewScreen final : public PimRecordScreen {
   pim::ui::WeatherSymbol weatherSymbol = pim::ui::WeatherSymbol::None;
   std::atomic<bool> drawn{false};
   // Loop task.
-  uint32_t shownDate = 0;          // the occurrence shown
+  uint32_t shownDate = 0;          // the occurrence shown: its start date in the event's own zone
+  uint32_t shownDeviceDate = 0;    // the same start's date on this device
   bool series = false;             // repeats: changes ask which dates
   bool shownIsOccurrence = false;  // the series gives shownDate, so "Only" can work
 };

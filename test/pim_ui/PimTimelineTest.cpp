@@ -1,4 +1,5 @@
 #include <PimDateFormat.h>
+#include <PimEventTime.h>
 #include <PimRecurrence.h>
 #include <PimTimeline.h>
 #include <gtest/gtest.h>
@@ -66,8 +67,7 @@ struct Timeline {
     return create(t, at(20261201, 9, 0));
   }
 
-  TimelinePage page(const TimelineKey& anchor, bool forward, uint16_t rows = 12,
-                    TimelineStats* stats = nullptr) const {
+  TimelinePage page(const TimelineKey& anchor, bool forward, uint16_t rows = 12, TimelineStats* stats = nullptr) const {
     TimelineRequest request;
     request.anchor = anchor;
     request.forward = forward;
@@ -75,7 +75,7 @@ struct Timeline {
     request.today = kToday;
     request.nowMinute = kNow;
     TimelinePage out;
-    buildTimelinePage(s.store, kUtc, filter, request, out, stats);
+    buildTimelinePage(s.store, EventTimes(kUtc, nullptr), filter, request, out, stats);
     return out;
   }
 
@@ -667,8 +667,8 @@ TEST(PimTimeline, SparseReachTakesFewWindows) {
   EXPECT_LE(behind.windows, 9u);
   // Two items (the note, and the event made a month ago) with two index entries each, read twice.
   EXPECT_LE(behind.timedVisited, 8u);
-  std::printf("sparse: ahead %u windows, behind %u windows, %zu index entries visited\n", ahead.windows,
-              behind.windows, behind.timedVisited);
+  std::printf("sparse: ahead %u windows, behind %u windows, %zu index entries visited\n", ahead.windows, behind.windows,
+              behind.timedVisited);
 }
 
 // Owner decision 2026-12-11: a repeating task's missed date shows overdue on

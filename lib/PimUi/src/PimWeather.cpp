@@ -666,8 +666,9 @@ bool quickAnswers(const Forecast& forecast, const LocalTime& time, const int64_t
   return true;
 }
 
-void rainWarnings(PimStore& store, const Forecast& forecast, const LocalTime& time, const uint8_t threshold,
+void rainWarnings(PimStore& store, const Forecast& forecast, const EventTimes& times, const uint8_t threshold,
                   const int64_t nowMs, PVector<RainWarning>& out) {
+  const LocalTime& time = times.device();
   out.clear();
   const int64_t endMs = nowMs + 48 * kHourMs;
   uint32_t today = 0;
@@ -676,10 +677,10 @@ void rainWarnings(PimStore& store, const Forecast& forecast, const LocalTime& ti
   time.split(nowMs, today, minute);
   time.split(endMs, lastDay, minute);
   Item item;
-  for (const PimStore::Occurrence& o : store.eventOccurrences(today, lastDay)) {
+  for (const PimStore::Occurrence& o : deviceOccurrences(store, today, lastDay, times)) {
     RainWarning w;
     w.item = o.item;
-    w.occurrence = o.date;
+    w.occurrence = o.eventDate;
     w.startTime = o.startTime;
     if (o.startTime == ItemSummary::kNoTime) {
       // An all-day event warns on its wettest day inside the 48 hours.

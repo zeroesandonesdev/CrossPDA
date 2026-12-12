@@ -14,6 +14,10 @@ using LineKind = NowLine::Kind;
 
 namespace {
 
+// Events keep their stored times: no zone table.
+const FixedOffsetTime kStoredClock;
+const EventTimes kStoredTimes(kStoredClock, nullptr);
+
 // Wednesday 6 January 2027, 11:40; the tests run in UTC.
 constexpr uint32_t kToday = 20270106;
 const FixedOffsetTime kUtc;
@@ -145,18 +149,18 @@ TEST(PimToday, ScheduleListsTodaysEvents) {
   t.create(contact);
 
   PVector<WidgetEntry> out;
-  scheduleEntries(t.s.store, kToday, 1, 10, out);
+  scheduleEntries(t.s.store, kToday, 1, 10, out, kStoredTimes);
   // Untimed first, then by start; no birthdays.
   EXPECT_EQ(items(out), (std::vector<RecordId>{trip, standUp, lunch}));
   EXPECT_EQ(out[0].date, 20270105u);  // the occurrence, to open it
   EXPECT_EQ(out[0].minute, ItemSummary::kNoTime);
   EXPECT_EQ(out[1].minute, 9 * 60);
 
-  scheduleEntries(t.s.store, kToday, 2, 10, out);
+  scheduleEntries(t.s.store, kToday, 2, 10, out, kStoredTimes);
   EXPECT_EQ(items(out), (std::vector<RecordId>{trip, standUp, lunch, trip, tomorrow}));
   EXPECT_EQ(out[3].day, 20270107u);
 
-  EXPECT_EQ(scheduleEntries(t.s.store, kToday, 1, 2, out), 3u);  // the total
+  EXPECT_EQ(scheduleEntries(t.s.store, kToday, 1, 2, out, kStoredTimes), 3u);  // the total
   EXPECT_EQ(out.size(), 2u);
 }
 
@@ -168,14 +172,14 @@ TEST(PimToday, MultiDayEventInTheSchedule) {
   const RecordId course = t.event("Course", kToday, 10 * 60, 20270108);
   const RecordId late = t.event("Late", kToday, 12 * 60);
   PVector<WidgetEntry> out;
-  scheduleEntries(t.s.store, kToday, 1, 10, out);
+  scheduleEntries(t.s.store, kToday, 1, 10, out, kStoredTimes);
   ASSERT_EQ(items(out), (std::vector<RecordId>{early, course, late}));
   RowWhen when = widgetWhen(out[1], kToday);
   EXPECT_EQ(when.kind, RowWhen::Kind::Time);
   EXPECT_EQ(when.minute, 10 * 60);
 
   // Tomorrow it is untimed: first, as day 2 of 3.
-  scheduleEntries(t.s.store, 20270107, 1, 10, out);
+  scheduleEntries(t.s.store, 20270107, 1, 10, out, kStoredTimes);
   ASSERT_EQ(out.size(), 1u);
   when = widgetWhen(out[0], 20270107);
   EXPECT_EQ(when.kind, RowWhen::Kind::DayOf);

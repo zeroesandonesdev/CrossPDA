@@ -2,6 +2,8 @@
 
 #include "PimDeviceTime.h"
 
+#include <PimEventTime.h>
+
 #include "util/Timezones.h"
 
 namespace pim_time {
@@ -20,6 +22,11 @@ DeviceLocalTime::DeviceLocalTime() : zone(deviceZone()) {}
 
 const char* tableRule(const uint8_t index) {
   return index < timezones::count() ? timezones::table()[index].posixTz : nullptr;
+}
+
+const char* eventZoneName(const pim::PimStore& store, const pim::ItemSummary& event) {
+  const int index = pim::ui::eventZoneIndex(store, event.zone);
+  return index >= 0 && static_cast<size_t>(index) < timezones::count() ? timezones::table()[index].name : nullptr;
 }
 
 }  // namespace pim_time

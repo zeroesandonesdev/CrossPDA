@@ -170,7 +170,8 @@ void TodayScreen::showNow() {
 void TodayScreen::buildPage(const pim::ui::TimelineRequest& request, pim::ui::TimelinePage& page) const {
   if (!PIM_SERVICE.isOpen()) return;
   const DeviceLocalTime time;
-  pim::ui::buildTimelinePage(PIM_SERVICE.store(), time, pim::ui::timelineFilter(PIM_SERVICE.settings().home), request,
+  const pim::ui::EventTimes times(time, &pim_time::tableRule);
+  pim::ui::buildTimelinePage(PIM_SERVICE.store(), times, pim::ui::timelineFilter(PIM_SERVICE.settings().home), request,
                              page);
 }
 
@@ -245,7 +246,7 @@ TodayScreen::Line TodayScreen::entryLine(const WidgetKind widget, const WidgetEn
   line.value = whenText(pim::ui::widgetWhen(entry, today));
   line.tap = Tap::Item;
   line.screen = screenOf(entry.kind);
-  if (entry.kind == WidgetEntry::Kind::Event) line.date = entry.date;  // the occurrence
+  if (entry.kind == WidgetEntry::Kind::Event) line.date = entry.occurrence;
   return line;
 }
 
@@ -253,6 +254,8 @@ void TodayScreen::addWidgetLines(pim::PVector<Line>& out) {
   const pim::ui::HomeSettings& home = PIM_SERVICE.settings().home;
   const pim::ui::WidgetSettings& widgets = home.widgets;
   const bool open = PIM_SERVICE.isOpen();
+  const DeviceLocalTime device;
+  const pim::ui::EventTimes times(device, &pim_time::tableRule);
   WidgetKind shown[pim::ui::kWidgetKinds];
   uint16_t totals[pim::ui::kWidgetKinds] = {};
   pim::PVector<WidgetEntry> entries[pim::ui::kWidgetKinds];
@@ -273,7 +276,7 @@ void TodayScreen::addWidgetLines(pim::PVector<Line>& out) {
     size_t total = 0;
     switch (shown[i]) {
       case WidgetKind::Schedule:
-        total = pim::ui::scheduleEntries(store, today, widgets.scheduleDays, kMaxLines, entries[i]);
+        total = pim::ui::scheduleEntries(store, today, widgets.scheduleDays, kMaxLines, entries[i], times);
         break;
       case WidgetKind::DueTasks:
         total = pim::ui::dueTaskEntries(store, today, widgets.dueTasks, kMaxLines, entries[i]);
@@ -575,7 +578,8 @@ void TodayScreen::loadWeather() {
     rainLine = text;
   }
   if (PIM_SERVICE.isOpen()) {
-    pim::ui::rainWarnings(PIM_SERVICE.store(), forecast, time, weather.warnThreshold, now, warnings);
+    const pim::ui::EventTimes times(time, &pim_time::tableRule);
+    pim::ui::rainWarnings(PIM_SERVICE.store(), forecast, times, weather.warnThreshold, now, warnings);
   }
 }
 

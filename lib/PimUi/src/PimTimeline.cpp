@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include "PimDateFormat.h"
+#include "PimEventTime.h"
 
 namespace pim::ui {
 
@@ -52,9 +53,9 @@ struct Closer {
 // Builds one page from the request.
 class PageBuilder {
  public:
-  PageBuilder(const PimStore& store, const LocalTime& time, const TimelineFilter& filter,
+  PageBuilder(const PimStore& store, const EventTimes& times, const TimelineFilter& filter,
               const TimelineRequest& request, TimelinePage& page, TimelineStats& stats)
-      : store(store), time(time), filter(filter), request(request), page(page), stats(stats) {
+      : store(store), times(times), time(times.device()), filter(filter), request(request), page(page), stats(stats) {
     collectNotebooks();
   }
 
@@ -71,6 +72,7 @@ class PageBuilder {
 
  private:
   const PimStore& store;
+  const EventTimes& times;
   const LocalTime& time;
   const TimelineFilter& filter;
   const TimelineRequest& request;
@@ -166,8 +168,8 @@ class PageBuilder {
 
   Closer closer() const { return Closer{request.forward}; }
 
-  static TimelineRow row(uint8_t side, Kind kind, uint32_t date, int16_t minute, const RecordId& item,
-                         uint32_t sub = 0, bool overdue = false) {
+  static TimelineRow row(uint8_t side, Kind kind, uint32_t date, int16_t minute, const RecordId& item, uint32_t sub = 0,
+                         bool overdue = false) {
     TimelineRow r;
     r.kind = kind;
     r.key = TimelineKey{side, date, minute, rankOf(kind, overdue), sub, item};
@@ -198,7 +200,7 @@ class PageBuilder {
 
   // Each day of each occurrence in [from, to] that belongs on `side`.
   void gatherEvents(uint8_t side, uint32_t from, uint32_t to) {
-    const PVector<PimStore::Occurrence> occurrences = store.eventOccurrences(from, to);
+    const PVector<PimStore::Occurrence> occurrences = deviceOccurrences(store, from, to, times);
     stats.maxOccurrences = std::max(stats.maxOccurrences, occurrences.size());
     for (const PimStore::Occurrence& o : occurrences) {
       const ItemSummary* s = store.summary(o.item);
@@ -216,7 +218,7 @@ class PageBuilder {
         if (day == request.today) past = !allDay && (index > 0 || minute < request.nowMinute);
         if (past != (side == 0)) continue;
         TimelineRow r = row(side, Kind::Event, day, minute, o.item, static_cast<uint32_t>(index));
-        r.occurrence = o.date;
+        r.occurrence = o.eventDate;
         r.dayIndex = static_cast<uint16_t>(std::min<int32_t>(index, UINT16_MAX));
         r.dayCount = static_cast<uint16_t>(std::min<int32_t>(count, UINT16_MAX));
         offer(r);
@@ -316,8 +318,9 @@ class PageBuilder {
                 [](const PimStore::RepeatingTask& a, const PimStore::RepeatingTask& b) { return a.task < b.task; });
       repeatingRead = true;
     }
-    const auto it = std::lower_bound(repeating.begin(), repeating.end(), id,
-                                     [](const PimStore::RepeatingTask& r, const RecordId& key) { return r.task < key; });
+    const auto it =
+        std::lower_bound(repeating.begin(), repeating.end(), id,
+                         [](const PimStore::RepeatingTask& r, const RecordId& key) { return r.task < key; });
     return it != repeating.end() && it->task == id ? it->due : PimStore::TaskDue{};
   }
 
@@ -378,8 +381,7 @@ bool TimelineKey::operator<(const TimelineKey& o) const {
 }
 
 bool TimelineKey::operator==(const TimelineKey& o) const {
-  return side == o.side && date == o.date && minute == o.minute && order == o.order && sub == o.sub &&
-         item == o.item;
+  return side == o.side && date == o.date && minute == o.minute && order == o.order && sub == o.sub && item == o.item;
 }
 
 // Bits, high to low: side, day number + 1 (17), minute + 2 (11), order (3),
@@ -421,14 +423,14 @@ TimelineFilter timelineFilter(const HomeSettings& settings) {
   return filter;
 }
 
-void buildTimelinePage(const PimStore& store, const LocalTime& time, const TimelineFilter& filter,
+void buildTimelinePage(const PimStore& store, const EventTimes& times, const TimelineFilter& filter,
                        const TimelineRequest& request, TimelinePage& page, TimelineStats* stats) {
   page = TimelinePage{};
   TimelineStats local;
   TimelineStats& counts = stats != nullptr ? *stats : local;
   counts = TimelineStats{};
   if (request.today == 0) return;
-  PageBuilder(store, time, filter, request, page, counts).build();
+  PageBuilder(store, times, filter, request, page, counts).build();
 }
 
 }  // namespace pim::ui

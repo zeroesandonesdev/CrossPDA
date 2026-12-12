@@ -849,6 +849,21 @@ PC against known daylight-saving dates.
   clock setting, so it is not changed here.
 - **Owner (2026-12-12):** zoned events are shown in this device's time
   everywhere (calendar, Today, event view), as phones do: task 10.5.
+- **As built (10.5, 2026-12-12):** `lib/PimUi` `PimEventTime.*`:
+  `EventTimes` (device time plus up to 4 parsed zones, on the stack) and
+  `deviceOccurrences()`, which reads 2 extra days either side, moves zoned
+  occurrences to device dates and minutes, and is the one path for the
+  calendar, timeline, Today, rain warnings and alarm start times. The store
+  keeps each event's zone as a slot into an in-memory list of zone names
+  (in the summary's padding, so `ItemSummary` stays 136 B; nothing new on
+  the card). Occurrences carry their own-zone date, and views open events
+  with it, so "only this date" edits hit the stored date even when two
+  occurrences share a device day. An end at device midnight becomes 23:59.
+  The zone line and zone-named menus show only when the device's time
+  differs. Editing stays in the event's own zone (both reviews agreed): it
+  stores what the user picks, keeps repeating series right across both
+  zones' clock changes, and matches phone calendars; Today and Tomorrow
+  count from today in the event's zone.
 
 ### D20. Fonts
 

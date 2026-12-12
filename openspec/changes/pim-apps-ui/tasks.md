@@ -107,7 +107,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 - [x] 10.3 Add the wake scheduler (D15) in `lib/PimUi` (event alarms, alarm clock, timers, snoozes; hop plan for the ESP32 timer); verify PC tests for the next-due time and the hop sequence
 - [ ] 10.4 **(device)** Arm the wake before deep sleep by the method `core-data-model` check 1.1 chose, show due notices at boot with the optional frontlight flash, keep undismissed ones for the Now block, and make hop wakes silent; verify the `pim-clock` and `pim-item-screens` alarm scenarios on the device
 
-- [ ] 10.5 Show events that have a time zone in this device's time on the calendar, Today, the timeline and the event view (D19, owner 2026-12-12), using the 10.3 IANA map; verify PC tests and in the emulator with a New York event on a London device
+- [x] 10.5 Show events that have a time zone in this device's time on the calendar, Today, the timeline and the event view (D19, owner 2026-12-12), using the 10.3 IANA map; verify PC tests and in the emulator with a New York event on a London device
 
 ## 11. Lock, PIN and Private
 

@@ -69,7 +69,7 @@ PVector<PimStore::Occurrence> PimStore::eventOccurrences(uint32_t from, uint32_t
       if (series != nullptr && summary(series->to) != nullptr && !visible(series->to)) return;
       if (s.startDate <= to && from <= s.endDate) {
         out.push_back(Occurrence{s.id, s.startDate, s.endDate, s.startTime, s.endTime, false,
-                                 series != nullptr ? series->to : RecordId{}});
+                                 series != nullptr ? series->to : RecordId{}, s.startDate});
       }
       return;
     }
@@ -83,7 +83,7 @@ PVector<PimStore::Occurrence> PimStore::eventOccurrences(uint32_t from, uint32_t
     forEachOccurrence(repeat->rule, repeat->start, repeat->spanDays, from, to, skip.data(), skip.size(),
                       [&](uint32_t date) {
                         out.push_back(Occurrence{s.id, date, addDays(date, static_cast<int32_t>(repeat->spanDays)),
-                                                 s.startTime, s.endTime, true, s.id});
+                                                 s.startTime, s.endTime, true, s.id, date});
                         return true;
                       });
   });
