@@ -38,8 +38,7 @@ static_assert(sizeof(kMarkIcons) / sizeof(kMarkIcons[0]) == pim::ui::kStatusMark
 
 namespace pim_strip {
 
-uint32_t draw(fui::DrawTarget& target, const fui::DeviceContext& device, const fui::Rect strip, const uint8_t items,
-              const bool reader) {
+uint32_t draw(fui::DrawTarget& target, const fui::DeviceContext& device, const fui::Rect strip, const uint8_t items) {
   const fui::Rect inner = strip.inset(fui::Insets{0, kStripPadding, 0, kStripPadding});
 
   uint32_t date = 0;
@@ -79,8 +78,7 @@ uint32_t draw(fui::DrawTarget& target, const fui::DeviceContext& device, const f
     char percentText[8];
     int16_t batteryWidth = static_cast<int16_t>(kBatteryGlyphWidth + kBatteryNubWidth);
     text.align = fui::TextAlign::Left;
-    const uint8_t hide = SETTINGS.hideBatteryPercentage;
-    if (hide == CrossPointSettings::HIDE_NEVER || (hide == CrossPointSettings::HIDE_READER && !reader)) {
+    if (SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_ALWAYS) {
       snprintf(percentText, sizeof(percentText), "%u%%", static_cast<unsigned>(battery.percent));
       battery.label = percentText;
       batteryWidth =

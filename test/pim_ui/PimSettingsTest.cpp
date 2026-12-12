@@ -63,51 +63,35 @@ TEST(PimSettings, AppearanceRoundTrips) {
   EXPECT_EQ(b.dateOrder, DateOrder::YearMonthDay);
 }
 
-// The reading status strip (spec pim-appearance "Status strip while reading").
-TEST(PimSettings, ReadingStripDefaultsOnWithDateTimeAndBattery) {
-  const AppearanceSettings a;
-  EXPECT_TRUE(readingStripShown(a.readingStrip));
-  EXPECT_EQ(a.readingStrip & kStripItems, kStripDate | kStripTime | kStripBattery);
+// The reader's status bar position (spec pim-appearance "One status bar while reading").
+TEST(PimSettings, ReadingBarAtTheBottomByDefault) { EXPECT_FALSE(AppearanceSettings{}.readingBarTop); }
+
+TEST(PimSettings, ReadingBarTopRoundTrips) {
+  AppearanceSettings a;
+  a.readingBarTop = true;
+  EXPECT_TRUE(decodeAppearance(encodeAppearance(a)).readingBarTop);
 }
 
-TEST(PimSettings, ReadingStripRoundTripsAndRejectsUnknownBits) {
+TEST(PimSettings, ReadingBarOtherValuesReadAsBottom) {
   AppearanceSettings a;
-  a.readingStrip = kStripTime | kStripMarks | kStripHidden;
-  EXPECT_EQ(decodeAppearance(encodeAppearance(a)).readingStrip, kStripTime | kStripMarks | kStripHidden);
-  PVector<RawField> fields = encodeAppearance(AppearanceSettings{});
-  for (RawField& field : fields) {
-    if (field.tag == 7) field.value[0] = 0x10;  // a bit this firmware doesn't know
-  }
-  EXPECT_EQ(decodeAppearance(fields).readingStrip, kReadingStripDefault);
-}
-
-TEST(PimSettings, ReadingStripMissingOrWrongSizeReadsTheDefault) {
-  AppearanceSettings a;
-  a.readingStrip = kStripTime;
+  a.readingBarTop = true;
   PVector<RawField> old;  // a record written before tag 7
   for (const RawField& field : encodeAppearance(a)) {
     if (field.tag != 7) old.push_back(field);
   }
-  EXPECT_EQ(decodeAppearance(old).readingStrip, kReadingStripDefault);
+  EXPECT_FALSE(decodeAppearance(old).readingBarTop);
+  for (const uint8_t value : {2, 7, 0x80}) {  // 7 and 0x80: values 13.2's strip wrote here
+    PVector<RawField> fields = encodeAppearance(a);
+    for (RawField& field : fields) {
+      if (field.tag == 7) field.value[0] = value;
+    }
+    EXPECT_FALSE(decodeAppearance(fields).readingBarTop) << static_cast<int>(value);
+  }
   PVector<RawField> fields = encodeAppearance(a);
   for (RawField& field : fields) {
     if (field.tag == 7) field.value.push_back(0);  // two bytes
   }
-  EXPECT_EQ(decodeAppearance(fields).readingStrip, kReadingStripDefault);
-}
-
-TEST(PimSettings, ReadingStripHiddenWithNoItemsRoundTrips) {
-  AppearanceSettings a;
-  a.readingStrip = kStripHidden;
-  EXPECT_EQ(decodeAppearance(encodeAppearance(a)).readingStrip, kStripHidden);
-  EXPECT_TRUE(validReadingStrip(kStripHidden));
-  EXPECT_FALSE(validReadingStrip(0x10));
-}
-
-TEST(PimSettings, ReadingStripHiddenOrEmptyIsOff) {
-  EXPECT_FALSE(readingStripShown(kReadingStripDefault | kStripHidden));
-  EXPECT_FALSE(readingStripShown(0));
-  EXPECT_TRUE(readingStripShown(kStripTime));
+  EXPECT_FALSE(decodeAppearance(fields).readingBarTop);
 }
 
 TEST(PimSettings, EncodesOneByteFieldsWithDocumentedTags) {
@@ -120,9 +104,9 @@ TEST(PimSettings, EncodesOneByteFieldsWithDocumentedTags) {
   const RawField* weekday = findTag(fields, 5);
   ASSERT_NE(weekday, nullptr);
   EXPECT_EQ(weekday->value[0], 1);  // Monday
-  const RawField* strip = findTag(fields, 7);
-  ASSERT_NE(strip, nullptr);
-  EXPECT_EQ(strip->value[0], kStripDate | kStripTime | kStripBattery);  // on, without marks
+  const RawField* bar = findTag(fields, 7);
+  ASSERT_NE(bar, nullptr);
+  EXPECT_EQ(bar->value[0], 0);  // the reader's status bar at the bottom
   const PVector<RawField> homeFields = encodeHome(HomeSettings{});
   const RawField* home = findTag(homeFields, 1);
   ASSERT_NE(home, nullptr);

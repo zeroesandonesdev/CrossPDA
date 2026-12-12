@@ -74,23 +74,18 @@ The status strip SHALL be updated on every redraw and at least once a minute whi
 - **WHEN** the time reaches 14:33
 - **THEN** the strip shows 14:33 without a full-screen refresh
 
-### Requirement: Status strip while reading
-A reader setting, on by default, SHALL show a status strip at the top of the page while reading, in addition to the book's own status bar. The user SHALL be able to turn it off and to choose which of date, time, battery and marks it shows. The strip SHALL take its space from the page, so it never covers text; turning it off gives the space back.
+### Requirement: One status bar while reading, at the top or bottom
+While reading, the book's own status bar SHALL be the only status bar. The user SHALL be able to place it at the bottom (default) or the top of the page. The bar SHALL take its space from the page, so it never covers text. When the bar shows the clock, the time SHALL update every minute even when no page is turned.
 
-#### Scenario: Reading a book
-- **GIVEN** the setting is on with date, time and battery chosen
+#### Scenario: Bar at the top
+- **GIVEN** the reading status bar is set to the top
 - **WHEN** a book page is shown
-- **THEN** the date, time and battery are shown at the top of the page, above the text
+- **THEN** the bar's items are shown at the top of the page, above the text, and nothing is shown at the bottom
 
-#### Scenario: Strip turned off
-- **GIVEN** the setting is off
-- **WHEN** a book page is shown
-- **THEN** no strip is shown and the text starts at the top margin as in CrossPoint
-
-#### Scenario: Time only
-- **GIVEN** only time is chosen
-- **WHEN** a book page is shown
-- **THEN** the strip shows the time and nothing else
+#### Scenario: Clock without a page turn
+- **GIVEN** the reading status bar shows the clock
+- **WHEN** a page stays open across a minute change
+- **THEN** the time shown changes to the new minute
 
 ### Requirement: Tapping the status strip opens the control centre
 Tapping the status strip SHALL open the existing control centre (frontlight and quick settings), as in CrossPoint. Taps on the title row below it SHALL NOT open the control centre.

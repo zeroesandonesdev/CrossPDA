@@ -4,7 +4,7 @@
 // The Organiser, Organiser buttons and Typing pages list their rows here
 // (the Organiser page's Weather row opens the Weather page);
 // the Home screen, Date order, First weekday, Typing and Organiser buttons
-// rows are shown in Settings' General and Controls, Reading strip in Reader (design D37). The screens in
+// rows are shown in Settings' General and Controls, Status bar position in Reader (design D37). The screens in
 // src/activities/pim draw the rows and labels and save the area applySettingChoice() names.
 #include <cstddef>
 #include <cstdint>
@@ -23,7 +23,6 @@ enum class SettingsPage : uint8_t {
   TodayTimeline,
   Weather,
   Security,
-  ReadingStrip,
 };
 
 enum class SettingRow : uint8_t {
@@ -92,13 +91,9 @@ enum class SettingRow : uint8_t {
   // Highlights sent from the reader (spec reader-to-notes, area 9).
   HighlightNotes,     // One per book, One per highlight
   HighlightNotebook,  // opens the notebook picker; None = the default notebook
-  // The status strip while reading (spec pim-appearance, area 2 tag 7).
-  ReadingStrip,       // in Settings' Reader section; opens the ReadingStrip page
-  ReadingStripShown,  // On, Off
-  StripDate,          // On, Off: each item the strip shows
-  StripTime,
-  StripBattery,
-  StripMarks,
+  // The reader's status bar position (spec pim-appearance, area 2 tag 7), in
+  // Settings' Reader section.
+  ReadingBarPosition,  // Bottom, Top
 };
 
 constexpr size_t kMaxSettingRows = 10;

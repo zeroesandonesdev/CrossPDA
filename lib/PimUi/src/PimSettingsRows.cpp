@@ -49,22 +49,6 @@ const bool* filterOf(const SettingRow row, const TimelineSettings& timeline) {
   return filterOf(row, const_cast<TimelineSettings&>(timeline));  // only read through
 }
 
-// The strip bit a Strip row sets, or 0.
-uint8_t stripBitOf(const SettingRow row) {
-  switch (row) {
-    case SettingRow::StripDate:
-      return kStripDate;
-    case SettingRow::StripTime:
-      return kStripTime;
-    case SettingRow::StripBattery:
-      return kStripBattery;
-    case SettingRow::StripMarks:
-      return kStripMarks;
-    default:
-      return 0;
-  }
-}
-
 // The index of the list value nearest `value`.
 template <typename T, size_t N>
 uint8_t nearestChoice(const T (&choices)[N], const int value) {
@@ -125,14 +109,6 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     out[count++] = SettingRow::SdNote;
     return count;
   }
-  if (page == SettingsPage::ReadingStrip) {
-    out[count++] = SettingRow::ReadingStripShown;
-    for (uint8_t row = static_cast<uint8_t>(SettingRow::StripDate); row <= static_cast<uint8_t>(SettingRow::StripMarks);
-         ++row) {
-      out[count++] = static_cast<SettingRow>(row);
-    }
-    return count;
-  }
   if (page == SettingsPage::Typing) {
     out[count++] = SettingRow::WordList;
     out[count++] = SettingRow::AutoCapitalise;
@@ -170,11 +146,7 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::WeatherSource:
     case SettingRow::WeatherTemperature:
     case SettingRow::HighlightNotes:
-    case SettingRow::ReadingStripShown:
-    case SettingRow::StripDate:
-    case SettingRow::StripTime:
-    case SettingRow::StripBattery:
-    case SettingRow::StripMarks:
+    case SettingRow::ReadingBarPosition:
       return 2;
     case SettingRow::WeatherWind:
       return 3;
@@ -229,14 +201,8 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return settings.typing.doubleSpaceStop ? 0 : 1;
     case SettingRow::HighlightNotes:
       return settings.items.highlightPerBook ? 0 : 1;
-    case SettingRow::ReadingStrip:
-    case SettingRow::ReadingStripShown:
-      return readingStripShown(appearance.readingStrip) ? 0 : 1;
-    case SettingRow::StripDate:
-    case SettingRow::StripTime:
-    case SettingRow::StripBattery:
-    case SettingRow::StripMarks:
-      return appearance.readingStrip & stripBitOf(row) ? 0 : 1;
+    case SettingRow::ReadingBarPosition:
+      return appearance.readingBarTop ? 1 : 0;
     case SettingRow::WeatherSource:
       return settings.weather.source == WeatherSource::Off ? 1 : 0;
     case SettingRow::WeatherStale:
@@ -343,24 +309,8 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
     case SettingRow::DateOrder:
       appearance.dateOrder = static_cast<DateOrder>(index);
       break;
-    case SettingRow::ReadingStripShown:
-      if (index == 1) {
-        appearance.readingStrip |= kStripHidden;
-      } else {
-        appearance.readingStrip &= static_cast<uint8_t>(~kStripHidden);
-        // On with nothing chosen shows the default items.
-        if ((appearance.readingStrip & kStripItems) == 0) appearance.readingStrip |= kReadingStripDefault;
-      }
-      break;
-    case SettingRow::StripDate:
-    case SettingRow::StripTime:
-    case SettingRow::StripBattery:
-    case SettingRow::StripMarks:
-      if (index == 0) {
-        appearance.readingStrip |= stripBitOf(row);
-      } else {
-        appearance.readingStrip &= static_cast<uint8_t>(~stripBitOf(row));
-      }
+    case SettingRow::ReadingBarPosition:
+      appearance.readingBarTop = index == 1;
       break;
     default:
       break;

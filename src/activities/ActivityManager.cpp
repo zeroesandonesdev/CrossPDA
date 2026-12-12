@@ -149,8 +149,7 @@ void ActivityManager::loop() {
     // Tap-first control-center entry: a tap on the status-bar band of the
     // top-level tab screens opens it, mirroring the top-edge swipe (which some
     // panels' etched glass makes unreliable). The reader keeps its clean page
-    // (no status bar there to tap), except for the organiser's reading strip:
-    // controlCentreTapBand() gives that band. Touch boards only, like the swipe.
+    // (no status bar there to tap). Touch boards only, like the swipe itself.
     bool statusBarTap = false;
 #if CROSSPDA_PIM
     const int ownBand = currentActivity->controlCentreTapBand();

@@ -122,18 +122,8 @@ const char* labelOf(const SettingRow row) {
       return tr(STR_PIM_HIGHLIGHTS_TO_NOTES);
     case SettingRow::HighlightNotebook:
       return tr(STR_PIM_HIGHLIGHTS_NOTEBOOK);
-    case SettingRow::ReadingStrip:
-      return tr(STR_PIM_READING_STRIP);
-    case SettingRow::ReadingStripShown:
-      return tr(STR_SHOW);
-    case SettingRow::StripDate:
-      return tr(STR_PIM_DATE);
-    case SettingRow::StripTime:
-      return tr(STR_PIM_TIME);
-    case SettingRow::StripBattery:
-      return tr(STR_BATTERY);
-    case SettingRow::StripMarks:
-      return tr(STR_PIM_MARKS);
+    case SettingRow::ReadingBarPosition:
+      return tr(STR_PIM_STATUS_BAR_POSITION);
     case SettingRow::WeatherPlaces: {
       // The default place, or Search... when none is saved.
       const pim::ui::WeatherSettings& weather = PIM_SERVICE.settings().weather;
@@ -220,13 +210,9 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
     case SettingRow::ShowBirthdays:
     case SettingRow::ShowWeather:
     case SettingRow::WeatherSource:
-    case SettingRow::ReadingStrip:
-    case SettingRow::ReadingStripShown:
-    case SettingRow::StripDate:
-    case SettingRow::StripTime:
-    case SettingRow::StripBattery:
-    case SettingRow::StripMarks:
       return index == 0 ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+    case SettingRow::ReadingBarPosition:
+      return index == 0 ? tr(STR_BOTTOM) : tr(STR_TOP);
     case SettingRow::WeatherStale:
       std::snprintf(buffer, sizeof(buffer), "%u h", static_cast<unsigned>(pim::ui::kWeatherStaleChoices[index]));
       return buffer;
@@ -320,9 +306,6 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
     case SettingRow::Security:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSecuritySettings);
       return true;
-    case SettingRow::ReadingStrip:
-      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenReadingStripSettings);
-      return true;
     case SettingRow::WeatherPlaces:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherPlaces);
       return true;
@@ -370,8 +353,6 @@ const char* PimSettingsScreen::title() const {
       return tr(STR_PIM_WEATHER);
     case pim::ui::SettingsPage::Security:
       return tr(STR_PIM_SECURITY);
-    case pim::ui::SettingsPage::ReadingStrip:
-      return tr(STR_PIM_READING_STRIP);
     case pim::ui::SettingsPage::Main:
       break;
   }

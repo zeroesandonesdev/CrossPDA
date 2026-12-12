@@ -1022,11 +1022,10 @@ void PimScreen::greyOut(const fui::Rect rect) const {
   }
 }
 
-// The strip's look is shared with the reader (PimStripDraw).
 void PimScreen::buildStatusStrip(UiScreen& screen, const fui::Rect strip) {
   const uint8_t items = static_cast<uint8_t>(pim::ui::kStripDate | pim::ui::kStripTime | pim::ui::kStripBattery |
                                              (showsStatusMarks() ? pim::ui::kStripMarks : 0));
-  buildingStripKey = pim_strip::draw(screen.target(), screen.device(), strip, items, false);
+  buildingStripKey = pim_strip::draw(screen.target(), screen.device(), strip, items);
 }
 
 void PimScreen::onFrameEvent(const fui::ActionEvent& event, void* user) {

@@ -55,10 +55,9 @@ class PimService {
   // Save one area; the in-memory copy changes only if the save worked. Start
   // from a copy of settings() so fields from newer firmware are kept.
   bool setAppearance(const pim::ui::AppearanceSettings& appearance);
-  // The reading status strip (area 2 tag 7), also before the store opens:
-  // the value kept in RTC memory since it was last read or saved, else the
-  // default. The reader lays its pages out by it before the store opens.
-  uint8_t readingStrip() const;
+  // The reader's status bar at the top (area 2 tag 7); the bottom until the
+  // store opens. Render task: RenderLock guards the copy.
+  bool readingBarTop() const { return opened && currentSettings.appearance.readingBarTop; }
   bool setHome(const pim::ui::HomeSettings& home);
   bool setNavigation(const pim::ui::NavigationSettings& navigation);
   bool setCalendar(const pim::ui::CalendarSettings& calendar);

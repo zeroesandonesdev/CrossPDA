@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (13.2 reworked: one reading status bar, top or bottom)
+
+- Owner, after 13.2 was pushed: for consistency, one status bar while
+  reading, at the top or bottom by the user's choice, carrying the reader
+  bar's information and the time. Choices: one bar (remove the separate
+  strip), no date and no marks in it, the clock updating every minute, same
+  routine. Spec "One status bar while reading, at the top or bottom"
+  replaces "Status strip while reading"; D8, tasks 13.2 and the proposal
+  updated.
+- Built by a forked agent, checked here: the strip, its settings page, RTC
+  copy and label removed; Settings > Reader > "Status Bar Position" (Bottom
+  or Top, existing labels; area 2 tag 7 redefined as 0/1, never shipped);
+  at Top the bar's lane moves to the top margin with the page height
+  unchanged, so no relayout and the section cache stays valid;
+  `statusBarTopShift()` at every top-margin use; `refreshPimBar` updates
+  CrossPoint's bar clock each minute.
+- Review (one), nothing blocking; fixed: the auto page turn title at Top
+  was drawn above the page; a wrong sentence in the record format doc.
+- Emulator (store backed up and restored): the row, Clock: Right, Top puts
+  the bar at the top with nothing at the bottom and the same page count,
+  the clock moved 22:34 to 22:35 without a page turn, a long press at Top
+  selects the pressed word.
+- 1,854 PC tests and the clipping selection test pass. default 5,480,861 B
+  (−8 B; 250 B of the 4 KB left); x4pro 5,905,466 B.
+
 ## 2026-12-12 (pim-apps-ui 13.2: the reading status strip)
 
 - Owner: the strip is optional, takes its space from the page, and the user

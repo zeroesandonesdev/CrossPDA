@@ -36,19 +36,11 @@ enum class DateOrder : uint8_t { DayMonthYear = 0, MonthDayYear = 1, YearMonthDa
 enum class Weekday : uint8_t { Monday = 1, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday };
 enum class HomeScreen : uint8_t { Today = 0, Launcher = 1 };
 
-// The status strip while reading (spec pim-appearance, area 2 tag 7): the
-// items it shows, and a bit that hides it while keeping the items.
+// The items an organiser screen's status strip shows (spec pim-appearance).
 constexpr uint8_t kStripDate = 1;
 constexpr uint8_t kStripTime = 2;
 constexpr uint8_t kStripBattery = 4;
 constexpr uint8_t kStripMarks = 8;
-constexpr uint8_t kStripItems = kStripDate | kStripTime | kStripBattery | kStripMarks;
-constexpr uint8_t kStripHidden = 0x80;
-constexpr uint8_t kReadingStripDefault = kStripDate | kStripTime | kStripBattery;
-// Shown when not hidden and showing at least one item.
-constexpr bool readingStripShown(uint8_t strip) { return !(strip & kStripHidden) && (strip & kStripItems) != 0; }
-// False for a value with bits this firmware doesn't know (read as the default).
-constexpr bool validReadingStrip(uint8_t strip) { return (strip & ~(kStripItems | kStripHidden)) == 0; }
 
 struct AppearanceSettings {
   Density density = Density::Medium;
@@ -57,7 +49,7 @@ struct AppearanceSettings {
   bool clock24h = true;        // Not read: SETTINGS.clockFormat decides. Kept so the record round-trips.
   Weekday firstWeekday = Weekday::Monday;
   DateOrder dateOrder = DateOrder::DayMonthYear;
-  uint8_t readingStrip = kReadingStripDefault;  // kStrip* bits
+  bool readingBarTop = false;  // the reader's status bar at the top of the page (area 2 tag 7)
   // Fields with tags this firmware doesn't know, written back unchanged.
   PVector<RawField> unknown;
 };

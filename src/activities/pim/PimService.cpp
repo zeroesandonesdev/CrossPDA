@@ -36,24 +36,6 @@ pim::ui::LockRtc& rtcState() {
   return lockRtc;
 }
 
-// The reading strip setting, for the reader before the store opens. Kept
-// through sleep and restarts; lost with power, when the default applies
-// (a cold boot usually opens the store first for the lock check).
-// Change kReadingStripRtcMagic if the layout changes.
-struct ReadingStripRtc {
-  uint32_t magic;
-  uint8_t value;
-  uint8_t check;  // ~value
-};
-constexpr uint32_t kReadingStripRtcMagic = 0x50525331;  // "PRS1"
-RTC_NOINIT_ATTR ReadingStripRtc readingStripRtc;
-
-void rememberReadingStrip(const uint8_t value) {
-  readingStripRtc.magic = kReadingStripRtcMagic;
-  readingStripRtc.value = value;
-  readingStripRtc.check = static_cast<uint8_t>(~value);
-}
-
 const char* statusName(pim::Log::OpenStatus status) {
   switch (status) {
     case pim::Log::OpenStatus::Ok:
@@ -88,12 +70,11 @@ void PimService::begin(const bool backupLater) {
   }
   pim::ui::PimSettings loaded = pim::ui::loadSettings(pimStore);
   {
-    // Together: the render task's readingStrip() reads both.
+    // Together: the render task's readingBarTop() reads both.
     RenderLock lock;
     currentSettings = std::move(loaded);
     opened = true;
   }
-  rememberReadingStrip(currentSettings.appearance.readingStrip);
   // Alarms are checked from now; a snooze already past rings late
   // (PimScreen::checkClockDue).
   dueCursor = pim::ui::DueCursor{clock.nowMs(), INT_MAX};
@@ -181,24 +162,13 @@ bool PimService::setAppearance(const pim::ui::AppearanceSettings& appearance) {
   if (appearance.density == now.density && appearance.fullRefresh == now.fullRefresh &&
       appearance.refreshEveryN == now.refreshEveryN && appearance.clock24h == now.clock24h &&
       appearance.firstWeekday == now.firstWeekday && appearance.dateOrder == now.dateOrder &&
-      appearance.readingStrip == now.readingStrip) {
+      appearance.readingBarTop == now.readingBarTop) {
     return true;
   }
   if (!opened || !pim::ui::saveAppearance(pimStore, appearance)) return false;
-  rememberReadingStrip(appearance.readingStrip);
   RenderLock lock;
   currentSettings.appearance = appearance;
   return true;
-}
-
-uint8_t PimService::readingStrip() const {
-  if (opened) return currentSettings.appearance.readingStrip;
-  if (readingStripRtc.magic == kReadingStripRtcMagic &&
-      readingStripRtc.check == static_cast<uint8_t>(~readingStripRtc.value) &&
-      pim::ui::validReadingStrip(readingStripRtc.value)) {
-    return readingStripRtc.value;
-  }
-  return pim::ui::kReadingStripDefault;
 }
 
 bool PimService::setHome(const pim::ui::HomeSettings& home) {

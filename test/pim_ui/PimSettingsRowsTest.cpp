@@ -220,71 +220,14 @@ TEST(PimSettingsRows, HighlightNotes) {
   EXPECT_EQ(settingChoice(SettingRow::HighlightNotes, settings), 1);
 }
 
-// The reading strip page (spec pim-appearance "Status strip while reading").
-TEST(PimSettingsRows, ReadingStripPage) {
+// The reader's status bar position (spec pim-appearance "One status bar while reading").
+TEST(PimSettingsRows, ReadingBarPosition) {
   PimSettings settings;
-  SettingRow rows[kMaxSettingRows];
-  const size_t count = settingRows(SettingsPage::ReadingStrip, settings, rows);
-  ASSERT_EQ(count, 5u);
-  EXPECT_EQ(rows[0], SettingRow::ReadingStripShown);
-  EXPECT_EQ(rows[1], SettingRow::StripDate);
-  EXPECT_EQ(rows[4], SettingRow::StripMarks);
-  EXPECT_EQ(settingChoiceCount(SettingRow::ReadingStrip), 0);       // opens the page
-  EXPECT_EQ(settingChoice(SettingRow::ReadingStrip, settings), 0);  // On
-  EXPECT_EQ(settingChoice(SettingRow::StripMarks, settings), 1);    // marks off by default
-}
-
-TEST(PimSettingsRows, ReadingStripOffKeepsItems) {
-  PimSettings settings;
-  EXPECT_EQ(applySettingChoice(SettingRow::StripDate, 1, settings), kAreaAppearance);
-  EXPECT_EQ(applySettingChoice(SettingRow::ReadingStripShown, 1, settings), kAreaAppearance);
-  EXPECT_FALSE(readingStripShown(settings.appearance.readingStrip));
-  EXPECT_EQ(settingChoice(SettingRow::ReadingStrip, settings), 1);
-  applySettingChoice(SettingRow::ReadingStripShown, 0, settings);
-  EXPECT_TRUE(readingStripShown(settings.appearance.readingStrip));
-  EXPECT_EQ(settings.appearance.readingStrip, kStripTime | kStripBattery);  // the choice kept
-}
-
-TEST(PimSettingsRows, ReadingStripTimeOnly) {
-  PimSettings settings;
-  applySettingChoice(SettingRow::StripDate, 1, settings);
-  applySettingChoice(SettingRow::StripBattery, 1, settings);
-  EXPECT_EQ(settings.appearance.readingStrip, kStripTime);
-  EXPECT_EQ(settingChoice(SettingRow::StripTime, settings), 0);
-  EXPECT_EQ(settingChoice(SettingRow::StripDate, settings), 1);
-}
-
-TEST(PimSettingsRows, ReadingStripOnWithNothingChosenShowsDefault) {
-  PimSettings settings;
-  for (const SettingRow row :
-       {SettingRow::StripDate, SettingRow::StripTime, SettingRow::StripBattery, SettingRow::StripMarks}) {
-    applySettingChoice(row, 1, settings);
-  }
-  EXPECT_FALSE(readingStripShown(settings.appearance.readingStrip));
-  applySettingChoice(SettingRow::ReadingStripShown, 0, settings);
-  EXPECT_EQ(settings.appearance.readingStrip, kReadingStripDefault);
-}
-
-TEST(PimSettingsRows, ReadingStripShownWithNoItemsIsOff) {
-  PimSettings settings;
-  settings.appearance.readingStrip = 0;
-  EXPECT_EQ(settingChoice(SettingRow::ReadingStripShown, settings), 1);
-}
-
-TEST(PimSettingsRows, ReadingStripItemWhileHiddenStaysHidden) {
-  PimSettings settings;
-  applySettingChoice(SettingRow::ReadingStripShown, 1, settings);
-  applySettingChoice(SettingRow::StripMarks, 0, settings);
-  EXPECT_EQ(settings.appearance.readingStrip, kReadingStripDefault | kStripMarks | kStripHidden);
-  applySettingChoice(SettingRow::StripTime, 1, settings);
-  EXPECT_NE(settings.appearance.readingStrip & kStripHidden, 0);
-}
-
-TEST(PimSettingsRows, ReadingStripItemsSaveAppearance) {
-  for (const SettingRow row : {SettingRow::ReadingStripShown, SettingRow::StripDate, SettingRow::StripTime,
-                               SettingRow::StripBattery, SettingRow::StripMarks}) {
-    PimSettings settings;
-    EXPECT_EQ(applySettingChoice(row, 0, settings), kAreaAppearance);
-    EXPECT_EQ(applySettingChoice(row, 1, settings), kAreaAppearance);
-  }
+  EXPECT_EQ(settingChoiceCount(SettingRow::ReadingBarPosition), 2);
+  EXPECT_EQ(settingChoice(SettingRow::ReadingBarPosition, settings), 0);  // Bottom
+  EXPECT_EQ(applySettingChoice(SettingRow::ReadingBarPosition, 1, settings), kAreaAppearance);
+  EXPECT_TRUE(settings.appearance.readingBarTop);
+  EXPECT_EQ(settingChoice(SettingRow::ReadingBarPosition, settings), 1);
+  applySettingChoice(SettingRow::ReadingBarPosition, 0, settings);
+  EXPECT_FALSE(settings.appearance.readingBarTop);
 }

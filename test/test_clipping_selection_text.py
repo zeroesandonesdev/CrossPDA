@@ -336,7 +336,7 @@ struct EpubReaderActivity {
   struct Section { int currentPage = 0, pageCount = 1; } sectionData;
   Section* section = &sectionData;
   int currentSpineIndex = 0, buildViewportWidth = 480, buildViewportHeight = 800;
-  static constexpr int stripHeight() { return 0; }  // the organiser's reading strip height
+  static constexpr int statusBarTopShift() { return 0; }  // the organiser's top status bar lane
   int clippingAtPoint(const Page&, int, int) const;
   bool drawClippingHighlights(const Page&, int, int, int) const;
 };

@@ -65,11 +65,26 @@
 #include "util/ButtonNavigator.h"
 #include "util/ScreenshotUtil.h"
 #if CROSSPDA_PIM
+#include <HalClock.h>
+
 #include "activities/pim/PimReaderNotes.h"
-#include "activities/pim/PimReaderStrip.h"
+#include "activities/pim/PimService.h"
+#include "activities/pim/PimTextRender.h"  // CROSSPDA_NO_DISPLAY_WINDOW
 #endif
 
 namespace {
+
+#if CROSSPDA_PIM
+// The status bar clock's minute of the year plus 1 (halClock, as its text),
+// or 0 when the clock isn't set.
+uint32_t pimClockMinute() {
+  struct tm local{};
+  if (!halClock.localTime(local)) return 0;
+  return static_cast<uint32_t>(local.tm_yday) * 1440U + static_cast<uint32_t>(local.tm_hour) * 60U +
+         static_cast<uint32_t>(local.tm_min) + 1U;
+}
+#endif
+
 // The X4 Pro and X4 Classic carry the X4's panel but sit outside isXteinkDevice()
 // (that helper also gates power management). Overlay refresh choices are per-panel:
 // this family runs the grayscale anti-aliasing pass, so chrome painted over a
@@ -615,7 +630,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
 
   int marginTop, marginRight, marginBottom, marginLeft;
   renderer.getOrientedViewableTRBL(&marginTop, &marginRight, &marginBottom, &marginLeft);
-  marginTop += SETTINGS.screenMargin + stripHeight();
+  marginTop += SETTINGS.screenMargin + statusBarTopShift();
   marginLeft += SETTINGS.screenMargin;
 
   std::string chapterTitle;
@@ -688,7 +703,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       }
       auto lookup = makeUniqueNoThrow<DictionaryWordSelectActivity>(
           renderer, mappedInput, std::move(page), left + SETTINGS.screenMargin,
-          top + SETTINGS.screenMargin + stripHeight(), clipping.text, std::move(vocabulary));
+          top + SETTINGS.screenMargin + statusBarTopShift(), clipping.text, std::move(vocabulary));
       if (!lookup) {
         LOG_ERR("CLIP", "OOM: dictionary lookup activity");
         requestUpdate();
@@ -752,7 +767,7 @@ void EpubReaderActivity::openFootnoteSelect(const bool reopenMenuOnCancel) {
   int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
   renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
                                    &orientedMarginLeft);
-  orientedMarginTop += SETTINGS.screenMargin + stripHeight();
+  orientedMarginTop += SETTINGS.screenMargin + statusBarTopShift();
   orientedMarginLeft += SETTINGS.screenMargin;
   auto selector = makeUniqueNoThrow<EpubReaderFootnoteSelectActivity>(renderer, mappedInput, std::move(page),
                                                                       orientedMarginLeft, orientedMarginTop);
@@ -908,15 +923,12 @@ void EpubReaderActivity::loop() {
   }
 
 #if CROSSPDA_PIM
-  refreshPimStrip();
+  refreshPimBar();
 #endif
 
   int selectionX = 0;
   int selectionY = 0;
   if (!atEndOfBook && SETTINGS.touchReaderControls && mappedInput.wasScreenLongPress(selectionX, selectionY)) {
-#if CROSSPDA_PIM
-    if (selectionY < controlCentreTapBand()) return;  // a hold on the strip selects no text
-#endif
     automaticPageTurnActive = false;
     pendingManualTurn = 0;
     startClipSelection(selectionX, selectionY);
@@ -1788,22 +1800,13 @@ void EpubReaderActivity::renderBook() {
     return;
   }
 
-#if CROSSPDA_PIM
-  // Turning the strip on or off lays the chapter out again at the same place.
-  const int stripInset = pim_reader::stripInset();
-  if (section && stripInset != pimStripInset) {
-    rememberCurrentContentOffset();
-    cachedSpineIndex = currentSpineIndex;
-    cachedChapterTotalPageCount = section->pageCount;
-    nextPageNumber = section->currentPage;
-    section.reset();
-  }
-  pimStripInset = stripInset;
-#endif
   int orientedMarginTop, orientedMarginRight, orientedMarginBottom, orientedMarginLeft;
   renderer.getOrientedViewableTRBL(&orientedMarginTop, &orientedMarginRight, &orientedMarginBottom,
                                    &orientedMarginLeft);
-  orientedMarginTop += SETTINGS.screenMargin + stripHeight();
+#if CROSSPDA_PIM
+  const int orientedBottomInset = orientedMarginBottom;
+#endif
+  orientedMarginTop += SETTINGS.screenMargin;
   orientedMarginLeft += SETTINGS.screenMargin;
   orientedMarginRight += SETTINGS.screenMargin;
 
@@ -1820,6 +1823,17 @@ void EpubReaderActivity::renderBook() {
                                : statusBarHeight;
     orientedMarginBottom += SETTINGS.screenMargin + statusLane;
   }
+#if CROSSPDA_PIM
+  // At the top the bar's lane moves above the text; the viewport keeps its
+  // height, so cached chapters still fit.
+  pimBarLane = orientedMarginBottom - orientedBottomInset;
+  pimBarTopShift = 0;
+  if (PIM_SERVICE.readingBarTop()) {
+    pimBarTopShift = pimBarLane - SETTINGS.screenMargin;
+    orientedMarginTop += pimBarTopShift;
+    orientedMarginBottom -= pimBarTopShift;
+  }
+#endif
 
   const uint16_t viewportWidth = renderer.getScreenWidth() - orientedMarginLeft - orientedMarginRight;
   const uint16_t viewportHeight = renderer.getScreenHeight() - orientedMarginTop - orientedMarginBottom;
@@ -2558,7 +2572,7 @@ int EpubReaderActivity::clippingAtPoint(const Page& page, const int x, const int
                                                  style, block->getBlockStyle().characterSpacing);
       if (width <= 0) continue;
       const uint16_t index = wordIndex++;
-      const Rect rect = clippingWordRect(renderer, fontId, line, i, top + SETTINGS.screenMargin + stripHeight(),
+      const Rect rect = clippingWordRect(renderer, fontId, line, i, top + SETTINGS.screenMargin + statusBarTopShift(),
                                          left + SETTINGS.screenMargin, width);
       if (x < rect.x || x >= rect.x + rect.width || y < rect.y || y >= rect.y + rect.height) continue;
       const auto range = block->wordSourceRange(i);
@@ -2700,45 +2714,72 @@ void EpubReaderActivity::renderStatusBar() const {
     title = epub ? epub->getTitle() : "";
   }
 
+#if CROSSPDA_PIM
+  pimBarTop = PIM_SERVICE.readingBarTop();
+  pimBarMinute = sb.showsClock() ? pimClockMinute() : 0;
+  if (pimBarTop) {
+    // As the XTC reader's top bar: padding lifts the bar to the top edge.
+    // Assumes statusBarOffsetY == 0 and getReaderStatusBarHeight() ==
+    // getStatusBarHeight(), both true on the X4 Pro. The auto-turn title is
+    // raised by textYOffset, so the bar is lowered by it to keep the title at
+    // the top of the lane.
+    int top = 0;
+    int right = 0;
+    int bottom = 0;
+    int left = 0;
+    renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+    const int padding = renderer.getScreenHeight() - UITheme::getInstance().getStatusBarHeight() - bottom - top - 4;
+    GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, padding - textYOffset, textYOffset, false,
+                      currentPageBookmarked, section ? section->isBuilding() : false);
+    return;
+  }
+#endif
   GUI.drawStatusBar(renderer, bookProgress, currentPage, pageCount, title, 0, textYOffset, true, currentPageBookmarked,
                     section ? section->isBuilding() : false);
-#if CROSSPDA_PIM
-  if (pimStripInset > 0) pimStripKey = pim_reader::drawStrip(renderer, pimStripInset);
-#endif
 }
 
 #if CROSSPDA_PIM
-void EpubReaderActivity::refreshPimStrip() {
-  if (pimStripInset <= 0) return;
+void EpubReaderActivity::refreshPimBar() {
   const unsigned long now = millis();
-  if (now - pimStripCheckAt < 1000) return;
-  pimStripCheckAt = now;
+  if (now - pimBarCheckAt < 1000) return;
+  pimBarCheckAt = now;
   // Never while the render task is busy, nor over a screen that isn't the page.
   RenderLock lock(RenderLock::Mode::Try);
   if (!lock.ownsLock() || !section || pageBufferStale || !renderer.hasFrameBuffer() || isAtEndOfBook()) return;
-  const uint32_t key = pim_reader::stripKey();
-  if (key == pimStripKey || key == pimStripAsked) return;
-  if (pimPageGrey) {
-    // A window push would turn a grey or night page black and white, so the
-    // page is drawn again.
-    pimStripAsked = key;
+  if (PIM_SERVICE.readingBarTop() != pimBarTop) {
+    // The store opened after the page was drawn, or the setting changed.
     requestUpdate();
     return;
   }
-  pimStripKey = pim_reader::pushStrip(renderer, pimStripInset);
-  // Each push counts as a page toward the reader's clean refresh.
-  if (pagesUntilFullRefresh > 1) pagesUntilFullRefresh--;
-}
-
-int EpubReaderActivity::controlCentreTapBand() const {
-  // The strip opens the control centre, as on organiser screens (spec pim-appearance).
-  if (pimStripInset <= 0) return -1;
+  if (pimBarMinute == 0) return;
+  const uint32_t minute = pimClockMinute();
+  if (minute == pimBarMinute || minute == pimBarAsked) return;
+  if (pimPageGrey) {
+    // A window push would turn a grey or night page black and white, so the
+    // page is drawn again.
+    pimBarAsked = minute;
+    requestUpdate();
+    return;
+  }
+  // A plain page: redraw and push only the bar's band.
   int top = 0;
   int right = 0;
   int bottom = 0;
   int left = 0;
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-  return top + pimStripInset;
+  // The band between the text and the panel edge holds only the bar.
+  const int width = renderer.getScreenWidth();
+  const int bandY = pimBarTop ? 0 : renderer.getScreenHeight() - bottom - pimBarLane;
+  const int bandHeight = (pimBarTop ? top : bottom) + pimBarLane;
+  renderer.fillRect(0, bandY, width, bandHeight, false);
+  renderStatusBar();
+  if (CROSSPDA_NO_DISPLAY_WINDOW) {
+    renderer.displayBuffer(HalDisplay::FAST_REFRESH);
+  } else {
+    renderer.displayWindow(0, bandY, width, bandHeight);
+  }
+  // Each push counts as a page toward the reader's clean refresh.
+  if (pagesUntilFullRefresh > 1) pagesUntilFullRefresh--;
 }
 #endif
 

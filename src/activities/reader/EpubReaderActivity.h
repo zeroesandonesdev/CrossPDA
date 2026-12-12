@@ -139,18 +139,21 @@ class EpubReaderActivity final : public ReaderActivity {
   uint16_t buildViewportHeight = 0;
   bool partialRebuildStartFailed = false;
 #if CROSSPDA_PIM
-  // The organiser's status strip above the text (spec pim-appearance). All
-  // fields: render task, or the loop task holding RenderLock.
-  int pimStripInset = 0;              // the height the pages were laid out with
-  mutable uint32_t pimStripKey = 0;   // the strip last drawn
-  uint32_t pimStripAsked = 0;         // the strip a page redraw was asked for
+  // The organiser's status bar position (spec pim-appearance): at the top the
+  // bar's lane moves above the text. All fields: render task, or the loop task
+  // holding RenderLock.
+  int pimBarLane = 0;                 // margin and bar height kept for the bar in the last layout
+  int pimBarTopShift = 0;             // the lane moved to the top in the last layout; 0 at the bottom
+  mutable bool pimBarTop = false;     // where the last page drew the bar
+  mutable uint32_t pimBarMinute = 0;  // the clock minute last drawn; 0 when the bar shows no clock
+  uint32_t pimBarAsked = 0;           // the minute a page redraw was asked for
   bool pimPageGrey = false;           // the page used grey (anti-aliasing, images) or night mode
-  unsigned long pimStripCheckAt = 0;  // loop task only
-  // Loop task: once a minute, the strip's new time.
-  void refreshPimStrip();
-  int stripHeight() const { return pimStripInset; }
+  unsigned long pimBarCheckAt = 0;    // loop task only
+  // Loop task: the bar's new minute, or its new position.
+  void refreshPimBar();
+  int statusBarTopShift() const { return pimBarTopShift; }
 #else
-  static constexpr int stripHeight() { return 0; }
+  static constexpr int statusBarTopShift() { return 0; }
 #endif
 
   int lastSavedSpineIndex = -1;
@@ -300,8 +303,5 @@ class EpubReaderActivity final : public ReaderActivity {
   bool skipLoopDelay() override;
 
   ScreenshotInfo getScreenshotInfo() const override;
-#if CROSSPDA_PIM
-  int controlCentreTapBand() const override;
-#endif
   CrossPointPosition getCurrentPosition() const;
 };
