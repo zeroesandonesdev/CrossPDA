@@ -10,14 +10,16 @@ using namespace pim::ui;
 TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 6u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 8u);
   EXPECT_EQ(rows[0], SettingRow::Density);
   EXPECT_EQ(rows[2], SettingRow::Templates);
-  EXPECT_EQ(rows[3], SettingRow::Today);
-  EXPECT_EQ(rows[4], SettingRow::Weather);
-  EXPECT_EQ(rows[5], SettingRow::Security);
+  EXPECT_EQ(rows[3], SettingRow::HighlightNotes);
+  EXPECT_EQ(rows[4], SettingRow::HighlightNotebook);
+  EXPECT_EQ(rows[5], SettingRow::Today);
+  EXPECT_EQ(rows[6], SettingRow::Weather);
+  EXPECT_EQ(rows[7], SettingRow::Security);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 7u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 9u);
   EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
   EXPECT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 6u);
   EXPECT_EQ(rows[5], SettingRow::RightHold);
@@ -205,4 +207,15 @@ TEST(PimSettingsRows, WakeLockRow) {
   applySettingChoice(SettingRow::WakeLock, 0, settings);
   EXPECT_EQ(settings.typing.wakeLock, WakeLock::Off);
   EXPECT_EQ(settings.typing.lockMinutes, 50);  // kept for the next time
+}
+
+// Spec reader-to-notes "One note per book, or one per highlight": one per book by default.
+TEST(PimSettingsRows, HighlightNotes) {
+  PimSettings settings;
+  EXPECT_EQ(settingChoiceCount(SettingRow::HighlightNotes), 2);
+  EXPECT_EQ(settingChoiceCount(SettingRow::HighlightNotebook), 0);
+  EXPECT_EQ(settingChoice(SettingRow::HighlightNotes, settings), 0);
+  EXPECT_EQ(applySettingChoice(SettingRow::HighlightNotes, 1, settings), kAreaItems);
+  EXPECT_FALSE(settings.items.highlightPerBook);
+  EXPECT_EQ(settingChoice(SettingRow::HighlightNotes, settings), 1);
 }

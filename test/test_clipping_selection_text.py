@@ -9,8 +9,10 @@ source = (ROOT / "src/activities/reader/ClipSelectionActivity.cpp").read_text()
 reader_source = (ROOT / "src/activities/reader/EpubReaderActivity.cpp").read_text()
 header = (ROOT / "src/activities/reader/ClipSelectionActivity.h").read_text()
 word_box = "struct WordBox {" + header.split("struct WordBox {", 1)[1].split("  };", 1)[0] + "};"
-action_helpers = "\n".join(line for line in header.splitlines()
-                           if "int firstAction() const" in line or "int actionCount() const" in line)
+# The action count block (#if CROSSPDA_PIM ... #endif), then the two helpers.
+action_count = "\n#if CROSSPDA_PIM" + header.split("#if CROSSPDA_PIM", 1)[1].split("#endif", 1)[0] + "#endif"
+action_helpers = action_count + "\n" + "\n".join(line for line in header.splitlines()
+                                                  if "int firstAction() const" in line or "int actionCount() const" in line)
 clean_word = "const char* cleanWordStart" + source.split("const char* cleanWordStart", 1)[1].split(
     "}  // namespace", 1
 )[0]

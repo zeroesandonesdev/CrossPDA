@@ -848,6 +848,22 @@ save, gains "Send to Notes".
 
 This is the only edit to the reader apart from the status strip.
 
+- **As built (13.1, 2026-12-12):** a 4th selection button, "Notes", after
+  Lookup, Clip and Bookmark (touch only; the button Confirm still means Clip),
+  under `CROSSPDA_PIM`. It does not also save a clipping. One note per book
+  (default): titled with the book (the file name if the book has none), a
+  first line `*Book* — Author`, then each highlight as `> quote` lines, a
+  blank line and `*Chapter*`, every time (owner). Entries are added in the
+  order sent, not book order (positions would need storing). The book's note
+  is found by its title and source reference (the book path), so renaming it,
+  or moving the book, starts a new note. One note per highlight: titled with
+  the quote's first line, with the book line after the quote. Book text is
+  escaped; book, author and chapter are cleaned of extra spaces. The source
+  is kind Book with "Title — Author"; such notes teach the keyboard no
+  words. Hidden private notes are never written to. Settings: Organiser page,
+  "Highlights to Notes" and "Notebook for highlights" (area 9 tags 2-3). The
+  device viewer shows `>` as text; Joplin shows a quote.
+
 ### D19. Time zones without touching the global TZ
 
 The world clock and event time zones use the `src/util/Timezones.cpp` table's

@@ -2,6 +2,27 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 13.1: Send to Notes)
+
+- Owner: group 13 next, same routine. Highlights in one note per book are
+  the quote plus a chapter line each time. The reading status strip (13.2)
+  must be optional, take its space from the page, and let the user choose
+  what it shows.
+- Built by a forked agent, checked here: a 4th "Notes" selection button in
+  the reader (organiser builds only), `PimHighlights.*` in `lib/PimUi`,
+  settings for one note per book or per highlight and the notebook.
+- Reviews (two), nothing blocking; fixed: the source line named the author
+  as the book; book text taught the keyboard; Joplin put the chapter inside
+  the quote; Markdown markers in book text; untidy metadata; a book with no
+  title; the notebook picker's "None" now reads "Default".
+- Kept and recorded in D18: the label "Notes", send order rather than book
+  order (spec amended), finding the note by title and path, no clipping.
+- Emulator (store backed up and restored): long press, Notes, the page
+  stays; a note "en-US" with the quote and chapter; a second word appended
+  to the same note; the note view says "From the book en-US".
+- 1,850 PC tests and the clipping selection test pass. default 5,480,701 B
+  (+360, 4 strings; 410 B of the 4 KB left); x4pro 5,903,878 B.
+
 ## 2026-12-12 (pim-apps-ui 14.1: Calculator; 7.5 skipped)
 
 - Owner: skip 7.5 (Bluetooth keyboard) until hardware check 1.2 is done on

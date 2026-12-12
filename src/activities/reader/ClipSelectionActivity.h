@@ -17,6 +17,12 @@
 
 class ClipSelectionActivity final : public Activity {
  public:
+  // Lookup, Clip, Bookmark, and on organiser builds Send to Notes.
+#if CROSSPDA_PIM
+  static constexpr int kSelectionActionCount = 4;
+#else
+  static constexpr int kSelectionActionCount = 3;
+#endif
   enum class Mode : uint8_t { Clip, Lookup, DefinitionLookup };
 
   struct Selection {
@@ -69,7 +75,7 @@ class ClipSelectionActivity final : public Activity {
   const Page& pageAt(size_t index) const { return *(borrowedPages.empty() ? pages[index] : borrowedPages[index]); }
   bool isLookup() const { return mode != Mode::Clip; }
   int firstAction() const { return lookupAvailable ? 0 : 1; }
-  int actionCount() const { return mode == Mode::DefinitionLookup ? 1 : 3 - firstAction(); }
+  int actionCount() const { return mode == Mode::DefinitionLookup ? 1 : kSelectionActionCount - firstAction(); }
   int actionAt(int x, int y) const;
   int closestInRow(uint16_t row, int centerX) const;
   int wordAt(int x, int y) const;

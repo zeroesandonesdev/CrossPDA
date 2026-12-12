@@ -1,10 +1,10 @@
 #include "PimWords.h"
 
-#include "PimSettings.h"
-
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+
+#include "PimSettings.h"
 
 namespace pim::ui {
 
@@ -166,8 +166,7 @@ void LearnedWords::save(PString& out) const {
   }
 }
 
-bool LearnedWords::learn(const char* before, const size_t beforeLength, const char* after,
-                         const size_t afterLength) {
+bool LearnedWords::learn(const char* before, const size_t beforeLength, const char* after, const size_t afterLength) {
   // Words are compared by a hash of their folded bytes, so two versions of a
   // long body cost a few bytes a word rather than a copy of each word.
   PVector<uint32_t> old;
@@ -248,9 +247,9 @@ size_t LearnedWords::suggest(const char* prefix, const size_t length, PString* o
 namespace {
 
 void appendLearnable(const Item& item, PString& out) {
-  const PString* fields[] = {&item.title,    &item.body,     &item.location, &item.firstName, &item.lastName,
-                             &item.company,  &item.jobTitle, &item.street,   &item.city,      &item.region,
-                             &item.country,  &item.custom[0], &item.custom[1], &item.custom[2], &item.custom[3]};
+  const PString* fields[] = {&item.title,   &item.body,      &item.location,  &item.firstName, &item.lastName,
+                             &item.company, &item.jobTitle,  &item.street,    &item.city,      &item.region,
+                             &item.country, &item.custom[0], &item.custom[1], &item.custom[2], &item.custom[3]};
   for (const PString* f : fields) {
     if (f->empty()) continue;
     out.append(f->data(), f->size());
@@ -262,6 +261,7 @@ void appendLearnable(const Item& item, PString& out) {
 
 bool learnFromItem(LearnedWords& words, const Item* before, const Item& after) {
   if (after.isPrivate) return false;
+  if (after.sourceKind == static_cast<uint8_t>(SourceKind::Book)) return false;  // a book's words, not the user's
   PString old;
   if (before) appendLearnable(*before, old);
   PString now;
@@ -435,9 +435,9 @@ size_t CommonWords::suggest(const char* prefix, const size_t length, PString* ou
 
 // --- Merging and typing aids ---
 
-size_t mergeSuggestions(const char* typed, const size_t typedLength, const PString* learned,
-                        const size_t learnedCount, const PString* common, const size_t commonCount,
-                        const PString* dictionary, const size_t dictionaryCount, PString* out) {
+size_t mergeSuggestions(const char* typed, const size_t typedLength, const PString* learned, const size_t learnedCount,
+                        const PString* common, const size_t commonCount, const PString* dictionary,
+                        const size_t dictionaryCount, PString* out) {
   size_t count = 0;
   auto add = [&](const PString* words, const size_t n) {
     for (size_t i = 0; i < n && count < kSuggestions; ++i) {
@@ -460,7 +460,7 @@ size_t mergeSuggestions(const char* typed, const size_t typedLength, const PStri
 bool startsSentence(const char* before, const size_t length) {
   size_t i = length;
   while (i > 0 && (before[i - 1] == ' ' || before[i - 1] == '\t')) --i;
-  if (i == 0) return true;  // the start of the field or line
+  if (i == 0) return true;        // the start of the field or line
   if (i == length) return false;  // inside a word
   const char c = before[i - 1];
   return c == '.' || c == '!' || c == '?';

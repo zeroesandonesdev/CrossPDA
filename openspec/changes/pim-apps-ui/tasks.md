@@ -122,7 +122,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 ## 13. Reader
 
-- [ ] 13.1 Add "Send to Notes" to the reader's highlight menu (D18), one note per book or per highlight, without leaving the page; verify the `reader-to-notes` scenarios in the emulator
+- [x] 13.1 Add "Send to Notes" to the reader's highlight menu (D18), one note per book or per highlight, without leaving the page; verify the `reader-to-notes` scenarios in the emulator
 - [ ] 13.2 Add the status strip while reading (setting, on by default) and the date in CrossPoint's own headers (D8); verify the `pim-appearance` reading scenario in the emulator
 
 ## 14. Calculator

@@ -193,6 +193,13 @@ source*:
 | 34 | source date | `timestamp` | The original date. |
 | 35 | source reference | `text` | E.g. an email message ID or a web address. |
 
+A note of highlights sent from the reader (spec `reader-to-notes`) has source
+kind 4 (book); source from is the book's name and, when known, " — " and the
+author (shown as "From the book %s"); source reference is the book file's
+path on the card. In one-note-per-book mode the reader finds the book's note
+again by its title (the book's name) and this reference together. Notes with
+source kind 4 teach the keyboard no words.
+
 **Note role** (tags 256–511):
 
 | Tag | Field | Type | Spec requirement |
@@ -447,11 +454,14 @@ when sleep began and the PIN's wrong tries are not stored either: they are
 kept in RTC memory, which survives sleep and restarts but not power loss. Whether the last view used
 stays on one device is decided with sync.
 
-**Area 9, new items** (spec `pim-item-screens` "New from a template"):
+**Area 9, new items** (spec `pim-item-screens` "New from a template", and
+spec `reader-to-notes` for highlights):
 
 | Tag | Field | Type | Values (default first) |
 | --- | --- | --- | --- |
 | 1 | templates notebook | `id` | absent = none; the notebook whose items New offers as templates. Not written when none. A notebook that no longer exists offers no templates. |
+| 2 | highlight notes | `u8` | 0 = one note per book, 1 = one note per highlight. Not written at 0; another value reads as 0. |
+| 3 | highlight notebook | `id` | absent = the default notebook; where new highlight notes go. Not written when none. A notebook that no longer exists means the default notebook. |
 
 **Area 10, learned words** (spec `pim-text-entry` "The user's words are
 learned", `pim-apps-ui` design D12):

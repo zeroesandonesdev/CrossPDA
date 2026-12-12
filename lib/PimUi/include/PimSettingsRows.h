@@ -79,6 +79,9 @@ enum class SettingRow : uint8_t {
   WakeLock,        // Off, every wake, then kLockMinuteChoices; only with a PIN
   OwnerInfo,       // the keyboard; shown on the sleep screen
   SdNote,          // says the SD card isn't encrypted; a note row that takes no taps
+  // Highlights sent from the reader (spec reader-to-notes, area 9).
+  HighlightNotes,     // One per book, One per highlight
+  HighlightNotebook,  // opens the notebook picker; None = the default notebook
 };
 
 constexpr size_t kMaxSettingRows = 10;

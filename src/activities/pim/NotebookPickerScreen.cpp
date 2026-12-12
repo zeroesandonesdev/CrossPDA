@@ -41,11 +41,12 @@ NotebookPickerScreen::NotebookPickerScreen(GfxRenderer& renderer, MappedInputMan
 
 NotebookPickerScreen::NotebookPickerScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                            const pim::ui::AppSlot app, std::shared_ptr<pim::RecordId> choice,
-                                           const pim::RecordId& current, const bool offersNone)
+                                           const pim::RecordId& current, const bool offersNone, const char* noneLabel)
     : PimScreen("PimNotebookPicker", renderer, mappedInput, app),
       choice(std::move(choice)),
       current(current),
-      offersNone(offersNone) {}
+      offersNone(offersNone),
+      noneLabel(noneLabel) {}
 
 const char* NotebookPickerScreen::title() const { return tr(STR_PIM_NOTEBOOKS); }
 
@@ -108,7 +109,7 @@ void NotebookPickerScreen::buildContent(UiScreen& screen, const fui::Rect /*cont
         item.label = headingLabel(row.heading);
         break;
       case PickerRowKind::All:
-        item.label = offersNone ? tr(STR_NONE_OPT) : tr(STR_PIM_ALL);
+        item.label = !offersNone ? tr(STR_PIM_ALL) : noneLabel ? noneLabel : tr(STR_NONE_OPT);
         break;
       case PickerRowKind::Up:
         std::snprintf(upText, sizeof(upText), "< %s", row.name.empty() ? tr(STR_PIM_NOTEBOOKS) : row.name.c_str());

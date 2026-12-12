@@ -16,7 +16,7 @@ When text is highlighted in the reader, the highlight menu SHALL offer "Send to 
 - **THEN** a note containing that text exists, with a source header naming the book and chapter
 
 ### Requirement: One note per book, or one per highlight
-A setting SHALL choose between adding highlights to one note per book (default), appended in reading order, and creating a separate note per highlight. Notes SHALL go to a user-chosen notebook, by default the default notebook.
+A setting SHALL choose between adding highlights to one note per book (default), appended in the order they are sent, and creating a separate note per highlight. Notes SHALL go to a user-chosen notebook, by default the default notebook.
 
 #### Scenario: Second highlight from the same book
 - **GIVEN** the setting is one note per book and a note for this book exists

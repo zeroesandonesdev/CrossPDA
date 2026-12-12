@@ -121,6 +121,8 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   out[count++] = SettingRow::FullRefresh;
   if (settings.appearance.fullRefresh == FullRefresh::EveryNChanges) out[count++] = SettingRow::RefreshEvery;
   out[count++] = SettingRow::Templates;
+  out[count++] = SettingRow::HighlightNotes;
+  out[count++] = SettingRow::HighlightNotebook;
   out[count++] = SettingRow::Today;
   out[count++] = SettingRow::Weather;
   out[count++] = SettingRow::Security;
@@ -143,6 +145,7 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::ShowWeather:
     case SettingRow::WeatherSource:
     case SettingRow::WeatherTemperature:
+    case SettingRow::HighlightNotes:
       return 2;
     case SettingRow::WeatherWind:
       return 3;
@@ -195,6 +198,8 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return settings.typing.autoCapitalise ? 0 : 1;
     case SettingRow::DoubleSpaceStop:
       return settings.typing.doubleSpaceStop ? 0 : 1;
+    case SettingRow::HighlightNotes:
+      return settings.items.highlightPerBook ? 0 : 1;
     case SettingRow::WeatherSource:
       return settings.weather.source == WeatherSource::Off ? 1 : 0;
     case SettingRow::WeatherStale:
@@ -252,6 +257,9 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
     case SettingRow::DoubleSpaceStop:
       settings.typing.doubleSpaceStop = index == 0;
       return kAreaSecurity;
+    case SettingRow::HighlightNotes:
+      settings.items.highlightPerBook = index == 0;
+      return kAreaItems;
     case SettingRow::WakeLock:
       if (index < 2) {
         settings.typing.wakeLock = index == 0 ? WakeLock::Off : WakeLock::EveryWake;

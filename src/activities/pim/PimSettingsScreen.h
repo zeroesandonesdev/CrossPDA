@@ -38,12 +38,13 @@ class PimSettingsScreen final : public PimScreen {
   static constexpr freeink::ui::ActionId kRowAction = kFirstScreenAction;
 
   void openRow(pim::ui::SettingRow row);
-  // Templates: the notebook picker with None; the choice is saved on return.
   void editOwnerInfo();
-  void pickTemplates();
+  // Templates and Notebook for highlights: the notebook picker with None;
+  // the choice is saved on return.
+  void pickNotebook(pim::ui::SettingRow row);
   void pickWordList();
-  // Loop task: the templates notebook's name for its row.
-  void loadTemplatesName();
+  // Loop task: the templates and highlights notebooks' names for their rows.
+  void loadNotebookNames();
   // Today > Widgets and Today > Timeline (owner, 2026-12-11): a widget's
   // choices, and the timeline's notebooks. Changes are saved at once.
   void chooseWidgetAction(pim::ui::WidgetKind widget);
@@ -58,8 +59,9 @@ class PimSettingsScreen final : public PimScreen {
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::ui::SettingsPage page;
-  pim::PString templatesName;  // empty: none; read by the render task under RenderLock
-  pim::PString notebooksText;  // empty: every notebook; the same
+  pim::PString templatesName;          // empty: none; read by the render task under RenderLock
+  pim::PString highlightNotebookName;  // the chosen notebook, or the default one; the same
+  pim::PString notebooksText;          // empty: every notebook; the same
 };
 
 #endif  // CROSSPDA_PIM

@@ -43,6 +43,8 @@ constexpr uint16_t kTagViewRow = 5;
 constexpr uint16_t kTagShowTasks = 6;
 // Area 9.
 constexpr uint16_t kTagTemplatesNotebook = 1;
+constexpr uint16_t kTagHighlightNotes = 2;  // 0 one per book, 1 one per highlight
+constexpr uint16_t kTagHighlightNotebook = 3;
 // Area 7, typing.
 constexpr uint16_t kTagWordList = 1;
 constexpr uint16_t kTagAutoCapitalise = 2;
@@ -550,6 +552,12 @@ ItemSettings decodeItems(const PVector<RawField>& fields) {
     if (field.tag == kTagTemplatesNotebook) {
       RecordId id;
       if (readId(field, id)) settings.templatesNotebook = id;
+    } else if (field.tag == kTagHighlightNotes) {
+      uint8_t perHighlight = 0;
+      if (readU8(field, 0, 1, perHighlight)) settings.highlightPerBook = perHighlight == 0;
+    } else if (field.tag == kTagHighlightNotebook) {
+      RecordId id;
+      if (readId(field, id)) settings.highlightNotebook = id;
     } else {
       settings.unknown.push_back(field);
     }
@@ -563,6 +571,12 @@ PVector<RawField> encodeItems(const ItemSettings& settings) {
     PVector<RecordId> ids;
     ids.push_back(settings.templatesNotebook);
     addIds(fields, kTagTemplatesNotebook, ids);
+  }
+  if (!settings.highlightPerBook) addU8(fields, kTagHighlightNotes, 1);
+  if (!isZeroId(settings.highlightNotebook)) {
+    PVector<RecordId> ids;
+    ids.push_back(settings.highlightNotebook);
+    addIds(fields, kTagHighlightNotebook, ids);
   }
   addUnknown(fields, settings.unknown);
   return fields;

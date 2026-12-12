@@ -67,7 +67,8 @@ class LearnedWords {
 // Learns from one save of an item (spec: words "new in that version" add 1).
 // `before` is the saved version it replaces, or null for a new item. The
 // title, body, location and contact text fields count; phone numbers, email
-// addresses and postcodes don't. A private item teaches nothing. True if the
+// addresses and postcodes don't. A private item, or a note of highlights from a
+// book (source kind Book), teaches nothing. True if the
 // list changed.
 bool learnFromItem(LearnedWords& words, const Item* before, const Item& after);
 

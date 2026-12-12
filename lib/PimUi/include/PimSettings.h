@@ -161,6 +161,9 @@ bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b);
 // Area 9.
 struct ItemSettings {
   RecordId templatesNotebook{};  // zero: no templates
+  // Highlights sent from the reader (spec reader-to-notes).
+  bool highlightPerBook = true;  // false: a note per highlight
+  RecordId highlightNotebook{};  // zero: the default notebook
   PVector<RawField> unknown;
 };
 

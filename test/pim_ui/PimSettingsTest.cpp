@@ -259,6 +259,22 @@ TEST(PimSettings, ItemsRoundTrip) {
   EXPECT_TRUE(pim::isZeroId(decodeItems(wrong).templatesNotebook));
 }
 
+// Area 9: the highlight settings; defaults (one note per book, the default notebook) are not written.
+TEST(PimSettings, HighlightSettingsRoundTrip) {
+  ItemSettings items;
+  EXPECT_TRUE(items.highlightPerBook);
+  items.highlightPerBook = false;
+  items.highlightNotebook[3] = 4;
+  const ItemSettings back = decodeItems(encodeItems(items));
+  EXPECT_FALSE(back.highlightPerBook);
+  EXPECT_EQ(back.highlightNotebook, items.highlightNotebook);
+  EXPECT_TRUE(back.unknown.empty());
+  PVector<RawField> bad(1);
+  bad[0].tag = 2;
+  bad[0].value.assign(1, 5);  // out of range: keeps one per book
+  EXPECT_TRUE(decodeItems(bad).highlightPerBook);
+}
+
 TEST(PimSettings, TypingRoundTripsAndChecksTheListName) {
   const TypingSettings defaults;
   EXPECT_EQ(defaults.wordList, "en-GB");

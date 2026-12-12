@@ -64,6 +64,9 @@
 #include "util/BookmarkUtil.h"
 #include "util/ButtonNavigator.h"
 #include "util/ScreenshotUtil.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimReaderNotes.h"
+#endif
 
 namespace {
 // The X4 Pro and X4 Classic carry the X4's panel but sit outside isXteinkDevice()
@@ -699,6 +702,23 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       });
       return;
     }
+#if CROSSPDA_PIM
+    if (clipping.action == ClippingResult::Action::Notes) {
+      // Send to Notes (spec reader-to-notes): nothing is pushed, so the page stays.
+      std::string chapter = chapterTitle;
+      if (section && currentSpineIndex == spineIndex) {
+        const int selectedTocIndex = section->getTocIndexForPage(startPage);
+        if (selectedTocIndex >= 0) chapter = epub->getTocItem(selectedTocIndex).title;
+      }
+      clippingMessage = pim_reader::sendHighlight(epub->getPath(), bookTitle, author, chapter, clipping.text)
+                            ? StrId::STR_PIM_COPIED_TO_NOTE
+                            : StrId::STR_PIM_NOT_SAVED;
+      showClippingMessage = true;
+      clippingMessageTime = millis();
+      requestUpdate();
+      return;
+    }
+#endif
     const uint16_t paragraphIndex =
         section ? section->getParagraphIndexForPage(startPage).value_or(UINT16_MAX) : UINT16_MAX;
     const auto addResult = CLIPPINGS.addClipping(
