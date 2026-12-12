@@ -38,6 +38,8 @@ bool* filterOf(const SettingRow row, TimelineSettings& timeline) {
       return &timeline.dueTasks;
     case SettingRow::ShowBirthdays:
       return &timeline.birthdays;
+    case SettingRow::ShowWeather:
+      return &timeline.weatherHeaders;
     default:
       return nullptr;
   }
@@ -82,7 +84,15 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   }
   if (page == SettingsPage::TodayTimeline) {
     for (uint8_t row = static_cast<uint8_t>(SettingRow::ShowPastEvents);
-         row <= static_cast<uint8_t>(SettingRow::DaysAhead); ++row) {
+         row <= static_cast<uint8_t>(SettingRow::ShowWeather); ++row) {
+      out[count++] = static_cast<SettingRow>(row);
+    }
+    assert(count <= kMaxSettingRows);
+    return count;
+  }
+  if (page == SettingsPage::Weather) {
+    for (uint8_t row = static_cast<uint8_t>(SettingRow::WeatherPlaces);
+         row <= static_cast<uint8_t>(SettingRow::WeatherWind); ++row) {
       out[count++] = static_cast<SettingRow>(row);
     }
     assert(count <= kMaxSettingRows);
@@ -118,7 +128,17 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::ShowFutureEvents:
     case SettingRow::ShowDueTasks:
     case SettingRow::ShowBirthdays:
+    case SettingRow::ShowWeather:
+    case SettingRow::WeatherSource:
+    case SettingRow::WeatherTemperature:
       return 2;
+    case SettingRow::WeatherWind:
+      return 3;
+    case SettingRow::WeatherStale:
+      return kWeatherStaleChoiceCount;
+    case SettingRow::WeatherWarn:
+    case SettingRow::WeatherWet:
+      return kWeatherPercentChoiceCount;
     case SettingRow::DaysBack:
     case SettingRow::DaysAhead:
       return kTimelineDayChoiceCount;
@@ -161,6 +181,18 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return settings.typing.autoCapitalise ? 0 : 1;
     case SettingRow::DoubleSpaceStop:
       return settings.typing.doubleSpaceStop ? 0 : 1;
+    case SettingRow::WeatherSource:
+      return settings.weather.source == WeatherSource::Off ? 1 : 0;
+    case SettingRow::WeatherStale:
+      return nearestChoice(kWeatherStaleChoices, settings.weather.staleHours);
+    case SettingRow::WeatherWarn:
+      return nearestChoice(kWeatherPercentChoices, settings.weather.warnThreshold);
+    case SettingRow::WeatherWet:
+      return nearestChoice(kWeatherPercentChoices, settings.weather.wetThreshold);
+    case SettingRow::WeatherTemperature:
+      return static_cast<uint8_t>(settings.weather.temperature);
+    case SettingRow::WeatherWind:
+      return static_cast<uint8_t>(settings.weather.wind);
     default: {
       const bool* shown = filterOf(row, settings.home.timeline);
       return shown != nullptr && !*shown ? 1 : 0;
@@ -197,6 +229,29 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
     case SettingRow::DoubleSpaceStop:
       settings.typing.doubleSpaceStop = index == 0;
       return kAreaSecurity;
+    case SettingRow::WeatherSource:
+      // On keeps a hub source as it is: Hub and Both get their choices with sync.
+      if (index == 1) {
+        settings.weather.source = WeatherSource::Off;
+      } else if (settings.weather.source == WeatherSource::Off) {
+        settings.weather.source = WeatherSource::Device;
+      }
+      return kAreaWeather;
+    case SettingRow::WeatherStale:
+      settings.weather.staleHours = kWeatherStaleChoices[index];
+      return kAreaWeather;
+    case SettingRow::WeatherWarn:
+      settings.weather.warnThreshold = kWeatherPercentChoices[index];
+      return kAreaWeather;
+    case SettingRow::WeatherWet:
+      settings.weather.wetThreshold = kWeatherPercentChoices[index];
+      return kAreaWeather;
+    case SettingRow::WeatherTemperature:
+      settings.weather.temperature = static_cast<TemperatureUnit>(index);
+      return kAreaWeather;
+    case SettingRow::WeatherWind:
+      settings.weather.wind = static_cast<WindUnit>(index);
+      return kAreaWeather;
     case SettingRow::Density:
       appearance.density = static_cast<Density>(index);
       break;

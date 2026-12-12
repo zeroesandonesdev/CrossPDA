@@ -2,7 +2,7 @@
 
 // The rows of the organiser's settings and how a choice changes PimSettings.
 // The Organiser, Organiser buttons and Typing pages list their rows here
-// (the Organiser page's Weather row opens the weather places);
+// (the Organiser page's Weather row opens the Weather page);
 // the Home screen, Date order, First weekday, Typing and Organiser buttons
 // rows are shown in Settings' General and Controls (design D37). The screens in src/activities/pim draw
 // the rows and labels and save the area applySettingChoice() names.
@@ -14,7 +14,7 @@
 namespace pim::ui {
 
 // Today opens TodayWidgets and TodayTimeline.
-enum class SettingsPage : uint8_t { Main, Buttons, Typing, Today, TodayWidgets, TodayTimeline };
+enum class SettingsPage : uint8_t { Main, Buttons, Typing, Today, TodayWidgets, TodayTimeline, Weather };
 
 enum class SettingRow : uint8_t {
   HomeScreen,
@@ -51,6 +51,7 @@ enum class SettingRow : uint8_t {
   WidgetPinnedNotebooks,
   WidgetBirthdays,
   WidgetQuickNote,
+  WidgetWeather,
   // Today > Timeline.
   ShowPastEvents,  // On, Off; the timeline filters
   ShowCompletedTasks,
@@ -61,16 +62,25 @@ enum class SettingRow : uint8_t {
   TimelineNotebooks,  // opens the notebook picker
   DaysBack,           // kTimelineDayChoices
   DaysAhead,
-  Weather,  // opens the saved weather places
+  ShowWeather,  // On, Off: weather on the next 7 days' headers
+  Weather,      // opens the Weather page
+  // The Weather page (spec pim-weather, area 5).
+  WeatherPlaces,       // opens the saved places; shows the default place
+  WeatherSource,       // On (this device; the hub's sources are kept), Off
+  WeatherStale,        // kWeatherStaleChoices
+  WeatherWarn,         // kWeatherPercentChoices: rain warnings for outdoor events
+  WeatherWet,          // kWeatherPercentChoices: a wet hour in the quick answers
+  WeatherTemperature,  // °C, °F
+  WeatherWind,         // mph, km/h, m/s
 };
 
 constexpr size_t kMaxSettingRows = 10;
-static_assert(static_cast<uint8_t>(SettingRow::WidgetQuickNote) - static_cast<uint8_t>(SettingRow::WidgetDate) + 1 ==
+static_assert(static_cast<uint8_t>(SettingRow::WidgetWeather) - static_cast<uint8_t>(SettingRow::WidgetDate) + 1 ==
                   kWidgetKinds,
               "a widget row per widget");
 // A widget row's widget, and back.
 inline bool isWidgetRow(const SettingRow row) {
-  return row >= SettingRow::WidgetDate && row <= SettingRow::WidgetQuickNote;
+  return row >= SettingRow::WidgetDate && row <= SettingRow::WidgetWeather;
 }
 inline WidgetKind widgetOfRow(const SettingRow row) {
   return static_cast<WidgetKind>(static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::WidgetDate));
@@ -84,6 +94,11 @@ constexpr uint8_t kRefreshEveryChoiceCount = sizeof(kRefreshEveryChoices);
 // Choices for the timeline's days back and ahead.
 constexpr uint16_t kTimelineDayChoices[] = {0, 7, 14, 30, 60, 90, 180, 365};
 constexpr uint8_t kTimelineDayChoiceCount = sizeof(kTimelineDayChoices) / sizeof(kTimelineDayChoices[0]);
+// Choices for how old a forecast may get (hours) and for the rain thresholds (%).
+constexpr uint8_t kWeatherStaleChoices[] = {1, 2, 3, 6, 12, 24, 48};
+constexpr uint8_t kWeatherStaleChoiceCount = sizeof(kWeatherStaleChoices);
+constexpr uint8_t kWeatherPercentChoices[] = {20, 30, 40, 50, 60, 70, 80, 90};
+constexpr uint8_t kWeatherPercentChoiceCount = sizeof(kWeatherPercentChoices);
 
 // The page's rows, in order; returns how many were written (at most kMaxSettingRows).
 size_t settingRows(SettingsPage page, const PimSettings& settings, SettingRow (&out)[kMaxSettingRows]);

@@ -16,7 +16,10 @@
 
 #include "CrossPointSettings.h"
 #include "PimNavigation.h"
+#include "PimRowText.h"
 #include "PimService.h"
+#include "PimWeatherFetch.h"
+#include "PimWeatherShared.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "fontIds.h"
 
@@ -34,7 +37,7 @@ constexpr int kTitleFont =
 #endif
 constexpr int16_t kGap = 8;
 
-bool clock24h() { return SETTINGS.clockFormat != 1; }
+using pim_rows::clock24h;
 
 }  // namespace
 
@@ -59,6 +62,8 @@ void EventViewScreen::load() {
   char day[sizeof(dayText)] = "";
   char time[sizeof(timeText)] = "";
   char due[sizeof(dueText)] = "";
+  char weatherLine[sizeof(weatherText)] = "";
+  pim::ui::WeatherSymbol symbol = pim::ui::WeatherSymbol::None;
   const char* repeats = "";
   if (ok) {
     // A repeating event shows the occurrence opened.
@@ -83,6 +88,7 @@ void EventViewScreen::load() {
       pim::ui::formatDate(date, sizeof(date), *event.dueDate, pim::ui::DateStyle::Short, order, names);
       snprintf(due, sizeof(due), tr(STR_PIM_DUE_FORMAT), date);
     }
+    loadWeather(event, weatherLine, symbol);
   }
   notebook = event.notebook;
   loadLinked();
@@ -95,10 +101,52 @@ void EventViewScreen::load() {
     std::copy(day, day + sizeof(day), dayText);
     std::copy(time, time + sizeof(time), timeText);
     std::copy(due, due + sizeof(due), dueText);
+    std::copy(weatherLine, weatherLine + sizeof(weatherLine), weatherText);
+    weatherSymbol = symbol;
     repeatText = repeats;
     drawn = false;
   }
   requestUpdate();
+}
+
+void EventViewScreen::loadWeather(const pim::Item& event, char (&text)[40], pim::ui::WeatherSymbol& symbol) const {
+  if (!pim_weather::weatherOn() || event.location.empty()) return;
+  const pim::ui::WeatherSettings& settings = PIM_SERVICE.settings().weather;
+  const int index = pim::ui::matchPlace(settings, event.location.c_str(), event.location.size());
+  uint32_t today = 0;
+  uint32_t seconds = 0;
+  if (index < 0 || !PIM_SERVICE.localNow(today, seconds)) return;
+  // The first of its days within the next 7: a multi-day event already
+  // running shows today's.
+  const uint32_t date = std::max(shownDate, today);
+  if (pim::ui::occurrenceEnd(event, shownDate) < today || !pim::ui::weatherShownOn(today, date)) return;
+  const pim::ui::WeatherPlace& place = settings.places[index];
+  pim::ui::Forecast forecast;  // PSRAM, only while this runs
+  if (!pim_weather::readCachedForecast(place.latitude, place.longitude, forecast)) return;
+  if (event.startTime && date == shownDate) {
+    // At its start: "12°C  60%  12 mph". The temperature and wind are the
+    // nearest reading's; the rain chance is the hour's from the start, as
+    // the rain warnings take it.
+    const pim_rows::DeviceLocalTime time;
+    const int64_t start = time.join(shownDate, *event.startTime);
+    const int hour = pim::ui::nearestHour(forecast, start);
+    if (hour < 0) return;
+    const pim::ui::WeatherHour& at = forecast.hours[hour];
+    const int wet = pim::ui::rainHour(forecast, start);
+    const uint8_t chance = wet >= 0 ? forecast.hours[wet].rainChance : pim::ui::kNoValue8;
+    char temperature[16];
+    char wind[16];
+    pim::ui::formatTemperature(at.temperature, settings.temperature, true, temperature, sizeof(temperature));
+    pim::ui::formatWind(at.wind, settings.wind, wind, sizeof(wind));
+    snprintf(text, sizeof(text), "%s  %u%%  %s", temperature, chance == pim::ui::kNoValue8 ? 0 : chance, wind);
+    symbol = pim::ui::weatherSymbol(at.code, at.isDay);
+    return;
+  }
+  // All day, or a day after its start: the day's high, low and rain chance.
+  const pim::ui::WeatherDay* day = pim::ui::weatherDay(forecast, date);
+  if (day == nullptr) return;
+  pim::ui::formatDaySummary(*day, settings.temperature, text, sizeof(text));
+  symbol = pim::ui::weatherSymbol(day->code);
 }
 
 // Spec "Record action bar": from a note's app a note, otherwise an
@@ -261,10 +309,16 @@ void EventViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
                     EpdFontFamily::BOLD);
   y = static_cast<int16_t>(y + headingHeight + kGap);
 
-  const char* lines[] = {dayText, timeText, repeatText, locationText.c_str(), dueText};
+  const char* lines[] = {dayText, timeText, repeatText, locationText.c_str(), weatherText, dueText};
   for (const char* line : lines) {
     if (!line[0]) continue;
-    target.text(fui::Rect{left, y, width, bodyHeight}, line, body);
+    const fui::Rect rect{left, y, width, bodyHeight};
+    if (line == weatherText) {
+      // The weather at the location, after its symbol.
+      pim_rows::drawIconText(target, rect, pim_weather::symbolIcon(weatherSymbol), line, body, kGap);
+    } else {
+      target.text(rect, line, body);
+    }
     y = static_cast<int16_t>(y + bodyHeight + kGap);
   }
 

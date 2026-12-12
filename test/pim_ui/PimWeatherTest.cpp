@@ -394,6 +394,10 @@ TEST(PimWeather, RainWarningsForOutdoorEvents) {
   const bool campFirst = camp < tournament;
   EXPECT_EQ(warnings[1].item, campFirst ? camp : tournament);
   EXPECT_EQ(warnings[2].item, campFirst ? tournament : camp);
+  // The camp is opened at its occurrence, which starts on Friday.
+  EXPECT_EQ(warnings[campFirst ? 1 : 2].occurrence, 20261211u);
+  EXPECT_EQ(warnings[campFirst ? 2 : 1].occurrence, 20261212u);
+  EXPECT_EQ(warnings[0].occurrence, 20261211u);
   for (int i : {1, 2}) {
     EXPECT_EQ(warnings[i].date, 20261212u);
     EXPECT_EQ(warnings[i].startTime, ItemSummary::kNoTime);

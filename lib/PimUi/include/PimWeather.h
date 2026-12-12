@@ -189,6 +189,7 @@ bool quickAnswers(const Forecast& forecast, const LocalTime& time, int64_t nowMs
 struct RainWarning {
   RecordId item;
   uint32_t date = 0;                          // the day it is wettest, local
+  uint32_t occurrence = 0;                    // the start date of the occurrence warned about, to open it
   uint16_t startTime = ItemSummary::kNoTime;  // minutes; kNoTime for all day
   uint8_t chance = 0;
 };

@@ -94,8 +94,7 @@ TEST(PimToday, PlaceRoundTrips) {
 }
 
 TEST(PimToday, LayoutSharesLinesTopFirst) {
-  const WidgetKind widgets[] = {WidgetKind::DateClock, WidgetKind::Reading, WidgetKind::Schedule,
-                                WidgetKind::DueTasks};
+  const WidgetKind widgets[] = {WidgetKind::DateClock, WidgetKind::Reading, WidgetKind::Schedule, WidgetKind::DueTasks};
   const uint16_t entries[] = {0, 0, 5, 1};
   NowLine out[16];
 
@@ -340,7 +339,7 @@ TEST(PimSettings, WidgetRowRoundTrips) {
   EXPECT_FALSE(moveWidget(home.widgets, WidgetKind::Schedule, 1));  // hidden
   home.widgets.scheduleDays = 7;
   home.widgets.dueTasks = DueTasksShown::AllOpen;
-  const uint8_t expected[] = {7, 0, 1, 3, 2, 4, 5, 6};
+  const uint8_t expected[] = {7, 0, 1, 3, 2, 4, 5, 6, 8};
   EXPECT_TRUE(std::equal(expected, expected + kWidgetKinds, home.widgets.order));
 
   HomeSettings back = decodeHome(encodeHome(home));
@@ -362,10 +361,10 @@ TEST(PimSettings, WidgetFieldsDecodeSafely) {
     f.value.assign(bytes.begin(), bytes.end());
     return f;
   };
-  // A newer firmware's widget (id 9) is skipped; days and mode out of range
+  // A newer firmware's widget (id 12) is skipped; days and mode out of range
   // keep their defaults.
   PVector<RawField> fields;
-  fields.push_back(field(12, {6, 9, 0}));
+  fields.push_back(field(12, {6, 12, 0}));
   fields.push_back(field(13, {8}));
   fields.push_back(field(14, {3}));
   fields.push_back(field(40, {1, 2}));  // unknown: kept
@@ -378,6 +377,20 @@ TEST(PimSettings, WidgetFieldsDecodeSafely) {
   EXPECT_EQ(home.widgets.dueTasks, DueTasksShown::TodayAndOverdue);
   ASSERT_EQ(home.unknown.size(), 1u);
   EXPECT_EQ(home.unknown[0].tag, 40);
+
+  // The weather widget (id 8) and the headers' weather (tag 15) round-trip.
+  fields.clear();
+  fields.push_back(field(12, {8, 0}));
+  fields.push_back(field(15, {0}));
+  home = decodeHome(fields);
+  EXPECT_EQ(home.widgets.shownCount, 2);
+  EXPECT_EQ(home.widgets.order[0], 8);
+  EXPECT_FALSE(home.timeline.weatherHeaders);
+  EXPECT_TRUE(home.unknown.empty());
+  const HomeSettings back = decodeHome(encodeHome(home));
+  EXPECT_TRUE(sameWidgetSettings(back.widgets, home.widgets));
+  EXPECT_TRUE(sameTimelineSettings(back.timeline, home.timeline));
+  EXPECT_TRUE(HomeSettings{}.timeline.weatherHeaders);
 
   // A repeated id: the default row.
   fields.clear();

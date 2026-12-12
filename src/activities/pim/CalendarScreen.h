@@ -4,6 +4,7 @@
 
 #include <PimCalendar.h>
 #include <PimDateFormat.h>
+#include <PimWeatherView.h>
 
 #include <atomic>
 
@@ -56,8 +57,23 @@ class CalendarScreen final : public PimScreen {
   static void onViewRowEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onContentEvent(const freeink::ui::ActionEvent& event, void* user);
 
+  // The next 7 days' weather for the default place (spec "Forecast on
+  // calendar days"), worked out once a day from the cached forecast.
+  struct DayWeather {
+    uint32_t date = 0;
+    pim::ui::WeatherSymbol symbol = pim::ui::WeatherSymbol::None;
+    char highLow[16] = "";  // "14°/6°"
+    char high[8] = "";      // "14°", when the low doesn't fit
+  };
+  static constexpr uint8_t kWeatherDays = 7;
+  // Loop task: reads the card.
+  void loadWeather(uint32_t today);
+  const DayWeather* weatherFor(uint32_t date) const;
   // Render task, under RenderLock.
   void drawBox(UiScreen& screen, const pim::ui::CalendarBox& box) const;
+  // The day's symbol and high/low in `rect`, measured: without the low,
+  // then without text, when they don't fit. False if the day has none.
+  bool drawWeather(UiScreen& screen, freeink::ui::Rect rect, uint32_t date, bool inverted) const;
   const pim::ui::CalendarEntry* entryOf(const pim::ui::CalendarBox& box, const pim::PString** title) const;
 
   // Written on the loop task under RenderLock; read by the render task.
@@ -71,6 +87,8 @@ class CalendarScreen final : public PimScreen {
   int32_t scroll = 0;
   pim::PVector<int32_t> earlierPages;  // the scrolls of the pages before
   char titleText[pim::ui::kDateTextSize] = "";
+  DayWeather weather[kWeatherDays];
+  uint32_t weatherDate = 0;  // loop task: the day `weather` was worked out for
   // Built by the render task under RenderLock; the loop task reads it there.
   pim::ui::CalendarLayout layout;
   int16_t layoutLeft = 0;  // the view area's left edge, where hour labels go

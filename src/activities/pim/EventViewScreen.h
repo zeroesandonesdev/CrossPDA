@@ -4,6 +4,7 @@
 
 #include <PimDateFormat.h>
 #include <PimTaskEdit.h>
+#include <PimWeatherView.h>
 
 #include <atomic>
 
@@ -51,6 +52,10 @@ class EventViewScreen final : public PimRecordScreen {
   // "Only Tue 8 Dec" (false) or "All dates" (true); all at once when the
   // shown date isn't one of the series'.
   void askWhich(const char* title, std::function<void(bool all)> onChoice);
+  // Loop task (reads the card): the forecast at the event's place and time,
+  // if its location is a saved place and it falls within the next 7 days,
+  // or runs into them (spec "Weather for an event's location"); "" otherwise.
+  void loadWeather(const pim::Item& event, char (&text)[40], pim::ui::WeatherSymbol& symbol) const;
   static void onEvent(const freeink::ui::ActionEvent& event, void* user);
 
   uint32_t occurrence;  // loop task
@@ -62,6 +67,8 @@ class EventViewScreen final : public PimRecordScreen {
   const char* repeatText = "";  // a translated string, or "" if it doesn't repeat
   pim::PString locationText;
   char dueText[pim::ui::kDateTextSize + 32] = "";  // also a task: "Due Mon 7 Dec"
+  char weatherText[40] = "";                       // "12°C  60%  12 mph"
+  pim::ui::WeatherSymbol weatherSymbol = pim::ui::WeatherSymbol::None;
   std::atomic<bool> drawn{false};
   // Loop task.
   uint32_t shownDate = 0;          // the occurrence shown

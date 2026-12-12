@@ -373,9 +373,10 @@ choice for an existing setting needs a new tag.
 | 9 | timeline notebook | `id`, repeated | The timeline shows only these notebooks and the notebooks below them; at most 16. Absent = every notebook. A notebook that no longer exists is ignored; if none is left, every notebook is shown. |
 | 10 | timeline days back | `u16` | 30, 0–365; a larger value is read as 365 |
 | 11 | timeline days ahead | `u16` | 90, 0–365; a larger value is read as 365 |
-| 12 | Now block widgets | `bytes` | The shown widgets' ids, top to bottom, each once: 0 = date, clock and battery, 1 = book being read, 2 = schedule, 3 = due tasks, 4 = recent notes, 5 = pinned notebooks, 6 = birthdays this week, 7 = quick note. Default 0, 1, 2, 3. Always written; empty = no widgets. Ids this firmware doesn't know (a newer one's widgets) are skipped, so writing the area back drops them; a repeated id means the default (spec `pim-home` "Today is a timeline with a Now block") |
+| 12 | Now block widgets | `bytes` | The shown widgets' ids, top to bottom, each once: 0 = date, clock and battery, 1 = book being read, 2 = schedule, 3 = due tasks, 4 = recent notes, 5 = pinned notebooks, 6 = birthdays this week, 7 = quick note, 8 = weather (the default place's, then rain warnings for outdoor events). Default 0, 1, 2, 3. Always written; empty = no widgets. Ids this firmware doesn't know (a newer one's widgets) are skipped, so writing the area back drops them; a repeated id means the default (spec `pim-home` "Today is a timeline with a Now block") |
 | 13 | schedule widget days | `u8` | 1 (today), 1–7: the days from today it lists |
 | 14 | due tasks widget | `u8` | 1 = today and overdue, 0 = today, 2 = all open tasks, undated ones included |
+| 15 | weather on day headers | `bool` | true: the timeline's headers for today and the next 6 days show the default place's weather (spec `pim-timeline`) |
 
 **Area 4, navigation and buttons** (spec `pim-navigation`):
 

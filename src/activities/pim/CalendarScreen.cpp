@@ -20,6 +20,7 @@
 #include "PimNavigation.h"
 #include "PimRowText.h"
 #include "PimService.h"
+#include "PimWeatherShared.h"
 
 namespace fui = freeink::ui;
 using pim::ui::CalendarBox;
@@ -63,7 +64,7 @@ uint32_t localToday() {
   return PIM_SERVICE.localNow(date, seconds) ? date : 0;
 }
 
-bool clock24h() { return SETTINGS.clockFormat != 1; }
+using pim_rows::clock24h;
 
 }  // namespace
 
@@ -99,8 +100,60 @@ void CalendarScreen::onNotebookPicker() {
   show(view, date);
 }
 
+void CalendarScreen::loadWeather(const uint32_t now) {
+  weatherDate = now;
+  DayWeather days[kWeatherDays];
+  pim::ui::Forecast forecast;  // PSRAM, only while this runs
+  if (now != 0 && pim_weather::loadDefaultForecast(forecast)) {
+    const pim::ui::TemperatureUnit unit = PIM_SERVICE.settings().weather.temperature;
+    for (uint8_t i = 0; i < kWeatherDays; ++i) {
+      const uint32_t date = pim::addDays(now, i);
+      const pim::ui::WeatherDay* day = pim::ui::weatherDay(forecast, date);
+      if (day == nullptr) continue;
+      days[i].date = date;
+      days[i].symbol = pim::ui::weatherSymbol(day->code);
+      pim::ui::formatHighLow(day->high, day->low, unit, days[i].highLow, sizeof(days[i].highLow));
+      pim::ui::formatTemperature(day->high, unit, false, days[i].high, sizeof(days[i].high));
+    }
+  }
+  RenderLock lock;
+  std::copy(days, days + kWeatherDays, weather);
+}
+
+const CalendarScreen::DayWeather* CalendarScreen::weatherFor(const uint32_t date) const {
+  for (const DayWeather& day : weather) {
+    if (day.date != 0 && day.date == date) return &day;
+  }
+  return nullptr;
+}
+
+bool CalendarScreen::drawWeather(UiScreen& screen, const fui::Rect rect, const uint32_t date,
+                                 const bool inverted) const {
+  const DayWeather* day = weatherFor(date);
+  if (day == nullptr) return false;
+  fui::DrawTarget& target = screen.target();
+  const fui::BitmapRef icon = pim_weather::symbolIcon(day->symbol);
+  fui::TextStyle small = screen.theme().smallText;
+  small.align = fui::TextAlign::Center;
+  small.color = inverted ? fui::Color::White : fui::Color::Black;
+  constexpr int16_t kIconGap = 2;
+  // "-12°/-15°" or a °F high may not fit a narrow column: the high alone,
+  // then the symbol alone.
+  const int16_t room = static_cast<int16_t>(rect.width - (icon ? icon.width + kIconGap : 0));
+  const char* text = "";
+  if (target.measureText(small.font, day->highLow, small).width <= room) {
+    text = day->highLow;
+  } else if (target.measureText(small.font, day->high, small).width <= room) {
+    text = day->high;
+  }
+  if (icon && rect.width < static_cast<int16_t>(icon.width)) return true;
+  pim_rows::drawIconText(target, rect, icon, text, small, kIconGap);
+  return true;
+}
+
 void CalendarScreen::show(const CalendarViewId shown, const uint32_t day) {
   const uint32_t now = localToday();
+  if (now != weatherDate) loadWeather(now);
   const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
   const pim::ui::CalendarView& calendarView = pim::ui::calendarView(shown);
   const CalendarMode showing = wantTasks ? CalendarMode::Tasks : CalendarMode::Events;
@@ -606,6 +659,17 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
       small.align = fui::TextAlign::Center;
       small.color = box.selected ? fui::Color::White : fui::Color::Black;
       const auto half = static_cast<int16_t>(rect.height / 2);
+      // With weather: "Mon 7" over its symbol and high/low.
+      const fui::Rect lower{static_cast<int16_t>(rect.x + 3), static_cast<int16_t>(rect.y + half),
+                            static_cast<int16_t>(rect.width - 6), static_cast<int16_t>(rect.height - half - 2)};
+      if (drawWeather(screen, lower, box.date, box.selected)) {
+        // A narrow column keeps the day's number rather than a cut "Sat …".
+        small.bold = true;
+        snprintf(text, sizeof(text), "%s %d", weekday, day);
+        if (target.measureText(small.font, text, small).width > rect.width - 4) snprintf(text, sizeof(text), "%d", day);
+        target.text(fui::Rect{rect.x, rect.y, rect.width, half}, text, small);
+        return;
+      }
       target.text(fui::Rect{rect.x, rect.y, rect.width, half}, weekday, small);
       snprintf(text, sizeof(text), "%d", day);
       small.bold = true;
@@ -746,12 +810,22 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
       }
       small.align = fui::TextAlign::Center;
       target.text(date, text, small);
-      const auto plusWidth = static_cast<int16_t>(rect.right() - date.right() - kPad);
-      if (box.more > 0 && plusWidth > 0) {
+      // After the date: "+N" at the right, and in Week boxes the day's
+      // weather between the two, shrunk to fit.
+      auto right = static_cast<int16_t>(rect.right() - kPad);
+      if (box.more > 0 && right > date.right()) {
         snprintf(text, sizeof(text), "+%u", static_cast<unsigned>(box.more));
         fui::TextStyle plus = theme.smallText;
         plus.align = fui::TextAlign::Right;
-        target.text(fui::Rect{date.right(), date.y, plusWidth, date.height}, text, plus);
+        const auto plusWidth =
+            static_cast<int16_t>(std::min<int>(target.measureText(plus.font, text, plus).width, right - date.right()));
+        target.text(fui::Rect{static_cast<int16_t>(right - plusWidth), date.y, plusWidth, date.height}, text, plus);
+        right = static_cast<int16_t>(right - plusWidth - kPad);
+      }
+      const auto weatherX = static_cast<int16_t>(date.right() + kPad);
+      if (!month && right > weatherX) {
+        drawWeather(screen, fui::Rect{weatherX, date.y, static_cast<int16_t>(right - weatherX), date.height}, box.date,
+                    false);
       }
       if (box.outside) greyOut(rect.inset(fui::Insets{1, 1, 1, 1}));
       return;

@@ -8,6 +8,7 @@
 #include <PimDateFormat.h>
 #include <PimList.h>
 #include <PimRecurrence.h>
+#include <PimWeatherView.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -16,6 +17,7 @@
 #include "PimNavigation.h"
 #include "PimRowText.h"
 #include "PimService.h"
+#include "PimWeatherShared.h"
 #include "activities/ActivityManager.h"
 #include "util/BookProgress.h"
 
@@ -23,30 +25,11 @@ namespace fui = freeink::ui;
 using pim::ui::TimelineRow;
 using pim::ui::WidgetEntry;
 using pim::ui::WidgetKind;
+using pim_rows::DeviceLocalTime;
 
 namespace {
 
 constexpr unsigned long kDayCheckMs = 5000;
-
-// The device's time zone, through the C library (src/util/Timezones.*).
-class DeviceLocalTime final : public pim::ui::LocalTime {
- public:
-  void split(const int64_t ms, uint32_t& date, uint16_t& minute) const override {
-    uint32_t seconds = 0;
-    PimService::localTime(ms, date, seconds);
-    minute = static_cast<uint16_t>(seconds / 60);
-  }
-  int64_t join(const uint32_t date, const uint16_t minute) const override {
-    tm local{};
-    local.tm_year = static_cast<int>(date / 10000) - 1900;
-    local.tm_mon = static_cast<int>(date / 100 % 100) - 1;
-    local.tm_mday = static_cast<int>(date % 100);
-    local.tm_hour = minute / 60;
-    local.tm_min = minute % 60;
-    local.tm_isdst = -1;  // the zone's rules decide
-    return static_cast<int64_t>(mktime(&local)) * 1000;
-  }
-};
 
 // The item's title, or Untitled.
 pim::PString titleOf(const pim::RecordId& id) {
@@ -164,6 +147,7 @@ void TodayScreen::showNow() {
   PIM_SERVICE.todayMinute() = nowMinute;
   place = pim::ui::TodayPlace{};
   loadBook();
+  loadWeather();
   pim::PVector<Line> made;
   addWidgetLines(made);
   const bool earlier = hasEntries(false);
@@ -186,8 +170,8 @@ void TodayScreen::showNow() {
 void TodayScreen::buildPage(const pim::ui::TimelineRequest& request, pim::ui::TimelinePage& page) const {
   if (!PIM_SERVICE.isOpen()) return;
   const DeviceLocalTime time;
-  pim::ui::buildTimelinePage(PIM_SERVICE.store(), time, pim::ui::timelineFilter(PIM_SERVICE.settings().home),
-                             request, page);
+  pim::ui::buildTimelinePage(PIM_SERVICE.store(), time, pim::ui::timelineFilter(PIM_SERVICE.settings().home), request,
+                             page);
 }
 
 bool TodayScreen::hasEntries(const bool forward) const {
@@ -272,9 +256,18 @@ void TodayScreen::addWidgetLines(pim::PVector<Line>& out) {
   WidgetKind shown[pim::ui::kWidgetKinds];
   uint16_t totals[pim::ui::kWidgetKinds] = {};
   pim::PVector<WidgetEntry> entries[pim::ui::kWidgetKinds];
-  const uint8_t count = std::min(widgets.shownCount, pim::ui::kWidgetKinds);
+  // With weather off its widget is not shown (spec pim-home).
+  const bool weatherOff = PIM_SERVICE.settings().weather.source == pim::ui::WeatherSource::Off;
+  uint8_t count = 0;
+  for (uint8_t at = 0; at < std::min(widgets.shownCount, pim::ui::kWidgetKinds); ++at) {
+    const auto widget = static_cast<WidgetKind>(widgets.order[at]);
+    if (widget != WidgetKind::Weather || !weatherOff) shown[count++] = widget;
+  }
   for (uint8_t i = 0; i < count; ++i) {
-    shown[i] = static_cast<WidgetKind>(widgets.order[i]);
+    if (shown[i] == WidgetKind::Weather) {
+      totals[i] = weatherEntries();
+      continue;
+    }
     if (!open) continue;
     const pim::PimStore& store = PIM_SERVICE.store();
     size_t total = 0;
@@ -313,7 +306,9 @@ void TodayScreen::addWidgetLines(pim::PVector<Line>& out) {
     const pim::ui::NowLine& at = layout[n];
     size_t index = 0;
     while (index < count && shown[index] != at.widget) ++index;
-    if (at.kind == pim::ui::NowLine::Kind::Single) {
+    if (at.widget == WidgetKind::Weather) {
+      addWeatherLines(at, totals[index], out);
+    } else if (at.kind == pim::ui::NowLine::Kind::Single) {
       out.push_back(singleLine(at.widget));
     } else if (at.kind == pim::ui::NowLine::Kind::Heading) {
       Line line;
@@ -335,7 +330,7 @@ void TodayScreen::addWidgetLines(pim::PVector<Line>& out) {
   }
 }
 
-TodayScreen::Line TodayScreen::timelineLine(const TimelineRow& row, const uint32_t today) {
+TodayScreen::Line TodayScreen::timelineLine(const TimelineRow& row) const {
   Line line;
   const pim::ui::TimelineKey& key = row.key;
   if (row.kind == TimelineRow::Kind::DayHeader) {
@@ -349,6 +344,18 @@ TodayScreen::Line TodayScreen::timelineLine(const TimelineRow& row, const uint32
       pim::ui::formatDate(day, sizeof(day), key.date, pim::ui::DateStyle::Long, order, pim::ui::kEnglishDateNames);
       line.label = day;
     }
+    // The next 7 days' weather (spec pim-timeline), if turned on.
+    const pim::ui::WeatherDay* weather =
+        hasForecast && PIM_SERVICE.settings().home.timeline.weatherHeaders && pim::ui::weatherShownOn(today, key.date)
+            ? pim::ui::weatherDay(forecast, key.date)
+            : nullptr;
+    if (weather != nullptr) {
+      char summary[32];
+      pim::ui::formatDaySummary(*weather, PIM_SERVICE.settings().weather.temperature, summary, sizeof(summary));
+      if (!line.value.empty()) line.value += "  ";
+      line.value += summary;
+      line.symbol = pim::ui::weatherSymbol(weather->code);
+    }
     line.bold = true;
     line.tap = Tap::Day;  // the Calendar's day
     line.date = key.date;
@@ -358,6 +365,15 @@ TodayScreen::Line TodayScreen::timelineLine(const TimelineRow& row, const uint32
   line.label = dates ? birthdayLine(row.kind == TimelineRow::Kind::Birthday, key.item) : titleOf(key.item);
   line.mark = pim::ui::timelineMark(row);
   line.value = whenText(pim::ui::timelineWhen(row));
+  if (row.kind == TimelineRow::Kind::Event) {
+    // An outdoor event's rain warning: the umbrella and the chance.
+    if (const pim::ui::RainWarning* warning = warningFor(key.item, row.occurrence)) {
+      char chance[8];
+      std::snprintf(chance, sizeof(chance), "%u%% ", warning->chance);
+      line.mark = pim::ui::RowMark::Rain;
+      line.value = pim::PString(chance) + line.value;
+    }
+  }
   line.item = key.item;
   line.tap = Tap::Item;
   switch (row.kind) {
@@ -384,6 +400,7 @@ void TodayScreen::showPlace(const pim::ui::TodayPlace& to) {
     showNow();
     return;
   }
+  if (!weatherLoaded) loadWeather();  // a page kept in the history, opened again
   pim::ui::TimelinePage page;
   pim::ui::TimelineRequest request;
   request.anchor = to.anchor;
@@ -401,7 +418,7 @@ void TodayScreen::showPlace(const pim::ui::TodayPlace& to) {
   }
   pim::PVector<Line> made;
   made.reserve(page.rows.size());
-  for (const TimelineRow& row : page.rows) made.push_back(timelineLine(row, today));
+  for (const TimelineRow& row : page.rows) made.push_back(timelineLine(row));
   place = to;
   {
     RenderLock lock;
@@ -510,7 +527,11 @@ void TodayScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   for (size_t i = 0; i < count; ++i) {
     items[i].label = lines[i].label.c_str();
     items[i].value = lines[i].value.empty() ? nullptr : lines[i].value.c_str();
-    if (const fui::BitmapRef* icon = pim_rows::markIcon(lines[i].mark)) items[i].icon = *icon;
+    if (lines[i].symbol != pim::ui::WeatherSymbol::None) {
+      items[i].icon = pim_weather::symbolIcon(lines[i].symbol);
+    } else if (const fui::BitmapRef* icon = pim_rows::markIcon(lines[i].mark)) {
+      items[i].icon = *icon;
+    }
     items[i].bold = lines[i].bold;
     items[i].actionValue = static_cast<int16_t>(i);
     items[i].enabled = lines[i].tap != Tap::None;
@@ -527,6 +548,116 @@ void TodayScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   props.separatorPaint = fui::Paint::solid(fui::Color::LightGray);
   props.scrollIndicator = false;
   screen.list(props);
+}
+
+void TodayScreen::loadWeather() {
+  if (!weatherLoaded) {
+    weatherLoaded = true;
+    const unsigned long start = millis();
+    hasForecast = pim_weather::loadDefaultForecast(forecast);
+    LOG_DBG("PIM", "Today forecast: %s in %lu ms", hasForecast ? "read" : "none", millis() - start);
+  }
+  warnings.clear();
+  rainLine.clear();
+  if (!hasForecast) return;
+  const DeviceLocalTime time;
+  const int64_t now = PIM_SERVICE.nowMs();
+  const pim::ui::WeatherSettings& weather = PIM_SERVICE.settings().weather;
+  // The rain answer for the next 24 hours; none if the forecast doesn't cover now.
+  pim::ui::QuickAnswers answers;
+  pim::ui::RainRule rule;
+  rule.chance = weather.wetThreshold;
+  if (today != 0 && pim::ui::quickAnswers(forecast, time, now, rule, answers)) {
+    char text[96];
+    pim::ui::formatRainAnswer(pim::ui::rainAnswer(forecast, answers, now), time, today, pim_rows::clock24h(),
+                              pim::ui::kEnglishDateNames, tr(STR_PIM_DRY), tr(STR_PIM_RAIN_FROM_FORMAT),
+                              tr(STR_PIM_RAIN_FROM_UNTIL_FORMAT), text, sizeof(text));
+    rainLine = text;
+  }
+  if (PIM_SERVICE.isOpen()) {
+    pim::ui::rainWarnings(PIM_SERVICE.store(), forecast, time, weather.warnThreshold, now, warnings);
+  }
+}
+
+uint16_t TodayScreen::weatherEntries() const {
+  if (!hasForecast) return 0;
+  return static_cast<uint16_t>(std::min<size_t>((rainLine.empty() ? 0 : 1) + warnings.size(), UINT16_MAX));
+}
+
+const pim::ui::RainWarning* TodayScreen::warningFor(const pim::RecordId& item, const uint32_t occurrence) const {
+  for (const pim::ui::RainWarning& warning : warnings) {
+    if (warning.item == item && warning.occurrence == occurrence) return &warning;
+  }
+  return nullptr;
+}
+
+// The weather widget: the default place, its temperature now and the
+// forecast's age, the rain answer for the next 24 hours, then the rain
+// warnings for outdoor events. The spec's rain-warnings widget is part of
+// this one rather than a widget of its own.
+void TodayScreen::addWeatherLines(const pim::ui::NowLine& at, const uint16_t total, pim::PVector<Line>& out) const {
+  const pim::ui::WeatherSettings& weather = PIM_SERVICE.settings().weather;
+  Line line;
+  line.tap = Tap::Weather;
+  if (at.kind == pim::ui::NowLine::Kind::Heading) {
+    const size_t place = weather.defaultPlace < weather.places.size() ? weather.defaultPlace : 0;
+    line.label = place < weather.places.size() ? weather.places[place].name : pim::PString(tr(STR_PIM_WEATHER));
+    line.bold = true;
+    const int64_t now = PIM_SERVICE.nowMs();
+    const int hour = hasForecast ? pim::ui::nearestHour(forecast, now) : -1;
+    if (hour >= 0) line.symbol = pim::ui::weatherSymbol(forecast.hours[hour].code, forecast.hours[hour].isDay);
+    char value[40];
+    if (at.more > 0) {
+      std::snprintf(value, sizeof(value), tr(STR_PIM_MORE_FORMAT), static_cast<unsigned>(at.more));
+    } else if (hour >= 0) {
+      // "12°C  5 h": the temperature now and how old the forecast is.
+      char temperature[16];
+      char age[16];
+      pim::ui::formatTemperature(forecast.hours[hour].temperature, weather.temperature, true, temperature,
+                                 sizeof(temperature));
+      pim::ui::formatAge(forecast.fetchedAt, now, age, sizeof(age));
+      std::snprintf(value, sizeof(value), "%s  %s", temperature, age);
+    } else if (total == 0 || !hasForecast) {
+      std::snprintf(value, sizeof(value), "%s", tr(STR_NONE_OPT));
+    } else {
+      pim::ui::formatAge(forecast.fetchedAt, now, value, sizeof(value));
+    }
+    line.value = value;
+    out.push_back(std::move(line));
+    return;
+  }
+  size_t index = at.entry;
+  if (!rainLine.empty()) {
+    if (index == 0) {
+      line.label = rainLine;
+      if (const pim::ui::WeatherDay* day = pim::ui::weatherDay(forecast, today)) {
+        char temps[24];
+        pim::ui::formatHighLow(day->high, day->low, weather.temperature, temps, sizeof(temps));
+        line.value = temps;
+      }
+      out.push_back(std::move(line));
+      return;
+    }
+    --index;
+  }
+  if (index >= warnings.size()) return;
+  const pim::ui::RainWarning& warning = warnings[index];
+  line.label = titleOf(warning.item);
+  line.mark = pim::ui::RowMark::Rain;
+  pim::ui::RowWhen when;
+  when.kind = warning.startTime == pim::ItemSummary::kNoTime ? pim::ui::RowWhen::Kind::Date
+              : warning.date == today                        ? pim::ui::RowWhen::Kind::Time
+                                                             : pim::ui::RowWhen::Kind::DateTime;
+  when.date = warning.date;
+  when.minute = warning.startTime == pim::ItemSummary::kNoTime ? 0 : warning.startTime;
+  char value[48];
+  std::snprintf(value, sizeof(value), "%u%% %s", warning.chance, whenText(when).c_str());
+  line.value = value;
+  line.tap = Tap::Item;
+  line.screen = PimNavigation::kScreenEventView;
+  line.item = warning.item;
+  line.date = warning.occurrence;  // the occurrence holding the warned day
+  out.push_back(std::move(line));
 }
 
 void TodayScreen::onLineEvent(const fui::ActionEvent& event, void* user) {
@@ -565,6 +696,9 @@ void TodayScreen::openLine(const size_t index) {
       // Notes' notebook for this session (it is not saved), as the picker sets it.
       PIM_SERVICE.pickNotebook(pim::ui::AppSlot::Notes, line.item);
       PimNavigation::openApp(renderer, mappedInput, pim::ui::AppSlot::Notes);
+      return;
+    case Tap::Weather:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeather);
       return;
     case Tap::None:
       return;

@@ -1,0 +1,34 @@
+# Weather symbols and detail marks (spec pim-weather; organiser only).
+# Regenerate from the repository root with:
+#   python3 freeink-sdk/libs/assets/Icons/tools/gen_icons.py \
+#     --manifest src/activities/pim/PimWeatherIcons.manifest \
+#     --svgdir freeink-sdk/libs/assets/Icons/lucide/icons \
+#     --sizes 20,40 --out src/activities/pim/PimWeatherIcons.h
+# Needs rsvg-convert (librsvg) and Pillow; then run bin/clang-format-fix.
+# Icons no screen uses are dropped by the compiler.
+wx-sun = sun
+wx-moon = moon
+wx-cloud-sun = cloud-sun
+wx-cloud-moon = cloud-moon
+wx-cloud = cloud
+wx-fog = cloud-fog
+wx-drizzle = cloud-drizzle
+wx-rain = cloud-rain
+wx-hail = cloud-hail
+wx-snow = snowflake
+wx-showers = cloud-sun-rain
+wx-showers-night = cloud-moon-rain
+wx-snow-showers = cloud-snow
+wx-thunder = cloud-lightning
+wx-none = cloud-off
+wx-sunrise = sunrise
+wx-sunset = sunset
+wx-wind = wind
+wx-pressure = gauge
+wx-humidity = droplets
+wx-dew = droplet
+wx-feels = thermometer
+wx-visibility = eye
+wx-umbrella = umbrella
+wx-uv = sun-medium
+wx-age = clock

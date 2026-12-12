@@ -3,6 +3,7 @@
 #if CROSSPDA_PIM
 
 #include <PimToday.h>
+#include <PimWeatherView.h>
 
 #include <atomic>
 #include <string>
@@ -37,11 +38,12 @@ class TodayScreen final : public PimScreen {
 
  private:
   // What a tap on a line does.
-  enum class Tap : uint8_t { None, Item, Day, App, Book, Library, QuickNote, Notebook };
+  enum class Tap : uint8_t { None, Item, Day, App, Book, Library, QuickNote, Notebook, Weather };
   struct Line {
     pim::PString label;
     pim::PString value;
-    pim::ui::RowMark mark = pim::ui::RowMark::None;  // the icon at the left
+    pim::ui::RowMark mark = pim::ui::RowMark::None;                // the icon at the left
+    pim::ui::WeatherSymbol symbol = pim::ui::WeatherSymbol::None;  // or this one
     bool bold = false;
     Tap tap = Tap::None;
     uint8_t screen = 0;  // Item: PimNavigation::ScreenKind; App: pim::ui::AppSlot
@@ -61,7 +63,16 @@ class TodayScreen final : public PimScreen {
   void addWidgetLines(pim::PVector<Line>& out);
   Line singleLine(pim::ui::WidgetKind widget) const;
   static Line entryLine(pim::ui::WidgetKind widget, const pim::ui::WidgetEntry& entry, uint32_t today);
-  static Line timelineLine(const pim::ui::TimelineRow& row, uint32_t today);
+  Line timelineLine(const pim::ui::TimelineRow& row) const;
+  // Loop task. The default place's forecast, read once per visit; the rain
+  // answer and the rain warnings for outdoor events, with each Now page.
+  void loadWeather();
+  // The weather widget's entries: the rain answer (if the forecast covers
+  // now) and the warnings.
+  uint16_t weatherEntries() const;
+  void addWeatherLines(const pim::ui::NowLine& at, uint16_t total, pim::PVector<Line>& out) const;
+  // The warning for an event's occurrence (its start date), or null.
+  const pim::ui::RainWarning* warningFor(const pim::RecordId& item, uint32_t occurrence) const;
   // Builds a page for `today` and `nowMinute`; empty if the store is closed.
   void buildPage(const pim::ui::TimelineRequest& request, pim::ui::TimelinePage& page) const;
   // Whether the timeline has anything that way from Now (a two-row page).
@@ -85,6 +96,11 @@ class TodayScreen final : public PimScreen {
   std::string bookPath;
   std::string bookTitle;
   int bookProgress = -1;
+  bool weatherLoaded = false;
+  bool hasForecast = false;
+  pim::ui::Forecast forecast;  // PSRAM: about 4.3 KB (7 days fetched: 168 hours of 24 B)
+  pim::PVector<pim::ui::RainWarning> warnings;
+  pim::PString rainLine;  // "Rain from 15:00 until 19:00"; empty if the forecast doesn't cover now
 
   // Written on the loop task under RenderLock; read by the render task.
   pim::PVector<Line> lines;

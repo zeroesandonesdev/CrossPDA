@@ -59,13 +59,14 @@ struct TimelineSettings {
   bool birthdays = true;  // birthdays and anniversaries
   // Only these notebooks and those below them; empty: every notebook.
   PVector<RecordId> notebooks;
-  uint16_t daysBack = 30;   // 0-365
-  uint16_t daysAhead = 90;  // 0-365
+  uint16_t daysBack = 30;      // 0-365
+  uint16_t daysAhead = 90;     // 0-365
+  bool weatherHeaders = true;  // the next 7 days' headers show the default place's weather
 };
 
 // Today's Now block widgets (spec pim-home "Available widgets"). The values
-// are stored in area 3, so never renumber them. Weather, rain warnings,
-// alarm and timer notices and the last sync time come with their groups.
+// are stored in area 3, so never renumber them. Alarm and timer notices and
+// the last sync time come with their groups.
 enum class WidgetKind : uint8_t {
   DateClock = 0,  // date, clock and battery
   Reading = 1,    // the book being read
@@ -75,8 +76,11 @@ enum class WidgetKind : uint8_t {
   PinnedNotebooks = 5,
   Birthdays = 6,  // birthdays and anniversaries in the next 7 days
   QuickNote = 7,  // a button that makes a note
+  // The default place's weather, then rain warnings for outdoor events: the
+  // spec's rain-warnings widget is part of this one.
+  Weather = 8,
 };
-constexpr uint8_t kWidgetKinds = 8;
+constexpr uint8_t kWidgetKinds = 9;
 // Which tasks the due tasks widget lists.
 enum class DueTasksShown : uint8_t { Today = 0, TodayAndOverdue = 1, AllOpen = 2 };
 constexpr uint8_t kMaxScheduleDays = 7;
@@ -85,7 +89,7 @@ struct WidgetSettings {
   // Every widget once: the Now block's, top to bottom (the first
   // shownCount), then the hidden ones in id order. Change it only through
   // showWidget() and moveWidget().
-  uint8_t order[kWidgetKinds] = {0, 1, 2, 3, 4, 5, 6, 7};
+  uint8_t order[kWidgetKinds] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
   uint8_t shownCount = 4;    // date, reading, schedule, due tasks (owner, 2026-12-11)
   uint8_t scheduleDays = 1;  // 1: today; up to kMaxScheduleDays from today
   DueTasksShown dueTasks = DueTasksShown::TodayAndOverdue;

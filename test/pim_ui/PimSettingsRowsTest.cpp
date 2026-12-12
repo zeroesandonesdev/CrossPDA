@@ -26,19 +26,63 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   ASSERT_EQ(settingRows(SettingsPage::Today, settings, rows), 2u);
   EXPECT_EQ(rows[0], SettingRow::TodayWidgets);
   EXPECT_EQ(rows[1], SettingRow::TodayTimeline);
-  ASSERT_EQ(settingRows(SettingsPage::TodayTimeline, settings, rows), 9u);
+  ASSERT_EQ(settingRows(SettingsPage::TodayTimeline, settings, rows), 10u);
   EXPECT_EQ(rows[0], SettingRow::ShowPastEvents);
   EXPECT_EQ(rows[8], SettingRow::DaysAhead);
+  EXPECT_EQ(rows[9], SettingRow::ShowWeather);
+  ASSERT_EQ(settingRows(SettingsPage::Weather, settings, rows), 7u);
+  EXPECT_EQ(rows[0], SettingRow::WeatherPlaces);
+  EXPECT_EQ(rows[6], SettingRow::WeatherWind);
   // Widgets: shown ones first, in their order.
   showWidget(settings.home.widgets, WidgetKind::QuickNote, true);
   moveWidget(settings.home.widgets, WidgetKind::QuickNote, -1);
-  ASSERT_EQ(settingRows(SettingsPage::TodayWidgets, settings, rows), 8u);
+  ASSERT_EQ(settingRows(SettingsPage::TodayWidgets, settings, rows), 9u);
   EXPECT_EQ(rows[0], SettingRow::WidgetDate);
   EXPECT_EQ(rows[3], SettingRow::WidgetQuickNote);
   EXPECT_EQ(rows[4], SettingRow::WidgetDueTasks);
   EXPECT_EQ(rows[5], SettingRow::WidgetRecentNotes);
   EXPECT_TRUE(isWidgetRow(rows[7]));
   EXPECT_EQ(widgetOfRow(rows[7]), WidgetKind::Birthdays);
+  EXPECT_EQ(widgetOfRow(rows[8]), WidgetKind::Weather);
+  EXPECT_EQ(rowOfWidget(WidgetKind::Weather), SettingRow::WidgetWeather);
+}
+
+// The Weather page's rows change area 5; the timeline's weather row area 3.
+TEST(PimSettingsRows, WeatherRows) {
+  PimSettings settings;
+  EXPECT_EQ(settingChoice(SettingRow::ShowWeather, settings), 0);
+  EXPECT_EQ(applySettingChoice(SettingRow::ShowWeather, 1, settings), kAreaHome);
+  EXPECT_FALSE(settings.home.timeline.weatherHeaders);
+  EXPECT_EQ(settingChoiceCount(SettingRow::WeatherPlaces), 0);
+  // Source: On (this device) or Off; On keeps a hub source.
+  EXPECT_EQ(settingChoice(SettingRow::WeatherSource, settings), 0);
+  EXPECT_EQ(applySettingChoice(SettingRow::WeatherSource, 1, settings), kAreaWeather);
+  EXPECT_EQ(settings.weather.source, WeatherSource::Off);
+  applySettingChoice(SettingRow::WeatherSource, 0, settings);
+  EXPECT_EQ(settings.weather.source, WeatherSource::Device);
+  settings.weather.source = WeatherSource::Hub;
+  EXPECT_EQ(settingChoice(SettingRow::WeatherSource, settings), 0);
+  applySettingChoice(SettingRow::WeatherSource, 0, settings);
+  EXPECT_EQ(settings.weather.source, WeatherSource::Hub);
+  // Ages and thresholds: the nearest choice is shown.
+  EXPECT_EQ(kWeatherStaleChoices[settingChoice(SettingRow::WeatherStale, settings)], 3);
+  EXPECT_EQ(applySettingChoice(SettingRow::WeatherStale, kWeatherStaleChoiceCount - 1, settings), kAreaWeather);
+  EXPECT_EQ(settings.weather.staleHours, kMaxStaleHours);
+  EXPECT_EQ(kWeatherPercentChoices[settingChoice(SettingRow::WeatherWarn, settings)], 50);
+  applySettingChoice(SettingRow::WeatherWarn, 6, settings);
+  EXPECT_EQ(settings.weather.warnThreshold, 80);
+  EXPECT_EQ(settings.weather.wetThreshold, 50);
+  applySettingChoice(SettingRow::WeatherWet, 0, settings);
+  EXPECT_EQ(settings.weather.wetThreshold, 20);
+  settings.weather.warnThreshold = 63;
+  EXPECT_EQ(kWeatherPercentChoices[settingChoice(SettingRow::WeatherWarn, settings)], 60);
+  // Units, °C and mph first.
+  EXPECT_EQ(settingChoice(SettingRow::WeatherTemperature, settings), 0);
+  EXPECT_EQ(settingChoice(SettingRow::WeatherWind, settings), 0);
+  applySettingChoice(SettingRow::WeatherTemperature, 1, settings);
+  applySettingChoice(SettingRow::WeatherWind, 2, settings);
+  EXPECT_EQ(settings.weather.temperature, TemperatureUnit::Fahrenheit);
+  EXPECT_EQ(settings.weather.wind, WindUnit::MetresPerSecond);
 }
 
 // The Today page's timeline rows change area 3's filters and reach.

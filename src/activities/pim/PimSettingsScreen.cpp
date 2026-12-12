@@ -80,6 +80,7 @@ const char* labelOf(const SettingRow row) {
     case SettingRow::WidgetPinnedNotebooks:
     case SettingRow::WidgetBirthdays:
     case SettingRow::WidgetQuickNote:
+    case SettingRow::WidgetWeather:
       return pim_rows::widgetName(pim::ui::widgetOfRow(row));
     case SettingRow::ShowPastEvents:
       return tr(STR_PIM_PAST_EVENTS);
@@ -100,10 +101,33 @@ const char* labelOf(const SettingRow row) {
     case SettingRow::DaysAhead:
       return tr(STR_PIM_DAYS_AHEAD);
     case SettingRow::Weather:
+    case SettingRow::ShowWeather:
+    case SettingRow::WeatherSource:
       return tr(STR_PIM_WEATHER);
+    case SettingRow::WeatherPlaces: {
+      // The default place, or Search... when none is saved.
+      const pim::ui::WeatherSettings& weather = PIM_SERVICE.settings().weather;
+      if (weather.places.empty()) return tr(STR_PIM_SEARCH_DOTS);
+      return weather.places[weather.defaultPlace < weather.places.size() ? weather.defaultPlace : 0].name.c_str();
+    }
+    // Labels from existing strings and unit symbols (flash budget).
+    case SettingRow::WeatherStale:
+      return tr(STR_REFRESH_FREQ);
+    case SettingRow::WeatherWarn:
+      return tr(STR_PIM_RAIN_WARNINGS);
+    case SettingRow::WeatherWet:
+      return tr(STR_PIM_WET_HOUR);
+    case SettingRow::WeatherTemperature:
+      return "\xC2\xB0"
+             "C / \xC2\xB0"
+             "F";
+    case SettingRow::WeatherWind:
+      return "mph / km/h / m/s";
   }
   return "";
 }
+
+bool weatherOff() { return PIM_SERVICE.settings().weather.source == pim::ui::WeatherSource::Off; }
 
 // The schedule widget's choices, in days: today, or a week.
 constexpr uint8_t kScheduleDayChoices[] = {1, 7};
@@ -164,7 +188,25 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
     case SettingRow::ShowFutureEvents:
     case SettingRow::ShowDueTasks:
     case SettingRow::ShowBirthdays:
+    case SettingRow::ShowWeather:
+    case SettingRow::WeatherSource:
       return index == 0 ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+    case SettingRow::WeatherStale:
+      std::snprintf(buffer, sizeof(buffer), "%u h", static_cast<unsigned>(pim::ui::kWeatherStaleChoices[index]));
+      return buffer;
+    case SettingRow::WeatherWarn:
+    case SettingRow::WeatherWet:
+      std::snprintf(buffer, sizeof(buffer), "%u%%", static_cast<unsigned>(pim::ui::kWeatherPercentChoices[index]));
+      return buffer;
+    case SettingRow::WeatherTemperature:
+      return index == 0 ? "\xC2\xB0"
+                          "C"
+                        : "\xC2\xB0"
+                          "F";
+    case SettingRow::WeatherWind: {
+      const char* units[] = {"mph", "km/h", "m/s"};
+      return units[index];
+    }
     case SettingRow::DaysBack:
     case SettingRow::DaysAhead:
       std::snprintf(buffer, sizeof(buffer), "%u", static_cast<unsigned>(pim::ui::kTimelineDayChoices[index]));
@@ -224,6 +266,9 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTodayTimeline);
       return true;
     case SettingRow::Weather:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherSettings);
+      return true;
+    case SettingRow::WeatherPlaces:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherPlaces);
       return true;
     default:
@@ -234,9 +279,10 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
 void PimSettingsScreen::showChoices(PimScreen& screen, const SettingRow row, std::function<void(int)> onChoice) {
   const uint8_t count = pim::ui::settingChoiceCount(row);
   if (count == 0) return;
-  // Only Refresh every, Date order and the days rows build their labels; the
+  // Only Refresh every, Date order, the days and the weather rows build their labels; the
   // popup copies them, so the buffers only live for this call.
-  constexpr uint8_t kBuilt = std::max(pim::ui::kRefreshEveryChoiceCount, pim::ui::kTimelineDayChoiceCount);
+  constexpr uint8_t kBuilt = std::max({pim::ui::kRefreshEveryChoiceCount, pim::ui::kTimelineDayChoiceCount,
+                                       pim::ui::kWeatherStaleChoiceCount, pim::ui::kWeatherPercentChoiceCount});
   char buffers[kBuilt][kChoiceTextSize];
   const char* labels[pim::ui::kButtonActionCount];
   static_assert(pim::ui::kButtonActionCount >= kBuilt, "a label per choice");
@@ -263,6 +309,8 @@ const char* PimSettingsScreen::title() const {
       return tr(STR_PIM_WIDGETS);
     case pim::ui::SettingsPage::TodayTimeline:
       return tr(STR_PIM_TIMELINE);
+    case pim::ui::SettingsPage::Weather:
+      return tr(STR_PIM_WEATHER);
     case pim::ui::SettingsPage::Main:
       break;
   }
@@ -351,6 +399,9 @@ void PimSettingsScreen::saveChoice(const SettingRow row, const int index) {
     case pim::ui::kAreaSecurity:
       saved = PIM_SERVICE.setTyping(settings.typing);
       break;
+    case pim::ui::kAreaWeather:
+      saved = PIM_SERVICE.setWeather(settings.weather);
+      break;
     default:
       saved = PIM_SERVICE.setAppearance(settings.appearance);
       break;
@@ -406,6 +457,8 @@ void PimSettingsScreen::chooseWidgetAction(const pim::ui::WidgetKind widget) {
   enum Act : uint8_t { kToggle, kUp, kDown, kOption };
   const pim::ui::WidgetSettings& now = PIM_SERVICE.settings().home.widgets;
   const bool shown = pim::ui::widgetShown(now, widget);
+  // With weather off, its widget can't be turned on (spec pim-home).
+  if (widget == WidgetKind::Weather && !shown && weatherOff()) return;
   uint8_t at = 0;
   while (at < now.shownCount && now.order[at] != static_cast<uint8_t>(widget)) ++at;
   std::array<Act, 4> acts{};
@@ -448,6 +501,7 @@ void PimSettingsScreen::chooseWidgetAction(const pim::ui::WidgetKind widget) {
 
 // Off, or On (the schedule and due tasks widgets: their choice).
 const char* PimSettingsScreen::widgetValue(const pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]) {
+  if (widget == pim::ui::WidgetKind::Weather && weatherOff()) return tr(STR_DISABLED);
   if (!pim::ui::widgetShown(PIM_SERVICE.settings().home.widgets, widget)) return tr(STR_STATE_OFF);
   if (widget == pim::ui::WidgetKind::Schedule || widget == pim::ui::WidgetKind::DueTasks) {
     return widgetOption(widget, buffer);

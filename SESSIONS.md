@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 9.3: the weather screens)
+
+- Built by a forked agent, checked here: the Weather app (Today, Day,
+  Week, Details, place chip), weather on Calendar headers and Week boxes,
+  the event view and Today (widget with age and rain warnings, timeline
+  headers), and Settings > Organiser > Weather.
+- Owner: budget raised to 4 KB (9.3's labels cost X4/X3 512 B; 2,038 B
+  used); rain text "Dry" / "Rain from 10:00" / "Rain from 15:00 until
+  19:00", on the hour.
+- Reviews (two) fixed: no age on the widget; event view and warnings using
+  different hours; Back from Details losing the page; busy Week boxes
+  losing weather; "Update" as a settings label (now "Refresh
+  Frequency"); icons copied per file.
+- Emulator, with a saved place and a made-up forecast from
+  `make_cache.py` (store backed up first and restored after): Now, Day,
+  Week, Details, Calendar boxes and week grid, Today widget and headers.
+  Found and fixed here: Week rows cut the high/low, then the day ("Mon
+  …"), as the columns were sized from English samples; the week grid
+  header lost the day's number on days with weather.
+- 1,732 PC tests pass. Sizes: default 5,479,053 B, x4pro 5,819,330 B.
+- Open: 9.4 device check (real fetch, heap, stack, timing); Current
+  location from a hub (no hub yet); a real Open-Meteo reply as a fixture.
+
 ## 2026-12-12 (pim-apps-ui 9.2: weather fetching at sleep, place search)
 
 - Built by a forked agent, checked here. Weather settings in area 5 (source,

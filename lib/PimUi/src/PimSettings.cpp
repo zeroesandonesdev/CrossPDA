@@ -28,6 +28,7 @@ constexpr uint16_t kTagDaysAhead = 11;
 constexpr uint16_t kTagWidgetRow = 12;
 constexpr uint16_t kTagScheduleDays = 13;
 constexpr uint16_t kTagDueTasksShown = 14;
+constexpr uint16_t kTagWeatherHeaders = 15;
 // Area 4, buttons: tags 1-6 are Home tap, Home hold, Left tap, Left hold,
 // Right tap, Right hold.
 constexpr uint16_t kTagFirstButton = 1;
@@ -123,15 +124,15 @@ void addUnknown(PVector<RawField>& fields, const PVector<RawField>& unknown) {
 // The Now block's widgets, top to bottom. Ids this firmware doesn't know (a
 // newer one's widgets) are skipped; a repeated id makes the row invalid, and
 // the defaults stay.
-static_assert(kWidgetKinds <= 8, "the seen ids fit a uint8_t");
+static_assert(kWidgetKinds <= 16, "the seen ids fit a uint16_t");
 void decodeWidgetRow(const RawField& field, WidgetSettings& out) {
   WidgetSettings decoded;
-  uint8_t seen = 0;
+  uint16_t seen = 0;
   uint8_t count = 0;
   for (const uint8_t id : field.value) {
     if (id >= kWidgetKinds) continue;
     if (seen & (1u << id)) return;
-    seen = static_cast<uint8_t>(seen | (1u << id));
+    seen = static_cast<uint16_t>(seen | (1u << id));
     decoded.order[count++] = id;
   }
   decoded.shownCount = count;
@@ -218,6 +219,8 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
       readU16(field, kMaxTimelineDays, timeline.daysBack);
     } else if (field.tag == kTagDaysAhead) {
       readU16(field, kMaxTimelineDays, timeline.daysAhead);
+    } else if (field.tag == kTagWeatherHeaders) {
+      readBool(field, timeline.weatherHeaders);
     } else if (field.tag == kTagWidgetRow) {
       decodeWidgetRow(field, settings.widgets);
     } else if (field.tag == kTagScheduleDays) {
@@ -245,6 +248,7 @@ PVector<RawField> encodeHome(const HomeSettings& settings) {
   addIds(fields, kTagTimelineNotebook, timeline.notebooks);
   addU16(fields, kTagDaysBack, timeline.daysBack);
   addU16(fields, kTagDaysAhead, timeline.daysAhead);
+  addU8(fields, kTagWeatherHeaders, timeline.weatherHeaders ? 1 : 0);
   const WidgetSettings& widgets = settings.widgets;
   RawField row;
   row.tag = kTagWidgetRow;
@@ -427,7 +431,8 @@ bool sameWidgetSettings(const WidgetSettings& a, const WidgetSettings& b) {
 bool sameTimelineSettings(const TimelineSettings& a, const TimelineSettings& b) {
   return a.pastEvents == b.pastEvents && a.completedTasks == b.completedTasks && a.notes == b.notes &&
          a.futureEvents == b.futureEvents && a.dueTasks == b.dueTasks && a.birthdays == b.birthdays &&
-         a.notebooks == b.notebooks && a.daysBack == b.daysBack && a.daysAhead == b.daysAhead;
+         a.notebooks == b.notebooks && a.daysBack == b.daysBack && a.daysAhead == b.daysAhead &&
+         a.weatherHeaders == b.weatherHeaders;
 }
 
 bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b) {

@@ -20,6 +20,7 @@
 #include "PimEditorActivity.h"
 #include "PimNavigation.h"
 #include "PimRecordScreen.h"
+#include "PimRowText.h"
 #include "PimService.h"
 
 namespace {
@@ -28,7 +29,7 @@ constexpr size_t kCategoryMax = 40;  // bytes typed for a new category
 constexpr size_t kLocationMax = 80;  // bytes typed for a location
 constexpr uint8_t kRoles[] = {pim::kRoleNote, pim::kRoleTask, pim::kRoleEvent, pim::kRoleContact};
 
-bool clock24h() { return SETTINGS.clockFormat != 1; }
+using pim_rows::clock24h;
 
 uint32_t today() {
   uint32_t date = 0;

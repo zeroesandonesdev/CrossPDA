@@ -679,6 +679,7 @@ void rainWarnings(PimStore& store, const Forecast& forecast, const LocalTime& ti
   for (const PimStore::Occurrence& o : store.eventOccurrences(today, lastDay)) {
     RainWarning w;
     w.item = o.item;
+    w.occurrence = o.date;
     w.startTime = o.startTime;
     if (o.startTime == ItemSummary::kNoTime) {
       // An all-day event warns on its wettest day inside the 48 hours.

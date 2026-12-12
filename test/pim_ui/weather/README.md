@@ -13,3 +13,28 @@ Open-Meteo's documentation: `utc_offset_seconds` and parallel `hourly` and
   daylight-saving change, fetched at UTC+1, 120 hours, 5 days.
 
 To change them, edit `make_fixtures.py` and run it in this folder.
+
+## Emulator test data: `make_cache.py`
+
+`make_cache.py` lets the weather screens be checked in the emulator without
+the network. `cache` writes a made-up forecast cache file
+(`w_<lat>_<lon>.bin`): 7 days from today, 5 hours old, with rain from 15:00
+to 19:00 on the first day, fog at 08:00 and an 80% shower at 13:00 on
+Saturdays. `place` saves a weather place (area 5 of the settings) in the
+store on the card by appending a new version of that record to the newest
+`records-<N>.log`.
+
+Use it on the emulator's card only, with the emulator (and so the organiser)
+closed: the store is read at start-up and a running copy would write over
+the change. Back up the log first.
+
+```sh
+python3 test/pim_ui/weather/make_cache.py place --sd <sdcard> --name Club \
+    --lat 52.78 --lon -1.21 --default
+python3 test/pim_ui/weather/make_cache.py cache --lat 52.78 --lon -1.21 \
+    --out <sdcard>/CrossPDA/cache/weather
+```
+
+The tool writes the formats in `docs/pim-record-format.md` ("Weather cache"
+and "0x14 Settings", area 5) by hand. Update it with any change to the cache
+format or to area 5.

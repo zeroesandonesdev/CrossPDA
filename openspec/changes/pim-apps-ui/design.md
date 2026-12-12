@@ -648,8 +648,8 @@ written back on change (core task 4.7).
   (a saved network in range, 20% battery or more), is limited to 20
   seconds, join included, and Wi-Fi is turned off with the rest of sleep.
 - **As built (9.2, 2026-12-12):** `src/activities/pim/PimWeatherFetch.*`
-  and `WeatherPlacesScreen.*` (Settings > Organiser > Weather: search,
-  saved places, Update). Settings in area 5 (source, stale hours, places,
+  and `WeatherPlacesScreen.*` (search, saved places, Update; since 9.3
+  reached from the Weather settings page and the Weather app's place chip). Settings in area 5 (source, stale hours, places,
   default place, the two thresholds, units; all synced). Update and place
   search run on a worker task (16 KB stack) only while that screen is open;
   leaving it cancels the job and waits 2 s, and sleep cancels it and waits
@@ -689,6 +689,28 @@ rain warnings are all worked out in `lib/PimUi` from the cached arrays.
   far-away place's day summary may be a day off. `PimWeather.cpp` is built
   only with `CROSSPDA_PIM` (or on the PC): unguarded, the linker kept its
   ArduinoJson copies and X4/X3 grew 752 B.
+
+- **As built (9.3, 2026-12-12):** the Weather app (`WeatherScreen`,
+  Launcher > Weather): Today (now and quick answers), Day (48 hours), Week
+  (7 days; a day opens its hours), Details (an hour opens them); the title
+  chip switches place and starts on the default each time. Rows are laid
+  out in fixed columns measured from the widest values (all weekday names,
+  "-12°/-15°", three-digit °F); the rain amount goes first if they don't
+  fit. Weather symbols and detail marks are 26 Lucide icons
+  (`PimWeatherIcons.h`, defined once in `PimWeatherShared.cpp`). Weather
+  also shows on Calendar day headers (the day's number is kept when the
+  weekday doesn't fit), Week boxes, the event view (when the location
+  matches a saved place's name, ignoring case; rain % from the hour before
+  the start, as the warnings use) and Today: a Weather widget (place,
+  temperature, age, the rain answer, then the rain warnings, which the
+  spec lists as a separate widget; owner kept them together) and weather
+  on timeline day headers (Today > Timeline > Weather). Settings >
+  Organiser > Weather: default place, Weather On/Off (a Hub or Both value
+  is kept), Refresh Frequency, the two thresholds, units. Rain wording
+  (owner): "Dry", "Rain from 10:00", "Rain from 15:00 until 19:00", on the
+  hour. Six labels reach X4/X3 (+512 B); the owner raised the small-device
+  budget to 4 KB. `test/pim_ui/weather/make_cache.py` writes a saved place
+  and a made-up forecast into an emulator card (Wi-Fi isn't emulated).
 
 ### D15. Waking for alarms and timers
 

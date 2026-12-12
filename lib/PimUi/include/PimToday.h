@@ -57,7 +57,8 @@ size_t recentNoteEntries(const PimStore& store, size_t limit, PVector<WidgetEntr
 size_t birthdayEntries(const PimStore& store, uint32_t today, size_t limit, PVector<WidgetEntry>& out);
 
 // The icon at a row's left (owner, 2026-12-11: icons, not words, mark kinds).
-enum class RowMark : uint8_t { None, Event, TaskOpen, TaskDone, TaskOverdue, Note, Birthday, Anniversary };
+// Rain: an outdoor event with a rain warning (spec pim-weather).
+enum class RowMark : uint8_t { None, Event, TaskOpen, TaskDone, TaskOverdue, Note, Birthday, Anniversary, Rain };
 // The text at a row's right: a time, a date, or both; All day; Day n of m.
 struct RowWhen {
   enum class Kind : uint8_t { None, Time, Date, DateTime, AllDay, DayOf };
@@ -94,7 +95,6 @@ bool singleLineWidget(WidgetKind widget);
 // one at a time, top widget first, so each shows some before any shows all;
 // a heading says how many did not fit. Returns the lines written to `out`,
 // which holds at least `maxLines`. An entry line's index is below maxLines.
-size_t layoutNowBlock(const WidgetKind* widgets, const uint16_t* entries, size_t count, size_t maxLines,
-                      NowLine* out);
+size_t layoutNowBlock(const WidgetKind* widgets, const uint16_t* entries, size_t count, size_t maxLines, NowLine* out);
 
 }  // namespace pim::ui

@@ -23,6 +23,10 @@ class WeatherPlacesScreen final : public PimScreen {
 
   void loop() override;
   void onExit() override;
+  // A failed job's message, from existing strings (flash budget).
+  static const char* failureText(pim_weather::JobState state, bool search);
+  // How long leaving a screen waits for a cancelled job.
+  static constexpr unsigned long kStopWaitMs = 2000;
 
  protected:
   const char* title() const override;
@@ -40,9 +44,6 @@ class WeatherPlacesScreen final : public PimScreen {
   static constexpr freeink::ui::ActionId kRowAction = kFirstScreenAction;
   static constexpr freeink::ui::ActionId kSearchAction = kFirstScreenAction + 1;
   static constexpr uint8_t kMaxRows = 10;  // kMaxWeatherPlaces and kMaxPlaceResults
-  // How long leaving the screen waits for a cancelled job.
-  static constexpr unsigned long kStopWaitMs = 2000;
-
   enum class Waiting : uint8_t { None, Search, Fetch };
 
   void typeQuery();
@@ -57,7 +58,6 @@ class WeatherPlacesScreen final : public PimScreen {
   // Saves `changed` as the weather settings and redraws the places.
   void saveWeather(const pim::ui::WeatherSettings& changed);
   void redraw();
-  static const char* failureText(pim_weather::JobState state, bool search);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onSearchEvent(const freeink::ui::ActionEvent& event, void* user);
 

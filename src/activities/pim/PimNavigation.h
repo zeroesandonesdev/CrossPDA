@@ -41,6 +41,8 @@ class PimNavigation {
     kScreenTodayWidgets = 20,
     kScreenTodayTimeline = 21,
     kScreenWeatherPlaces = 22,
+    kScreenWeather = 23,
+    kScreenWeatherSettings = 24,
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group
