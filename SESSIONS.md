@@ -2,6 +2,24 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 14.1: Calculator; 7.5 skipped)
+
+- Owner: skip 7.5 (Bluetooth keyboard) until hardware check 1.2 is done on
+  the X4 Pro; do group 14 next, same routine.
+- Owner choices: sums as typed (2 + 3 × 4 = 20); pocket-calculator %.
+- Built by a forked agent, checked here: `PimCalculator.*` engine,
+  `CalculatorScreen`, settings area 12 (memory, shown number), Copy to note.
+- Reviews (two), nothing blocking; fixed: % with + or − left float residue;
+  ± before a number did nothing; Copy could write "12." or "-0"; a new note
+  showed the number as title and body; the pressed key stayed shaded; more
+  tests of the saved bytes and edge cases.
+- Emulator (store backed up and restored): 12 × 8.50 = 102, M mark; copied
+  into Shopping list as "\n102"; memory and the shown number survive sleep;
+  a new note titled "2.5" with no repeat; key shading clears.
+- 1,829 PC tests pass. default 5,480,341 B (+168, 3 strings; 770 B of the
+  4 KB left); x4pro 5,897,738 B.
+- Group 14 is done.
+
 ## 2026-12-12 (pim-apps-ui 11.2: lock on wake and owner information)
 
 - Built by a forked agent in two passes, checked here: lock on wake (the

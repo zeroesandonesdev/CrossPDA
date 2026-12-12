@@ -127,7 +127,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 ## 14. Calculator
 
-- [ ] 14.1 Write the calculator engine in `lib/PimUi` and the Calculator screen with memory and copy into a note; verify PC tests for the `pim-calculator` arithmetic and memory scenarios and an emulator check of copying into a note
+- [x] 14.1 Write the calculator engine in `lib/PimUi` and the Calculator screen with memory and copy into a note; verify PC tests for the `pim-calculator` arithmetic and memory scenarios and an emulator check of copying into a note
 
 ## 15. Offline and integration
 

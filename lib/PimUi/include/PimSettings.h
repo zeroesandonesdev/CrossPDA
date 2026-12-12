@@ -25,6 +25,7 @@ enum SettingsArea : uint8_t {
   kAreaItems = 9,          // new items (templates)
   kAreaLearnedWords = 10,  // the user's learned words (PimWords.h)
   kAreaClockState = 11,    // the stopwatch, timer and snooze, kept on this device
+  kAreaCalculator = 12,    // the calculator's memory and number, kept on this device (PimCalculator.h)
 };
 
 enum class Density : uint8_t { Small = 0, Medium = 1, Large = 2 };

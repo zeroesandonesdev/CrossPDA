@@ -475,6 +475,15 @@ Only fields in use are written.
 | 6 | timer duration | `u32` | Seconds, 0–86400: the duration last started (or added by +5 min) |
 | 7 | snooze | `bytes` | `i64` when the snoozed alarm rings again, `u16` its minute of the day (0–1439), then its label (0–40 bytes of UTF-8). It rings with that time and label whatever happens to the alarms meanwhile. A snooze that came due while the device slept rings late, once, on the next organiser screen. Absent = no snooze. |
 
+**Area 12, calculator** (spec `pim-calculator`), kept on this device: the
+memory and the number shown, so both survive sleep. Written when the memory
+changes and when the Calculator closes. Both fields are always written.
+
+| Tag | Field | Type | Values |
+| --- | --- | --- | --- |
+| 1 | memory | 8 bytes | IEEE 754 double, little-endian. Not finite, magnitude 1e100 and over, or a field that isn't 8 bytes reads as 0; below 1e-99 reads as 0. |
+| 2 | number shown | 8 bytes | The same; shown again with no sum pending. 0 after an error. |
+
 ## Weather cache
 
 `/CrossPDA/cache/weather/w_<lat>_<lon>.bin` holds the last forecast for one

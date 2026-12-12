@@ -1236,6 +1236,17 @@ piece:
 13. highlights to Notes;
 14. Calculator.
 
+**Calculator, as built (14.1, 2026-12-12):** it works out sums as typed
+(2 + 3 × 4 = 20) and uses pocket-calculator percent (200 + 10% = 220,
+200 × 10% = 20, a lone 10% = 0.1), both owner choices. The engine is pure
+(`lib/PimUi` `PimCalculator.*`, doubles, 12-digit entry, 12 significant
+digits shown, magnitude 1e100 and over is an error). Keys: MC MR M− M+ /
+C < % ÷ / 7 8 9 × / 4 5 6 − / 1 2 3 + / ± 0 . =; side buttons keep their
+organiser actions. Memory and the shown number are kept in settings area 12
+(device-only). Copy to note makes a note titled with the number, or appends
+it on a new line to a note picked in the link search (Notes tab only;
+hidden private notes are not offered).
+
 ### D25. Delete and Trash screens
 
 Delete was first placed inside Details; since the owner's review of 2026-12-08 it is its own action-bar button on record views (D28).

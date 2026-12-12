@@ -5,6 +5,7 @@
 #include <Logging.h>
 #include <PimHistory.h>
 
+#include "CalculatorScreen.h"
 #include "CalendarScreen.h"
 #include "ClockScreen.h"
 #include "ContactViewScreen.h"
@@ -95,6 +96,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Security);
     case PimNavigation::kScreenClock:
       return std::make_unique<ClockScreen>(renderer, mappedInput, static_cast<uint8_t>(entry.anchor.time));
+    case PimNavigation::kScreenCalculator:
+      return std::make_unique<CalculatorScreen>(renderer, mappedInput);
     case PimNavigation::kScreenLearnedWords:
       return std::make_unique<LearnedWordsScreen>(renderer, mappedInput);
     case PimNavigation::kScreenNotes:
