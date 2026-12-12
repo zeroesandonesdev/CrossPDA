@@ -790,6 +790,20 @@ PC against known daylight-saving dates.
 
 - **Why:** switching newlib's global `TZ` per row would race with other tasks
   that format times.
+- **As built (10.1, 2026-12-12):** `lib/PimUi` `PimTimeZone.*`:
+  `parsePosixZone`, `zoneOffsetAt` and `ZoneTime` (a `LocalTime`), with no
+  heap. A local time that happens twice gives the first (summer) one; one
+  that is skipped moves on by the gap. PC tests read every zone from
+  `Timezones.cpp` and compare it with the C library every half hour of
+  2026-2027 (no differences), plus known changes, Jerusalem's `/26` and
+  negative rule times.
+- **Still to decide in 10.2/10.3:** events store an IANA name
+  (`docs/pim-record-format.md`, field 773), but the table has only POSIX
+  rules and display names. A small IANA-name-to-table map is needed, with
+  unknown names shown as floating. The device zone should also become a
+  `ZoneTime` built from the same rule `applyToClock()` uses (including the
+  forced DST setting), replacing `DeviceLocalTime`'s use of the global TZ,
+  which is switched to UTC during NTP sync.
 
 ### D20. Fonts
 

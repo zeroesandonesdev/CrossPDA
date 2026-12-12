@@ -2,7 +2,7 @@
 # PimUi builds on PimStore, so the store sources and its test doubles are linked too.
 file(GLOB PIM_UI_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/lib/PimUi/src/*.cpp)
 file(GLOB PIM_STORE_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/lib/PimStore/src/*.cpp)
-add_executable(PimUiTest PimUiTest.cpp PimSettingsTest.cpp PimDateFormatTest.cpp PimFrameLayoutTest.cpp PimStatusStripTest.cpp PimRefreshPolicyTest.cpp PimHistoryTest.cpp PimButtonsTest.cpp PimLauncherTest.cpp PimNotebookPickerTest.cpp PimSettingsRowsTest.cpp PimMarkdownTest.cpp PimListTest.cpp PimNoteLayoutTest.cpp PimNoteEditTest.cpp PimTrashTest.cpp PimTaskListTest.cpp PimTaskEditTest.cpp PimTextEditTest.cpp PimLinksTest.cpp PimCategoriesTest.cpp PimCalendarTest.cpp PimCalendarDayTest.cpp PimCalendarWeekTest.cpp PimCalendarMonthTest.cpp PimEventEditTest.cpp PimContactsTest.cpp PimSearchResultsTest.cpp PimTemplatesTest.cpp PimStyledEditTest.cpp PimStyledDocTest.cpp PimWordsTest.cpp PimTimelineTest.cpp PimTodayTest.cpp PimWeatherTest.cpp PimWeatherViewTest.cpp
+add_executable(PimUiTest PimUiTest.cpp PimSettingsTest.cpp PimDateFormatTest.cpp PimFrameLayoutTest.cpp PimStatusStripTest.cpp PimRefreshPolicyTest.cpp PimHistoryTest.cpp PimButtonsTest.cpp PimLauncherTest.cpp PimNotebookPickerTest.cpp PimSettingsRowsTest.cpp PimMarkdownTest.cpp PimListTest.cpp PimNoteLayoutTest.cpp PimNoteEditTest.cpp PimTrashTest.cpp PimTaskListTest.cpp PimTaskEditTest.cpp PimTextEditTest.cpp PimLinksTest.cpp PimCategoriesTest.cpp PimCalendarTest.cpp PimCalendarDayTest.cpp PimCalendarWeekTest.cpp PimCalendarMonthTest.cpp PimEventEditTest.cpp PimContactsTest.cpp PimSearchResultsTest.cpp PimTemplatesTest.cpp PimStyledEditTest.cpp PimStyledDocTest.cpp PimWordsTest.cpp PimTimelineTest.cpp PimTodayTest.cpp PimWeatherTest.cpp PimWeatherViewTest.cpp PimTimeZoneTest.cpp
   ${REPO_ROOT}/test/pim_store/HostMemory.cpp ${REPO_ROOT}/test/pim_store/MemoryFileSystem.cpp
   ${PIM_UI_SOURCES} ${PIM_STORE_SOURCES})
 # ArduinoJson 7.4.2 as pinned in platformio.ini, headers only (the same
@@ -11,7 +11,8 @@ FetchContent_Declare(arduinojson GIT_REPOSITORY https://github.com/bblanchon/Ard
                      SOURCE_SUBDIR no-build)
 FetchContent_MakeAvailable(arduinojson)
 target_include_directories(PimUiTest SYSTEM PRIVATE ${arduinojson_SOURCE_DIR}/src)
-target_compile_definitions(PimUiTest PRIVATE PIM_WEATHER_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/weather")
+target_compile_definitions(PimUiTest PRIVATE PIM_WEATHER_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/weather"
+  PIM_TIMEZONES_SOURCE="${REPO_ROOT}/src/util/Timezones.cpp")
 target_link_libraries(PimUiTest PRIVATE crosspoint_test_common GTest::gtest_main)
 target_include_directories(PimUiTest PRIVATE ${REPO_ROOT}/lib/PimUi/include ${REPO_ROOT}/lib/PimUi/src
   ${REPO_ROOT}/lib/PimStore/include ${REPO_ROOT}/lib/PimStore/src)

@@ -2,6 +2,20 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 10.1: time zone evaluator)
+
+- Owner chose group 10 next, same way as before.
+- 10.1, built by a forked agent and checked here: `lib/PimUi`
+  `PimTimeZone.*` reads POSIX TZ rules and converts times without the
+  global TZ. Tests compare every `Timezones.cpp` zone with the C library
+  every half hour of 2026-2027 (0.14 s, no differences).
+- Reviews (two): nothing blocking. Fixed here: a test that could leave TZ
+  changed or pass with no zones; added Jerusalem and negative-time cases.
+  Recorded in D19 for 10.2/10.3: events store IANA names, so a name-to-table
+  map is needed; the device zone should use `ZoneTime` instead of the
+  global TZ.
+- 1,740 PC tests pass. Sizes unchanged (nothing calls it yet).
+
 ## 2026-12-12 (pim-apps-ui 9.3: the weather screens)
 
 - Built by a forked agent, checked here: the Weather app (Today, Day,
