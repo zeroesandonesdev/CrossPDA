@@ -73,6 +73,7 @@ ItemSummary summarise(const Item& item, uint32_t bodyLength) {
   if (item.allDay) s.flags |= ItemSummary::kAllDay;
   if (item.isPrivate) s.flags |= ItemSummary::kPrivate;
   if (!item.repeatRule.empty()) s.flags |= ItemSummary::kRepeats;
+  if (item.has(kRoleEvent) && !item.alarms.empty()) s.flags |= ItemSummary::kAlarms;
   if (item.trashedAt) {
     s.flags |= ItemSummary::kTrashed;
     s.trashedAt = *item.trashedAt;
@@ -170,6 +171,7 @@ PimStore::OpenResult PimStore::open() {
   loading = true;
   result.log = log.open(&loader);
   loading = false;
+  ++contentWrites;
   result.damagedFields = loader.damagedFields;
   if (result.log.status == Log::OpenStatus::Failed) {
     clearMemory();  // the scan may have stopped part way
@@ -239,6 +241,7 @@ bool PimStore::writeItem(Item& item, bool validate) {
     }
     if (!log.append(entry)) return false;
   }
+  ++contentWrites;
   remember(item);
   return true;
 }
@@ -323,7 +326,11 @@ bool PimStore::restoreItem(const RecordId& id) {
   return setTrashed(id, false, 0);
 }
 
-bool PimStore::appendRecord(Entry& entry) { return writable() && log.append(entry); }
+bool PimStore::appendRecord(Entry& entry) {
+  if (!writable() || !log.append(entry)) return false;
+  ++contentWrites;
+  return true;
+}
 
 bool PimStore::deleteRecord(uint8_t type, const RecordId& id) {
   if (!writable()) return false;
@@ -331,7 +338,9 @@ bool PimStore::deleteRecord(uint8_t type, const RecordId& id) {
   marker.type = type;
   marker.flags = kFlagDeleted;
   marker.id = id;
-  return log.append(marker);
+  if (!log.append(marker)) return false;
+  ++contentWrites;
+  return true;
 }
 
 // Links at either end go first, so a cut part way never leaves a link to a

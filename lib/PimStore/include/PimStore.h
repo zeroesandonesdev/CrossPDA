@@ -24,6 +24,7 @@ struct ItemSummary {
     kPrivate = 8,
     kRepeats = 16,
     kTrashed = 32,
+    kAlarms = 64,  // an event with at least one alarm
   };
   static constexpr uint16_t kNoTime = 0xFFFF;
 
@@ -189,10 +190,14 @@ class PimStore {
   // `visit` must not change the store.
   void forEachItem(const std::function<void(const ItemSummary&)>& visit) const;
   size_t itemCount() const { return items.size(); }  // including deleted ones
+  // Changes with every write except settings, and on open: a cache of what
+  // items, links or notebooks give is stale when this differs.
+  uint32_t contentVersion() const { return contentWrites; }
 
   // Settings records (docs/pim-record-format.md, "0x14 Settings"): one per
   // area, fields kept as raw tagged values.
   bool readSettings(uint8_t area, PVector<RawField>& out) const;
+  // Doesn't change contentVersion(): settings aren't items.
   bool writeSettings(uint8_t area, const PVector<RawField>& fields);
   // The stored label, or empty: the screens then show their own default.
   PString customLabel(int index) const;  // index 0-3
@@ -406,6 +411,7 @@ class PimStore {
   IdMap<RepeatInfo> repeats;
   PVector<TimeEntry> times;
   bool loading = false;  // the time index is rebuilt after open, not per record
+  uint32_t contentWrites = 0;
   SettingsMap settings;
   size_t textBudget = kDefaultTextBudget;
   size_t bodyBytes = 0;

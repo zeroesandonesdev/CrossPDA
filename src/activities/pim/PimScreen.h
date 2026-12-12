@@ -7,6 +7,7 @@
 #include <PimFrameLayout.h>
 #include <PimList.h>
 #include <PimTemplates.h>
+#include <PimWake.h>
 
 #include <atomic>
 
@@ -198,6 +199,7 @@ class PimScreen : public Activity, protected UiAppHost {
   void checkClockDue();
   void timerNotice();
   void alarmNotice(const pim::ui::DueAlarm& due);
+  void eventNotice(const pim::ui::EventAlarm& due, const pim::ui::LocalTime& device);
   // The Back button and the Back action: onBack(), else the history.
   void goBack();
   // The action for this frame's button presses, or None; offers Left and

@@ -731,7 +731,8 @@ It arms a wake before every deep sleep.
   - wakes and re-reads the BM8563;
   - repeats until less than a minute remains, then sleeps the rest.
 
-  Wakes grow fewer as the due time nears; an 8-hour wait takes about 8 hops.
+  Wakes grow fewer as the due time nears; an 8-hour wait takes 4 hops (7.2 h,
+  43 min, 4.3 min, 29 s), about one more for each tenfold longer wait.
 
 **Hop wakes stay invisible:** the boot path in `main.cpp` reads the wake cause.
 A hop wake that is not yet due re-arms and sleeps again without drawing or
@@ -758,6 +759,24 @@ notices are kept in a state record for the Now block.
   while an alarm is on or a timer is running. Running numbers push only
   their area each second, with their own counter (a whole-screen clean
   after 120). Waking from sleep is 10.3/10.4.
+
+- **As built (10.3, 2026-12-12):** `lib/PimUi` `PimWake.*`: `nextWake()`
+  takes the earliest of event alarms, the alarm clock, the timer and the
+  snooze; `planSleep()`/`nextHop()` give the hop plan (90% of the time left,
+  the rest under a minute; ±5% drift overshoots at most 3 s). With nothing
+  due within 7 days it plans a silent recheck. Event alarms search only
+  events that have alarms (`ItemSummary::kAlarms`, derived at load), honour
+  the event's zone, count all-day alarms from 00:00, and ring at most 28
+  days early (owner). Notified cursors live in `PimService`; while awake
+  they follow the clock, so an alarm time already past when an event is
+  saved never rings. For 10.4: `PimService::seedCursors(sleepStartMs)`
+  after a timed wake rings alarms missed while asleep, once (a repeating
+  alarm only its latest time; at most 5 event alarms). Keep the sleep start
+  and the `WakeTarget` in RTC memory with a magic number; a hop wake runs
+  `planSleep` before the SD card or store, and only a due recheck opens the
+  store. Late notices still need "N minutes late" (pim-clock spec). The
+  notice is a popup with Done and Snooze (specs amended); one snooze slot
+  serves events and alarms.
 
 ### D16. Lock, PIN and private items
 
@@ -816,10 +835,20 @@ PC against known daylight-saving dates.
   (PimService, Today, Trash, notes, weather) use it instead of the global
   TZ. World clock places are stored as table indexes, like CrossPoint's own
   zone setting (the table is append-only).
-- **Still to decide in 10.3:** events store an IANA name
-  (`docs/pim-record-format.md`, field 773), but the table has only POSIX
-  rules and display names. A small IANA-name-to-table map is needed, with
-  unknown names shown as floating. Syncing world places would need it too.
+- **As built (10.3, 2026-12-12):** `lib/PimUi` `PimIanaZones.*` maps 238
+  IANA names (cities and common aliases) to table indexes, sorted, binary
+  search; unknown names are floating. Regenerate with
+  `test/pim_ui/clock/make_iana_map.py`. An opt-in test
+  (`PIM_TZDATA_CHECK=1`) compares each name with the host's zoneinfo through
+  2026-2027; it is off by default because CI tzdata updates would fail
+  unrelated changes. Vancouver, Edmonton, Winnipeg, Almaty and Chisinau are
+  left floating: tzdata 2026f has them leaving the table's rules (Vancouver
+  stays at UTC-7 from November 2026), so CrossPoint's "Los Angeles /
+  Vancouver", "Denver / Edmonton" and "Chicago / Winnipeg" entries are out
+  of date upstream. The table is append-only and shared with CrossPoint's
+  clock setting, so it is not changed here.
+- **Owner (2026-12-12):** zoned events are shown in this device's time
+  everywhere (calendar, Today, event view), as phones do: task 10.5.
 
 ### D20. Fonts
 
@@ -1330,7 +1359,7 @@ text; first and last name are separate entries.
   Pro panel. → A build flag falls back to fast full-buffer refresh (D7). Test
   both early, with the frame.
 - **[Hop wakes cost battery]** Each hop is a short boot. → Hops get fewer as the
-  due time nears, about 8 for an 8-hour wait. Prefer the BM8563 interrupt if
+  due time nears, 4 for an 8-hour wait. Prefer the BM8563 interrupt if
   hardware check 1.1 finds it wired.
 - **[Wi-Fi on wake slows the first screen]** → Today is drawn from the cache
   first, the fetch runs after it with a 20-second limit, and only the weather

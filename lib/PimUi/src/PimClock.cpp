@@ -133,7 +133,7 @@ int64_t nextAlarmTime(const Alarm& alarm, const LocalTime& zone, const int64_t a
 }
 
 DueAlarm nextDueAlarm(const ClockSettings& settings, const ClockState& state, const LocalTime& zone,
-                      const DueCursor& after, const int64_t toMs) {
+                      const DueCursor& after, const int64_t toMs, const int64_t latestBy) {
   DueAlarm best;
   const auto consider = [&](const int64_t at, const int order) {
     if (at == 0 || at > toMs) return;
@@ -143,15 +143,20 @@ DueAlarm nextDueAlarm(const ClockSettings& settings, const ClockState& state, co
     }
   };
   if (state.snoozeUntil != 0) {
-    consider(afterCursor(after, 0,
-                         [&](const int64_t from) { return state.snoozeUntil > from ? state.snoozeUntil : 0; }),
-             0);
+    consider(
+        afterCursor(after, 0, [&](const int64_t from) { return state.snoozeUntil > from ? state.snoozeUntil : 0; }), 0);
   }
   for (size_t i = 0; i < settings.alarms.size(); ++i) {
     const int order = static_cast<int>(i) + 1;
-    consider(afterCursor(after, order,
-                         [&](const int64_t from) { return nextAlarmTime(settings.alarms[i], zone, from); }),
-             order);
+    int64_t at =
+        afterCursor(after, order, [&](const int64_t from) { return nextAlarmTime(settings.alarms[i], zone, from); });
+    // Missed times: the last one only. A daily alarm takes 366 steps a year.
+    for (int step = 0; at != 0 && at <= latestBy && step < 400; ++step) {
+      const int64_t later = nextAlarmTime(settings.alarms[i], zone, at);
+      if (later == 0 || later > latestBy) break;
+      at = later;
+    }
+    consider(at, order);
   }
   return best;
 }

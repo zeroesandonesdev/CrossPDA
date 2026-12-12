@@ -4,16 +4,15 @@
 
 #include <cstdlib>
 #include <ctime>
-#include <fstream>
-#include <regex>
-#include <sstream>
 #include <string>
 #include <vector>
 
+#include "TimezoneTable.h"
+
 using pim::ui::parsePosixZone;
 using pim::ui::PosixZone;
-using pim::ui::ZoneTime;
 using pim::ui::zoneOffsetAt;
+using pim::ui::ZoneTime;
 
 namespace {
 
@@ -27,26 +26,8 @@ ZoneTime zoneOf(const char* text) {
   return ZoneTime(zone);
 }
 
-struct TableEntry {
-  std::string name;
-  std::string tz;
-  int quarterHours;
-};
-
-// The zones of src/util/Timezones.cpp, read from the source: the table
-// file itself needs the firmware's settings.
-std::vector<TableEntry> tableEntries() {
-  std::ifstream file(PIM_TIMEZONES_SOURCE);
-  std::stringstream text;
-  text << file.rdbuf();
-  const std::string source = text.str();
-  const std::regex entry(R"re(\{"([^"]+)",\s*"([^"]+)",\s*(-?\d+)\})re");
-  std::vector<TableEntry> entries;
-  for (auto it = std::sregex_iterator(source.begin(), source.end(), entry); it != std::sregex_iterator(); ++it) {
-    entries.push_back({(*it)[1], (*it)[2], std::stoi((*it)[3])});
-  }
-  return entries;
-}
+using TableEntry = timezone_table::Entry;
+std::vector<TableEntry> tableEntries() { return timezone_table::entries(); }
 
 // Checks a change at `at` (UTC seconds) from offset `before` to `after`.
 void expectChange(const char* tz, const int64_t at, const int32_t before, const int32_t after) {
@@ -259,9 +240,9 @@ TEST(PimTimeZone, RuleForms) {
 
 TEST(PimTimeZone, RejectsBadText) {
   PosixZone zone;
-  for (const char* bad : {"", "GM0", "GMT", "GMT+", "GMT25", "EST5EDT,M3.2.0", "CET-1CEST,M13.1.0,M10.5.0",
-                          "CET-1CEST,M3.6.0,M10.5.0", "CET-1CEST,M3.5.7,M10.5.0", "CET-1CEST,J0,M10.5.0",
-                          "CET-1CEST,M3.5.0/200,M10.5.0", "<+03-3", "UTC0 extra"}) {
+  for (const char* bad :
+       {"", "GM0", "GMT", "GMT+", "GMT25", "EST5EDT,M3.2.0", "CET-1CEST,M13.1.0,M10.5.0", "CET-1CEST,M3.6.0,M10.5.0",
+        "CET-1CEST,M3.5.7,M10.5.0", "CET-1CEST,J0,M10.5.0", "CET-1CEST,M3.5.0/200,M10.5.0", "<+03-3", "UTC0 extra"}) {
     EXPECT_FALSE(parsePosixZone(bad, zone)) << bad;
   }
   EXPECT_FALSE(parsePosixZone(nullptr, zone));

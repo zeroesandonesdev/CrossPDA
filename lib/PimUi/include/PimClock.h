@@ -60,9 +60,11 @@ struct DueAlarm {
   int64_t at = 0;
   int order = -1;  // -1: nothing due
 };
-// The first alarm or snooze after `after` and at or before `toMs`.
+// The first alarm or snooze after `after` and at or before `toMs`. An alarm
+// with several times after `after` and at or before `latestBy` counts only
+// at the last of them: a daily alarm missed for a week rings once.
 DueAlarm nextDueAlarm(const ClockSettings& settings, const ClockState& state, const LocalTime& zone,
-                      const DueCursor& after, int64_t toMs);
+                      const DueCursor& after, int64_t toMs, int64_t latestBy = 0);
 // After alarm `index` has rung: a one-time alarm is turned off.
 void alarmRang(ClockSettings& settings, size_t index);
 // Rings `alarm`'s time and label again at `untilMs`.

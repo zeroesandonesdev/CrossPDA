@@ -39,7 +39,7 @@ The user SHALL be able to set alarms with a time, repeat days and a label, and t
 - **THEN** it is due at 07:00 on the next weekday
 
 ### Requirement: Alarms and timers notify on screen
-When an alarm or timer is due, the device SHALL wake, show a full-screen notice with Dismiss and Snooze (or +5 minutes for timers), and flash the frontlight if the user has enabled flashing. The notice SHALL stay until dismissed or, after one minute with no interaction, the device SHALL sleep and the notice SHALL appear in the timeline's Now block.
+When an alarm or timer is due, the device SHALL wake and show a notice over the current screen with Done and Snooze (or +5 minutes for timers), on any organiser screen, never replacing a popup the user has open, and flash the frontlight if the user has enabled flashing. The notice SHALL stay until dismissed or, after one minute with no interaction, the device SHALL sleep and the notice SHALL appear in the timeline's Now block. One snooze SHALL wait at a time; a new snooze replaces it.
 
 #### Scenario: Missed timer
 - **GIVEN** a timer ends while nobody is looking

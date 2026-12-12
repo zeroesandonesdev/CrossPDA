@@ -59,6 +59,8 @@ void PimService::begin() {
   // Alarms are checked from now; a snooze already past rings late
   // (PimScreen::checkClockDue).
   dueCursor = pim::ui::DueCursor{clock.nowMs(), INT_MAX};
+  eventCursor = pim::ui::eventCursorAt(clock.nowMs());
+  nextEventUntil = 0;
   updateClockMark();
   pim::ui::loadLearnedWords(pimStore, learned);
   pimStore.setSaveHooks([this](const pim::Item* before, const pim::Item& after) { learnFrom(before, after); },
@@ -205,6 +207,69 @@ bool PimService::setClockState(const pim::ui::ClockState& state) {
   }
   updateClockMark();
   return true;
+}
+
+namespace {
+constexpr int64_t kEventSearchMs = 24 * 3600 * 1000LL;
+}
+
+void PimService::seedCursors(const int64_t fromMs) {
+  const int64_t nowMs = clock.nowMs();
+  if (fromMs <= 0 || nowMs <= 0 || fromMs > nowMs) return;
+  dueCursor = pim::ui::DueCursor{fromMs, INT_MAX};
+  eventCursor = pim::ui::eventCursorAt(fromMs);
+  catchUp = pim::ui::EventCatchUp{nowMs, 0};
+  nextEventUntil = 0;
+}
+
+void PimService::resetCursorsIfAhead(const int64_t nowMs) {
+  if (dueCursor.at <= 0 || dueCursor.at > nowMs) dueCursor = pim::ui::DueCursor{nowMs, INT_MAX};
+  if (eventCursor.at <= 0 || eventCursor.at > nowMs) {
+    eventCursor = pim::ui::eventCursorAt(nowMs);
+    nextEventUntil = 0;
+  }
+}
+
+const pim::ui::EventAlarm* PimService::dueEventAlarm(const int64_t nowMs) {
+  if (!opened || nowMs <= 0) return nullptr;
+  resetCursorsIfAhead(nowMs);
+  char zone[sizeof(nextEventZone)];
+  pim_time::deviceRule(zone, sizeof(zone));
+  const bool stale = nextEventUntil == 0 || nowMs > nextEventUntil || nextEventVersion != pimStore.contentVersion() ||
+                     std::strcmp(zone, nextEventZone) != 0 || (nextEvent.at != 0 && !(eventCursor < nextEvent));
+  if (stale) {
+    const unsigned long start = millis();
+    const pim_time::DeviceLocalTime device;
+    nextEventUntil = nowMs + kEventSearchMs;
+    nextEvent = pim::ui::nextEventAlarm(pimStore, device, pim_time::tableRule, eventCursor, catchUp, nextEventUntil);
+    nextEventVersion = pimStore.contentVersion();
+    std::memcpy(nextEventZone, zone, sizeof(zone));
+    LOG_DBG("PIM", "Next event alarm searched in %lu ms", millis() - start);
+  }
+  if (nextEvent.at != 0 && nextEvent.at <= nowMs) return &nextEvent;
+  // Nothing due up to now, so nothing before now is left to show.
+  if (eventCursor.at < nowMs) eventCursor = pim::ui::eventCursorAt(nowMs);
+  return nullptr;
+}
+
+void PimService::eventAlarmShown(const pim::ui::EventAlarm& shown) {
+  if (shown.at < catchUp.until && catchUp.shown < UINT8_MAX) ++catchUp.shown;
+  eventCursor = shown;
+}
+
+pim::ui::WakeTarget PimService::nextWake() {
+  if (!opened) return pim::ui::WakeTarget{};
+  const int64_t nowMs = clock.nowMs();
+  if (nowMs <= 0) return pim::ui::WakeTarget{};
+  const unsigned long start = millis();
+  const pim_time::DeviceLocalTime device;
+  resetCursorsIfAhead(nowMs);
+  const pim::ui::WakeTarget target =
+      pim::ui::nextWake(&pimStore, currentSettings.clock, currentSettings.clockState, shownTimerEnd, device,
+                        pim_time::tableRule, dueCursor, eventCursor, nowMs);
+  LOG_INF("PIM", "Next wake in %lld s (%s), worked out in %lu ms", static_cast<long long>((target.at - nowMs) / 1000),
+          target.notify ? "due" : "recheck", millis() - start);
+  return target;
 }
 
 void PimService::updateClockMark() {

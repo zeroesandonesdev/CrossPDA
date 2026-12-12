@@ -4,6 +4,8 @@
 
 #include <PimTimeZone.h>
 
+#include <cstddef>
+
 // The device's time zone for organiser times (design D19).
 namespace pim_time {
 
@@ -21,8 +23,14 @@ class DeviceLocalTime final : public pim::ui::LocalTime {
   pim::ui::ZoneTime zone;
 };
 
+// The device's zone rule as text (timezones::activeRule); 48 bytes fit.
+void deviceRule(char* out, size_t size);
 // The device's zone rule, parsed; UTC if it doesn't parse.
 pim::ui::PosixZone deviceZone();
+
+// The rule of the time zone table's entry `index`, or null past its end:
+// the lookup for event time zones (pim::ui::ZoneRuleLookup).
+const char* tableRule(uint8_t index);
 
 }  // namespace pim_time
 

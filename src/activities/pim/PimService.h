@@ -12,6 +12,7 @@
 #include <PimSettings.h>
 #include <PimStatusStrip.h>
 #include <PimStore.h>
+#include <PimWake.h>
 #include <PimWords.h>
 
 #include <atomic>
@@ -139,6 +140,25 @@ class PimService {
   pim::ui::DueCursor& clockDueCursor() { return dueCursor; }
   int64_t& timerNoticeShown() { return shownTimerEnd; }
   int64_t& lateSnoozeShown() { return shownLateSnooze; }
+  // Alarms are checked from when the store opens. After a timed wake, call
+  // this with the time sleep began, so what fell due while asleep rings
+  // late, once: each repeating alarm's last time only, and at most
+  // kCatchUpEvents event alarms. Loop task only.
+  void seedCursors(int64_t fromMs);
+  // A cursor ahead of `nowMs` (the clock was set, or moved back) starts again
+  // from `nowMs`.
+  void resetCursorsIfAhead(int64_t nowMs);
+  // Event alarms (design D15): the next one due at or before `nowMs`, if
+  // any, after the last one shown. The search is kept until the store or the
+  // device zone changes or a day passes, so the check each second reads
+  // nothing. With nothing due, the cursor moves on to `nowMs`: an alarm
+  // time already past when an event is saved or imported doesn't ring.
+  const pim::ui::EventAlarm* dueEventAlarm(int64_t nowMs);
+  void eventAlarmShown(const pim::ui::EventAlarm& shown);
+  // What to arm before deep sleep: the next timer end, alarm, snooze or
+  // event alarm after those shown, or a recheck in a week (design D15).
+  // Call it on the loop task with the store open.
+  pim::ui::WakeTarget nextWake();
 
  private:
   PimService();
@@ -172,6 +192,12 @@ class PimService {
   pim::ui::DueCursor dueCursor;
   int64_t shownTimerEnd = 0;
   int64_t shownLateSnooze = 0;
+  pim::ui::EventAlarm eventCursor;
+  pim::ui::EventAlarm nextEvent;  // at 0: none before nextEventUntil
+  int64_t nextEventUntil = 0;     // how far nextEvent was searched
+  uint32_t nextEventVersion = 0;  // the store's contentVersion() then
+  char nextEventZone[48] = {};    // the device zone's rule then
+  pim::ui::EventCatchUp catchUp;
   pim::ui::LearnedWords learned;
   bool learnedUnsaved = false;
   unsigned long learnedSavedAt = 0;  // millis()

@@ -154,22 +154,64 @@ void PimScreen::checkClockDue() {
     timerNotice();
     return;
   }
+  PIM_SERVICE.resetCursorsIfAhead(now);
   pim::ui::DueCursor& cursor = PIM_SERVICE.clockDueCursor();
-  if (cursor.at <= 0 || cursor.at > now) cursor = pim::ui::DueCursor{now, INT_MAX};  // clock set, or moved back
   // A snooze that came due before the cursor (while the device slept, or
   // before the clock moved back) rings late, once.
   if (state.snoozeUntil != 0 && state.snoozeUntil <= cursor.at && PIM_SERVICE.lateSnoozeShown() != state.snoozeUntil) {
     alarmNotice(pim::ui::DueAlarm{state.snoozeUntil, 0});
     return;
   }
+  // Alarm clock and event alarms in time order; the other waits its turn.
   const pim_time::DeviceLocalTime zone;
-  const pim::ui::DueAlarm due = pim::ui::nextDueAlarm(settings.clock, state, zone, cursor, now);
-  if (due.order < 0) {
-    cursor = pim::ui::DueCursor{now, INT_MAX};
+  const pim::ui::DueAlarm due = pim::ui::nextDueAlarm(settings.clock, state, zone, cursor, now, now);
+  const pim::ui::EventAlarm* event = PIM_SERVICE.dueEventAlarm(now);
+  if (due.order >= 0 && (event == nullptr || due.at <= event->at)) {
+    cursor = pim::ui::DueCursor{due.at, due.order};
+    alarmNotice(due);
     return;
   }
-  cursor = pim::ui::DueCursor{due.at, due.order};
-  alarmNotice(due);
+  if (due.order < 0) cursor = pim::ui::DueCursor{now, INT_MAX};
+  if (event == nullptr) return;
+  const pim::ui::EventAlarm shown = *event;
+  PIM_SERVICE.eventAlarmShown(shown);
+  eventNotice(shown, zone);
+}
+
+// The event's start in device time and its title; Snooze rings them again
+// later as an alarm.
+void PimScreen::eventNotice(const pim::ui::EventAlarm& due, const pim::ui::LocalTime& device) {
+  const pim::ItemSummary* summary = PIM_SERVICE.store().summary(due.item);
+  if (summary == nullptr) return;
+  pim::ui::Alarm alarm;
+  alarm.label.assign(summary->title.data(),
+                     pim::ui::utf8Cut(summary->title.data(), summary->title.size(), pim::ui::kAlarmLabelMax));
+  char message[pim::ui::kAlarmLabelMax + pim::ui::kDateTextSize + 4];
+  uint32_t date = 0;
+  uint16_t minute = 0;
+  if (due.allDay) {
+    // All day: the date, and a snooze shows the time it was due.
+    pim::ui::formatDate(message, pim::ui::kDateTextSize, due.date, pim::ui::DateStyle::Short,
+                        PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
+    device.split(due.at, date, minute);
+  } else {
+    device.split(due.startMs, date, minute);
+    pim::ui::formatTime(message, sizeof(message), minute, SETTINGS.clockFormat != 1, pim::ui::kEnglishDateNames);
+  }
+  alarm.minute = minute;
+  const size_t used = std::strlen(message);
+  std::snprintf(message + used, sizeof(message) - used, "  %s", alarm.label.c_str());
+  confirmAction(
+      tr(STR_PIM_ALARM), message, tr(STR_PIM_SNOOZE),
+      [this, alarm] {
+        const int64_t now = PIM_SERVICE.nowMs();
+        if (now <= 0) return;
+        pim::ui::ClockState again = PIM_SERVICE.settings().clockState;
+        pim::ui::snoozeAlarm(again, alarm, now + static_cast<int64_t>(pim::ui::kSnoozeSeconds) * 1000);
+        if (!PIM_SERVICE.setClockState(again)) LOG_ERR("PIM", "Clock state not saved");
+        requestUpdate();
+      },
+      tr(STR_DONE));
 }
 
 // The timer is done once its notice shows; +5 min runs it again from now.

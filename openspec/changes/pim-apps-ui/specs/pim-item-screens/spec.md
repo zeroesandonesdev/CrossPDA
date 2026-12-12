@@ -333,12 +333,17 @@ Editing or deleting an occurrence of a repeating event SHALL ask whether to chan
 - **THEN** only that date's training moves
 
 ### Requirement: On-screen alarms
-If the device can wake on a timer, an event alarm SHALL wake the device at the alarm time, show the event full screen, and offer Dismiss and Snooze. With no interaction, the device SHALL return to sleep after one minute with the alarm still listed on Today. If timer wake is not possible, alarms SHALL be shown when the device is next woken.
+If the device can wake on a timer, an event alarm SHALL wake the device at the alarm time and show a notice with the event's start (in this device's time) and title, offering Done and Snooze. With no interaction, the device SHALL return to sleep after one minute with the alarm still listed on Today. If timer wake is not possible, alarms SHALL be shown when the device is next woken. Alarms on all-day events SHALL count from 00:00 on the event's day. An alarm set more than 28 days before its event SHALL ring 28 days before. Event alarms arrive by sync or import; this build has no screen for setting them.
 
 #### Scenario: Alarm while asleep
 - **GIVEN** an event at 10:00 with a 10-minute alarm and the device asleep
 - **WHEN** it is 09:50
-- **THEN** the device wakes and shows the event full screen
+- **THEN** the device wakes and shows the alarm notice for the event
+
+#### Scenario: Long lead
+- **GIVEN** an event on 20 March with an alarm 6 weeks before
+- **WHEN** it is 20 February
+- **THEN** the alarm notice for the event shows
 
 ### Requirement: Contacts list
 The Contacts list SHALL show contacts sorted by last name, then first name, with company, and jump to a letter. The detail screen SHALL show all contact fields that have values, with custom fields under their shared labels.

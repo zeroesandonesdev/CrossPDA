@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 10.3: the wake scheduler)
+
+- Built by a forked agent in two passes, checked here: `PimWake.*` (next
+  wake from event alarms, alarm clock, timer and snooze; the hop plan),
+  `PimIanaZones.*` (238 IANA names to table indexes, with its generator),
+  event alarm notices on any organiser screen while awake.
+- Owner: zoned events shown in device time everywhere (new task 10.5);
+  alarms more than 28 days before an event ring 28 days before.
+- Reviews (two), fixed: the alarm a timed wake is for would be skipped as
+  past (`seedCursors` for 10.4, with catch-up limits); the cache ignored a
+  device zone change; an import could ring a burst of past alarms; the
+  zoneinfo test would break CI on tzdata updates (now opt-in); the map
+  moved to its own file. Specs amended: popup notices with Done and Snooze,
+  one snooze slot, all-day alarms from 00:00, the 28-day limit, no screen
+  for setting event alarms; D15's hop count is 4 for 8 hours.
+- Found: tzdata 2026f has Vancouver at UTC-7 all year from November 2026;
+  CrossPoint's table still pairs it with Los Angeles (also Edmonton,
+  Winnipeg). Left floating in the map; an upstream matter.
+- Emulator (store backed up and restored): a 5-minute event alarm rang on
+  Notes, before and after the rework; not again after a restart.
+- 1,772 PC tests pass (one opt-in skipped). Sizes: default 5,479,361 B
+  (unchanged), x4pro 5,863,638 B.
+
 ## 2026-12-12 (pim-apps-ui 10.2: the Clock app)
 
 - Built by a forked agent in three passes, checked here: World, Stopwatch,
