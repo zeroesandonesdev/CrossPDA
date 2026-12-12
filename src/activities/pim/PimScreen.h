@@ -191,6 +191,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // (the lock screen). Render task.
   virtual bool showsStatusMarks() const { return true; }
   pim::ui::AppSlot appSlot() const { return currentApp; }
+  // Whether the strip shows this screen's app slot selected. Screens under the
+  // Launcher (Clock, Settings, ...) share the first slot's app but are not
+  // Today, so only Today itself selects it.
+  virtual bool highlightsAppSlot() const { return currentApp != pim::ui::AppSlot::Today; }
   // Runs a button action, or an action bar entry that means the same.
   void runButtonAction(pim::ui::ButtonAction action);
   // A button action (design D5). Return true if handled; otherwise the frame
@@ -203,7 +207,7 @@ class PimScreen : public Activity, protected UiAppHost {
  private:
   // Created on first use, so screens without choices don't pay for it.
   std::unique_ptr<OptionPopup> popup;
-  // The same for every screen (design D4): Home, or an app's list if it exists.
+  // The same for every screen (design D4): Today, or an app's list if it exists.
   void onAppSlot(pim::ui::AppSlot slot);
   // On any organiser screen, once a second: shows the notice of a timer that
   // has ended or an alarm or snooze that is due (spec pim-clock "Alarms and

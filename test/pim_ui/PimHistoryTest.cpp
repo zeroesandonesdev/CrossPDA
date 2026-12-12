@@ -17,7 +17,7 @@ HistoryEntry entry(uint8_t screen, AppSlot app, uint8_t itemByte = 0) {
   return e;
 }
 
-const HistoryEntry kHomeEntry = entry(kHome, AppSlot::Home);
+const HistoryEntry kHomeEntry = entry(kHome, AppSlot::Today);
 
 }  // namespace
 

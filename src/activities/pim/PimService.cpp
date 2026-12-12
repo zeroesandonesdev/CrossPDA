@@ -173,7 +173,7 @@ bool PimService::setAppearance(const pim::ui::AppearanceSettings& appearance) {
 
 bool PimService::setHome(const pim::ui::HomeSettings& home) {
   const pim::ui::HomeSettings& now = currentSettings.home;
-  if (home.home == now.home && home.pinnedNotebooks == now.pinnedNotebooks &&
+  if (home.pinnedNotebooks == now.pinnedNotebooks &&
       pim::ui::sameTimelineSettings(home.timeline, now.timeline) &&
       pim::ui::sameWidgetSettings(home.widgets, now.widgets)) {
     return true;

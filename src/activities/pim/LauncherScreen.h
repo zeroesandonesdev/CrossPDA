@@ -12,8 +12,8 @@
 class LauncherScreen final : public PimScreen {
  public:
   LauncherScreen(GfxRenderer& renderer, MappedInputManager& mappedInput);
-  // When it is the chosen home screen, the Home gesture stays here.
-  bool isHomeActivity() const override;
+  // The home screen: the Home gesture and Home button stay here.
+  bool isHomeActivity() const override { return true; }
 
  protected:
   const char* title() const override;

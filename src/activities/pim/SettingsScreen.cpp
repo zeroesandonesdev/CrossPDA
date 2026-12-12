@@ -14,7 +14,7 @@ constexpr size_t kRowCount = SETTINGS_SECTION_COUNT + 1;  // the sections, then 
 }  // namespace
 
 SettingsScreen::SettingsScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : PimScreen("PimSettingsTop", renderer, mappedInput, pim::ui::AppSlot::Home) {}
+    : PimScreen("PimSettingsTop", renderer, mappedInput, pim::ui::AppSlot::Today) {}
 
 const char* SettingsScreen::title() const { return tr(STR_SETTINGS_TITLE); }
 

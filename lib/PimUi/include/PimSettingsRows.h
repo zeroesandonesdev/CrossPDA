@@ -3,7 +3,7 @@
 // The rows of the organiser's settings and how a choice changes PimSettings.
 // The Organiser, Organiser buttons and Typing pages list their rows here
 // (the Organiser page's Weather row opens the Weather page);
-// the Home screen, Date order, First weekday, Typing and Organiser buttons
+// the Date order, First weekday, Typing and Organiser buttons
 // rows are shown in Settings' General and Controls, Status bar position in Reader (design D37). The screens in
 // src/activities/pim draw the rows and labels and save the area applySettingChoice() names.
 #include <cstddef>
@@ -26,7 +26,6 @@ enum class SettingsPage : uint8_t {
 };
 
 enum class SettingRow : uint8_t {
-  HomeScreen,
   Density,
   FullRefresh,
   RefreshEvery,  // only shown with FullRefresh::EveryNChanges

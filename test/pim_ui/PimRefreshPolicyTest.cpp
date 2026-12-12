@@ -101,9 +101,9 @@ TEST(PimRefreshPolicy, LivePushesCleanThemselves) {
   settings.fullRefresh = FullRefresh::OnlyWhenAsked;
   EXPECT_EQ(policy.onLivePush(settings), PanelRefresh::Fast);
   settings.fullRefresh = FullRefresh::OnAppSwitch;
-  EXPECT_EQ(policy.onScreenRedraw(settings, AppSlot::Home, 1, true, false), PanelRefresh::Clean);
+  EXPECT_EQ(policy.onScreenRedraw(settings, AppSlot::Today, 1, true, false), PanelRefresh::Clean);
   for (uint16_t i = 1; i < kLivePushesBeforeClean; ++i) ASSERT_EQ(policy.onLivePush(settings), PanelRefresh::Fast);
-  EXPECT_EQ(policy.onScreenRedraw(settings, AppSlot::Home, 1, false, false), PanelRefresh::Fast);
+  EXPECT_EQ(policy.onScreenRedraw(settings, AppSlot::Today, 1, false, false), PanelRefresh::Fast);
   EXPECT_EQ(policy.onLivePush(settings), PanelRefresh::Clean);
   EXPECT_EQ(policy.onLivePush(settings), PanelRefresh::Fast);
 }

@@ -22,7 +22,7 @@ constexpr int16_t kRowHeight = pim::ui::kMinTouchSize;
 }  // namespace
 
 WeatherPlacesScreen::WeatherPlacesScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : PimScreen("PimWeatherPlaces", renderer, mappedInput, pim::ui::AppSlot::Home) {}
+    : PimScreen("PimWeatherPlaces", renderer, mappedInput, pim::ui::AppSlot::Today) {}
 
 const char* WeatherPlacesScreen::title() const { return tr(STR_PIM_WEATHER); }
 

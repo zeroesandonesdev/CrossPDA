@@ -20,7 +20,7 @@ constexpr int16_t kRowHeight = pim::ui::kMinTouchSize;
 
 SettingsSectionScreen::SettingsSectionScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                              const SettingsSection section, const ControlsGroup group)
-    : PimScreen("PimSettingsSection", renderer, mappedInput, pim::ui::AppSlot::Home),
+    : PimScreen("PimSettingsSection", renderer, mappedInput, pim::ui::AppSlot::Today),
       section(section < SettingsSection::End ? section : SettingsSection::General),
       group(group),
       rows(renderer, mappedInput, choicePopup(), *this, this->section, group) {}
@@ -46,7 +46,7 @@ void SettingsSectionScreen::copyRows() {
   RenderLock lock;
   snprintf(heading, sizeof(heading), "%s", rows.title());
   shownCount = 0;
-  // By what they affect (D37): Typing beside Keyboard layouts; Home screen,
+  // By what they affect (D37): Typing beside Keyboard layouts;
   // Date order and First weekday after Clock (before the update rows);
   // Organiser buttons beside Home Button Gestures.
   bool datesAdded = !general;
@@ -59,7 +59,6 @@ void SettingsSectionScreen::copyRows() {
     if (!datesAdded &&
         (isAction(setting, SettingAction::CheckForUpdates) || isAction(setting, SettingAction::SdFirmwareUpdate) ||
          isAction(setting, SettingAction::About))) {
-      addOrganiserRow(SettingRow::HomeScreen);
       addOrganiserRow(SettingRow::DateOrder);
       addOrganiserRow(SettingRow::FirstWeekday);
       datesAdded = true;
@@ -80,7 +79,6 @@ void SettingsSectionScreen::copyRows() {
   }
   if (!barAdded) addOrganiserRow(SettingRow::ReadingBarPosition);
   if (!datesAdded) {
-    addOrganiserRow(SettingRow::HomeScreen);
     addOrganiserRow(SettingRow::DateOrder);
     addOrganiserRow(SettingRow::FirstWeekday);
   }

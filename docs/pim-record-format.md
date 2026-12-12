@@ -376,7 +376,7 @@ choice for an existing setting needs a new tag.
 
 | Tag | Field | Type | Values (default first) |
 | --- | --- | --- | --- |
-| 1 | home screen | `u8` | 0 = Today, 1 = Launcher |
+| 1 | *(retired)* | `u8` | Was the home screen (0 = Today, 1 = Launcher). The home screen is now always the Launcher: firmware no longer writes this tag and drops it when read. Do not reuse tag 1. |
 | 2 | pinned notebook | `id`, repeated | In the order pinned, at most 8 (spec `pim-navigation` notebook picker; Today's pinned-notebooks widget). Absent = none. |
 | 3–8 | timeline shows: past events, completed tasks, notes created or edited, future events, tasks due, birthdays and anniversaries | `bool` | true (spec `pim-timeline` "What the timeline shows is configurable") |
 | 9 | timeline notebook | `id`, repeated | The timeline shows only these notebooks and the notebooks below them; at most 16. Absent = every notebook. A notebook that no longer exists is ignored; if none is left, every notebook is shown. |
@@ -395,8 +395,7 @@ choice for an existing setting needs a new tag.
 | 7 | recent notebook | `id`, repeated | Picked in the notebook picker, newest first, at most 3. Kept on this device. |
 
 A button field is written only when the user chose an action other than the
-default. Absent = the default: Home tap goes to the home screen (area 3) and
-Home hold to the other one, so these follow a change of home screen; Left
+default. Absent = the default: Home tap is Launcher and Home hold is Today; Left
 and Right taps are Previous and Next; holds are None. In the Calendar,
 Left and Right holds turn pages, whatever they are set to.
 

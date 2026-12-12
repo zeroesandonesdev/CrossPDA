@@ -8,12 +8,13 @@ weather widget gets its forecast.
 
 ## ADDED Requirements
 
-### Requirement: The home screen is the user's choice
-The user SHALL be able to choose the home screen: Today or Launcher. The choice SHALL persist across restarts. Today SHALL be the default.
+### Requirement: The Launcher is the home screen
+The organiser's home screen SHALL be the Launcher; there is no setting for it. Going home (the Home button by default, or Back with nothing to go back to) SHALL show the Launcher. Today SHALL be reached from the app strip.
 
-#### Scenario: Choosing the launcher
-- **WHEN** the user sets the home screen to Launcher and restarts the device
-- **THEN** going home shows the Launcher
+#### Scenario: Going home
+- **GIVEN** a note is open
+- **WHEN** the Home button is pressed
+- **THEN** the Launcher is shown
 
 ### Requirement: The launcher lists every app
 The Launcher SHALL show Calendar, Contacts, Tasks, Notes, Weather, Clock, Calculator, Books, Trash, Settings, Sync and Files, each opening with one tap. Sync SHALL be shown but disabled until a sync partner exists.
@@ -30,13 +31,13 @@ Today SHALL be the timeline defined in `pim-timeline`. Its Now block SHALL be ma
 - **THEN** the Now block shows Due tasks first from then on
 
 #### Scenario: Waking the device
-- **WHEN** the device wakes with Today as the home screen
-- **THEN** Today opens at the Now block
+- **WHEN** the device wakes and no book was open
+- **THEN** the Launcher is shown
 
 #### Scenario: Waking after reading
 - **GIVEN** the device went to sleep on page 112 of a book
-- **WHEN** it wakes with Today as the home screen
-- **THEN** the book opens at page 112, as in CrossPoint; Home from the book opens Today at the Now block
+- **WHEN** it wakes
+- **THEN** the book opens at page 112, as in CrossPoint; Home from the book opens the Launcher
 
 ### Requirement: Available widgets
 The widgets SHALL include: date and battery (the time is in the status strip); today's schedule or the next N days; due tasks (today, overdue, or all open including undated); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; rain warnings for outdoor events; and alarm and timer notices that have not been dismissed.

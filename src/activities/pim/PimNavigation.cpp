@@ -30,15 +30,13 @@
 
 namespace {
 
-pim::ui::HistoryEntry entryFor(const pim::ui::HomeScreen screen) {
+// The home screen's entry: the Launcher.
+pim::ui::HistoryEntry homeEntry() {
   pim::ui::HistoryEntry entry;
-  entry.screen = screen == pim::ui::HomeScreen::Today ? PimNavigation::kScreenToday : PimNavigation::kScreenLauncher;
-  entry.app = pim::ui::AppSlot::Home;
+  entry.screen = PimNavigation::kScreenLauncher;
+  entry.app = pim::ui::AppSlot::Today;
   return entry;
 }
-
-// The home screen's entry: at its Now page, for Today.
-pim::ui::HistoryEntry homeEntry() { return entryFor(PIM_SERVICE.settings().home.home); }
 
 std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRenderer& renderer,
                                       MappedInputManager& mappedInput);
@@ -141,25 +139,17 @@ std::unique_ptr<Activity> PimNavigation::homeScreen(GfxRenderer& renderer, Mappe
   return screen;
 }
 
-void PimNavigation::openHomeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
-                                   const pim::ui::HomeScreen which) {
-  if (which == PIM_SERVICE.settings().home.home) {
-    openApp(renderer, mappedInput, pim::ui::AppSlot::Home);
-    return;
-  }
-  const pim::ui::HistoryEntry other = entryFor(which);
-  PIM_SERVICE.history().resetTo(homeEntry(), &other);
-  activityManager.replaceActivity(makeScreen(other, renderer, mappedInput));
+void PimNavigation::openLauncher(GfxRenderer& renderer, MappedInputManager& mappedInput) {
+  activityManager.replaceActivity(homeScreen(renderer, mappedInput));
 }
 
 bool PimNavigation::openApp(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::ui::AppSlot app) {
-  if (app == pim::ui::AppSlot::Home) {
-    activityManager.replaceActivity(homeScreen(renderer, mappedInput));
-    return true;
-  }
   pim::ui::HistoryEntry list;
   list.app = app;
   switch (app) {
+    case pim::ui::AppSlot::Today:
+      list.screen = kScreenToday;  // at its Now page
+      break;
     case pim::ui::AppSlot::Notes:
       list.screen = kScreenNotes;
       break;
@@ -184,7 +174,7 @@ void PimNavigation::openScreen(GfxRenderer& renderer, MappedInputManager& mapped
                                const int64_t anchorTime) {
   pim::ui::HistoryEntry entry;
   entry.screen = screen;
-  entry.app = pim::ui::AppSlot::Home;
+  entry.app = pim::ui::AppSlot::Today;
   entry.anchor.time = anchorTime;
   PIM_SERVICE.history().push(entry);
   activityManager.replaceActivity(makeScreen(entry, renderer, mappedInput));

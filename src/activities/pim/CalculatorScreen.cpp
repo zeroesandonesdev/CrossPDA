@@ -72,7 +72,7 @@ bool sameState(const pim::ui::CalculatorState& a, const pim::ui::CalculatorState
 }  // namespace
 
 CalculatorScreen::CalculatorScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : PimScreen("PimCalculator", renderer, mappedInput, pim::ui::AppSlot::Home) {}
+    : PimScreen("PimCalculator", renderer, mappedInput, pim::ui::AppSlot::Today) {}
 
 const char* CalculatorScreen::title() const { return tr(STR_PIM_CALCULATOR); }
 

@@ -34,7 +34,6 @@ enum class FullRefresh : uint8_t { OnAppSwitch = 0, EveryNChanges = 1, OnlyWhenA
 enum class DateOrder : uint8_t { DayMonthYear = 0, MonthDayYear = 1, YearMonthDay = 2 };
 // ISO numbering: Monday = 1 ... Sunday = 7.
 enum class Weekday : uint8_t { Monday = 1, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday };
-enum class HomeScreen : uint8_t { Today = 0, Launcher = 1 };
 
 // The items an organiser screen's status strip shows (spec pim-appearance).
 constexpr uint8_t kStripDate = 1;
@@ -116,7 +115,6 @@ bool moveWidget(WidgetSettings& settings, WidgetKind widget, int direction);
 bool sameWidgetSettings(const WidgetSettings& a, const WidgetSettings& b);
 
 struct HomeSettings {
-  HomeScreen home = HomeScreen::Today;
   // Notebooks pinned in the picker, in pin order; Today's widget shows them too.
   PVector<RecordId> pinnedNotebooks;
   TimelineSettings timeline;

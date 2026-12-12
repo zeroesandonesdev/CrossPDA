@@ -122,7 +122,7 @@ TEST(PimSettingsRows, TimelineRows) {
 }
 
 TEST(PimSettingsRows, ChoicesRoundTrip) {
-  const SettingRow choosable[] = {SettingRow::HomeScreen,      SettingRow::Density,        SettingRow::FullRefresh,
+  const SettingRow choosable[] = {SettingRow::Density,        SettingRow::FullRefresh,
                                   SettingRow::RefreshEvery,    SettingRow::FirstWeekday,   SettingRow::DateOrder,
                                   SettingRow::HomeTap,         SettingRow::RightHold,      SettingRow::AutoCapitalise,
                                   SettingRow::DoubleSpaceStop, SettingRow::ShowPastEvents, SettingRow::ShowBirthdays,
@@ -143,22 +143,21 @@ TEST(PimSettingsRows, ChoicesRoundTrip) {
 
 TEST(PimSettingsRows, Areas) {
   PimSettings settings;
-  EXPECT_EQ(applySettingChoice(SettingRow::HomeScreen, 1, settings), kAreaHome);
   EXPECT_EQ(applySettingChoice(SettingRow::Density, 2, settings), kAreaAppearance);
   EXPECT_EQ(applySettingChoice(SettingRow::LeftHold, 7, settings), kAreaNavigation);
-  EXPECT_EQ(buttonAction(settings.navigation, settings.home.home, PimButton::Left, Press::Hold),
+  EXPECT_EQ(buttonAction(settings.navigation, PimButton::Left, Press::Hold),
             ButtonAction::QuickNote);
   EXPECT_EQ(settings.appearance.density, Density::Large);
   EXPECT_EQ(applySettingChoice(SettingRow::AutoCapitalise, 1, settings), kAreaSecurity);
   EXPECT_FALSE(settings.typing.autoCapitalise);
 }
 
-// Picking Home tap's default stores nothing, so it keeps following the home screen.
-TEST(PimSettingsRows, HomeTapDefaultFollowsHomeScreen) {
-  PimSettings settings;
-  applySettingChoice(SettingRow::HomeTap, static_cast<uint8_t>(ButtonAction::Today), settings);
-  applySettingChoice(SettingRow::HomeScreen, static_cast<uint8_t>(HomeScreen::Launcher), settings);
+// Spec pim-navigation "Default button actions": Home tap is the Launcher,
+// Home hold is Today.
+TEST(PimSettingsRows, HomeButtonDefaults) {
+  const PimSettings settings;
   EXPECT_EQ(settingChoice(SettingRow::HomeTap, settings), static_cast<uint8_t>(ButtonAction::Launcher));
+  EXPECT_EQ(settingChoice(SettingRow::HomeHold, settings), static_cast<uint8_t>(ButtonAction::Today));
 }
 
 TEST(PimSettingsRows, RefreshEveryNearest) {
@@ -167,24 +166,21 @@ TEST(PimSettingsRows, RefreshEveryNearest) {
   EXPECT_EQ(kRefreshEveryChoices[settingChoice(SettingRow::RefreshEvery, settings)], 30);
 }
 
-// Spec pim-home "Choosing the launcher" and pim-navigation "Remapping": choices persist.
+// Spec pim-navigation "Remapping": choices persist.
 TEST(PimSettingsRows, ChoicesSurviveRestart) {
   store_test::Device device;
   {
     store_test::Device::Session s(device);
     PimSettings settings = loadSettings(s.store);
-    applySettingChoice(SettingRow::HomeScreen, 1, settings);
     applySettingChoice(SettingRow::LeftHold, static_cast<uint8_t>(ButtonAction::QuickNote), settings);
     applySettingChoice(SettingRow::DateOrder, 2, settings);
-    ASSERT_TRUE(saveHome(s.store, settings.home));
     ASSERT_TRUE(saveNavigation(s.store, settings.navigation));
     ASSERT_TRUE(saveAppearance(s.store, settings.appearance));
   }
   store_test::Device::Session s(device);
   const PimSettings loaded = loadSettings(s.store);
-  EXPECT_EQ(loaded.home.home, HomeScreen::Launcher);
   EXPECT_EQ(loaded.appearance.dateOrder, DateOrder::YearMonthDay);
-  EXPECT_EQ(buttonAction(loaded.navigation, loaded.home.home, PimButton::Left, Press::Hold), ButtonAction::QuickNote);
+  EXPECT_EQ(buttonAction(loaded.navigation, PimButton::Left, Press::Hold), ButtonAction::QuickNote);
 }
 
 // Lock on wake: Off, every wake, then the minutes; a saved value not in

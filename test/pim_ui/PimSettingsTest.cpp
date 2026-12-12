@@ -35,7 +35,6 @@ TEST(PimSettings, DefaultsMatchTheSpecs) {
   EXPECT_TRUE(s.appearance.clock24h);
   EXPECT_EQ(s.appearance.firstWeekday, Weekday::Monday);
   EXPECT_EQ(s.appearance.dateOrder, DateOrder::DayMonthYear);
-  EXPECT_EQ(s.home.home, HomeScreen::Today);
 }
 
 TEST(PimSettings, EmptyRecordDecodesToDefaults) {
@@ -43,7 +42,6 @@ TEST(PimSettings, EmptyRecordDecodesToDefaults) {
   EXPECT_EQ(a.density, Density::Medium);
   EXPECT_EQ(a.refreshEveryN, 15);
   EXPECT_TRUE(a.unknown.empty());
-  EXPECT_EQ(decodeHome({}).home, HomeScreen::Today);
 }
 
 TEST(PimSettings, AppearanceRoundTrips) {
@@ -108,9 +106,7 @@ TEST(PimSettings, EncodesOneByteFieldsWithDocumentedTags) {
   ASSERT_NE(bar, nullptr);
   EXPECT_EQ(bar->value[0], 0);  // the reader's status bar at the bottom
   const PVector<RawField> homeFields = encodeHome(HomeSettings{});
-  const RawField* home = findTag(homeFields, 1);
-  ASSERT_NE(home, nullptr);
-  EXPECT_EQ(home->value[0], 0);  // Today
+  EXPECT_EQ(findTag(homeFields, 1), nullptr);  // tag 1 is retired
 }
 
 TEST(PimSettings, OutOfRangeOrWrongSizeKeepsDefault) {
@@ -119,7 +115,16 @@ TEST(PimSettings, OutOfRangeOrWrongSizeKeepsDefault) {
   EXPECT_EQ(a.refreshEveryN, 15);
   EXPECT_EQ(a.firstWeekday, Weekday::Monday);
   EXPECT_EQ(a.dateOrder, DateOrder::DayMonthYear);
-  EXPECT_EQ(decodeHome({field(1, {5})}).home, HomeScreen::Today);
+}
+
+// Area 3 tag 1 held the old home screen choice (Today or Launcher). It is
+// read without error and dropped, so it is not written back.
+TEST(PimSettings, RetiredHomeScreenTagIsDropped) {
+  const HomeSettings h = decodeHome({field(1, {1}), field(40, {7})});
+  ASSERT_EQ(h.unknown.size(), 1u);  // only the newer tag 40
+  const PVector<RawField> out = encodeHome(h);
+  EXPECT_EQ(findTag(out, 1), nullptr);
+  EXPECT_NE(findTag(out, 40), nullptr);
 }
 
 TEST(PimSettings, AnyNonZeroBoolIsTrue) {
@@ -138,8 +143,7 @@ TEST(PimSettings, UnknownFieldsAreKept) {
   EXPECT_EQ(kept->value, (PVector<uint8_t>{1, 2, 3}));
   EXPECT_EQ(findTag(out, 1)->value[0], 0);  // Small
 
-  HomeSettings h = decodeHome({field(1, {1}), field(40, {7})});
-  EXPECT_EQ(h.home, HomeScreen::Launcher);
+  const HomeSettings h = decodeHome({field(40, {7})});
   const PVector<RawField> homeOut = encodeHome(h);
   ASSERT_NE(findTag(homeOut, 40), nullptr);
 }
@@ -149,7 +153,6 @@ TEST(PimSettings, NewStoreLoadsDefaults) {
   store_test::Device::Session s(device);
   const PimSettings loaded = loadSettings(s.store);
   EXPECT_EQ(loaded.appearance.density, Density::Medium);
-  EXPECT_EQ(loaded.home.home, HomeScreen::Today);
 }
 
 TEST(PimSettings, SavedSettingsSurviveRestart) {
@@ -159,7 +162,7 @@ TEST(PimSettings, SavedSettingsSurviveRestart) {
     PimSettings settings = loadSettings(s.store);
     settings.appearance.clock24h = false;
     settings.appearance.dateOrder = DateOrder::MonthDayYear;
-    settings.home.home = HomeScreen::Launcher;
+    settings.home.timeline.daysAhead = 3;
     ASSERT_TRUE(saveAppearance(s.store, settings.appearance));
     ASSERT_TRUE(saveHome(s.store, settings.home));
   }
@@ -167,7 +170,7 @@ TEST(PimSettings, SavedSettingsSurviveRestart) {
   const PimSettings loaded = loadSettings(s.store);
   EXPECT_FALSE(loaded.appearance.clock24h);
   EXPECT_EQ(loaded.appearance.dateOrder, DateOrder::MonthDayYear);
-  EXPECT_EQ(loaded.home.home, HomeScreen::Launcher);
+  EXPECT_EQ(loaded.home.timeline.daysAhead, 3);
 }
 
 // Spec pim-item-screens "Day view hours are a user setting"; area 8 in

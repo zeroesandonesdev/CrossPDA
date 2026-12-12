@@ -14,7 +14,7 @@ constexpr uint8_t kMaxActions = 4;
 constexpr int16_t kMinTouchSize = 48;
 
 // The app strip's slots, left to right (spec pim-navigation).
-enum class AppSlot : uint8_t { Home, Calendar, Contacts, Tasks, Notes };
+enum class AppSlot : uint8_t { Today, Calendar, Contacts, Tasks, Notes };
 constexpr uint8_t kAppSlotCount = 5;
 
 struct FrameRect {

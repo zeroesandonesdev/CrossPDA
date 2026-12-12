@@ -16,7 +16,7 @@ constexpr uint16_t kTagFirstWeekday = 5;
 constexpr uint16_t kTagDateOrder = 6;
 constexpr uint16_t kTagReadingBarTop = 7;
 // Area 3, home and timeline.
-constexpr uint16_t kTagHomeScreen = 1;
+constexpr uint16_t kTagRetiredHomeScreen = 1;  // the old home screen choice; dropped when read
 constexpr uint16_t kTagPinnedNotebook = 2;  // repeated
 constexpr uint16_t kTagShowPastEvents = 3;
 constexpr uint16_t kTagShowCompletedTasks = 4;
@@ -258,8 +258,8 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
   uint8_t value = 0;
   for (const RawField& field : fields) {
     RecordId id{};
-    if (field.tag == kTagHomeScreen) {
-      if (readU8(field, 0, 1, value)) settings.home = static_cast<HomeScreen>(value);
+    if (field.tag == kTagRetiredHomeScreen) {
+      continue;  // Home is always the Launcher now
     } else if (field.tag == kTagPinnedNotebook) {
       if (readId(field, id)) addDecodedId(settings.pinnedNotebooks, id, kMaxPinnedNotebooks);
     } else if (field.tag == kTagShowPastEvents) {
@@ -297,7 +297,6 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
 
 PVector<RawField> encodeHome(const HomeSettings& settings) {
   PVector<RawField> fields;
-  addU8(fields, kTagHomeScreen, static_cast<uint8_t>(settings.home));
   addIds(fields, kTagPinnedNotebook, settings.pinnedNotebooks);
   const TimelineSettings& timeline = settings.timeline;
   addU8(fields, kTagShowPastEvents, timeline.pastEvents ? 1 : 0);

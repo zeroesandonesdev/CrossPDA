@@ -38,7 +38,7 @@ class RefreshPolicy {
   PanelRefresh clean();
 
   bool hasApp = false;  // false until the first organiser screen
-  AppSlot lastApp = AppSlot::Home;
+  AppSlot lastApp = AppSlot::Today;
   uint32_t lastVisit = 0;  // of the last organiser redraw
   uint16_t screenChanges = 0;
   uint16_t stripPushes = 0;

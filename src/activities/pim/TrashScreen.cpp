@@ -29,7 +29,7 @@ void formatDeleted(const pim::ui::LocalTime& time, const int64_t ms, char* out, 
 }  // namespace
 
 TrashScreen::TrashScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : PimListScreen("PimTrash", renderer, mappedInput, pim::ui::AppSlot::Home) {}
+    : PimListScreen("PimTrash", renderer, mappedInput, pim::ui::AppSlot::Today) {}
 
 const char* TrashScreen::title() const { return tr(STR_PIM_TRASH); }
 

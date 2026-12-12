@@ -73,7 +73,7 @@ The user SHALL set how far back and how far ahead the timeline reaches, defaulti
 - **THEN** paging stops at entries 30 days ago
 
 ### Requirement: Paging and returning to Now
-The timeline SHALL move one page at a time towards the past or the future with the Previous and Next actions (Left and Right by default) or a swipe. A Today action in the action bar, the Home slot, and the Jump to today button action SHALL return to the Now block.
+The timeline SHALL move one page at a time towards the past or the future with the Previous and Next actions (Left and Right by default) or a swipe. A Today action in the action bar, the Today slot, and the Jump to today button action SHALL return to the Now block.
 
 #### Scenario: Back to now
 - **GIVEN** the user has paged three pages into the past

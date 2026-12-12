@@ -12,7 +12,7 @@
 namespace fui = freeink::ui;
 
 LearnedWordsScreen::LearnedWordsScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : PimListScreen("PimLearnedWords", renderer, mappedInput, pim::ui::AppSlot::Home) {}
+    : PimListScreen("PimLearnedWords", renderer, mappedInput, pim::ui::AppSlot::Today) {}
 
 const char* LearnedWordsScreen::title() const { return tr(STR_PIM_LEARNED_WORDS); }
 

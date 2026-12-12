@@ -118,7 +118,8 @@ Screens in `src/activities/pim/` only lay out and route input. Calendar view lay
 
 ### D3. Home routing is one hook in `ActivityManager::goHome()`
 
-`goHome()` checks the CrossPDA home setting and opens Today or the Launcher.
+`goHome()` opens the organiser's Launcher (since 2026-12-12 always; before, a
+home setting chose Today or the Launcher).
 CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
 
 - **Why:** every path home already runs through `goHome()`, so one small edit
@@ -126,8 +127,12 @@ CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
 - **Details:** a caller that names a CrossPoint home item (`goHome(item)`)
   still gets CrossPoint's home; `goToBooks()` opens it from the Launcher.
   On CrossPDA builds `HomeActivity` is not "the home activity", so the Home
-  gesture (key or swipe) leaves Books for the organiser's home. Since 8.2 a Today home opens
-  Today at its Now page; Home or Launcher actions open the other one over it.
+  gesture (key or swipe) leaves Books for the organiser's home. Since 2026-12-12 (owner)
+  there is no home setting: Home is the Launcher, Today is the first strip
+  slot (opened over the Launcher, so Back returns to it), Home tap opens the
+  Launcher and Home hold Today. Today, the Launcher and the screens opened
+  from it share the Today slot, so moving between them is not an app switch
+  for the refresh policy (accepted; it was the same before).
 - **Alternative rejected:** rewriting `HomeActivity`. It is large, theme-driven
   and actively changed upstream.
 

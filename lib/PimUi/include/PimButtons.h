@@ -34,12 +34,11 @@ enum class Press : uint8_t { Tap = 0, Hold = 1 };
 // Side-button hold time, the same as the SDK's Home-key hold (InputManager).
 constexpr unsigned long kButtonHoldMs = 700;
 
-// The action for a button and press: the user's choice, or the default.
-// Home's defaults follow the home screen: tap goes to it, hold to the other.
-ButtonAction buttonAction(const NavigationSettings& settings, HomeScreen home, PimButton button, Press press);
-ButtonAction defaultButtonAction(HomeScreen home, PimButton button, Press press);
-// Stores a choice; choosing the default stores nothing, so it keeps
-// following the home screen.
-void setButtonAction(NavigationSettings& settings, HomeScreen home, PimButton button, Press press, ButtonAction action);
+// The action for a button and press: the user's choice, or the default
+// (Home: tap Launcher, hold Today; Left/Right: tap Previous/Next).
+ButtonAction buttonAction(const NavigationSettings& settings, PimButton button, Press press);
+ButtonAction defaultButtonAction(PimButton button, Press press);
+// Stores a choice; choosing the default stores nothing.
+void setButtonAction(NavigationSettings& settings, PimButton button, Press press, ButtonAction action);
 
 }  // namespace pim::ui

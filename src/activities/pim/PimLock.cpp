@@ -18,7 +18,7 @@ std::unique_ptr<Activity> lockScreen(GfxRenderer& renderer, MappedInputManager& 
                                      std::function<void()> onUnlock) {
   PimService::setLocked(true);
   auto screen = std::make_unique<PinPadScreen>(
-      renderer, mappedInput, pim::ui::AppSlot::Home, tr(STR_PIM_PIN),
+      renderer, mappedInput, pim::ui::AppSlot::Today, tr(STR_PIM_PIN),
       [](const char* digits, const size_t length) { return PIM_SERVICE.checkPin(digits, length); },
       std::make_shared<bool>(false));
   screen->lockUntilPin(std::move(onUnlock));

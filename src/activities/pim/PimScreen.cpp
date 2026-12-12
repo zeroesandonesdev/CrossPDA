@@ -61,8 +61,8 @@ fui::Rect toRect(const pim::ui::FrameRect& r) { return fui::Rect{r.x, r.y, r.wid
 
 const char* appSlotLabel(AppSlot slot) {
   switch (slot) {
-    case AppSlot::Home:
-      return tr(STR_PIM_HOME);  // the organiser's own key, not STR_HOME_SHORTCUT
+    case AppSlot::Today:
+      return tr(STR_PIM_TODAY);
     case AppSlot::Calendar:
       return tr(STR_PIM_CALENDAR);
     case AppSlot::Contacts:
@@ -763,7 +763,7 @@ pim::ui::ButtonAction PimScreen::pressedButtonAction() {
     return pim::ui::ButtonAction::None;
   }
   const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
-  return pim::ui::buttonAction(settings.navigation, settings.home.home, button, press);
+  return pim::ui::buttonAction(settings.navigation, button, press);
 }
 
 void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
@@ -771,16 +771,15 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
   LOG_DBG("PIM", "Button action %u", static_cast<unsigned>(action));
   if (onButtonAction(action)) return;
   switch (action) {
-    case ButtonAction::Today:
-    case ButtonAction::Launcher: {
-      // Today handles Today itself (back to its Now page).
-      const pim::ui::HomeScreen which =
-          action == ButtonAction::Today ? pim::ui::HomeScreen::Today : pim::ui::HomeScreen::Launcher;
-      if (isHomeActivity() && which == PIM_SERVICE.settings().home.home) return;
+    case ButtonAction::Launcher:
+      if (isHomeActivity()) return;  // already home: no redraw
       app.clearTapFlash();
-      PimNavigation::openHomeScreen(renderer, mappedInput, which);
+      PimNavigation::openLauncher(renderer, mappedInput);
       return;
-    }
+    case ButtonAction::Today:  // Today handles it itself (back to its Now page)
+      app.clearTapFlash();
+      PimNavigation::openApp(renderer, mappedInput, AppSlot::Today);
+      return;
     case ButtonAction::Calendar:
     case ButtonAction::Contacts:
     case ButtonAction::Tasks:
@@ -912,7 +911,8 @@ void PimScreen::onNotebookPicker() {
 }
 
 void PimScreen::onAppSlot(AppSlot slot) {
-  if (slot == AppSlot::Home && isHomeActivity()) return;  // already home: no redraw
+  // On Today, its own Today action goes back to the Now page.
+  if (slot == AppSlot::Today && onButtonAction(pim::ui::ButtonAction::Today)) return;
   PimNavigation::openApp(renderer, mappedInput, slot);
 }
 
@@ -995,7 +995,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
     button.label = appSlotLabel(slot);
     button.action = kActionFrame;
     button.value = static_cast<int16_t>(kValueFirstAppSlot + i);
-    button.state = slot == currentApp ? fui::StateSelected : fui::StateNormal;
+    button.state = slot == currentApp && highlightsAppSlot() ? fui::StateSelected : fui::StateNormal;
     button.styles = slotStyles;
     button.borderEdges = fui::EdgesNone;
     button.minTouchSize = pim::ui::kMinTouchSize;

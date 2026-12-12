@@ -16,12 +16,12 @@ All PIM screens SHALL work in portrait. Week view, month view and text entry wit
 - **THEN** it is shown in portrait
 
 ### Requirement: App strip on every PIM screen
-Every PIM screen, including Today and the Launcher, SHALL show a strip with five slots: Home, Calendar, Contacts, Tasks and Notes. Home SHALL go to the chosen home screen; the others SHALL open that app's list.
+Every PIM screen, including Today and the Launcher, SHALL show a strip with five slots: Today, Calendar, Contacts, Tasks and Notes. Today SHALL open Today at the Now block; the others SHALL open that app's list. Home is the device's Home button, not a strip slot.
 
-#### Scenario: Home from the strip
-- **GIVEN** the home screen is Today and a note is open
-- **WHEN** Home is tapped in the strip
-- **THEN** Today is shown
+#### Scenario: Today from the strip
+- **GIVEN** a note is open
+- **WHEN** Today is tapped in the strip
+- **THEN** Today is shown at the Now block
 
 #### Scenario: Jumping between apps
 - **GIVEN** a contact's detail screen is open
@@ -57,7 +57,7 @@ Continue reading SHALL reopen the book last read at its saved position, or open 
 - **THEN** the last book opens where reading stopped
 
 ### Requirement: Default button actions
-By default, Home tap SHALL go to the chosen home screen and Home hold to the other one (Today or Launcher); because the strip also has Home, the Home key MAY be remapped to anything. Left and Right taps SHALL be Previous and Next: day in Calendar, page in lists, and in a detail screen, page through the body if it is longer than the screen, otherwise the previous or next item.
+By default, Home tap SHALL go to the Launcher and Home hold to Today; both MAY be remapped. Left and Right taps SHALL be Previous and Next: day in Calendar, page in lists, and in a detail screen, page through the body if it is longer than the screen, otherwise the previous or next item.
 
 #### Scenario: Calendar day
 - **GIVEN** the Calendar shows Saturday 2 January
@@ -90,7 +90,7 @@ An item created in an app SHALL go into the notebook the app is showing. If the 
 - **THEN** the task is in Football Coaching
 
 ### Requirement: One Settings screen
-Builds with the organiser SHALL have one Settings screen, in the organiser's layout, listing General, Display, Reader, Controls, Library, Network and Organiser; every section SHALL be shown in the same layout. The Launcher's Settings and the reader's Settings SHALL both open it. Each setting SHALL be in the section of what it affects: the home screen, date order, first weekday and typing in General; the organiser's button actions in Controls beside the reader's; density, full refresh and templates in Organiser.
+Builds with the organiser SHALL have one Settings screen, in the organiser's layout, listing General, Display, Reader, Controls, Library, Network and Organiser; every section SHALL be shown in the same layout. The Launcher's Settings and the reader's Settings SHALL both open it. Each setting SHALL be in the section of what it affects: date order, first weekday and typing in General; the organiser's button actions in Controls beside the reader's; density, full refresh and templates in Organiser.
 
 #### Scenario: From the reader
 - **GIVEN** the reader's home screen is shown

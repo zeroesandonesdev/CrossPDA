@@ -13,21 +13,20 @@
 // Today (specs pim-home, pim-timeline; design D9). It opens on the Now page,
 // the user's widgets alone (owner, 2026-12-11). Later and Earlier page
 // through the timeline after and before it, a page at a time; Today (the
-// action, the Today and Jump to today button actions, the Home slot and the
-// Home gesture) returns to the Now page. Tapping an entry opens it, and Back
+// action, the Today and Jump to today button actions and the Today slot)
+// returns to the Now page. Tapping an entry opens it, and Back
 // rebuilds the same page from the place kept in the history.
 class TodayScreen final : public PimScreen {
  public:
   // `anchor`: the history's, pim::ui::toAnchor(TodayPlace); zero for the
   // Now page.
   TodayScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::ui::ScrollAnchor& anchor);
-  // Only the Now page: from a timeline page, Home comes back to it.
-  bool isHomeActivity() const override;
   void loop() override;
 
  protected:
   const char* title() const override;
   bool filtersByNotebook() const override { return false; }
+  bool highlightsAppSlot() const override { return true; }
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void onEnterScreen() override;
   uint8_t actionCount() const override { return 3; }

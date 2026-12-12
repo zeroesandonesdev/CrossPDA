@@ -30,8 +30,6 @@ constexpr size_t kMaxWordLists = 8;
 
 const char* labelOf(const SettingRow row) {
   switch (row) {
-    case SettingRow::HomeScreen:
-      return tr(STR_PIM_HOME_SCREEN);
     case SettingRow::Density:
       return tr(STR_PIM_ROW_SIZE);
     case SettingRow::FullRefresh:
@@ -244,8 +242,6 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
     case SettingRow::DaysAhead:
       std::snprintf(buffer, sizeof(buffer), "%u", static_cast<unsigned>(pim::ui::kTimelineDayChoices[index]));
       return buffer;
-    case SettingRow::HomeScreen:
-      return index == 0 ? tr(STR_PIM_TODAY) : tr(STR_PIM_LAUNCHER);
     case SettingRow::HighlightNotes:
       return index == 0 ? tr(STR_PIM_ONE_PER_BOOK) : tr(STR_PIM_ONE_PER_HIGHLIGHT);
     case SettingRow::Density: {
@@ -335,7 +331,7 @@ void PimSettingsScreen::showChoices(PimScreen& screen, const SettingRow row, std
 
 PimSettingsScreen::PimSettingsScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                      const pim::ui::SettingsPage page)
-    : PimScreen("PimSettings", renderer, mappedInput, pim::ui::AppSlot::Home), page(page) {}
+    : PimScreen("PimSettings", renderer, mappedInput, pim::ui::AppSlot::Today), page(page) {}
 
 const char* PimSettingsScreen::title() const {
   switch (page) {

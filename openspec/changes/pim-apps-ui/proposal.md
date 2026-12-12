@@ -14,16 +14,16 @@ store is built. Design and tasks will be written when this step starts.
 - **Portrait is the main orientation**, with landscape offered where it helps
   (week and month views, typing on a Bluetooth keyboard). Layouts follow the
   Palm's 160x160 grid at 3x, which is exactly the 480 px portrait width.
-- **Home screen is the user's choice:** **Today**, or a Palm-style **Launcher**.
-  **Today is a timeline:** a Now block of user-chosen widgets (weather, due
+- **Home is a Palm-style Launcher** (the Home button); **Today** is the first
+  slot of the app strip (owner, 2026-12-12). **Today is a timeline:** a Now block of user-chosen widgets (weather, due
   tasks...) in the middle, the past above (events, completed tasks, edited
   notes, things shared in) and the future below (events, dated tasks,
   birthdays, forecasts on day headers), paged on e-ink. What it shows and how
   far it reaches are user settings.
-- **An app strip on every screen** (Calendar, Contacts, Tasks, Notes), standing
-  in for the Palm's four hard buttons.
+- **An app strip on every screen** (Today, Calendar, Contacts, Tasks, Notes),
+  standing in for the Palm's four hard buttons.
 - **User-remappable buttons** (tap and hold per button), with defaults: Home tap
-  goes to the chosen home screen, Home hold to the other one, and Left/Right are
+  goes to the Launcher, Home hold to Today, and Left/Right are
   previous/next.
 - **Palm's record pattern:** opening a record shows its content first, with a
   **Details** popup for settings (priority, notebook, due date, "Also a" roles,

@@ -88,7 +88,7 @@ void clockText(const uint16_t minute, char* out, const size_t size) {
 }  // namespace
 
 ClockScreen::ClockScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const uint8_t startView)
-    : PimScreen("PimClock", renderer, mappedInput, pim::ui::AppSlot::Home),
+    : PimScreen("PimClock", renderer, mappedInput, pim::ui::AppSlot::Today),
       view(static_cast<View>(std::min<uint8_t>(startView, kViews - 1))) {}
 
 const char* ClockScreen::title() const { return tr(STR_CLOCK); }

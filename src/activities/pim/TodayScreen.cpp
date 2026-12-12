@@ -81,11 +81,7 @@ uint8_t screenOf(const WidgetEntry::Kind kind) {
 }  // namespace
 
 TodayScreen::TodayScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::ui::ScrollAnchor& anchor)
-    : PimScreen("PimToday", renderer, mappedInput, pim::ui::AppSlot::Home), place(pim::ui::todayPlace(anchor)) {}
-
-bool TodayScreen::isHomeActivity() const {
-  return onNow && PIM_SERVICE.settings().home.home == pim::ui::HomeScreen::Today;
-}
+    : PimScreen("PimToday", renderer, mappedInput, pim::ui::AppSlot::Today), place(pim::ui::todayPlace(anchor)) {}
 
 const char* TodayScreen::title() const { return tr(STR_PIM_TODAY); }
 
@@ -678,7 +674,7 @@ void TodayScreen::openLine(const size_t index) {
   switch (line.tap) {
     case Tap::Item:
       PimNavigation::openItem(renderer, mappedInput, static_cast<PimNavigation::ScreenKind>(line.screen),
-                              pim::ui::AppSlot::Home, line.item, line.date);
+                              pim::ui::AppSlot::Today, line.item, line.date);
       return;
     case Tap::Day:
       PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenCalendar, pim::ui::AppSlot::Calendar,

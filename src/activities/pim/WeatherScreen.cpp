@@ -70,7 +70,7 @@ void clockText(const pim::ui::LocalTime& time, const int64_t seconds, char* out,
 }  // namespace
 
 WeatherScreen::WeatherScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : PimScreen("PimWeather", renderer, mappedInput, pim::ui::AppSlot::Home) {}
+    : PimScreen("PimWeather", renderer, mappedInput, pim::ui::AppSlot::Today) {}
 
 const char* WeatherScreen::title() const { return tr(STR_PIM_WEATHER); }
 

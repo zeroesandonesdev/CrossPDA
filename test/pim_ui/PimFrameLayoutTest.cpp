@@ -54,7 +54,7 @@ TEST(PimFrameLayout, LastSlotTakesLeftoverPixels) {
 
 TEST(PimFrameLayout, FiveAppSlots) {
   const PimFrame f = pimFrame(480, 800);
-  EXPECT_EQ(appSlot(f, AppSlot::Home).x, 0);
+  EXPECT_EQ(appSlot(f, AppSlot::Today).x, 0);
   EXPECT_EQ(appSlot(f, AppSlot::Notes).x, 384);
   EXPECT_EQ(appSlot(f, AppSlot::Notes).width, 96);
   EXPECT_EQ(appSlot(f, AppSlot::Calendar).y, 736);

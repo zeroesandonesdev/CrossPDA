@@ -40,13 +40,9 @@ pim::ui::FrameRect toFrameRect(const fui::Rect& r) { return {r.x, r.y, r.width, 
 }  // namespace
 
 LauncherScreen::LauncherScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : PimScreen("PimLauncher", renderer, mappedInput, AppSlot::Home) {}
+    : PimScreen("PimLauncher", renderer, mappedInput, AppSlot::Today) {}
 
 const char* LauncherScreen::title() const { return tr(STR_PIM_LAUNCHER); }
-
-bool LauncherScreen::isHomeActivity() const {
-  return PIM_SERVICE.settings().home.home == pim::ui::HomeScreen::Launcher;
-}
 
 bool LauncherScreen::tileEnabled(const LauncherApp tile) {
   switch (tile) {

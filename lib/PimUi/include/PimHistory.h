@@ -24,7 +24,7 @@ struct ScrollAnchor {
 
 struct HistoryEntry {
   uint8_t screen = 0;  // screen or view kind; values belong to src/activities/pim
-  AppSlot app = AppSlot::Home;
+  AppSlot app = AppSlot::Today;
   RecordId item{};  // the screen's subject: the item shown, or a list's notebook
   ScrollAnchor anchor;
 };
@@ -33,8 +33,8 @@ class ScreenHistory {
  public:
   static constexpr size_t kMaxDepth = 16;
 
-  // App strip: Home, then the app's screen; pass app = nullptr for the Home slot.
-  // Call this before anything else, so the bottom entry is Home.
+  // Strip slot: the Launcher (home), then the app's screen; pass app = nullptr
+  // for the Launcher alone. Call this before anything else, so the bottom entry is home.
   void resetTo(const HistoryEntry& home, const HistoryEntry* app);
   // Opening a link. Above kMaxDepth the oldest entry after Home is dropped.
   void push(const HistoryEntry& entry);

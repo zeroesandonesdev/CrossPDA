@@ -133,7 +133,6 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
 uint8_t settingChoiceCount(const SettingRow row) {
   if (isButtonRow(row)) return kButtonActionCount;
   switch (row) {
-    case SettingRow::HomeScreen:
     case SettingRow::AutoCapitalise:
     case SettingRow::DoubleSpaceStop:
     case SettingRow::ShowPastEvents:
@@ -176,11 +175,9 @@ uint8_t settingChoiceCount(const SettingRow row) {
 uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
   const AppearanceSettings& appearance = settings.appearance;
   if (isButtonRow(row)) {
-    return static_cast<uint8_t>(buttonAction(settings.navigation, settings.home.home, buttonOf(row), pressOf(row)));
+    return static_cast<uint8_t>(buttonAction(settings.navigation, buttonOf(row), pressOf(row)));
   }
   switch (row) {
-    case SettingRow::HomeScreen:
-      return static_cast<uint8_t>(settings.home.home);
     case SettingRow::Density:
       return static_cast<uint8_t>(appearance.density);
     case SettingRow::FullRefresh:
@@ -236,7 +233,7 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
   if (index >= settingChoiceCount(row)) return kAreaAppearance;  // nothing changed; saving is a no-op
   AppearanceSettings& appearance = settings.appearance;
   if (isButtonRow(row)) {
-    setButtonAction(settings.navigation, settings.home.home, buttonOf(row), pressOf(row),
+    setButtonAction(settings.navigation, buttonOf(row), pressOf(row),
                     static_cast<ButtonAction>(index));
     return kAreaNavigation;
   }
@@ -245,9 +242,6 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
     return kAreaHome;
   }
   switch (row) {
-    case SettingRow::HomeScreen:
-      settings.home.home = static_cast<HomeScreen>(index);
-      return kAreaHome;
     case SettingRow::DaysBack:
       settings.home.timeline.daysBack = kTimelineDayChoices[index];
       return kAreaHome;

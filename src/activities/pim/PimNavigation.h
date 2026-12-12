@@ -52,18 +52,17 @@ class PimNavigation {
   // (ControlsGroup), as stored in a kScreenSettingsSection entry.
   static int64_t settingsAnchor(uint8_t section, uint8_t group) { return section | (group << 8); }
 
-  // The chosen home screen (Today at its Now page, or the Launcher), with the
-  // history reset to it. Called by ActivityManager::goHome(); `clean` makes
-  // its first draw a cleaning refresh.
+  // The home screen, the Launcher, with the history reset to it. Called by
+  // ActivityManager::goHome(); `clean` makes its first draw a cleaning refresh.
   static std::unique_ptr<Activity> homeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                               bool clean = false);
-  // The Today and Launcher actions: the home screen if it is that one,
-  // otherwise that screen over it (Back returns home).
-  static void openHomeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::HomeScreen which);
-  // App strip and app actions: Home, then the app's list. False, and
-  // nothing changes, unless the app's screen exists.
+  // The Launcher action: the home screen.
+  static void openLauncher(GfxRenderer& renderer, MappedInputManager& mappedInput);
+  // App strip and app actions: Today at its Now page or an app's list, over
+  // the Launcher (Back returns home). False, and nothing changes, unless the
+  // app's screen exists.
   static bool openApp(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
-  // Opens a screen with no app of its own (shown under Home), adding it to
+  // Opens a screen with no app of its own (on the Today slot, not highlighted), adding it to
   // the history.
   static void openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen,
                          int64_t anchorTime = 0);
