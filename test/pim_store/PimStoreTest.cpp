@@ -331,6 +331,9 @@ TEST(Contacts, LabelledPhonesBirthdayAndPrivate) {
   EXPECT_EQ(got.phones[1].label, static_cast<uint8_t>(pim::PhoneLabel::Work));
   EXPECT_EQ(got.birthday, 314u);
   EXPECT_TRUE(got.isPrivate);
+  // Private: listed only once private records are shown.
+  EXPECT_FALSE(contains(s.store.itemsWithRole(pim::kRoleContact), contact.id));
+  s.store.setPrivateShown(true);
   EXPECT_TRUE(contains(s.store.itemsWithRole(pim::kRoleContact), contact.id));
 
   Item bad = got;

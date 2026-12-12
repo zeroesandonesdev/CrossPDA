@@ -1,6 +1,7 @@
 #include "PimSettings.h"
 
 #include <algorithm>
+#include <cstring>
 
 namespace pim::ui {
 
@@ -46,7 +47,8 @@ constexpr uint16_t kTagTemplatesNotebook = 1;
 constexpr uint16_t kTagWordList = 1;
 constexpr uint16_t kTagAutoCapitalise = 2;
 constexpr uint16_t kTagDoubleSpaceStop = 3;
-constexpr uint8_t kMaxLastView = 3;  // CalendarViewId::Month
+constexpr uint16_t kTagPin = TypingSettings::kPinTag;  // u32 iterations, salt, hash
+constexpr uint8_t kMaxLastView = 3;                    // CalendarViewId::Month
 // Area 5, weather.
 constexpr uint16_t kTagWeatherSource = 1;
 constexpr uint16_t kTagStaleHours = 2;
@@ -592,6 +594,20 @@ TypingSettings decodeTyping(const PVector<RawField>& fields) {
       case kTagDoubleSpaceStop:
         if (field.value.size() == 1) settings.doubleSpaceStop = field.value[0] != 0;
         break;
+      case kTagPin: {
+        // Unreadable: kept as it is, and taken as a PIN no entry matches
+        // (fails closed: private records stay hidden).
+        const bool sized = field.value.size() == 4 + kPinSaltSize + kPinHashSize;
+        const auto iterations = sized ? static_cast<uint32_t>(readLe(field.value.data(), 4)) : 0;
+        if (iterations == 0 || iterations > kPinMaxIterations || settings.pin.isSet()) {
+          settings.unknown.push_back(field);
+          break;
+        }
+        settings.pin.iterations = iterations;
+        std::memcpy(settings.pin.salt, field.value.data() + 4, kPinSaltSize);
+        std::memcpy(settings.pin.hash, field.value.data() + 4 + kPinSaltSize, kPinHashSize);
+        break;
+      }
       default:
         settings.unknown.push_back(field);
     }
@@ -607,7 +623,15 @@ PVector<RawField> encodeTyping(const TypingSettings& settings) {
   fields.push_back(std::move(list));
   addU8(fields, kTagAutoCapitalise, settings.autoCapitalise ? 1 : 0);
   addU8(fields, kTagDoubleSpaceStop, settings.doubleSpaceStop ? 1 : 0);
-  addUnknown(fields, settings.unknown);
+  if (settings.pin.isSet()) {
+    RawField pin;
+    pin.tag = kTagPin;
+    for (int i = 0; i < 4; ++i) pin.value.push_back(static_cast<uint8_t>(settings.pin.iterations >> (8 * i)));
+    pin.value.insert(pin.value.end(), settings.pin.salt, settings.pin.salt + kPinSaltSize);
+    pin.value.insert(pin.value.end(), settings.pin.hash, settings.pin.hash + kPinHashSize);
+    fields.push_back(std::move(pin));
+  }
+  addUnknown(fields, settings.unknown);  // an unreadable PIN too, until a new one replaces it
   return fields;
 }
 

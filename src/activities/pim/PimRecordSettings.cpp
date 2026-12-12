@@ -59,7 +59,7 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   const pim::PimStore& store = PIM_SERVICE.store();
   const pim::ItemSummary* self = store.summary(item);
   if (!self) return;
-  count = std::min(count, kMaxDetails - 6);
+  count = std::min(count, kMaxDetails - 7);
   // A missing notebook means the default one (record format, tag 6).
   const pim::Notebook* book = store.notebook(self->notebook);
   if (!book) book = store.notebook(store.defaultNotebook());
@@ -83,6 +83,11 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   if (view != pim::kRoleContact && (self->roles & pim::kRoleContact)) {
     add(tr(STR_PIM_CONTACT_SETTINGS), kContactSettings);
   }
+  // Spec pim-item-screens: Private, ticked like Also a's roles.
+  char privateLabel[32];
+  snprintf(privateLabel, sizeof(privateLabel), self->is(pim::ItemSummary::kPrivate) ? "[x] %s" : "[  ] %s",
+           tr(STR_PIM_PRIVATE));
+  add(privateLabel, kPrivatePart);
   std::vector<uint8_t> chosen(parts, parts + shown);
   showOptions(tr(STR_DETAILS), options, static_cast<int>(shown), 0,
               [this, view, chosen = std::move(chosen)](const int choice) {
@@ -158,7 +163,23 @@ void PimRecordScreen::runPart(const uint8_t view, const uint8_t part) {
     showRoleSettings(pim::kRoleEvent);
   } else if (part == kContactSettings) {
     showRoleSettings(pim::kRoleContact);
+  } else if (part == kPrivatePart) {
+    togglePrivateItem();
   }
+}
+
+// Private belongs to the whole item, so a series is not asked which dates;
+// its changed occurrences follow it (PimStore::privateItem). Made private
+// while private records are hidden, it stays open here but leaves every list.
+void PimRecordScreen::togglePrivateItem() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::ItemSummary* self = PIM_SERVICE.store().summary(item);
+  if (!self) return;
+  const bool makePrivate = !self->is(pim::ItemSummary::kPrivate);
+  saveItem([makePrivate](pim::Item& record) {
+    record.isPrivate = makePrivate;
+    return true;
+  });
 }
 
 // The notebook picker screen (owner 2026-12-10), picking for this record.

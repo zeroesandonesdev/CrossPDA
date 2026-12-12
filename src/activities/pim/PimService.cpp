@@ -62,6 +62,7 @@ void PimService::begin() {
   eventCursor = pim::ui::eventCursorAt(clock.nowMs());
   nextEventUntil = 0;
   updateClockMark();
+  setPrivateShown(false);  // hidden if a PIN is set
   pim::ui::loadLearnedWords(pimStore, learned);
   pimStore.setSaveHooks([this](const pim::Item* before, const pim::Item& after) { learnFrom(before, after); },
                         [this](const pim::PString& before, const pim::PString& after) { learnName(before, after); });
@@ -281,6 +282,60 @@ bool PimService::setTyping(const pim::ui::TypingSettings& typing) {
   if (typing.wordList != currentSettings.typing.wordList) commonWords.reset();  // another file
   RenderLock lock;
   currentSettings.typing = typing;
+  return true;
+}
+
+// No PIN: private records are always shown (owner, 2026-12-12); the mark
+// shows only while a PIN guards them and they are shown.
+void PimService::setPrivateShown(const bool shown) {
+  const bool show = shown || !pinSet();
+  {
+    RenderLock lock;  // screens read it on the render task
+    pimStore.setPrivateShown(show);
+  }
+  setStatusMark(pim::ui::StatusMark::Private, show && pinSet());
+}
+
+bool PimService::checkPin(const char* pin, const size_t length) {
+  if (!pinSet() || pinWaitMs() > 0) return false;
+  const unsigned long start = millis();
+  // An unreadable PIN (a set but unread PinHash) matches nothing.
+  const bool right = pim::ui::checkPin(currentSettings.typing.pin, pin, length);
+  LOG_INF("PIM", "PIN checked in %lu ms", millis() - start);
+  if (right) {
+    pinFailures = 0;
+    return true;
+  }
+  if (pinFailures < UINT8_MAX) ++pinFailures;
+  pinLastFailure = static_cast<uint32_t>(millis());
+  return false;
+}
+
+uint32_t PimService::pinWaitMs() const {
+  return pim::ui::pinWaitLeftMs(pinFailures, pinLastFailure, static_cast<uint32_t>(millis()));
+}
+
+bool PimService::setPin(const char* pin, const size_t length) {
+  if (!opened || !pim::ui::validPin(pin, length)) return false;
+  uint8_t salt[pim::ui::kPinSaltSize];
+  random.fill(salt, sizeof(salt));
+  pim::ui::PinHash hash;
+  const unsigned long start = millis();
+  const bool made = pim::ui::makePinHash(pin, length, salt, hash);
+  LOG_INF("PIM", "PIN hashed in %lu ms", millis() - start);
+  if (!made) return false;
+  pim::ui::TypingSettings typing = currentSettings.typing;
+  typing.replacePin(hash);
+  if (!setTyping(typing)) return false;
+  setPrivateShown(false);  // a new PIN hides private records
+  return true;
+}
+
+bool PimService::removePin() {
+  pim::ui::TypingSettings typing = currentSettings.typing;
+  typing.replacePin(pim::ui::PinHash{});
+  if (!setTyping(typing)) return false;
+  setPrivateShown(true);
   return true;
 }
 

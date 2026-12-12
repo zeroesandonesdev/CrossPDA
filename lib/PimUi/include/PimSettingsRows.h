@@ -14,7 +14,7 @@
 namespace pim::ui {
 
 // Today opens TodayWidgets and TodayTimeline.
-enum class SettingsPage : uint8_t { Main, Buttons, Typing, Today, TodayWidgets, TodayTimeline, Weather };
+enum class SettingsPage : uint8_t { Main, Buttons, Typing, Today, TodayWidgets, TodayTimeline, Weather, Security };
 
 enum class SettingRow : uint8_t {
   HomeScreen,
@@ -72,6 +72,10 @@ enum class SettingRow : uint8_t {
   WeatherWet,          // kWeatherPercentChoices: a wet hour in the quick answers
   WeatherTemperature,  // °C, °F
   WeatherWind,         // mph, km/h, m/s
+  Security,            // opens the Security page
+  // The Security page (spec pim-security): the screen runs both rows.
+  Pin,             // set, change or remove the PIN
+  PrivateRecords,  // show (with the PIN) or hide private records; only with a PIN
 };
 
 constexpr size_t kMaxSettingRows = 10;

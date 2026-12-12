@@ -40,7 +40,30 @@ pim::ui::HistoryEntry entryFor(const pim::ui::HomeScreen screen) {
 pim::ui::HistoryEntry homeEntry() { return entryFor(PIM_SERVICE.settings().home.home); }
 
 std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRenderer& renderer,
+                                      MappedInputManager& mappedInput);
+
+bool isRecordView(const uint8_t screen) {
+  return screen == PimNavigation::kScreenNoteView || screen == PimNavigation::kScreenTaskView ||
+         screen == PimNavigation::kScreenEventView || screen == PimNavigation::kScreenContactView;
+}
+
+// The private item a record view shows (its own flag, or its series'), or null.
+const pim::ItemSummary* privateViewed(const pim::ui::HistoryEntry& entry) {
+  if (!isRecordView(entry.screen) || !PIM_SERVICE.isOpen()) return nullptr;
+  const pim::ItemSummary* summary = PIM_SERVICE.store().summary(entry.item);
+  return summary != nullptr && PIM_SERVICE.store().privateItem(*summary) ? summary : nullptr;
+}
+
+// A record view of an item hidden as private (going back after hiding
+// them) is skipped; makeScreen() shows the home screen for one.
+bool hiddenView(const pim::ui::HistoryEntry& entry) {
+  const pim::ItemSummary* summary = privateViewed(entry);
+  return summary != nullptr && PIM_SERVICE.store().hiddenPrivate(*summary);
+}
+
+std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRenderer& renderer,
                                       MappedInputManager& mappedInput) {
+  if (hiddenView(entry)) return makeScreen(homeEntry(), renderer, mappedInput);
   switch (entry.screen) {
     case PimNavigation::kScreenSettings:
       return std::make_unique<SettingsScreen>(renderer, mappedInput);
@@ -68,6 +91,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<WeatherScreen>(renderer, mappedInput);
     case PimNavigation::kScreenWeatherSettings:
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Weather);
+    case PimNavigation::kScreenSecuritySettings:
+      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Security);
     case PimNavigation::kScreenClock:
       return std::make_unique<ClockScreen>(renderer, mappedInput, static_cast<uint8_t>(entry.anchor.time));
     case PimNavigation::kScreenLearnedWords:
@@ -201,9 +226,17 @@ void PimNavigation::openSearch(GfxRenderer& renderer, MappedInputManager& mapped
   activityManager.replaceActivity(makeScreen(entry, renderer, mappedInput));
 }
 
+bool PimNavigation::mayShowPrivate() {
+  if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.pinSet()) return false;  // no PIN: nothing to keep from view
+  const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
+  return PIM_SERVICE.privateShown() || (!history.empty() && privateViewed(history.top()) != nullptr);
+}
+
 bool PimNavigation::back(GfxRenderer& renderer, MappedInputManager& mappedInput) {
   pim::ui::ScreenHistory& history = PIM_SERVICE.history();
   if (!history.pop()) return false;
+  while (hiddenView(history.top()) && history.pop()) {
+  }
   activityManager.replaceActivity(makeScreen(history.top(), renderer, mappedInput));
   return true;
 }

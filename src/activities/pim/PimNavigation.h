@@ -44,6 +44,7 @@ class PimNavigation {
     kScreenWeather = 23,
     kScreenWeatherSettings = 24,
     kScreenClock = 25,  // anchor.time: the view shown
+    kScreenSecuritySettings = 26,
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group
@@ -79,7 +80,12 @@ class PimNavigation {
   // The results of PIM_SERVICE.searchQuery() from `app`; with `replace`, in
   // place of the current screen.
   static void openSearch(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app, bool replace);
-  // Back: the previous screen. False at Home, where Back does nothing.
+  // True if the organiser screen in front may show a private record: a PIN
+  // is set, and private records are shown or the screen views one. Quick
+  // Resume saves no sleep frame then.
+  static bool mayShowPrivate();
+  // Back: the previous screen, past views of items now hidden as private.
+  // False at Home, where Back does nothing.
   static bool back(GfxRenderer& renderer, MappedInputManager& mappedInput);
 };
 

@@ -56,6 +56,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #if CROSSPDA_PIM
+#include "activities/pim/PimNavigation.h"
 #include "activities/pim/PimService.h"
 #include "activities/pim/PimWeatherFetch.h"
 #endif
@@ -645,9 +646,17 @@ void enterDeepSleep(bool fromTimeout = false) {
   PIM_SERVICE.saveLearnedWordsNow();  // they are saved in batches
 #endif
 
+#if CROSSPDA_PIM
+  // No Quick Resume frame of a private record: the wake would show it with
+  // private records hidden again (spec pim-item-screens).
+  const bool privateOnScreen = activityManager.isOrganiserShown() && PimNavigation::mayShowPrivate();
+#else
+  constexpr bool privateOnScreen = false;
+#endif
+
   activityManager.goToSleep(fromTimeout);
 
-  if (isQuickResumeSleep) {
+  if (isQuickResumeSleep && !privateOnScreen) {
     saveSleepFrameBuffer();
   } else if (Storage.exists(SLEEP_FRAME_FILE)) {
     // A stale Quick Resume frame must not replace the selected sleep screen during wake.

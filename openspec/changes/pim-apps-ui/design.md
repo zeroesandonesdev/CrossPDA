@@ -790,6 +790,21 @@ notices are kept in a state record for the Now block.
   `SleepActivity`.
 - **Private visibility** is a flag in RAM, so deep sleep clears it by itself.
 
+- **As built (11.1, 2026-12-12):** `lib/PimUi` `PimPin.*`: PBKDF2-HMAC-SHA256,
+  10,000 iterations (capped at 100,000 on read), 16-byte salt, stored with
+  its count in area 7 tag 4 (52 bytes); mbedTLS on the device, a portable
+  SHA-256 for the PC tests and the emulator (whose mbedTLS stand-in has no
+  PBKDF2). The hash time is logged, not yet measured on the S3. An
+  unreadable PIN field is kept and counts as a PIN (fails closed), and can
+  be replaced without the old PIN. PIN 4-8 digits; after 5 wrong tries a
+  wait of 30 s doubling to 5 min (`pinWaitMs`; owner: to survive sleep with
+  11.2's lock). Hiding is one filter in `PimStore` (`Hidden::Skip` for what
+  the UI shows, `Hidden::Include` for writes and maintenance); a changed
+  occurrence follows its series. Owner choices: with no PIN, private items
+  show; new subtasks of a private task are private; clear PIN pad titles
+  (Current PIN, New PIN, Confirm, "PINs don't match"). No Quick Resume
+  sleep frame is saved while a private record may be on screen.
+
 ### D17. Imports run in a progress screen
 
 Importers in `lib/PimUi` parse line by line (vCard 3 and 4, the iCalendar subset

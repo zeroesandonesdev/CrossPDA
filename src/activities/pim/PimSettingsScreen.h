@@ -21,7 +21,7 @@ class PimSettingsScreen final : public PimScreen {
   // The current choice's text, in `buffer` when it has to be built.
   static const char* currentChoice(pim::ui::SettingRow row, char (&buffer)[kChoiceTextSize]);
   // Rows that open a page (Organiser buttons, Typing, Learned words, Today
-  // and its two sub-pages, Weather) open it; false for other rows.
+  // and its two sub-pages, Weather, Security) open it; false for other rows.
   static bool openPage(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::SettingRow row);
   // The row's choices in `screen`'s popup; `onChoice` runs on the loop task.
   static void showChoices(PimScreen& screen, pim::ui::SettingRow row, std::function<void(int)> onChoice);
@@ -50,6 +50,8 @@ class PimSettingsScreen final : public PimScreen {
   void chooseWidgetOption(pim::ui::WidgetKind widget);
   static const char* widgetOption(pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]);
   void chooseTimelineNotebooks();
+  // The PIN row (spec pim-security): set, change or remove it.
+  void choosePin();
   // Loop task: the timeline notebooks' row text.
   void loadNotebooksText();
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);

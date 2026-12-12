@@ -104,6 +104,12 @@ const char* labelOf(const SettingRow row) {
     case SettingRow::ShowWeather:
     case SettingRow::WeatherSource:
       return tr(STR_PIM_WEATHER);
+    case SettingRow::Security:
+      return tr(STR_PIM_SECURITY);
+    case SettingRow::Pin:
+      return tr(STR_PIM_PIN);
+    case SettingRow::PrivateRecords:
+      return tr(STR_PIM_PRIVATE);
     case SettingRow::WeatherPlaces: {
       // The default place, or Search... when none is saved.
       const pim::ui::WeatherSettings& weather = PIM_SERVICE.settings().weather;
@@ -268,6 +274,9 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
     case SettingRow::Weather:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherSettings);
       return true;
+    case SettingRow::Security:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSecuritySettings);
+      return true;
     case SettingRow::WeatherPlaces:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherPlaces);
       return true;
@@ -311,6 +320,8 @@ const char* PimSettingsScreen::title() const {
       return tr(STR_PIM_TIMELINE);
     case pim::ui::SettingsPage::Weather:
       return tr(STR_PIM_WEATHER);
+    case pim::ui::SettingsPage::Security:
+      return tr(STR_PIM_SECURITY);
     case pim::ui::SettingsPage::Main:
       break;
   }
@@ -342,6 +353,15 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
       items[i].value = widgetValue(pim::ui::widgetOfRow(rows[i]), values[i]);
     } else if (rows[i] == SettingRow::TimelineNotebooks) {
       items[i].value = notebooksText.empty() ? tr(STR_PIM_ALL) : notebooksText.c_str();
+    } else if (rows[i] == SettingRow::Pin) {
+      items[i].value = PIM_SERVICE.pinSet() ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+    } else if (rows[i] == SettingRow::PrivateRecords) {
+      // As the Calendar's Show... says it: "Private: shown".
+      snprintf(values[i], sizeof(values[i]),
+               PIM_SERVICE.privateShown() ? tr(STR_PIM_VIEW_SHOWN_FORMAT) : tr(STR_PIM_VIEW_HIDDEN_FORMAT),
+               tr(STR_PIM_PRIVATE));
+      items[i].label = values[i];
+      items[i].value = "";
     } else {
       items[i].value = ">";
     }
@@ -379,6 +399,14 @@ void PimSettingsScreen::openRow(const SettingRow row) {
     chooseTimelineNotebooks();
     return;
   }
+  if (row == SettingRow::Pin) {
+    choosePin();
+    return;
+  }
+  if (row == SettingRow::PrivateRecords) {
+    togglePrivate([this]() { requestUpdate(); });
+    return;
+  }
   showChoices(*this, row, [this, row](const int index) {
     saveChoice(row, index);
     requestUpdate();
@@ -407,6 +435,35 @@ void PimSettingsScreen::saveChoice(const SettingRow row, const int index) {
       break;
   }
   if (!saved) LOG_ERR("PIM", "Setting not saved");
+}
+
+// No PIN: New PIN, Confirm. A PIN: Change (Current PIN, New PIN, Confirm)
+// or Remove (Current PIN). An unreadable PIN can't be entered, so it is
+// changed or removed without it: whoever could damage the record has the
+// card, and the records on it, already.
+void PimSettingsScreen::choosePin() {
+  if (!PIM_SERVICE.isOpen()) return;
+  if (!PIM_SERVICE.pinSet()) {
+    chooseNewPin([this]() { requestUpdate(); });
+    return;
+  }
+  const char* options[] = {tr(STR_PIM_CHANGE), tr(STR_PIM_REMOVE)};
+  showOptions(tr(STR_PIM_PIN), options, 2, 0, [this](const int choice) {
+    if (choice < 0 || choice > 1) return;
+    auto act = [this, choice]() {
+      if (choice == 0) {
+        chooseNewPin([this]() { requestUpdate(); });
+        return;
+      }
+      if (!PIM_SERVICE.removePin()) showMessage(tr(STR_PIM_PIN), tr(STR_PIM_NOT_SAVED));
+      requestUpdate();
+    };
+    if (PIM_SERVICE.pinUnreadable()) {
+      act();
+    } else {
+      askPin(tr(STR_PIM_CURRENT_PIN), act);
+    }
+  });
 }
 
 void PimSettingsScreen::pickTemplates() {

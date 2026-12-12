@@ -76,7 +76,7 @@ List rows SHALL show a small marker when the record has linked items and, for ta
 - **THEN** its row shows the link marker and 1/3
 
 ### Requirement: Private records are hidden until the PIN is entered
-Private items SHALL be hidden from lists, search, Today and linked-item lists until the PIN is entered, and SHALL be hidden again when the device sleeps. The user SHALL be able to set, change and remove the PIN.
+While a PIN is set, private items SHALL be hidden from lists, search, Today and linked-item lists until the PIN is entered, and SHALL be hidden again when the device sleeps. With no PIN set, private items SHALL be shown. The user SHALL be able to set, change and remove the PIN. Changed dates of a private repeating event SHALL be private with it, a new subtask of a private task SHALL be private, and a snoozed private alarm SHALL be labelled only "Private".
 
 #### Scenario: Hidden by default
 - **GIVEN** a private contact and a PIN set
@@ -86,6 +86,11 @@ Private items SHALL be hidden from lists, search, Today and linked-item lists un
 #### Scenario: Shown after PIN
 - **WHEN** the PIN is entered and the Contacts list is shown
 - **THEN** the private contact is listed until the device next sleeps
+
+#### Scenario: No PIN
+- **GIVEN** a private note and no PIN set
+- **WHEN** the Notes list is shown
+- **THEN** the note is listed
 
 ### Requirement: Shared notes show their source
 A note with a source SHALL show a short header naming the kind, who it was from and the date, above its body.

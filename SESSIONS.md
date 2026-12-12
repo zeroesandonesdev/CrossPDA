@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 11.1: PIN and private items)
+
+- Owner chose group 11 next, same way as before.
+- Built by a forked agent in two passes, checked here: the PIN (salted
+  PBKDF2-SHA256) set, changed and removed from Settings > Organiser >
+  Security; a PIN pad; private items hidden by one filter in the store;
+  Private in Details; a private row in Calendar > Show...; the lock mark.
+- Owner: clear pad titles (3 labels); keep the wrong-PIN wait across sleep
+  (with 11.2); with no PIN private items show; subtasks of a private task
+  are private.
+- Reviews (two), fixed: changed dates of a series stayed visible when the
+  series went private; a snooze stored the private title; the Quick Resume
+  sleep frame could show a private record; notebook delete and note order
+  ignored hidden items (now a `Hidden` enum: UI skips, writes include); an
+  unreadable PIN field was dropped (now kept, fails closed); the wait
+  redrew every second; Back could land on a hidden record.
+- Fixed here: the emulator build (its mbedTLS stand-in has no PBKDF2; the
+  portable code is used there).
+- Emulator (store backed up and restored): set PIN with a mismatch then a
+  match; a private note hidden; wrong and right PIN; lock mark; hidden after
+  restart; Remove PIN shows it again.
+- 1,801 PC tests pass. Sizes: default 5,479,849 B (+488; 2,834 B of the
+  4 KB used), x4pro 5,881,898 B.
+- Open: measure the PIN hash time on the S3 (logged).
+
 ## 2026-12-12 (pim-apps-ui 10.5: zoned events in device time)
 
 - New task from the owner's choice during 10.3. Built by a forked agent in

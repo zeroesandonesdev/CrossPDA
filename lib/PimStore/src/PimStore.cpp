@@ -408,8 +408,10 @@ bool PimStore::deleteItem(RecordId id, bool seriesGoing) {
   return true;
 }
 
+// Empties everything, hidden private items too: the user asked for an
+// empty trash, and only a count comes back (logged), no titles.
 uint32_t PimStore::emptyTrash() {
-  PVector<RecordId> trashed = trash();
+  PVector<RecordId> trashed = trash(Hidden::Include);
   uint32_t n = 0;
   for (const RecordId& id : trashed) n += deleteItem(id) ? 1 : 0;
   return n;
@@ -435,10 +437,26 @@ uint32_t PimStore::purgeTrash() {
   return n;
 }
 
-void PimStore::forEachItem(const std::function<void(const ItemSummary&)>& visit) const {
+void PimStore::forEachItem(const std::function<void(const ItemSummary&)>& visit, const Hidden hidden) const {
   for (const auto& entry : items) {
-    if (!entry.second.is(ItemSummary::kTrashed)) visit(entry.second);
+    if (listed(entry.second, hidden)) visit(entry.second);
   }
+}
+
+// A changed occurrence follows its series, so making a series private needs
+// no write to each occurrence, and occurrences synced in later follow too.
+bool PimStore::privateItem(const ItemSummary& s) const {
+  if (s.is(ItemSummary::kPrivate)) return true;
+  if (!s.has(kRoleEvent) || s.is(ItemSummary::kRepeats)) return false;
+  const Link* series = occurrenceLinkOf(s.id);
+  const ItemSummary* parent = series != nullptr ? summary(series->to) : nullptr;
+  return parent != nullptr && parent->is(ItemSummary::kPrivate);
+}
+
+void PimStore::setPrivateShown(const bool shown) {
+  if (shown == showPrivate) return;
+  showPrivate = shown;
+  ++contentWrites;  // what queries give has changed
 }
 
 PVector<RecordId> PimStore::itemsWithRole(uint8_t roleMask) const {
@@ -449,10 +467,11 @@ PVector<RecordId> PimStore::itemsWithRole(uint8_t roleMask) const {
   return out;
 }
 
-PVector<RecordId> PimStore::trash() const {
+PVector<RecordId> PimStore::trash(const Hidden hidden) const {
   PVector<RecordId> out;
   for (const auto& entry : items) {
-    if (entry.second.is(ItemSummary::kTrashed)) out.push_back(entry.first);
+    const ItemSummary& s = entry.second;
+    if (s.is(ItemSummary::kTrashed) && (hidden == Hidden::Include || !hiddenPrivate(s))) out.push_back(entry.first);
   }
   return out;
 }
@@ -481,12 +500,14 @@ PVector<RecordId> PimStore::eventsOn(uint32_t date) const {
   return out;
 }
 
-PVector<RecordId> PimStore::notesInNotebook(const RecordId& notebook) const {
+PVector<RecordId> PimStore::notesInNotebook(const RecordId& notebook, const Hidden hidden) const {
   const RecordId fallback = defaultNotebook();
   PVector<const ItemSummary*> notes;
-  forEachItem([&](const ItemSummary& s) {
-    if (s.has(kRoleNote) && notebookOf(s, fallback) == notebook) notes.push_back(&s);
-  });
+  forEachItem(
+      [&](const ItemSummary& s) {
+        if (s.has(kRoleNote) && notebookOf(s, fallback) == notebook) notes.push_back(&s);
+      },
+      hidden);
   std::sort(notes.begin(), notes.end(), [](const ItemSummary* a, const ItemSummary* b) {
     if (a->notePosition != b->notePosition) return a->notePosition < b->notePosition;
     return a->created != b->created ? a->created < b->created : a->id < b->id;
@@ -499,9 +520,11 @@ PVector<RecordId> PimStore::notesInNotebook(const RecordId& notebook) const {
 int64_t PimStore::nextNotePosition(const RecordId& notebook) const {
   const RecordId fallback = defaultNotebook();
   int64_t highest = 0;
-  forEachItem([&](const ItemSummary& s) {
-    if (s.has(kRoleNote) && notebookOf(s, fallback) == notebook) highest = std::max(highest, s.notePosition);
-  });
+  forEachItem(
+      [&](const ItemSummary& s) {
+        if (s.has(kRoleNote) && notebookOf(s, fallback) == notebook) highest = std::max(highest, s.notePosition);
+      },
+      Hidden::Include);
   return highest + kNoteGap;
 }
 
@@ -510,7 +533,7 @@ bool PimStore::moveNoteBefore(const RecordId& id, const RecordId& before) {
   if (moving == nullptr || !moving->has(kRoleNote) || moving->is(ItemSummary::kTrashed) || id == before) {
     return false;
   }
-  PVector<RecordId> order = notesInNotebook(notebookOf(*moving));
+  PVector<RecordId> order = notesInNotebook(notebookOf(*moving), Hidden::Include);
   order.erase(std::remove(order.begin(), order.end(), id), order.end());
   auto at = isZeroId(before) ? order.end() : std::find(order.begin(), order.end(), before);
   if (!isZeroId(before) && at == order.end()) return false;

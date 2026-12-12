@@ -417,14 +417,15 @@ phone") is delivered by the hub and is not stored here.
 | 2 | alarm | `bytes`, repeated | At most 10: `u16` minute of the day (0–1439, local time), `u8` repeat days (bit 0 = Monday ... bit 6 = Sunday; 0 = once), `u8` flags (bit 0 = on), then the label, 0–40 bytes of UTF-8 (cut at a character boundary). An alarm with a minute past 1439 is dropped. Read back sorted by time. |
 | 3 | recent timer | `u32`, repeated | Seconds, 1–86400, newest first, each once, at most 5 |
 
-**Area 7, security and typing** (spec `pim-text-entry`; security fields
-come with task 11.1):
+**Area 7, security and typing** (specs `pim-text-entry` and
+`pim-security`):
 
 | Tag | Field | Type | Values (default first) |
 | --- | --- | --- | --- |
 | 1 | word list | `text` | `en-GB`; the common-words file used, `/CrossPDA/words/<name>.txt`. 1–32 of `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`; anything else means the default. |
 | 2 | auto-capitalise | `bool` | true |
 | 3 | double-space full stop | `bool` | true |
+| 4 | PIN | `bytes` | absent = no PIN. 52 bytes: `u32` PBKDF2-HMAC-SHA256 iterations (1–100,000; 10,000 when set by this firmware), a 16-byte random salt, then the 32-byte hash of the PIN's ASCII digits (4–8 of them). The digits are never stored. A field of another length or count is kept unchanged and read as a PIN no entry matches, so private records stay hidden; a new PIN or Remove replaces it. |
 
 **Area 8, calendar views** (spec `pim-item-screens`):
 
@@ -437,8 +438,9 @@ come with task 11.1):
 | 5 | view row | `bytes` | the shown views' ids (as tag 4), left to right; 1–4 bytes, each id once, else all four in id order. Always written. A view a newer firmware adds is hidden in a row saved before it. |
 | 6 | last mode used | `bool` | false = Events, true = Tasks; the Calendar reopens in it |
 
-Private records shown (with the PIN, task 11.1) gets its tag in this area
-too. Whether the last view used stays on one device is decided with sync.
+Whether private records are shown is not stored: it is kept in RAM and
+cleared by sleep (`pim-apps-ui` design D16). Whether the last view used
+stays on one device is decided with sync.
 
 **Area 9, new items** (spec `pim-item-screens` "New from a template"):
 

@@ -288,9 +288,9 @@ void CalendarScreen::saveSettings(pim::ui::CalendarSettings calendar) {
 }
 
 // Spec "Calendar action bar": the Day view's hours, titles or marks in
-// Month, and the view row. Private records come with the PIN (task 11.1).
+// Month, the view row, and private records (with a PIN set).
 void CalendarScreen::showMenu() {
-  enum : int { kHours, kMonth, kViews };
+  enum : int { kHours, kMonth, kViews, kPrivate };
   const pim::ui::CalendarSettings& calendar = PIM_SERVICE.settings().calendar;
   char start[pim::ui::kDateTextSize];
   char end[pim::ui::kDateTextSize];
@@ -301,8 +301,14 @@ void CalendarScreen::showMenu() {
   char month[48];
   snprintf(month, sizeof(month), tr(STR_PIM_MONTH_FORMAT),
            calendar.monthTitles ? tr(STR_PIM_TITLES) : tr(STR_PIM_MARKS));
-  const char* options[] = {hours, month, tr(STR_PIM_VIEWS)};
-  showOptions(tr(STR_PIM_SHOW), options, 3, 0, [this](const int choice) {
+  char privateRecords[48];
+  snprintf(privateRecords, sizeof(privateRecords),
+           PIM_SERVICE.privateShown() ? tr(STR_PIM_VIEW_SHOWN_FORMAT) : tr(STR_PIM_VIEW_HIDDEN_FORMAT),
+           tr(STR_PIM_PRIVATE));
+  const char* options[] = {hours, month, tr(STR_PIM_VIEWS), privateRecords};
+  // Private records only with a PIN: with none they are always shown.
+  const int count = PIM_SERVICE.pinSet() ? 4 : 3;
+  showOptions(tr(STR_PIM_SHOW), options, count, 0, [this](const int choice) {
     if (choice == kHours) chooseHours();
     if (choice == kMonth) {
       const char* kinds[] = {tr(STR_PIM_MARKS), tr(STR_PIM_TITLES)};
@@ -315,6 +321,7 @@ void CalendarScreen::showMenu() {
                   });
     }
     if (choice == kViews) chooseViews();
+    if (choice == kPrivate) togglePrivate([this]() { show(view, date); });
   });
 }
 

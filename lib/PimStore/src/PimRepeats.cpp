@@ -57,36 +57,38 @@ void PimStore::replacedDates(const RecordId& series, PVector<uint32_t>& out) con
   }
 }
 
-PVector<PimStore::Occurrence> PimStore::eventOccurrences(uint32_t from, uint32_t to) const {
+PVector<PimStore::Occurrence> PimStore::eventOccurrences(uint32_t from, uint32_t to, const Hidden hidden) const {
   PVector<Occurrence> out;
   PVector<uint32_t> skip;  // reused for every series
-  forEachItem([&](const ItemSummary& s) {
-    if (!s.has(kRoleEvent)) return;
-    const RepeatInfo* repeat = repeatOf(s.id);
-    if (repeat == nullptr) {
-      const Link* series = occurrenceLinkOf(s.id);
-      // A changed occurrence hides with its series while that is in the trash.
-      if (series != nullptr && summary(series->to) != nullptr && !visible(series->to)) return;
-      if (s.startDate <= to && from <= s.endDate) {
-        out.push_back(Occurrence{s.id, s.startDate, s.endDate, s.startTime, s.endTime, false,
-                                 series != nullptr ? series->to : RecordId{}, s.startDate});
-      }
-      return;
-    }
-    skip.clear();
-    replacedDates(s.id, skip);
-    // Excluded dates outside the range can't match; leave them out.
-    const uint32_t lower = addDays(from, -static_cast<int32_t>(repeat->spanDays));
-    for (uint32_t date : repeat->excluded) {
-      if (date >= lower && date <= to) skip.push_back(date);
-    }
-    forEachOccurrence(repeat->rule, repeat->start, repeat->spanDays, from, to, skip.data(), skip.size(),
-                      [&](uint32_t date) {
-                        out.push_back(Occurrence{s.id, date, addDays(date, static_cast<int32_t>(repeat->spanDays)),
-                                                 s.startTime, s.endTime, true, s.id, date});
-                        return true;
-                      });
-  });
+  forEachItem(
+      [&](const ItemSummary& s) {
+        if (!s.has(kRoleEvent)) return;
+        const RepeatInfo* repeat = repeatOf(s.id);
+        if (repeat == nullptr) {
+          const Link* series = occurrenceLinkOf(s.id);
+          // A changed occurrence hides with its series while that is in the trash.
+          if (series != nullptr && summary(series->to) != nullptr && !visible(series->to, hidden)) return;
+          if (s.startDate <= to && from <= s.endDate) {
+            out.push_back(Occurrence{s.id, s.startDate, s.endDate, s.startTime, s.endTime, false,
+                                     series != nullptr ? series->to : RecordId{}, s.startDate});
+          }
+          return;
+        }
+        skip.clear();
+        replacedDates(s.id, skip);
+        // Excluded dates outside the range can't match; leave them out.
+        const uint32_t lower = addDays(from, -static_cast<int32_t>(repeat->spanDays));
+        for (uint32_t date : repeat->excluded) {
+          if (date >= lower && date <= to) skip.push_back(date);
+        }
+        forEachOccurrence(repeat->rule, repeat->start, repeat->spanDays, from, to, skip.data(), skip.size(),
+                          [&](uint32_t date) {
+                            out.push_back(Occurrence{s.id, date, addDays(date, static_cast<int32_t>(repeat->spanDays)),
+                                                     s.startTime, s.endTime, true, s.id, date});
+                            return true;
+                          });
+      },
+      hidden);
   std::sort(out.begin(), out.end(), [](const Occurrence& a, const Occurrence& b) {
     if (a.date != b.date) return a.date < b.date;
     if (a.startTime != b.startTime) return a.startTime < b.startTime;
@@ -147,7 +149,7 @@ bool PimStore::occurrenceTemplate(const RecordId& series, uint32_t date, Item& o
 
 bool PimStore::changeOccurrence(const RecordId& series, uint32_t date, Item& changed) {
   const RepeatInfo* repeat = repeatOf(series);
-  if (repeat == nullptr || !visible(series)) return false;
+  if (repeat == nullptr || !visible(series, Hidden::Include)) return false;
   // `date` must be an occurrence the series still produces.
   if (!producesDate(series, date) || !changed.repeatRule.empty() || !changed.has(kRoleEvent)) return false;
   changed.roles = kRoleEvent;  // a changed occurrence is only an event

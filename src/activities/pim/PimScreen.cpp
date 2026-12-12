@@ -183,9 +183,22 @@ void PimScreen::checkClockDue() {
 void PimScreen::eventNotice(const pim::ui::EventAlarm& due, const pim::ui::LocalTime& device) {
   const pim::ItemSummary* summary = PIM_SERVICE.store().summary(due.item);
   if (summary == nullptr) return;
+  // A private event's snooze is saved as "Private", so its title never goes
+  // into the clock state; the notice shows the title only while shown.
+  const pim::PimStore& store = PIM_SERVICE.store();
+  const bool isPrivate = store.privateItem(*summary);
   pim::ui::Alarm alarm;
-  alarm.label.assign(summary->title.data(),
-                     pim::ui::utf8Cut(summary->title.data(), summary->title.size(), pim::ui::kAlarmLabelMax));
+  if (isPrivate) {
+    alarm.label.assign(tr(STR_PIM_PRIVATE));
+  } else {
+    alarm.label.assign(summary->title.data(),
+                       pim::ui::utf8Cut(summary->title.data(), summary->title.size(), pim::ui::kAlarmLabelMax));
+  }
+  pim::PString shown = alarm.label;
+  if (isPrivate && !store.hiddenPrivate(*summary)) {
+    shown.assign(summary->title.data(),
+                 pim::ui::utf8Cut(summary->title.data(), summary->title.size(), pim::ui::kAlarmLabelMax));
+  }
   char message[pim::ui::kAlarmLabelMax + pim::ui::kDateTextSize + 4];
   uint32_t date = 0;
   uint16_t minute = 0;
@@ -200,7 +213,7 @@ void PimScreen::eventNotice(const pim::ui::EventAlarm& due, const pim::ui::Local
   }
   alarm.minute = minute;
   const size_t used = std::strlen(message);
-  std::snprintf(message + used, sizeof(message) - used, "  %s", alarm.label.c_str());
+  std::snprintf(message + used, sizeof(message) - used, "  %s", shown.c_str());
   confirmAction(
       tr(STR_PIM_ALARM), message, tr(STR_PIM_SNOOZE),
       [this, alarm] {
@@ -471,6 +484,9 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
         task.notebook = notebook;
         if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;
         pim::PimStore& store = PIM_SERVICE.store();
+        // A private task's new subtask is private too (owner, 2026-12-12).
+        const pim::ItemSummary* above = subtask ? store.summary(parent) : nullptr;
+        task.isPrivate = above != nullptr && above->is(pim::ItemSummary::kPrivate);
         if (!store.createItem(task)) {
           LOG_ERR("PIM", "Task not created: %u", static_cast<unsigned>(store.lastError()));
           return;

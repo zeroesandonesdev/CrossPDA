@@ -160,6 +160,27 @@ class PimService {
   // Call it on the loop task with the store open.
   pim::ui::WakeTarget nextWake();
 
+  // Private records (spec pim-item-screens, design D16): while a PIN is
+  // set they are hidden until shown with it; with no PIN they are always
+  // shown. Kept in RAM, so sleep (a restart) hides them again. The status
+  // strip's private mark shows while a PIN is set and they are shown.
+  // Loop task.
+  bool privateShown() const { return pimStore.privateShown(); }
+  void setPrivateShown(bool shown);
+  // The PIN (spec pim-security): set, checked and removed here. Wrong tries
+  // wait as pim::ui::pinWaitMs() says (counted in RAM for now). Each check's
+  // time is logged.
+  // True if a PIN is set, readable or not: an unreadable one matches no
+  // entry, so private records stay hidden (it can be replaced or removed).
+  bool pinSet() const { return currentSettings.typing.hasPin(); }
+  bool pinUnreadable() const { return currentSettings.typing.pinUnreadable(); }
+  bool checkPin(const char* pin, size_t length);
+  uint32_t pinWaitMs() const;  // before another try is taken; 0: now
+  // A new random salt each time, and hides private records; false if `pin`
+  // isn't 4-8 digits or the save failed. Removing shows them.
+  bool setPin(const char* pin, size_t length);
+  bool removePin();
+
  private:
   PimService();
   ~PimService();
@@ -198,6 +219,8 @@ class PimService {
   uint32_t nextEventVersion = 0;  // the store's contentVersion() then
   char nextEventZone[48] = {};    // the device zone's rule then
   pim::ui::EventCatchUp catchUp;
+  uint8_t pinFailures = 0;      // wrong tries in a row
+  uint32_t pinLastFailure = 0;  // millis() of the last one
   pim::ui::LearnedWords learned;
   bool learnedUnsaved = false;
   unsigned long learnedSavedAt = 0;  // millis()

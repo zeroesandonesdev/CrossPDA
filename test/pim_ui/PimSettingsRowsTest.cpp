@@ -10,13 +10,14 @@ using namespace pim::ui;
 TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 5u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 6u);
   EXPECT_EQ(rows[0], SettingRow::Density);
   EXPECT_EQ(rows[2], SettingRow::Templates);
   EXPECT_EQ(rows[3], SettingRow::Today);
   EXPECT_EQ(rows[4], SettingRow::Weather);
+  EXPECT_EQ(rows[5], SettingRow::Security);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 6u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 7u);
   EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
   EXPECT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 6u);
   EXPECT_EQ(rows[5], SettingRow::RightHold);
@@ -30,6 +31,13 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   EXPECT_EQ(rows[0], SettingRow::ShowPastEvents);
   EXPECT_EQ(rows[8], SettingRow::DaysAhead);
   EXPECT_EQ(rows[9], SettingRow::ShowWeather);
+  // Private records: a row only with a PIN (with none they are always shown).
+  ASSERT_EQ(settingRows(SettingsPage::Security, settings, rows), 1u);
+  EXPECT_EQ(rows[0], SettingRow::Pin);
+  settings.typing.pin.iterations = 1;
+  ASSERT_EQ(settingRows(SettingsPage::Security, settings, rows), 2u);
+  EXPECT_EQ(rows[1], SettingRow::PrivateRecords);
+  settings.typing.pin = PinHash{};
   ASSERT_EQ(settingRows(SettingsPage::Weather, settings, rows), 7u);
   EXPECT_EQ(rows[0], SettingRow::WeatherPlaces);
   EXPECT_EQ(rows[6], SettingRow::WeatherWind);

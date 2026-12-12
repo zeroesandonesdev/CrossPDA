@@ -153,13 +153,14 @@ bool PimStore::moveNotebook(const RecordId& id, const RecordId& parent, const Re
 
 bool PimStore::deleteNotebook(const RecordId& id) {
   if (notebook(id) == nullptr || id == defaultNotebook()) return false;
-  if (!childNotebooks(id).empty() || !itemsInNotebook(id, 0xFF, true).empty()) return false;
+  if (!childNotebooks(id).empty() || !itemsInNotebook(id, 0xFF, true, Hidden::Include).empty()) return false;
   if (!deleteRecord(kTypeNotebook, id)) return false;
   notebooks.erase(id);
   return true;
 }
 
-PVector<RecordId> PimStore::itemsInNotebook(const RecordId& id, uint8_t roleMask, bool onlyThis) const {
+PVector<RecordId> PimStore::itemsInNotebook(const RecordId& id, uint8_t roleMask, bool onlyThis,
+                                            const Hidden hidden) const {
   PVector<RecordId> wanted;
   wanted.push_back(id);
   for (size_t i = 0; !onlyThis && i < wanted.size(); ++i) {
@@ -170,10 +171,12 @@ PVector<RecordId> PimStore::itemsInNotebook(const RecordId& id, uint8_t roleMask
   }
   const RecordId fallback = defaultNotebook();
   PVector<RecordId> out;
-  forEachItem([&](const ItemSummary& s) {
-    if ((s.roles & roleMask) == 0) return;
-    if (std::find(wanted.begin(), wanted.end(), notebookOf(s, fallback)) != wanted.end()) out.push_back(s.id);
-  });
+  forEachItem(
+      [&](const ItemSummary& s) {
+        if ((s.roles & roleMask) == 0) return;
+        if (std::find(wanted.begin(), wanted.end(), notebookOf(s, fallback)) != wanted.end()) out.push_back(s.id);
+      },
+      hidden);
   return out;
 }
 
@@ -212,9 +215,9 @@ bool PimStore::deleteLink(const RecordId& id) {
   return true;
 }
 
-bool PimStore::visible(const RecordId& id) const {
+bool PimStore::visible(const RecordId& id, const Hidden hidden) const {
   const ItemSummary* s = summary(id);
-  if (s != nullptr) return !s->is(ItemSummary::kTrashed);
+  if (s != nullptr) return listed(*s, hidden);
   return tags.count(id) != 0;
 }
 
@@ -229,7 +232,8 @@ const Link* PimStore::linkBetween(const RecordId& from, const RecordId& to, Link
 }
 
 bool PimStore::attach(const RecordId& to, const RecordId& attached) {
-  if (to == attached || !visible(to) || !visible(attached) || summary(to) == nullptr || summary(attached) == nullptr) {
+  if (to == attached || !visible(to, Hidden::Include) || !visible(attached, Hidden::Include) ||
+      summary(to) == nullptr || summary(attached) == nullptr) {
     return false;
   }
   // Never two attached links for one pair, in either direction.
@@ -297,7 +301,7 @@ RecordId PimStore::parentOf(const RecordId& child) const {
   return link != nullptr && visible(link->to) ? link->to : RecordId{};
 }
 
-PVector<RecordId> PimStore::subtasks(const RecordId& parent) const {
+PVector<RecordId> PimStore::subtasks(const RecordId& parent, const Hidden hidden) const {
   PVector<const Link*> children;
   auto list = linksTo.find(parent);
   if (list != linksTo.end()) {
@@ -305,7 +309,7 @@ PVector<RecordId> PimStore::subtasks(const RecordId& parent) const {
       const Link& link = links.at(id);
       // Only the child's chosen parent link counts, and only items are tasks.
       if (link.type == static_cast<uint8_t>(LinkType::SubtaskOf) && summary(link.from) != nullptr &&
-          visible(link.from) && parentLink(link.from) == &link) {
+          visible(link.from, hidden) && parentLink(link.from) == &link) {
         children.push_back(&link);
       }
     }
@@ -352,7 +356,7 @@ bool PimStore::addSubtask(const RecordId& parent, const RecordId& child, const R
     moved.type = static_cast<uint8_t>(LinkType::SubtaskOf);
   }
   moved.to = parent;
-  PVector<RecordId> order = subtasks(parent);
+  PVector<RecordId> order = subtasks(parent, Hidden::Include);  // hidden subtasks keep their places
   removeId(order, child);
   return placeBefore(
       order, child, before, [&](const RecordId& other) { return parentLink(other)->position; },
@@ -384,7 +388,7 @@ RecordId PimStore::findTag(const PString& name) const {
 }
 
 bool PimStore::tagItem(const RecordId& item, const PString& name) {
-  if (!visible(item) || summary(item) == nullptr || name.empty()) return false;
+  if (!visible(item, Hidden::Include) || summary(item) == nullptr || name.empty()) return false;
   RecordId tagId = findTag(name);
   if (isZeroId(tagId)) {
     Tag created;

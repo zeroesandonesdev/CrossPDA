@@ -455,6 +455,10 @@ bool ActivityManager::requiresExclusiveStorageLoop() const {
   return currentActivity && currentActivity->requiresExclusiveStorageLoop();
 }
 
+#if CROSSPDA_PIM
+bool ActivityManager::isOrganiserShown() const { return currentActivity && currentActivity->usesOrganiserButtons(); }
+#endif
+
 bool ActivityManager::isReaderActivity() const {
   return std::any_of(stackActivities.begin(), stackActivities.end(),
                      [](const auto& activity) { return activity->isReaderActivity(); }) ||

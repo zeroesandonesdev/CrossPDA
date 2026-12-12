@@ -47,7 +47,8 @@ EventAlarm nextEventAlarm(PimStore& store, const LocalTime& device, const ZoneRu
   device.split(toMs, toDate, minute);
   fromDate = addDays(fromDate, -2);
   toDate = addDays(toDate, static_cast<int32_t>(kAlarmLeadDays) + 2);
-  const PVector<PimStore::Occurrence> occurrences = store.eventOccurrences(fromDate, toDate);
+  // Private events ring while hidden too; their notice shows no title.
+  const PVector<PimStore::Occurrence> occurrences = store.eventOccurrences(fromDate, toDate, PimStore::Hidden::Include);
   PVector<AlarmedEvent> read;
   const EventTimes times(device, rules);
   for (const PimStore::Occurrence& o : occurrences) {

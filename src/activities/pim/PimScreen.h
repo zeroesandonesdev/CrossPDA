@@ -169,6 +169,14 @@ class PimScreen : public Activity, protected UiAppHost {
   // The book read last whose file is still there, as Books' Continue
   // reading picks it: false if none. Continue reading and Today's reading widget both use it.
   static bool bookBeingRead(std::string& path, std::string& title);
+  // With a PIN set, the PIN pad titled `title`; `onRight` runs once the PIN
+  // is entered. With none, `onRight` runs at once. Loop task.
+  void askPin(const char* title, std::function<void()> onRight);
+  // New PIN, then Confirm, then saved; `onSaved` runs if it was. `notice`
+  // shows on the New PIN pad. Loop task.
+  void chooseNewPin(std::function<void()> onSaved, const char* notice = nullptr);
+  // Shows private records (after askPin()) or hides them, then `onChanged`.
+  void togglePrivate(std::function<void()> onChanged);
   // True if content rows take long presses (they need fui::InputLongPress).
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.

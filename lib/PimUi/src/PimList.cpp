@@ -54,7 +54,7 @@ PVector<OrderedNote> notesUnder(const PimStore& store, const RecordId& root) {
   };
   PVector<Found> found;
   found.reserve(store.itemCount());
-  // Private notes are listed: the PIN that hides them comes with task 11.1.
+  // forEachItem() leaves out hidden private notes.
   store.forEachItem([&](const ItemSummary& item) {
     if (!item.has(kRoleNote)) return;
     const RecordId notebook = store.notebookOf(item);
@@ -231,8 +231,8 @@ PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, const Tas
   TaskLister lister{store, show, due, notebooks, today, {}, {}};
   lister.rows.reserve(store.itemCount());
 
-  // Top level: listed tasks whose parent is not listed. Private tasks are
-  // listed: the PIN that hides them comes with task 11.1.
+  // Top level: listed tasks whose parent is not listed. A task under a
+  // hidden private parent shows at the top level.
   PVector<const ItemSummary*> top;
   PVector<const ItemSummary*> listed;
   store.forEachItem([&](const ItemSummary& item) {
@@ -316,7 +316,7 @@ bool lastOpenSubtask(const PimStore& store, const RecordId& child) {
   const RecordId parentId = store.parentOf(child);
   const ItemSummary* parent = store.summary(parentId);
   if (parent == nullptr || parent->is(ItemSummary::kDone) || parent->is(ItemSummary::kRepeats)) return false;
-  for (const RecordId& sibling : store.subtasks(parentId)) {
+  for (const RecordId& sibling : store.subtasks(parentId, PimStore::Hidden::Include)) {
     if (sibling == child) continue;
     const ItemSummary* s = store.summary(sibling);
     if (s != nullptr && !s->is(ItemSummary::kDone)) return false;

@@ -104,6 +104,8 @@ class ActivityManager {
 #if CROSSPDA_PIM
   // CrossPoint's own home screen, Books in the organiser's Launcher.
   void goToBooks();
+  // An organiser screen is in front.
+  bool isOrganiserShown() const;
 #endif
 
   // This will move current activity to stack instead of deleting it

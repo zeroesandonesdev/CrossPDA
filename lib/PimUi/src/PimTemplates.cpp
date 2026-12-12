@@ -91,7 +91,7 @@ bool newFromTemplate(PimStore& store, const RecordId& templateId, const Template
   size_t made = 1;
   for (size_t next = 0; next < queue.size() && made < kMaxTemplateItems; ++next) {
     const Step step = queue[next];  // a copy: push_back may move the queue
-    for (const RecordId& child : store.subtasks(step.source)) {
+    for (const RecordId& child : store.subtasks(step.source, PimStore::Hidden::Include)) {
       if (made >= kMaxTemplateItems) break;
       RecordId copied;
       if (!copyOne(store, child, use, copied)) continue;

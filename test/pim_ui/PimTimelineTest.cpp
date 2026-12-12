@@ -121,6 +121,23 @@ std::vector<TimelineKey> keysOf(const std::vector<TimelineRow>& rows) {
 
 }  // namespace
 
+// Spec pim-item-screens: private records stay off the timeline until shown.
+TEST(PimTimeline, PrivateEntriesShowOnlyWhenShown) {
+  Timeline t;
+  const RecordId lunch = t.event("Lunch", kToday, 13 * 60);
+  Item secret = store_test::withRoles("Interview", kRoleEvent);
+  secret.startDate = kToday;
+  secret.startTime = 15 * 60;
+  secret.endTime = 16 * 60;
+  secret.isPrivate = true;
+  const RecordId hidden = t.create(secret, at(20261201, 9, 0));
+  const std::vector<TimelineRow> before = t.allAhead();
+  EXPECT_EQ(countOf(before, lunch), 1u);
+  EXPECT_EQ(countOf(before, hidden), 0u);
+  t.s.store.setPrivateShown(true);
+  EXPECT_EQ(countOf(t.allAhead(), hidden), 1u);
+}
+
 // Spec pim-timeline "Opening Today": Now first, then later entries for today, then tomorrow's.
 TEST(PimTimeline, OpeningToday) {
   Timeline t;

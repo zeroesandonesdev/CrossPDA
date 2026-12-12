@@ -5,7 +5,10 @@
 // Field tags are listed in docs/pim-record-format.md, "0x14 Settings".
 #include <PimStore.h>
 
+#include <algorithm>
 #include <cstdint>
+
+#include "PimPin.h"
 
 namespace pim::ui {
 
@@ -160,16 +163,32 @@ struct ItemSettings {
   PVector<RawField> unknown;
 };
 
-// Area 7, kept on this device: typing (spec pim-text-entry). The PIN and
-// private settings (task 11.1) go in this struct too, not a second one for
-// the same area: each would keep the other's fields as unknown and write
-// back an old copy of them.
+// Area 7, kept on this device: typing (spec pim-text-entry) and security
+// (spec pim-security). One struct for the area, not one per topic: each
+// would keep the other's fields as unknown and write back an old copy.
 constexpr size_t kWordListNameMax = 32;
 struct TypingSettings {
   PString wordList{"en-GB"};  // the common-words file, /CrossPDA/words/<name>.txt
   bool autoCapitalise = true;
   bool doubleSpaceStop = true;
+  PinHash pin;  // not set: no readable PIN
   PVector<RawField> unknown;
+  // A PIN field that couldn't be read is kept in `unknown`; it still counts
+  // as a PIN (one no entry matches), so private records stay hidden.
+  bool pinUnreadable() const {
+    for (const RawField& field : unknown) {
+      if (field.tag == kPinTag) return true;
+    }
+    return false;
+  }
+  bool hasPin() const { return pin.isSet() || pinUnreadable(); }
+  // Sets (or with an unset `hash`, removes) the PIN, dropping an unreadable one.
+  void replacePin(const PinHash& hash) {
+    pin = hash;
+    unknown.erase(std::remove_if(unknown.begin(), unknown.end(), [](const RawField& f) { return f.tag == kPinTag; }),
+                  unknown.end());
+  }
+  static constexpr uint16_t kPinTag = 4;  // docs/pim-record-format.md, area 7
 };
 
 // Area 5, weather (spec pim-weather, pim-home "Weather source"). Places are

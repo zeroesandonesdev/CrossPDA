@@ -179,9 +179,27 @@ class PimStore {
   uint32_t emptyTrash();
   uint32_t purgeTrash();  // items trashed 30 days ago or more
 
-  // Queries; none include trashed items except trash().
+  // Private items (spec pim-item-screens "Private records are hidden until
+  // the PIN is entered"), and changed occurrences of a private series, are
+  // hidden while private records are hidden; summary() and getItem() still
+  // find them by id. Hidden when the store is made; kept in RAM only.
+  //
+  // The rule: what the UI shows skips hidden items (Hidden::Skip, the
+  // default); writes and maintenance (positions, emptiness checks, copies,
+  // alarms, emptying the trash) pass Hidden::Include, so they never act on
+  // part of the data.
+  enum class Hidden : uint8_t { Skip, Include };
+  void setPrivateShown(bool shown);
+  bool privateShown() const { return showPrivate; }
+  // True if `s` is private: its own flag, or its series' for a changed
+  // occurrence. hiddenPrivate(): and hidden now.
+  bool privateItem(const ItemSummary& s) const;
+  bool hiddenPrivate(const ItemSummary& s) const { return !showPrivate && privateItem(s); }
+
+  // Queries; none include trashed items except trash(), nor hidden private
+  // items unless asked.
   PVector<RecordId> itemsWithRole(uint8_t roleMask) const;
-  PVector<RecordId> trash() const;
+  PVector<RecordId> trash(Hidden hidden = Hidden::Skip) const;
   // Tasks due on `date`, including floating tasks not done and due earlier.
   // A repeating task is due on each date its rule gives after the last one
   // completed or skipped; repeatingTasksDue() also gives its missed date.
@@ -189,15 +207,20 @@ class PimStore {
   // Events, single or repeating, with an occurrence covering `date`.
   PVector<RecordId> eventsOn(uint32_t date) const;
   // Notes in one notebook in manual order.
-  PVector<RecordId> notesInNotebook(const RecordId& notebook) const;
+  PVector<RecordId> notesInNotebook(const RecordId& notebook, Hidden hidden = Hidden::Skip) const;
   // Moves a note just before `before` in its notebook, or to the end if
-  // `before` is all zeros. Trashed notes can't be moved. If a write fails while
+  // `before` is all zeros; hidden notes keep their places. Trashed notes can't be moved. If a write fails while
   // the notebook is being spaced out, the order may be left partly changed.
   bool moveNoteBefore(const RecordId& id, const RecordId& before);
   // `visit` must not change the store.
-  void forEachItem(const std::function<void(const ItemSummary&)>& visit) const;
+  void forEachItem(const std::function<void(const ItemSummary&)>& visit, Hidden hidden = Hidden::Skip) const;
+  // An item a query may give: not trashed, and not hidden unless included.
+  bool listed(const ItemSummary& s, Hidden hidden = Hidden::Skip) const {
+    return !s.is(ItemSummary::kTrashed) && (hidden == Hidden::Include || !hiddenPrivate(s));
+  }
   size_t itemCount() const { return items.size(); }  // including deleted ones
-  // Changes with every write except settings, and on open: a cache of what
+  // Changes with every write except settings, on open, and with
+  // setPrivateShown(): a cache of what
   // items, links or notebooks give is stale when this differs.
   uint32_t contentVersion() const { return contentWrites; }
 
@@ -227,7 +250,8 @@ class PimStore {
   PVector<RecordId> childNotebooks(const RecordId& parent) const;  // in order
   PVector<RecordId> notebookPath(const RecordId& id) const;        // top level first
   // Items in a notebook and, unless `onlyThis`, every notebook below it.
-  PVector<RecordId> itemsInNotebook(const RecordId& id, uint8_t roleMask = 0xFF, bool onlyThis = false) const;
+  PVector<RecordId> itemsInNotebook(const RecordId& id, uint8_t roleMask = 0xFF, bool onlyThis = false,
+                                    Hidden hidden = Hidden::Skip) const;
   RecordId notebookOf(const ItemSummary& item) const;
 
   // Links (spec pim-links, design D6). Queries leave out links whose other
@@ -244,8 +268,8 @@ class PimStore {
   // A failed write while spacing out may leave the order partly changed.
   bool addSubtask(const RecordId& parent, const RecordId& child, const RecordId& before);
   bool removeFromParent(const RecordId& child);
-  PVector<RecordId> subtasks(const RecordId& parent) const;  // in order
-  RecordId parentOf(const RecordId& child) const;            // all zeros if none
+  PVector<RecordId> subtasks(const RecordId& parent, Hidden hidden = Hidden::Skip) const;  // in order
+  RecordId parentOf(const RecordId& child) const;                                          // all zeros if none
   Progress progress(const RecordId& parent) const;
 
   // Tags (spec pim-organisation): names are unique ignoring ASCII case.
@@ -299,8 +323,9 @@ class PimStore {
   // [from, to], single events included, ordered by date then time; a series
   // leaves out excluded dates and dates replaced by changed occurrences.
   // Call it once per view (a month, not each day); the result grows with
-  // the range, so keep ranges to weeks or months.
-  PVector<Occurrence> eventOccurrences(uint32_t from, uint32_t to) const;
+  // the range, so keep ranges to weeks or months. Alarms pass
+  // Hidden::Include: private events ring while hidden (design D16).
+  PVector<Occurrence> eventOccurrences(uint32_t from, uint32_t to, Hidden hidden = Hidden::Skip) const;
   // Deletes one occurrence: its date is excluded from the series (and a
   // changed occurrence on that date is deleted).
   bool deleteOccurrence(const RecordId& series, uint32_t date);
@@ -365,8 +390,9 @@ class PimStore {
   void rememberLink(const Link& link);
   void forgetLink(const RecordId& id);
   bool deleteLink(const RecordId& id);
-  // True if `id` names an item that isn't trashed, or a tag.
-  bool visible(const RecordId& id) const;
+  // True if `id` names a listed() item, or a tag. Writes pass
+  // Hidden::Include: they refuse trashed items only.
+  bool visible(const RecordId& id, Hidden hidden = Hidden::Skip) const;
   const Link* linkBetween(const RecordId& from, const RecordId& to, LinkType type) const;
   const Link* parentLink(const RecordId& child) const;
   RecordId notebookOf(const ItemSummary& item, const RecordId& fallback) const;
@@ -424,6 +450,7 @@ class PimStore {
   PVector<TimeEntry> times;
   bool loading = false;  // the time index is rebuilt after open, not per record
   uint32_t contentWrites = 0;
+  bool showPrivate = false;
   SettingsMap settings;
   size_t textBudget = kDefaultTextBudget;
   size_t bodyBytes = 0;

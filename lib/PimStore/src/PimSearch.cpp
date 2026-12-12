@@ -141,7 +141,7 @@ PVector<PimStore::TimedItem> PimStore::itemsByTime(uint8_t kinds, int64_t from, 
       std::lower_bound(times.begin(), times.end(), from, [](const TimeEntry& e, int64_t t) { return e.time < t; });
   for (auto it = first; it != times.end() && it->time <= to; ++it) {
     ++seen;
-    if ((it->kind & kinds) == 0 || it->item->is(ItemSummary::kTrashed)) continue;
+    if ((it->kind & kinds) == 0 || !listed(*it->item)) continue;
     out.push_back(TimedItem{it->item->id, it->time, it->kind});
   }
   if (visited != nullptr) *visited = seen;

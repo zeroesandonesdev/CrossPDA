@@ -98,6 +98,12 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     assert(count <= kMaxSettingRows);
     return count;
   }
+  if (page == SettingsPage::Security) {
+    out[count++] = SettingRow::Pin;
+    // With no PIN, private records are always shown (owner, 2026-12-12).
+    if (settings.typing.hasPin()) out[count++] = SettingRow::PrivateRecords;
+    return count;
+  }
   if (page == SettingsPage::Typing) {
     out[count++] = SettingRow::WordList;
     out[count++] = SettingRow::AutoCapitalise;
@@ -112,6 +118,7 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   out[count++] = SettingRow::Templates;
   out[count++] = SettingRow::Today;
   out[count++] = SettingRow::Weather;
+  out[count++] = SettingRow::Security;
   assert(count <= kMaxSettingRows);
   return count;
 }

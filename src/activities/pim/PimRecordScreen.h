@@ -155,11 +155,13 @@ class PimRecordScreen : public PimScreen {
     kRolesPart,
     kTaskSettings,
     kEventSettings,
-    kContactSettings
+    kContactSettings,
+    kPrivatePart,
   };
   static_assert(kEventPart + static_cast<uint8_t>(EventPart::Location) < kContactPart, "event parts overlap");
   static_assert(kContactPart + static_cast<uint8_t>(ContactPart::CustomLabels) < kLinkPart, "contact parts overlap");
   void runPart(uint8_t view, uint8_t part);
+  void togglePrivateItem();
   void showRoleSettings(uint8_t role);
   void pickNotebook();
   // "Also a...": the four roles, ticked; a tap adds or (after asking)
