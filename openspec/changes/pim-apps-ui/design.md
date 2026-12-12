@@ -1671,3 +1671,29 @@ settings, each where it belongs, in the organiser's look ("Organiser look",
 - **Which wake method in D15.** This is decided by hardware check 1.1 in
   `core-data-model`, as planned (the owner chose not to test it early); both
   paths are designed.
+
+### D38. Copy and paste (owner, 2026-12-12)
+
+One clipboard, held in PSRAM by `PimService` (a `std::string` in the PSRAM
+allocator, capped at 64 KB; a copy that would pass the cap keeps the first
+64 KB, cut between characters). RAM only, so sleep or a restart clears it
+(owner); nothing is written to the card.
+- **Sources:** the reader's selection buttons gain Copy (organiser builds),
+  using the same selected text as Notes; the styled note editor's selection
+  gains Copy and Cut; Details on a note, task, event or contact gains "Copy
+  text" (title, a blank line, then the body as plain text; contacts as their
+  display name and fields one per line).
+- **Paste:** in the note editor at the caret (plain text, inserted as typed
+  text with the current styles off), and in single-line fields at the caret,
+  cut to the field's limit and to one line (line breaks become spaces).
+- **Single-line fields:** the organiser's keyboard screens get Paste (and Copy
+  of the whole field) under `CROSSPDA_PIM`. CrossPoint's own fields (Wi-Fi,
+  OPDS) get them only if the keyboard hook is shared cleanly; otherwise they
+  are left out.
+- **X4/X3:** organiser-only code; new labels reuse existing strings where
+  they exist; at most "Copy", "Cut", "Paste" and "Copy text" are added
+  (about 84 B each of the 410 B left).
+- **Why RAM only:** the owner chose phone-like behaviour; a card file would
+  add a write per copy and a privacy question for private items.
+- **Private items:** copying a private item's text is allowed only while
+  private items are shown, as for any other use of them.

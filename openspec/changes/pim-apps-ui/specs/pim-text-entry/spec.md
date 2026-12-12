@@ -152,3 +152,25 @@ The keyboard SHALL capitalise the first letter of a field, a note and each sente
 #### Scenario: Double space
 - **WHEN** "done" is typed followed by two spaces
 - **THEN** the text reads "done. "
+
+### Requirement: Copy and paste
+The organiser SHALL keep one clipboard of copied text in memory. Text selected in a book or in the note editor SHALL be copyable; the note editor SHALL also offer Cut. A note, task, event or contact view SHALL offer copying its whole text. The note editor and single-line text fields SHALL offer Paste, inserting the clipboard at the caret. The clipboard SHALL be cleared when the reader sleeps or restarts.
+
+#### Scenario: Book to note
+- **GIVEN** a sentence is selected in a book
+- **WHEN** Copy is chosen, a note is opened for editing and Paste is chosen
+- **THEN** the sentence is inserted at the caret
+
+#### Scenario: Copying a whole note
+- **WHEN** Copy text is chosen in a note's Details
+- **THEN** the note's title and body are on the clipboard
+
+#### Scenario: Paste into a title
+- **GIVEN** text is on the clipboard
+- **WHEN** a task's title is being typed and Paste is chosen
+- **THEN** the text is inserted at the caret, cut to fit the field's limit
+
+#### Scenario: After sleep
+- **GIVEN** text was copied
+- **WHEN** the reader sleeps and wakes
+- **THEN** Paste is not offered

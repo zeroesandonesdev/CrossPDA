@@ -129,6 +129,11 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 - [x] 14.1 Write the calculator engine in `lib/PimUi` and the Calculator screen with memory and copy into a note; verify PC tests for the `pim-calculator` arithmetic and memory scenarios and an emulator check of copying into a note
 
+## 17. Copy and paste (owner, 2026-12-12; D38)
+
+- [ ] 17.1 Add the clipboard (`PimService`, PSRAM, 64 KB, cleared on sleep), Copy and Cut in the styled note editor, Paste at the caret there, and "Copy text" in Details for notes, tasks, events and contacts; verify PC tests for the clipboard and text extraction and an emulator copy from one note into another
+- [ ] 17.2 Add Copy to the reader's selection buttons and Paste (and Copy) in single-line fields; verify the `pim-text-entry` "Copy and paste" scenarios in the emulator, including a book sentence pasted into a note and a title
+
 ## 15. Offline and integration
 
 - [ ] 15.1 Show an offline state on every network feature (weather, place search, sync, update checks, clock correction) and the offline status mark; verify the `pim-offline` scenarios in the emulator, which is always offline
