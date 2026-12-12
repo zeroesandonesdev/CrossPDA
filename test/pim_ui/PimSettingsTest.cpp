@@ -342,3 +342,91 @@ TEST(PimSettings, TimelineRoundTrips) {
   store_test::Device::Session s(device);
   EXPECT_TRUE(sameTimelineSettings(loadSettings(s.store).home.timeline, home.timeline));
 }
+
+// Spec pim-weather "Saved places", "Units", pim-home "Weather source": area 5.
+TEST(PimSettings, WeatherRoundTripsAndKeepsPlacesInOrder) {
+  const WeatherSettings defaults = decodeWeather({});
+  EXPECT_EQ(defaults.source, WeatherSource::Device);
+  EXPECT_EQ(defaults.staleHours, 3);
+  EXPECT_EQ(defaults.temperature, TemperatureUnit::Celsius);  // spec "Defaults": °C and mph
+  EXPECT_EQ(defaults.wind, WindUnit::Mph);
+  EXPECT_EQ(defaults.warnThreshold, 50);
+  EXPECT_EQ(defaults.wetThreshold, 50);
+  EXPECT_TRUE(defaults.places.empty());
+
+  WeatherSettings w;
+  w.source = WeatherSource::Both;
+  w.staleHours = 6;
+  w.warnThreshold = 70;
+  w.wetThreshold = 40;
+  w.temperature = TemperatureUnit::Fahrenheit;
+  w.wind = WindUnit::MetresPerSecond;
+  ASSERT_TRUE(addPlace(w, "Home", 4, 5277, -122));
+  ASSERT_TRUE(addPlace(w, "Club", 4, -5, 17999));
+  ASSERT_TRUE(setDefaultPlace(w, 1));
+  const WeatherSettings back = decodeWeather(encodeWeather(w));
+  EXPECT_TRUE(sameWeatherSettings(w, back));
+  ASSERT_EQ(back.places.size(), 2u);
+  EXPECT_EQ(back.places[1].name, "Club");
+  EXPECT_EQ(back.places[1].latitude, -5);
+  EXPECT_EQ(back.places[0].longitude, -122);
+  EXPECT_EQ(back.defaultPlace, 1);
+
+  // Unknown tags are kept; out-of-range values keep the defaults.
+  WeatherSettings odd = decodeWeather({field(1, {9}), field(2, {0}), field(5, {101}), field(8, {3}), field(40, {1})});
+  EXPECT_EQ(odd.source, WeatherSource::Device);
+  EXPECT_EQ(odd.staleHours, 3);
+  EXPECT_EQ(odd.warnThreshold, 50);
+  EXPECT_EQ(odd.wind, WindUnit::Mph);
+  ASSERT_NE(findTag(encodeWeather(odd), 40), nullptr);
+
+  // A bad place is dropped; a default past the end is the first place.
+  const WeatherSettings bad = decodeWeather({field(3, {0x10, 0x27, 0, 0, 'X'}),  // latitude 100.00
+                                             field(3, {0, 0, 0, 0}),             // no name
+                                             field(3, {1, 0, 2, 0, 'O', 'k'}), field(4, {5})});
+  ASSERT_EQ(bad.places.size(), 1u);
+  EXPECT_EQ(bad.places[0].name, "Ok");
+  EXPECT_EQ(bad.defaultPlace, 0);
+
+  store_test::Device device;
+  {
+    store_test::Device::Session s(device);
+    ASSERT_TRUE(saveWeather(s.store, w));
+  }
+  store_test::Device::Session s(device);
+  EXPECT_TRUE(sameWeatherSettings(loadSettings(s.store).weather, w));
+}
+
+TEST(PimSettings, WeatherPlaceListChanges) {
+  WeatherSettings w;
+  ASSERT_TRUE(addPlace(w, "A", 1, 0, 0));
+  ASSERT_TRUE(addPlace(w, "B", 1, 100, 100));
+  ASSERT_TRUE(addPlace(w, "C", 1, 200, 200));
+  EXPECT_FALSE(addPlace(w, "", 0, 0, 0));
+  EXPECT_FALSE(addPlace(w, "Far", 3, 9001, 0));
+  ASSERT_TRUE(setDefaultPlace(w, 2));
+  // The default follows its place when moved or when one above is removed.
+  ASSERT_TRUE(movePlace(w, 2, -1));
+  EXPECT_EQ(w.places[1].name, "C");
+  EXPECT_EQ(w.defaultPlace, 1);
+  EXPECT_FALSE(movePlace(w, 0, -1));
+  ASSERT_TRUE(removePlace(w, 0));
+  EXPECT_EQ(w.places[0].name, "C");
+  EXPECT_EQ(w.defaultPlace, 0);
+  ASSERT_TRUE(removePlace(w, 0));  // the default itself: the first place
+  EXPECT_EQ(w.places[0].name, "B");
+  EXPECT_EQ(w.defaultPlace, 0);
+  ASSERT_TRUE(renamePlace(w, 0, "Club", 4));
+  EXPECT_EQ(w.places[0].name, "Club");
+  // Names are cut at a character boundary.
+  const std::string longName = std::string(39, 'a') + "\xC3\xA9";  // 41 bytes, é last
+  ASSERT_TRUE(renamePlace(w, 0, longName.data(), longName.size()));
+  EXPECT_EQ(w.places[0].name.size(), 39u);
+  // One place per position.
+  EXPECT_EQ(findPlace(w, 100, 100), 0);
+  EXPECT_EQ(findPlace(w, 0, 0), -1);
+  EXPECT_FALSE(addPlace(w, "Again", 5, 100, 100));
+  EXPECT_EQ(w.places.size(), 1u);
+  for (int i = 1; i <= 20; ++i) addPlace(w, "P", 1, i * 10, 0);
+  EXPECT_EQ(w.places.size(), kMaxWeatherPlaces);
+}

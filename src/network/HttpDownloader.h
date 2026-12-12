@@ -80,6 +80,10 @@ class HttpDownloader {
     int* statusOut = nullptr;
     std::string* wwwAuthenticateOut = nullptr;
     bool captureErrorBody = false;
+    // Polled while connecting and reading; true ends the request, which fails.
+    std::function<bool()> shouldAbort;
+    // Each connect or read wait, in ms; 0 keeps the default 60 seconds.
+    uint32_t timeoutMs = 0;
   };
 
   static bool fetchUrl(const std::string& url, const DataCallback& onData, const FetchOptions& options);

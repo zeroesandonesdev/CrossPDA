@@ -41,10 +41,10 @@ Forecast parsed(const char* name) {
 
 // A response with every D14 field for `days` days, as Open-Meteo sends it.
 std::string fullResponse(int days) {
-  static const char* const kHourly[] = {"temperature_2m", "apparent_temperature", "weather_code", "is_day",
-                                        "precipitation_probability", "precipitation", "wind_speed_10m",
-                                        "wind_direction_10m", "wind_gusts_10m", "uv_index", "pressure_msl",
-                                        "relative_humidity_2m", "dew_point_2m", "visibility", "cloud_cover"};
+  static const char* const kHourly[] = {
+      "temperature_2m", "apparent_temperature", "weather_code",       "is_day",         "precipitation_probability",
+      "precipitation",  "wind_speed_10m",       "wind_direction_10m", "wind_gusts_10m", "uv_index",
+      "pressure_msl",   "relative_humidity_2m", "dew_point_2m",       "visibility",     "cloud_cover"};
   const int64_t start = at(20261211, 0) / 1000;
   std::string s = "{\"latitude\":52.78,\"utc_offset_seconds\":0,\"hourly_units\":{\"time\":\"unixtime\"},\"hourly\":{";
   s += "\"time\":[";
@@ -138,8 +138,8 @@ TEST(PimWeather, DaysAcrossADaylightSavingChange) {
 TEST(PimWeather, RejectsWhatIsNotAForecast) {
   for (const char* text : {"", "not json", "{}", "{\"hourly\":{\"time\":[]}}", "[1,2,3]",
                            "{\"hourly\":{\"time\":[\"yesterday\"]}}", "{\"hourly\":{\"time\":[\"-2026-12-11T00:00\"]}}",
-                           "{\"hourly\":{\"time\":[100]}}",              // 1970: not a real forecast
-                           "{\"hourly\":{\"time\":[9999999999]}}",       // after 2100
+                           "{\"hourly\":{\"time\":[100]}}",         // 1970: not a real forecast
+                           "{\"hourly\":{\"time\":[9999999999]}}",  // after 2100
                            "{\"utc_offset_seconds\":90000,\"hourly\":{\"time\":[1797033600]}}"}) {
     Forecast f;
     size_t peak = 99;
@@ -376,7 +376,7 @@ TEST(PimWeather, RainWarningsForOutdoorEvents) {
   };
   const RecordId training = event("Training", 20261212, 13 * 60, "Club");
   const RecordId match = event("Junior match", 20261211, 16 * 60, "Riverside Park");
-  event("Dry kickabout", 20261211, 11 * 60, "Club");  // 10% chance
+  event("Dry kickabout", 20261211, 11 * 60, "Club");   // 10% chance
   event("Meeting", 20261211, 16 * 60, "");             // no location: indoors
   event("Morning session", 20261211, 8 * 60, "Club");  // already started
   event("Next week", 20261218, 13 * 60, "Club");       // past 48 hours
@@ -413,4 +413,77 @@ TEST(PimWeather, RainWarningsForOutdoorEvents) {
   ASSERT_EQ(warnings.size(), 2u);
   EXPECT_NE(warnings[0].item, training);
   EXPECT_NE(warnings[1].item, training);
+}
+
+// Spec "Coordinates are rounded", "Weather requests carry no personal data".
+TEST(PimWeather, RequestsCarryOnlyRoundedPositionsAndFields) {
+  char text[16];
+  coordinateText(5277, text, sizeof(text));
+  EXPECT_STREQ(text, "52.77");
+  coordinateText(-122, text, sizeof(text));
+  EXPECT_STREQ(text, "-1.22");
+  coordinateText(-5, text, sizeof(text));
+  EXPECT_STREQ(text, "-0.05");
+  coordinateText(0, text, sizeof(text));
+  EXPECT_STREQ(text, "0.00");
+
+  std::string url;
+  forecastUrl(roundCoordinate(52.76543), roundCoordinate(-1.21987), url);
+  EXPECT_EQ(url,
+            "https://api.open-meteo.com/v1/forecast?latitude=52.77&longitude=-1.22"
+            "&hourly=temperature_2m,apparent_temperature,weather_code,is_day,precipitation_probability,"
+            "precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,pressure_msl,"
+            "relative_humidity_2m,dew_point_2m,visibility,cloud_cover"
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,"
+            "precipitation_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max,"
+            "sunrise,sunset"
+            "&forecast_days=7&timezone=auto&timeformat=unixtime");
+
+  placeSearchUrl("Riverside Park", 14, url);
+  EXPECT_EQ(url, "https://geocoding-api.open-meteo.com/v1/search?name=Riverside%20Park&count=10&format=json");
+  placeSearchUrl("a&b=c\xC3\xA9", 7, url);
+  EXPECT_EQ(url, "https://geocoding-api.open-meteo.com/v1/search?name=a%26b%3Dc%C3%A9&count=10&format=json");
+  const std::string longName(100, 'x');
+  placeSearchUrl(longName.data(), longName.size(), url);
+  EXPECT_NE(url.find(std::string(kMaxPlaceQuery, 'x') + "&count"), std::string::npos);
+  // The cut does not split a character: é across the 64th byte is left out.
+  const std::string accented = std::string(kMaxPlaceQuery - 1, 'x') + "\xC3\xA9";
+  placeSearchUrl(accented.data(), accented.size(), url);
+  EXPECT_NE(url.find(std::string(kMaxPlaceQuery - 1, 'x') + "&count"), std::string::npos);
+  EXPECT_EQ(url.find("%C3"), std::string::npos);
+}
+
+// Spec "Saved places": "Adding the club". Hand-made reply in Open-Meteo's
+// geocoding shape.
+TEST(PimWeather, PlaceSearchResults) {
+  const std::string json = R"({"results":[
+    {"id":1,"name":"Riverside Park","latitude":52.95123,"longitude":-1.15678,"elevation":30,
+     "feature_code":"PRK","country_code":"GB","admin1":"England","country":"United Kingdom","timezone":"Europe/London"},
+    {"id":2,"name":"Riverside Park","latitude":40.8,"longitude":-73.97,"country":"United States"},
+    {"id":3,"name":"","latitude":1,"longitude":1},
+    {"id":4,"name":"Nowhere"}],"generationtime_ms":0.5})";
+  PVector<PlaceResult> places;
+  ASSERT_TRUE(parsePlaceResults(json.data(), json.size(), places));
+  ASSERT_EQ(places.size(), 2u);
+  EXPECT_EQ(places[0].name, "Riverside Park");
+  EXPECT_EQ(places[0].region, "England, United Kingdom");
+  EXPECT_EQ(places[0].latitude, 5295);
+  EXPECT_EQ(places[0].longitude, -116);
+  EXPECT_EQ(places[1].region, "United States");
+
+  const std::string none = R"({"generationtime_ms":0.3})";
+  EXPECT_TRUE(parsePlaceResults(none.data(), none.size(), places));
+  EXPECT_TRUE(places.empty());
+  const std::string error = R"({"error":true,"reason":"bad"})";
+  EXPECT_FALSE(parsePlaceResults(error.data(), error.size(), places));
+  EXPECT_FALSE(parsePlaceResults("not json", 8, places));
+}
+
+// pim-home "Device weather fetches only when stale": "Recent forecast".
+TEST(PimWeather, StaleAfterTheChosenHours) {
+  const int64_t now = at(20261211, 12);
+  EXPECT_FALSE(forecastStale(now - 3600000, now, 3));     // 1 hour old
+  EXPECT_TRUE(forecastStale(now - 3 * 3600000, now, 3));  // 3 hours old
+  EXPECT_TRUE(forecastStale(0, now, 3));                  // never fetched
+  EXPECT_TRUE(forecastStale(now + 60000, now, 3));        // from the future
 }

@@ -179,6 +179,13 @@ bool PimService::setItems(const pim::ui::ItemSettings& items) {
   return true;
 }
 
+bool PimService::setWeather(const pim::ui::WeatherSettings& weather) {
+  if (!opened || !pim::ui::saveWeather(pimStore, weather)) return false;
+  RenderLock lock;
+  currentSettings.weather = weather;
+  return true;
+}
+
 bool PimService::setTyping(const pim::ui::TypingSettings& typing) {
   if (!opened || !pim::ui::saveTyping(pimStore, typing)) return false;
   if (typing.wordList != currentSettings.typing.wordList) commonWords.reset();  // another file

@@ -642,9 +642,26 @@ written back on change (core task 4.7).
   work, plus the extras the spec asks for. All "now" values come from the hourly
   arrays (nearest hour), so no `current` block is requested.
 - Place search uses Open-Meteo's geocoding API.
-- With the Device source, the fetch happens after Today is drawn on wake. It
-  brings Wi-Fi up only if a saved network is in range, is limited to 20
-  seconds, and turns Wi-Fi off afterwards.
+- With the Device source, the fetch happens on the way into sleep (owner,
+  2026-12-12), after CrossPoint's own sleep-time sync, on the same task, so
+  nothing else uses Wi-Fi at the same time. It uses CrossPoint's sleep join
+  (a saved network in range, 20% battery or more), is limited to 20
+  seconds, join included, and Wi-Fi is turned off with the rest of sleep.
+- **As built (9.2, 2026-12-12):** `src/activities/pim/PimWeatherFetch.*`
+  and `WeatherPlacesScreen.*` (Settings > Organiser > Weather: search,
+  saved places, Update). Settings in area 5 (source, stale hours, places,
+  default place, the two thresholds, units; all synced). Update and place
+  search run on a worker task (16 KB stack) only while that screen is open;
+  leaving it cancels the job and waits 2 s, and sleep cancels it and waits
+  5 s, making no requests if it is still running. A job still running when
+  a wait ends leaves Wi-Fi on for sleep or the next Wi-Fi screen. The join
+  loop is shared as `savedwifi::join(expired)` (defined in `main.cpp`,
+  where it costs X4/X3 less), and `HttpDownloader::fetchUrl`'s
+  `FetchOptions` gained `shouldAbort` and `timeoutMs`; together +68 B on
+  X4/X3. A Wi-Fi scan, a DNS lookup and a TCP connect are not cancellable,
+  so one request can pass the 20 s limit; the device check (9.4) measures
+  it. With the clock unset the join syncs it; a forecast fetched before
+  then has an unknown age and counts as stale.
 
 **Caching:**
 - Forecasts are cached per place in a compact binary file under

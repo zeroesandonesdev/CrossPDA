@@ -15,6 +15,8 @@
 #include <cstring>
 #include <iterator>
 
+#include "PimSettings.h"
+
 namespace pim::ui {
 
 namespace {
@@ -270,6 +272,108 @@ bool parseForecast(const char* json, const size_t length, const int64_t fetchedA
   }
   if (jsonPeak != nullptr) *jsonPeak = allocator.peak;
   return ok;
+}
+
+// ---- Requests ----
+
+void coordinateText(const int32_t hundredths, char* out, const size_t size) {
+  const int64_t value = hundredths;
+  const int64_t magnitude = value < 0 ? -value : value;
+  std::snprintf(out, size, "%s%ld.%02ld", value < 0 ? "-" : "", static_cast<long>(magnitude / 100),
+                static_cast<long>(magnitude % 100));
+}
+
+namespace {
+
+constexpr bool startsWithTime(const char* key) {
+  return key[0] == 't' && key[1] == 'i' && key[2] == 'm' && key[3] == 'e' && key[4] == '\0';
+}
+static_assert(startsWithTime(kHourly[0]) && startsWithTime(kDaily[0]), "appendFields skips the time column");
+
+void appendFields(std::string& out, const char* name, const char* const* keys, const size_t count) {
+  out += '&';
+  out += name;
+  out += '=';
+  // The first key is "time", which Open-Meteo always sends.
+  for (size_t i = 1; i < count; ++i) {
+    if (i > 1) out += ',';
+    out += keys[i];
+  }
+}
+
+}  // namespace
+
+void forecastUrl(const int32_t latitude, const int32_t longitude, std::string& out) {
+  char lat[16];
+  char lon[16];
+  coordinateText(latitude, lat, sizeof(lat));
+  coordinateText(longitude, lon, sizeof(lon));
+  out = "https://api.open-meteo.com/v1/forecast?latitude=";
+  out += lat;
+  out += "&longitude=";
+  out += lon;
+  appendFields(out, "hourly", kHourly, std::size(kHourly));
+  appendFields(out, "daily", kDaily, std::size(kDaily));
+  out += "&forecast_days=7&timezone=auto&timeformat=unixtime";
+}
+
+void placeSearchUrl(const char* name, size_t length, std::string& out) {
+  length = utf8Cut(name, length, kMaxPlaceQuery);
+  out = "https://geocoding-api.open-meteo.com/v1/search?name=";
+  static constexpr char kHex[] = "0123456789ABCDEF";
+  for (size_t i = 0; i < length; ++i) {
+    const auto c = static_cast<unsigned char>(name[i]);
+    if (std::isalnum(c) || c == '-' || c == '.' || c == '_' || c == '~') {
+      out += static_cast<char>(c);
+    } else {
+      out += '%';
+      out += kHex[c >> 4];
+      out += kHex[c & 0x0F];
+    }
+  }
+  out += "&count=10&format=json";
+}
+
+bool parsePlaceResults(const char* json, const size_t length, PVector<PlaceResult>& out) {
+  out.clear();
+  PsramJsonAllocator allocator;
+  JsonDocument filter(&allocator);
+  filter["generationtime_ms"] = true;
+  JsonObject entry = filter["results"].add<JsonObject>();
+  for (const char* key : {"name", "latitude", "longitude", "admin1", "country"}) entry[key] = true;
+  JsonDocument doc(&allocator);
+  if (deserializeJson(doc, json, length, DeserializationOption::Filter(filter))) return false;
+  if (!doc.is<JsonObjectConst>()) return false;
+  JsonArrayConst results = doc["results"];
+  if (results.isNull()) return doc["generationtime_ms"].is<double>();  // a reply with nothing found
+  for (JsonObjectConst result : results) {
+    if (out.size() >= kMaxPlaceResults) break;
+    const char* name = result["name"];
+    if (name == nullptr || *name == '\0' || !result["latitude"].is<double>() || !result["longitude"].is<double>()) {
+      continue;
+    }
+    PlaceResult place;
+    place.name.assign(name);
+    const char* admin = result["admin1"];
+    const char* country = result["country"];
+    if (admin != nullptr && *admin != '\0') place.region.assign(admin);
+    if (country != nullptr && *country != '\0') {
+      if (!place.region.empty()) place.region.append(", ");
+      place.region.append(country);
+    }
+    place.latitude = roundCoordinate(result["latitude"].as<double>());
+    place.longitude = roundCoordinate(result["longitude"].as<double>());
+    if (place.latitude < -9000 || place.latitude > 9000 || place.longitude < -18000 || place.longitude > 18000) {
+      continue;
+    }
+    out.push_back(std::move(place));
+  }
+  return true;
+}
+
+bool forecastStale(const int64_t fetchedAtMs, const int64_t nowMs, const uint8_t staleHours) {
+  if (fetchedAtMs <= 0 || fetchedAtMs > nowMs) return true;
+  return nowMs - fetchedAtMs >= static_cast<int64_t>(staleHours) * kHourMs;
 }
 
 // ---- Cache file ----

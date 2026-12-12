@@ -55,6 +55,7 @@ class PimService {
   bool setCalendar(const pim::ui::CalendarSettings& calendar);
   bool setItems(const pim::ui::ItemSettings& items);
   bool setTyping(const pim::ui::TypingSettings& typing);
+  bool setWeather(const pim::ui::WeatherSettings& weather);
 
   // Word suggestions (design D12). Loop task only.
   // Up to pim::ui::kSuggestions words for the word being typed; none until it

@@ -46,6 +46,19 @@ constexpr uint16_t kTagWordList = 1;
 constexpr uint16_t kTagAutoCapitalise = 2;
 constexpr uint16_t kTagDoubleSpaceStop = 3;
 constexpr uint8_t kMaxLastView = 3;  // CalendarViewId::Month
+// Area 5, weather.
+constexpr uint16_t kTagWeatherSource = 1;
+constexpr uint16_t kTagStaleHours = 2;
+constexpr uint16_t kTagPlace = 3;  // repeated, in order
+constexpr uint16_t kTagDefaultPlace = 4;
+constexpr uint16_t kTagWarnThreshold = 5;
+constexpr uint16_t kTagWetThreshold = 6;
+constexpr uint16_t kTagTemperatureUnit = 7;
+constexpr uint16_t kTagWindUnit = 8;
+constexpr int32_t kMaxLatitude = 9000;  // hundredths
+constexpr int32_t kMaxLongitude = 18000;
+
+int16_t readI16(const uint8_t* bytes) { return static_cast<int16_t>(bytes[0] | (bytes[1] << 8)); }
 
 // The field's u8 value if it is one byte and in [low, high].
 bool readU8(const RawField& field, uint8_t low, uint8_t high, uint8_t& out) {
@@ -437,6 +450,8 @@ PimSettings loadSettings(const PimStore& store) {
   if (store.readSettings(kAreaItems, fields)) settings.items = decodeItems(fields);
   fields.clear();
   if (store.readSettings(kAreaSecurity, fields)) settings.typing = decodeTyping(fields);
+  fields.clear();
+  if (store.readSettings(kAreaWeather, fields)) settings.weather = decodeWeather(fields);
   return settings;
 }
 
@@ -530,6 +545,174 @@ PVector<RawField> encodeTyping(const TypingSettings& settings) {
 
 bool saveTyping(PimStore& store, const TypingSettings& settings) {
   return store.writeSettings(kAreaSecurity, encodeTyping(settings));
+}
+
+bool fetchesOnDevice(const WeatherSettings& settings) {
+  return settings.source == WeatherSource::Device || settings.source == WeatherSource::Both;
+}
+
+bool sameWeatherSettings(const WeatherSettings& a, const WeatherSettings& b) {
+  if (a.source != b.source || a.staleHours != b.staleHours || a.defaultPlace != b.defaultPlace ||
+      a.warnThreshold != b.warnThreshold || a.wetThreshold != b.wetThreshold || a.temperature != b.temperature ||
+      a.wind != b.wind || a.places.size() != b.places.size()) {
+    return false;
+  }
+  for (size_t i = 0; i < a.places.size(); ++i) {
+    const WeatherPlace& x = a.places[i];
+    const WeatherPlace& y = b.places[i];
+    if (x.latitude != y.latitude || x.longitude != y.longitude || x.name != y.name) return false;
+  }
+  return true;
+}
+
+size_t utf8Cut(const char* text, size_t length, const size_t max) {
+  if (length <= max) return length;
+  length = max;
+  while (length > 0 && (static_cast<uint8_t>(text[length]) & 0xC0) == 0x80) --length;
+  return length;
+}
+
+int findPlace(const WeatherSettings& settings, const int32_t latitude, const int32_t longitude) {
+  for (size_t i = 0; i < settings.places.size(); ++i) {
+    if (settings.places[i].latitude == latitude && settings.places[i].longitude == longitude) {
+      return static_cast<int>(i);
+    }
+  }
+  return -1;
+}
+
+bool addPlace(WeatherSettings& settings, const char* name, const size_t length, const int32_t latitude,
+              const int32_t longitude) {
+  const size_t kept = utf8Cut(name, length, kPlaceNameMax);
+  if (kept == 0 || settings.places.size() >= kMaxWeatherPlaces) return false;
+  if (latitude < -kMaxLatitude || latitude > kMaxLatitude || longitude < -kMaxLongitude || longitude > kMaxLongitude) {
+    return false;
+  }
+  if (findPlace(settings, latitude, longitude) >= 0) return false;  // one place per position
+  WeatherPlace place;
+  place.name.assign(name, kept);
+  place.latitude = latitude;
+  place.longitude = longitude;
+  settings.places.push_back(std::move(place));
+  return true;
+}
+
+bool removePlace(WeatherSettings& settings, const size_t index) {
+  if (index >= settings.places.size()) return false;
+  settings.places.erase(settings.places.begin() + static_cast<std::ptrdiff_t>(index));
+  // The default stays on the same place; if it was the one removed, the first.
+  if (settings.defaultPlace == index) {
+    settings.defaultPlace = 0;
+  } else if (settings.defaultPlace > index) {
+    --settings.defaultPlace;
+  }
+  return true;
+}
+
+bool movePlace(WeatherSettings& settings, const size_t index, const int direction) {
+  const long target = static_cast<long>(index) + direction;
+  if (index >= settings.places.size() || target < 0 || target >= static_cast<long>(settings.places.size())) {
+    return false;
+  }
+  const auto other = static_cast<size_t>(target);
+  std::swap(settings.places[index], settings.places[other]);
+  // The default follows its place.
+  if (settings.defaultPlace == index) {
+    settings.defaultPlace = static_cast<uint8_t>(other);
+  } else if (settings.defaultPlace == other) {
+    settings.defaultPlace = static_cast<uint8_t>(index);
+  }
+  return true;
+}
+
+bool renamePlace(WeatherSettings& settings, const size_t index, const char* name, const size_t length) {
+  const size_t kept = utf8Cut(name, length, kPlaceNameMax);
+  if (index >= settings.places.size() || kept == 0) return false;
+  settings.places[index].name.assign(name, kept);
+  return true;
+}
+
+bool setDefaultPlace(WeatherSettings& settings, const size_t index) {
+  if (index >= settings.places.size()) return false;
+  settings.defaultPlace = static_cast<uint8_t>(index);
+  return true;
+}
+
+WeatherSettings decodeWeather(const PVector<RawField>& fields) {
+  WeatherSettings settings;
+  uint8_t storedDefault = 0;
+  for (const RawField& field : fields) {
+    switch (field.tag) {
+      case kTagWeatherSource: {
+        uint8_t value = 0;
+        if (readU8(field, 0, 3, value)) settings.source = static_cast<WeatherSource>(value);
+        break;
+      }
+      case kTagStaleHours:
+        readU8(field, 1, kMaxStaleHours, settings.staleHours);
+        break;
+      case kTagPlace: {
+        // i16 latitude, i16 longitude (hundredths, little-endian), then the name.
+        if (field.value.size() < 5) break;
+        const uint8_t* bytes = field.value.data();
+        const char* name = reinterpret_cast<const char*>(bytes + 4);
+        addPlace(settings, name, field.value.size() - 4, readI16(bytes), readI16(bytes + 2));
+        break;
+      }
+      case kTagDefaultPlace:
+        readU8(field, 0, kMaxWeatherPlaces - 1, storedDefault);
+        break;
+      case kTagWarnThreshold:
+        readU8(field, 1, 100, settings.warnThreshold);
+        break;
+      case kTagWetThreshold:
+        readU8(field, 1, 100, settings.wetThreshold);
+        break;
+      case kTagTemperatureUnit: {
+        uint8_t value = 0;
+        if (readU8(field, 0, 1, value)) settings.temperature = static_cast<TemperatureUnit>(value);
+        break;
+      }
+      case kTagWindUnit: {
+        uint8_t value = 0;
+        if (readU8(field, 0, 2, value)) settings.wind = static_cast<WindUnit>(value);
+        break;
+      }
+      default:
+        settings.unknown.push_back(field);
+    }
+  }
+  if (storedDefault < settings.places.size()) settings.defaultPlace = storedDefault;
+  return settings;
+}
+
+PVector<RawField> encodeWeather(const WeatherSettings& settings) {
+  PVector<RawField> fields;
+  addU8(fields, kTagWeatherSource, static_cast<uint8_t>(settings.source));
+  addU8(fields, kTagStaleHours, settings.staleHours);
+  for (const WeatherPlace& place : settings.places) {
+    RawField field;
+    field.tag = kTagPlace;
+    const auto latitude = static_cast<uint16_t>(static_cast<int16_t>(place.latitude));
+    const auto longitude = static_cast<uint16_t>(static_cast<int16_t>(place.longitude));
+    field.value.push_back(static_cast<uint8_t>(latitude & 0xFF));
+    field.value.push_back(static_cast<uint8_t>(latitude >> 8));
+    field.value.push_back(static_cast<uint8_t>(longitude & 0xFF));
+    field.value.push_back(static_cast<uint8_t>(longitude >> 8));
+    field.value.insert(field.value.end(), place.name.begin(), place.name.end());
+    fields.push_back(std::move(field));
+  }
+  addU8(fields, kTagDefaultPlace, settings.defaultPlace);
+  addU8(fields, kTagWarnThreshold, settings.warnThreshold);
+  addU8(fields, kTagWetThreshold, settings.wetThreshold);
+  addU8(fields, kTagTemperatureUnit, static_cast<uint8_t>(settings.temperature));
+  addU8(fields, kTagWindUnit, static_cast<uint8_t>(settings.wind));
+  addUnknown(fields, settings.unknown);
+  return fields;
+}
+
+bool saveWeather(PimStore& store, const WeatherSettings& settings) {
+  return store.writeSettings(kAreaWeather, encodeWeather(settings));
 }
 
 }  // namespace pim::ui

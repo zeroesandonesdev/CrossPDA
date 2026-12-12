@@ -15,7 +15,7 @@ enum SettingsArea : uint8_t {
   kAreaAppearance = 2,     // appearance and formats
   kAreaHome = 3,           // home and timeline
   kAreaNavigation = 4,     // navigation and buttons
-  kAreaWeather = 5,        // not used yet
+  kAreaWeather = 5,        // weather: source, places, thresholds, units
   kAreaClock = 6,          // not used yet
   kAreaSecurity = 7,       // security and typing (typing only, so far)
   kAreaCalendar = 8,       // calendar views
@@ -167,6 +167,46 @@ struct TypingSettings {
   PVector<RawField> unknown;
 };
 
+// Area 5, weather (spec pim-weather, pim-home "Weather source"). Places are
+// kept here so they sync with the store.
+enum class WeatherSource : uint8_t { Off = 0, Device = 1, Hub = 2, Both = 3 };
+enum class TemperatureUnit : uint8_t { Celsius = 0, Fahrenheit = 1 };
+enum class WindUnit : uint8_t { Mph = 0, KilometresPerHour = 1, MetresPerSecond = 2 };
+constexpr size_t kMaxWeatherPlaces = 10;
+constexpr size_t kPlaceNameMax = 40;  // bytes of UTF-8
+constexpr uint8_t kMaxStaleHours = 48;
+struct WeatherPlace {
+  PString name;
+  int32_t latitude = 0;  // hundredths of a degree, rounded (roundCoordinate)
+  int32_t longitude = 0;
+};
+struct WeatherSettings {
+  // Device: nothing is fetched until a place is saved.
+  WeatherSource source = WeatherSource::Device;
+  uint8_t staleHours = 3;        // 1-48: a forecast older than this is fetched again
+  PVector<WeatherPlace> places;  // in the user's order
+  uint8_t defaultPlace = 0;      // index into places
+  uint8_t warnThreshold = 50;    // %, rain warnings for outdoor events
+  uint8_t wetThreshold = 50;     // %, a wet hour in the quick answers
+  TemperatureUnit temperature = TemperatureUnit::Celsius;
+  WindUnit wind = WindUnit::Mph;
+  PVector<RawField> unknown;
+};
+bool fetchesOnDevice(const WeatherSettings& settings);
+bool sameWeatherSettings(const WeatherSettings& a, const WeatherSettings& b);  // ignoring `unknown`
+// `length` cut to at most `max` bytes without splitting a UTF-8 character.
+size_t utf8Cut(const char* text, size_t length, size_t max);
+// The saved place at this position, or -1.
+int findPlace(const WeatherSettings& settings, int32_t latitude, int32_t longitude);
+// Place list changes; each returns false (and changes nothing) if it can't.
+// A name is cut to kPlaceNameMax bytes at a character boundary. A position
+// already saved is not added again.
+bool addPlace(WeatherSettings& settings, const char* name, size_t length, int32_t latitude, int32_t longitude);
+bool removePlace(WeatherSettings& settings, size_t index);
+bool movePlace(WeatherSettings& settings, size_t index, int direction);  // -1 up, +1 down
+bool renamePlace(WeatherSettings& settings, size_t index, const char* name, size_t length);
+bool setDefaultPlace(WeatherSettings& settings, size_t index);
+
 struct PimSettings {
   AppearanceSettings appearance;
   HomeSettings home;
@@ -174,6 +214,7 @@ struct PimSettings {
   CalendarSettings calendar;
   ItemSettings items;
   TypingSettings typing;
+  WeatherSettings weather;
 };
 
 // A missing or out-of-range field keeps its default.
@@ -196,6 +237,10 @@ PVector<RawField> encodeItems(const ItemSettings& settings);
 TypingSettings decodeTyping(const PVector<RawField>& fields);
 PVector<RawField> encodeTyping(const TypingSettings& settings);
 bool validWordListName(const char* name, size_t length);
+// A place whose name is empty or whose position is out of range is dropped;
+// a default past the list's end is read as the first place.
+WeatherSettings decodeWeather(const PVector<RawField>& fields);
+PVector<RawField> encodeWeather(const WeatherSettings& settings);
 
 // Areas with no record get the defaults.
 PimSettings loadSettings(const PimStore& store);
@@ -205,5 +250,6 @@ bool saveNavigation(PimStore& store, const NavigationSettings& settings);
 bool saveCalendar(PimStore& store, const CalendarSettings& settings);
 bool saveItems(PimStore& store, const ItemSettings& settings);
 bool saveTyping(PimStore& store, const TypingSettings& settings);
+bool saveWeather(PimStore& store, const WeatherSettings& settings);
 
 }  // namespace pim::ui

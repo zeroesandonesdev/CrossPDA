@@ -99,6 +99,8 @@ const char* labelOf(const SettingRow row) {
       return tr(STR_PIM_DAYS_BACK);
     case SettingRow::DaysAhead:
       return tr(STR_PIM_DAYS_AHEAD);
+    case SettingRow::Weather:
+      return tr(STR_PIM_WEATHER);
   }
   return "";
 }
@@ -220,6 +222,9 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
       return true;
     case SettingRow::TodayTimeline:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTodayTimeline);
+      return true;
+    case SettingRow::Weather:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherPlaces);
       return true;
     default:
       return false;

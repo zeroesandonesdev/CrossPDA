@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 9.2: weather fetching at sleep, place search)
+
+- Built by a forked agent, checked here. Weather settings in area 5 (source,
+  stale hours, places, default, two thresholds, units; all synced, owner).
+  Settings > Organiser > Weather: place search (Open-Meteo geocoding),
+  saved places (Default, Up, Down, Rename, Delete), Update.
+- First design fetched in the background after wake. Reviews found it could
+  run alongside sleep's sync and other Wi-Fi screens (two TLS sessions can
+  exhaust memory; it could turn Wi-Fi off under them) and that the 20 s
+  limit was not enforced. Owner chose to fetch on the way into sleep
+  instead (spec and D14 changed); Update and search run only while the
+  weather screen is open and are cancelled on leaving it and at sleep.
+- CrossPoint changes (watch list): the sleep join loop shared as
+  `savedwifi::join`, and `FetchOptions` abort and timeout in
+  `HttpDownloader`. +68 B on X4/X3 (budget: 1,526 B used, 522 B left).
+- Owner choices: skip below 20% battery, fetch with the clock unset (the
+  join sets it), units default to C and mph, the weather settings page
+  comes with 9.3 reusing labels.
+- Emulator (no Wi-Fi): the Weather page, search shows "Wi-Fi not
+  connected" with no request, Back clears the search, sleep with no places
+  fetches nothing. Not run anywhere: a real fetch (device check 9.4).
+- 1,724 PC tests pass. Sizes: default 5,478,541 B, x4pro 5,792,890 B.
+
 ## 2026-12-11 (pim-apps-ui 9.1: weather parsing and cache)
 
 - Owner chose group 9 next, same way as before (commit and push each task,

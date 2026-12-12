@@ -331,7 +331,7 @@ settings (`pim-apps-ui` design D13).
 | 2 | Appearance and formats (below) |
 | 3 | Home and timeline (below) |
 | 4 | Navigation and buttons (below) |
-| 5 | Weather (fields added later) |
+| 5 | Weather (below) |
 | 6 | Clock (fields added later) |
 | 7 | Security and typing (below) |
 | 8 | Calendar views (below) |
@@ -389,6 +389,23 @@ default. Absent = the default: Home tap goes to the home screen (area 3) and
 Home hold to the other one, so these follow a change of home screen; Left
 and Right taps are Previous and Next; holds are None. In the Calendar,
 Left and Right holds turn pages, whatever they are set to.
+
+**Area 5, weather** (specs `pim-weather`, `pim-home` "Weather source is a
+user setting"):
+
+| Tag | Field | Type | Values (default first) |
+| --- | --- | --- | --- |
+| 1 | weather source | `u8` | 1 = Device, 0 = Off, 2 = Hub, 3 = Both. With Device, nothing is fetched until a place is saved. |
+| 2 | stale age | `u8` | 3, 1–48 hours: an older forecast is fetched again on Today |
+| 3 | saved place | `bytes`, repeated | In the user's order, at most 10: `i16` latitude and `i16` longitude in hundredths of a degree (rounded, -9000–9000 and -18000–18000), then the name, 1–40 bytes of UTF-8; a longer name is cut to 40 bytes at a character boundary. A place with no name, a position out of range, or the position of an earlier place is dropped. Absent = no places. |
+| 4 | default place | `u8` | 0; the index of the default place in tag 3's order. Past the end = the first place. |
+| 5 | rain warning threshold | `u8` | 50, 1–100 (%): outdoor events at least this likely to be wet are warned about |
+| 6 | wet hour threshold | `u8` | 50, 1–100 (%): the quick answers' rain chance for a wet hour (0.5 mm of rain is wet too) |
+| 7 | temperature unit | `u8` | 0 = °C, 1 = °F |
+| 8 | wind unit | `u8` | 0 = mph, 1 = km/h, 2 = m/s |
+
+The Current place (spec `pim-weather` "Current location comes from the
+phone") is delivered by the hub and is not stored here.
 
 **Area 7, security and typing** (spec `pim-text-entry`; security fields
 come with task 11.1):

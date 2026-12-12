@@ -22,6 +22,7 @@
 #include "TasksListScreen.h"
 #include "TodayScreen.h"
 #include "TrashScreen.h"
+#include "WeatherPlacesScreen.h"
 #include "activities/ActivityManager.h"
 
 namespace {
@@ -59,6 +60,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::TodayTimeline);
     case PimNavigation::kScreenToday:
       return std::make_unique<TodayScreen>(renderer, mappedInput, entry.anchor);
+    case PimNavigation::kScreenWeatherPlaces:
+      return std::make_unique<WeatherPlacesScreen>(renderer, mappedInput);
     case PimNavigation::kScreenLearnedWords:
       return std::make_unique<LearnedWordsScreen>(renderer, mappedInput);
     case PimNavigation::kScreenNotes:

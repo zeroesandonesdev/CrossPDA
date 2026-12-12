@@ -10,12 +10,13 @@ using namespace pim::ui;
 TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 4u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 5u);
   EXPECT_EQ(rows[0], SettingRow::Density);
   EXPECT_EQ(rows[2], SettingRow::Templates);
   EXPECT_EQ(rows[3], SettingRow::Today);
+  EXPECT_EQ(rows[4], SettingRow::Weather);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 5u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 6u);
   EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
   EXPECT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 6u);
   EXPECT_EQ(rows[5], SettingRow::RightHold);
@@ -55,6 +56,7 @@ TEST(PimSettingsRows, TimelineRows) {
   settings.home.timeline.daysBack = 100;  // not a choice: the nearest
   EXPECT_EQ(settingChoice(SettingRow::DaysBack, settings), 5);
   EXPECT_EQ(settingChoiceCount(SettingRow::Today), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::Weather), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::TodayWidgets), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::WidgetSchedule), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::TimelineNotebooks), 0);

@@ -57,9 +57,11 @@
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #if CROSSPDA_PIM
 #include "activities/pim/PimService.h"
+#include "activities/pim/PimWeatherFetch.h"
 #endif
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "network/SavedWifiJoin.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "sync/SyncEngine.h"
 #include "util/ButtonNavigator.h"
@@ -414,11 +416,49 @@ static std::vector<WifiCredential> pickSleepNetworks() {
   return picked;
 }
 
+// Declared in network/SavedWifiJoin.h. Defined here so the compiler can fold
+// it into the sleep join: in a file of its own it cost about 400 B of flash on X4/X3.
+bool savedwifi::join(bool (*expired)()) {
+  if (expired && expired()) return false;
+  WiFi.mode(WIFI_STA);
+  const std::vector<WifiCredential> networks = pickSleepNetworks();
+  if (networks.empty()) {
+    LOG_INF("WIFI", "No saved network in range");
+    return false;
+  }
+  // A network can be in range and still refuse the join (changed password, weak
+  // signal), so a second saved network gets one attempt.
+  // Same preparation as the WiFi screen's connect: no SDK-stored network, a
+  // clean station state after the scan, and the strongest access point of a
+  // network that has several.
+  WiFi.persistent(false);
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  for (const WifiCredential& network : networks) {
+    if (expired && expired()) break;
+    LOG_INF("WIFI", "Joining %s", network.ssid.c_str());
+    WiFi.disconnect(true, true);
+    delay(100);
+    WiFi.begin(network.ssid.c_str(), network.password.c_str());
+    const unsigned long joinStart = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - joinStart < 10000 && !(expired && expired())) {
+      delay(100);
+    }
+    if (WiFi.status() == WL_CONNECTED) break;
+    LOG_INF("WIFI", "Join of %s timed out (status %d)", network.ssid.c_str(), static_cast<int>(WiFi.status()));
+  }
+  if (WiFi.status() != WL_CONNECTED) return false;
+  // Modem sleep can stall requests for seconds; callers turn the radio off after their work.
+  WiFi.setSleep(false);
+  trustedtime::startSync();  // snap the clock floor while the network is up
+  return true;
+}
+
 // Joins a saved network for work done on the way into sleep.
 // Bounded by a 10-second deadline per network, two networks at most, and
 // skipped below 20% battery; every reason
 // for not connecting is logged, because sleep itself never reports a failure.
-static bool joinWifiForSleep(const bool showPopup) {
+static bool joinWifiForSleep(const bool showPopup, bool (*expired)() = nullptr) {
   if (WiFi.status() == WL_CONNECTED) return true;
   // Plugin delivery and book sync both call this; a failed join is not repeated in the same sleep.
   if (sleepJoinFailed) return false;
@@ -434,36 +474,7 @@ static bool joinWifiForSleep(const bool showPopup) {
   // Sleep can be the first WiFi use since boot or deep-sleep wake.
   WIFI_STORE.loadFromFile();
   if (showPopup) GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-  WiFi.mode(WIFI_STA);
-  const std::vector<WifiCredential> networks = pickSleepNetworks();
-  if (networks.empty()) {
-    LOG_INF("SLP", "Sleep WiFi join skipped: no saved network in range");
-    return false;
-  }
-  // A network can be in range and still refuse the join (changed password, weak
-  // signal), so a second saved network gets one attempt.
-  // Same preparation as the WiFi screen's connect: no SDK-stored network, a
-  // clean station state after the scan, and the strongest access point of a
-  // network that has several.
-  WiFi.persistent(false);
-  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
-  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
-  for (const WifiCredential& network : networks) {
-    LOG_INF("SLP", "Joining %s", network.ssid.c_str());
-    WiFi.disconnect(true, true);
-    delay(100);
-    WiFi.begin(network.ssid.c_str(), network.password.c_str());
-    const unsigned long joinDeadline = millis() + 10000;
-    while (WiFi.status() != WL_CONNECTED && millis() < joinDeadline) {
-      delay(100);
-    }
-    if (WiFi.status() == WL_CONNECTED) break;
-    LOG_INF("SLP", "Join of %s timed out (status %d)", network.ssid.c_str(), static_cast<int>(WiFi.status()));
-  }
-  if (WiFi.status() != WL_CONNECTED) return false;
-  // Modem sleep can stall requests for seconds; the radio is torn down right after this work.
-  WiFi.setSleep(false);
-  trustedtime::startSync();  // snap the clock floor while the network is up
+  if (!savedwifi::join(expired)) return false;
   sleepJoinFailed = false;
   return true;
 }
@@ -606,8 +617,15 @@ void enterDeepSleep(bool fromTimeout = false) {
   deepSleepInProgress = true;
   const bool bluetoothStopped = bleturner::beforeSleep(2000);
   if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
+#if CROSSPDA_PIM
+  // A weather job from the places screen is cancelled first. If it does not
+  // end in time, this sleep makes no requests alongside it.
+  const bool allowNetwork = pim_weather::stopJob(5000) && bluetoothStopped;
+#else
+  const bool allowNetwork = bluetoothStopped;
+#endif
   sleepJoinFailed = false;
-  deliverSleepPluginEvents(bluetoothStopped);
+  deliverSleepPluginEvents(allowNetwork);
 
   const bool isQuickResumeSleep =
       SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
@@ -631,7 +649,13 @@ void enterDeepSleep(bool fromTimeout = false) {
     Storage.remove(SLEEP_FRAME_FILE);
   }
 
-  syncBookOnSleep(bluetoothStopped);
+  syncBookOnSleep(allowNetwork);
+#if CROSSPDA_PIM
+  // Stale forecasts, within 20 seconds, joining included.
+  if (allowNetwork && pim_weather::sleepFetchDue() && joinWifiForSleep(false, &pim_weather::jobExpired)) {
+    pim_weather::fetchAtSleep();
+  }
+#endif
 
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.
   // Wake from deep sleep is effectively a chip reset, so no state needs to survive.

@@ -14,6 +14,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "PimTimeline.h"
 
@@ -67,8 +68,8 @@ struct Forecast {
   // The rounded request position (roundCoordinate), set by the fetcher.
   int32_t latitude = 0;
   int32_t longitude = 0;
-  int32_t utcOffset = 0;  // the place's offset from UTC at fetch time, seconds
-  int64_t firstHour = 0;  // time of hours[0], seconds since 1970, UTC
+  int32_t utcOffset = 0;       // the place's offset from UTC at fetch time, seconds
+  int64_t firstHour = 0;       // time of hours[0], seconds since 1970, UTC
   PVector<WeatherHour> hours;  // one per hour from firstHour
   PVector<WeatherDay> days;
 };
@@ -84,6 +85,33 @@ int32_t roundCoordinate(double degrees);
 // place's forecast is found by where it is, so renaming a place or the
 // Current place moving keeps or finds the right file.
 void weatherCacheName(int32_t latitude, int32_t longitude, char* out, size_t size);
+
+// Requests (spec "Weather requests carry no personal data"): a URL holds
+// only the rounded position, or the typed place name, and fixed fields.
+// "52.77", "-0.05": hundredths as a decimal, as the request sends them.
+void coordinateText(int32_t hundredths, char* out, size_t size);
+// The /v1/forecast request of design D14 for a rounded position.
+void forecastUrl(int32_t latitude, int32_t longitude, std::string& out);
+// Open-Meteo's place search for `name`, cut to kMaxPlaceQuery bytes at a
+// character boundary.
+constexpr size_t kMaxPlaceQuery = 64;
+void placeSearchUrl(const char* name, size_t length, std::string& out);
+
+// A place search result. The position is already rounded.
+struct PlaceResult {
+  PString name;
+  PString region;  // e.g. "England, United Kingdom"; may be empty
+  int32_t latitude = 0;
+  int32_t longitude = 0;
+};
+constexpr size_t kMaxPlaceResults = 10;
+// Parses a place search response (no "results": none found). False if the
+// text is not a place search response.
+bool parsePlaceResults(const char* json, size_t length, PVector<PlaceResult>& out);
+
+// With the Device source, a forecast older than `staleHours` is fetched
+// again; one from the future (the clock was wrong) is stale too.
+bool forecastStale(int64_t fetchedAtMs, int64_t nowMs, uint8_t staleHours);
 
 // Parses a /v1/forecast response with the hourly and daily fields of D14,
 // held whole in memory. Times should be Unix seconds (`timeformat=unixtime`).

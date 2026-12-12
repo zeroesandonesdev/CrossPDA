@@ -40,6 +40,7 @@ class PimNavigation {
     kScreenToday = 19,  // anchor: pim::ui::toAnchor(TodayPlace)
     kScreenTodayWidgets = 20,
     kScreenTodayTimeline = 21,
+    kScreenWeatherPlaces = 22,
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group

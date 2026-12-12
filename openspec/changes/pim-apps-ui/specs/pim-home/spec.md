@@ -74,15 +74,15 @@ The weather widget's source SHALL be one of Off, Device, Hub or Both. With Devic
 - **THEN** the device makes no weather requests and the weather widget cannot be enabled
 
 ### Requirement: Device weather fetches only when stale
-With the Device source, the device SHALL fetch a forecast only when it wakes with the saved Wi-Fi in range and the last forecast is older than a user-set number of hours, or when the user asks for a refresh. The widget SHALL show the forecast's age.
+With the Device source, the device SHALL fetch a forecast only on its way into sleep, with a saved Wi-Fi network in range and the battery at 20% or more, when the last forecast is older than a user-set number of hours; or when the user asks for a refresh. The widget SHALL show the forecast's age.
 
 #### Scenario: Recent forecast
 - **GIVEN** the stale age is 3 hours and the last forecast is 1 hour old
-- **WHEN** the device wakes
-- **THEN** no request is made and the widget shows the forecast as 1 hour old
+- **WHEN** the device goes to sleep and wakes again
+- **THEN** no request is made and the widget shows the forecast's age
 
 ### Requirement: Weather requests carry no personal data
-A weather request SHALL contain only the location coordinates and the forecast fields wanted. It SHALL NOT include any PIM data or device identifier.
+A forecast request SHALL contain only the location coordinates, rounded to 2 decimal places, and the forecast fields wanted. A place search SHALL contain only the name the user typed. Neither SHALL include any PIM data or device identifier.
 
 #### Scenario: Request contents
 - **WHEN** the device fetches weather
