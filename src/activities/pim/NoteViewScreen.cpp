@@ -13,7 +13,6 @@
 #include <array>
 #include <cstdio>
 #include <cstring>
-#include <ctime>
 
 #include "PimEditorActivity.h"
 #include "PimService.h"
@@ -67,11 +66,9 @@ void formatSource(const pim::Item& note, char* out, const size_t size) {
     snprintf(out, size, "%s", text);
     return;
   }
-  const time_t seconds = static_cast<time_t>(*note.sourceDate / 1000);
-  tm local{};
-  localtime_r(&seconds, &local);
-  const uint32_t date =
-      static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday);
+  uint32_t date = 0;
+  uint32_t seconds = 0;
+  PimService::localTime(*note.sourceDate, date, seconds);
   char day[pim::ui::kDateTextSize];
   pim::ui::formatDate(day, sizeof(day), date, pim::ui::DateStyle::DayMonth, PIM_SERVICE.settings().appearance.dateOrder,
                       pim::ui::kEnglishDateNames);

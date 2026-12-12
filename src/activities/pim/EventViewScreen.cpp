@@ -127,7 +127,7 @@ void EventViewScreen::loadWeather(const pim::Item& event, char (&text)[40], pim:
     // At its start: "12°C  60%  12 mph". The temperature and wind are the
     // nearest reading's; the rain chance is the hour's from the start, as
     // the rain warnings take it.
-    const pim_rows::DeviceLocalTime time;
+    const pim_time::DeviceLocalTime time;
     const int64_t start = time.join(shownDate, *event.startTime);
     const int hour = pim::ui::nearestHour(forecast, start);
     if (hour < 0) return;

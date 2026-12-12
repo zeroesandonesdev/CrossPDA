@@ -25,7 +25,7 @@ namespace fui = freeink::ui;
 using pim::ui::TimelineRow;
 using pim::ui::WidgetEntry;
 using pim::ui::WidgetKind;
-using pim_rows::DeviceLocalTime;
+using pim_time::DeviceLocalTime;
 
 namespace {
 

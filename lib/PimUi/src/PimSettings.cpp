@@ -56,10 +56,59 @@ constexpr uint16_t kTagWarnThreshold = 5;
 constexpr uint16_t kTagWetThreshold = 6;
 constexpr uint16_t kTagTemperatureUnit = 7;
 constexpr uint16_t kTagWindUnit = 8;
+// Area 6, clock.
+constexpr uint16_t kTagWorldPlace = 1;   // repeated
+constexpr uint16_t kTagAlarm = 2;        // repeated
+constexpr uint16_t kTagRecentTimer = 3;  // repeated
+// Area 11, clock state.
+constexpr uint16_t kTagStopwatchStart = 1;
+constexpr uint16_t kTagStopwatchBanked = 2;
+constexpr uint16_t kTagLap = 3;  // repeated
+constexpr uint16_t kTagTimerEnd = 4;
+constexpr uint16_t kTagTimerLeft = 5;
+constexpr uint16_t kTagTimerSeconds = 6;
+constexpr uint16_t kTagSnooze = 7;
+constexpr uint8_t kAlarmOn = 0x01;
 constexpr int32_t kMaxLatitude = 9000;  // hundredths
 constexpr int32_t kMaxLongitude = 18000;
 
 int16_t readI16(const uint8_t* bytes) { return static_cast<int16_t>(bytes[0] | (bytes[1] << 8)); }
+
+// Little-endian, `count` bytes.
+uint64_t readLe(const uint8_t* bytes, const size_t count) {
+  uint64_t value = 0;
+  for (size_t i = count; i > 0; --i) value = (value << 8) | bytes[i - 1];
+  return value;
+}
+
+void appendLe(PVector<uint8_t>& out, uint64_t value, const size_t count) {
+  for (size_t i = 0; i < count; ++i) {
+    out.push_back(static_cast<uint8_t>(value & 0xFF));
+    value >>= 8;
+  }
+}
+
+bool readU32(const RawField& field, uint32_t& out) {
+  if (field.value.size() != 4) return false;
+  out = static_cast<uint32_t>(readLe(field.value.data(), 4));
+  return true;
+}
+
+// A time: i64 ms since 1970; not negative.
+bool readTime(const RawField& field, int64_t& out) {
+  if (field.value.size() != 8) return false;
+  const auto value = static_cast<int64_t>(readLe(field.value.data(), 8));
+  if (value < 0) return false;
+  out = value;
+  return true;
+}
+
+void addLe(PVector<RawField>& fields, const uint16_t tag, const uint64_t value, const size_t count) {
+  RawField field;
+  field.tag = tag;
+  appendLe(field.value, value, count);
+  fields.push_back(std::move(field));
+}
 
 // The field's u8 value if it is one byte and in [low, high].
 bool readU8(const RawField& field, uint8_t low, uint8_t high, uint8_t& out) {
@@ -441,6 +490,13 @@ bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b) 
          std::equal(a.views, a.views + CalendarSettings::kViews, b.views);
 }
 
+// The host GCC (13) warns "writing 1 byte into a region of size 0
+// [-Wstringop-overflow=]" on the inlined copy of NavigationSettings::actions,
+// a 2-D array it misreads as 2 bytes long. The copy is correct.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
 PimSettings loadSettings(const PimStore& store) {
   PimSettings settings;
   PVector<RawField> fields;
@@ -457,8 +513,15 @@ PimSettings loadSettings(const PimStore& store) {
   if (store.readSettings(kAreaSecurity, fields)) settings.typing = decodeTyping(fields);
   fields.clear();
   if (store.readSettings(kAreaWeather, fields)) settings.weather = decodeWeather(fields);
+  fields.clear();
+  if (store.readSettings(kAreaClock, fields)) settings.clock = decodeClock(fields);
+  fields.clear();
+  if (store.readSettings(kAreaClockState, fields)) settings.clockState = decodeClockState(fields);
   return settings;
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 bool saveAppearance(PimStore& store, const AppearanceSettings& settings) {
   return store.writeSettings(kAreaAppearance, encodeAppearance(settings));
@@ -714,6 +777,160 @@ PVector<RawField> encodeWeather(const WeatherSettings& settings) {
   addU8(fields, kTagWindUnit, static_cast<uint8_t>(settings.wind));
   addUnknown(fields, settings.unknown);
   return fields;
+}
+
+bool sameClockSettings(const ClockSettings& a, const ClockSettings& b) {
+  if (a.alarms.size() != b.alarms.size()) return false;
+  for (size_t i = 0; i < a.alarms.size(); ++i) {
+    const Alarm& x = a.alarms[i];
+    const Alarm& y = b.alarms[i];
+    if (x.minute != y.minute || x.days != y.days || x.on != y.on || x.label != y.label) return false;
+  }
+  return a.places == b.places && a.recentTimers == b.recentTimers;
+}
+
+bool sameClockState(const ClockState& a, const ClockState& b) {
+  return a.stopwatchStart == b.stopwatchStart && a.stopwatchBanked == b.stopwatchBanked && a.laps == b.laps &&
+         a.timerEnd == b.timerEnd && a.timerLeft == b.timerLeft && a.timerSeconds == b.timerSeconds &&
+         a.snoozeUntil == b.snoozeUntil && a.snoozeMinute == b.snoozeMinute && a.snoozeLabel == b.snoozeLabel;
+}
+
+ClockSettings decodeClock(const PVector<RawField>& fields) {
+  ClockSettings settings;
+  for (const RawField& field : fields) {
+    switch (field.tag) {
+      case kTagWorldPlace:
+        if (field.value.size() == 1 && settings.places.size() < kMaxWorldPlaces &&
+            std::find(settings.places.begin(), settings.places.end(), field.value[0]) == settings.places.end()) {
+          settings.places.push_back(field.value[0]);
+        }
+        break;
+      case kTagAlarm: {
+        // u16 minute, u8 days, u8 flags, then the label.
+        if (field.value.size() < 4 || settings.alarms.size() >= kMaxAlarms) break;
+        const uint8_t* bytes = field.value.data();
+        Alarm alarm;
+        alarm.minute = static_cast<uint16_t>(readLe(bytes, 2));
+        if (alarm.minute >= 24 * 60) break;
+        alarm.days = bytes[2] & kEveryDay;
+        alarm.on = (bytes[3] & kAlarmOn) != 0;
+        const char* label = reinterpret_cast<const char*>(bytes + 4);
+        alarm.label.assign(label, utf8Cut(label, field.value.size() - 4, kAlarmLabelMax));
+        settings.alarms.push_back(std::move(alarm));
+        break;
+      }
+      case kTagRecentTimer: {
+        uint32_t seconds = 0;
+        if (settings.recentTimers.size() < kMaxRecentTimers && readU32(field, seconds) && seconds > 0 &&
+            seconds <= kMaxTimerSeconds &&
+            std::find(settings.recentTimers.begin(), settings.recentTimers.end(), seconds) ==
+                settings.recentTimers.end()) {
+          settings.recentTimers.push_back(seconds);
+        }
+        break;
+      }
+      default:
+        settings.unknown.push_back(field);
+    }
+  }
+  std::stable_sort(settings.alarms.begin(), settings.alarms.end(),
+                   [](const Alarm& a, const Alarm& b) { return a.minute < b.minute; });
+  return settings;
+}
+
+PVector<RawField> encodeClock(const ClockSettings& settings) {
+  PVector<RawField> fields;
+  for (const uint8_t place : settings.places) addU8(fields, kTagWorldPlace, place);
+  for (const Alarm& alarm : settings.alarms) {
+    RawField field;
+    field.tag = kTagAlarm;
+    appendLe(field.value, alarm.minute, 2);
+    field.value.push_back(alarm.days & kEveryDay);
+    field.value.push_back(alarm.on ? kAlarmOn : 0);
+    field.value.insert(field.value.end(), alarm.label.begin(), alarm.label.end());
+    fields.push_back(std::move(field));
+  }
+  for (const uint32_t seconds : settings.recentTimers) addLe(fields, kTagRecentTimer, seconds, 4);
+  addUnknown(fields, settings.unknown);
+  return fields;
+}
+
+ClockState decodeClockState(const PVector<RawField>& fields) {
+  ClockState state;
+  for (const RawField& field : fields) {
+    switch (field.tag) {
+      case kTagStopwatchStart:
+        readTime(field, state.stopwatchStart);
+        break;
+      case kTagStopwatchBanked:
+        readTime(field, state.stopwatchBanked);
+        break;
+      case kTagLap: {
+        uint32_t lap = 0;
+        if (state.laps.size() < kMaxLaps && readU32(field, lap)) state.laps.push_back(lap);
+        break;
+      }
+      case kTagTimerEnd:
+        readTime(field, state.timerEnd);
+        break;
+      case kTagTimerLeft: {
+        uint32_t left = 0;
+        if (readU32(field, left) && left <= kMaxTimerSeconds * 1000u) state.timerLeft = left;
+        break;
+      }
+      case kTagTimerSeconds: {
+        uint32_t seconds = 0;
+        if (readU32(field, seconds) && seconds <= kMaxTimerSeconds) state.timerSeconds = seconds;
+        break;
+      }
+      case kTagSnooze:
+        // i64 until, u16 minute, then the label.
+        if (field.value.size() >= 10) {
+          const uint8_t* bytes = field.value.data();
+          const auto until = static_cast<int64_t>(readLe(bytes, 8));
+          const auto minute = static_cast<uint16_t>(readLe(bytes + 8, 2));
+          if (until > 0 && minute < 24 * 60) {
+            state.snoozeUntil = until;
+            state.snoozeMinute = minute;
+            const char* label = reinterpret_cast<const char*>(bytes + 10);
+            state.snoozeLabel.assign(label, utf8Cut(label, field.value.size() - 10, kAlarmLabelMax));
+          }
+        }
+        break;
+      default:
+        state.unknown.push_back(field);
+    }
+  }
+  return state;
+}
+
+PVector<RawField> encodeClockState(const ClockState& state) {
+  PVector<RawField> fields;
+  // Only what is in use, so an idle clock's record stays small.
+  if (state.stopwatchStart != 0) addLe(fields, kTagStopwatchStart, state.stopwatchStart, 8);
+  if (state.stopwatchBanked != 0) addLe(fields, kTagStopwatchBanked, state.stopwatchBanked, 8);
+  for (const uint32_t lap : state.laps) addLe(fields, kTagLap, lap, 4);
+  if (state.timerEnd != 0) addLe(fields, kTagTimerEnd, state.timerEnd, 8);
+  if (state.timerLeft != 0) addLe(fields, kTagTimerLeft, state.timerLeft, 4);
+  if (state.timerSeconds != 0) addLe(fields, kTagTimerSeconds, state.timerSeconds, 4);
+  if (state.snoozeUntil != 0) {
+    RawField field;
+    field.tag = kTagSnooze;
+    appendLe(field.value, static_cast<uint64_t>(state.snoozeUntil), 8);
+    appendLe(field.value, state.snoozeMinute, 2);
+    field.value.insert(field.value.end(), state.snoozeLabel.begin(), state.snoozeLabel.end());
+    fields.push_back(std::move(field));
+  }
+  addUnknown(fields, state.unknown);
+  return fields;
+}
+
+bool saveClock(PimStore& store, const ClockSettings& settings) {
+  return store.writeSettings(kAreaClock, encodeClock(settings));
+}
+
+bool saveClockState(PimStore& store, const ClockState& state) {
+  return store.writeSettings(kAreaClockState, encodeClockState(state));
 }
 
 bool saveWeather(PimStore& store, const WeatherSettings& settings) {

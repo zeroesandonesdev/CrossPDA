@@ -121,6 +121,11 @@ EpdFontFamily notosans18FontFamily(18, &notosans18RegularFont, &notosans18BoldFo
 
 #endif  // OMIT_FONTS
 
+#if CROSSPDA_PIM
+EpdFont clockDigitsFont(&notosans_digits_bold);
+EpdFontFamily clockDigitsFontFamily(31, &clockDigitsFont);
+#endif
+
 EpdFont smallFont(&ubuntu_8_regular);
 EpdFontFamily smallFontFamily(8, &smallFont);
 
@@ -712,6 +717,9 @@ void setupDisplayAndFonts(bool seamless = false) {
   renderer.insertFont(UI_10_FONT_ID, ui10FontFamily);
   renderer.insertFont(UI_12_FONT_ID, ui12FontFamily);
   renderer.insertFont(SMALL_FONT_ID, smallFontFamily);
+#if CROSSPDA_PIM
+  renderer.insertFont(CLOCK_DIGITS_FONT_ID, clockDigitsFontFamily);
+#endif
 
   sdFontSystem.begin(renderer, smallFontFamily, ui10FontFamily, ui12FontFamily);
 

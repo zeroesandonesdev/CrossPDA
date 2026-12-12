@@ -103,7 +103,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 ## 10. Clock and alarms
 
 - [x] 10.1 Add the POSIX time zone evaluator (D19) in `lib/PimUi`; verify PC tests against known daylight-saving dates for several zones in `src/util/Timezones.cpp`
-- [ ] 10.2 Build the Clock app: world clock, stopwatch (start time stored), countdown timer, alarm clock; verify the `pim-clock` scenarios in the emulator that don't need waking
+- [x] 10.2 Build the Clock app: world clock, stopwatch (start time stored), countdown timer, alarm clock; verify the `pim-clock` scenarios in the emulator that don't need waking
 - [ ] 10.3 Add the wake scheduler (D15) in `lib/PimUi` (event alarms, alarm clock, timers, snoozes; hop plan for the ESP32 timer); verify PC tests for the next-due time and the hop sequence
 - [ ] 10.4 **(device)** Arm the wake before deep sleep by the method `core-data-model` check 1.1 chose, show due notices at boot with the optional frontlight flash, keep undismissed ones for the Now block, and make hop wakes silent; verify the `pim-clock` and `pim-item-screens` alarm scenarios on the device
 

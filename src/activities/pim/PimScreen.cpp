@@ -19,11 +19,15 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
+#include <cstdio>
+#include <cstring>
 #include <utility>
 #include <vector>
 
 #include "CrossPointSettings.h"
 #include "NotebookPickerScreen.h"
+#include "PimDeviceTime.h"
 #include "PimEditorActivity.h"
 #include "PimNavigation.h"
 #include "PimRecordScreen.h"
@@ -127,6 +131,119 @@ void PimScreen::checkStrip() {
       }
     }
   }
+}
+
+void PimScreen::timerDurationText(const uint32_t seconds, char* out, const size_t size) {
+  if (seconds % 60 == 0) {
+    std::snprintf(out, size, tr(STR_SLEEP_TIMER_VALUE_FORMAT), static_cast<unsigned>(seconds / 60));
+  } else {
+    pim::ui::formatDuration(static_cast<int64_t>(seconds) * 1000, false, out, size);
+  }
+}
+
+void PimScreen::checkClockDue() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const int64_t now = PIM_SERVICE.nowMs();
+  if (now <= 0) return;
+  const int64_t second = now / 1000;
+  if (second == lastDueSecond || (popup && popup->isActive())) return;
+  lastDueSecond = second;
+  const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
+  const pim::ui::ClockState& state = settings.clockState;
+  if (pim::ui::timerEnded(state, now) && PIM_SERVICE.timerNoticeShown() != state.timerEnd) {
+    timerNotice();
+    return;
+  }
+  pim::ui::DueCursor& cursor = PIM_SERVICE.clockDueCursor();
+  if (cursor.at <= 0 || cursor.at > now) cursor = pim::ui::DueCursor{now, INT_MAX};  // clock set, or moved back
+  // A snooze that came due before the cursor (while the device slept, or
+  // before the clock moved back) rings late, once.
+  if (state.snoozeUntil != 0 && state.snoozeUntil <= cursor.at && PIM_SERVICE.lateSnoozeShown() != state.snoozeUntil) {
+    alarmNotice(pim::ui::DueAlarm{state.snoozeUntil, 0});
+    return;
+  }
+  const pim_time::DeviceLocalTime zone;
+  const pim::ui::DueAlarm due = pim::ui::nextDueAlarm(settings.clock, state, zone, cursor, now);
+  if (due.order < 0) {
+    cursor = pim::ui::DueCursor{now, INT_MAX};
+    return;
+  }
+  cursor = pim::ui::DueCursor{due.at, due.order};
+  alarmNotice(due);
+}
+
+// The timer is done once its notice shows; +5 min runs it again from now.
+void PimScreen::timerNotice() {
+  pim::ui::ClockState changed = PIM_SERVICE.settings().clockState;
+  const int64_t endedAt = changed.timerEnd;
+  PIM_SERVICE.timerNoticeShown() = endedAt;  // even if the save below fails
+  pim::ui::cancelTimer(changed);
+  if (!PIM_SERVICE.setClockState(changed)) LOG_ERR("PIM", "Clock state not saved");
+  char duration[16];
+  timerDurationText(changed.timerSeconds, duration, sizeof(duration));
+  uint32_t date = 0;
+  uint32_t seconds = 0;
+  PimService::localTime(endedAt, date, seconds);
+  char at[pim::ui::kDateTextSize];
+  pim::ui::formatTime(at, sizeof(at), static_cast<uint16_t>(seconds / 60), SETTINGS.clockFormat != 1,
+                      pim::ui::kEnglishDateNames);
+  char message[48];
+  std::snprintf(message, sizeof(message), "%s  (%s)", duration, at);
+  char extra[16] = "+";
+  std::snprintf(extra + 1, sizeof(extra) - 1, tr(STR_SLEEP_TIMER_VALUE_FORMAT),
+                static_cast<unsigned>(pim::ui::kTimerExtraSeconds / 60));
+  confirmAction(
+      tr(STR_PIM_TIMER), message, extra,
+      [this] {
+        pim::ui::ClockState again = PIM_SERVICE.settings().clockState;
+        pim::ui::extendTimer(again, pim::ui::kTimerExtraSeconds, PIM_SERVICE.nowMs());
+        if (!PIM_SERVICE.setClockState(again)) LOG_ERR("PIM", "Clock state not saved");
+        requestUpdate();
+      },
+      tr(STR_DONE));
+}
+
+// A one-time alarm turns off as it rings, and a snooze is cleared; Snooze
+// rings the same time and label again later.
+void PimScreen::alarmNotice(const pim::ui::DueAlarm& due) {
+  pim::ui::Alarm alarm;
+  if (due.order == 0) {
+    pim::ui::ClockState changed = PIM_SERVICE.settings().clockState;
+    PIM_SERVICE.lateSnoozeShown() = changed.snoozeUntil;  // even if the save below fails
+    alarm.minute = changed.snoozeMinute;
+    alarm.label = changed.snoozeLabel;
+    pim::ui::clearSnooze(changed);
+    if (!PIM_SERVICE.setClockState(changed)) LOG_ERR("PIM", "Clock state not saved");
+  } else {
+    pim::ui::ClockSettings changed = PIM_SERVICE.settings().clock;
+    const auto index = static_cast<size_t>(due.order - 1);
+    if (index >= changed.alarms.size()) return;
+    alarm = changed.alarms[index];
+    pim::ui::alarmRang(changed, index);
+    if (!PIM_SERVICE.setClock(changed)) LOG_ERR("PIM", "Clock settings not saved");
+  }
+  char message[pim::ui::kAlarmLabelMax + pim::ui::kDateTextSize + 4];
+  pim::ui::formatTime(message, sizeof(message), alarm.minute, SETTINGS.clockFormat != 1, pim::ui::kEnglishDateNames);
+  if (!alarm.label.empty()) {
+    const size_t used = std::strlen(message);
+    std::snprintf(message + used, sizeof(message) - used, "  %s", alarm.label.c_str());
+  }
+  confirmAction(
+      tr(STR_PIM_ALARM), message, tr(STR_PIM_SNOOZE),
+      [this, alarm] {
+        pim::ui::ClockState again = PIM_SERVICE.settings().clockState;
+        const int64_t now = PIM_SERVICE.nowMs();
+        if (now <= 0) return;
+        pim::ui::snoozeAlarm(again, alarm, now + static_cast<int64_t>(pim::ui::kSnoozeSeconds) * 1000);
+        if (!PIM_SERVICE.setClockState(again)) LOG_ERR("PIM", "Clock state not saved");
+        requestUpdate();
+      },
+      tr(STR_DONE));
+}
+
+void PimScreen::requestLiveUpdate() {
+  liveTick = true;
+  Activity::requestUpdate();
 }
 
 void PimScreen::showOptions(const char* title, const char* const* labels, const int count, const int current,
@@ -398,7 +515,9 @@ void PimScreen::typeDate(const char* title, const uint32_t shown, std::function<
                          });
 }
 
-void PimScreen::pickTime(const char* title, const uint16_t current, std::function<void(uint16_t)> onTime) {
+void PimScreen::pickTime(const char* title, const uint16_t current, std::function<void(uint16_t)> onTime,
+                         uint8_t step) {
+  if (step < 5 || 60 % step != 0) step = 15;
   const bool clock24h = SETTINGS.clockFormat != 1;
   char hours[24][pim::ui::kDateTextSize];  // short-lived: the popup copies them
   const char* options[24];
@@ -409,20 +528,21 @@ void PimScreen::pickTime(const char* title, const uint16_t current, std::functio
   }
   const int currentHour = std::min(current / 60, 23);
   showOptions(title, options, 24, currentHour,
-              [this, current, currentHour, clock24h, onTime = std::move(onTime)](const int hour) mutable {
+              [this, current, currentHour, clock24h, step, onTime = std::move(onTime)](const int hour) mutable {
                 if (hour < 0 || hour > 23) return;
-                // The quarters, with a time set elsewhere (10:20) kept in its place.
-                std::array<uint16_t, 5> times{};
+                // The steps, with a time set elsewhere (10:20) kept in its place.
+                constexpr int kMaxTimes = 60 / 5 + 1;
+                std::array<uint16_t, kMaxTimes> times{};
                 int count = 0;
-                const bool odd = hour == currentHour && current % 15 != 0;
-                for (int quarter = 0; quarter < 60; quarter += 15) {
-                  const auto at = static_cast<uint16_t>(hour * 60 + quarter);
+                const bool odd = hour == currentHour && current % step != 0;
+                for (int minute = 0; minute < 60; minute += step) {
+                  const auto at = static_cast<uint16_t>(hour * 60 + minute);
                   if (odd && current < at && (count == 0 || times[count - 1] < current)) times[count++] = current;
                   times[count++] = at;
                 }
                 if (odd && times[count - 1] < current) times[count++] = current;
-                char labels[5][pim::ui::kDateTextSize];
-                const char* choices[5];
+                char labels[kMaxTimes][pim::ui::kDateTextSize];
+                const char* choices[kMaxTimes];
                 int shown = 0;
                 for (int i = 0; i < count; ++i) {
                   pim::ui::formatTime(labels[i], sizeof(labels[i]), times[i], clock24h, pim::ui::kEnglishDateNames);
@@ -548,6 +668,7 @@ void PimScreen::confirmAction(const char* title, const char* message, const char
 
 void PimScreen::loop() {
   checkStrip();
+  checkClockDue();
   if (popup && popup->handleInput(mappedInput, [this] { requestUpdate(); })) return;
   const auto route = routeTouch(mappedInput, usesLongPress());
   if (route.routed && app.invalidated()) requestUpdate();
@@ -672,15 +793,16 @@ void PimScreen::requestUpdateAndWait() {
 }
 
 void PimScreen::render(RenderLock&&) {
-  // Strip only for the tick alone: not when this screen asked for a redraw,
-  // and not when another screen was shown since the last render. Requests
+  // Strip (or live area) only for the ticks alone: not when this screen asked
+  // for a redraw, and not when another screen was shown since the last render. Requests
   // made straight to ActivityManager carry no tick, so they redraw in full,
   // unless one lands in the same render as a tick.
   const uint32_t visit = activityManager.visit();
   const bool tick = stripTick.exchange(false);
+  const bool live = liveTick.exchange(false);
   const bool full = fullRedraw.exchange(false);
   const bool newScreen = visit != renderedVisit;
-  const bool stripOnly = tick && !full && !newScreen;
+  const bool partial = (tick || live) && !full && !newScreen;
   renderedVisit = visit;
 
   renderer.clearScreen();
@@ -690,16 +812,31 @@ void PimScreen::render(RenderLock&&) {
   if (app.interactionOverflowed() || app.handlerOverflowed()) {
     LOG_ERR("PIM", "%s: too many tap areas or handlers; some taps are dropped", name.c_str());
   }
-  // A strip-only push assumes the rest of the framebuffer matches the panel;
+  // A partial push assumes the rest of the framebuffer matches the panel;
   // the only expected difference is a tap flash that this render cleared.
-  if (stripOnly) {
-    if (CROSSPDA_NO_DISPLAY_WINDOW) {
+  fui::Rect liveRect{};
+  if (partial && (!live || liveArea(liveRect))) {
+    // Live pushes clean the whole screen now and then (RefreshPolicy).
+    const bool clean = live && PIM_SERVICE.refreshPolicy().onLivePush(PIM_SERVICE.settings().appearance) ==
+                                   pim::ui::PanelRefresh::Clean;
+    if (clean) {
+      renderer.displayBuffer(HalDisplay::HALF_REFRESH);
+    } else if (CROSSPDA_NO_DISPLAY_WINDOW) {
       renderer.displayBuffer(HalDisplay::FAST_REFRESH);
     } else {
+      // One push: the strip, the live area, or the band holding both.
       const pim::ui::PimFrame frame = pim::ui::pimFrame(renderer.getScreenWidth(), renderer.getScreenHeight());
-      renderer.displayWindow(frame.status.x, frame.status.y, frame.status.width, frame.status.height);
+      const fui::Rect strip{frame.status.x, frame.status.y, frame.status.width, frame.status.height};
+      fui::Rect push = tick ? strip : liveRect;
+      if (tick && live) {
+        const auto left = std::min(strip.x, liveRect.x);
+        const auto top = std::min(strip.y, liveRect.y);
+        push = fui::Rect{left, top, static_cast<int16_t>(std::max(strip.right(), liveRect.right()) - left),
+                         static_cast<int16_t>(std::max(strip.bottom(), liveRect.bottom()) - top)};
+      }
+      renderer.displayWindow(push.x, push.y, push.width, push.height);
     }
-    PIM_SERVICE.refreshPolicy().onStripPush();
+    if (tick) PIM_SERVICE.refreshPolicy().onStripPush();
   } else {
     const fui::RefreshHint hint = app.lastRenderRefreshHint();
     // A new FreeInkApp starts with a Full hint that setScreen() can't lower,

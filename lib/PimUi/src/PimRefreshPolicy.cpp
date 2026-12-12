@@ -36,9 +36,16 @@ void RefreshPolicy::onStripPush() {
   if (stripPushes < kStripPushesBeforeClean) ++stripPushes;
 }
 
+PanelRefresh RefreshPolicy::onLivePush(const AppearanceSettings& settings) {
+  if (settings.fullRefresh == FullRefresh::OnlyWhenAsked) return PanelRefresh::Fast;
+  if (++livePushes < kLivePushesBeforeClean) return PanelRefresh::Fast;
+  return clean();
+}
+
 PanelRefresh RefreshPolicy::clean() {
   screenChanges = 0;
   stripPushes = 0;
+  livePushes = 0;
   return PanelRefresh::Clean;
 }
 

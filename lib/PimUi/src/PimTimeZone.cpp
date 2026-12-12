@@ -189,11 +189,17 @@ const char* ZoneTime::abbreviation(const int64_t ms) const {
   return dst ? zone.dstName : zone.stdName;
 }
 
-void ZoneTime::split(const int64_t ms, uint32_t& date, uint16_t& minute) const {
+void ZoneTime::splitSeconds(const int64_t ms, uint32_t& date, uint32_t& seconds) const {
   const int64_t local = floorDiv(ms, 1000) + offsetAt(ms);
   const int64_t day = floorDiv(local, kDay);
   date = dateFromDay(static_cast<int32_t>(day));
-  minute = static_cast<uint16_t>((local - day * kDay) / 60);
+  seconds = static_cast<uint32_t>(local - day * kDay);
+}
+
+void ZoneTime::split(const int64_t ms, uint32_t& date, uint16_t& minute) const {
+  uint32_t seconds = 0;
+  splitSeconds(ms, date, seconds);
+  minute = static_cast<uint16_t>(seconds / 60);
 }
 
 int64_t ZoneTime::join(const uint32_t date, const uint16_t minute) const {

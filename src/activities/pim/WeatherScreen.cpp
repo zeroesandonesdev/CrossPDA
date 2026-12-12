@@ -25,7 +25,7 @@
 
 namespace fui = freeink::ui;
 using pim::ui::WeatherHour;
-using pim_rows::DeviceLocalTime;
+using pim_time::DeviceLocalTime;
 
 namespace {
 
@@ -54,17 +54,17 @@ const char* viewName(const int index) {
 }
 
 // "Sat 08:00", or "08:00" today.
-void hourText(const pim::ui::Forecast& forecast, const int hour, const uint32_t today, char* out, const size_t size) {
-  const DeviceLocalTime time;
+void hourText(const pim::ui::LocalTime& time, const pim::ui::Forecast& forecast, const int hour, const uint32_t today,
+              char* out, const size_t size) {
   pim::ui::formatWhenAt(pim::ui::hourTime(forecast, hour), time, today, pim_rows::clock24h(), names(), out, size);
 }
 
 // Clock time of `seconds` since 1970 (sunrise, sunset).
-void clockText(const int64_t seconds, char* out, const size_t size) {
+void clockText(const pim::ui::LocalTime& time, const int64_t seconds, char* out, const size_t size) {
   uint32_t date = 0;
-  uint32_t local = 0;
-  PimService::localTime(seconds * 1000, date, local);
-  pim::ui::formatTime(out, size, static_cast<uint16_t>(local / 60), pim_rows::clock24h(), names());
+  uint16_t minute = 0;
+  time.split(seconds * 1000, date, minute);
+  pim::ui::formatTime(out, size, minute, pim_rows::clock24h(), names());
 }
 
 }  // namespace
@@ -312,18 +312,18 @@ size_t WeatherScreen::detailLines(const int hour, DetailLine (&out)[kMaxDetails]
   // The hour and its temperature first.
   char value[24];
   out[count].icon = pim_weather::symbolIcon(pim::ui::weatherSymbol(at.code, at.isDay));
-  hourText(forecast, hour, today, value, sizeof(value));
+  const DeviceLocalTime time;
+  hourText(time, forecast, hour, today, value, sizeof(value));
   char temperature[16];
   pim::ui::formatTemperature(at.temperature, settings.temperature, true, temperature, sizeof(temperature));
   std::snprintf(out[count++].text, kText, "%s  %s", value, temperature);
   // The hour's day, for its sunrise and sunset.
   uint32_t date = 0;
   uint16_t minute = 0;
-  const DeviceLocalTime time;
   time.split(pim::ui::hourTime(forecast, hour), date, minute);
   if (const pim::ui::WeatherDay* dayOf = pim::ui::weatherDay(forecast, date)) {
-    if (dayOf->sunrise != 0) clockText(dayOf->sunrise, add(WeatherMark::Sunrise), kText);
-    if (dayOf->sunset != 0) clockText(dayOf->sunset, add(WeatherMark::Sunset), kText);
+    if (dayOf->sunrise != 0) clockText(time, dayOf->sunrise, add(WeatherMark::Sunrise), kText);
+    if (dayOf->sunset != 0) clockText(time, dayOf->sunset, add(WeatherMark::Sunset), kText);
   }
   if (at.feelsLike != pim::ui::kNoTemperature) {
     pim::ui::formatTemperature(at.feelsLike, settings.temperature, true, value, sizeof(value));
@@ -624,6 +624,7 @@ void WeatherScreen::drawTable(UiScreen& screen, const fui::Rect area) {
 
   const int16_t rowHeight = pim::ui::listRowHeight(PIM_SERVICE.settings().appearance.density);
   const auto shown = std::min<int>(perPage, rangeCount - pageFirst);
+  const DeviceLocalTime time;
   const fui::Paint rule = fui::Paint::solid(fui::Color::LightGray);
   for (int i = 0; i < shown; ++i) {
     const int index = rangeFirst + pageFirst + i;
@@ -644,7 +645,7 @@ void WeatherScreen::drawTable(UiScreen& screen, const fui::Rect area) {
       bold = at.date == today;
     } else {
       const WeatherHour& at = forecast.hours[index];
-      hourText(forecast, index, today, cells[0], sizeof(cells[0]));
+      hourText(time, forecast, index, today, cells[0], sizeof(cells[0]));
       pim::ui::formatTemperature(at.temperature, unit, false, cells[1], sizeof(cells[1]));
       char feels[16];
       pim::ui::formatTemperature(at.feelsLike, unit, false, feels, sizeof(feels));

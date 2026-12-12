@@ -43,6 +43,7 @@ class PimNavigation {
     kScreenWeatherPlaces = 22,
     kScreenWeather = 23,
     kScreenWeatherSettings = 24,
+    kScreenClock = 25,  // anchor.time: the view shown
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group

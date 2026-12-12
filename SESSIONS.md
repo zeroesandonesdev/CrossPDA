@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 10.2: the Clock app)
+
+- Built by a forked agent in three passes, checked here: World, Stopwatch,
+  Timer and Alarms; the device zone as a `ZoneTime` (no global TZ in the
+  organiser); clock settings in areas 6 (places, alarms, recent lengths)
+  and 11 (running state, device only); a 64 px digit font.
+- Owner: Custom timer length; snooze stays 5 min; notices on any organiser
+  screen; generate the digit font.
+- Reviews (two), fixed: two alarms at one time rang once; a notice could
+  replace an open popup; place indexes not range-checked; running state in
+  the alarm record (would conflict once synced); a failed save reopened the
+  notice each second; per-second pushes made later taps flash; the alarm
+  mark was never set; timer clamps; a GCC false warning silenced with a
+  narrow pragma instead of a template.
+- Emulator (store backed up and restored): world clock New York -5 h,
+  Honolulu -10 h; stopwatch kept running away from Clock; Custom 0 h 1 min
+  timer; timer and alarm notices on Notes; one-time alarm turned off; alarm
+  mark. Found and fixed: Next enabled on the first World frame.
+- 1,753 PC tests pass. Sizes: default 5,479,361 B (+308; 2,346 B of the
+  4 KB used), x4pro 5,853,986 B.
+- Open: 10.3 wake scheduler; IANA-name map for event zones (D19); notices
+  at boot and kept for the Now block (10.4).
+
 ## 2026-12-12 (pim-apps-ui 10.1: time zone evaluator)
 
 - Owner chose group 10 next, same way as before.

@@ -9,10 +9,11 @@
 #include <PimNotebookPicker.h>
 
 #include <algorithm>
+#include <climits>
 #include <cstring>
-#include <ctime>
 
 #include "CrossPointSettings.h"
+#include "PimDeviceTime.h"
 #include "activities/RenderLock.h"
 #include "util/Dictionary.h"
 
@@ -55,6 +56,10 @@ void PimService::begin() {
     RenderLock lock;
     currentSettings = std::move(loaded);
   }
+  // Alarms are checked from now; a snooze already past rings late
+  // (PimScreen::checkClockDue).
+  dueCursor = pim::ui::DueCursor{clock.nowMs(), INT_MAX};
+  updateClockMark();
   pim::ui::loadLearnedWords(pimStore, learned);
   pimStore.setSaveHooks([this](const pim::Item* before, const pim::Item& after) { learnFrom(before, after); },
                         [this](const pim::PString& before, const pim::PString& after) { learnName(before, after); });
@@ -76,11 +81,7 @@ bool PimService::localNow(uint32_t& date, uint32_t& seconds) {
 }
 
 void PimService::localTime(const int64_t ms, uint32_t& date, uint32_t& seconds) {
-  const time_t at = static_cast<time_t>(ms / 1000);
-  tm local{};
-  localtime_r(&at, &local);
-  date = static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday);
-  seconds = static_cast<uint32_t>(local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec);
+  pim_time::DeviceLocalTime().zoneTime().splitSeconds(ms, date, seconds);
 }
 
 void PimService::backupIfDue() {
@@ -184,6 +185,30 @@ bool PimService::setWeather(const pim::ui::WeatherSettings& weather) {
   RenderLock lock;
   currentSettings.weather = weather;
   return true;
+}
+
+bool PimService::setClock(const pim::ui::ClockSettings& clockSettings) {
+  if (!opened || !pim::ui::saveClock(pimStore, clockSettings)) return false;
+  {
+    RenderLock lock;
+    currentSettings.clock = clockSettings;
+  }
+  updateClockMark();
+  return true;
+}
+
+bool PimService::setClockState(const pim::ui::ClockState& state) {
+  if (!opened || !pim::ui::saveClockState(pimStore, state)) return false;
+  {
+    RenderLock lock;
+    currentSettings.clockState = state;
+  }
+  updateClockMark();
+  return true;
+}
+
+void PimService::updateClockMark() {
+  setStatusMark(pim::ui::StatusMark::Alarm, pim::ui::clockMarkShown(currentSettings.clock, currentSettings.clockState));
 }
 
 bool PimService::setTyping(const pim::ui::TypingSettings& typing) {

@@ -746,6 +746,19 @@ notices are kept in a state record for the Now block.
 - **Alternative rejected:** staying awake in light sleep while a timer runs. It
   is simpler, but drains the battery during long timers.
 
+- **As built (10.2, 2026-12-12):** the Clock app (`ClockScreen`, Launcher >
+  Clock): World, Stopwatch, Timer and Alarms views behind icon tabs.
+  Settings area 6 holds world places, alarms and recent timer lengths; area
+  11 holds the running state (stopwatch, laps, timer, snooze) and is kept on
+  this device. Owner choices: a Custom timer length (hours, then minutes)
+  after the presets; snooze 5 minutes; alarm times in 5-minute steps; due
+  notices (Done, +5 min or Snooze) shown on any organiser screen while
+  awake, by `PimScreen::checkClockDue()` once a second, never over an open
+  popup; the large digit font (D20). The status strip's alarm mark shows
+  while an alarm is on or a timer is running. Running numbers push only
+  their area each second, with their own counter (a whole-screen clean
+  after 120). Waking from sleep is 10.3/10.4.
+
 ### D16. Lock, PIN and private items
 
 - **The PIN** is stored as a salted PBKDF2-SHA256 hash (mbedTLS) in the security
@@ -797,13 +810,16 @@ PC against known daylight-saving dates.
   `Timezones.cpp` and compare it with the C library every half hour of
   2026-2027 (no differences), plus known changes, Jerusalem's `/26` and
   negative rule times.
-- **Still to decide in 10.2/10.3:** events store an IANA name
+- **As built (10.2, 2026-12-12):** the device zone is a `ZoneTime` built
+  from `timezones::activeRule()` (the rule `applyToClock()` sets, including
+  forced DST), in `src/activities/pim/PimDeviceTime.*`. All organiser times
+  (PimService, Today, Trash, notes, weather) use it instead of the global
+  TZ. World clock places are stored as table indexes, like CrossPoint's own
+  zone setting (the table is append-only).
+- **Still to decide in 10.3:** events store an IANA name
   (`docs/pim-record-format.md`, field 773), but the table has only POSIX
   rules and display names. A small IANA-name-to-table map is needed, with
-  unknown names shown as floating. The device zone should also become a
-  `ZoneTime` built from the same rule `applyToClock()` uses (including the
-  forced DST setting), replacing `DeviceLocalTime`'s use of the global TZ,
-  which is switched to UTC during NTP sync.
+  unknown names shown as floating. Syncing world places would need it too.
 
 ### D20. Fonts
 
@@ -813,6 +829,10 @@ PC against known daylight-saving dates.
 - A single extra large Noto Sans font of digits and a few symbols (`0-9 : . ° -
   %`), about 64 px, is generated for the clock, timer and weather temperature.
   It costs a few KB.
+- **As built (10.2, 2026-12-12):** `notosans_digits_bold.h`, Noto Sans Bold
+  31 pt (about 64 px), 14 glyphs (digits, `: . -`, space), 1.4 KB, organiser
+  builds only (`CLOCK_DIGITS_FONT_ID`). `°` and `%` were left out until
+  weather uses it.
 
 - **Why:** both families are openly licensed and already in flash, so text costs
   no program space. This settles the font question left open earlier.

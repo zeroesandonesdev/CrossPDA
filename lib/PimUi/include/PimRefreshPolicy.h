@@ -16,6 +16,11 @@ enum class PanelRefresh : uint8_t { Fast, Clean };
 // idle hour of clock ticks doesn't leave the strip ghosted.
 constexpr uint16_t kStripPushesBeforeClean = 60;
 
+// Live pushes (a running stopwatch's digits, once a second) before one is
+// a cleaning refresh of the whole screen instead: about every two minutes.
+// Counted apart from strip pushes, so they never make the next tap flash.
+constexpr uint16_t kLivePushesBeforeClean = 120;
+
 class RefreshPolicy {
  public:
   // A whole-screen redraw. visit: ActivityManager::visit(), which counts
@@ -25,6 +30,9 @@ class RefreshPolicy {
                               bool asked);
   // A status strip push.
   void onStripPush();
+  // A live area push (PimScreen::liveArea): Clean every
+  // kLivePushesBeforeClean pushes, unless full refreshes are only when asked.
+  PanelRefresh onLivePush(const AppearanceSettings& settings);
 
  private:
   PanelRefresh clean();
@@ -34,6 +42,7 @@ class RefreshPolicy {
   uint32_t lastVisit = 0;  // of the last organiser redraw
   uint16_t screenChanges = 0;
   uint16_t stripPushes = 0;
+  uint16_t livePushes = 0;
 };
 
 }  // namespace pim::ui

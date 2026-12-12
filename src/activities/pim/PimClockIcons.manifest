@@ -1,0 +1,17 @@
+# Clock app view row and controls (spec pim-clock; organiser only).
+# Regenerate from the repository root with:
+#   python3 freeink-sdk/libs/assets/Icons/tools/gen_icons.py \
+#     --manifest src/activities/pim/PimClockIcons.manifest \
+#     --svgdir freeink-sdk/libs/assets/Icons/lucide/icons \
+#     --sizes 20,40 --out src/activities/pim/PimClockIcons.h
+# Needs rsvg-convert (librsvg) and Pillow; then run bin/clang-format-fix.
+# Icons no screen uses are dropped by the compiler.
+clk-world = globe
+clk-stopwatch = timer
+clk-timer = hourglass
+clk-alarm = alarm-clock
+clk-start = play
+clk-pause = pause
+clk-lap = flag
+clk-reset = rotate-ccw
+clk-cancel = x

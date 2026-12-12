@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <ctime>
 
 #include "CrossPointSettings.h"
 #include "PimListIcons.h"
@@ -34,23 +33,6 @@ const fui::BitmapRef kRain = pim_weather::markIcon(pim_weather::WeatherMark::Umb
 }  // namespace
 
 bool clock24h() { return SETTINGS.clockFormat != 1; }
-
-void DeviceLocalTime::split(const int64_t ms, uint32_t& date, uint16_t& minute) const {
-  uint32_t seconds = 0;
-  PimService::localTime(ms, date, seconds);
-  minute = static_cast<uint16_t>(seconds / 60);
-}
-
-int64_t DeviceLocalTime::join(const uint32_t date, const uint16_t minute) const {
-  tm local{};
-  local.tm_year = static_cast<int>(date / 10000) - 1900;
-  local.tm_mon = static_cast<int>(date / 100 % 100) - 1;
-  local.tm_mday = static_cast<int>(date % 100);
-  local.tm_hour = minute / 60;
-  local.tm_min = minute % 60;
-  local.tm_isdst = -1;  // the zone's rules decide
-  return static_cast<int64_t>(mktime(&local)) * 1000;
-}
 
 void drawIconText(fui::DrawTarget& target, const fui::Rect rect, const fui::BitmapRef& icon, const char* text,
                   const fui::TextStyle& style, const int16_t gap, const int16_t reserve) {

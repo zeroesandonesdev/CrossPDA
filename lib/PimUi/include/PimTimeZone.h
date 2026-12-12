@@ -50,6 +50,8 @@ class ZoneTime final : public LocalTime {
   explicit ZoneTime(const PosixZone& zone) : zone(zone) {}
   void split(int64_t ms, uint32_t& date, uint16_t& minute) const override;
   int64_t join(uint32_t date, uint16_t minute) const override;
+  // The local date and seconds since local midnight.
+  void splitSeconds(int64_t ms, uint32_t& date, uint32_t& seconds) const;
   int32_t offsetAt(int64_t ms) const;
   const char* abbreviation(int64_t ms) const;
 

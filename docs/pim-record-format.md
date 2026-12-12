@@ -332,12 +332,13 @@ settings (`pim-apps-ui` design D13).
 | 3 | Home and timeline (below) |
 | 4 | Navigation and buttons (below) |
 | 5 | Weather (below) |
-| 6 | Clock (fields added later) |
+| 6 | Clock (below) |
 | 7 | Security and typing (below) |
 | 8 | Calendar views (below) |
 | 9 | New items (below) |
 | 10 | Learned words (below) |
-| 11–15 | Reserved. |
+| 11 | Clock state, kept on this device (below) |
+| 12–15 | Reserved. |
 
 Settings that may need to stay on one device (buttons, security) have areas
 of their own, so sync can leave those areas out. A missing field, or a value
@@ -408,6 +409,14 @@ user setting"):
 The Current place (spec `pim-weather` "Current location comes from the
 phone") is delivered by the hub and is not stored here.
 
+**Area 6, clock** (spec `pim-clock`):
+
+| Tag | Field | Type | Values |
+| --- | --- | --- | --- |
+| 1 | world clock place | `u8`, repeated | In the user's order, at most 8: an index into CrossPoint's time zone table (`src/util/Timezones.cpp`, append only, as CrossPoint's own time zone setting stores it). A repeated index is dropped; one past the end of this firmware's table is kept but shown only for removal. Syncing this area with other software would need the time zone name map of `pim-apps-ui` design D19. Absent = no places. |
+| 2 | alarm | `bytes`, repeated | At most 10: `u16` minute of the day (0–1439, local time), `u8` repeat days (bit 0 = Monday ... bit 6 = Sunday; 0 = once), `u8` flags (bit 0 = on), then the label, 0–40 bytes of UTF-8 (cut at a character boundary). An alarm with a minute past 1439 is dropped. Read back sorted by time. |
+| 3 | recent timer | `u32`, repeated | Seconds, 1–86400, newest first, each once, at most 5 |
+
 **Area 7, security and typing** (spec `pim-text-entry`; security fields
 come with task 11.1):
 
@@ -443,6 +452,21 @@ learned", `pim-apps-ui` design D12):
 | Tag | Field | Type | Values |
 | --- | --- | --- | --- |
 | 1 | learned words | `bytes` | UTF-8 lines `word<TAB>count<LF>`, sorted by the word with `A`–`Z` folded. At most 3000 lines; count 1 to 2^32−1. Lines that don't parse are dropped. Absent = no words. |
+
+**Area 11, clock state** (spec `pim-clock`), kept on this device: what the
+stopwatch, timer and snooze are doing. Times are `i64` milliseconds since
+1970 UTC, so the stopwatch and timer keep counting while the device sleeps.
+Only fields in use are written.
+
+| Tag | Field | Type | Values |
+| --- | --- | --- | --- |
+| 1 | stopwatch start | `i64` | When the running stopwatch was started; absent = stopped. A negative time is dropped. |
+| 2 | stopwatch banked | `i64` | Milliseconds counted before tag 1's start (time before a stop); absent = 0 |
+| 3 | lap | `u32`, repeated | The stopwatch's milliseconds at each lap, oldest first, at most 20 |
+| 4 | timer end | `i64` | When the running timer ends; absent = not running |
+| 5 | timer left | `u32` | Milliseconds left on a paused timer, at most 86 400 000; absent = not paused |
+| 6 | timer duration | `u32` | Seconds, 0–86400: the duration last started (or added by +5 min) |
+| 7 | snooze | `bytes` | `i64` when the snoozed alarm rings again, `u16` its minute of the day (0–1439), then its label (0–40 bytes of UTF-8). It rings with that time and label whatever happens to the alarms meanwhile. A snooze that came due while the device slept rings late, once, on the next organiser screen. Absent = no snooze. |
 
 ## Weather cache
 

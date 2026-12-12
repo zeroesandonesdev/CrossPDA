@@ -3,6 +3,7 @@
 #if CROSSPDA_PIM
 
 #include <PimCategories.h>
+#include <PimClock.h>
 #include <PimDevice.h>
 #include <PimHistory.h>
 #include <PimList.h>
@@ -56,6 +57,8 @@ class PimService {
   bool setItems(const pim::ui::ItemSettings& items);
   bool setTyping(const pim::ui::TypingSettings& typing);
   bool setWeather(const pim::ui::WeatherSettings& weather);
+  bool setClock(const pim::ui::ClockSettings& clockSettings);
+  bool setClockState(const pim::ui::ClockState& state);
 
   // Word suggestions (design D12). Loop task only.
   // Up to pim::ui::kSuggestions words for the word being typed; none until it
@@ -130,11 +133,19 @@ class PimService {
   // set when Today shows its Now page. Date 0: none yet. Loop task only.
   uint32_t& todayDate() { return todaySessionDate; }
   uint16_t& todayMinute() { return todaySessionMinute; }
+  // The shared alarm and timer check (PimScreen): the last alarm shown, and
+  // the timer end and late snooze whose notices were shown, so a failed save
+  // can't repeat them. Loop task only.
+  pim::ui::DueCursor& clockDueCursor() { return dueCursor; }
+  int64_t& timerNoticeShown() { return shownTimerEnd; }
+  int64_t& lateSnoozeShown() { return shownLateSnooze; }
 
  private:
   PimService();
   ~PimService();
   void backupIfDue();
+  // The status strip's alarm mark, from the clock settings and state.
+  void updateClockMark();
   void learnFrom(const pim::Item* before, const pim::Item& after);
   void learnName(const pim::PString& before, const pim::PString& after);
   size_t dictionaryWords(const char* typed, size_t length, pim::PString* out);
@@ -158,6 +169,9 @@ class PimService {
   uint8_t lastSearchRole = 0;
   uint32_t todaySessionDate = 0;
   uint16_t todaySessionMinute = 0;
+  pim::ui::DueCursor dueCursor;
+  int64_t shownTimerEnd = 0;
+  int64_t shownLateSnooze = 0;
   pim::ui::LearnedWords learned;
   bool learnedUnsaved = false;
   unsigned long learnedSavedAt = 0;  // millis()

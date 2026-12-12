@@ -40,8 +40,8 @@ class LocalTime {
   ~LocalTime() = default;
 };
 
-// A fixed offset from UTC, in minutes, for the tests. The device uses one
-// based on localtime_r and mktime (TodayScreen.cpp).
+// A fixed offset from UTC, in minutes, for the tests. The device uses a
+// ZoneTime on its own rule (PimTimeZone.h, PimRowText.h).
 class FixedOffsetTime final : public LocalTime {
  public:
   explicit FixedOffsetTime(int32_t offsetMinutes = 0) : offset(offsetMinutes) {}

@@ -92,3 +92,18 @@ TEST(PimRefreshPolicy, EveryNinetyNine) {
   }
   EXPECT_EQ(policy.onScreenRedraw(settings, AppSlot::Notes, 99, false, false), PanelRefresh::Clean);
 }
+
+// Live pushes clean the whole screen every kLivePushesBeforeClean, and do
+// not count towards the next redraw's clean.
+TEST(PimRefreshPolicy, LivePushesCleanThemselves) {
+  RefreshPolicy policy;
+  AppearanceSettings settings;
+  settings.fullRefresh = FullRefresh::OnlyWhenAsked;
+  EXPECT_EQ(policy.onLivePush(settings), PanelRefresh::Fast);
+  settings.fullRefresh = FullRefresh::OnAppSwitch;
+  EXPECT_EQ(policy.onScreenRedraw(settings, AppSlot::Home, 1, true, false), PanelRefresh::Clean);
+  for (uint16_t i = 1; i < kLivePushesBeforeClean; ++i) ASSERT_EQ(policy.onLivePush(settings), PanelRefresh::Fast);
+  EXPECT_EQ(policy.onScreenRedraw(settings, AppSlot::Home, 1, false, false), PanelRefresh::Fast);
+  EXPECT_EQ(policy.onLivePush(settings), PanelRefresh::Clean);
+  EXPECT_EQ(policy.onLivePush(settings), PanelRefresh::Fast);
+}

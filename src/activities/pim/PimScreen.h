@@ -3,6 +3,7 @@
 #if CROSSPDA_PIM
 
 #include <PimButtons.h>
+#include <PimClock.h>
 #include <PimFrameLayout.h>
 #include <PimList.h>
 #include <PimTemplates.h>
@@ -81,9 +82,20 @@ class PimScreen : public Activity, protected UiAppHost {
   // mode instead, leaving the notebook alone.
   virtual void onNotebookPicker();
   virtual void onNotebookChanged() {}
+  // A timer duration as a notice and the Clock show it: "25 min", or
+  // "1:30" when it isn't whole minutes.
+  static void timerDurationText(uint32_t seconds, char* out, size_t size);
   // Asks for a strip redraw when the minute or marks change; loop() calls it
   // first. A screen whose loop() returns early calls it itself.
   void checkStrip();
+  // A small content area redrawn on its own, as the strip is, for a running
+  // stopwatch or timer: requestLiveUpdate() (loop task) asks for it, and if
+  // nothing else changed only liveArea() is pushed to the panel (with the
+  // strip in the same push if it is due too). These pushes have their own
+  // count (RefreshPolicy::onLivePush), so they never make the next tap
+  // flash. Render task, after buildContent(); false: redraw the whole screen.
+  virtual bool liveArea(freeink::ui::Rect& /*out*/) const { return false; }
+  void requestLiveUpdate();
   // Drawn over the finished frame, on the render task (after the popup's
   // owner screen has drawn; the popup itself is drawn last).
   virtual void renderOverlay() {}
@@ -143,9 +155,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // no date is shown as a message. Loop task.
   void typeDate(const char* title, uint32_t shown, std::function<void(uint32_t)> onDate);
   // A time: the hour, then its minutes (00, 15, 30, 45, and `current`'s own
-  // if it is another), owner 2026-12-09. `current` (minutes from midnight)
-  // is offered first. Loop task.
-  void pickTime(const char* title, uint16_t current, std::function<void(uint16_t)> onTime);
+  // if it is another), owner 2026-12-09; `step` (a divisor of 60, at least
+  // 5) gives other steps. `current` (minutes from midnight) is offered
+  // first. Loop task.
+  void pickTime(const char* title, uint16_t current, std::function<void(uint16_t)> onTime, uint8_t step = 15);
   // Spec "New in the Calendar": types a title, then (if `start` is
   // negative) picks the start time, makes an appointment an hour long
   // (ending by 23:59) on `date` in `notebook` (attached to `attachTo` if
@@ -178,6 +191,13 @@ class PimScreen : public Activity, protected UiAppHost {
   std::unique_ptr<OptionPopup> popup;
   // The same for every screen (design D4): Home, or an app's list if it exists.
   void onAppSlot(pim::ui::AppSlot slot);
+  // On any organiser screen, once a second: shows the notice of a timer that
+  // has ended or an alarm or snooze that is due (spec pim-clock "Alarms and
+  // timers notify on screen"). Skipped while a popup is open, so the notice
+  // waits for it to close. No heap until a notice shows.
+  void checkClockDue();
+  void timerNotice();
+  void alarmNotice(const pim::ui::DueAlarm& due);
   // The Back button and the Back action: onBack(), else the history.
   void goBack();
   // The action for this frame's button presses, or None; offers Left and
@@ -192,12 +212,16 @@ class PimScreen : public Activity, protected UiAppHost {
 
   pim::ui::AppSlot currentApp;
   bool historyBehind = false;  // set on entry: the history has a screen behind this one
+  // Loop task: the UTC second of the last clock check.
+  int64_t lastDueSecond = 0;
   // Loop task: when it last compared the strip with the clock.
   unsigned long lastStripCheck = 0;
   // The key last asked for, so a slow refresh isn't requested twice.
   uint32_t requestedStripKey = 0;
   // Set by the loop's strip check; a render with only this pushes the strip.
   std::atomic<bool> stripTick{false};
+  // Set by requestLiveUpdate(); like stripTick, for liveArea().
+  std::atomic<bool> liveTick{false};
   // Set by requestUpdate(), so a tick can't hide this screen's own changes.
   std::atomic<bool> fullRedraw{true};
   // Render task: the strip key being drawn, and the screen visit drawn last

@@ -16,11 +16,12 @@ enum SettingsArea : uint8_t {
   kAreaHome = 3,           // home and timeline
   kAreaNavigation = 4,     // navigation and buttons
   kAreaWeather = 5,        // weather: source, places, thresholds, units
-  kAreaClock = 6,          // not used yet
+  kAreaClock = 6,          // clock: world clock, alarms, stopwatch, timer
   kAreaSecurity = 7,       // security and typing (typing only, so far)
   kAreaCalendar = 8,       // calendar views
   kAreaItems = 9,          // new items (templates)
   kAreaLearnedWords = 10,  // the user's learned words (PimWords.h)
+  kAreaClockState = 11,    // the stopwatch, timer and snooze, kept on this device
 };
 
 enum class Density : uint8_t { Small = 0, Medium = 1, Large = 2 };
@@ -211,6 +212,50 @@ bool movePlace(WeatherSettings& settings, size_t index, int direction);  // -1 u
 bool renamePlace(WeatherSettings& settings, size_t index, const char* name, size_t length);
 bool setDefaultPlace(WeatherSettings& settings, size_t index);
 
+// Area 6, clock (spec pim-clock): world clock places, alarms and recent
+// timer durations.
+constexpr size_t kMaxWorldPlaces = 8;
+constexpr size_t kMaxAlarms = 10;
+constexpr size_t kAlarmLabelMax = 40;  // bytes of UTF-8
+constexpr size_t kMaxLaps = 20;
+constexpr size_t kMaxRecentTimers = 5;
+constexpr uint32_t kMaxTimerSeconds = 24 * 3600;
+constexpr uint8_t kEveryDay = 0x7F;
+struct Alarm {
+  uint16_t minute = 7 * 60;  // local time, minutes from midnight
+  uint8_t days = 0;          // bit 0 Monday ... bit 6 Sunday; 0: once
+  bool on = true;
+  PString label;
+};
+struct ClockSettings {
+  // Indexes into CrossPoint's time zone table (src/util/Timezones.cpp,
+  // append only), in the user's order.
+  PVector<uint8_t> places;
+  PVector<Alarm> alarms;           // by time, then as added
+  PVector<uint32_t> recentTimers;  // seconds, newest first
+  PVector<RawField> unknown;
+};
+bool sameClockSettings(const ClockSettings& a, const ClockSettings& b);  // ignoring `unknown`
+
+// Area 11, kept on this device: what the stopwatch, timer and snooze are
+// doing. Times are on the UTC clock, so they keep counting while the device
+// sleeps.
+struct ClockState {
+  int64_t stopwatchStart = 0;   // ms since 1970 UTC while running; 0: stopped
+  int64_t stopwatchBanked = 0;  // ms counted before stopwatchStart
+  PVector<uint32_t> laps;       // the stopwatch's ms at each lap, oldest first
+  int64_t timerEnd = 0;         // ms since 1970 UTC while running; 0: not running
+  uint32_t timerLeft = 0;       // ms left while paused; 0: not paused
+  uint32_t timerSeconds = 0;    // the duration last started
+  // A snoozed alarm rings again at snoozeUntil (0: none) with the time and
+  // label it had, whatever happens to the alarm list meanwhile.
+  int64_t snoozeUntil = 0;
+  uint16_t snoozeMinute = 0;
+  PString snoozeLabel;
+  PVector<RawField> unknown;
+};
+bool sameClockState(const ClockState& a, const ClockState& b);  // ignoring `unknown`
+
 struct PimSettings {
   AppearanceSettings appearance;
   HomeSettings home;
@@ -219,6 +264,8 @@ struct PimSettings {
   ItemSettings items;
   TypingSettings typing;
   WeatherSettings weather;
+  ClockSettings clock;
+  ClockState clockState;
 };
 
 // A missing or out-of-range field keeps its default.
@@ -245,6 +292,13 @@ bool validWordListName(const char* name, size_t length);
 // a default past the list's end is read as the first place.
 WeatherSettings decodeWeather(const PVector<RawField>& fields);
 PVector<RawField> encodeWeather(const WeatherSettings& settings);
+// Places past kMaxWorldPlaces or repeated, alarms with a minute past 23:59,
+// and recent durations past their cap are dropped; alarms are sorted by time.
+ClockSettings decodeClock(const PVector<RawField>& fields);
+PVector<RawField> encodeClock(const ClockSettings& settings);
+// Laps past kMaxLaps, negative times and a paused time over a day are dropped.
+ClockState decodeClockState(const PVector<RawField>& fields);
+PVector<RawField> encodeClockState(const ClockState& state);
 
 // Areas with no record get the defaults.
 PimSettings loadSettings(const PimStore& store);
@@ -255,5 +309,7 @@ bool saveCalendar(PimStore& store, const CalendarSettings& settings);
 bool saveItems(PimStore& store, const ItemSettings& settings);
 bool saveTyping(PimStore& store, const TypingSettings& settings);
 bool saveWeather(PimStore& store, const WeatherSettings& settings);
+bool saveClock(PimStore& store, const ClockSettings& settings);
+bool saveClockState(PimStore& store, const ClockState& state);
 
 }  // namespace pim::ui

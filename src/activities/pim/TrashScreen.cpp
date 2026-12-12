@@ -6,8 +6,7 @@
 #include <Logging.h>
 #include <PimTrash.h>
 
-#include <ctime>
-
+#include "PimDeviceTime.h"
 #include "PimService.h"
 
 namespace fui = freeink::ui;
@@ -17,14 +16,12 @@ namespace {
 enum TrashAction : uint8_t { kRestore, kDeleteNow, kEmpty };
 
 // "8 Dec" in the user's date order, or "" if the time is unknown.
-void formatDeleted(const int64_t ms, char* out, const size_t size) {
+void formatDeleted(const pim::ui::LocalTime& time, const int64_t ms, char* out, const size_t size) {
   out[0] = '\0';
   if (ms <= 0) return;
-  const time_t seconds = static_cast<time_t>(ms / 1000);
-  tm local{};
-  localtime_r(&seconds, &local);
-  const uint32_t date =
-      static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday);
+  uint32_t date = 0;
+  uint16_t minute = 0;
+  time.split(ms, date, minute);
   pim::ui::formatDate(out, size, date, pim::ui::DateStyle::DayMonth, PIM_SERVICE.settings().appearance.dateOrder,
                       pim::ui::kEnglishDateNames);
 }
@@ -51,13 +48,14 @@ void TrashScreen::loadTrash() {
     const pim::PimStore& store = PIM_SERVICE.store();
     const pim::PVector<pim::RecordId> ids = pim::ui::trashNewestFirst(store);
     loaded.reserve(ids.size());
+    const pim_time::DeviceLocalTime time;
     for (const pim::RecordId& id : ids) {
       const pim::ItemSummary* summary = store.summary(id);
       if (!summary) continue;
       TrashRow row;
       row.id = id;
       row.title = summary->title;
-      formatDeleted(summary->trashedAt, row.deleted, sizeof(row.deleted));
+      formatDeleted(time, summary->trashedAt, row.deleted, sizeof(row.deleted));
       loaded.push_back(std::move(row));
     }
   }

@@ -164,19 +164,23 @@ void formatOffset(const uint8_t index, char* buf, const size_t bufSize) {
   snprintf(buf, bufSize, "UTC%c%d:%02d", q < 0 ? '-' : '+', absQ / 4, (absQ % 4) * 15);
 }
 
-void applyToClock() {
+void activeRule(char* buf, const size_t bufSize) {
   const TimezoneInfo& tz = TABLE[activeIndex()];
   if (SETTINGS.clockDst == CrossPointSettings::CLOCK_DST_AUTO) {
-    halClock.setTimezone(tz.posixTz);
+    snprintf(buf, bufSize, "%s", tz.posixTz);
     return;
   }
   // Forced DST: replace the zone's rule with a fixed offset — the standard
   // offset, plus one hour when forced on. POSIX offset sign is inverted.
   const int q = tz.stdOffsetQ + (SETTINGS.clockDst == CrossPointSettings::CLOCK_DST_ON ? 4 : 0);
   const int absQ = q < 0 ? -q : q;
-  char fixed[16];
-  snprintf(fixed, sizeof(fixed), "UTC%c%d:%02d", q < 0 ? '+' : '-', absQ / 4, (absQ % 4) * 15);
-  halClock.setTimezone(fixed);
+  snprintf(buf, bufSize, "UTC%c%d:%02d", q < 0 ? '+' : '-', absQ / 4, (absQ % 4) * 15);
+}
+
+void applyToClock() {
+  char rule[48];
+  activeRule(rule, sizeof(rule));
+  halClock.setTimezone(rule);
 }
 
 }  // namespace timezones

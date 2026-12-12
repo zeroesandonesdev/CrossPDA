@@ -87,6 +87,13 @@ python fontconvert.py ubuntu_8_regular 8 \
   --additional-intervals 0x05D0,0x05EA "${ARABIC_INTERVALS[@]}" \
   --glyph-x-nudge 0x31,16 --force-autohint > ../builtinFonts/ubuntu_8_regular.h
 
+# The Clock app's large digits (organiser builds only): about 64 px, tabular
+# figures, just the characters its big numbers use.
+python fontconvert.py notosans_digits_bold 31 ../builtinFonts/source/NotoSans/NotoSans-Bold.ttf \
+  --2bit --compress --zopfli --force-autohint --only-additional-intervals \
+  --additional-intervals 0x20,0x20 --additional-intervals 0x2D,0x2E --additional-intervals 0x30,0x3A \
+  > ../builtinFonts/notosans_digits_bold.h
+
 echo ""
 echo "Running compression verification..."
 python verify_compression.py ../builtinFonts/

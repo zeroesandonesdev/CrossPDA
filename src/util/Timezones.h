@@ -30,7 +30,11 @@ uint8_t activeIndex();
 // Format an entry's standard offset as "UTC+HH:MM" / "UTC-H:MM" / "UTC".
 void formatOffset(uint8_t index, char* buf, size_t bufSize);
 
-// Push the active zone's TZ rule into HalClock. Call once at boot after
+// The POSIX TZ rule of the active zone, with the Daylight Saving setting
+// applied: a forced setting gives a fixed offset. 48 bytes always fit.
+void activeRule(char* buf, size_t bufSize);
+
+// Push activeRule() into HalClock. Call once at boot after
 // settings load, and again whenever clockTimezone changes.
 void applyToClock();
 
