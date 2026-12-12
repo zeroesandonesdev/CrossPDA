@@ -370,6 +370,7 @@ choice for an existing setting needs a new tag.
 | 4 | 24-hour clock | `bool` | true; false = 12-hour. Not read: CrossPoint's own clock format setting decides, so the two can't disagree (owner decision, 2026-12-07). Still written with its default, so older and newer copies read it. |
 | 5 | first day of the week | `u8` | 1 = Monday ... 7 = Sunday |
 | 6 | date order | `u8` | 0 = day-month-year, 1 = month-day-year, 2 = year-month-day |
+| 7 | status strip while reading | `u8` | bits: 1 = date, 2 = time, 4 = battery, 8 = marks; 128 = turned off (the items are kept). Default 7: on, with date, time and battery. A value with any other bit set is read as the default. The strip shows when not turned off and at least one item is chosen. The device also keeps the value in RTC memory so the reader can lay pages out before the store opens. |
 
 **Area 3, home and timeline** (specs `pim-home`, `pim-timeline`):
 

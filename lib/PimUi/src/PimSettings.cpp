@@ -14,6 +14,7 @@ constexpr uint16_t kTagRefreshEveryN = 3;
 constexpr uint16_t kTagClock24h = 4;
 constexpr uint16_t kTagFirstWeekday = 5;
 constexpr uint16_t kTagDateOrder = 6;
+constexpr uint16_t kTagReadingStrip = 7;
 // Area 3, home and timeline.
 constexpr uint16_t kTagHomeScreen = 1;
 constexpr uint16_t kTagPinnedNotebook = 2;  // repeated
@@ -227,6 +228,11 @@ AppearanceSettings decodeAppearance(const PVector<RawField>& fields) {
       case kTagDateOrder:
         if (readU8(field, 0, 2, value)) settings.dateOrder = static_cast<DateOrder>(value);
         break;
+      case kTagReadingStrip:
+        if (readU8(field, 0, 0xFF, value) && validReadingStrip(value)) {
+          settings.readingStrip = value;
+        }
+        break;
       default:
         settings.unknown.push_back(field);
         break;
@@ -243,6 +249,7 @@ PVector<RawField> encodeAppearance(const AppearanceSettings& settings) {
   addU8(fields, kTagClock24h, settings.clock24h ? 1 : 0);
   addU8(fields, kTagFirstWeekday, static_cast<uint8_t>(settings.firstWeekday));
   addU8(fields, kTagDateOrder, static_cast<uint8_t>(settings.dateOrder));
+  addU8(fields, kTagReadingStrip, settings.readingStrip);
   addUnknown(fields, settings.unknown);
   return fields;
 }

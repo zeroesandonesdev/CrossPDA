@@ -138,6 +138,20 @@ class EpubReaderActivity final : public ReaderActivity {
   uint16_t buildViewportWidth = 0;
   uint16_t buildViewportHeight = 0;
   bool partialRebuildStartFailed = false;
+#if CROSSPDA_PIM
+  // The organiser's status strip above the text (spec pim-appearance). All
+  // fields: render task, or the loop task holding RenderLock.
+  int pimStripInset = 0;              // the height the pages were laid out with
+  mutable uint32_t pimStripKey = 0;   // the strip last drawn
+  uint32_t pimStripAsked = 0;         // the strip a page redraw was asked for
+  bool pimPageGrey = false;           // the page used grey (anti-aliasing, images) or night mode
+  unsigned long pimStripCheckAt = 0;  // loop task only
+  // Loop task: once a minute, the strip's new time.
+  void refreshPimStrip();
+  int stripHeight() const { return pimStripInset; }
+#else
+  static constexpr int stripHeight() { return 0; }
+#endif
 
   int lastSavedSpineIndex = -1;
   int lastSavedPage = -1;
@@ -286,5 +300,8 @@ class EpubReaderActivity final : public ReaderActivity {
   bool skipLoopDelay() override;
 
   ScreenshotInfo getScreenshotInfo() const override;
+#if CROSSPDA_PIM
+  int controlCentreTapBand() const override;
+#endif
   CrossPointPosition getCurrentPosition() const;
 };

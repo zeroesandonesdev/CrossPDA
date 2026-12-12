@@ -63,9 +63,56 @@ TEST(PimSettings, AppearanceRoundTrips) {
   EXPECT_EQ(b.dateOrder, DateOrder::YearMonthDay);
 }
 
+// The reading status strip (spec pim-appearance "Status strip while reading").
+TEST(PimSettings, ReadingStripDefaultsOnWithDateTimeAndBattery) {
+  const AppearanceSettings a;
+  EXPECT_TRUE(readingStripShown(a.readingStrip));
+  EXPECT_EQ(a.readingStrip & kStripItems, kStripDate | kStripTime | kStripBattery);
+}
+
+TEST(PimSettings, ReadingStripRoundTripsAndRejectsUnknownBits) {
+  AppearanceSettings a;
+  a.readingStrip = kStripTime | kStripMarks | kStripHidden;
+  EXPECT_EQ(decodeAppearance(encodeAppearance(a)).readingStrip, kStripTime | kStripMarks | kStripHidden);
+  PVector<RawField> fields = encodeAppearance(AppearanceSettings{});
+  for (RawField& field : fields) {
+    if (field.tag == 7) field.value[0] = 0x10;  // a bit this firmware doesn't know
+  }
+  EXPECT_EQ(decodeAppearance(fields).readingStrip, kReadingStripDefault);
+}
+
+TEST(PimSettings, ReadingStripMissingOrWrongSizeReadsTheDefault) {
+  AppearanceSettings a;
+  a.readingStrip = kStripTime;
+  PVector<RawField> old;  // a record written before tag 7
+  for (const RawField& field : encodeAppearance(a)) {
+    if (field.tag != 7) old.push_back(field);
+  }
+  EXPECT_EQ(decodeAppearance(old).readingStrip, kReadingStripDefault);
+  PVector<RawField> fields = encodeAppearance(a);
+  for (RawField& field : fields) {
+    if (field.tag == 7) field.value.push_back(0);  // two bytes
+  }
+  EXPECT_EQ(decodeAppearance(fields).readingStrip, kReadingStripDefault);
+}
+
+TEST(PimSettings, ReadingStripHiddenWithNoItemsRoundTrips) {
+  AppearanceSettings a;
+  a.readingStrip = kStripHidden;
+  EXPECT_EQ(decodeAppearance(encodeAppearance(a)).readingStrip, kStripHidden);
+  EXPECT_TRUE(validReadingStrip(kStripHidden));
+  EXPECT_FALSE(validReadingStrip(0x10));
+}
+
+TEST(PimSettings, ReadingStripHiddenOrEmptyIsOff) {
+  EXPECT_FALSE(readingStripShown(kReadingStripDefault | kStripHidden));
+  EXPECT_FALSE(readingStripShown(0));
+  EXPECT_TRUE(readingStripShown(kStripTime));
+}
+
 TEST(PimSettings, EncodesOneByteFieldsWithDocumentedTags) {
   const PVector<RawField> fields = encodeAppearance(AppearanceSettings{});
-  ASSERT_EQ(fields.size(), 6u);
+  ASSERT_EQ(fields.size(), 7u);
   const RawField* density = findTag(fields, 1);
   ASSERT_NE(density, nullptr);
   ASSERT_EQ(density->value.size(), 1u);
@@ -73,6 +120,9 @@ TEST(PimSettings, EncodesOneByteFieldsWithDocumentedTags) {
   const RawField* weekday = findTag(fields, 5);
   ASSERT_NE(weekday, nullptr);
   EXPECT_EQ(weekday->value[0], 1);  // Monday
+  const RawField* strip = findTag(fields, 7);
+  ASSERT_NE(strip, nullptr);
+  EXPECT_EQ(strip->value[0], kStripDate | kStripTime | kStripBattery);  // on, without marks
   const PVector<RawField> homeFields = encodeHome(HomeSettings{});
   const RawField* home = findTag(homeFields, 1);
   ASSERT_NE(home, nullptr);

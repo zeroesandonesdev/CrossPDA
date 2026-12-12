@@ -52,6 +52,8 @@ void SettingsSectionScreen::copyRows() {
   bool datesAdded = !general;
   bool typingAdded = !general;
   bool buttonsAdded = !controls;
+  // The reading strip after Customise Status Bar.
+  bool stripAdded = section != SettingsSection::Reader;
   for (size_t i = 0; i < settings.size(); ++i) {
     const SettingInfo& setting = settings[i];
     if (!datesAdded &&
@@ -71,7 +73,12 @@ void SettingsSectionScreen::copyRows() {
       addOrganiserRow(SettingRow::Buttons);
       buttonsAdded = true;
     }
+    if (!stripAdded && isAction(setting, SettingAction::CustomiseStatusBar)) {
+      addOrganiserRow(SettingRow::ReadingStrip);
+      stripAdded = true;
+    }
   }
+  if (!stripAdded) addOrganiserRow(SettingRow::ReadingStrip);
   if (!datesAdded) {
     addOrganiserRow(SettingRow::HomeScreen);
     addOrganiserRow(SettingRow::DateOrder);
@@ -110,8 +117,9 @@ void SettingsSectionScreen::addOrganiserRow(const pim::ui::SettingRow organiser)
   row.organiser = organiser;
   row.label = PimSettingsScreen::rowLabel(organiser);
   char buffer[PimSettingsScreen::kChoiceTextSize];
-  snprintf(row.value, kValueSize, "%s",
-           pim::ui::settingChoiceCount(organiser) > 0 ? PimSettingsScreen::currentChoice(organiser, buffer) : ">");
+  // The reading strip row opens a page but shows On or Off.
+  const bool showsChoice = pim::ui::settingChoiceCount(organiser) > 0 || organiser == pim::ui::SettingRow::ReadingStrip;
+  snprintf(row.value, kValueSize, "%s", showsChoice ? PimSettingsScreen::currentChoice(organiser, buffer) : ">");
 }
 
 void SettingsSectionScreen::openOrganiserRow(const pim::ui::SettingRow row) {

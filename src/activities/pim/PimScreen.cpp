@@ -32,7 +32,7 @@
 #include "PimNavigation.h"
 #include "PimRecordScreen.h"
 #include "PimService.h"
-#include "PimStatusIcons.h"
+#include "PimStripDraw.h"
 #include "PimTextRender.h"
 #include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
@@ -55,17 +55,7 @@ constexpr int16_t kTitleTabPadding = 16;
 constexpr int16_t kNotebookWidth = 160;
 constexpr int16_t kActionInset = 4;
 constexpr uint8_t kRuleWidth = 2;
-constexpr int16_t kStripPadding = 8;
-constexpr int16_t kStripGap = 8;
-constexpr int16_t kMarkSize = 20;
-constexpr int16_t kBatteryGlyphWidth = 16;
-constexpr int16_t kBatteryNubWidth = 2;  // batteryIndicator's terminal
 constexpr unsigned long kStripCheckMs = 1000;
-
-// In pim::ui::StatusMark order.
-const freeink::Icon* const kMarkIcons[] = {&icon_pim_alarm_20, &icon_pim_sync_20, &icon_pim_sync_failed_20,
-                                           &icon_pim_offline_20, &icon_pim_private_20};
-static_assert(sizeof(kMarkIcons) / sizeof(kMarkIcons[0]) == pim::ui::kStatusMarkCount, "one icon per status mark");
 
 fui::Rect toRect(const pim::ui::FrameRect& r) { return fui::Rect{r.x, r.y, r.width, r.height}; }
 
@@ -908,13 +898,7 @@ void PimScreen::render(RenderLock&&) {
   drawnStripKey = buildingStripKey;
 }
 
-uint32_t PimScreen::currentStripKey() {
-  uint32_t date = 0;
-  uint32_t seconds = 0;
-  const uint8_t marks = PIM_SERVICE.statusMarks();
-  return PIM_SERVICE.localNow(date, seconds) ? pim::ui::statusStripKey(date, seconds, marks)
-                                             : pim::ui::statusStripKey(0, 0, marks);
-}
+uint32_t PimScreen::currentStripKey() { return pim_strip::currentKey(); }
 
 const char* PimScreen::pickerLabel() const {
   const pim::PString& name = PIM_SERVICE.currentNotebookName(currentApp);
@@ -1038,66 +1022,11 @@ void PimScreen::greyOut(const fui::Rect rect) const {
   }
 }
 
-// Date on the left, time centred, battery on the right with the marks that
-// apply to its left, always left to right.
+// The strip's look is shared with the reader (PimStripDraw).
 void PimScreen::buildStatusStrip(UiScreen& screen, const fui::Rect strip) {
-  fui::DrawTarget& target = screen.target();
-  const fui::Rect inner = strip.inset(fui::Insets{0, kStripPadding, 0, kStripPadding});
-
-  uint32_t date = 0;
-  uint32_t seconds = 0;
-  const bool clockSet = PIM_SERVICE.localNow(date, seconds);
-  const uint8_t marks = PIM_SERVICE.statusMarks();
-  buildingStripKey = clockSet ? pim::ui::statusStripKey(date, seconds, marks) : pim::ui::statusStripKey(0, 0, marks);
-
-  fui::TextStyle text;
-  text.font = fui::GfxRendererTarget::FONT_LABEL;  // as CrossPoint's header status
-  int16_t timeRight = inner.x;
-  if (clockSet) {
-    // English day and month names; 12/24-hour follows SETTINGS.clockFormat.
-    char dateText[pim::ui::kDateTextSize];
-    pim::ui::formatDate(dateText, sizeof(dateText), date, pim::ui::DateStyle::Short,
-                        PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
-    text.align = fui::TextAlign::Left;
-    target.text(inner, dateText, text);
-    char timeText[pim::ui::kDateTextSize];
-    pim::ui::formatTime(timeText, sizeof(timeText), static_cast<uint16_t>(seconds / 60), SETTINGS.clockFormat != 1,
-                        pim::ui::kEnglishDateNames);
-    text.align = fui::TextAlign::Center;
-    target.text(strip, timeText, text);
-    const int16_t timeWidth = target.measureText(text.font, timeText, text).width;
-    timeRight = static_cast<int16_t>(strip.x + (strip.width + timeWidth) / 2);
-  }
-
-  fui::BatteryIndicatorProps battery;
-  const uint16_t percent = powerManager.getBatteryPercentage();
-  battery.percent = static_cast<uint8_t>(std::min<uint16_t>(percent, 100));
-  battery.charging = gpio.isUsbConnected();
-  char percentText[8];
-  int16_t batteryWidth = static_cast<int16_t>(kBatteryGlyphWidth + kBatteryNubWidth);
-  text.align = fui::TextAlign::Left;
-  if (SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_ALWAYS) {
-    snprintf(percentText, sizeof(percentText), "%u%%", static_cast<unsigned>(battery.percent));
-    battery.label = percentText;
-    batteryWidth =
-        static_cast<int16_t>(batteryWidth + battery.gap + target.measureText(text.font, percentText, text).width);
-  }
-  battery.text = text;
-  battery.glyphWidth = kBatteryGlyphWidth;
-  battery.glyphHeight = 12;
-  const int16_t batteryX = static_cast<int16_t>(inner.right() - batteryWidth);
-  fui::batteryIndicator(screen.frame(), fui::Rect{batteryX, inner.y, batteryWidth, inner.height}, battery);
-
-  if (!showsStatusMarks()) return;
-  int16_t x = batteryX;
-  for (uint8_t i = pim::ui::kStatusMarkCount; i-- > 0;) {
-    if (!(marks & pim::ui::markBit(static_cast<pim::ui::StatusMark>(i)))) continue;
-    x = static_cast<int16_t>(x - kStripGap - kMarkSize);
-    if (x < timeRight + kStripGap) break;  // never over the time
-    const fui::Rect icon{x, static_cast<int16_t>(inner.y + (inner.height - kMarkSize) / 2), kMarkSize, kMarkSize};
-    target.bitmap(icon, fui::bitmapFromIcon(*kMarkIcons[i]), fui::BitmapMode::Contain,
-                  fui::Paint::solid(fui::Color::Black));
-  }
+  const uint8_t items = static_cast<uint8_t>(pim::ui::kStripDate | pim::ui::kStripTime | pim::ui::kStripBattery |
+                                             (showsStatusMarks() ? pim::ui::kStripMarks : 0));
+  buildingStripKey = pim_strip::draw(screen.target(), screen.device(), strip, items, false);
 }
 
 void PimScreen::onFrameEvent(const fui::ActionEvent& event, void* user) {

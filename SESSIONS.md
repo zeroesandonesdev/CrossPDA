@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 13.2: the reading status strip)
+
+- Owner: the strip is optional, takes its space from the page, and the user
+  chooses what it shows (spec amended); the clock must update every minute
+  even without a page turn (after first choosing page-turn-only).
+- Built by a forked agent, checked here: `PimStripDraw.*` (shared with the
+  organiser screens), `PimReaderStrip.*`, `stripHeight()` at every top
+  margin in the EPUB reader, Settings > Reader page, area 2 tag 7, the date
+  in CrossPoint's header clock.
+- Reviews (two), nothing blocking after fixes: per-minute window pushes on
+  grey or night pages would refresh the whole panel in black and white (now
+  a normal page redraw on those pages); no pushes over end-of-book or stale
+  buffers; relayout moved into `renderBook`; "Hide battery %: In reader";
+  header date and time from one clock; store `opened` set under the lock;
+  long press in the strip ignored; more tests.
+- A "rows don't respond" problem seen in the emulator was taps dropped by
+  the emulator driver; with a debug line the taps reached the rows and the
+  popups worked (debug line removed).
+- Emulator (store backed up and restored): the strip over the text, tap
+  opens the control centre, Off gives the space back, time only, the time
+  moved 22:08 to 22:09 without a page turn.
+- 1,862 PC tests and the clipping selection test pass. default 5,480,869 B
+  (+168, 1 string; 242 B of the 4 KB left); x4pro 5,906,126 B.
+- Group 13 is done.
+
 ## 2026-12-12 (pim-apps-ui 13.1: Send to Notes)
 
 - Owner: group 13 next, same routine. Highlights in one note per book are

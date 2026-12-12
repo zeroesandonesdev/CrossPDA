@@ -75,12 +75,22 @@ The status strip SHALL be updated on every redraw and at least once a minute whi
 - **THEN** the strip shows 14:33 without a full-screen refresh
 
 ### Requirement: Status strip while reading
-A reader setting, on by default, SHALL show the same status strip at the top of the page while reading, in addition to the book's own status bar.
+A reader setting, on by default, SHALL show a status strip at the top of the page while reading, in addition to the book's own status bar. The user SHALL be able to turn it off and to choose which of date, time, battery and marks it shows. The strip SHALL take its space from the page, so it never covers text; turning it off gives the space back.
 
 #### Scenario: Reading a book
-- **GIVEN** the setting is on
+- **GIVEN** the setting is on with date, time and battery chosen
 - **WHEN** a book page is shown
-- **THEN** the date, time and battery are shown at the top of the page
+- **THEN** the date, time and battery are shown at the top of the page, above the text
+
+#### Scenario: Strip turned off
+- **GIVEN** the setting is off
+- **WHEN** a book page is shown
+- **THEN** no strip is shown and the text starts at the top margin as in CrossPoint
+
+#### Scenario: Time only
+- **GIVEN** only time is chosen
+- **WHEN** a book page is shown
+- **THEN** the strip shows the time and nothing else
 
 ### Requirement: Tapping the status strip opens the control centre
 Tapping the status strip SHALL open the existing control centre (frontlight and quick settings), as in CrossPoint. Taps on the title row below it SHALL NOT open the control centre.

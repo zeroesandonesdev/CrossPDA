@@ -26,6 +26,9 @@
 #include "components/icons/cover.h"
 #include "components/icons/headerIcons.h"
 #include "fontIds.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimStripDraw.h"
+#endif
 
 void BaseTheme::setCheckboxRow(freeink::ui::ListItem& item, const bool checked) {
   item.value = nullptr;
@@ -398,6 +401,11 @@ void BaseTheme::applyHeaderStatus(const GfxRenderer& renderer, freeink::ui::Head
   if (SETTINGS.clockShowInHeader && halClock.isAvailable() &&
       halClock.formatTime(clockText, sizeof(clockText), SETTINGS.clockFormat == 1)) {
     status.clockText = clockText;
+#if CROSSPDA_PIM
+    // The date before the clock (design D8).
+    static char dateClockText[32];
+    if (pim_strip::dateAndTime(dateClockText, sizeof(dateClockText), clockText)) status.clockText = dateClockText;
+#endif
   }
 }
 

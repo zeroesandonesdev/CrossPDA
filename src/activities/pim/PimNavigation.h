@@ -46,6 +46,7 @@ class PimNavigation {
     kScreenClock = 25,  // anchor.time: the view shown
     kScreenSecuritySettings = 26,
     kScreenCalculator = 27,
+    kScreenReadingStripSettings = 28,
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group

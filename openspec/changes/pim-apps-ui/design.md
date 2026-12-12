@@ -257,6 +257,23 @@ text.
 **In the reader**, a new setting draws the same strip at the top of the page
 through `reader-chrome`. The book's bottom bar stays.
 
+**As built (13.2, 2026-12-12):** Settings > Reader > "Status strip while
+reading" opens a page: Show, then Date, Time, Battery and Marks (owner:
+optional, the user picks the items). Stored in area 2 tag 7 as bits (date 1,
+time 2, battery 4, marks 8, 128 = hidden, keeping the items); default date,
+time and battery. The strip takes its height from the page, so chapters are
+laid out again when it is turned on or off (the viewport height is in the
+section cache key, so no format version changes). An RTC copy of the setting
+is used before the store opens; after power loss the first chapter may be
+laid out twice. The time updates every minute while a page stays open
+(owner): a page with grey text, grey images or night mode is redrawn
+normally, which shows as a refresh once a minute; a plain page pushes only
+the strip band, counted toward the reader's clean refresh. Tapping the strip
+opens the control centre; a long press there selects nothing. CrossPoint's
+"Hide battery %: In reader" hides the percentage. The header date on
+CrossPoint's screens uses the same clock as the time, only when the header
+clock is on. EPUB only; XTC pages are pre-rendered.
+
 ### D9. The timeline is built a page at a time
 
 The `lib/PimUi` timeline builder takes an anchor (a time plus an item ID to
