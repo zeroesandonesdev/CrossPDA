@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (17.1 copy and paste: clipboard, note editor, Details)
+
+- Owner asked for Android-style copy and paste. Choices: RAM only (cleared
+  on sleep or restart); all four places (books, note editor, whole-text Copy
+  in Details, single-line fields); plan first, then build. Planned as group
+  17 (spec "Copy and paste" in pim-text-entry, D38), committed d5be3ef3.
+- 17.1 built by a forked agent, checked here: clipboard in `PimService`
+  (PSRAM, 64 KB, cut between characters); Copy/Cut/Paste in the editor's
+  suggestion bar; Copy in Details for notes, tasks, events and contacts
+  (title, blank line, body; contacts as name and `Label: value` lines).
+- Two read-only reviews. Fixed: paste was quadratic (now one splice and one
+  reindex; 1.7 ms on the PC for 65 KB at the top of a 200 KB note), a paste
+  could stop partway silently (lines that can't go in are skipped), private
+  text stayed on the clipboard (now cleared when private items are hidden
+  and on the PIN lock), editor and Details Copy differed (one shared path),
+  Cut over 64 KB could lose text (now refused), the PSRAM check missed the
+  line table and caret line, a stray list mark at the end of a selection.
+- Decided: the Details line reuses "Copy" instead of adding "Copy text"; the
+  confirmation stays the existing modal message (no toast exists); the
+  editor always keeps the suggestion bar's space.
+- Emulator (store restored): Details Copy then Paste into a new note gave
+  title, blank line, body; select a word, Cut, Paste elsewhere.
+- 1,877 PC tests pass; clipping test passes. default 5,480,861 B (+160 B,
+  3 strings; 250 B of the 4 KB left); x4pro 5,910,686 B (+5,612 B).
+
 ## 2026-12-12 (navigation: Home is the Launcher, Today in the strip)
 
 - Owner: the X4's physical Home button is how they go home, so Home means

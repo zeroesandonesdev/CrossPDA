@@ -5,11 +5,15 @@
 #include <algorithm>
 #include <cstring>
 
+#include "PimClipboard.h"
 #include "PimWords.h"
 
 namespace pim::ui {
 
 namespace {
+
+// Room kept under kStyledBodyMax for the markers an edit may write again.
+constexpr size_t kMarkerMargin = 16;
 
 bool isListKind(const BlockKind kind) {
   return kind == BlockKind::Bullet || kind == BlockKind::Numbered || kind == BlockKind::Checkbox;
@@ -181,7 +185,7 @@ bool StyledDoc::acceptSuggestion(const char* word, const size_t length) {
   PString before;
   visibleBeforeCaret(before);
   const auto start = static_cast<uint32_t>(wordStartBefore(before.data(), before.size()));
-  if (body.size() + length + 1 > kStyledBodyMax) return false;  // checked before the word is selected
+  if (body.size() + length + 1 + kMarkerMargin > kStyledBodyMax) return false;  // checked before the word is selected
   PString replacement(word, length);
   replacement.push_back(' ');
   const DocPos caret = caretPos;
@@ -192,7 +196,7 @@ bool StyledDoc::acceptSuggestion(const char* word, const size_t length) {
 }
 
 bool StyledDoc::type(const char* text, const size_t length) {
-  if (length == 0 || body.size() + length > kStyledBodyMax) return false;
+  if (length == 0 || body.size() + length + kMarkerMargin > kStyledBodyMax) return false;
   if (hasSelection() && !deleteSelection()) return false;
   StyledLine line;
   readLine(caretPos.line, line);
@@ -255,6 +259,165 @@ bool StyledDoc::enter() {
   reindexFrom(caretPos.line);
   changed(caretPos.line);
   caretPos = anchorPos = DocPos{caretPos.line + 1, 0};  // the typing style carries on
+  return true;
+}
+
+bool StyledDoc::selectedText(PString& out, const size_t max) const {
+  out.clear();
+  const DocPos start = selectionStart();
+  const DocPos end = selectionEnd();
+  StyledLine line;
+  for (uint32_t index = start.line; index <= end.line; ++index) {
+    if (index > start.line && !appendCut(out, "\n", 1, max)) return false;
+    readLine(index, line);
+    uint32_t from = 0;
+    uint32_t to = 0;
+    segmentOf(line, index, start, end, from, to);
+    // A line selected from its start keeps its list marker, as Copy in Details
+    // does; a selection ending at a line's start takes nothing of it.
+    const bool marker = from == 0 && (index < end.line || to > 0);
+    if (!appendPlainLine(body.data(), line, from, to, marker, out, max)) return false;
+  }
+  return true;
+}
+
+namespace {
+
+// Plain text from the clipboard, ready to insert: tabs become spaces, other
+// control bytes (\r) go.
+void cleanPart(const char* text, const size_t length, PString& out) {
+  out.clear();
+  for (size_t i = 0; i < length; ++i) {
+    if (text[i] == '\t') {
+      out.push_back(' ');
+    } else if (static_cast<uint8_t>(text[i]) >= 0x20) {
+      out.push_back(text[i]);
+    }
+  }
+}
+
+// Inserts `part` with no style at `col` of `line`, one line held as a body
+// of its own and parsed with `before`. Leading spaces a heading's start can't
+// show are trimmed; a part that still can't show (a fence inside code) is
+// left out. Returns the visible bytes added; `after` is the line's state after.
+uint32_t insertPart(PString& line, const MarkdownLineState& before, const uint32_t col, const PString& part,
+                    MarkdownLineState& after) {
+  StyledLine styled;
+  readStyledLine(line.data(), line.size(), 0, before, styled);
+  const uint32_t was = styled.size();
+  after = styled.after;
+  if (part.empty()) return 0;
+  BodyChange change;
+  if (!insertText(line, styled, col, part.data(), part.size(), 0, change)) {
+    size_t spaces = 0;
+    while (spaces < part.size() && part[spaces] == ' ') ++spaces;
+    if (spaces == 0 || spaces == part.size() ||
+        !insertText(line, styled, col, part.data() + spaces, part.size() - spaces, 0, change)) {
+      return 0;
+    }
+  }
+  readStyledLine(line.data(), line.size(), 0, before, styled);
+  after = styled.after;
+  return styled.size() - was;
+}
+
+}  // namespace
+
+// The caret's line is edited on its own and the pasted lines are built one at
+// a time, then all of it goes into the body at once, so a paste costs about
+// its own size plus one pass over the body.
+bool StyledDoc::paste(const char* text, const size_t length) {
+  // Room for a backslash before every byte, and for markers.
+  if (length == 0 || body.size() + 2 * length + kMarkerMargin > kStyledBodyMax) return false;
+  {
+    // Checked before the selection goes, so a refusal changes nothing:
+    // - the body grows, doubling its block past its capacity while the old is held;
+    // - the pasted lines are built apart: up to 2 x length with backslashes,
+    //   and the part and line being built up to 2 x length more;
+    // - the caret's line is copied and edited apart (the selection's lines bound it);
+    // - the line table grows, doubling as open() allows for.
+    const DocPos first = selectionStart();
+    const DocPos last = selectionEnd();
+    const size_t spanEnd = last.line + 1 < lineCount() ? lines[last.line + 1].start : body.size();
+    const size_t span = spanEnd - lines[first.line].start;
+    const auto breaks = static_cast<size_t>(std::count(text, text + length, '\n'));
+    const size_t grown = body.size() + 2 * length + kMarkerMargin;
+    const size_t bodyCopy = grown > body.capacity() ? std::max(grown, 2 * body.capacity()) : grown;
+    const PsramBuffer probe(bodyCopy + 4 * length + 2 * span + 2 * (lines.size() + breaks + 1) * sizeof(LineInfo) +
+                            256);
+    if (!probe.ok()) return false;
+  }
+  const bool deleted = hasSelection();
+  if (deleted && !deleteSelection()) return false;
+  const uint32_t index = caretPos.line;
+  const MarkdownLineState before = lines[index].before;
+  StyledLine line;
+  readLine(index, line);
+  const uint32_t lineStart = line.block.lineStart;
+  const uint32_t lineEnd = line.block.lineEnd;
+  const char* lineBreak = lineEnd < body.size() && body[lineEnd] == '\r' ? "\r\n" : "\n";
+  PString head(body, lineStart, lineEnd - lineStart);  // the caret's line, as a body of its own
+  readStyledLine(head.data(), head.size(), 0, before, line);
+  PString part;
+  MarkdownLineState state;
+  DocPos caret = caretPos;
+
+  const char* firstBreak = static_cast<const char*>(std::memchr(text, '\n', length));
+  bool split = false;
+  PString tail;
+  if (firstBreak) {
+    // Split at the caret: the first part ends the head, the last starts the tail.
+    BodyChange change;
+    split = splitLine(head, line, caret.col, "", change);
+    if (split) {
+      StyledLine first;
+      readStyledLine(head.data(), head.size(), 0, before, first);
+      tail.assign(head, first.next, PString::npos);
+      head.resize(first.block.lineEnd);
+      caret.col = first.size();
+    }
+  }
+  if (!split) {
+    // One line, or a split the line refused: line breaks become spaces.
+    PString joined(text, length);
+    std::replace(joined.begin(), joined.end(), '\n', ' ');
+    cleanPart(joined.data(), joined.size(), part);
+    const uint32_t added = insertPart(head, before, caret.col, part, state);
+    if (added == 0 && !deleted) return false;
+    caret.col += added;
+    body.replace(lineStart, lineEnd - lineStart, head);
+  } else {
+    cleanPart(text, static_cast<size_t>(firstBreak - text), part);
+    caret.col += insertPart(head, before, caret.col, part, state);
+    PString out;
+    out.reserve(head.size() + 2 * length + tail.size());
+    out += head;
+    size_t at = static_cast<size_t>(firstBreak - text) + 1;
+    PString middle;
+    while (true) {
+      const auto* found = static_cast<const char*>(std::memchr(text + at, '\n', length - at));
+      const size_t end = found ? static_cast<size_t>(found - text) : length;
+      cleanPart(text + at, end - at, part);
+      ++caret.line;
+      if (!found) {  // the last part starts the tail
+        MarkdownLineState ignored;
+        caret.col = insertPart(tail, state, 0, part, ignored);
+        break;
+      }
+      middle.clear();
+      const MarkdownLineState above = state;
+      insertPart(middle, above, 0, part, state);
+      out += lineBreak;
+      out += middle;
+      at = end + 1;
+    }
+    out += lineBreak;
+    out += tail;
+    body.replace(lineStart, lineEnd - lineStart, out);
+  }
+  reindexFrom(index);
+  changed(index);
+  setCaret(caret);
   return true;
 }
 

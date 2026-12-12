@@ -255,6 +255,36 @@ const char* PimRecordScreen::emailLabel(const uint8_t label) {
   }
 }
 
+void PimRecordScreen::customLabelTexts(pim::PString (&out)[4]) {
+  for (int i = 0; i < 4; ++i) {
+    out[i] = PIM_SERVICE.store().customLabel(i);
+    if (out[i].empty()) {
+      char text[24];
+      snprintf(text, sizeof(text), tr(STR_PIM_CUSTOM_FORMAT), i + 1);
+      out[i] = text;
+    }
+  }
+}
+
+const char* PimRecordScreen::contactLineLabel(const pim::ui::ContactLine& line, const pim::PString (&custom)[4]) {
+  using pim::ui::ContactField;
+  switch (line.field) {
+    case ContactField::Phone:
+      return phoneLabel(line.label);
+    case ContactField::Email:
+      return emailLabel(line.label);
+    case ContactField::Address:
+      return line.continued ? "" : tr(STR_PIM_ADDRESS);
+    case ContactField::Birthday:
+      return tr(STR_PIM_BIRTHDAY);
+    case ContactField::Anniversary:
+      return tr(STR_PIM_ANNIVERSARY);
+    case ContactField::Custom:
+      return custom[line.label & 3].c_str();
+  }
+  return "";
+}
+
 // Each phone (or email) with its label, then Add.
 void PimRecordScreen::editLabelledList(const bool email) {
   pim::Item card;

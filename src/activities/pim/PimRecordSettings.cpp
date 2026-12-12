@@ -5,6 +5,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <PimCategories.h>
+#include <PimClipboard.h>
 #include <PimEventEdit.h>
 #include <PimEventTime.h>
 #include <PimNoteEdit.h>
@@ -59,7 +60,10 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   const pim::PimStore& store = PIM_SERVICE.store();
   const pim::ItemSummary* self = store.summary(item);
   if (!self) return;
-  count = std::min(count, kMaxDetails - 7);
+  // Room for the fixed lines added below: Link, Notebook, Also a, up to three
+  // other roles' settings, Private and Copy.
+  constexpr size_t kFixedLines = 8;
+  count = std::min(count, kMaxDetails - kFixedLines);
   // A missing notebook means the default one (record format, tag 6).
   const pim::Notebook* book = store.notebook(self->notebook);
   if (!book) book = store.notebook(store.defaultNotebook());
@@ -88,6 +92,7 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   snprintf(privateLabel, sizeof(privateLabel), self->is(pim::ItemSummary::kPrivate) ? "[x] %s" : "[  ] %s",
            tr(STR_PIM_PRIVATE));
   add(privateLabel, kPrivatePart);
+  add(tr(STR_PIM_COPY), kCopyPart);
   std::vector<uint8_t> chosen(parts, parts + shown);
   showOptions(tr(STR_DETAILS), options, static_cast<int>(shown), 0,
               [this, view, chosen = std::move(chosen)](const int choice) {
@@ -165,7 +170,33 @@ void PimRecordScreen::runPart(const uint8_t view, const uint8_t part) {
     showRoleSettings(pim::kRoleContact);
   } else if (part == kPrivatePart) {
     togglePrivateItem();
+  } else if (part == kCopyPart) {
+    copyText(view);
   }
+}
+
+// Only from an open view, which shows the item, so a private one is copied
+// only while it is shown.
+void PimRecordScreen::copyText(const uint8_t view) {
+  pim::Item record;
+  if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(item, record) || record.trashedAt) return;
+  pim::PString text;
+  if (view == pim::kRoleContact) {
+    pim::PString subtitle;
+    pim::ui::contactSubtitle(record, subtitle);
+    pim::PVector<pim::ui::ContactLine> lines;
+    pim::ui::contactLines(record, PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames, lines);
+    pim::PString custom[4];
+    customLabelTexts(custom);
+    std::vector<const char*> labels;
+    labels.reserve(lines.size());
+    for (const pim::ui::ContactLine& line : lines) labels.push_back(contactLineLabel(line, custom));
+    pim::ui::contactCopyText(record.title, subtitle, lines, labels.data(), record.body, text);
+  } else {
+    pim::ui::itemCopyText(record.title, record.body, text);
+  }
+  PIM_SERVICE.setClipboard(text.data(), text.size());
+  showMessage(tr(STR_PIM_COPY), tr(STR_DONE));
 }
 
 // Private belongs to the whole item, so a series is not asked which dates;

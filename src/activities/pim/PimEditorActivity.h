@@ -22,7 +22,9 @@
 //   (StyledTextArea), an Enter key, a formatting row (Bold, Italic,
 //   Underline, Bulleted list, Checkbox, Heading). A long press selects a
 //   word, whose ends can then be dragged. Typing pushes only the band of the
-//   screen that changed.
+//   screen that changed. With a selection, or after a long press when the
+//   clipboard has text, Copy, Cut and Paste take the suggestion bar's place
+//   (design D38).
 // With typing aids (design D12), a bar above the keys offers three words for
 // the word being typed, shift turns on where a sentence starts, and two
 // spaces after a word make a full stop; the last two follow the Typing
@@ -63,6 +65,11 @@ class PimEditorActivity final : public Activity {
   void buildLayer();
   bool activate(int16_t value, bool longPress);
   bool format(Format button);
+  // Body mode: Copy, Cut or Paste, by its slot in the bar.
+  enum ClipSlot : uint8_t { kCopySlot, kCutSlot, kPasteSlot };
+  static constexpr int kClipSlots = kPasteSlot + 1;
+  bool clipAction(ClipSlot slot);
+  bool clipBarShown() const;
   // Loop task, after the text, caret or layer changed: sets the automatic
   // shift, and marks the suggestions for refreshSuggestions().
   void updateTypingAids();
@@ -89,6 +96,7 @@ class PimEditorActivity final : public Activity {
   const freeink::ui::KeyboardLayout& builtinLayer() const;
   void drawFormatRow() const;
   void drawSuggestions() const;
+  void drawClipBar() const;
   bool formatOn(Format button) const;
 
   std::string header;
@@ -108,6 +116,10 @@ class PimEditorActivity final : public Activity {
   uint32_t firstLine = 0;  // first line shown
   // Body mode.
   StyledTextArea area;
+  // Read by render() under the render lock: the clipboard has text, and a
+  // long press asked for Paste (until the next change).
+  bool canPaste = false;
+  bool clipMenu = false;
   // The top of the screen band to push next; INT_MAX pushes it all.
   int changedTop = INT_MAX;
   bool firstDraw = true;

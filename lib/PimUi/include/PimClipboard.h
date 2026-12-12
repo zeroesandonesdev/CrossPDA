@@ -1,0 +1,43 @@
+#pragma once
+
+// Copy and paste (design D38, spec pim-text-entry "Copy and paste"): the
+// clipboard's size, and the plain text that Copy puts on it.
+#include <PimItem.h>
+
+#include <cstddef>
+
+#include "PimContacts.h"
+#include "PimStyledEdit.h"
+
+namespace pim::ui {
+
+// The clipboard holds at most this much; longer text is cut between characters.
+constexpr size_t kClipboardMax = 64 * 1024;
+
+// Appends `text` to `out`, cut between characters so `out` stays within
+// `max` bytes. False if it didn't all fit.
+bool appendCut(PString& out, const char* text, size_t length, size_t max);
+
+// Plain text, as the viewer shows it: markers hidden, images and attachments
+// as their names, code as written. Appends `line`'s visible bytes [from, to)
+// to `out`, after its list marker ("- ", "1. ", "[ ] " or "[x] ", indented two
+// spaces a level) if `withMarker`. `body` is what `line` was read from. Stops
+// at `max` bytes in all, cut between characters; false once `out` is full.
+bool appendPlainLine(const char* body, const StyledLine& line, uint32_t from, uint32_t to, bool withMarker,
+                     PString& out, size_t max);
+
+// A whole Markdown body as plain text, each line as appendPlainLine() with
+// its marker.
+void appendPlainText(const char* body, size_t length, PString& out, size_t max = kClipboardMax);
+
+// "Copy text" for a note, task or event: the title, a blank line, then the
+// body as plain text; the title alone if the body is empty.
+void itemCopyText(const PString& title, const PString& body, PString& out);
+
+// "Copy text" for a contact: the name, then the subtitle, then a line per
+// field as "Label: text" (a continued address line has no label), then the
+// notes after a blank line. `labels` has one label per line.
+void contactCopyText(const PString& name, const PString& subtitle, const PVector<ContactLine>& lines,
+                     const char* const* labels, const PString& notes, PString& out);
+
+}  // namespace pim::ui

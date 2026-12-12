@@ -3,6 +3,7 @@
 #include "PimEditorActivity.h"
 
 #include <I18n.h>
+#include <PimClipboard.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -84,6 +85,7 @@ void PimEditorActivity::onEnter() {
         return;
       }
       area.doc().setCaret(pim::ui::DocPos{area.doc().lineCount() - 1, UINT32_MAX});
+      canPaste = PIM_SERVICE.hasClipboard();
       refreshArea();
     } else {
       text.reserve(maxLength);  // one block for the whole edit, not a copy per doubling
@@ -141,7 +143,10 @@ fui::Rect PimEditorActivity::keyboardRect() const {
                    static_cast<int16_t>(pageHeight - y)};
 }
 
-int PimEditorActivity::suggestTop() const { return keyboardRect().y - (typingAids ? kSuggestHeight : 0); }
+// Body mode always has the bar, as Copy, Cut and Paste use it.
+int PimEditorActivity::suggestTop() const {
+  return keyboardRect().y - (typingAids || mode == Mode::Body ? kSuggestHeight : 0);
+}
 
 int PimEditorActivity::formatRowTop() const { return suggestTop() - kFormatHeight; }
 
@@ -168,6 +173,7 @@ void PimEditorActivity::refreshArea() {
   area.setBox(a.left, a.top, a.width, a.bottom - a.top);
   markChanged(area.refresh());
   markChanged(formatRowTop());  // the format row shows the caret's styles, so it is always pushed
+  clipMenu = false;             // and the bar below it: any change hides a Paste-only bar
 }
 
 void PimEditorActivity::rewrap() {
@@ -300,6 +306,34 @@ bool PimEditorActivity::format(const Format button) {
   }
   if (changed) refreshArea();
   return changed;
+}
+
+bool PimEditorActivity::clipBarShown() const { return mode == Mode::Body && (clipMenu || area.doc().hasSelection()); }
+
+bool PimEditorActivity::clipAction(const ClipSlot slot) {
+  pim::ui::StyledDoc& doc = area.doc();
+  if (slot == kPasteSlot) {
+    if (!canPaste) return false;
+    const pim::PString& clip = PIM_SERVICE.clipboard();
+    RenderLock lock;
+    if (!doc.paste(clip.data(), clip.size())) return false;
+    refreshArea();
+    return true;
+  }
+  if (!doc.hasSelection()) return false;
+  pim::PString copied;
+  // Cut deletes the whole selection, so it must all fit on the clipboard.
+  if (!doc.selectedText(copied, pim::ui::kClipboardMax) && slot == kCutSlot) return false;
+  PIM_SERVICE.setClipboard(copied.data(), copied.size());
+  RenderLock lock;
+  canPaste = PIM_SERVICE.hasClipboard();
+  if (slot == kCutSlot) {
+    if (!doc.backspace()) return false;  // the delete was refused: the text stays copied
+  } else {
+    doc.setCaret(doc.selectionEnd());
+  }
+  refreshArea();
+  return true;
 }
 
 bool PimEditorActivity::formatOn(const Format button) const {
@@ -539,6 +573,7 @@ bool PimEditorActivity::touchText(const bool pressedDown, const int downX, const
     RenderLock lock;
     area.doc().selectWord(area.posAt(touchX, touchY));
     refreshArea();
+    clipMenu = canPaste;  // no word there: Paste alone
   }
   longPressed = true;
   haptic_feedback::touchAction(true);
@@ -584,6 +619,16 @@ void PimEditorActivity::loop() {
     return;
   }
   const int barTop = suggestTop();
+  if (tapped && tapY >= barTop && tapY < barTop + kSuggestHeight && clipBarShown()) {
+    const Rect content = UITheme::getContentArea(renderer);
+    const int index = std::clamp((tapX - content.x) * kClipSlots / std::max(1, content.width), 0, kClipSlots - 1);
+    if (clipAction(static_cast<ClipSlot>(index))) {
+      haptic_feedback::touchAction(false);
+      updateTypingAids();
+      requestUpdate();
+    }
+    return;
+  }
   // A tap before the bar caught up with the typing would pick a word for older text: ignored.
   if (typingAids && tapped && tapY >= barTop && tapY < barTop + kSuggestHeight) {
     if (suggestionsStale) return;
@@ -718,13 +763,36 @@ void PimEditorActivity::drawSuggestions() const {
   }
 }
 
+void PimEditorActivity::drawClipBar() const {
+  const Rect content = UITheme::getContentArea(renderer);
+  const int top = suggestTop();
+  const int fontId = pim_text::fontFor(TextFont::Body);
+  const bool selected = area.doc().hasSelection();
+  const char* labels[kClipSlots] = {selected ? tr(STR_PIM_COPY) : nullptr, selected ? tr(STR_PIM_CUT) : nullptr,
+                                    canPaste ? tr(STR_PIM_PASTE) : nullptr};
+  renderer.drawLine(content.x, top, content.x + content.width - 1, top, true);
+  for (int i = 0; i < kClipSlots; ++i) {
+    const int x = content.x + content.width * i / kClipSlots;
+    const int w = content.width * (i + 1) / kClipSlots - content.width * i / kClipSlots;
+    if (i > 0) renderer.drawLine(x, top + 12, x, top + kSuggestHeight - 12, true);
+    if (!labels[i]) continue;
+    const int textW = renderer.getTextWidth(fontId, labels[i]);
+    renderer.drawText(fontId, x + (w - textW) / 2, top + (kSuggestHeight - renderer.getLineHeight(fontId)) / 2,
+                      labels[i]);
+  }
+}
+
 void PimEditorActivity::render(RenderLock&&) {
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int pageWidth = renderer.getScreenWidth();
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, header.c_str());
 
-  if (typingAids) drawSuggestions();
+  if (clipBarShown()) {
+    drawClipBar();
+  } else if (typingAids) {
+    drawSuggestions();
+  }
   if (mode == Mode::Body) {
     area.draw();
     drawFormatRow();

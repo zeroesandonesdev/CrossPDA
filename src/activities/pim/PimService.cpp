@@ -6,6 +6,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimClipboard.h>
 #include <PimNotebookPicker.h>
 #include <PimWakeLock.h>
 
@@ -333,6 +334,7 @@ void PimService::setPrivateShown(const bool shown) {
     pimStore.setPrivateShown(show);
   }
   setStatusMark(pim::ui::StatusMark::Private, show && pinSet());
+  if (!show) clearClipboard();  // it may hold private text
 }
 
 bool PimService::checkPin(const char* pin, const size_t length) {
@@ -385,7 +387,13 @@ void PimService::setLocked(const bool locked) { rtcState().locked = locked ? 1 :
 
 bool PimService::locked() { return pim::ui::validLockRtc(lockRtc) && lockRtc.locked != 0; }
 
+void PimService::setClipboard(const char* text, const size_t length) {
+  // A new string, so a long copy's block is freed when a short one replaces it.
+  pim::PString(text, pim::ui::utf8Cut(text, length, pim::ui::kClipboardMax)).swap(clip);
+}
+
 void PimService::noteSleep() {
+  clearClipboard();
   pim::ui::LockRtc& rtc = rtcState();  // a new record is armed, so the wake checks
   // With the store closed (after a panic, say) the settings and the wrong
   // tries weren't read, so the rest of what was saved stays.

@@ -17,6 +17,7 @@ namespace pim_lock {
 std::unique_ptr<Activity> lockScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                      std::function<void()> onUnlock) {
   PimService::setLocked(true);
+  PIM_SERVICE.clearClipboard();  // nothing copied is readable past the lock
   auto screen = std::make_unique<PinPadScreen>(
       renderer, mappedInput, pim::ui::AppSlot::Today, tr(STR_PIM_PIN),
       [](const char* digits, const size_t length) { return PIM_SERVICE.checkPin(digits, length); },

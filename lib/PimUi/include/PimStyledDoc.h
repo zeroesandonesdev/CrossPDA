@@ -57,6 +57,10 @@ class StyledDoc {
   DocPos selectionStart() const { return anchorPos < caretPos ? anchorPos : caretPos; }
   DocPos selectionEnd() const { return anchorPos < caretPos ? caretPos : anchorPos; }
   uint8_t typingStyle() const { return typing; }
+  // The selection as plain text (Copy), as appendPlainLine() gives it: lines
+  // joined by line breaks, a line selected from its start with its list
+  // marker. Stops at `max` bytes, cut between characters, and then returns false.
+  bool selectedText(PString& out, size_t max) const;
 
   // Moves the caret; `select` keeps the other end of the selection. The
   // typing style becomes the caret's.
@@ -72,6 +76,11 @@ class StyledDoc {
   bool type(const char* text, size_t length);
   bool backspace();
   bool enter();
+  // Paste: `text` replaces the selection, as typed with no style; its line
+  // breaks start new lines. A line that can't show as plain text there (a
+  // fence inside code) is left out, and spaces at a heading's start are
+  // trimmed. False, changing nothing, if the body has no room for it.
+  bool paste(const char* text, size_t length);
   StyleButton styleButton(uint8_t bit);
   bool lineButton(LineButton button);
 

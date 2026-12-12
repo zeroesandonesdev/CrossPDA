@@ -2,6 +2,7 @@
 
 #if CROSSPDA_PIM
 
+#include <PimContacts.h>
 #include <PimEventEdit.h>
 #include <PimLinks.h>
 #include <PimTaskEdit.h>
@@ -69,9 +70,9 @@ class PimRecordScreen : public PimScreen {
   };
   static constexpr uint8_t kRolePart = 100;
   static constexpr size_t kMaxDetails = 24;
-  // The view's own lines, then Link, Notebook, Also a... and a settings
-  // line for each other role the item has. `view` is the view's role (one
-  // role). Loop task.
+  // The view's own lines, then Link, Notebook, Also a..., a settings line
+  // for each other role the item has, Private and Copy. `view` is the view's
+  // role (one role). Loop task.
   void showDetails(uint8_t view, const DetailsEntry* own, size_t count);
   virtual void editPart(uint8_t /*part*/) {}
   // Appends `role`'s settings to `out` (room for 11); returns how many. A
@@ -136,6 +137,10 @@ class PimRecordScreen : public PimScreen {
   void editCustomField(uint8_t index);
   static const char* phoneLabel(uint8_t label);
   static const char* emailLabel(uint8_t label);
+  // The store's four custom field labels, "Custom N" where one isn't set.
+  static void customLabelTexts(pim::PString (&out)[4]);
+  // A contact line's label; `custom` is from customLabelTexts().
+  static const char* contactLineLabel(const pim::ui::ContactLine& line, const pim::PString (&custom)[4]);
 
   const pim::RecordId item;
   pim::RecordId notebook;  // loop task: where New puts a new item
@@ -157,11 +162,14 @@ class PimRecordScreen : public PimScreen {
     kEventSettings,
     kContactSettings,
     kPrivatePart,
+    kCopyPart,
   };
   static_assert(kEventPart + static_cast<uint8_t>(EventPart::Location) < kContactPart, "event parts overlap");
   static_assert(kContactPart + static_cast<uint8_t>(ContactPart::CustomLabels) < kLinkPart, "contact parts overlap");
   void runPart(uint8_t view, uint8_t part);
   void togglePrivateItem();
+  // Copy (design D38): the item's text on the clipboard, as `view` shows it.
+  void copyText(uint8_t view);
   void showRoleSettings(uint8_t role);
   void pickNotebook();
   // "Also a...": the four roles, ticked; a tap adds or (after asking)

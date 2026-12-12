@@ -1680,8 +1680,8 @@ allocator, capped at 64 KB; a copy that would pass the cap keeps the first
 (owner); nothing is written to the card.
 - **Sources:** the reader's selection buttons gain Copy (organiser builds),
   using the same selected text as Notes; the styled note editor's selection
-  gains Copy and Cut; Details on a note, task, event or contact gains "Copy
-  text" (title, a blank line, then the body as plain text; contacts as their
+  gains Copy and Cut; Details on a note, task, event or contact gains Copy
+  (the whole text: title, a blank line, then the body as plain text; contacts as their
   display name and fields one per line).
 - **Paste:** in the note editor at the caret (plain text, inserted as typed
   text with the current styles off), and in single-line fields at the caret,
@@ -1691,9 +1691,23 @@ allocator, capped at 64 KB; a copy that would pass the cap keeps the first
   OPDS) get them only if the keyboard hook is shared cleanly; otherwise they
   are left out.
 - **X4/X3:** organiser-only code; new labels reuse existing strings where
-  they exist; at most "Copy", "Cut", "Paste" and "Copy text" are added
-  (about 84 B each of the 410 B left).
+  they exist. 17.1 added "Copy", "Cut" and "Paste" (+160 B; Details reuses
+  "Copy", the confirmation reuses "Done").
 - **Why RAM only:** the owner chose phone-like behaviour; a card file would
   add a write per copy and a privacy question for private items.
 - **Private items:** copying a private item's text is allowed only while
-  private items are shown, as for any other use of them.
+  private items are shown, as for any other use of them; hiding them or the
+  PIN lock clears the clipboard.
+- **As built (17.1):** Copy, Cut and Paste sit in the editor's suggestion
+  bar (shown for a selection, or for a long press on an empty spot when the
+  clipboard has text); that bar's space is now always kept in the editor so
+  the text never jumps. Editor Copy and Details Copy share one plain-text
+  path (`appendPlainLine`): list and checkbox marks are kept ("- ", "1. ",
+  "[ ] "), headings become plain text, images and attachments their names.
+  Pasted lines become plain paragraphs (Markdown characters escaped), lines
+  that can't be plain text where they land (a fence inside code) are
+  skipped, and heading-start spaces are trimmed. Paste splices once and
+  reindexes once (a 65 KB, 2,467-line paste at the top of a 200 KB note took
+  1.7 ms on the PC) and checks PSRAM for everything it allocates before
+  changing anything. Cut is refused when the selection is over 64 KB, so no
+  text is lost. The Details confirmation is the existing modal message.

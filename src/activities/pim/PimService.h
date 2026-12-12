@@ -201,8 +201,17 @@ class PimService {
   // or restart on the lock screen locks again.
   static void setLocked(bool locked);
   static bool locked();
-  // Before deep sleep: saves the sleep start, the lock setting and the PIN wait.
+  // Before deep sleep: saves the sleep start, the lock setting and the PIN
+  // wait, and empties the clipboard.
   void noteSleep();
+
+  // The clipboard (design D38): one text in PSRAM, never saved, so a sleep or
+  // restart empties it, as do hiding private records and the lock screen. Cut to pim::ui::kClipboardMax between
+  // characters. Loop task.
+  void setClipboard(const char* text, size_t length);
+  const pim::PString& clipboard() const { return clip; }
+  bool hasClipboard() const { return !clip.empty(); }
+  void clearClipboard() { pim::PString().swap(clip); }  // frees it
 
  private:
   PimService();
@@ -231,6 +240,7 @@ class PimService {
   pim::ui::CategoryFilter category;
   pim::PString categoryName;
   pim::PString lastSearch;
+  pim::PString clip;
   uint8_t lastSearchRole = 0;
   uint32_t todaySessionDate = 0;
   uint16_t todaySessionMinute = 0;

@@ -162,7 +162,7 @@ The organiser SHALL keep one clipboard of copied text in memory. Text selected i
 - **THEN** the sentence is inserted at the caret
 
 #### Scenario: Copying a whole note
-- **WHEN** Copy text is chosen in a note's Details
+- **WHEN** Copy is chosen in a note's Details
 - **THEN** the note's title and body are on the clipboard
 
 #### Scenario: Paste into a title

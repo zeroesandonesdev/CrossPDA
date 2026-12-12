@@ -71,14 +71,7 @@ void ContactViewScreen::load() {
   if (ok) {
     pim::ui::contactSubtitle(contact, shownSubtitle);
     pim::ui::contactLines(contact, PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames, shownLines);
-    for (int i = 0; i < 4; ++i) {
-      labels[i] = PIM_SERVICE.store().customLabel(i);  // all four: editing lists them
-      if (labels[i].empty()) {
-        char text[24];
-        snprintf(text, sizeof(text), tr(STR_PIM_CUSTOM_FORMAT), i + 1);
-        labels[i] = text;
-      }
-    }
+    customLabelTexts(labels);  // all four: editing lists them
   }
   notebook = contact.notebook;
   loadLinked();
@@ -203,22 +196,7 @@ void ContactViewScreen::onEvent(const fui::ActionEvent& event, void* user) {
 }
 
 const char* ContactViewScreen::lineLabel(const pim::ui::ContactLine& line) const {
-  using pim::ui::ContactField;
-  switch (line.field) {
-    case ContactField::Phone:
-      return phoneLabel(line.label);
-    case ContactField::Email:
-      return emailLabel(line.label);
-    case ContactField::Address:
-      return line.continued ? "" : tr(STR_PIM_ADDRESS);
-    case ContactField::Birthday:
-      return tr(STR_PIM_BIRTHDAY);
-    case ContactField::Anniversary:
-      return tr(STR_PIM_ANNIVERSARY);
-    case ContactField::Custom:
-      return customLabels[line.label & 3].c_str();
-  }
-  return "";
+  return contactLineLabel(line, customLabels);
 }
 
 void ContactViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {

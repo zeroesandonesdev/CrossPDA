@@ -1,0 +1,122 @@
+#include "PimClipboard.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstring>
+
+#include "PimMarkdown.h"
+#include "PimSettings.h"
+
+namespace pim::ui {
+
+bool appendCut(PString& out, const char* text, size_t length, const size_t max) {
+  const size_t room = out.size() < max ? max - out.size() : 0;
+  const bool fits = length <= room;
+  if (!fits) length = utf8Cut(text, length, room);
+  out.append(text, length);
+  return fits;
+}
+
+namespace {
+
+bool appendString(PString& out, const char* text, const size_t max) {
+  return appendCut(out, text, std::strlen(text), max);
+}
+
+void trimTrailingLines(PString& out) {
+  while (!out.empty() && out.back() == '\n') out.pop_back();
+}
+
+}  // namespace
+
+bool appendPlainLine(const char* body, const StyledLine& line, const uint32_t from, uint32_t to,
+                     const bool withMarker, PString& out, const size_t max) {
+  if (withMarker) {
+    char marker[24] = "";
+    const int indent = 2 * line.block.level;
+    switch (line.block.kind) {
+      case BlockKind::Bullet:
+        snprintf(marker, sizeof(marker), "%*s- ", indent, "");
+        break;
+      case BlockKind::Numbered:
+        snprintf(marker, sizeof(marker), "%*s%u. ", indent, "", static_cast<unsigned>(line.block.number));
+        break;
+      case BlockKind::Checkbox:
+        snprintf(marker, sizeof(marker), "%*s[%c] ", indent, "", line.block.checked ? 'x' : ' ');
+        break;
+      default:
+        break;
+    }
+    if (!appendString(out, marker, max)) return false;
+  }
+  to = std::min(to, line.size());
+  uint32_t col = std::min(from, to);
+  while (col < to) {
+    if (line.flags[col] & kCharLink) {  // an image or attachment: its name
+      const StyledPiece* piece = nullptr;
+      for (const StyledPiece& p : line.pieces) {
+        if (col >= p.visStart && col < p.visEnd) piece = &p;
+      }
+      if (!piece) return true;
+      if (!appendCut(out, body + piece->nameStart, piece->nameEnd - piece->nameStart, max)) return false;
+      col = piece->visEnd;
+      continue;
+    }
+    uint32_t stop = col;
+    while (stop < to && !(line.flags[stop] & kCharLink)) ++stop;
+    if (!appendCut(out, line.text.data() + col, stop - col, max)) return false;
+    col = stop;
+  }
+  return true;
+}
+
+void appendPlainText(const char* body, const size_t length, PString& out, const size_t max) {
+  MarkdownLineState state;
+  StyledLine line;
+  uint32_t start = 0;
+  while (true) {
+    readStyledLine(body, length, start, state, line);
+    if (!appendPlainLine(body, line, 0, line.size(), true, out, max)) return;
+    const bool lineBreak = line.next > start && body[line.next - 1] == '\n';
+    if (!lineBreak || !appendString(out, "\n", max)) return;
+    state = line.after;
+    start = line.next;
+  }
+}
+
+void itemCopyText(const PString& title, const PString& body, PString& out) {
+  out.clear();
+  appendCut(out, title.data(), title.size(), kClipboardMax);
+  PString plain;
+  appendPlainText(body.data(), body.size(), plain);
+  trimTrailingLines(plain);
+  if (plain.empty()) return;
+  appendString(out, "\n\n", kClipboardMax);
+  appendCut(out, plain.data(), plain.size(), kClipboardMax);
+}
+
+void contactCopyText(const PString& name, const PString& subtitle, const PVector<ContactLine>& lines,
+                     const char* const* labels, const PString& notes, PString& out) {
+  out.clear();
+  appendCut(out, name.data(), name.size(), kClipboardMax);
+  if (!subtitle.empty()) {
+    appendString(out, "\n", kClipboardMax);
+    appendCut(out, subtitle.data(), subtitle.size(), kClipboardMax);
+  }
+  for (size_t i = 0; i < lines.size(); ++i) {
+    appendString(out, "\n", kClipboardMax);
+    if (!lines[i].continued && labels[i] && labels[i][0]) {
+      appendString(out, labels[i], kClipboardMax);
+      appendString(out, ": ", kClipboardMax);
+    }
+    appendCut(out, lines[i].text.data(), lines[i].text.size(), kClipboardMax);
+  }
+  PString plain;
+  appendPlainText(notes.data(), notes.size(), plain);
+  trimTrailingLines(plain);
+  if (plain.empty()) return;
+  appendString(out, "\n\n", kClipboardMax);
+  appendCut(out, plain.data(), plain.size(), kClipboardMax);
+}
+
+}  // namespace pim::ui
