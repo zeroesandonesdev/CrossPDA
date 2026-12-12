@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (navigation: Home is the Launcher, Today in the strip)
+
+- Owner: the X4's physical Home button is how they go home, so Home means
+  the Launcher; the app strip's first slot becomes Today instead of Home.
+  Choices: remove the Home screen setting; Home hold defaults to Today
+  (tap = Launcher; both remappable); same routine. Specs pim-home and
+  pim-navigation amended ("The Launcher is the home screen", strip slots
+  Today, Calendar, Contacts, Tasks, Notes, new defaults); proposal, D3 and
+  pim-timeline wording updated.
+- Built by a forked agent, checked here: `AppSlot::Home` renamed Today,
+  `highlightsAppSlot()` (only Today highlights the first slot), the Launcher
+  always the home activity, `openLauncher()`, button defaults without a
+  home argument, `HomeScreen` and its row removed, area 3 tag 1 retired
+  (ignored on read, not written), two strings removed.
+- Review (one), nothing blocking; stale comments and docs fixed here.
+  Accepted: Today, the Launcher and the screens opened from it share the
+  Today slot, so moving between them is not an app switch for the refresh
+  policy (as before).
+- Emulator (store restored; it had drifted from the backup before this
+  test, cause unknown): start on the Launcher with Back greyed; Today slot
+  opens Today highlighted; Back to the Launcher; Home tap from Notes to the
+  Launcher; Home hold to Today; no Home screen row in System.
+- 1,855 PC tests pass. default 5,480,701 B (−160 B; 410 B of the 4 KB
+  left); x4pro 5,905,074 B.
+
 ## 2026-12-12 (13.2 reworked: one reading status bar, top or bottom)
 
 - Owner, after 13.2 was pushed: for consistency, one status bar while
