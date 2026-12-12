@@ -185,6 +185,11 @@ class PimScreen : public Activity, protected UiAppHost {
   // so here. By default, whether the history has a screen behind this one.
   // Render task, like actionCount().
   virtual bool backEnabled() const;
+  // False: the app strip is drawn empty and takes no taps (the lock screen).
+  virtual bool appStripLive() const { return true; }
+  // False: the status strip shows no marks, only the date, time and battery
+  // (the lock screen). Render task.
+  virtual bool showsStatusMarks() const { return true; }
   pim::ui::AppSlot appSlot() const { return currentApp; }
   // Runs a button action, or an action bar entry that means the same.
   void runButtonAction(pim::ui::ButtonAction action);

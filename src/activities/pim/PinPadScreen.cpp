@@ -68,6 +68,7 @@ void PinPadScreen::clearDigits() {
 }
 
 bool PinPadScreen::onBack() {
+  if (unlock) return true;  // the lock screen stays
   {
     RenderLock lock;
     clearDigits();
@@ -110,10 +111,15 @@ void PinPadScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   }
   y = static_cast<int16_t>(y + line + kKeyGap);
 
+  // The lock screen shows the owner information under the keys, so a finder sees it.
+  const char* owner = unlock ? PIM_SERVICE.settings().typing.owner.c_str() : "";
+  const int16_t ownerLine = *owner != '\0' ? static_cast<int16_t>(target.lineHeight(theme.fontSmall) + kKeyGap) : 0;
+  const auto keysBottom = static_cast<int16_t>(content.bottom() - ownerLine);
+
   // The keys: 1-9, then Delete, 0, OK.
   const auto keyWidth = static_cast<int16_t>((content.width - 4 * kKeyGap) / 3);
   const auto keyHeight = static_cast<int16_t>(
-      std::max<int>(pim::ui::kMinTouchSize, std::min<int>(keyWidth * 2 / 3, (content.bottom() - y - 4 * kKeyGap) / 4)));
+      std::max<int>(pim::ui::kMinTouchSize, std::min<int>(keyWidth * 2 / 3, (keysBottom - y - 4 * kKeyGap) / 4)));
   const bool locked = checking || minutesShown > 0;
   for (int16_t row = 0; row < 4; ++row) {
     for (int16_t column = 0; column < 3; ++column) {
@@ -145,6 +151,11 @@ void PinPadScreen::buildContent(UiScreen& screen, const fui::Rect content) {
       if (!button.enabled) greyOut(rect);
     }
   }
+  if (ownerLine > 0) {
+    fui::TextStyle small = theme.smallText;
+    small.align = fui::TextAlign::Center;
+    target.text(fui::Rect{content.x, keysBottom, content.width, ownerLine}, owner, small);
+  }
 }
 
 void PinPadScreen::press(const int16_t key) {
@@ -165,6 +176,12 @@ void PinPadScreen::press(const int16_t key) {
       checking = false;
       message = right ? nullptr : tr(STR_PIM_WRONG_PIN);
       minutesShown = waitMinutes();
+    }
+    if (right && unlock) {
+      PimService::setLocked(false);
+      app.clearTapFlash();
+      unlock();  // replaces this screen
+      return;
     }
     if (right) {
       *accepted = true;
@@ -209,39 +226,39 @@ void PimScreen::chooseNewPin(std::function<void()> onSaved, const char* notice) 
   auto first = std::make_shared<TypedPin>();
   auto accepted = std::make_shared<bool>(false);
   app.clearTapFlash();
-  startActivityForResult(
-      std::make_unique<PinPadScreen>(
-          renderer, mappedInput, appSlot(), tr(STR_PIM_NEW_PIN),
-          [first](const char* digits, const size_t length) {
-            first->digits.assign(digits, length);
-            return pim::ui::validPin(digits, length);
-          },
-          accepted, notice),
-      [this, first, accepted, onSaved = std::move(onSaved)](const ActivityResult&) {
-        if (!*accepted) return;
-        auto confirmed = std::make_shared<bool>(false);
-        auto matched = std::make_shared<bool>(false);
-        startActivityForResult(
-            std::make_unique<PinPadScreen>(
-                renderer, mappedInput, appSlot(), tr(STR_CONFIRM),
-                [first, matched](const char* digits, const size_t length) {
-                  *matched = first->digits.size() == length && std::memcmp(first->digits.data(), digits, length) == 0;
-                  return true;  // closes either way; a mismatch starts again
-                },
-                confirmed),
-            [this, first, confirmed, matched, onSaved](const ActivityResult&) {
-              if (!*confirmed) return;
-              if (!*matched) {
-                chooseNewPin(onSaved, tr(STR_PIM_PINS_DIFFER));
-                return;
-              }
-              if (!PIM_SERVICE.setPin(first->digits.data(), first->digits.size())) {
-                showMessage(tr(STR_PIM_PIN), tr(STR_PIM_NOT_SAVED));
-                return;
-              }
-              onSaved();
-            });
-      });
+  startActivityForResult(std::make_unique<PinPadScreen>(
+                             renderer, mappedInput, appSlot(), tr(STR_PIM_NEW_PIN),
+                             [first](const char* digits, const size_t length) {
+                               first->digits.assign(digits, length);
+                               return pim::ui::validPin(digits, length);
+                             },
+                             accepted, notice),
+                         [this, first, accepted, onSaved = std::move(onSaved)](const ActivityResult&) {
+                           if (!*accepted) return;
+                           auto confirmed = std::make_shared<bool>(false);
+                           auto matched = std::make_shared<bool>(false);
+                           startActivityForResult(
+                               std::make_unique<PinPadScreen>(
+                                   renderer, mappedInput, appSlot(), tr(STR_CONFIRM),
+                                   [first, matched](const char* digits, const size_t length) {
+                                     *matched = first->digits.size() == length &&
+                                                std::memcmp(first->digits.data(), digits, length) == 0;
+                                     return true;  // closes either way; a mismatch starts again
+                                   },
+                                   confirmed),
+                               [this, first, confirmed, matched, onSaved](const ActivityResult&) {
+                                 if (!*confirmed) return;
+                                 if (!*matched) {
+                                   chooseNewPin(onSaved, tr(STR_PIM_PINS_DIFFER));
+                                   return;
+                                 }
+                                 if (!PIM_SERVICE.setPin(first->digits.data(), first->digits.size())) {
+                                   showMessage(tr(STR_PIM_PIN), tr(STR_PIM_NOT_SAVED));
+                                   return;
+                                 }
+                                 onSaved();
+                               });
+                         });
 }
 
 void PimScreen::togglePrivate(std::function<void()> onChanged) {

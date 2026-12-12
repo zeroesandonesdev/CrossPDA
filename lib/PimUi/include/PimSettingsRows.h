@@ -73,9 +73,12 @@ enum class SettingRow : uint8_t {
   WeatherTemperature,  // °C, °F
   WeatherWind,         // mph, km/h, m/s
   Security,            // opens the Security page
-  // The Security page (spec pim-security): the screen runs both rows.
+  // The Security page (spec pim-security): the screen runs Pin, PrivateRecords and OwnerInfo.
   Pin,             // set, change or remove the PIN
   PrivateRecords,  // show (with the PIN) or hide private records; only with a PIN
+  WakeLock,        // Off, every wake, then kLockMinuteChoices; only with a PIN
+  OwnerInfo,       // the keyboard; shown on the sleep screen
+  SdNote,          // says the SD card isn't encrypted; a note row that takes no taps
 };
 
 constexpr size_t kMaxSettingRows = 10;
@@ -103,13 +106,18 @@ constexpr uint8_t kWeatherStaleChoices[] = {1, 2, 3, 6, 12, 24, 48};
 constexpr uint8_t kWeatherStaleChoiceCount = sizeof(kWeatherStaleChoices);
 constexpr uint8_t kWeatherPercentChoices[] = {20, 30, 40, 50, 60, 70, 80, 90};
 constexpr uint8_t kWeatherPercentChoiceCount = sizeof(kWeatherPercentChoices);
+// Lock on wake: Off, every wake, then after more than these minutes asleep.
+constexpr uint16_t kLockMinuteChoices[] = {1, 5, 15, 30, 60, 240};
+constexpr uint8_t kLockMinuteChoiceCount = sizeof(kLockMinuteChoices) / sizeof(kLockMinuteChoices[0]);
+constexpr uint8_t kWakeLockChoiceCount = 2 + kLockMinuteChoiceCount;
 
 // The page's rows, in order; returns how many were written (at most kMaxSettingRows).
 size_t settingRows(SettingsPage page, const PimSettings& settings, SettingRow (&out)[kMaxSettingRows]);
 // How many choices a row offers; 0 for rows that open another screen.
 uint8_t settingChoiceCount(SettingRow row);
-// The choice shown as current. For RefreshEvery, DaysBack and DaysAhead a
-// value not in the list gives the nearest choice.
+// The choice shown as current. For RefreshEvery, DaysBack, DaysAhead, the
+// weather ages and thresholds and WakeLock's minutes, a value not in the
+// list gives the nearest choice.
 uint8_t settingChoice(SettingRow row, const PimSettings& settings);
 // Applies choice `index` to `settings` and returns the area to save.
 SettingsArea applySettingChoice(SettingRow row, uint8_t index, PimSettings& settings);

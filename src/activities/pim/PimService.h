@@ -35,7 +35,10 @@ class PimService {
   // Called once from loop() after the first frame: opens the store, reads the
   // settings, makes sure the default notebook exists and writes a backup when
   // one is due. Times go to the serial log.
-  void begin();
+  // `backupLater`: the backup check waits for runPendingBackup(), so a
+  // store opened before the first screen doesn't delay it more.
+  void begin(bool backupLater = false);
+  void runPendingBackup();
   // Before a firmware install (spec firmware-updates): writes a backup.
   // Returns nullptr to go ahead, or the message to show when the install must
   // stop (backup failed, or clock not set). A store that isn't open or isn't
@@ -168,8 +171,9 @@ class PimService {
   bool privateShown() const { return pimStore.privateShown(); }
   void setPrivateShown(bool shown);
   // The PIN (spec pim-security): set, checked and removed here. Wrong tries
-  // wait as pim::ui::pinWaitMs() says (counted in RAM for now). Each check's
-  // time is logged.
+  // wait as pim::ui::pinWaitMs() says; the count and the wait are kept in
+  // RTC memory, so sleep or a restart doesn't end them. Each check's time
+  // is logged.
   // True if a PIN is set, readable or not: an unreadable one matches no
   // entry, so private records stay hidden (it can be replaced or removed).
   bool pinSet() const { return currentSettings.typing.hasPin(); }
@@ -180,6 +184,22 @@ class PimService {
   // isn't 4-8 digits or the save failed. Removing shows them.
   bool setPin(const char* pin, size_t length);
   bool removePin();
+  // Lock on wake (spec pim-security, design D16), kept in RTC memory. Only
+  // a readable PIN locks: an unreadable one could never be entered.
+  bool lockArmed() const {
+    return currentSettings.typing.pin.isSet() && currentSettings.typing.wakeLock != pim::ui::WakeLock::Off;
+  }
+  // Before begin(): whether this boot may lock, from what was saved in RTC
+  // memory (pim::ui::lockMayBeDue()).
+  static bool lockMayBeDue(bool sleepWake, bool silentReboot);
+  // After begin(): whether the lock screen shows now.
+  bool lockDueAtWake();
+  // Set while the lock screen shows, until the PIN is entered, so a sleep
+  // or restart on the lock screen locks again.
+  static void setLocked(bool locked);
+  static bool locked();
+  // Before deep sleep: saves the sleep start, the lock setting and the PIN wait.
+  void noteSleep();
 
  private:
   PimService();
@@ -199,6 +219,7 @@ class PimService {
   pim::PimStore pimStore;
   pim::ui::PimSettings currentSettings;
   bool opened = false;
+  bool backupPending = false;
   std::atomic<uint8_t> marks{0};
   pim::ui::RefreshPolicy policy;
   pim::ui::ScreenHistory screenHistory;
@@ -221,6 +242,8 @@ class PimService {
   pim::ui::EventCatchUp catchUp;
   uint8_t pinFailures = 0;      // wrong tries in a row
   uint32_t pinLastFailure = 0;  // millis() of the last one
+  void savePinWait();           // to RTC memory
+  void restorePinWait();        // from it, less the time asleep
   pim::ui::LearnedWords learned;
   bool learnedUnsaved = false;
   unsigned long learnedSavedAt = 0;  // millis()

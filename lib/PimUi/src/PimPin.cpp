@@ -195,6 +195,30 @@ uint32_t pinWaitLeftMs(const uint8_t failures, const uint32_t lastFailureMs, con
   return waited >= wait ? 0 : wait - waited;
 }
 
+bool lockDueAtWake(const WakeLock lock, const uint16_t minutes, const int64_t sleptAtMs, const int64_t nowMs) {
+  switch (lock) {
+    case WakeLock::Off:
+      return false;
+    case WakeLock::AfterMinutes:
+      if (sleptAtMs <= 0 || nowMs <= 0 || nowMs < sleptAtMs) return true;
+      return nowMs - sleptAtMs > static_cast<int64_t>(minutes) * 60 * 1000;
+    case WakeLock::EveryWake:
+    default:
+      return true;
+  }
+}
+
+bool validLockRtc(const LockRtc& rtc) {
+  return rtc.magic == kLockRtcMagic && rtc.locked <= 1 && rtc.armed <= 1 && rtc.pinWaitLeftMs <= pinWaitMs(UINT8_MAX) &&
+         rtc.savedAtMs >= 0;
+}
+
+uint32_t pinWaitAfterSleep(const uint32_t waitLeftMs, const int64_t savedAtMs, const int64_t nowMs) {
+  if (savedAtMs <= 0 || nowMs <= 0 || nowMs < savedAtMs) return waitLeftMs;
+  const int64_t slept = nowMs - savedAtMs;
+  return slept >= waitLeftMs ? 0 : static_cast<uint32_t>(waitLeftMs - slept);
+}
+
 bool validPin(const char* pin, const size_t length) {
   if (pin == nullptr || length < kPinMinDigits || length > kPinMaxDigits) return false;
   for (size_t i = 0; i < length; ++i) {

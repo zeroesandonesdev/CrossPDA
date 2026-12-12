@@ -32,11 +32,16 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   EXPECT_EQ(rows[8], SettingRow::DaysAhead);
   EXPECT_EQ(rows[9], SettingRow::ShowWeather);
   // Private records: a row only with a PIN (with none they are always shown).
-  ASSERT_EQ(settingRows(SettingsPage::Security, settings, rows), 1u);
+  // The wake lock too: it applies only with a PIN.
+  ASSERT_EQ(settingRows(SettingsPage::Security, settings, rows), 3u);
   EXPECT_EQ(rows[0], SettingRow::Pin);
+  EXPECT_EQ(rows[1], SettingRow::OwnerInfo);
+  EXPECT_EQ(rows[2], SettingRow::SdNote);
   settings.typing.pin.iterations = 1;
-  ASSERT_EQ(settingRows(SettingsPage::Security, settings, rows), 2u);
+  ASSERT_EQ(settingRows(SettingsPage::Security, settings, rows), 5u);
   EXPECT_EQ(rows[1], SettingRow::PrivateRecords);
+  EXPECT_EQ(rows[2], SettingRow::WakeLock);
+  EXPECT_EQ(rows[3], SettingRow::OwnerInfo);
   settings.typing.pin = PinHash{};
   ASSERT_EQ(settingRows(SettingsPage::Weather, settings, rows), 7u);
   EXPECT_EQ(rows[0], SettingRow::WeatherPlaces);
@@ -178,4 +183,26 @@ TEST(PimSettingsRows, ChoicesSurviveRestart) {
   EXPECT_EQ(loaded.home.home, HomeScreen::Launcher);
   EXPECT_EQ(loaded.appearance.dateOrder, DateOrder::YearMonthDay);
   EXPECT_EQ(buttonAction(loaded.navigation, loaded.home.home, PimButton::Left, Press::Hold), ButtonAction::QuickNote);
+}
+
+// Lock on wake: Off, every wake, then the minutes; a saved value not in
+// the list shows the nearest.
+TEST(PimSettingsRows, WakeLockRow) {
+  PimSettings settings;
+  EXPECT_EQ(settingChoiceCount(SettingRow::WakeLock), kWakeLockChoiceCount);
+  EXPECT_EQ(settingChoiceCount(SettingRow::OwnerInfo), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::SdNote), 0);
+  EXPECT_EQ(settingChoice(SettingRow::WakeLock, settings), 0);
+  EXPECT_EQ(applySettingChoice(SettingRow::WakeLock, 1, settings), kAreaSecurity);
+  EXPECT_EQ(settings.typing.wakeLock, WakeLock::EveryWake);
+  EXPECT_EQ(settingChoice(SettingRow::WakeLock, settings), 1);
+  applySettingChoice(SettingRow::WakeLock, 4, settings);
+  EXPECT_EQ(settings.typing.wakeLock, WakeLock::AfterMinutes);
+  EXPECT_EQ(settings.typing.lockMinutes, 15);
+  EXPECT_EQ(settingChoice(SettingRow::WakeLock, settings), 4);
+  settings.typing.lockMinutes = 50;
+  EXPECT_EQ(kLockMinuteChoices[settingChoice(SettingRow::WakeLock, settings) - 2], 60);
+  applySettingChoice(SettingRow::WakeLock, 0, settings);
+  EXPECT_EQ(settings.typing.wakeLock, WakeLock::Off);
+  EXPECT_EQ(settings.typing.lockMinutes, 50);  // kept for the next time
 }

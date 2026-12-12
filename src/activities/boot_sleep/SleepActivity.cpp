@@ -31,6 +31,9 @@
 #include "fontIds.h"
 #include "images/Logo120.h"
 #include "images/MoonIcon.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimLock.h"
+#endif
 
 namespace {
 // Metalio: B/W sleep images use the full 0xF7 waveform instead of HALF (two
@@ -732,11 +735,23 @@ void releaseSdFontCachesForDecode(const GfxRenderer& renderer) {
 
 void SleepActivity::onEnter() {
   Activity::onEnter();
+  renderSleepScreen();
+#if CROSSPDA_PIM
+  pim_lock::drawOwnerInfo(renderer);
+#endif
+}
 
+void SleepActivity::renderSleepScreen() const {
+#if CROSSPDA_PIM
+  // With a wake lock, nothing on screen now stays under the sleep screen.
+  const bool hideFrame = pim_lock::hidesSleepFrame();
+#else
+  constexpr bool hideFrame = false;
+#endif
   const bool renderQuickResume =
-      SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
-      (fromTimeout &&
-       SETTINGS.quickResumeSleepScreen == CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT);
+      !hideFrame && (SETTINGS.sleepScreen == CrossPointSettings::SLEEP_SCREEN_MODE::QUICK_RESUME ||
+                     (fromTimeout && SETTINGS.quickResumeSleepScreen ==
+                                         CrossPointSettings::QUICK_RESUME_SLEEP_SCREEN::QUICK_RESUME_AFTER_TIMEOUT));
 
   if (renderQuickResume) {
     // Quick Resume keeps the current frame as-is, so the driver's inversion
@@ -760,6 +775,7 @@ void SleepActivity::onEnter() {
     // output-level inversion first so the retained content keeps its visible
     // polarity after the display driver returns to normal.
     if (frameWasInverted) renderer.invertScreen();
+    if (hideFrame) renderer.clearScreen();
     if (APP_STATE.lastSleepFromReader) {
       ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
     }

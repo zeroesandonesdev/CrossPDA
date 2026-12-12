@@ -48,7 +48,10 @@ constexpr uint16_t kTagWordList = 1;
 constexpr uint16_t kTagAutoCapitalise = 2;
 constexpr uint16_t kTagDoubleSpaceStop = 3;
 constexpr uint16_t kTagPin = TypingSettings::kPinTag;  // u32 iterations, salt, hash
-constexpr uint8_t kMaxLastView = 3;                    // CalendarViewId::Month
+constexpr uint16_t kTagWakeLock = 5;
+constexpr uint16_t kTagLockMinutes = 6;
+constexpr uint16_t kTagOwner = 7;
+constexpr uint8_t kMaxLastView = 3;  // CalendarViewId::Month
 // Area 5, weather.
 constexpr uint16_t kTagWeatherSource = 1;
 constexpr uint16_t kTagStaleHours = 2;
@@ -594,6 +597,25 @@ TypingSettings decodeTyping(const PVector<RawField>& fields) {
       case kTagDoubleSpaceStop:
         if (field.value.size() == 1) settings.doubleSpaceStop = field.value[0] != 0;
         break;
+      case kTagWakeLock: {
+        uint8_t lock = 0;
+        if (readU8(field, 0, static_cast<uint8_t>(WakeLock::AfterMinutes), lock)) {
+          settings.wakeLock = static_cast<WakeLock>(lock);
+        }
+        break;
+      }
+      case kTagLockMinutes: {
+        uint16_t minutes = 0;
+        if (readU16(field, UINT16_MAX, minutes) && minutes >= 1 && minutes <= kMaxLockMinutes) {
+          settings.lockMinutes = minutes;
+        }
+        break;
+      }
+      case kTagOwner: {
+        const auto* text = reinterpret_cast<const char*>(field.value.data());
+        settings.owner.assign(text, utf8Cut(text, field.value.size(), kOwnerInfoMax));
+        break;
+      }
       case kTagPin: {
         // Unreadable: kept as it is, and taken as a PIN no entry matches
         // (fails closed: private records stay hidden).
@@ -630,6 +652,14 @@ PVector<RawField> encodeTyping(const TypingSettings& settings) {
     pin.value.insert(pin.value.end(), settings.pin.salt, settings.pin.salt + kPinSaltSize);
     pin.value.insert(pin.value.end(), settings.pin.hash, settings.pin.hash + kPinHashSize);
     fields.push_back(std::move(pin));
+  }
+  addU8(fields, kTagWakeLock, static_cast<uint8_t>(settings.wakeLock));
+  addU16(fields, kTagLockMinutes, settings.lockMinutes);
+  if (!settings.owner.empty()) {
+    RawField owner;
+    owner.tag = kTagOwner;
+    owner.value.assign(settings.owner.begin(), settings.owner.end());
+    fields.push_back(std::move(owner));
   }
   addUnknown(fields, settings.unknown);  // an unreadable PIN too, until a new one replaces it
   return fields;

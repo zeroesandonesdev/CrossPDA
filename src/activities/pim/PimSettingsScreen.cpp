@@ -4,6 +4,7 @@
 
 #include <I18n.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <PimButtons.h>
 #include <PimDateFormat.h>
 
@@ -16,6 +17,7 @@
 #include "PimNavigation.h"
 #include "PimRowText.h"
 #include "PimService.h"
+#include "activities/util/KeyboardEntryActivity.h"
 
 namespace fui = freeink::ui;
 using pim::ui::SettingRow;
@@ -110,6 +112,12 @@ const char* labelOf(const SettingRow row) {
       return tr(STR_PIM_PIN);
     case SettingRow::PrivateRecords:
       return tr(STR_PIM_PRIVATE);
+    case SettingRow::WakeLock:
+      return tr(STR_PIM_LOCK_ON_WAKE);
+    case SettingRow::OwnerInfo:
+      return tr(STR_PIM_OWNER_INFO);
+    case SettingRow::SdNote:
+      return tr(STR_PIM_SD_NOT_ENCRYPTED);
     case SettingRow::WeatherPlaces: {
       // The default place, or Search... when none is saved.
       const pim::ui::WeatherSettings& weather = PIM_SERVICE.settings().weather;
@@ -213,6 +221,17 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
       const char* units[] = {"mph", "km/h", "m/s"};
       return units[index];
     }
+    case SettingRow::WakeLock: {
+      if (index == 0) return tr(STR_STATE_OFF);
+      if (index == 1) return tr(STR_ALWAYS);  // every wake
+      const unsigned minutes = pim::ui::kLockMinuteChoices[index - 2];
+      if (minutes % 60 == 0) {
+        std::snprintf(buffer, sizeof(buffer), "%u h", minutes / 60);
+      } else {
+        std::snprintf(buffer, sizeof(buffer), tr(STR_SLEEP_TIMER_VALUE_FORMAT), minutes);
+      }
+      return buffer;
+    }
     case SettingRow::DaysBack:
     case SettingRow::DaysAhead:
       std::snprintf(buffer, sizeof(buffer), "%u", static_cast<unsigned>(pim::ui::kTimelineDayChoices[index]));
@@ -288,10 +307,12 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
 void PimSettingsScreen::showChoices(PimScreen& screen, const SettingRow row, std::function<void(int)> onChoice) {
   const uint8_t count = pim::ui::settingChoiceCount(row);
   if (count == 0) return;
-  // Only Refresh every, Date order, the days and the weather rows build their labels; the
-  // popup copies them, so the buffers only live for this call.
-  constexpr uint8_t kBuilt = std::max({pim::ui::kRefreshEveryChoiceCount, pim::ui::kTimelineDayChoiceCount,
-                                       pim::ui::kWeatherStaleChoiceCount, pim::ui::kWeatherPercentChoiceCount});
+  // Only Refresh every, Date order, the days, the weather rows and Lock on
+  // wake build their labels; the popup copies them, so the buffers only live
+  // for this call.
+  constexpr uint8_t kBuilt =
+      std::max({pim::ui::kRefreshEveryChoiceCount, pim::ui::kTimelineDayChoiceCount, pim::ui::kWeatherStaleChoiceCount,
+                pim::ui::kWeatherPercentChoiceCount, pim::ui::kWakeLockChoiceCount});
   char buffers[kBuilt][kChoiceTextSize];
   const char* labels[pim::ui::kButtonActionCount];
   static_assert(pim::ui::kButtonActionCount >= kBuilt, "a label per choice");
@@ -362,6 +383,10 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
                tr(STR_PIM_PRIVATE));
       items[i].label = values[i];
       items[i].value = "";
+    } else if (rows[i] == SettingRow::OwnerInfo) {
+      items[i].value = settings.typing.owner.empty() ? tr(STR_NONE_OPT) : settings.typing.owner.c_str();
+    } else if (rows[i] == SettingRow::SdNote) {
+      items[i].isHeader = true;  // a note, not a setting: drawn as text, takes no taps
     } else {
       items[i].value = ">";
     }
@@ -377,6 +402,8 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
   props.rowGap = 0;
   props.separatorPaint = fui::Paint::solid(fui::Color::LightGray);
   props.scrollIndicator = false;
+  props.headerText = screen.theme().smallText;
+  props.headerUnderline = false;
   screen.list(props);
 }
 
@@ -405,6 +432,10 @@ void PimSettingsScreen::openRow(const SettingRow row) {
   }
   if (row == SettingRow::PrivateRecords) {
     togglePrivate([this]() { requestUpdate(); });
+    return;
+  }
+  if (row == SettingRow::OwnerInfo) {
+    editOwnerInfo();
     return;
   }
   showChoices(*this, row, [this, row](const int index) {
@@ -463,6 +494,33 @@ void PimSettingsScreen::choosePin() {
     } else {
       askPin(tr(STR_PIM_CURRENT_PIN), act);
     }
+  });
+}
+
+// The keyboard with the owner information; an empty entry removes it.
+void PimSettingsScreen::editOwnerInfo() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::PString& owner = PIM_SERVICE.settings().typing.owner;
+  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(
+      renderer, mappedInput, tr(STR_PIM_OWNER_INFO), std::string(owner.c_str(), owner.size()), pim::ui::kOwnerInfoMax);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: owner keyboard");
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (result.isCancelled || !PIM_SERVICE.isOpen()) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    const size_t start = text.find_first_not_of(' ');
+    const size_t end = text.find_last_not_of(' ');
+    pim::ui::TypingSettings typing = PIM_SERVICE.settings().typing;
+    if (start == std::string::npos) {
+      typing.owner.clear();
+    } else {
+      const char* kept = text.c_str() + start;
+      typing.owner.assign(kept, pim::ui::utf8Cut(kept, end + 1 - start, pim::ui::kOwnerInfoMax));
+    }
+    if (!PIM_SERVICE.setTyping(typing)) showMessage(tr(STR_PIM_OWNER_INFO), tr(STR_PIM_NOT_SAVED));
+    requestUpdate();
   });
 }
 

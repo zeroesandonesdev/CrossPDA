@@ -7,6 +7,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <PimNotebookPicker.h>
+#include <PimWakeLock.h>
 
 #include <algorithm>
 #include <climits>
@@ -18,6 +19,23 @@
 #include "util/Dictionary.h"
 
 namespace {
+// Lock and PIN wait state (design D16). RTC_NOINIT_ATTR, not RTC_DATA_ATTR:
+// RTC_DATA_ATTR is set again at every boot but a deep-sleep wake, while
+// RTC_NOINIT_ATTR is kept through a restart or a crash's reset as well, so
+// neither ends a PIN wait or skips the lock.
+RTC_NOINIT_ATTR pim::ui::LockRtc lockRtc;
+
+// lockRtc, made valid first if it isn't. Armed until a sleep with the store
+// open says otherwise, so the next boot checks.
+pim::ui::LockRtc& rtcState() {
+  if (!pim::ui::validLockRtc(lockRtc)) {
+    lockRtc = pim::ui::LockRtc{};
+    lockRtc.magic = pim::ui::kLockRtcMagic;
+    lockRtc.armed = 1;
+  }
+  return lockRtc;
+}
+
 const char* statusName(pim::Log::OpenStatus status) {
   switch (status) {
     case pim::Log::OpenStatus::Ok:
@@ -36,7 +54,7 @@ const char* statusName(pim::Log::OpenStatus status) {
 PimService::PimService() : pimStore(fs, clock, random) {}
 PimService::~PimService() = default;
 
-void PimService::begin() {
+void PimService::begin(const bool backupLater) {
   const unsigned long start = millis();
   const pim::PimStore::OpenResult result = pimStore.open();
   const unsigned long openMs = millis() - start;
@@ -63,6 +81,7 @@ void PimService::begin() {
   nextEventUntil = 0;
   updateClockMark();
   setPrivateShown(false);  // hidden if a PIN is set
+  restorePinWait();
   pim::ui::loadLearnedWords(pimStore, learned);
   pimStore.setSaveHooks([this](const pim::Item* before, const pim::Item& after) { learnFrom(before, after); },
                         [this](const pim::PString& before, const pim::PString& after) { learnName(before, after); });
@@ -73,6 +92,16 @@ void PimService::begin() {
   if (!pimStore.ensureDefaultNotebook(pim::PString(tr(STR_PIM_INBOX)))) {
     LOG_ERR("PIM", "No default notebook");
   }
+  if (backupLater) {
+    backupPending = true;
+  } else {
+    backupIfDue();
+  }
+}
+
+void PimService::runPendingBackup() {
+  if (!backupPending) return;
+  backupPending = false;
   backupIfDue();
 }
 
@@ -280,8 +309,12 @@ void PimService::updateClockMark() {
 bool PimService::setTyping(const pim::ui::TypingSettings& typing) {
   if (!opened || !pim::ui::saveTyping(pimStore, typing)) return false;
   if (typing.wordList != currentSettings.typing.wordList) commonWords.reset();  // another file
-  RenderLock lock;
-  currentSettings.typing = typing;
+  {
+    RenderLock lock;
+    currentSettings.typing = typing;
+  }
+  // At once, not at the next sleep: a restart before it must still lock.
+  rtcState().armed = lockArmed() ? 1 : 0;
   return true;
 }
 
@@ -304,15 +337,55 @@ bool PimService::checkPin(const char* pin, const size_t length) {
   LOG_INF("PIM", "PIN checked in %lu ms", millis() - start);
   if (right) {
     pinFailures = 0;
-    return true;
+  } else {
+    if (pinFailures < UINT8_MAX) ++pinFailures;
+    pinLastFailure = static_cast<uint32_t>(millis());
   }
-  if (pinFailures < UINT8_MAX) ++pinFailures;
-  pinLastFailure = static_cast<uint32_t>(millis());
-  return false;
+  savePinWait();
+  return right;
 }
 
 uint32_t PimService::pinWaitMs() const {
   return pim::ui::pinWaitLeftMs(pinFailures, pinLastFailure, static_cast<uint32_t>(millis()));
+}
+
+void PimService::savePinWait() {
+  pim::ui::LockRtc& rtc = rtcState();
+  rtc.pinFailures = pinFailures;
+  rtc.pinWaitLeftMs = pinWaitMs();
+  rtc.savedAtMs = std::max<int64_t>(clock.nowMs(), 0);
+}
+
+void PimService::restorePinWait() {
+  pim::ui::PinWait wait;
+  if (!pim::ui::restorePinWait(lockRtc, clock.nowMs(), static_cast<uint32_t>(millis()), wait)) return;
+  pinFailures = wait.failures;
+  pinLastFailure = wait.lastFailureMs;
+}
+
+bool PimService::lockMayBeDue(const bool sleepWake, const bool silentReboot) {
+  return pim::ui::lockMayBeDue(lockRtc, sleepWake, silentReboot);
+}
+
+bool PimService::lockDueAtWake() {
+  const bool due = pim::ui::lockDueNow(lockRtc, currentSettings.typing, opened, clock.nowMs());
+  // A PIN no longer readable can't keep notices hidden. A closed store
+  // keeps the flag for the next boot.
+  if (!due && opened && pim::ui::validLockRtc(lockRtc)) lockRtc.locked = 0;
+  return due;
+}
+
+void PimService::setLocked(const bool locked) { rtcState().locked = locked ? 1 : 0; }
+
+bool PimService::locked() { return pim::ui::validLockRtc(lockRtc) && lockRtc.locked != 0; }
+
+void PimService::noteSleep() {
+  pim::ui::LockRtc& rtc = rtcState();  // a new record is armed, so the wake checks
+  // With the store closed (after a panic, say) the settings and the wrong
+  // tries weren't read, so the rest of what was saved stays.
+  if (!opened) return;
+  rtc.armed = lockArmed() ? 1 : 0;
+  savePinWait();  // the sleep start, as savedAtMs
 }
 
 bool PimService::setPin(const char* pin, const size_t length) {

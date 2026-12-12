@@ -56,7 +56,8 @@ class Activity {
   virtual bool handleHomeGesture() { return false; }
 #if CROSSPDA_PIM
   // Height of the top band whose taps open the control centre; -1 keeps
-  // ActivityManager's default (44 px on its listed screens).
+  // ActivityManager's default (44 px on its listed screens); 0: no control
+  // centre, by tap or gesture (the lock screen).
   virtual int controlCentreTapBand() const { return -1; }
   // True for organiser screens: the Home key skips CrossPoint's Home-button
   // actions and reaches the screen's own button table (design D5).

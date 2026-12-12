@@ -13,6 +13,9 @@ class SleepActivity final : public Activity {
   void onEnter() override;
 
  private:
+  // The selected mode. Always inlined, so builds without the organiser
+  // compile to the same code.
+  [[gnu::always_inline]] inline void renderSleepScreen() const;
   void renderDefaultSleepScreen() const;
   void renderCustomSleepScreen() const;
   bool renderCustomSleepBmp(const std::string& path) const;

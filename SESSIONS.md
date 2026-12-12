@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-12 (pim-apps-ui 11.2: lock on wake and owner information)
+
+- Built by a forked agent in two passes, checked here: lock on wake (the
+  PIN pad first, whole device), owner information on every sleep screen
+  and the lock screen, the SD-card note on the Security page, the
+  wrong-PIN wait kept across sleep in RTC memory.
+- Owner: owner box at the bottom centre.
+- Fixed here: X4/X3 grew 254 B of code from two refactors in shared code
+  (`routeWake`, `renderSleepScreen`); forced inline, now 20 B smaller than
+  before, so 11.2 costs X4/X3 only its 3 labels (+324 B, 938 B left).
+- Reviews (two), nothing blocking; fixed: the lock was armed only at the
+  next sleep; an event snooze saved its title; the owner box refresh could
+  band the sleep image; the store opened before the splash; a silent
+  reboot or late store open could skip the lock; owner info missing on the
+  lock screen; status marks on it; sleeping from it lost the book.
+- Emulator (store backed up and restored): Security rows; owner text on the
+  sleep screen; the PIN pad first on wake and on a cold boot (465 ms after
+  boot), not escaped by Back, a status-bar tap or holding Home; the PIN
+  opens Today. The emulator restarts on wake, so the timed rules need the
+  device.
+- 1,809 PC tests pass. Sizes: default 5,480,173 B, x4pro 5,887,918 B.
+- Group 11 is done.
+
 ## 2026-12-12 (pim-apps-ui 11.1: PIN and private items)
 
 - Owner chose group 11 next, same way as before.

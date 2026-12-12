@@ -178,24 +178,23 @@ void PimScreen::checkClockDue() {
   eventNotice(shown, zone);
 }
 
-// The event's start in device time and its title; Snooze rings them again
-// later as an alarm.
+// The event's start in device time and its title; Snooze rings it again
+// later as an alarm, without the title.
 void PimScreen::eventNotice(const pim::ui::EventAlarm& due, const pim::ui::LocalTime& device) {
   const pim::ItemSummary* summary = PIM_SERVICE.store().summary(due.item);
   if (summary == nullptr) return;
-  // A private event's snooze is saved as "Private", so its title never goes
-  // into the clock state; the notice shows the title only while shown.
+  // Its snooze is saved with no title ("Private" for a private event), so
+  // no event title goes into the clock state, where a later notice, maybe
+  // over the lock screen, would show it. This notice shows the title, but
+  // not a hidden private one, and none while locked (spec pim-security).
   const pim::PimStore& store = PIM_SERVICE.store();
   const bool isPrivate = store.privateItem(*summary);
   pim::ui::Alarm alarm;
-  if (isPrivate) {
-    alarm.label.assign(tr(STR_PIM_PRIVATE));
-  } else {
-    alarm.label.assign(summary->title.data(),
-                       pim::ui::utf8Cut(summary->title.data(), summary->title.size(), pim::ui::kAlarmLabelMax));
-  }
+  if (isPrivate) alarm.label.assign(tr(STR_PIM_PRIVATE));
   pim::PString shown = alarm.label;
-  if (isPrivate && !store.hiddenPrivate(*summary)) {
+  if (PimService::locked()) {
+    shown.clear();
+  } else if (!isPrivate || !store.hiddenPrivate(*summary)) {
     shown.assign(summary->title.data(),
                  pim::ui::utf8Cut(summary->title.data(), summary->title.size(), pim::ui::kAlarmLabelMax));
   }
@@ -213,7 +212,7 @@ void PimScreen::eventNotice(const pim::ui::EventAlarm& due, const pim::ui::Local
   }
   alarm.minute = minute;
   const size_t used = std::strlen(message);
-  std::snprintf(message + used, sizeof(message) - used, "  %s", shown.c_str());
+  if (!shown.empty()) std::snprintf(message + used, sizeof(message) - used, "  %s", shown.c_str());
   confirmAction(
       tr(STR_PIM_ALARM), message, tr(STR_PIM_SNOOZE),
       [this, alarm] {
@@ -1006,7 +1005,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
   slotStyles.selected.background = fui::Paint::solid(fui::Color::Black);
   slotStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
   slotStyles.active = slotStyles.selected;  // pressed
-  for (uint8_t i = 0; i < pim::ui::kAppSlotCount; ++i) {
+  for (uint8_t i = 0; appStripLive() && i < pim::ui::kAppSlotCount; ++i) {
     const auto slot = static_cast<AppSlot>(i);
     fui::ButtonProps button;
     button.label = appSlotLabel(slot);
@@ -1089,6 +1088,7 @@ void PimScreen::buildStatusStrip(UiScreen& screen, const fui::Rect strip) {
   const int16_t batteryX = static_cast<int16_t>(inner.right() - batteryWidth);
   fui::batteryIndicator(screen.frame(), fui::Rect{batteryX, inner.y, batteryWidth, inner.height}, battery);
 
+  if (!showsStatusMarks()) return;
   int16_t x = batteryX;
   for (uint8_t i = pim::ui::kStatusMarkCount; i-- > 0;) {
     if (!(marks & pim::ui::markBit(static_cast<pim::ui::StatusMark>(i)))) continue;

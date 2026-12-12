@@ -1,5 +1,6 @@
 #include <PimPin.h>
 #include <PimSettings.h>
+#include <PimWakeLock.h>
 #include <gtest/gtest.h>
 
 #include <cstring>
@@ -185,4 +186,187 @@ TEST(PimPin, UnreadablePinFailsClosed) {
   back.replacePin(PinHash{});
   EXPECT_FALSE(back.hasPin());
   EXPECT_FALSE(decodeTyping(encodeTyping(back)).hasPin());
+}
+
+// Spec pim-security "Lock on wake": 15 minutes, a 1-hour sleep locks and a 2-minute one doesn't.
+TEST(PimPin, LockOnWake) {
+  constexpr int64_t kSlept = 1765000000000;  // UTC ms
+  constexpr int64_t kMinute = 60 * 1000;
+  EXPECT_FALSE(lockDueAtWake(WakeLock::Off, 15, kSlept, kSlept + 60 * kMinute));
+  EXPECT_TRUE(lockDueAtWake(WakeLock::EveryWake, 15, kSlept, kSlept + 1));
+  EXPECT_TRUE(lockDueAtWake(WakeLock::AfterMinutes, 15, kSlept, kSlept + 60 * kMinute));
+  EXPECT_FALSE(lockDueAtWake(WakeLock::AfterMinutes, 15, kSlept, kSlept + 2 * kMinute));
+  // More than the minutes chosen.
+  EXPECT_FALSE(lockDueAtWake(WakeLock::AfterMinutes, 15, kSlept, kSlept + 15 * kMinute));
+  EXPECT_TRUE(lockDueAtWake(WakeLock::AfterMinutes, 15, kSlept, kSlept + 15 * kMinute + 1));
+  // A clock unknown on either side, or moved back, locks.
+  EXPECT_TRUE(lockDueAtWake(WakeLock::AfterMinutes, 15, 0, kSlept));
+  EXPECT_TRUE(lockDueAtWake(WakeLock::AfterMinutes, 15, kSlept, 0));
+  EXPECT_TRUE(lockDueAtWake(WakeLock::AfterMinutes, 15, kSlept, kSlept - kMinute));
+}
+
+// The PIN wait across sleep: the time asleep comes off only on a known clock.
+TEST(PimPin, WaitAfterSleep) {
+  constexpr int64_t kSaved = 1765000000000;
+  EXPECT_EQ(pinWaitAfterSleep(30000, kSaved, kSaved + 10000), 20000u);
+  EXPECT_EQ(pinWaitAfterSleep(30000, kSaved, kSaved + 30000), 0u);
+  EXPECT_EQ(pinWaitAfterSleep(30000, kSaved, kSaved + 3600000), 0u);
+  EXPECT_EQ(pinWaitAfterSleep(30000, 0, kSaved), 30000u);
+  EXPECT_EQ(pinWaitAfterSleep(30000, kSaved, 0), 30000u);
+  EXPECT_EQ(pinWaitAfterSleep(30000, kSaved, kSaved - 1), 30000u);
+  EXPECT_EQ(pinWaitAfterSleep(0, kSaved, kSaved + 1), 0u);
+}
+
+// RTC memory isn't cleared at boot: anything out of range is ignored.
+TEST(PimPin, LockRtcIsChecked) {
+  LockRtc rtc{};
+  EXPECT_FALSE(validLockRtc(rtc));
+  rtc.magic = kLockRtcMagic;
+  EXPECT_TRUE(validLockRtc(rtc));
+  rtc.pinWaitLeftMs = pinWaitMs(UINT8_MAX);
+  EXPECT_TRUE(validLockRtc(rtc));
+  rtc.pinWaitLeftMs = pinWaitMs(UINT8_MAX) + 1;
+  EXPECT_FALSE(validLockRtc(rtc));
+  rtc.pinWaitLeftMs = 0;
+  rtc.locked = 2;
+  EXPECT_FALSE(validLockRtc(rtc));
+  rtc.locked = 1;
+  rtc.armed = 2;
+  EXPECT_FALSE(validLockRtc(rtc));
+  rtc.armed = 1;
+  rtc.savedAtMs = -1;
+  EXPECT_FALSE(validLockRtc(rtc));
+}
+
+// Area 7 tags 5-7: the wake lock, its minutes and the owner information.
+TEST(PimPin, LockSettingsRoundTrip) {
+  const TypingSettings defaults;
+  EXPECT_EQ(defaults.wakeLock, WakeLock::Off);
+  EXPECT_EQ(defaults.lockMinutes, 15);
+  EXPECT_TRUE(defaults.owner.empty());
+  const TypingSettings plain = decodeTyping(encodeTyping(defaults));
+  EXPECT_EQ(plain.wakeLock, WakeLock::Off);
+  EXPECT_EQ(plain.lockMinutes, 15);
+  EXPECT_TRUE(plain.owner.empty());
+  EXPECT_TRUE(plain.unknown.empty());
+
+  TypingSettings changed;
+  changed.wakeLock = WakeLock::AfterMinutes;
+  changed.lockMinutes = 60;
+  changed.owner = "If found please call 07700 900000";
+  const TypingSettings back = decodeTyping(encodeTyping(changed));
+  EXPECT_EQ(back.wakeLock, WakeLock::AfterMinutes);
+  EXPECT_EQ(back.lockMinutes, 60);
+  EXPECT_EQ(back.owner, "If found please call 07700 900000");
+  EXPECT_TRUE(back.unknown.empty());
+
+  // Out of range: the defaults. A long owner text is cut on a character.
+  PVector<RawField> fields(3);
+  fields[0].tag = 5;
+  fields[0].value.assign(1, 3);
+  fields[1].tag = 6;
+  fields[1].value.assign({0, 0});
+  fields[2].tag = 7;
+  std::string longText(kOwnerInfoMax - 1, 'a');
+  longText += "\xC3\xA9";  // é, across the limit
+  fields[2].value.assign(longText.begin(), longText.end());
+  const TypingSettings bad = decodeTyping(fields);
+  EXPECT_EQ(bad.wakeLock, WakeLock::Off);
+  EXPECT_EQ(bad.lockMinutes, 15);
+  EXPECT_EQ(bad.owner.size(), kOwnerInfoMax - 1);
+  fields[1].value.assign({0xA1, 0x05});  // 1441
+  EXPECT_EQ(decodeTyping(fields).lockMinutes, 15);
+
+  store_test::Device device;
+  {
+    store_test::Device::Session s(device);
+    ASSERT_TRUE(saveTyping(s.store, changed));
+  }
+  store_test::Device::Session s(device);
+  const TypingSettings loaded = loadSettings(s.store).typing;
+  EXPECT_EQ(loaded.wakeLock, WakeLock::AfterMinutes);
+  EXPECT_EQ(loaded.owner, "If found please call 07700 900000");
+}
+
+namespace {
+LockRtc validRtc() {
+  LockRtc rtc{};
+  rtc.magic = kLockRtcMagic;
+  return rtc;
+}
+TypingSettings lockedTyping(WakeLock lock) {
+  TypingSettings typing;
+  typing.pin.iterations = kPinIterations;
+  typing.wakeLock = lock;
+  return typing;
+}
+constexpr int64_t kNow = 1765000000000;
+constexpr int64_t kMinuteMs = 60 * 1000;
+}  // namespace
+
+// Which boots open the store before the first screen.
+TEST(PimWakeLock, MayBeDue) {
+  LockRtc rtc{};  // invalid: power loss
+  EXPECT_TRUE(lockMayBeDue(rtc, false, false));
+  EXPECT_FALSE(lockMayBeDue(rtc, true, false));  // a deep-sleep wake kept RTC power
+  EXPECT_FALSE(lockMayBeDue(rtc, false, true));
+  rtc = validRtc();
+  EXPECT_FALSE(lockMayBeDue(rtc, true, false));
+  EXPECT_FALSE(lockMayBeDue(rtc, false, false));
+  rtc.armed = 1;
+  EXPECT_TRUE(lockMayBeDue(rtc, true, false));
+  EXPECT_FALSE(lockMayBeDue(rtc, false, true));  // silent: only while locked
+  rtc.armed = 0;
+  rtc.locked = 1;
+  EXPECT_TRUE(lockMayBeDue(rtc, true, false));
+  EXPECT_TRUE(lockMayBeDue(rtc, false, true));
+}
+
+TEST(PimWakeLock, DueNow) {
+  LockRtc rtc = validRtc();
+  rtc.savedAtMs = kNow - 2 * kMinuteMs;
+  const TypingSettings after = lockedTyping(WakeLock::AfterMinutes);
+  EXPECT_FALSE(lockDueNow(rtc, after, true, kNow));
+  EXPECT_TRUE(lockDueNow(rtc, after, true, kNow + 60 * kMinuteMs));
+  // The locked flag locks whatever the time or setting.
+  rtc.locked = 1;
+  EXPECT_TRUE(lockDueNow(rtc, after, true, kNow));
+  EXPECT_TRUE(lockDueNow(rtc, lockedTyping(WakeLock::Off), true, kNow));
+  // The store closed, or no readable PIN: no lock.
+  EXPECT_FALSE(lockDueNow(rtc, after, false, kNow));
+  TypingSettings unreadable = after;
+  unreadable.pin = PinHash{};
+  RawField field;
+  field.tag = TypingSettings::kPinTag;
+  field.value.assign(3, 0);
+  unreadable.unknown.push_back(field);
+  ASSERT_TRUE(unreadable.hasPin());
+  EXPECT_FALSE(lockDueNow(rtc, unreadable, true, kNow));
+  // An invalid record has no sleep start: after-minutes and every-wake lock, off doesn't.
+  const LockRtc invalid{};
+  EXPECT_TRUE(lockDueNow(invalid, after, true, kNow));
+  EXPECT_TRUE(lockDueNow(invalid, lockedTyping(WakeLock::EveryWake), true, kNow));
+  EXPECT_FALSE(lockDueNow(invalid, lockedTyping(WakeLock::Off), true, kNow));
+}
+
+// The wait is rebased on millis(), which restarts at boot.
+TEST(PimWakeLock, RestorePinWait) {
+  PinWait wait;
+  EXPECT_FALSE(restorePinWait(LockRtc{}, kNow, 500, wait));
+  EXPECT_EQ(wait.failures, 0);
+  LockRtc rtc = validRtc();
+  rtc.pinFailures = kPinFreeTries;  // a 30 s wait
+  rtc.pinWaitLeftMs = 30000;
+  rtc.savedAtMs = kNow;
+  ASSERT_TRUE(restorePinWait(rtc, kNow + 10000, 500, wait));
+  EXPECT_EQ(wait.failures, kPinFreeTries);
+  EXPECT_EQ(pinWaitLeftMs(wait.failures, wait.lastFailureMs, 500), 20000u);
+  // Clock unknown: the whole wait, even across a millis() wrap.
+  ASSERT_TRUE(restorePinWait(rtc, 0, 500, wait));
+  EXPECT_EQ(pinWaitLeftMs(wait.failures, wait.lastFailureMs, 500), 30000u);
+  EXPECT_EQ(pinWaitLeftMs(wait.failures, wait.lastFailureMs, 1500), 29000u);
+  // A saved wait longer than the count allows is cut to it.
+  rtc.pinFailures = 1;
+  ASSERT_TRUE(restorePinWait(rtc, kNow, 500, wait));
+  EXPECT_EQ(pinWaitLeftMs(wait.failures, wait.lastFailureMs, 500), 0u);
 }

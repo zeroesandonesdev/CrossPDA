@@ -25,6 +25,37 @@ uint32_t pinWaitMs(uint8_t failures);
 // `lastFailureMs` (the same clock; wraps like millis()).
 uint32_t pinWaitLeftMs(uint8_t failures, uint32_t lastFailureMs, uint32_t nowMs);
 
+// Lock on wake (spec pim-security): never, on every wake, or after more
+// than a chosen number of minutes asleep. Only with a PIN set.
+enum class WakeLock : uint8_t { Off = 0, EveryWake = 1, AfterMinutes = 2 };
+constexpr uint16_t kDefaultLockMinutes = 15;
+constexpr uint16_t kMaxLockMinutes = 24 * 60;
+// Whether waking at `nowMs` locks, sleep having begun at `sleptAtMs` (UTC
+// ms; 0: unknown). An unknown clock, or one that went back, locks.
+bool lockDueAtWake(WakeLock lock, uint16_t minutes, int64_t sleptAtMs, int64_t nowMs);
+
+// What the PIN wait and the lock keep in RTC memory, which survives deep
+// sleep and restarts but not power loss (design D16). The memory isn't
+// cleared at boot, so it is used only if validLockRtc(); no initialisers,
+// so nothing clears it at start-up either.
+struct LockRtc {
+  uint32_t magic;
+  uint8_t pinFailures;  // wrong tries in a row
+  uint8_t locked;       // 1: the lock screen was shown and the PIN not yet entered
+  uint8_t armed;        // 1: a wake lock and a PIN were set when last saved
+  uint8_t reserved;
+  uint32_t pinWaitLeftMs;  // what was left of the PIN wait at savedAtMs
+  int64_t savedAtMs;       // UTC ms when saved (before sleep: the sleep start); 0: unknown
+};
+// Change this whenever LockRtc's layout or meaning changes: RTC memory
+// keeps the old record across a firmware update.
+constexpr uint32_t kLockRtcMagic = 0x504C4B31;  // "PLK1"
+bool validLockRtc(const LockRtc& rtc);
+// The wait left at `nowMs` of `waitLeftMs` saved at `savedAtMs` (UTC ms; 0:
+// unknown). The time asleep is taken off only when both are known and the
+// clock didn't go back; otherwise the whole wait is left.
+uint32_t pinWaitAfterSleep(uint32_t waitLeftMs, int64_t savedAtMs, int64_t nowMs);
+
 struct PinHash {
   uint32_t iterations = 0;  // 0: no PIN set
   uint8_t salt[kPinSaltSize] = {};

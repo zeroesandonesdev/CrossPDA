@@ -101,7 +101,12 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   if (page == SettingsPage::Security) {
     out[count++] = SettingRow::Pin;
     // With no PIN, private records are always shown (owner, 2026-12-12).
-    if (settings.typing.hasPin()) out[count++] = SettingRow::PrivateRecords;
+    if (settings.typing.hasPin()) {
+      out[count++] = SettingRow::PrivateRecords;
+      out[count++] = SettingRow::WakeLock;
+    }
+    out[count++] = SettingRow::OwnerInfo;
+    out[count++] = SettingRow::SdNote;
     return count;
   }
   if (page == SettingsPage::Typing) {
@@ -157,6 +162,8 @@ uint8_t settingChoiceCount(const SettingRow row) {
       return kRefreshEveryChoiceCount;
     case SettingRow::FirstWeekday:
       return 7;
+    case SettingRow::WakeLock:
+      return kWakeLockChoiceCount;
     default:
       return 0;
   }
@@ -200,6 +207,15 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return static_cast<uint8_t>(settings.weather.temperature);
     case SettingRow::WeatherWind:
       return static_cast<uint8_t>(settings.weather.wind);
+    case SettingRow::WakeLock:
+      switch (settings.typing.wakeLock) {
+        case WakeLock::Off:
+          return 0;
+        case WakeLock::EveryWake:
+          return 1;
+        default:
+          return static_cast<uint8_t>(2 + nearestChoice(kLockMinuteChoices, settings.typing.lockMinutes));
+      }
     default: {
       const bool* shown = filterOf(row, settings.home.timeline);
       return shown != nullptr && !*shown ? 1 : 0;
@@ -235,6 +251,14 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
       return kAreaSecurity;
     case SettingRow::DoubleSpaceStop:
       settings.typing.doubleSpaceStop = index == 0;
+      return kAreaSecurity;
+    case SettingRow::WakeLock:
+      if (index < 2) {
+        settings.typing.wakeLock = index == 0 ? WakeLock::Off : WakeLock::EveryWake;
+      } else {
+        settings.typing.wakeLock = WakeLock::AfterMinutes;
+        settings.typing.lockMinutes = kLockMinuteChoices[index - 2];
+      }
       return kAreaSecurity;
     case SettingRow::WeatherSource:
       // On keeps a hub source as it is: Hub and Both get their choices with sync.

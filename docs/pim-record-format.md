@@ -426,6 +426,9 @@ phone") is delivered by the hub and is not stored here.
 | 2 | auto-capitalise | `bool` | true |
 | 3 | double-space full stop | `bool` | true |
 | 4 | PIN | `bytes` | absent = no PIN. 52 bytes: `u32` PBKDF2-HMAC-SHA256 iterations (1–100,000; 10,000 when set by this firmware), a 16-byte random salt, then the 32-byte hash of the PIN's ASCII digits (4–8 of them). The digits are never stored. A field of another length or count is kept unchanged and read as a PIN no entry matches, so private records stay hidden; a new PIN or Remove replaces it. |
+| 5 | lock on wake | `u8` | 0 = off, 1 = every wake, 2 = after more than tag 6's minutes asleep. Used only with a readable PIN (tag 4). |
+| 6 | lock minutes | `u16` | 15, 1–1,440; the minutes asleep for tag 5's value 2. The Security page offers 1, 5, 15, 30, 60 and 240. |
+| 7 | owner information | `text` | absent = none. Up to 64 bytes of UTF-8 (longer is cut on a character), drawn on every sleep screen, e.g. "If found please call 07700 900000". |
 
 **Area 8, calendar views** (spec `pim-item-screens`):
 
@@ -439,7 +442,9 @@ phone") is delivered by the hub and is not stored here.
 | 6 | last mode used | `bool` | false = Events, true = Tasks; the Calendar reopens in it |
 
 Whether private records are shown is not stored: it is kept in RAM and
-cleared by sleep (`pim-apps-ui` design D16). Whether the last view used
+cleared by sleep (`pim-apps-ui` design D16). Whether the device is locked,
+when sleep began and the PIN's wrong tries are not stored either: they are
+kept in RTC memory, which survives sleep and restarts but not power loss. Whether the last view used
 stays on one device is decided with sync.
 
 **Area 9, new items** (spec `pim-item-screens` "New from a template"):

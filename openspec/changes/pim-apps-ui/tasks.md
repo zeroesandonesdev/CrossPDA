@@ -112,7 +112,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 ## 11. Lock, PIN and Private
 
 - [x] 11.1 Add the PIN (salted PBKDF2-SHA256 in the security settings), the PIN pad, Private records shown only after the PIN (flag in RAM), the Private choice in Details (moved from 6.2), with the Calendar's Show... choice for them (moved from 4.6), and the private status mark; verify PC tests for the hash check and the `pim-item-screens` Private scenarios in the emulator
-- [ ] 11.2 Add lock on wake and owner information on every sleep screen mode (hooks in the boot path and `SleepActivity`); state in the security screen that the SD card isn't encrypted; verify the `pim-security` scenarios in the emulator
+- [x] 11.2 Add lock on wake and owner information on every sleep screen mode (hooks in the boot path and `SleepActivity`); state in the security screen that the SD card isn't encrypted; verify the `pim-security` scenarios in the emulator
 
 ## 12. Import and export
 

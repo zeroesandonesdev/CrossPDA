@@ -167,11 +167,15 @@ struct ItemSettings {
 // (spec pim-security). One struct for the area, not one per topic: each
 // would keep the other's fields as unknown and write back an old copy.
 constexpr size_t kWordListNameMax = 32;
+constexpr size_t kOwnerInfoMax = 64;  // bytes of UTF-8: one line on the sleep screen
 struct TypingSettings {
   PString wordList{"en-GB"};  // the common-words file, /CrossPDA/words/<name>.txt
   bool autoCapitalise = true;
   bool doubleSpaceStop = true;
   PinHash pin;  // not set: no readable PIN
+  WakeLock wakeLock = WakeLock::Off;
+  uint16_t lockMinutes = kDefaultLockMinutes;  // with WakeLock::AfterMinutes, 1 to kMaxLockMinutes
+  PString owner;                               // drawn on every sleep screen; empty: none
   PVector<RawField> unknown;
   // A PIN field that couldn't be read is kept in `unknown`; it still counts
   // as a PIN (one no entry matches), so private records stay hidden.

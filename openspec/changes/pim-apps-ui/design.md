@@ -805,6 +805,25 @@ notices are kept in a state record for the Now block.
   (Current PIN, New PIN, Confirm, "PINs don't match"). No Quick Resume
   sleep frame is saved while a private record may be on screen.
 
+- **As built (11.2, 2026-12-12):** lock on wake (Off, Always, or after 1 min
+  to 4 h asleep; area 7 tags 5-6) covers the whole device and only applies
+  with a readable PIN. `LockRtc` (20 bytes, `RTC_NOINIT_ATTR`, magic and
+  range checked) keeps the sleep start, the locked and armed flags and the
+  wrong-PIN wait across sleep and restarts; the rules are pure functions in
+  `lib/PimUi` `PimWakeLock.*`. An invalid record on a cold boot locks (fails
+  closed); an unknown clock locks. The PIN pad is the first screen, with no
+  Back, app strip, control centre or Home, and shows the owner information;
+  status marks are hidden. Notices show over it: alarm-clock labels and
+  timers as usual, event alarms by time only, and a snooze from an event
+  saves no title. Unlocking opens the book or Home and leaves private items
+  hidden. With a lock armed no Quick Resume frame is kept. Owner
+  information (area 7 tag 7, 64 bytes) is drawn in a small box at the
+  bottom centre of every sleep screen (owner). A store that will not open
+  (no card, panic) cannot be locked; the flag stays for the next boot.
+  Power loss clears the wrong-PIN wait. For 10.4: hop wakes must not call
+  `noteSleep()` (it resets the sleep start) or show the lock, and a timer
+  wake counts as a sleep wake.
+
 ### D17. Imports run in a progress screen
 
 Importers in `lib/PimUi` parse line by line (vCard 3 and 4, the iCalendar subset

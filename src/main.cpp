@@ -56,6 +56,7 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #if CROSSPDA_PIM
+#include "activities/pim/PimLock.h"
 #include "activities/pim/PimNavigation.h"
 #include "activities/pim/PimService.h"
 #include "activities/pim/PimWeatherFetch.h"
@@ -91,6 +92,8 @@ static unsigned long allowSleepAt = 0;
 #if CROSSPDA_PIM
 // Set by setup(); loop() opens the store once the first screen has been painted.
 static bool pimOpenPending = false;
+// Set by setup() when the lock screen comes first; loop() logs when it is drawn.
+static bool pimLockFramePending = false;
 #endif
 
 // Fonts
@@ -609,7 +612,11 @@ static bool holdSleepWhileUsbPowered() {
 // Enter deep sleep mode
 void enterDeepSleep(bool fromTimeout = false) {
   HalPowerManager::Lock powerLock;  // Ensure we are at normal CPU frequency for sleep preparation
-  APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
+#if CROSSPDA_PIM
+  // On the lock screen the wake has not opened its book yet: keep it to open after the PIN.
+  if (!PimService::locked())
+#endif
+    APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
   // Light off first: plugin delivery and Sync On Sleep below can hold the device
   // awake for a long time. SETTINGS.frontlightOn keeps the preference for wake.
@@ -644,19 +651,22 @@ void enterDeepSleep(bool fromTimeout = false) {
   APP_STATE.saveToFile();
 #if CROSSPDA_PIM
   PIM_SERVICE.saveLearnedWordsNow();  // they are saved in batches
+  PIM_SERVICE.noteSleep();            // the sleep start, for lock on wake
 #endif
 
 #if CROSSPDA_PIM
   // No Quick Resume frame of a private record: the wake would show it with
-  // private records hidden again (spec pim-item-screens).
-  const bool privateOnScreen = activityManager.isOrganiserShown() && PimNavigation::mayShowPrivate();
+  // private records hidden again (spec pim-item-screens). None at all with
+  // a wake lock (spec pim-security).
+  const bool frameHidden =
+      (activityManager.isOrganiserShown() && PimNavigation::mayShowPrivate()) || pim_lock::hidesSleepFrame();
 #else
-  constexpr bool privateOnScreen = false;
+  constexpr bool frameHidden = false;
 #endif
 
   activityManager.goToSleep(fromTimeout);
 
-  if (isQuickResumeSleep && !privateOnScreen) {
+  if (isQuickResumeSleep && !frameHidden) {
     saveSleepFrameBuffer();
   } else if (Storage.exists(SLEEP_FRAME_FILE)) {
     // A stale Quick Resume frame must not replace the selected sleep screen during wake.
@@ -690,6 +700,34 @@ void enterDeepSleep(bool fromTimeout = false) {
   LOG_DBG("MAIN", "Entering deep sleep");
 
   powerManager.startDeepSleep(gpio, wakeOnHeldButton);
+}
+
+#if CROSSPDA_PIM
+// Opens the store before the first screen, its backup check left for after
+// it; true if the lock screen must come first.
+static bool openStoreForLock() {
+  PIM_SERVICE.begin(/*backupLater=*/true);
+  return PIM_SERVICE.lockDueAtWake();
+}
+#endif
+
+// A wake opens the book read at sleep, or Home: Home if no book is open, the
+// last sleep was not from the reader, Back is held, or the reader crashed
+// on its last load (readerActivityLoadCount > 0).
+// Always inlined, so builds without the organiser compile to the same code.
+[[gnu::always_inline]] static inline void routeWake(const bool needsWakeRefresh,
+                                                    const bool allowFastInitialReaderRefresh) {
+  if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
+      mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {
+    activityManager.goHome(HomeMenuItem::NONE, needsWakeRefresh);
+    return;
+  }
+  // Clear app state to avoid getting into a boot loop if the epub doesn't load
+  const auto path = APP_STATE.openEpubPath;
+  APP_STATE.openEpubPath = "";
+  APP_STATE.readerActivityLoadCount++;
+  APP_STATE.saveToFile();
+  activityManager.goToReader(path, allowFastInitialReaderRefresh);
 }
 
 void setupDisplayAndFonts(bool seamless = false) {
@@ -950,6 +988,20 @@ void setup() {
 
   setupDisplayAndFonts(resume != BootResume::Splash);
 
+#if CROSSPDA_PIM
+  // Skipped after a panic or in recovery, so a store that crashes on open can't crash every boot.
+  const bool pimMayOpen = !recoveryFirmwareMode && !rebootedFromPanic;
+  // Lock on wake (design D16): when the lock may be due the store opens
+  // before the first screen, so the PIN and the lock setting are read
+  // before anything is drawn. The splash shows no PIM data, so on that path
+  // it opens after the splash.
+  const bool pimOpensEarly = pimMayOpen && PimService::lockMayBeDue(isSleepWake, resume == BootResume::Silent);
+  bool lockDue = false;
+  if (pimOpensEarly && resume != BootResume::Splash) lockDue = openStoreForLock();
+#else
+  constexpr bool lockDue = false;
+#endif
+
   switch (resume) {
     case BootResume::Silent:
       // Splash skipped: the routing block below picks the target activity; the
@@ -961,7 +1013,7 @@ void setup() {
       // us in a splashless-with-no-frame loop on the next boot.
       APP_STATE.showBootScreen = true;
       APP_STATE.saveToFile();
-      if (Storage.exists(SLEEP_FRAME_FILE) && loadSleepFrameBuffer()) {
+      if (!lockDue && Storage.exists(SLEEP_FRAME_FILE) && loadSleepFrameBuffer()) {
         if (gpio.deviceIsX3()) {
           // begin() clears the X3 controller RAM, so restore the saved frame as
           // the baseline for the first reader paint without refreshing the panel.
@@ -978,6 +1030,10 @@ void setup() {
       activityManager.goToBoot();
       break;
   }
+#if CROSSPDA_PIM
+  if (pimOpensEarly && resume == BootResume::Splash) lockDue = openStoreForLock();
+  pimLockFramePending = lockDue;
+#endif
 
   // Output polarity is resolved per render by ActivityManager (night mode
   // inverts only the reading surfaces), so nothing to restore here.
@@ -989,6 +1045,19 @@ void setup() {
   } else if (rebootedFromPanic) {
     // If we rebooted from a panic, go to crash report screen to show the panic info
     activityManager.goToCrashReport();
+#if CROSSPDA_PIM
+  } else if (lockDue) {
+    // The PIN pad over the sleep screen; the PIN opens what the wake would
+    // have, or Home after a silent reboot (its target may be stale).
+    const bool silent = resume == BootResume::Silent;
+    activityManager.replaceActivity(pim_lock::lockScreen(renderer, mappedInputManager, [silent] {
+      if (silent) {
+        activityManager.goHome();
+      } else {
+        routeWake(false, false);
+      }
+    }));
+#endif
   } else if (resume == BootResume::Silent && snapshotTarget == SILENT_REBOOT_TARGET_READER &&
              !APP_STATE.openEpubPath.empty()) {
     activityManager.goToReader(APP_STATE.openEpubPath);
@@ -1004,18 +1073,8 @@ void setup() {
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
-  } else if (APP_STATE.openEpubPath.empty() || !APP_STATE.lastSleepFromReader ||
-             mappedInputManager.isPressed(MappedInputManager::Button::Back) || APP_STATE.readerActivityLoadCount > 0) {
-    // Boot to home screen if no book is open, last sleep was not from reader, back button is held, or reader activity
-    // crashed (indicated by readerActivityLoadCount > 0)
-    activityManager.goHome(HomeMenuItem::NONE, needsWakeRefresh);
   } else {
-    // Clear app state to avoid getting into a boot loop if the epub doesn't load
-    const auto path = APP_STATE.openEpubPath;
-    APP_STATE.openEpubPath = "";
-    APP_STATE.readerActivityLoadCount++;
-    APP_STATE.saveToFile();
-    activityManager.goToReader(path, allowFastInitialReaderRefresh);
+    routeWake(needsWakeRefresh, allowFastInitialReaderRefresh);
   }
 
   if (resume == BootResume::Silent) {
@@ -1033,8 +1092,7 @@ void setup() {
   }
 
 #if CROSSPDA_PIM
-  // Skipped after a panic or in recovery, so a store that crashes on open can't crash every boot.
-  pimOpenPending = !recoveryFirmwareMode && !rebootedFromPanic;
+  pimOpenPending = pimMayOpen && !pimOpensEarly;
 #endif
 
   mappedInputManager.beginPowerInput(!isSilentReboot || suppressRestartPower, mappedInputManager.isPowerHeld());
@@ -1331,10 +1389,24 @@ void loop() {
 
 #if CROSSPDA_PIM
   // Screens are painted from loop(), so the store waits for the first frame: a wake shows its page first.
-  if (pimOpenPending && activityManager.renderedFrameCount() > 0) {
-    pimOpenPending = false;
+  if (activityManager.renderedFrameCount() > 0) {
+    if (pimLockFramePending) {
+      pimLockFramePending = false;
+      LOG_INF("PIM", "Lock screen drawn %lu ms after boot", millis());
+    }
     const unsigned long pimStart = millis();
-    PIM_SERVICE.begin();
+    if (pimOpenPending) {
+      pimOpenPending = false;
+      PIM_SERVICE.begin();
+      // A lock the early check let through (no valid record on a deep-sleep
+      // wake): the lock screen before any PIM data.
+      if (PIM_SERVICE.lockDueAtWake()) {
+        activityManager.replaceActivity(
+            pim_lock::lockScreen(renderer, mappedInputManager, [] { activityManager.goHome(); }));
+      }
+    } else {
+      PIM_SERVICE.runPendingBackup();  // after an early open
+    }
     lastActivityTime += millis() - pimStart;  // not idle time
   }
 #endif
