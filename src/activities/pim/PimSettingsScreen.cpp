@@ -14,10 +14,10 @@
 #include <memory>
 
 #include "NotebookPickerScreen.h"
+#include "PimEditorActivity.h"
 #include "PimNavigation.h"
 #include "PimRowText.h"
 #include "PimService.h"
-#include "activities/util/KeyboardEntryActivity.h"
 
 namespace fui = freeink::ui;
 using pim::ui::SettingRow;
@@ -512,8 +512,9 @@ void PimSettingsScreen::choosePin() {
 void PimSettingsScreen::editOwnerInfo() {
   if (!PIM_SERVICE.isOpen()) return;
   const pim::PString& owner = PIM_SERVICE.settings().typing.owner;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(
-      renderer, mappedInput, tr(STR_PIM_OWNER_INFO), std::string(owner.c_str(), owner.size()), pim::ui::kOwnerInfoMax);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_OWNER_INFO),
+                                                       std::string(owner.c_str(), owner.size()),
+                                                       PimEditorActivity::Mode::Title, pim::ui::kOwnerInfoMax);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: owner keyboard");
     return;

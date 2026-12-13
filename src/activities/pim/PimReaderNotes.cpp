@@ -24,6 +24,8 @@ bool sendHighlight(const std::string& path, const std::string& book, const std::
   return sent;
 }
 
+void copyHighlight(const std::string& text) { PIM_SERVICE.setClipboard(text.data(), text.size()); }
+
 }  // namespace pim_reader
 
 #endif  // CROSSPDA_PIM

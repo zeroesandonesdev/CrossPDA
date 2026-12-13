@@ -119,4 +119,33 @@ void contactCopyText(const PString& name, const PString& subtitle, const PVector
   appendCut(out, plain.data(), plain.size(), kClipboardMax);
 }
 
+bool pasteSingleLine(std::string& text, size_t& cursor, const char* clip, const size_t length,
+                     const size_t maxLength) {
+  const size_t max = maxLength != 0 ? maxLength : kClipboardMax;
+  if (cursor > text.size() || text.size() >= max) return false;
+  const size_t room = max - text.size();
+  // Cleaned up to a few bytes past the room, enough to cut between characters.
+  std::string line;
+  line.reserve(std::min(length, room + 4));
+  size_t i = 0;
+  for (; i < length && line.size() < room + 4; ++i) {
+    const auto c = static_cast<unsigned char>(clip[i]);
+    if (c == '\r' && i + 1 < length && clip[i + 1] == '\n') continue;  // CR LF: the LF makes the space
+    if (c == '\r' || c == '\n' || c == '\t') {
+      line.push_back(' ');
+    } else if (c >= 0x20 && c != 0x7F) {
+      line.push_back(static_cast<char>(c));
+    }
+  }
+  // A clip ending in a line break leaves no trailing space.
+  if (i == length) {
+    while (!line.empty() && line.back() == ' ' && (clip[length - 1] == '\n' || clip[length - 1] == '\r')) line.pop_back();
+  }
+  const size_t kept = utf8Cut(line.data(), line.size(), room);
+  if (kept == 0) return false;
+  text.insert(cursor, line.data(), kept);
+  cursor += kept;
+  return true;
+}
+
 }  // namespace pim::ui

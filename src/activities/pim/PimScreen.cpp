@@ -428,8 +428,10 @@ uint8_t PimScreen::searchRoleOf(const AppSlot app) {
 
 void PimScreen::askSearchText(const pim::PString& start, std::function<void(const pim::PString&)> onQuery) {
   if (!PIM_SERVICE.isOpen()) return;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(
-      renderer, mappedInput, tr(STR_SEARCH), std::string(start.c_str(), start.size()), kSearchMax, InputType::Text);
+  // The organiser's editor, for Paste (design D38); no typing aids in a search.
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_SEARCH),
+                                                       std::string(start.c_str(), start.size()),
+                                                       PimEditorActivity::Mode::Title, kSearchMax, false);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: search keyboard");
     return;

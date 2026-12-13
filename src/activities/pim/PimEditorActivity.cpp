@@ -31,9 +31,10 @@ constexpr int kSide = 16;
 constexpr int kMinGap = 6;
 constexpr int kPanelPadding = 4;
 
-// Body mode, above the keys (design D11 layout).
+// Above the keys (design D11 layout): the format row (Body mode only), then a
+// band always kept for the word suggestions or the Copy/Cut/Paste bar.
 constexpr int kFormatHeight = 48;
-constexpr int kSuggestHeight = 64;  // the word suggestions, with typing aids
+constexpr int kSuggestHeight = 64;
 // Suggestions are looked up once typing pauses this long, so the card reads
 // never delay a key.
 constexpr unsigned long kSuggestPauseMs = 250;
@@ -72,6 +73,7 @@ void PimEditorActivity::onEnter() {
   {
     RenderLock lock;
     buildLayer();
+    canPaste = PIM_SERVICE.hasClipboard();
     if (mode == Mode::Body) {
       // The body moves to PSRAM; the copy it came in is freed.
       const bool opened = area.doc().open(text.data(), text.size());
@@ -85,7 +87,6 @@ void PimEditorActivity::onEnter() {
         return;
       }
       area.doc().setCaret(pim::ui::DocPos{area.doc().lineCount() - 1, UINT32_MAX});
-      canPaste = PIM_SERVICE.hasClipboard();
       refreshArea();
     } else {
       text.reserve(maxLength);  // one block for the whole edit, not a copy per doubling
@@ -143,10 +144,8 @@ fui::Rect PimEditorActivity::keyboardRect() const {
                    static_cast<int16_t>(pageHeight - y)};
 }
 
-// Body mode always has the bar, as Copy, Cut and Paste use it.
-int PimEditorActivity::suggestTop() const {
-  return keyboardRect().y - (typingAids || mode == Mode::Body ? kSuggestHeight : 0);
-}
+// The bar is always there, as Copy, Cut and Paste use it.
+int PimEditorActivity::suggestTop() const { return keyboardRect().y - kSuggestHeight; }
 
 int PimEditorActivity::formatRowTop() const { return suggestTop() - kFormatHeight; }
 
@@ -189,6 +188,7 @@ void PimEditorActivity::scrollToCursor() {
   if (line >= firstLine + static_cast<uint32_t>(a.lines)) firstLine = line - a.lines + 1;
   const auto lastFirst = static_cast<uint32_t>(std::max<int>(0, static_cast<int>(lines.size()) - a.lines));
   firstLine = std::min(firstLine, lastFirst);
+  clipMenu = false;  // every Title mode change comes here: it hides the Copy and Paste bar
 }
 
 bool PimEditorActivity::insert(const char* out) {
@@ -308,9 +308,27 @@ bool PimEditorActivity::format(const Format button) {
   return changed;
 }
 
-bool PimEditorActivity::clipBarShown() const { return mode == Mode::Body && (clipMenu || area.doc().hasSelection()); }
+bool PimEditorActivity::clipBarShown() const {
+  return clipMenu || (mode == Mode::Body && area.doc().hasSelection());
+}
 
 bool PimEditorActivity::clipAction(const ClipSlot slot) {
+  if (mode == Mode::Title) {
+    // Copy takes the whole field; Paste goes in at the caret as one line.
+    if (slot == kCopySlot && !text.empty()) {
+      PIM_SERVICE.setClipboard(text.data(), text.size());
+      RenderLock lock;
+      canPaste = PIM_SERVICE.hasClipboard();
+      clipMenu = false;
+      return true;
+    }
+    if (slot != kPasteSlot || !canPaste) return false;
+    const pim::PString& clip = PIM_SERVICE.clipboard();
+    RenderLock lock;
+    if (!pim::ui::pasteSingleLine(text, cursor, clip.data(), clip.size(), maxLength)) return false;
+    rewrap();
+    return true;
+  }
   pim::ui::StyledDoc& doc = area.doc();
   if (slot == kPasteSlot) {
     if (!canPaste) return false;
@@ -532,7 +550,7 @@ bool PimEditorActivity::touchText(const bool pressedDown, const int downX, const
     longPressed = false;
     bool start = false;
     RenderLock lock;
-    if (area.handleAt(downX, downY, start)) {
+    if (mode == Mode::Body && area.handleAt(downX, downY, start)) {
       dragging = true;
       dragStart = start;
       return true;
@@ -569,7 +587,12 @@ bool PimEditorActivity::touchText(const bool pressedDown, const int downX, const
     return false;
   }
   if (millis() - touchAt < kLongPressMs) return false;
-  {
+  if (mode == Mode::Title) {
+    // The caret goes there, then Copy (the whole field) and Paste.
+    placeCursor(touchX, touchY);
+    RenderLock lock;
+    clipMenu = canPaste || !text.empty();
+  } else {
     RenderLock lock;
     area.doc().selectWord(area.posAt(touchX, touchY));
     refreshArea();
@@ -608,7 +631,7 @@ void PimEditorActivity::loop() {
       millis() - typedAt >= kSuggestPauseMs && refreshSuggestions()) {
     requestUpdate();
   }
-  if (mode == Mode::Body && touchText(pressEdge, pressX, pressY, inContact, heldX, heldY)) return;
+  if (touchText(pressEdge, pressX, pressY, inContact, heldX, heldY)) return;
 
   const Area a = textArea();
   if (tapped && tapY >= a.top && tapY < a.bottom) {
@@ -767,8 +790,10 @@ void PimEditorActivity::drawClipBar() const {
   const Rect content = UITheme::getContentArea(renderer);
   const int top = suggestTop();
   const int fontId = pim_text::fontFor(TextFont::Body);
-  const bool selected = area.doc().hasSelection();
-  const char* labels[kClipSlots] = {selected ? tr(STR_PIM_COPY) : nullptr, selected ? tr(STR_PIM_CUT) : nullptr,
+  // Title mode copies the whole field and has no Cut.
+  const bool selected = mode == Mode::Body && area.doc().hasSelection();
+  const bool copy = mode == Mode::Body ? selected : !text.empty();
+  const char* labels[kClipSlots] = {copy ? tr(STR_PIM_COPY) : nullptr, selected ? tr(STR_PIM_CUT) : nullptr,
                                     canPaste ? tr(STR_PIM_PASTE) : nullptr};
   renderer.drawLine(content.x, top, content.x + content.width - 1, top, true);
   for (int i = 0; i < kClipSlots; ++i) {

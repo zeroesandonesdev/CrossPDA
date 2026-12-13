@@ -5,6 +5,7 @@
 #include <PimItem.h>
 
 #include <cstddef>
+#include <string>
 
 #include "PimContacts.h"
 #include "PimStyledEdit.h"
@@ -39,5 +40,13 @@ void itemCopyText(const PString& title, const PString& body, PString& out);
 // notes after a blank line. `labels` has one label per line.
 void contactCopyText(const PString& name, const PString& subtitle, const PVector<ContactLine>& lines,
                      const char* const* labels, const PString& notes, PString& out);
+
+// Paste into a one-line field: inserts `clip` into `text` at `cursor` and
+// moves `cursor` past it. Line breaks and tabs become spaces (CR LF one
+// space), other control characters are dropped, and the paste is cut between
+// characters so `text` stays within `maxLength` bytes (0: no field limit,
+// only the clipboard's size). A trailing line break adds no space. False if
+// nothing went in.
+bool pasteSingleLine(std::string& text, size_t& cursor, const char* clip, size_t length, size_t maxLength);
 
 }  // namespace pim::ui

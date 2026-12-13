@@ -12,6 +12,9 @@ namespace pim_reader {
 bool sendHighlight(const std::string& path, const std::string& book, const std::string& author,
                    const std::string& chapter, const std::string& text);
 
+// Puts the selected text on the clipboard (design D38), cut to its limit.
+void copyHighlight(const std::string& text);
+
 }  // namespace pim_reader
 
 #endif  // CROSSPDA_PIM

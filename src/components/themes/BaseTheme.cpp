@@ -1078,6 +1078,7 @@ void BaseTheme::drawSelectionActions(const GfxRenderer& renderer, const Rect rec
       tr(STR_BOOKMARK_OPTION),
 #if CROSSPDA_PIM
       tr(STR_PIM_NOTES),  // Send to Notes (spec reader-to-notes)
+      tr(STR_PIM_COPY),   // onto the organiser's clipboard (design D38)
 #endif
   };
   for (int i = 0; i < count; ++i) {

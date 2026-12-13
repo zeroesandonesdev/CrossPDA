@@ -2,6 +2,27 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-13 (17.2 copy and paste: books and single-line fields)
+
+- Built by a forked agent, checked here. Reader selection bar: a 5th button,
+  Copy, after Notes (organiser builds only; X4/X3 unchanged); copies the
+  same text as Notes and shows "Done". Single-line fields: a long press
+  shows Copy (whole field) and Paste (`pim::ui::pasteSingleLine`).
+- Decided: rather than hook CrossPoint's shared keyboard, the organiser
+  fields that used it (search, owner info, alarm label, place rename) moved
+  to the organiser editor's title mode. The last three now get typing aids
+  (capital at the start, suggestions); search keeps them off. Date fields,
+  the PIN pad and CrossPoint's own fields (Wi-Fi, OPDS) get no Paste. The
+  suggestion band is kept in title mode too (64 px less text in fields
+  without typing aids).
+- Review (one), nothing blocking. Fixed here: stale comments, a trailing
+  line break no longer leaves a space (new test).
+- Emulator (store restored): Copy on a word in "My Clippings" showed
+  "Done"; Paste into a new task's title and into Search; the search ran.
+  Not checked: a long language's labels in the 5-button bar, landscape.
+- 1,883 PC tests pass; clipping test passes. default 5,480,861 B (0 B);
+  x4pro 5,911,046 B (+360 B).
+
 ## 2026-12-12 (17.1 copy and paste: clipboard, note editor, Details)
 
 - Owner asked for Android-style copy and paste. Choices: RAM only (cleared

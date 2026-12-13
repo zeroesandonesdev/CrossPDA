@@ -286,3 +286,59 @@ TEST(PimClipboard, PasteRefusedForPsramChangesNothing) {
   EXPECT_EQ(bodyOf(doc), "keep this");
   EXPECT_TRUE(doc.hasSelection());
 }
+
+// One-line fields (17.2).
+TEST(PimClipboard, SingleLinePasteGoesInAtTheCaret) {
+  std::string text = "Buy milk";
+  size_t cursor = 4;  // after "Buy "
+  const char clip[] = "oat ";
+  EXPECT_TRUE(pasteSingleLine(text, cursor, clip, strlen(clip), 40));
+  EXPECT_EQ(text, "Buy oat milk");
+  EXPECT_EQ(cursor, 8u);
+}
+
+TEST(PimClipboard, SingleLinePasteTurnsBreaksAndTabsIntoSpaces) {
+  std::string text;
+  size_t cursor = 0;
+  const char clip[] = "a\nb\r\nc\td\re\x01" "f";
+  EXPECT_TRUE(pasteSingleLine(text, cursor, clip, strlen(clip), 40));
+  EXPECT_EQ(text, "a b c d ef");
+  EXPECT_EQ(cursor, text.size());
+}
+
+TEST(PimClipboard, SingleLinePasteIsCutBetweenCharacters) {
+  std::string text = "ab";
+  size_t cursor = 2;
+  const char clip[] = "x\xC3\xA9y";  // "xéy": é is two bytes
+  EXPECT_TRUE(pasteSingleLine(text, cursor, clip, strlen(clip), 4));
+  EXPECT_EQ(text, "abx");  // é would pass the limit, so it and the rest are left out
+  EXPECT_EQ(cursor, 3u);
+}
+
+TEST(PimClipboard, SingleLinePasteIntoAFullFieldDoesNothing) {
+  std::string text = "full";
+  size_t cursor = 1;
+  const char clip[] = "more";
+  EXPECT_FALSE(pasteSingleLine(text, cursor, clip, strlen(clip), 4));
+  EXPECT_EQ(text, "full");
+  EXPECT_EQ(cursor, 1u);
+  const char breaks[] = "\x01\x02";
+  EXPECT_FALSE(pasteSingleLine(text, cursor, breaks, strlen(breaks), 40));  // nothing printable
+}
+
+TEST(PimClipboard, SingleLinePasteOfALongClipboardKeepsTheRoom) {
+  std::string text;
+  size_t cursor = 0;
+  const std::string clip(kClipboardMax, 'z');
+  EXPECT_TRUE(pasteSingleLine(text, cursor, clip.data(), clip.size(), 100));
+  EXPECT_EQ(text.size(), 100u);
+}
+
+TEST(PimClipboard, SingleLinePasteDropsTrailingBreak) {
+  std::string text = "ab";
+  size_t cursor = 2;
+  const char* clip = " cd\r\n";
+  EXPECT_TRUE(pim::ui::pasteSingleLine(text, cursor, clip, strlen(clip), 40));
+  EXPECT_EQ(text, "ab cd");
+  EXPECT_EQ(cursor, 5u);
+}

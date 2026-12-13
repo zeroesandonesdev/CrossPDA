@@ -132,7 +132,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 ## 17. Copy and paste (owner, 2026-12-12; D38)
 
 - [x] 17.1 Add the clipboard (`PimService`, PSRAM, 64 KB, cleared on sleep), Copy and Cut in the styled note editor, Paste at the caret there, and "Copy text" in Details for notes, tasks, events and contacts; verify PC tests for the clipboard and text extraction and an emulator copy from one note into another
-- [ ] 17.2 Add Copy to the reader's selection buttons and Paste (and Copy) in single-line fields; verify the `pim-text-entry` "Copy and paste" scenarios in the emulator, including a book sentence pasted into a note and a title
+- [x] 17.2 Add Copy to the reader's selection buttons and Paste (and Copy) in single-line fields; verify the `pim-text-entry` "Copy and paste" scenarios in the emulator, including a book sentence pasted into a note and a title
 
 ## 15. Offline and integration
 

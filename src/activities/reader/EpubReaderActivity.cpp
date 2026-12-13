@@ -734,6 +734,15 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       requestUpdate();
       return;
     }
+    if (clipping.action == ClippingResult::Action::Copy) {
+      // Onto the organiser's clipboard (design D38); the page stays.
+      pim_reader::copyHighlight(clipping.text);
+      clippingMessage = StrId::STR_DONE;
+      showClippingMessage = true;
+      clippingMessageTime = millis();
+      requestUpdate();
+      return;
+    }
 #endif
     const uint16_t paragraphIndex =
         section ? section->getParagraphIndexForPage(startPage).value_or(UINT16_MAX) : UINT16_MAX;

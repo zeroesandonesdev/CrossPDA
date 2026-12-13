@@ -36,6 +36,7 @@ constexpr ClippingResult::Action SELECTION_ACTIONS[] = {
     ClippingResult::Action::Bookmark,
 #if CROSSPDA_PIM
     ClippingResult::Action::Notes,
+    ClippingResult::Action::Copy,
 #endif
 };
 static_assert(sizeof(SELECTION_ACTIONS) / sizeof(SELECTION_ACTIONS[0]) == ClipSelectionActivity::kSelectionActionCount,
@@ -709,6 +710,7 @@ Rect ClipSelectionActivity::actionRect() const {
       renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION)),
 #if CROSSPDA_PIM
       renderer.getTextWidth(font, tr(STR_PIM_NOTES)),
+      renderer.getTextWidth(font, tr(STR_PIM_COPY)),
 #endif
   });
   const int padding = metrics.menuSpacing;

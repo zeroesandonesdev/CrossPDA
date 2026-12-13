@@ -17,7 +17,8 @@
 
 // The organiser's note editor (design D11), on the keyboard copied from
 // KeyboardEntryActivity. Two modes:
-// - Title: one line of plain text; OK saves.
+// - Title: one line of plain text; OK saves. A long press puts the caret
+//   there and offers Copy (the whole field) and Paste in the bar (D38).
 // - Body: a Markdown body shown formatted with its markers hidden
 //   (StyledTextArea), an Enter key, a formatting row (Bold, Italic,
 //   Underline, Bulleted list, Checkbox, Heading). A long press selects a
@@ -65,7 +66,7 @@ class PimEditorActivity final : public Activity {
   void buildLayer();
   bool activate(int16_t value, bool longPress);
   bool format(Format button);
-  // Body mode: Copy, Cut or Paste, by its slot in the bar.
+  // Copy, Cut or Paste, by its slot in the bar (Title mode: no Cut).
   enum ClipSlot : uint8_t { kCopySlot, kCutSlot, kPasteSlot };
   static constexpr int kClipSlots = kPasteSlot + 1;
   bool clipAction(ClipSlot slot);
@@ -81,7 +82,7 @@ class PimEditorActivity final : public Activity {
   bool acceptSuggestion(size_t index);
   // Two spaces after a word: the first becomes a full stop. True if it did.
   bool fullStop();
-  // Body mode: long presses and handle drags in the text. True if it used the touch.
+  // Long presses in the text, and in Body mode handle drags. True if it used the touch.
   bool touchText(bool pressedDown, int downX, int downY, bool inContact, int heldX, int heldY);
 
   // Under the render lock.
@@ -117,13 +118,14 @@ class PimEditorActivity final : public Activity {
   // Body mode.
   StyledTextArea area;
   // Read by render() under the render lock: the clipboard has text, and a
-  // long press asked for Paste (until the next change).
+  // long press asked for the Copy/Paste bar (until the next change).
   bool canPaste = false;
   bool clipMenu = false;
   // The top of the screen band to push next; INT_MAX pushes it all.
   int changedTop = INT_MAX;
   bool firstDraw = true;
-  // Touches in the text: a long press selects a word; a selection end can be dragged.
+  // Touches in the text: a long press selects a word in Body mode (a selection
+  // end can be dragged) or shows the Copy/Paste bar in Title mode.
   bool touchDown = false;
   int touchX = 0;
   int touchY = 0;

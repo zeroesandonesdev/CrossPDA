@@ -1711,3 +1711,18 @@ allocator, capped at 64 KB; a copy that would pass the cap keeps the first
   1.7 ms on the PC) and checks PSRAM for everything it allocates before
   changing anything. Cut is refused when the selection is over 64 KB, so no
   text is lost. The Details confirmation is the existing modal message.
+- **As built (17.2):** the reader's selection bar gains a 5th button, Copy,
+  after Notes (organiser builds; about 80 px wide each in portrait, labels
+  wrap to two lines; four buttons when Lookup is absent); it copies the same
+  text as Notes and shows the reader's short "Done" message. In single-line
+  fields a long press shows the same bar: Copy (the whole field) and Paste
+  (`pim::ui::pasteSingleLine`: at the caret, breaks and tabs to spaces, cut
+  between characters to the field's byte limit). The organiser fields that
+  used CrossPoint's keyboard (search, owner info, alarm label, place rename)
+  moved to the organiser editor's title mode so they get Paste with no
+  shared-code change; search keeps typing aids off, the other three now get
+  them (capital at the start, suggestions). Left on CrossPoint's keyboard,
+  without Paste: the date fields (short, numeric), the PIN pad, and
+  CrossPoint's own fields (Wi-Fi, OPDS, passwords). The suggestion band is
+  now kept in title mode too, so fields without typing aids (search, phone,
+  email) have 64 px less text area.

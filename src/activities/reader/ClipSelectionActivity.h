@@ -17,9 +17,9 @@
 
 class ClipSelectionActivity final : public Activity {
  public:
-  // Lookup, Clip, Bookmark, and on organiser builds Send to Notes.
+  // Lookup, Clip, Bookmark, and on organiser builds Send to Notes and Copy.
 #if CROSSPDA_PIM
-  static constexpr int kSelectionActionCount = 4;
+  static constexpr int kSelectionActionCount = 5;
 #else
   static constexpr int kSelectionActionCount = 3;
 #endif

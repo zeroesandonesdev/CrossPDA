@@ -9,9 +9,9 @@
 #include <algorithm>
 #include <cstdio>
 
+#include "PimEditorActivity.h"
 #include "PimService.h"
 #include "PimWeatherFetch.h"
-#include "activities/util/KeyboardEntryActivity.h"
 
 namespace fui = freeink::ui;
 
@@ -319,9 +319,9 @@ void WeatherPlacesScreen::renamePlace(const size_t index) {
   const pim::ui::WeatherSettings& weather = PIM_SERVICE.settings().weather;
   if (index >= weather.places.size()) return;
   const pim::PString& name = weather.places[index].name;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_RENAME),
-                                                           std::string(name.c_str(), name.size()),
-                                                           pim::ui::kPlaceNameMax, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_RENAME),
+                                                       std::string(name.c_str(), name.size()),
+                                                       PimEditorActivity::Mode::Title, pim::ui::kPlaceNameMax);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: rename keyboard");
     return;

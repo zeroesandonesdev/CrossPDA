@@ -18,10 +18,10 @@
 
 #include "PimClockIcons.h"
 #include "PimDeviceTime.h"
+#include "PimEditorActivity.h"
 #include "PimNavigation.h"
 #include "PimRowText.h"
 #include "PimService.h"
-#include "activities/util/KeyboardEntryActivity.h"
 #include "components/UIScale.h"
 #include "fontIds.h"
 #include "util/Timezones.h"
@@ -458,9 +458,9 @@ void ClockScreen::editLabel(const size_t index) {
   const ClockSettings& clock = PIM_SERVICE.settings().clock;
   if (index >= clock.alarms.size()) return;
   const pim::PString& label = clock.alarms[index].label;
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_PIM_LABEL),
-                                                           std::string(label.c_str(), label.size()),
-                                                           pim::ui::kAlarmLabelMax, InputType::Text);
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_LABEL),
+                                                       std::string(label.c_str(), label.size()),
+                                                       PimEditorActivity::Mode::Title, pim::ui::kAlarmLabelMax);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: alarm label keyboard");
     return;
