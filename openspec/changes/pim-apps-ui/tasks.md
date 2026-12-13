@@ -134,6 +134,14 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 - [x] 17.1 Add the clipboard (`PimService`, PSRAM, 64 KB, cleared on sleep), Copy and Cut in the styled note editor, Paste at the caret there, and "Copy text" in Details for notes, tasks, events and contacts; verify PC tests for the clipboard and text extraction and an emulator copy from one note into another
 - [x] 17.2 Add Copy to the reader's selection buttons and Paste (and Copy) in single-line fields; verify the `pim-text-entry` "Copy and paste" scenarios in the emulator, including a book sentence pasted into a note and a title
 
+## 18. Selection popup, Look Up and Share (owner, 2026-12-13; D39; planned, not approved to build)
+
+- [ ] 18.1 Replace the word-strip Copy/Cut with a selection popup in the note editor (Cut, Copy) and make Paste a clipboard icon at the end of the suggestion strip, in the editor and one-line fields; verify PC tests for the popup placement and an emulator copy, cut and paste
+- [ ] 18.2 Add Look Up to the popup using the organiser's open dictionary and CrossPoint's definition screen, hidden without a dictionary; verify the "Looking up a word in a note" scenario in the emulator
+- [ ] 18.3 Add Share (Note, Task, Event, Contact, then New or Add to through the link search); verify PC tests for the new-item and add-to text rules and the "Adding to a contact" scenario in the emulator
+- [ ] 18.4 Add a long press on a word in note, task, event and contact views, with the popup (Copy, Look Up, Share); verify in the emulator
+- [ ] 18.5 Make the book's selection bar Look Up, Clip, Bookmark, Copy, Share (organiser builds), with Notes moving into Share; verify the "A task from a book" scenario and the clipping selection test
+
 ## 15. Offline and integration
 
 - [ ] 15.1 Show an offline state on every network feature (weather, place search, sync, update checks, clock correction) and the offline status mark; verify the `pim-offline` scenarios in the emulator, which is always offline

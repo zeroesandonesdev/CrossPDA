@@ -2,6 +2,22 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-13 (planned: selection popup, Look Up and Share, group 18)
+
+- Owner asked whether a long press could look a word up anywhere, then for
+  a popup on a selection (Cut, Copy, Look Up, Share) and Paste as a
+  clipboard icon in the suggestion strip instead of a word slot. Planned
+  only (owner: "Just plan it"); not approved to build.
+- Owner choices: Share is Note, Task, Event, Contact, then New or Add to;
+  it works in the note editor, item views and books; in books Share, Note
+  is New / Add to like everywhere else (13.1's Notes button and its
+  one-note-per-book setting go); after New, notes and tasks stay with
+  "Done", events and contacts open in their editor.
+- Plan: pim-text-entry "Selection actions" and a Paste-icon line in "Copy
+  and paste"; reader-to-notes amended (New or Add to replaces the
+  one-note-per-book setting); design D39; tasks 18.1-18.5. X4/X3: about
+  two new labels (Share, Add to), about 168 B of the 250 B left.
+
 ## 2026-12-13 (17.2 copy and paste: books and single-line fields)
 
 - Built by a forked agent, checked here. Reader selection bar: a 5th button,

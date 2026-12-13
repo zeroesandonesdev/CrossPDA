@@ -1726,3 +1726,50 @@ allocator, capped at 64 KB; a copy that would pass the cap keeps the first
   CrossPoint's own fields (Wi-Fi, OPDS, passwords). The suggestion band is
   now kept in title mode too, so fields without typing aids (search, phone,
   email) have 64 px less text area.
+
+### D39. Selection popup, Look Up and Share (owner, 2026-12-13; planned)
+
+Replaces 17.1's Copy/Cut in the word strip with a popup at the selection,
+and turns Paste into an icon (owner: Paste in the strip is quick, but it
+should not take a word's space).
+- **Popup:** a row of buttons drawn just above the selection (below it when
+  the selection is near the top), in the look of the book's selection bar
+  (`ClipSelectionActivity`). Editor: Cut, Copy, Look Up, Share. Views: Copy,
+  Look Up, Share. A tap elsewhere or a key hides it. One partial refresh to
+  show and one to hide.
+- **Paste icon:** a clipboard icon (about 48-56 px) at the right end of the
+  suggestion strip, only while the clipboard has text; one tap pastes at the
+  caret. One-line fields get the same; fields without suggestions show the
+  icon alone. 17.1/17.2's long press for a Paste-only bar goes away. The icon
+  is drawn in the organiser's icon set (X4 Pro only).
+- **Look Up:** the organiser already opens the user's dictionary for word
+  suggestions (`PimService`); the lookup uses `Dictionary` and shows
+  CrossPoint's `DictionaryDefinitionActivity` over the screen (about 32 KB
+  while a compressed dictionary is unpacked, from PSRAM). Hidden when no
+  dictionary is installed. The word is the selected text, trimmed of
+  punctuation; a phrase is looked up as typed.
+- **Share:** a popup of Note, Task, Event, Contact, then New or Add to.
+  - New note: the text is the body, its first line the title. New task or
+    event: the text (one line, cut to the title limit) is the title; an
+    event gets today's date with no time, like New in Calendar's day view.
+    New contact: the text is the name. A new note or task saves and stays
+    on the screen with "Done"; a new event or contact opens in its editor
+    to add a date or a number, and Back returns to where the user was
+    (owner, 2026-12-13).
+  - Add to: the link search (D36), limited to that kind; the text is added
+    on a new line at the end of the note body, or of the task's, event's or
+    contact's notes. From a book, note targets use 13.1's quote-and-chapter
+    form.
+- **Long press in views:** note, task, event and contact views need a word
+  under the finger: the note view through the same wrapped lines as the
+  editor's `StyledTextArea`; item views through their row text. A long press
+  selects the word and shows the popup; dragging the ends as in the editor.
+- **Books:** the bar becomes Look Up, Clip, Bookmark, Copy, Share; 13.1's
+  Notes button goes. Share, Note offers New or Add to as everywhere else
+  (owner, 2026-12-13); the text keeps 13.1's quote-and-chapter form, and
+  13.1's "one note per book or per highlight" setting is removed in 18.5
+  (its row and labels go, saving X4/X3 bytes if they are shared; the
+  notebook setting stays). The reader-to-notes spec was amended to match.
+- **X4/X3:** the book bar is shared code; everything new is under
+  `CROSSPDA_PIM`. New labels: "Share" and "Add to" (about 168 B of the 250 B
+  left); Look Up, New, Note, Task, Event and Contact already exist.

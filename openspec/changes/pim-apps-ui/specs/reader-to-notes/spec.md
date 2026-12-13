@@ -15,12 +15,12 @@ When text is highlighted in the reader, the highlight menu SHALL offer "Send to 
 - **WHEN** a paragraph in a book is highlighted and Send to Notes is chosen
 - **THEN** a note containing that text exists, with a source header naming the book and chapter
 
-### Requirement: One note per book, or one per highlight
-A setting SHALL choose between adding highlights to one note per book (default), appended in the order they are sent, and creating a separate note per highlight. Notes SHALL go to a user-chosen notebook, by default the default notebook.
+### Requirement: New note or add to a note
+Sending a highlight to Notes SHALL offer New, which creates a note holding the highlight, and Add to, which appends it to an existing note chosen with the link search (owner, 2026-12-13, replacing a one-note-per-book setting). New notes SHALL go to a user-chosen notebook, by default the default notebook.
 
-#### Scenario: Second highlight from the same book
-- **GIVEN** the setting is one note per book and a note for this book exists
-- **WHEN** another passage is sent to Notes
+#### Scenario: Second highlight into the same note
+- **GIVEN** a note for this book exists
+- **WHEN** another passage is sent with Add to and that note is chosen
 - **THEN** it is appended to the existing note and no new note is created
 
 ### Requirement: Reading continues where it was

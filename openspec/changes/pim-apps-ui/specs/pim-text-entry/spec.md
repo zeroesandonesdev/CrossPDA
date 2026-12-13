@@ -154,7 +154,7 @@ The keyboard SHALL capitalise the first letter of a field, a note and each sente
 - **THEN** the text reads "done. "
 
 ### Requirement: Copy and paste
-The organiser SHALL keep one clipboard of copied text in memory. Text selected in a book or in the note editor SHALL be copyable; the note editor SHALL also offer Cut. A note, task, event or contact view SHALL offer copying its whole text. The note editor and single-line text fields SHALL offer Paste, inserting the clipboard at the caret. The clipboard SHALL be cleared when the reader sleeps or restarts.
+The organiser SHALL keep one clipboard of copied text in memory. Text selected in a book or in the note editor SHALL be copyable; the note editor SHALL also offer Cut. A note, task, event or contact view SHALL offer copying its whole text. The note editor and single-line text fields SHALL offer Paste, inserting the clipboard at the caret; while the clipboard has text, Paste SHALL be a clipboard icon at the end of the word-suggestion strip, one tap away, leaving the rest of the strip to suggestions. The clipboard SHALL be cleared when the reader sleeps or restarts.
 
 #### Scenario: Book to note
 - **GIVEN** a sentence is selected in a book
@@ -174,3 +174,31 @@ The organiser SHALL keep one clipboard of copied text in memory. Text selected i
 - **GIVEN** text was copied
 - **WHEN** the reader sleeps and wakes
 - **THEN** Paste is not offered
+
+### Requirement: Selection actions
+Selecting text SHALL show a small popup of actions next to the selection: Cut (where the text can be edited), Copy, Look Up and Share. A selection SHALL be possible by a long press on a word in the note editor, in note, task, event and contact views, and in books. Look Up SHALL show the word's definition from the dictionary the reader uses, and SHALL be left out when no dictionary is installed. Share SHALL offer Note, Task, Event and Contact, and then New or Add to: New SHALL create that kind of item from the selected text (a note or task SHALL be saved without leaving the screen; an event or contact SHALL open in its editor), and Add to SHALL add the selected text to an existing item chosen with the link search. In books the selection bar SHALL offer the same actions alongside Clip and Bookmark.
+
+#### Scenario: Looking up a word in a note
+- **GIVEN** a dictionary is installed
+- **WHEN** the user long-presses "ephemeral" in a note view and chooses Look Up
+- **THEN** the definition of "ephemeral" is shown, and Back returns to the note
+
+#### Scenario: A task from a book
+- **GIVEN** a sentence is selected in a book
+- **WHEN** the user chooses Share, Task, New
+- **THEN** a new task is created with the sentence as its title, and the book stays open
+
+#### Scenario: An event from a note
+- **GIVEN** "Dentist" is selected in a note
+- **WHEN** the user chooses Share, Event, New
+- **THEN** a new event titled "Dentist" opens in its editor, and Back returns to the note
+
+#### Scenario: Adding to a contact
+- **GIVEN** a phone number is selected in a note
+- **WHEN** the user chooses Share, Contact, Add to and picks "Sam" in the search
+- **THEN** the number is added to Sam's notes
+
+#### Scenario: Quick paste
+- **GIVEN** text was copied
+- **WHEN** the user is typing a note
+- **THEN** a clipboard icon shows at the end of the suggestion strip, and tapping it pastes at the caret
