@@ -2,6 +2,26 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-13 (planned: news reader, openspec change news-reader)
+
+- Owner asked whether chrisdiana/crosspoint-reader-rss (MIT; RSS reader and
+  Elk JavaScript apps, 15 commits on a CrossPoint 640 commits behind) could
+  be folded in, with updates over Wi-Fi in the background or from the
+  desktop or phone app. Owner direction: CrossPDA is to be a full
+  alternative to CrossPoint; CrossPoint's "no PDA, no RSS" scope doesn't
+  apply (recorded in memory).
+- Planned as a new change `news-reader` (proposal, design D1-D11, specs
+  news-feeds, news-reading, news-background, tasks 1.1-5.2): port the
+  parser and article extractor; articles written as EPUBs in
+  `/News/<feed>/` so the normal reader shows them; feeds on the device, the
+  web UI or OPML; refresh on demand, on the way into sleep (after book sync
+  and weather), then an optional timed wake after a battery measurement;
+  desktop/Android hub News plugin later (plus an optional desktop script);
+  Elk scripting not ported. X4/X3: code under `CROSSPDA_NEWS`; first task is
+  a label build gate, since about 15 labels would cost about 1.3 KB on X4/X3
+  with 250 B left.
+- Not approved to build.
+
 ## 2026-12-13 (planned: selection popup, Look Up and Share, group 18)
 
 - Owner asked whether a long press could look a word up anywhere, then for
