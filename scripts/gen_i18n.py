@@ -45,6 +45,46 @@ YAML_KEY_RE = re.compile(r'^([A-Za-z_]\w*)\s*:\s*"(.*)"$', flags=re.ASCII)
 CPP_IDENTIFIER_RE = re.compile(r"^[A-Za-z_]\w*$", flags=re.ASCII)
 STR_KEY_RE = re.compile(r"\bSTR_\w+\b", flags=re.ASCII)
 
+# ---------------------------------------------------------------------------
+# Build gates: labels only some builds use
+# ---------------------------------------------------------------------------
+# Keys with these prefixes are compiled only when the build flag is set, so
+# organiser-only (and news-only) labels cost nothing on boards without them.
+# Gated keys come after all other keys, in this order, so the offsets of the
+# ungated strings never depend on a flag; each gate nests inside the one
+# before it (CROSSPDA_NEWS needs CROSSPDA_PIM).
+BUILD_GATES: List[Tuple[str, str]] = [
+    ("STR_PIM_", "CROSSPDA_PIM"),
+    ("STR_NEWS_", "CROSSPDA_NEWS"),
+]
+
+
+def gate_level(key: str) -> int:
+    """0 for an ungated key, else 1 + the index of its gate in BUILD_GATES."""
+    for i, (prefix, _flag) in enumerate(BUILD_GATES):
+        if key.startswith(prefix):
+            return i + 1
+    return 0
+
+
+def order_by_gate(keys: List[str]) -> List[str]:
+    """Ungated keys first, then each gate's keys, each group in file order."""
+    return sorted(keys, key=gate_level)  # sorted() is stable
+
+
+def append_gated(lines: List[str], items: List[Tuple[int, List[str]]]) -> None:
+    """Append (gate level, lines) items, which must be in gate order, opening
+    one nested #if per gate level and closing them all at the end."""
+    open_level = 0
+    for level, item_lines in items:
+        while open_level < level:
+            lines.append(f"#if {BUILD_GATES[open_level][1]}")
+            open_level += 1
+        lines.extend(item_lines)
+    while open_level > 0:
+        lines.append(f"#endif  // {BUILD_GATES[open_level - 1][1]}")
+        open_level -= 1
+
 
 # ---------------------------------------------------------------------------
 # YAML file reading (simple key: "value" format, no PyYAML dependency)
@@ -507,9 +547,12 @@ def generate_keys_header(
 
     # StrId enum
     lines.append("// String IDs")
+    for i in range(1, len(BUILD_GATES)):
+        lines.append(f"#if {BUILD_GATES[i][1]} && !{BUILD_GATES[i - 1][1]}")
+        lines.append(f'#error "{BUILD_GATES[i][1]} needs {BUILD_GATES[i - 1][1]}"')
+        lines.append("#endif")
     lines.append("enum class StrId : uint16_t {")
-    for key in string_keys:
-        lines.append(f"  {key},")
+    append_gated(lines, [(gate_level(key), [f"  {key},"]) for key in string_keys])
     lines.append("  // Sentinel - must be last")
     lines.append("  _COUNT")
     lines.append("};")
@@ -696,10 +739,20 @@ def generate_strings_cpp(
                 )
             en_offsets = list(offsets)
             blob_strings = lang_strings
+            blob_levels = [gate_level(key) for key in string_keys]
         else:
             offsets = []
             current_offset = 0
             blob_strings = []
+            blob_levels: List[int] = []
+            # The blob must not be empty in a build without the gates.
+            if not any(
+                s != en_s and gate_level(key) == 0
+                for key, s, en_s in zip(string_keys, lang_strings, en_strings)
+            ):
+                blob_strings.append("")
+                blob_levels.append(0)
+                current_offset = 1
             for i, (s, en_s) in enumerate(zip(lang_strings, en_strings)):
                 if s == en_s:
                     offsets.append(en_offsets[i] | 0x8000)
@@ -707,6 +760,7 @@ def generate_strings_cpp(
                     offsets.append(current_offset)
                     current_offset += len(s.encode("utf-8")) + 1
                     blob_strings.append(s)
+                    blob_levels.append(gate_level(string_keys[i]))
             if current_offset > 0x7FFF:
                 raise ValueError(
                     f"Language {code}: blob size ({current_offset} bytes) exceeds "
@@ -715,19 +769,31 @@ def generate_strings_cpp(
 
         # Flat string data blob — all strings concatenated with \0 separators.
         lines.append(f"const char STRINGS_{code}_DATA[] =")
-        for text in blob_strings:
-            _append_string_data_entry(lines, text)
-        if not blob_strings:
-            _append_string_data_entry(lines, "")
+        blob_items: List[Tuple[int, List[str]]] = []
+        for text, level in zip(blob_strings, blob_levels):
+            entry: List[str] = []
+            _append_string_data_entry(entry, text)
+            blob_items.append((level, entry))
+        if not blob_items:
+            entry = []
+            _append_string_data_entry(entry, "")
+            blob_items.append((0, entry))
+        append_gated(lines, blob_items)
         lines.append(";")
         lines.append("")
 
         # Offset table — one uint16_t per StrId
         lines.append(f"const uint16_t OFFSETS_{code}[] = {{")
         chunk_size = 12
-        for i in range(0, len(offsets), chunk_size):
-            chunk = offsets[i : i + chunk_size]
-            lines.append("    " + ", ".join(str(o) for o in chunk) + ",")
+        offset_items: List[Tuple[int, List[str]]] = []
+        for level in sorted({gate_level(key) for key in string_keys}):
+            group = [o for key, o in zip(string_keys, offsets) if gate_level(key) == level]
+            group_lines = [
+                "    " + ", ".join(str(o) for o in group[i : i + chunk_size]) + ","
+                for i in range(0, len(group), chunk_size)
+            ]
+            offset_items.append((level, group_lines))
+        append_gated(lines, offset_items)
         lines.append("};")
         lines.append("")
 
@@ -976,6 +1042,9 @@ def main(
             }
             inherited_sets = [s - unused_set for s in inherited_sets]
             print(f"  Stripping {len(unused_set)} unused string(s) from output.")
+
+        # Gated keys last (BUILD_GATES), so ungated offsets never move.
+        string_keys = order_by_gate(string_keys)
 
         out = Path(output_dir)
         generate_keys_header(

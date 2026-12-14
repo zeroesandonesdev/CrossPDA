@@ -192,6 +192,7 @@ Some sources are generated and should not be edited manually.
   would corrupt: a template literal nested inside another one's `${...}`, or a regex literal
   after a character rjsmin does not expect, such as `x => /re/` (write `x => (/re/)`).
 - `scripts/gen_i18n.py` generates `lib/I18n/I18nKeys.h`, `I18nStrings.h`, and `I18nStrings.cpp`
+  (`STR_PIM_*` and `STR_NEWS_*` keys inside `#if CROSSPDA_PIM` / `#if CROSSPDA_NEWS`)
 - `scripts/generate_hyphenation_trie.py` generates hyphenation headers under `lib/Epub/Epub/hyphenation/generated/`
 
 When editing related source assets, regenerate via normal build steps/scripts.

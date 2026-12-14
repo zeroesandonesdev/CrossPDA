@@ -32,6 +32,12 @@ and string keys. `_bcp47` orders language enums/menus: English first, then tags
 alphabetically. `_order` is still required and unique, but does not order the menu.
 Saved preferences use `_language_code`, not enum ordinals.
 
+Keys named `STR_PIM_*` are built only with `CROSSPDA_PIM`, and `STR_NEWS_*`
+only with `CROSSPDA_NEWS` (which needs `CROSSPDA_PIM`); the generator wraps them
+in `#if` blocks, so they cost nothing on boards without those features. Use the
+prefixes only from code under the same flag: a shared file that names one
+without the guard fails to build on X4/X3.
+
 `custom_i18n_builtin_langs` / `--builtin-langs` may filter built-ins; English
 remains included. Consult [i18n.md](../../docs/i18n.md) for metadata/build semantics.
 

@@ -2,6 +2,26 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-14 (news-reader 1.1: label build gate)
+
+- Owner approved "Label gate, then group 19". Built by a forked agent,
+  checked here: `scripts/gen_i18n.py` wraps `STR_PIM_*` keys in
+  `#if CROSSPDA_PIM` and `STR_NEWS_*` in `#if CROSSPDA_NEWS` (nested), placed
+  last in the enum, text blobs and offset tables, so one generated output
+  serves every env. A prefix rule, not a YAML mark (D10 updated): no YAML
+  change, and an unguarded use in shared code fails the X4/X3 build.
+- 309 organiser labels gated. default 5,480,861 -> 5,454,749 B (-26,112 B,
+  RAM unchanged); x4pro unchanged at 5,911,046 B.
+- Review (one), nothing blocking. Fixed here: the new
+  `test/test_i18n_build_gates.py` (6 tests) added to CI; the gate described
+  in the translation workflow rule, docs/i18n.md and the architecture doc.
+- The scratchpad was cleared by the system; build and emulator helper
+  scripts were rebuilt from the session log; the emulator store had been
+  changed after the last restore (13 Dec 20:36, likely the owner's testing)
+  and was backed up as found.
+- Open for the owner: how to count the X4/X3 4 KB budget now that labels
+  cost nothing there.
+
 ## 2026-12-14 (planned: the owner's UI review, pim-apps-ui groups 19-29, D40)
 
 - The owner reviewed the whole interface of the latest build and wrote

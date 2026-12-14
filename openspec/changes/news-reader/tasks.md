@@ -5,7 +5,7 @@ builds, read-only reviews, an emulator check where it applies, and docs.
 
 ## 1. Groundwork
 
-- [ ] 1.1 Give labels a build gate so organiser-only and news-only labels cost nothing on X4/X3 (D10); verify the default build drops them and the x4pro build keeps them, and record the bytes given back
+- [x] 1.1 Give labels a build gate so organiser-only and news-only labels cost nothing on X4/X3 (D10); verify the default build drops them and the x4pro build keeps them, and record the bytes given back
 - [ ] 1.2 Add the `CROSSPDA_NEWS` flag (x4pro only) and port `RssParser` and `HtmlArticleExtractor` with their tests, using PSRAM containers and size caps (D1); verify PC tests with real feeds (RSS 2.0, Atom, summary-only)
 - [ ] 1.3 Write the stored-zip EPUB writer and the article-to-EPUB builder (D2); verify PC tests and that a written article opens in the emulator's reader
 

@@ -103,11 +103,16 @@ calculator and weather examples. Can be reconsidered as its own change.
 All news code is under `CROSSPDA_NEWS` (x4pro only). Labels are the problem:
 `gen_i18n.py` puts every label in every build, so about 15 news labels would
 cost about 1.3 KB on X4/X3, more than the 250 B left. The first task gives
-labels a build gate (for example a `_builds: pim` mark in the YAML that the
-generator drops from builds without the flag), which would also take the
-organiser's labels off X4/X3 and give back most of the 4 KB budget. If that
-is not workable, News labels are English-only constants under the flag until
-it is.
+labels a build gate. **As built (1.1, 2026-12-14):** the gate is by key prefix:
+`gen_i18n.py` puts `STR_PIM_*` keys inside `#if CROSSPDA_PIM` and `STR_NEWS_*`
+inside `#if CROSSPDA_NEWS` (nested in the PIM block), last in the enum, the
+text blobs and the offset tables, so one generated output serves every env
+and ungated offsets never move. A prefix needs no YAML change and a gated key
+used by unguarded shared code fails the X4/X3 build, which is the safety net;
+the cost is that an organiser-only label without the prefix stays in every
+build. The 309 organiser labels came off X4/X3: the default build fell by
+26,112 B (about 84 B per label across the 35 languages, as estimated; most
+of the 309 were added before the 4 KB budget was tracked).
 
 ### D11. Scope and upstream
 
