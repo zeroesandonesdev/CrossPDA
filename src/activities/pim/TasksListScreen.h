@@ -20,7 +20,7 @@ class TasksListScreen final : public PimListScreen {
   uint8_t actionCount() const override { return 3; }
   const char* actionLabel(uint8_t index) const override;
   void onAction(uint8_t index) override;
-  // New without a template: the keyboard, then the task in the default notebook.
+  // New: the keyboard, then the task in the default notebook.
   void newTopTask();
   void onEnterScreen() override;
   void onNotebookChanged() override;

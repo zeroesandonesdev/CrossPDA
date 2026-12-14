@@ -175,8 +175,7 @@ void TaskViewScreen::onNew() {
   // From Tasks, a subtask of this task (spec "Record action bar").
   const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
   const pim::RecordId parent = appSlot() == pim::ui::AppSlot::Tasks ? item : pim::RecordId{};
-  offerTemplates(pim::kRoleTask, pim::isZeroId(parent) ? tr(STR_PIM_NEW_TASK) : tr(STR_PIM_NEW_SUBTASK), {into, parent},
-                 [this, into, parent] { newTask(into, parent); });
+  newTask(into, parent);
 }
 
 // Spec pim-item-screens "Details menu for settings and links"; each choice

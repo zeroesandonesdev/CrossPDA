@@ -629,14 +629,15 @@ in settings area 7.
 
 All CrossPDA settings live in a few settings records, one per area: home and
 timeline, navigation and buttons, appearance and formats, calendar views, new items
-(the templates notebook, D35), weather, clock, security and typing. They are read into a `PimSettings` struct at boot and
+(the templates notebook, D35 (superseded by D40, owner 2026-12-14: templates removed; area 9 tag 1 reserved)), weather, clock, security and typing. They are read into a `PimSettings` struct at boot and
 written back on change (core task 4.7).
 
 - **Why:** settings survive flashing and clearing `/.crosspoint/`, and are
   included in backups and sync (`firmware-updates`, `pim-store`).
 - **Where they are changed:** an organiser Settings screen, opened from the
   Launcher's Settings tile, with a Buttons page; its Templates row opens
-  the notebook picker (D35). Its last row opened
+  the notebook picker (D35; the row is superseded by D40, owner
+  2026-12-14: templates removed). Its last row opened
   CrossPoint's settings, which keep 12/24-hour time and everything for the
   reader. CrossPoint's settings screens are not changed (a non-goal), so
   they don't link back, and Back there goes Home. Replaced by one Settings
@@ -1179,7 +1180,8 @@ moved to 11.1, which adds the PIN that makes hiding them meaningful.
 
 **As built (4.7), New and the event view (owner, 2026-12-09):**
 - (Since D36: Appointment and event templates in Events mode, To-do and
-  Floating to-do in Tasks mode, in the default notebook.)
+  Floating to-do in Tasks mode, in the default notebook. Superseded by
+  D40, owner 2026-12-14: Events mode New opens a new appointment at once.)
 - New is a menu: Appointment, To-do, Floating to-do, all on the shown day
   in the Calendar's notebook (`newItemNotebook`). A to-do stays on the
   Calendar (it is listed on its day); an appointment opens its view.
@@ -1296,6 +1298,8 @@ organiser actions. Memory and the shown number are kept in settings area 12
 (device-only). Copy to note makes a note titled with the number, or appends
 it on a new line to a note picked in the link search (Notes tab only;
 hidden private notes are not offered).
+> **Superseded by D40 (owner, 2026-12-14):** Copy to note is gone; Copy
+> puts the number on the clipboard, and the keys have outlines.
 
 ### D25. Delete and Trash screens
 
@@ -1565,7 +1569,8 @@ the week-number box wasted space, and the link popups too long to use.
   as in Events mode. New offers To-do and Floating to-do; in Events mode,
   Appointment (and an empty hour still starts one). Templates only in
   Events mode: a task template's copy has no due date (D35), so it would
-  not appear on the shown day.
+  not appear on the shown day. (Templates superseded by D40, owner
+  2026-12-14.)
 - **As built (16.1-16.2):** `CalendarMode` on `CalendarDataSource::build()`
   (the notebook parameter is gone); `PimStore::tasksDueBetween()` carries
   every undone non-repeating task (only the Calendar calls it;
@@ -1642,7 +1647,8 @@ settings, each where it belongs, in the organiser's look ("Organiser look",
   and First weekday beside Clock, and Typing beside Keyboard layouts.
   Controls gains Organiser buttons (the Home, Left and Right tap and hold
   actions, which apply only on organiser screens) beside the reader's
-  button remap. Organiser keeps Density, Full refresh and Templates. The
+  button remap. Organiser keeps Density, Full refresh and Templates
+  (Templates superseded by D40, owner 2026-12-14: removed). The
   organiser's "Reader settings" row goes. Nothing is merged with a reader
   setting of a similar name: their stored values and meanings differ.
 - **Storage is unchanged:** reader settings stay in CrossPoint's file,
@@ -1682,7 +1688,8 @@ settings, each where it belongs, in the organiser's look ("Organiser look",
   `currentChoice`, `showChoices`, `saveChoice`, `openPage`) serve both
   screens, so the choices and saving are written once
   (`PimScreen::showOptions()` is public for this). The Organiser page is
-  Row size, Full refresh (and its count) and Templates;
+  Row size, Full refresh (and its count) and Templates (Templates
+  superseded by D40, owner 2026-12-14: removed);
   `SettingRow::ReaderSettings` and its string are gone, and the Buttons
   page is titled "Organiser buttons".
 

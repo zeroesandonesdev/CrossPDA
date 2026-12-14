@@ -155,8 +155,7 @@ void ContactsListScreen::onAction(const uint8_t index) {
   if (index != kNew || !PIM_SERVICE.isOpen()) return;
   const pim::RecordId into =
       pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Contacts), PIM_SERVICE.store());
-  offerTemplates(pim::kRoleContact, tr(STR_PIM_NEW_CONTACT), {into},
-                 [this, into] { newContact(into, [this](const pim::RecordId& id) { loadContacts(id, false); }); });
+  newContact(into, [this](const pim::RecordId& id) { loadContacts(id, false); });
 }
 
 #endif  // CROSSPDA_PIM

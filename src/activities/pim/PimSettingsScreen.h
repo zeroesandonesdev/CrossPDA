@@ -10,8 +10,9 @@
 
 // The organiser's own settings pages (Settings > Organiser, Organiser
 // buttons, Typing), saved in the store. Rows with choices open a popup;
-// Templates opens the notebook picker. The static helpers also serve the
-// organiser rows shown in Settings' General and Controls (design D37).
+// Notebook for highlights opens the notebook picker. The static helpers
+// also serve the organiser rows shown in Settings' General and Controls
+// (design D37).
 class PimSettingsScreen final : public PimScreen {
  public:
   PimSettingsScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::SettingsPage page);
@@ -39,11 +40,11 @@ class PimSettingsScreen final : public PimScreen {
 
   void openRow(pim::ui::SettingRow row);
   void editOwnerInfo();
-  // Templates and Notebook for highlights: the notebook picker with None;
+  // Notebook for highlights: the notebook picker with None ("Default");
   // the choice is saved on return.
-  void pickNotebook(pim::ui::SettingRow row);
+  void pickNotebook();
   void pickWordList();
-  // Loop task: the templates and highlights notebooks' names for their rows.
+  // Loop task: the highlights notebook's name for its row.
   void loadNotebookNames();
   // Today > Widgets and Today > Timeline (owner, 2026-12-11): a widget's
   // choices, and the timeline's notebooks. Changes are saved at once.
@@ -59,9 +60,9 @@ class PimSettingsScreen final : public PimScreen {
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::ui::SettingsPage page;
-  pim::PString templatesName;          // empty: none; read by the render task under RenderLock
-  pim::PString highlightNotebookName;  // the chosen notebook, or the default one; the same
-  pim::PString notebooksText;          // empty: every notebook; the same
+  // Read by the render task under RenderLock.
+  pim::PString highlightNotebookName;  // the chosen notebook, or the default one
+  pim::PString notebooksText;          // empty: every notebook
 };
 
 #endif  // CROSSPDA_PIM

@@ -102,8 +102,55 @@ def dst_fixture():
     }
 
 
+def dev_fixture():
+    # Dummy weather for CROSSPDA_DEV_WEATHER builds (design D40): 7 days of
+    # mixed weather, UTC+0, from Mon 14 Dec 2026. The firmware moves the days
+    # so the first is today; the dates here do not matter.
+    start = calendar.timegm((2026, 12, 14, 0, 0, 0))
+    codes = [2, 63, 3, 0, 71, 45, 80]  # partly cloudy, rain, overcast, clear, snow, fog, showers
+    highs = [9.0, 7.5, 8.0, 6.0, 1.5, 4.0, 10.5]
+    lows = [3.0, 4.5, 2.0, -2.0, -3.5, 0.5, 5.0]
+    rain_days = {1: (10, 18), 4: (6, 12), 6: (13, 16)}
+    hourly = {"time": [start + 3600 * i for i in range(168)]}
+    rows = []
+    for i in range(168):
+        day, h = divmod(i, 24)
+        span = rain_days.get(day)
+        wet = span is not None and span[0] < h <= span[1]
+        temp = round(lows[day] + (highs[day] - lows[day]) * (1 - abs(h - 14) / 14), 1)
+        code = codes[day] if wet or day not in rain_days else 3
+        if day == 5 and 6 <= h <= 10:
+            code = 45
+        rows.append({
+            "temperature_2m": temp, "apparent_temperature": round(temp - 2.5, 1), "weather_code": code,
+            "is_day": 1 if 8 <= h < 16 else 0, "precipitation_probability": 80 if wet else 10,
+            "precipitation": 1.4 if wet else 0.0, "wind_speed_10m": 12.0 + day * 2, "wind_direction_10m": 240,
+            "wind_gusts_10m": 28.0 + day * 3, "uv_index": 0.6 if 9 <= h <= 14 else 0.0, "pressure_msl": 1010.0 + day,
+            "relative_humidity_2m": 85, "dew_point_2m": round(temp - 2.0, 1),
+            "visibility": 300.0 if code == 45 else 24140.0, "cloud_cover": 20 if code == 0 else 75,
+        })
+    for key in HOURLY:
+        hourly[key] = [r[key] for r in rows]
+    days = [start + 86400 * d for d in range(7)]
+    return {
+        "latitude": 52.78, "longitude": -1.22, "generationtime_ms": 0.5, "utc_offset_seconds": 0,
+        "timezone": "Europe/London", "timezone_abbreviation": "GMT", "elevation": 61.0,
+        "hourly_units": {"time": "unixtime", "temperature_2m": "°C"}, "hourly": hourly,
+        "daily_units": {"time": "unixtime"},
+        "daily": {
+            "time": days, "weather_code": codes, "temperature_2m_max": highs, "temperature_2m_min": lows,
+            "precipitation_probability_max": [10, 80, 10, 5, 80, 10, 80],
+            "precipitation_sum": [0.0, 11.2, 0.0, 0.0, 8.4, 0.0, 4.2],
+            "wind_speed_10m_max": [14.0 + d * 2 for d in range(7)],
+            "wind_gusts_10m_max": [30.0 + d * 3 for d in range(7)],
+            "wind_direction_10m_dominant": [240] * 7, "uv_index_max": [0.8] * 7,
+            "sunrise": [d + 8 * 3600 + 10 * 60 for d in days], "sunset": [d + 15 * 3600 + 52 * 60 for d in days],
+        },
+    }
+
+
 for name, data in (("forecast-unixtime.json", unix_fixture()), ("forecast-iso.json", iso_fixture()),
-                   ("forecast-dst.json", dst_fixture())):
+                   ("forecast-dst.json", dst_fixture()), ("dev-forecast.json", dev_fixture())):
     with open(name, "w") as f:
         json.dump(data, f, indent=1, ensure_ascii=False)
         f.write("\n")

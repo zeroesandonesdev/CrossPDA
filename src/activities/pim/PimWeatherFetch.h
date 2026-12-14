@@ -57,7 +57,9 @@ void takeSearchResults(pim::PVector<pim::ui::PlaceResult>& out);
 void clearJob();
 
 // A place's cached forecast; false if there is none or it is damaged. Reads
-// the card: not on the render task.
+// the card: not on the render task. In CROSSPDA_DEV_WEATHER builds (the
+// emulator) a /CrossPDA/dev/forecast.json on the card stands in for every
+// place's forecast, moved to start today (design D40).
 bool readCachedForecast(int32_t latitude, int32_t longitude, pim::ui::Forecast& out);
 
 }  // namespace pim_weather

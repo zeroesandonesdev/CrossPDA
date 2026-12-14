@@ -87,7 +87,7 @@ const char* NoteViewScreen::title() const { return tr(STR_PIM_NOTES); }
 void NoteViewScreen::onNew() {
   if (!PIM_SERVICE.isOpen()) return;
   const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
-  offerTemplates(pim::kRoleNote, tr(STR_PIM_NEW_NOTE), {into}, [this, into] { newNote(into); });
+  newNote(into);
 }
 
 void NoteViewScreen::onDetails() {

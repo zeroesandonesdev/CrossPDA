@@ -31,9 +31,8 @@ enum class SettingRow : uint8_t {
   RefreshEvery,  // only shown with FullRefresh::EveryNChanges
   FirstWeekday,
   DateOrder,
-  Templates,  // opens the notebook picker (templates notebook)
-  Buttons,    // opens the Buttons page ("Organiser buttons")
-  Typing,     // opens the Typing page
+  Buttons,  // opens the Buttons page ("Organiser buttons")
+  Typing,   // opens the Typing page
   HomeTap,
   HomeHold,
   LeftTap,

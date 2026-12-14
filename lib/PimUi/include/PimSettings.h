@@ -22,7 +22,7 @@ enum SettingsArea : uint8_t {
   kAreaClock = 6,          // clock: world clock, alarms, stopwatch, timer
   kAreaSecurity = 7,       // security and typing (typing only, so far)
   kAreaCalendar = 8,       // calendar views
-  kAreaItems = 9,          // new items (templates)
+  kAreaItems = 9,          // new items: highlights (tag 1 retired)
   kAreaLearnedWords = 10,  // the user's learned words (PimWords.h)
   kAreaClockState = 11,    // the stopwatch, timer and snooze, kept on this device
   kAreaCalculator = 12,    // the calculator's memory and number, kept on this device (PimCalculator.h)
@@ -165,7 +165,6 @@ bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b);
 
 // Area 9.
 struct ItemSettings {
-  RecordId templatesNotebook{};  // zero: no templates
   // Highlights sent from the reader (spec reader-to-notes).
   bool highlightPerBook = true;  // false: a note per highlight
   RecordId highlightNotebook{};  // zero: the default notebook

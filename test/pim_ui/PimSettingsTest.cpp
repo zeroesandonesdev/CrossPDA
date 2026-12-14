@@ -282,18 +282,17 @@ TEST(PimSettings, CalendarViewRow) {
   }
 }
 
-// Area 9: the templates notebook round-trips; none is not written.
-TEST(PimSettings, ItemsRoundTrip) {
+// Area 9: defaults are not written; tag 1 (the removed templates notebook) is
+// dropped when read and never written again.
+TEST(PimSettings, ItemsDefaultsAndRetiredTemplatesTag) {
   ItemSettings items;
   EXPECT_TRUE(encodeItems(items).empty());
-  items.templatesNotebook[0] = 7;
-  items.templatesNotebook[15] = 9;
-  const ItemSettings back = decodeItems(encodeItems(items));
-  EXPECT_EQ(back.templatesNotebook, items.templatesNotebook);
-  PVector<RawField> wrong(1);
-  wrong[0].tag = 1;
-  wrong[0].value.assign(3, 1);
-  EXPECT_TRUE(pim::isZeroId(decodeItems(wrong).templatesNotebook));
+  PVector<RawField> old(1);
+  old[0].tag = 1;
+  old[0].value.assign(16, 7);
+  const ItemSettings back = decodeItems(old);
+  EXPECT_TRUE(back.unknown.empty());
+  EXPECT_TRUE(encodeItems(back).empty());
 }
 
 // Area 9: the highlight settings; defaults (one note per book, the default notebook) are not written.

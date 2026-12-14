@@ -2,6 +2,25 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-14 (pim-apps-ui group 19: the owner review's quick fixes)
+
+- Built by a forked agent, checked here. 19.1 dummy weather: emulator
+  builds (`CROSSPDA_DEV_WEATHER`, on through `CROSSPOINT_EMULATOR`) load
+  `/CrossPDA/dev/forecast.json`, shifted to start today, into each saved
+  place's cache; sample file `test/pim_ui/weather/dev-forecast.json`. 19.2
+  templates removed (area 9 tag 1 retired; New acts at once; Calendar Tasks
+  mode keeps To-do / Floating). 19.3 Calculator Copy puts the result on the
+  clipboard, keys outlined. 19.4 Clock titles World clock, Stopwatch,
+  Timer, Alarm. 19.5 audit: missing paging only in the event and task views
+  (notes cut at 3 lines, subtasks by side buttons): deferred to 21.4-21.5.
+- Review (one), nothing blocking. Fixed: the dev weather no longer writes
+  the cache while a weather job runs; `shiftForecastToDate` only in dev
+  builds (nm confirms); README; stale comments; "superseded by D40" notes.
+- Emulator (store and card restored): dummy week for a test place;
+  Clock titles; Calculator outlines and Copy; Tasks New opens the keyboard.
+- 1,879 PC tests pass. default 5,454,749 B (unchanged); x4pro 5,899,506 B
+  (-11,540 B, mostly templates).
+
 ## 2026-12-14 (news-reader 1.1: label build gate)
 
 - Owner approved "Label gate, then group 19". Built by a forked agent,

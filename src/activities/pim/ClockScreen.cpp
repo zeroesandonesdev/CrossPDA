@@ -91,7 +91,20 @@ ClockScreen::ClockScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
     : PimScreen("PimClock", renderer, mappedInput, pim::ui::AppSlot::Today),
       view(static_cast<View>(std::min<uint8_t>(startView, kViews - 1))) {}
 
-const char* ClockScreen::title() const { return tr(STR_CLOCK); }
+// Spec pim-clock "Clock screens are titled by function" (owner 2026-12-14).
+const char* ClockScreen::title() const {
+  switch (view) {
+    case View::World:
+      return tr(STR_PIM_WORLD_CLOCK);
+    case View::Stopwatch:
+      return tr(STR_PIM_STOPWATCH);
+    case View::Timer:
+      return tr(STR_PIM_TIMER);
+    case View::Alarms:
+      break;
+  }
+  return tr(STR_PIM_ALARM);
+}
 
 void ClockScreen::onEnterScreen() {
   app.on(kViewRowAction, &ClockScreen::onViewRowEvent, this);

@@ -4,13 +4,10 @@
 
 #include <I18n.h>
 #include <Logging.h>
-#include <Memory.h>
-#include <PimNotebookPicker.h>
 
 #include <cstring>
 #include <memory>
 
-#include "LinkSearchScreen.h"
 #include "PimService.h"
 #include "activities/RenderLock.h"
 #include "fontIds.h"
@@ -103,15 +100,15 @@ void CalculatorScreen::save() {
 }
 
 const char* CalculatorScreen::actionLabel(const uint8_t index) const {
-  return index == 0 ? tr(STR_PIM_COPY_TO_NOTE) : "";
+  return index == 0 ? tr(STR_PIM_COPY) : "";
 }
 
 bool CalculatorScreen::actionEnabled(const uint8_t index) const {
-  return index == 0 && !calc.error() && PIM_SERVICE.isOpen() && PIM_SERVICE.store().writable();
+  return index == 0 && !calc.error();
 }
 
 void CalculatorScreen::onAction(const uint8_t index) {
-  if (index == 0) copyToNote();
+  if (index == 0) copyResult();
 }
 
 void CalculatorScreen::onKeyEvent(const fui::ActionEvent& event, void* user) {
@@ -133,81 +130,22 @@ void CalculatorScreen::press(const CalcKey key) {
   requestUpdate();
 }
 
-void CalculatorScreen::copyToNote() {
-  if (calc.error() || !PIM_SERVICE.isOpen()) return;
-  const char* options[] = {tr(STR_PIM_NEW_NOTE), tr(STR_PIM_EXISTING_NOTE)};
-  showOptions(tr(STR_PIM_COPY_TO_NOTE), options, 2, 0, [this](const int choice) {
-    if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().writable()) return;
-    if (choice == 0) {
-      copyToNewNote();
-      return;
-    }
-    if (choice != 1) return;
-    auto chosen = std::make_shared<pim::RecordId>();
-    // No item to link to: the search lists every note shown.
-    auto search = makeUniqueNoThrow<LinkSearchScreen>(renderer, mappedInput, appSlot(), tr(STR_PIM_EXISTING_NOTE),
-                                                      pim::RecordId{}, pim::kRoleNote, chosen);
-    if (!search) {
-      LOG_ERR("PIM", "OOM: note search");
-      return;
-    }
-    app.clearTapFlash();
-    startActivityForResult(std::move(search), [this, chosen](const ActivityResult&) {
-      if (*chosen != pim::RecordId{}) copyInto(*chosen);
-    });
-  });
+// Spec pim-calculator "Copy the result": the number on the clipboard
+// (owner 2026-12-14, in place of Copy to note).
+void CalculatorScreen::copyResult() {
+  char text[pim::ui::kCalcDisplayMax];
+  if (!numberText(text, sizeof(text))) return;
+  PIM_SERVICE.setClipboard(text, std::strlen(text));
+  {
+    RenderLock lock;
+    notice = tr(STR_DONE);
+  }
+  requestUpdate();
 }
 
 bool CalculatorScreen::numberText(char* out, const size_t size) const {
-  // The value, not the display: "12." or "-0" being typed never reaches a note.
+  // The value, not the display: "12." or "-0" being typed is never copied.
   return !calc.error() && pim::ui::formatCalcNumber(calc.value(), out, size);
-}
-
-void CalculatorScreen::copyToNewNote() {
-  char text[pim::ui::kCalcDisplayMax];
-  if (!numberText(text, sizeof(text))) return;
-  pim::PimStore& store = PIM_SERVICE.store();
-  pim::Item note;
-  note.roles = pim::kRoleNote;
-  note.notebook = pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Notes), store);
-  note.title.assign(text, std::strlen(text));  // the number is the title; no body repeating it
-  if (!store.createItem(note)) {
-    LOG_ERR("PIM", "Note not created: %u", static_cast<unsigned>(store.lastError()));
-    showMessage(tr(STR_PIM_COPY_TO_NOTE), tr(STR_PIM_NOT_SAVED));
-    return;
-  }
-  {
-    RenderLock lock;
-    notice = tr(STR_PIM_COPIED_TO_NOTE);
-  }
-  requestUpdate();
-}
-
-void CalculatorScreen::copyInto(const pim::RecordId& id) {
-  char text[pim::ui::kCalcDisplayMax];
-  if (!numberText(text, sizeof(text)) || !PIM_SERVICE.isOpen()) return;
-  pim::PimStore& store = PIM_SERVICE.store();
-  // Only a note the search could list: not trashed, not a hidden private one.
-  const pim::ItemSummary* summary = store.summary(id);
-  if (summary == nullptr || summary->is(pim::ItemSummary::kTrashed) || !(summary->roles & pim::kRoleNote) ||
-      store.hiddenPrivate(*summary)) {
-    return;
-  }
-  pim::Item note;
-  if (!store.getItem(id, note) || note.trashedAt) return;
-  // On a line of its own at the end.
-  if (!note.body.empty() && note.body[note.body.size() - 1] != '\n') note.body.push_back('\n');
-  note.body.append(text, std::strlen(text));
-  if (!store.saveItem(note)) {
-    LOG_ERR("PIM", "Note not saved: %u", static_cast<unsigned>(store.lastError()));
-    showMessage(tr(STR_PIM_COPY_TO_NOTE), tr(STR_PIM_NOT_SAVED));
-    return;
-  }
-  {
-    RenderLock lock;
-    notice = tr(STR_PIM_COPIED_TO_NOTE);
-  }
-  requestUpdate();
 }
 
 void CalculatorScreen::drawDisplay(UiScreen& screen, const fui::Rect band) const {
@@ -267,8 +205,11 @@ void CalculatorScreen::buildContent(UiScreen& screen, const fui::Rect content) {
       button.radius = 8;
       button.text.font = theme.fontTitle;
       button.text.align = fui::TextAlign::Center;
-      screen.button(button, fui::Rect{static_cast<int16_t>(content.x + kGap + column * (keyWidth + kGap)),
-                                      static_cast<int16_t>(top + row * (keyHeight + kGap)), keyWidth, keyHeight});
+      const fui::Rect key{static_cast<int16_t>(content.x + kGap + column * (keyWidth + kGap)),
+                          static_cast<int16_t>(top + row * (keyHeight + kGap)), keyWidth, keyHeight};
+      screen.button(button, key);
+      // An outline on every key (owner 2026-12-14), drawn over the button.
+      screen.target().stroke(key, fui::Paint::solid(fui::Color::Black), 2, button.radius);
     }
   }
 }

@@ -40,8 +40,6 @@ const char* labelOf(const SettingRow row) {
       return tr(STR_PIM_FIRST_DAY);
     case SettingRow::DateOrder:
       return tr(STR_PIM_DATE_ORDER);
-    case SettingRow::Templates:
-      return tr(STR_PIM_TEMPLATES);
     case SettingRow::Buttons:
       return tr(STR_PIM_ORGANISER_BUTTONS);
     case SettingRow::Typing:
@@ -372,8 +370,6 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
     items[i].actionValue = static_cast<int16_t>(rows[i]);
     if (pim::ui::settingChoiceCount(rows[i]) > 0) {
       items[i].value = choiceText(rows[i], pim::ui::settingChoice(rows[i], settings), values[i]);
-    } else if (rows[i] == SettingRow::Templates) {
-      items[i].value = templatesName.empty() ? tr(STR_NONE_OPT) : templatesName.c_str();
     } else if (rows[i] == SettingRow::HighlightNotebook) {
       items[i].value = highlightNotebookName.c_str();
     } else if (rows[i] == SettingRow::WordList) {
@@ -418,8 +414,8 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
 void PimSettingsScreen::openRow(const SettingRow row) {
   app.clearTapFlash();
   if (openPage(renderer, mappedInput, row)) return;
-  if (row == SettingRow::Templates || row == SettingRow::HighlightNotebook) {
-    pickNotebook(row);
+  if (row == SettingRow::HighlightNotebook) {
+    pickNotebook();
     return;
   }
   if (row == SettingRow::WordList) {
@@ -536,20 +532,18 @@ void PimSettingsScreen::editOwnerInfo() {
   });
 }
 
-void PimSettingsScreen::pickNotebook(const SettingRow row) {
+void PimSettingsScreen::pickNotebook() {
   if (!PIM_SERVICE.isOpen()) return;
-  const bool templates = row == SettingRow::Templates;
-  const pim::ui::ItemSettings& now = PIM_SERVICE.settings().items;
-  const pim::RecordId current = templates ? now.templatesNotebook : now.highlightNotebook;
+  const pim::RecordId current = PIM_SERVICE.settings().items.highlightNotebook;
   // Starts as the current choice, so closing the picker changes nothing.
   auto choice = std::make_shared<pim::RecordId>(current);
   startActivityForResult(
-      // For highlights, None is the default notebook ("Default").
+      // None is the default notebook ("Default").
       std::make_unique<NotebookPickerScreen>(renderer, mappedInput, appSlot(), choice, current, true,
-                                             templates ? nullptr : tr(STR_DEFAULT_VALUE)),
-      [this, choice, templates](const ActivityResult&) {
+                                             tr(STR_DEFAULT_VALUE)),
+      [this, choice](const ActivityResult&) {
         pim::ui::ItemSettings items = PIM_SERVICE.settings().items;
-        (templates ? items.templatesNotebook : items.highlightNotebook) = *choice;
+        items.highlightNotebook = *choice;
         if (!PIM_SERVICE.setItems(items)) LOG_ERR("PIM", "Setting not saved");
         loadNotebookNames();
         requestUpdate();
@@ -735,17 +729,14 @@ void PimSettingsScreen::loadNotebooksText() {
 }
 
 void PimSettingsScreen::loadNotebookNames() {
-  const pim::Notebook* templates = nullptr;
   const pim::Notebook* highlights = nullptr;
   if (PIM_SERVICE.isOpen()) {
     const pim::PimStore& store = PIM_SERVICE.store();
     const pim::ui::ItemSettings& items = PIM_SERVICE.settings().items;
-    templates = store.notebook(items.templatesNotebook);
     highlights = store.notebook(items.highlightNotebook);
     if (highlights == nullptr) highlights = store.notebook(store.defaultNotebook());
   }
   RenderLock lock;
-  templatesName = templates ? templates->name : pim::PString();
   highlightNotebookName = highlights ? highlights->name : pim::PString();
 }
 

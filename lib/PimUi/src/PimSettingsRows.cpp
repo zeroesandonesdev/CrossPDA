@@ -120,7 +120,6 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   out[count++] = SettingRow::Density;
   out[count++] = SettingRow::FullRefresh;
   if (settings.appearance.fullRefresh == FullRefresh::EveryNChanges) out[count++] = SettingRow::RefreshEvery;
-  out[count++] = SettingRow::Templates;
   out[count++] = SettingRow::HighlightNotes;
   out[count++] = SettingRow::HighlightNotebook;
   out[count++] = SettingRow::Today;

@@ -43,7 +43,7 @@ constexpr uint16_t kTagLastView = 4;
 constexpr uint16_t kTagViewRow = 5;
 constexpr uint16_t kTagShowTasks = 6;
 // Area 9.
-constexpr uint16_t kTagTemplatesNotebook = 1;
+constexpr uint16_t kTagRetiredTemplates = 1;  // the old templates notebook; dropped when read
 constexpr uint16_t kTagHighlightNotes = 2;  // 0 one per book, 1 one per highlight
 constexpr uint16_t kTagHighlightNotebook = 3;
 // Area 7, typing.
@@ -553,9 +553,8 @@ bool saveCalendar(PimStore& store, const CalendarSettings& settings) {
 ItemSettings decodeItems(const PVector<RawField>& fields) {
   ItemSettings settings;
   for (const RawField& field : fields) {
-    if (field.tag == kTagTemplatesNotebook) {
-      RecordId id;
-      if (readId(field, id)) settings.templatesNotebook = id;
+    if (field.tag == kTagRetiredTemplates) {
+      continue;  // templates were removed (owner 2026-12-14)
     } else if (field.tag == kTagHighlightNotes) {
       uint8_t perHighlight = 0;
       if (readU8(field, 0, 1, perHighlight)) settings.highlightPerBook = perHighlight == 0;
@@ -571,11 +570,6 @@ ItemSettings decodeItems(const PVector<RawField>& fields) {
 
 PVector<RawField> encodeItems(const ItemSettings& settings) {
   PVector<RawField> fields;
-  if (!isZeroId(settings.templatesNotebook)) {
-    PVector<RecordId> ids;
-    ids.push_back(settings.templatesNotebook);
-    addIds(fields, kTagTemplatesNotebook, ids);
-  }
   if (!settings.highlightPerBook) addU8(fields, kTagHighlightNotes, 1);
   if (!isZeroId(settings.highlightNotebook)) {
     PVector<RecordId> ids;

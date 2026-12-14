@@ -454,12 +454,12 @@ when sleep began and the PIN's wrong tries are not stored either: they are
 kept in RTC memory, which survives sleep and restarts but not power loss. Whether the last view used
 stays on one device is decided with sync.
 
-**Area 9, new items** (spec `pim-item-screens` "New from a template", and
-spec `reader-to-notes` for highlights):
+**Area 9, new items** (spec `reader-to-notes` for highlights; tag 1 was
+templates, removed 2026-12-14):
 
 | Tag | Field | Type | Values (default first) |
 | --- | --- | --- | --- |
-| 1 | templates notebook | `id` | absent = none; the notebook whose items New offers as templates. Not written when none. A notebook that no longer exists offers no templates. |
+| 1 | *(retired)* | `id` | Was the templates notebook. Templates were removed (owner, 2026-12-14): firmware no longer writes this tag and drops it when read. Do not reuse tag 1. |
 | 2 | highlight notes | `u8` | 0 = one note per book, 1 = one note per highlight. Not written at 0; another value reads as 0. |
 | 3 | highlight notebook | `id` | absent = the default notebook; where new highlight notes go. Not written when none. A notebook that no longer exists means the default notebook. |
 
@@ -563,8 +563,9 @@ Every field the specs require has a tag above:
 - **`pim-appearance`, `pim-home`:** settings areas 2 and 3.
 - **`pim-item-screens`:** settings area 8 (Day view hours, Month titles,
   the last view used for "Reopening", the view row, the last Events / Tasks
-  mode) and area 9 (the
-  templates notebook).
+  mode).
+- **`reader-to-notes`:** settings area 9 (highlight notes and their
+  notebook; tag 1, the old templates notebook, is retired).
 - **`pim-text-entry`:** settings area 7 (word list, auto-capitalise,
   double-space full stop) and area 10 (the user's learned words).
 

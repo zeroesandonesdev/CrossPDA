@@ -139,7 +139,7 @@ void NotesListScreen::onAction(const uint8_t index) {
     if (index == kNew && PIM_SERVICE.isOpen()) {
       const pim::RecordId into =
           pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Notes), PIM_SERVICE.store());
-      offerTemplates(pim::kRoleNote, tr(STR_PIM_NEW_NOTE), {into}, [this, into] { newNote(into); });
+      newNote(into);
       return;
     }
     if (index == kSearch) {

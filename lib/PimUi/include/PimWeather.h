@@ -125,6 +125,12 @@ bool forecastStale(int64_t fetchedAtMs, int64_t nowMs, uint8_t staleHours);
 bool parseForecast(const char* json, size_t length, int64_t fetchedAtMs, Forecast& forecast,
                    size_t* jsonPeak = nullptr);
 
+#if CROSSPDA_DEV_WEATHER
+// Dummy weather (design D40): moves every time and date by whole days so
+// the first day is `today` (YYYYMMDD). False if the forecast has no days.
+bool shiftForecastToDate(Forecast& forecast, uint32_t today);
+#endif
+
 // The cache file (docs/pim-record-format.md, "Weather cache").
 void encodeForecast(const Forecast& forecast, PVector<uint8_t>& out);
 bool decodeForecast(const uint8_t* data, size_t size, Forecast& forecast);

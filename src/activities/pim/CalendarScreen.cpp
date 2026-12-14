@@ -423,35 +423,16 @@ void CalendarScreen::chooseViews() {
 // Calendar has no notebook choice); events or tasks by the mode.
 void CalendarScreen::newMenu() {
   if (!PIM_SERVICE.isOpen()) return;
-  const bool tasks = mode == CalendarMode::Tasks;
-  // The usual choices, then the event templates (spec "New from a template";
-  // a task template's copy has no due date, so it wouldn't show here).
-  pim::PVector<pim::RecordId> templates;
-  if (!tasks) templates = offeredTemplates(pim::kRoleEvent);
-  const size_t fixed = tasks ? 2 : 1;
-  const char* options[2 + kMaxTemplates] = {};
-  if (tasks) {
-    options[0] = tr(STR_PIM_TODO);
-    options[1] = tr(STR_PIM_FLOATING_TODO);
-  } else {
-    options[0] = tr(STR_PIM_APPOINTMENT);
+  if (mode != CalendarMode::Tasks) {
+    // No menu: templates are gone (owner 2026-12-14).
+    newAppointment(date, pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()));
+    return;
   }
-  templateLabels(templates, options + fixed);
-  showOptions(tr(STR_PIM_NEW), options, static_cast<int>(fixed + templates.size()), 0,
-              [this, tasks, fixed, templates = std::move(templates)](const int choice) {
-                if (!PIM_SERVICE.isOpen() || choice < 0) return;
-                const pim::RecordId into = pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store());
-                const auto index = static_cast<size_t>(choice);
-                if (index >= fixed) {
-                  if (index - fixed < templates.size()) {
-                    useTemplate(templates[index - fixed], pim::kRoleEvent, {into, pim::RecordId{}, date});
-                  }
-                } else if (tasks) {
-                  newTodo(into, index == 1);
-                } else {
-                  newAppointment(date, into);
-                }
-              });
+  const char* options[] = {tr(STR_PIM_TODO), tr(STR_PIM_FLOATING_TODO)};
+  showOptions(tr(STR_PIM_NEW), options, 2, 0, [this](const int choice) {
+    if (!PIM_SERVICE.isOpen() || choice < 0) return;
+    newTodo(pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()), choice == 1);
+  });
 }
 
 void CalendarScreen::newTodo(const pim::RecordId& notebook, const bool floating) {

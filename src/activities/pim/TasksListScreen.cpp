@@ -144,19 +144,7 @@ void TasksListScreen::onAction(const uint8_t index) {
     return;
   }
   if (index == kNew && PIM_SERVICE.isOpen()) {
-    // Tasks shows every notebook: new tasks go in the default one.
-    // A copy keeps the template's category; without one it gets the shown
-    // category, as a typed task does (owner 2026-12-10).
-    offerTemplates(
-        pim::kRoleTask, tr(STR_PIM_NEW_TASK), {PIM_SERVICE.store().defaultNotebook()}, [this] { newTopTask(); },
-        [](const pim::RecordId& made) {
-          pim::PimStore& store = PIM_SERVICE.store();
-          if (PIM_SERVICE.taskCategory().kind != pim::ui::CategoryFilter::Kind::Category ||
-              !pim::isZeroId(pim::ui::categoryOf(store, made))) {
-            return;
-          }
-          if (!pim::ui::setCategory(store, made, PIM_SERVICE.taskCategoryName())) LOG_ERR("PIM", "Category not set");
-        });
+    newTopTask();  // the keyboard for its title at once (owner 2026-12-14)
     return;
   }
   if (index != kShow) return;

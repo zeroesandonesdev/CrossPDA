@@ -7,6 +7,7 @@
 
 #include <ArduinoJson.h>
 #include <PimItem.h>
+#include <PimRecurrence.h>
 
 #include <algorithm>
 #include <cctype>
@@ -717,6 +718,21 @@ void rainWarnings(PimStore& store, const Forecast& forecast, const EventTimes& t
     return a.item < b.item;
   });
 }
+
+#if CROSSPDA_DEV_WEATHER
+bool shiftForecastToDate(Forecast& forecast, const uint32_t today) {
+  if (forecast.days.empty()) return false;
+  const int32_t days = dayNumber(today) - dayNumber(forecast.days[0].date);
+  const int64_t seconds = static_cast<int64_t>(days) * 86400;
+  if (!forecast.hours.empty()) forecast.firstHour += seconds;
+  for (WeatherDay& day : forecast.days) {
+    day.date = addDays(day.date, days);
+    if (day.sunrise != 0) day.sunrise += seconds;
+    if (day.sunset != 0) day.sunset += seconds;
+  }
+  return true;
+}
+#endif
 
 }  // namespace pim::ui
 

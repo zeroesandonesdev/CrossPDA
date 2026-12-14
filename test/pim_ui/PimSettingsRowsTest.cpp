@@ -10,16 +10,15 @@ using namespace pim::ui;
 TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 8u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 7u);
   EXPECT_EQ(rows[0], SettingRow::Density);
-  EXPECT_EQ(rows[2], SettingRow::Templates);
-  EXPECT_EQ(rows[3], SettingRow::HighlightNotes);
-  EXPECT_EQ(rows[4], SettingRow::HighlightNotebook);
-  EXPECT_EQ(rows[5], SettingRow::Today);
-  EXPECT_EQ(rows[6], SettingRow::Weather);
-  EXPECT_EQ(rows[7], SettingRow::Security);
+  EXPECT_EQ(rows[2], SettingRow::HighlightNotes);
+  EXPECT_EQ(rows[3], SettingRow::HighlightNotebook);
+  EXPECT_EQ(rows[4], SettingRow::Today);
+  EXPECT_EQ(rows[5], SettingRow::Weather);
+  EXPECT_EQ(rows[6], SettingRow::Security);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 9u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 8u);
   EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
   EXPECT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 6u);
   EXPECT_EQ(rows[5], SettingRow::RightHold);
@@ -135,7 +134,6 @@ TEST(PimSettingsRows, ChoicesRoundTrip) {
     }
   }
   EXPECT_EQ(settingChoiceCount(SettingRow::Buttons), 0);
-  EXPECT_EQ(settingChoiceCount(SettingRow::Templates), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::Typing), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::WordList), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::LearnedWords), 0);

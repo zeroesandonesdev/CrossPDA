@@ -1,5 +1,11 @@
 #if CROSSPDA_PIM
 
+// Dummy weather (design D40) is on in the emulator, which has no network;
+// a device build can set -DCROSSPDA_DEV_WEATHER=1. Release builds never do.
+#if !defined(CROSSPDA_DEV_WEATHER) && defined(CROSSPOINT_EMULATOR)
+#define CROSSPDA_DEV_WEATHER 1
+#endif
+
 #include "PimWeatherFetch.h"
 
 #include <Arduino.h>
@@ -18,6 +24,10 @@
 #include <memory>
 #include <new>
 #include <string>
+
+#if CROSSPDA_DEV_WEATHER
+#include <PimRecurrence.h>
+#endif
 
 #include "PimService.h"
 #include "WifiCredentialStore.h"
@@ -111,6 +121,18 @@ bool fetchBody(const std::string& url, pim::PsramBuffer& buffer, size_t& length)
   return ok;
 }
 
+bool readCacheFile(const int32_t latitude, const int32_t longitude, Forecast& out) {
+  char path[96];
+  cachePath(latitude, longitude, path, sizeof(path));
+  HalFile file;
+  if (!Storage.exists(path) || !Storage.openFileForRead("WTH", path, file)) return false;
+  const size_t size = file.fileSize();
+  if (size == 0 || size > kCacheCap) return false;
+  pim::PsramBuffer bytes(size);
+  if (!bytes.ok() || file.read(bytes.data(), size) != static_cast<int>(size)) return false;
+  return pim::ui::decodeForecast(bytes.data(), size, out);
+}
+
 bool writeCache(const Forecast& forecast) {
   pim::PVector<uint8_t> bytes;
   pim::ui::encodeForecast(forecast, bytes);
@@ -151,6 +173,44 @@ bool fetchPlace(const int32_t latitude, const int32_t longitude, pim::PsramBuffe
   return saved;
 }
 
+#if CROSSPDA_DEV_WEATHER
+constexpr const char* kDevForecast = "/CrossPDA/dev/forecast.json";
+
+// Loop task. With the dev file on the card, a place's cache is the file's
+// forecast moved to start today (the date at the file's UTC offset),
+// written again when the cached one starts on another day. While a job runs
+// the forecast is only returned, so the worker alone writes cache files.
+// No file: nothing changes.
+bool devForecast(const int32_t latitude, const int32_t longitude, Forecast& out) {
+  const int64_t now = PIM_SERVICE.nowMs();
+  if (now <= 0 || !Storage.exists(kDevForecast)) return false;
+  const auto todayAt = [now](const int32_t utcOffset) {
+    return pim::dateFromDay(static_cast<int32_t>((now / 1000 + utcOffset) / 86400));
+  };
+  if (readCacheFile(latitude, longitude, out) && !out.days.empty() && out.days[0].date == todayAt(out.utcOffset)) {
+    return true;
+  }
+  HalFile file;
+  if (!Storage.openFileForRead("WTH", kDevForecast, file)) return false;
+  const size_t size = file.fileSize();
+  if (size == 0 || size > kForecastCap) return false;
+  pim::PsramBuffer json(size);
+  if (!json.ok() || file.read(json.data(), size) != static_cast<int>(size)) return false;
+  Forecast forecast;
+  if (!pim::ui::parseForecast(reinterpret_cast<const char*>(json.data()), size, now, forecast) ||
+      !pim::ui::shiftForecastToDate(forecast, todayAt(forecast.utcOffset))) {
+    LOG_ERR("WTH", "Dummy weather: %s is not a forecast", kDevForecast);
+    return false;
+  }
+  forecast.latitude = latitude;
+  forecast.longitude = longitude;
+  if (!running.load() && !writeCache(forecast)) LOG_ERR("WTH", "Dummy weather not cached");
+  LOG_INF("WTH", "Dummy weather from %s", kDevForecast);
+  out = std::move(forecast);
+  return true;
+}
+#endif
+
 // The places of `job` to fetch, by index: all, or with staleHours set, those
 // whose cached forecast is missing or stale.
 size_t placesToFetch(const Job& job, size_t* out) {
@@ -162,7 +222,7 @@ size_t placesToFetch(const Job& job, size_t* out) {
   size_t count = 0;
   for (size_t i = 0; i < job.placeCount; ++i) {
     Forecast cached;
-    const bool have = pim_weather::readCachedForecast(job.latitude[i], job.longitude[i], cached);
+    const bool have = readCacheFile(job.latitude[i], job.longitude[i], cached);
     if (!have || pim::ui::forecastStale(cached.fetchedAt, now, job.staleHours)) out[count++] = i;
   }
   return count;
@@ -380,15 +440,10 @@ void clearJob() {
 }
 
 bool readCachedForecast(const int32_t latitude, const int32_t longitude, Forecast& out) {
-  char path[96];
-  cachePath(latitude, longitude, path, sizeof(path));
-  HalFile file;
-  if (!Storage.exists(path) || !Storage.openFileForRead("WTH", path, file)) return false;
-  const size_t size = file.fileSize();
-  if (size == 0 || size > kCacheCap) return false;
-  pim::PsramBuffer bytes(size);
-  if (!bytes.ok() || file.read(bytes.data(), size) != static_cast<int>(size)) return false;
-  return pim::ui::decodeForecast(bytes.data(), size, out);
+#if CROSSPDA_DEV_WEATHER
+  if (devForecast(latitude, longitude, out)) return true;
+#endif
+  return readCacheFile(latitude, longitude, out);
 }
 
 }  // namespace pim_weather

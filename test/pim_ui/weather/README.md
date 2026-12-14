@@ -11,6 +11,8 @@ Open-Meteo's documentation: `utc_offset_seconds` and parallel `hourly` and
 - `forecast-iso.json`: local ISO times, UTC+1, 24 hours, one null reading.
 - `forecast-dst.json`: Unix times, Europe/Paris across the 29 Mar 2026
   daylight-saving change, fetched at UTC+1, 120 hours, 5 days.
+- `dev-forecast.json`: dummy weather (below), 7 days of mixed weather, 168
+  hours, UTC+0.
 
 To change them, edit `make_fixtures.py` and run it in this folder.
 
@@ -38,3 +40,29 @@ python3 test/pim_ui/weather/make_cache.py cache --lat 52.78 --lon -1.21 \
 The tool writes the formats in `docs/pim-record-format.md` ("Weather cache"
 and "0x14 Settings", area 5) by hand. Update it with any change to the cache
 format or to area 5.
+
+## Dummy weather: `dev-forecast.json`
+
+Builds with `CROSSPDA_DEV_WEATHER=1` (on in the emulator by default; a
+device build needs `-DCROSSPDA_DEV_WEATHER=1` in `platformio.local.ini`;
+the flag must be `=1`, as the code tests `#if CROSSPDA_DEV_WEATHER`) show
+dummy weather without the network (design D40). Copy the file to the card
+as `/CrossPDA/dev/forecast.json`:
+
+```sh
+mkdir -p <sdcard>/CrossPDA/dev
+cp test/pim_ui/weather/dev-forecast.json <sdcard>/CrossPDA/dev/forecast.json
+```
+
+Any Open-Meteo `/v1/forecast` response works (for example a real one saved
+from the URL in `forecastUrl`). When a screen reads a saved place's
+forecast, the firmware parses the file with `parseForecast`, moves its days
+so the first is today, and saves it as that place's cache. It does this
+again when the cached forecast starts on another day. A place must still be
+saved (Weather > Places, or `make_cache.py place`). Remove the file to go
+back to real forecasts; the dummy cache stays until the next fetch.
+
+The dummy cache is saved with `fetchedAt` set to now, so a device build
+does not fetch at sleep until that cache is stale (the Device source's
+hours). Update, on the Weather screen or the places screen, fetches at once. While a
+weather job runs, the dummy forecast is shown but not saved.

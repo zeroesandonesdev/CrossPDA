@@ -148,11 +148,11 @@ Not to be built; kept for the record.
 
 Before any group from 19 on: news-reader task 1.1 (the label build gate), as these groups need about 40-60 new labels that X4/X3 cannot carry otherwise.
 
-- [ ] 19.1 Dummy weather for testing: `CROSSPDA_DEV_WEATHER` (emulator/dev only) loads `/CrossPDA/dev/forecast.json` through `parseForecast` into each saved place's cache, days shifted to start today, plus a sample file; verify the Weather app and the Agenda show it in the emulator and that release builds don't change
-- [ ] 19.2 Remove templates (code, `templatesFor`, the Organiser row, labels; area 9 tag reserved); verify PC tests and that New in Notes, Tasks and Contacts acts at once
-- [ ] 19.3 Calculator: Copy puts the result on the clipboard (Copy to note goes) and keys get outlines; verify the `pim-calculator` "Copy the result" scenario in the emulator
-- [ ] 19.4 Clock screens titled World clock, Timer, Alarm, Stopwatch; verify in the emulator
-- [ ] 19.5 Every screen whose content runs over gets Previous and Next; list the screens that need it and verify each in the emulator
+- [x] 19.1 Dummy weather for testing: `CROSSPDA_DEV_WEATHER` (emulator/dev only) loads `/CrossPDA/dev/forecast.json` through `parseForecast` into each saved place's cache, days shifted to start today, plus a sample file; verify the Weather app and the Agenda show it in the emulator and that release builds don't change
+- [x] 19.2 Remove templates (code, `templatesFor`, the Organiser row, labels; area 9 tag reserved); verify PC tests and that New in Notes, Tasks and Contacts acts at once
+- [x] 19.3 Calculator: Copy puts the result on the clipboard (Copy to note goes) and keys get outlines; verify the `pim-calculator` "Copy the result" scenario in the emulator
+- [x] 19.4 Clock screens titled World clock, Timer, Alarm, Stopwatch; verify in the emulator
+- [x] 19.5 Every screen whose content runs over gets Previous and Next; list the screens that need it and verify each in the emulator. Audit 2026-12-14: lists, the note and contact views, Calendar, Clock, Weather, link search, the notebook picker, Settings sections and Today already page; Weather places and the Organiser settings pages fit. Remaining: the event and task views' notes (cut at 3 lines) and the task view's subtasks (paged by the side buttons only) are deferred to group 21 (21.4-21.5), which rebuilds those views
 
 ## 20. Fields and the date picker (D40; planned, not approved to build)
 
@@ -166,8 +166,8 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [ ] 21.1 Categories for notes, tasks, events and contacts (store tags), filters with All, None and paging, new items take the filter's category, subtasks take the parent's, and the Category screen with search; verify PC tests and the `pim-item-screens` "Categories in every app" scenarios in the emulator
 - [ ] 21.2 Notes: Notebooks button and category filter in the title bar; Details Move (Move to notebook, New notebook), Link, Private; verify the "Moving a note to a new notebook" and "Notes by category" scenarios
 - [ ] 21.3 Link New (note, task, event) and Existing, replacing the Link picker; long press on a linked item for Modify link (Remove, Edit); verify the "Link offers New and Existing" and linked-item scenarios
-- [ ] 21.4 Tasks: New opens a task at once; Details per D40 (Week today, Priority 1-5, Every X day, date picker for Other date); labelled task view with Priority 1-5 and no Done/Skip; tapping a field edits it; verify PC tests for the due-date and repeat choices and the task scenarios in the emulator
-- [ ] 21.5 Events: Details per D40, Event time popup (date through the date picker, start and end), labelled view, tapping an event edits it; verify the "Event view layout" scenarios, including moving an event to another day
+- [ ] 21.4 Tasks: New opens a task at once; Details per D40 (Week today, Priority 1-5, Every X day, date picker for Other date); labelled task view with Priority 1-5 and no Done/Skip; tapping a field edits it; verify PC tests for the due-date and repeat choices and the task scenarios in the emulator; the view pages with Previous and Next when its content runs over (from 19.5)
+- [ ] 21.5 Events: Details per D40, Event time popup (date through the date picker, start and end), labelled view, tapping an event edits it; verify the "Event view layout" scenarios, including moving an event to another day; the view pages with Previous and Next when its content runs over (from 19.5)
 - [ ] 21.6 Contacts: Details field list, labelled view, the letter-group index with #0; verify PC tests for grouping and the "Choosing a group" scenario
 
 ## 22. Selection, word-strip actions, Share and Look Up (D40; replaces group 18; planned, not approved to build)

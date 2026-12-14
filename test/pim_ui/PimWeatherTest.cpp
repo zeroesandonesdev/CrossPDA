@@ -491,3 +491,23 @@ TEST(PimWeather, StaleAfterTheChosenHours) {
   EXPECT_TRUE(forecastStale(0, now, 3));                  // never fetched
   EXPECT_TRUE(forecastStale(now + 60000, now, 3));        // from the future
 }
+
+// Dummy weather (design D40): the sample parses as 7 days and moves whole
+// days so the first is today, sun times and hours with it.
+TEST(PimWeather, DevForecastShiftsToToday) {
+  Forecast f = parsed("dev-forecast.json");
+  ASSERT_EQ(f.days.size(), 7u);
+  EXPECT_EQ(f.hours.size(), 168u);
+  EXPECT_EQ(f.days[0].date, 20261214u);
+  const int64_t firstHour = f.firstHour;
+  const int64_t sunrise = f.days[0].sunrise;
+  ASSERT_TRUE(shiftForecastToDate(f, 20270102));  // 19 days on, into a new year
+  EXPECT_EQ(f.days[0].date, 20270102u);
+  EXPECT_EQ(f.days[6].date, 20270108u);
+  EXPECT_EQ(f.firstHour, firstHour + 19 * 86400);
+  EXPECT_EQ(f.days[0].sunrise, sunrise + 19 * 86400);
+  ASSERT_TRUE(shiftForecastToDate(f, 20261201));  // and back
+  EXPECT_EQ(f.days[0].date, 20261201u);
+  Forecast empty;
+  EXPECT_FALSE(shiftForecastToDate(empty, 20261214));
+}
