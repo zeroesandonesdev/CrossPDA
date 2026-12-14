@@ -1,0 +1,687 @@
+
+Notes
+
+Clicking on anywhere in the body of the note shoulkd allow the user edit teck from that location
+When in the keyboard screen of a note, clicking anywhere in the note lines allows the user to add chracters from thta location
+Long selecting a word in the keybaord screen the word should be highlighted and the user should be able to drag handles to select text either side
+on the keybaord screen the option to copy, cut and paste should include cut, copy, paste, share, lookup, this can appear in the word selection area
+when the user long clicks on a space then paste should be displayed
+
+In Notes wehn selecting Details the menu options should be
+
+Move
+--Move to Notebook
+---Lists all Notebooks (on selecting the note is moved to that notebook)
+--New Notebook (starts new Notebook workflow and the note is copied to it)
+Link
+--New
+---New Note
+---New Task
+---New Event
+--Existing
+(shows the Link Existing screen with the Search and Notes, Tasks, Events, Contacts lists)
+Private
+
+At the top of Notes I want to make the current All be categories and have a button to the left which is for Notebooks, clicking this brings up the current Notebooks UI
+All should bring up teh categories options liek all the other apps
+
+in any app when an item has linked tasks, contacts, or events, it must be possible for the user to slect one of these usng a long click and have the option to edit or remove the linked item via a pop up
+
+[Modify Link]
+Remove Link
+Edit Link
+
+
+In contacts when seelctign Details the following fields should be displayed as follows
+
+[Contact Details]
+First Name
+Last Name
+Company
+Job Title
+Phones
+--Mobile
+--Work
+--Home
+--Main
+--Fax
+--Phone
+Emails
+--Email
+--Work Email
+--Home Email
+Address
+Birthday
+Anniversary
+Postcode
+Custom Field
+Link
+--New
+---New Note
+---New Task
+---New Event
+--Existing
+(shows the Link Existing screen with the Search and Notes, Tasks, Events, Contacts lists)
+
+Ok so when entering an email I want  have the wod siggstion bar but it needs to work like a simple suggestor so shows @ when the first part of th email is keyed, and then .co.uk and .com .mail as suggestions after @ and when the users adds the first .
+e.g. user types "ben" @ is displayed in the suggestion, user types @ nothing is displayed, user types gmail. as soon as . is typed then .co.uk, .com,.mail are shown and then depending ont eh chracter typed after that then the most common second level domains are suggssted based on the input
+when the uer slects phones and a label, a numeric keypad should be shown instead pof the keyboard with a space and ok
+when the user seelcts a field that needs a date the numeric keypad should be shown and the format th euser has seelct ins ettings should be show and the user can us ethe numeric keypad to enter the date
+
+The labels should be show on screen for
+Company:
+Job Title:
+Mobile:
+Work:
+Home:
+Main:
+Fax:
+Phone:
+Email:
+Work Email:
+Home Email:
+Address:
+Postcode:
+Custom Field:
+
+In contacts, when a user select the alphanumeric on the right, it should only show the contacts with that group, when selkected the group should split.
+
+So if the user slects MN the app will show
+
+Ming, Rob
+Mullet, Jane
+Norbet, Ben
+Ning, Ag
+
+and the right hand column alpahnumeric should show 
+
+M
+N
+
+We also need to add #0 as an option
+
+
+In Tasks when clicking a New a New Task should be open (not a sub menu pop up)
+when new task is selected the user should have the keyboard screen and this should be the name of the task
+In contacts when selecting Detauls the following fields should be displayed
+
+[Task Details]
+Title
+Due Date
+--Today
+--Tomorrow
+--Week Today
+--Other Date...
+--No Due Date
+Priority
+--Priority 1
+--Priority 2
+--Priority 3
+--Priority 4
+--Priority 5
+--No Priority
+Repeat
+--Does Not Repeat
+--Every Day
+--Every Week
+--Every 2 Weeks
+--Every Month
+--Every Year
+--Every X Day
+---Monday
+---Tuesday
+---Wednesday
+---Thursday
+---Friday
+---Saturday
+---Sunday
+Category
+--New Category
+--Existing Category
+--No Category
+Link
+--New
+---New Note
+---New Task
+---New Event
+--Existing
+(shows the Link Existing screen with the Search and Notes, Tasks, Events, Contacts lists)
+Private
+
+Other Date should use the date picker screen
+
+We will need a new Category screen, which lists categories int he same way Tasks, notes, events, contacts are shown but ust teh searcha nd Category, the user 
+
+Done and Skip next to repeat is not required
+
+Selecting an item that has been added in a task should allow the user to edit that task immediatley, so jump to the screen the user would have selected after picking fromt he detaisl menu intially
+
+
+
+We need a date picker screen that makes it easy to select a date using a finger, so perhaps the following if it can fit on a screen, where othe in year lists a p[opup of years 
+
+2026 2027 Other....
+Jan Feb Mar Apr Jun
+Jul Aug Sep Oct Nov
+Dec
+1  2  3  4  5  6 
+7  8  9  10 11 12
+13 14 15 16 17 18 
+19 20 21 22 23 24
+25 26 27 28 29 30
+
+
+On calculator it should state copy, not 'copy to note' so copy will copy to memory
+
+On the clock app, each screen should have the name of the function at the top where it cyurrently states Clock, so timer, alarm, stop
+
+Tasks Layout
+
+Title:
+Due: (if repeat not set otherwise Next: if set)
+Repeat: 
+Category:
+Priority: 1 2 3 4 5
+[Linked items]
+
+
+Use of Category. Categories are ways of grouping Tasks, Events, Contacts. 
+
+In the Contacts app the All function should display the user categories.
+In the Tasks app the Category funcion should display the user categories
+All shoulkd apply no fileter, if the users selects a category from the popup the list shoudl be filtered by that category
+The category list should have a No Category so the list will look like
+
+All
+None
+[User Defined 1]
+[User Defined n]
+
+Where rhe list exceeds the size of the popup therere must be an option to move to the next page of categories 
+
+
+In a task, if the parent task is categorised, the sub-tasks inherit the category
+
+On screens where the content over runs 
+
+
+The font in settings must be consistent, currenty language, clock, check for updates, home button gestures, crosspoint sync use the wrong font
+
+These screens also need to have consitent back functiopnality with a Back row at the botton and remove the < at the top so its consitent acros the whole UI
+
+
+Settings organisation
+
+System
+--Language
+--Keyboard Layouts
+--Typing
+--SHow Hidden Files
+--Show File Extensions
+--Clock
+--Date Order
+--First Day of Week
+--Check for Updates
+--SD Card Firmware Updates
+--About
+Device Display
+--Sleep Screen
+--Sleep Screen Cover mode
+--Sleep Screen Cover Filter
+--Quick Resume on TImeout
+--Hide Battery %
+--UI Theme
+--UI Font
+--Restore Light on Wake
+--Night Mode
+--Time to Sleep
+Reader
+--Text Settings
+--Manage Fonts
+--Reading Orientation
+--Refresh Frequency
+---1 page
+---3 pages
+---5 pages
+---10 pages
+---15 pages
+---30 pages
+---Never
+--Images
+--Reader Menu Style
+--Cusomise Status Bar
+--Status Bar Position
+--Clear Reading Cache
+Controls
+--Home Button Gestures
+---Tap
+----Launcher
+----Refresh Screen
+----Confirm
+----Toggle Frontlight
+----Open Reader
+----None
+---Double Tap
+----Launcher
+----Refresh Screen
+----Confirm
+----Toggle Frontlight
+----Reader
+----None
+---Long Press
+----Launcher
+----Refresh Screen
+----Confirm
+----Toggle Frontlight
+----Open Reader
+----None
+--Left Button Gestures
+---Tap
+----Launcher
+----Refresh Screen
+----Confirm
+----Toggle Frontlight
+----Open Reader
+----Previous Page
+----Next Page
+----New Task
+----New Note
+----New Contact
+----New Event
+----Calculator
+----Weather
+----None
+--Right Button Gestures
+---Tap
+----Launcher
+----Refresh Screen
+----Confirm
+----Toggle Frontlight
+----Open Reader
+----Previous Page
+----Next Page
+----New Task
+----New Note
+----New Contact
+----New Event
+----Calculator
+----Weather
+----None
+--Left Button Gestures
+---Hold
+----Launcher
+----Refresh Screen
+----Confirm
+----Toggle Frontlight
+----Reader
+----Previous Page
+----Next Page
+----New Task
+----New Note
+----New Contact
+----New Event
+----Calculator
+----Weather
+----None
+--Right Button Gestures
+---Hold
+----Launcher
+----Refresh Screen
+----Confirm
+----Toggle Frontlight
+----Reader
+----Previous Page
+----Next Page
+----New Task
+----New Note
+----New Contact
+----New Event
+----Calculator
+----Weather
+----None
+--Power Button
+---Double Click
+----Toggle Frontlight
+----Sleep
+----Next Page
+----Refresh Screen
+----Confirm
+----None
+---Short Click
+----Toggle Frontlight
+----Sleep
+----Next Page
+----Refresh Screen
+----Confirm
+----None
+--Screen Gestures
+---Touch Controls 
+----On
+----Off
+---Next Page
+----Tap
+----Swipe
+----Tap or Swipe
+----None
+---Previous Page
+----Tap
+----Swipe
+----Tap or Swipe
+----None
+Library
+--Use Book Metadata
+---On
+---Off
+--Hide New Files in Recent
+--Clear Read Books from Recent
+--Moved Finished Books ro Read
+--Refresh Library
+Organiser
+--Row Size
+--Refresh Frequency
+---On App Switch
+---On Changes
+---Manual
+---Highlights to Notebook (this option saves highlights to a notebook with theb book name along with storing them in the library)
+--Agenda View
+(this should opnly list timeline related options, the list should not reorder dependent on off and should remain static)
+---Past Events
+----1 day
+----2 days
+----3 days
+----4 days
+----5 days
+----6 days
+----7 days
+----None
+---Future Events
+----1 day
+----2 days
+----3 days
+----4 days
+----5 days
+----6 days
+----7 days
+----None
+---Tasks
+----All
+----Completed Only
+----Due Only
+---Notes Created / Edited
+----On
+----Off
+---Birthdays / Anniversaries
+----On
+----Off
+---Notebooks
+----All
+----Notebooks (select which ones via a tick box against each)
+---Weather
+----On
+----Off
+Weather 
+Security (options here should apply to th whole device)
+Connectvity
+--Wifi Networks
+--CrossPoint Sync
+--ODPS Servers
+--Plugins
+
+Id like to remove the templates code completley this isnt required
+
+
+The timeline feature needs to show thinsg in a timeline, so not grouped by thing and be called agenda. for example
+
+
+So ont he first screen assumign the time is 11:30am this is the content that might be listed on Agedna
+
+<Earlier>
+[Today]
+Sun 13 Dec 20206
+Weather (floating an appears under the date)
+Alaram 8:00am (repeating daily)
+
+Task 9am
+
+New Note (made at 10am so added to Agenda view)
+
+New Contact (made at 10:30am so added to Agenda view)
+
+Reading (Book read at 11:00am)
+
+Task (floating)
+Task (floating)
+
+Event 12:30pm
+
+Event 9pm
+
+<later>
+
+If the user selects Later it shows Tomorrow as below
+If the user creates a New event for tomoottow this si not displayed int he the Today, the Event is displayed. Any event created in the future is not shown on the Today screen, only in the future.
+
+<Earlier>
+[Tomorrow]
+Weather (floating an appears under the date for tomorrow)
+
+Alarm 8:00am n(repeating daily)
+
+Task 10am
+
+Event 12:00
+
+Event 15:00
+
+<Later>
+
+
+If the User selects earleir fromt he today screen
+
+[Today]
+Sun 13 Dec 20206
+Task 9am
+
+New Note (made at 9:30am)
+
+New Contact (made at 13:27Pm)
+
+Reading (Book read at 14:00Pm)
+
+Event 17:30pm
+
+Event 9pm
+
+
+Id like a small visible thin line between events to indicate a vertical timeline 
+
+The Todat menu option at the bottom needs to be renamed to Agenda
+
+The user can go back up to 7 days in the Agenda view, this is user configurable in the settings, they may choose any number from 1 to 7
+The User can look forward in time up to 7 days which is user confirgurable ins ettings
+
+
+In calcenddar I need the option to go back and foerward.
+
+So if Im on Day view I need to be able to move to the next day and the day after using a next button I also should eb able to got to the previous days int he same way
+If Im in week view then I should eb able to navigate to the next week or rpevious week as many times as needed
+If Im in month view I need to be able to navigate to the next month or previous int he same way
+I would like to use the notebooks model weher Back, Previous and Next are used when listing all Notebooks
+
+I dont need the show option in calendar  I wonder if we can have a navigation that is , Back, Previous, New, Next
+
+In the week view, wehn i switch bewteen Tasks and Events Id like the dates to be a group and the tasks to be gropuped by so dates should be listed on the left and tasks should be grouped udnerneat each one rather than the ucrrent view
+
+Can yous et up somethign that can enable dummy weather forecasts data so I can test the UI
+
+
+
+The clipping functionality in the readr needs to be replaced by the Copy and Paste functionality as designed int he notes and organiser apps
+The user should be able to select text by long pressing a word and then using the highlighter to seelct more text
+The user should be prompted to copy, share, highlight
+The share function should allow this to be shared to any organsier item and either new or existing designed the same way as the note but without the keyboard displayed
+
+
+The interface for Books needs amending so it the same layout as any other app in organiser
+The menu options on the Books page should be
+Continue Reading
+Library
+Bookmarks
+Highlights
+Transfer
+
+The Back option shoudl be present at the bottom, Where Back navigates to the previous screen, 
+Contine resumes the last book read, 
+Library goes to teh Library screen and Bookmarks lists the bookmarks screen
+Highlights is a version fo Clipping
+Underneath it should have Today Calendar Contacts Tasks and Notes
+The image of the last book should be shown in the image 
+
+
+FOr the Library menu option and UI
+The Library view needs to be moved to the bottom navigation like Calendar, so Recent, Title, Author, Read
+Underenath should be Back, Sync, Search
+Underneath it should have Today Calendar Contacts Tasks and Notes as per other organiser UI
+The icons for sync and searcg should be removed
+The status bar at the top should follow the organiser status bar layout
+The library UI should foolow the same Ui elements as teh organiser
+
+
+For the bookmarks option 
+This must list Bookmarks by most recent first, with the Pg.X and Date Grouped by book title
+At the bottom is a Back button, Next and Previous 
+At the bootom of the screen is the common, Agenda, Calendar, Tasks, Notes, Contacts bar
+A long press on a Bookmark will have a popup with delete
+
+For the highlights options, this will work a bit like clippings but really just store highlights from the books
+Clicking thsi menu option will display the highlights with a section of teh highlight and the date in a list
+Thsi will be grouped by book
+It must be possible to view all books as a list and thens elect a book to open highlights
+At the bottom is a Back button, Next and Previous to nviaget through lon lists
+At the bootom of the screen is the common, Agenda, Calendar, Tasks, Notes, Contacts bar
+A long press on a highligjht will open the highlight in a new screen
+Atteh bottom fo the screen will be back and delete
+
+Highlights are only applicable if the book is still in the libraray
+
+When reading a book
+
+Tapping the centre of the book content when its open brings up a menu that allows the user to move to a location in the book, change fint size, view the book index and brings up a menu
+I want to keep teh same interface design as organisers, so I would like this menu to have a back button, and index, Font and Menu
+The menu currently has the following
+
+Toggle BackLight
+Create Clipping
+View Clippings
+Night ModelFront Light
+Reading Orientation
+Auto Turn
+Go To
+Take Screenshot
+SHow page as QR
+Go Home
+Delete Book Caceh
+
+So this needs to be a pop up instead with  a menu bar similar to notepad, tasks etc
+
+Its hould have Back, Bookamrk, Font, Menu below the current slider
+Underneath it should have Today Calendar Contacts Tasks and Notes
+
+where menu has the follwoing options as a popup
+
+Bookmark automatically adds a new bookmark
+
+[Font]
+Font
+--Use the current font selection ui but make it align visually to the organiser GUI
+Incldue the menu bar at the bottom
+Its hould have Back 
+Underneath it should have Today Calendar Contacts Tasks and Notes
+
+[Menu]
+Bookmarks (shows the bookmark ui for this book and lists all bookamrks)
+Highlights (shows all the highlights for the book)
+Night Mode
+--On
+--Off
+Front Light
+--On
+--Off
+Display
+--Orientation
+---Landscape
+---Portrait
+--Frontlight
+---On
+---Off
+--Night Mode
+---On
+---Off
+Pages
+--Go To %
+--Auto Turn (PPM)
+---Off
+---1
+---3
+---6
+---12
+
+
+The Calendar item details shoudlk work in a similar way to the Tasks, showing field names alongside content
+The user should be able to click ont he calendar items to edit them
+
+[Calendar Details]
+Title
+Event Time (shows a start time and end time pop up)
+Repeat
+--Does Not Repeat
+--Every Day
+--Every Week
+--Every 2 Weeks
+--Every Month
+--Every Year
+--Every X Day
+---Monday
+---Tuesday
+---Wednesday
+---Thursday
+---Friday
+---Saturday
+---Sunday
+Location
+Category
+--New Category
+--Existing Category
+--No Category
+Link
+--New
+---New Note
+---New Task
+---New Event
+--Existing
+Private
+
+
+On the launcher the bottom row of navigation options needs to be changed from
+Back, Resume, Library, Search to
+Previous, Resume, Search, Next
+previous and next enable navigationa cross multiple launcher screens
+
+It should be possible for a suer to select which items appear on the launcher screen and in which order
+It should be possible to have multiple pages for the launcher
+New apps the a user loads will be added to a luancher screen
+
+
+The same dotted lines in notes should be used on the calendar to sepeate the times and ensure ui consistency
+
+The file manager needs the ability to move files to different folders
+
+The calculator needs an outline to the keys 
+
+The agenda screen does not need the device battery listed in the items (currently next to the date)
+
+
+
+
+
+

@@ -118,6 +118,8 @@ Screens in `src/activities/pim/` only lay out and route input. Calendar view lay
 
 ### D3. Home routing is one hook in `ActivityManager::goHome()`
 
+> **Superseded in part by D40 (owner, 2026-12-14):** Books in the Launcher opens the organiser's Books screen, not CrossPoint's home.
+
 `goHome()` opens the organiser's Launcher (since 2026-12-12 always; before, a
 home setting chose Today or the Launcher).
 CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
@@ -167,6 +169,8 @@ CrossPoint's `HomeActivity` stays as the **Books** entry in the Launcher.
   alive would cost RAM for every level of history.
 
 ### D5. Buttons map to actions, not to screens
+
+> **Superseded in part by D40 (owner, 2026-12-14):** the gesture lists (Home double tap, Power button, Screen gestures) and their actions are the owner's lists in D40.
 
 An action layer on top of `MappedInputManager` turns each physical button's tap
 or hold into an action from the `pim-navigation` list. Hold is 700 ms, the SDK's
@@ -282,6 +286,8 @@ stays, from the same clock as the time, only when the header clock is on.
 EPUB only; XTC has its own Top/Bottom bar.
 
 ### D9. The timeline is built a page at a time
+
+> **Superseded in part by D40 (owner, 2026-12-14):** the timeline becomes the Agenda, one day per page in time order, with no Now block; the builder's page anchors become days.
 
 The `lib/PimUi` timeline builder takes an anchor (a time plus an item ID to
 break ties) and a direction, and returns one page of entries and the anchors for
@@ -863,6 +869,8 @@ store during an import.
 
 ### D18. Highlights to Notes
 
+> **Superseded in part by D40 (owner, 2026-12-14):** "Send to Notes" becomes Share, Note in the book's selection popup; the one-note-per-book mode returns as the Organiser setting "Highlights to Notebook" (undoing D39's removal); clippings are replaced by Highlights.
+
 `EpubReaderActivity`'s highlight menu, next to the existing `ClippingStore`
 save, gains "Send to Notes".
 - It calls the store directly.
@@ -1115,6 +1123,8 @@ this view and the spec now notes), and it always shows marks, even with
 titles chosen. Both rules are checked directly, not from the font size. A tap anywhere in a day opens its Day view. Nothing
 pages.
 
+> **Superseded in part by D40 (owner, 2026-12-14):** the action bar becomes Back, Previous, New, Next; Show... goes, and its options move to Settings.
+
 **As built (4.5), the Calendar screen (owner, 2026-12-09):**
 `src/activities/pim/CalendarScreen.cpp`. The view fills the content area
 above a 48 px view row (Today, then a button per registry view, the
@@ -1318,6 +1328,8 @@ Delete was first placed inside Details; since the owner's review of 2026-12-08 i
 
 ### D28. Owner review of 2026-12-08: Back, record bar, Details, categories
 
+> **Superseded in part by D40 (owner, 2026-12-14):** categories are shared by all four apps (not tasks alone), the Details menus are the owner's lists in D40, and the Launcher has no Back.
+
 Testing groups 1-3 in the emulator showed that the right-swipe Back (D6) is not discoverable (and not possible in the emulator), that Edit then a popup is slow for notes, and that tasks need grouping. The owner chose:
 - **Back in the action bar** on every PIM screen, first, greyed when the history has nothing behind the current screen. An action bar still has at most four actions, so list bars are Back / New / Search / Show..., record bars Back / New / Delete / Details, Trash Back / Restore / Delete / Empty, and the Calendar's Today moves to the view row. The swipe and button actions still work. At about 120 px a button, longer labels are shortened: the Launcher's Continue reading is "Resume", Trash's Delete now and Empty Trash are "Delete" and "Empty" (their confirmations keep the full words), the picker's pages are "Previous" / "Next", and moving notes ends with Back instead of Done (shown to the owner 2026-12-08, awaiting comment). Rejected: a Back arrow in the title row (the owner preferred the bar) and a hardware button only.
 - **Record bar Back / New / Delete / Details.** Edit goes: notes are edited by tapping the title or the body (both in `PimEditorActivity`, D11: Title and Body mode), and a task's title the same way, on CrossPoint's keyboard. Link moves into Details. New on a task opened from Tasks makes a subtask, so building "Fix fence" with its steps needs no menu.
@@ -1433,6 +1445,8 @@ text; first and last name are separate entries.
 
 ### D32. The Link picker (6.1)
 
+> **Superseded in part by D40 (owner, 2026-12-14):** Link offers New (note, task, event) and Existing only; the role-suited actions (Make it a task, Attach to...) and Add note go.
+
 - **Where:** Link is the first of the shared Details lines (D33) on the note, task, event and contact views. It opens one popup (owner 2026-12-10, "One menu"): the actions for the view, then "New linked item...". The 5 recent items it listed were removed by the owner on 2026-12-11 as clutter (D36). "Search..." (6.3, D34) sits just above "New linked item...".
 - **Actions:** `pim::ui::linkActions(view, roles)` in lib/PimUi returns them, so they are tested on the PC. A note: Make it a task, Schedule it, Attach to a task, Attach to an event, Link a contact. A task: Schedule it, Add a subtask, Attach a note, Add a contact, New note for it. An event mirrors the task (owner): Make it a task, Attach a note, Add a contact, New note for it. A contact: New note about / New task for / New meeting with (the first name), Link existing. A role the record already has is not offered, and a repeating record is offered no new role (owner 2026-12-10): the task and event roles share one repeat rule, but a task repeats from its due date and an event from its start, so adding the other role would move the repeats.
 - **What they do:** Make it a task and Schedule it add the role to the open record itself (spec "Make it a task keeps one item"); Schedule it asks for the date, then the start time, like a new appointment. Attach to a task/event puts the open record on the chosen item; Link a contact, Add a contact and Link existing put the chosen item on the open record. New items are made in the record's notebook (or the default one, if it is gone) and attached to the record: `newTask` and `newAppointment` gained an `attachTo` argument. New meeting with asks for the day when the clock is not set. Attached links read the same both ways; the direction only follows the words.
@@ -1441,6 +1455,8 @@ text; first and last name are separate entries.
 - **Back to the same place:** the contact view keeps its page, and the task view its first shown subtask, in the history anchor (as the note view keeps its page), so Back from a followed link returns there.
 
 ### D33. The complete Details menu (6.2)
+
+> **Superseded in part by D40 (owner, 2026-12-14):** the Details menus are the owner's lists in D40; "Also a", notebook (except Move for notes) and Copy leave Details.
 
 - **Order:** each view's own lines (the note view: Title, Note text; the task and event views: Title, their role's settings, Add note; the contact view: its fields, Add note), then the shared lines from `PimRecordScreen::showDetails()`: Link, "Notebook: <name>" (the default notebook when its own is gone), "Also a...", then "Task settings...", "Event settings..." or "Contact settings..." for each other role the item has. A note has no settings line: its text is edited on its view. Each choice saves at once (D28).
 - **Also a... (owner 2026-12-10, "One line, then ticks"):** a popup of Note, Task, Event and Contact marked "[x]" or "[  ]" (the UI font has no tick glyph). Adding Task or Event goes through Make it a task and Schedule it (D32), so an event asks for its date and time, and a repeating item gains neither. Adding Note or Contact just adds the role; a new contact keeps its title until a name is typed. Removing asks first ("Remove Event?" and every field that goes, spec "Unticking asks first"); the last role can't be removed. A repeating task losing its event role gets the event's start as its due date, so it can still be saved and counted. Removing the role of the open view replaces it with the view of the main role left.
@@ -1506,6 +1522,8 @@ D3).
 - **Cost:** the search runs on the loop task, again each time Back returns to the results. Bodies in the store's cache are searched in place. Bodies only on the card are read one at a time, which may be slow with thousands of them: the 8.1 measurements cover it (HANDOVER carry-overs). Rows hold a copy of each title (at most 200); the store's search itself is not capped, so a one-letter query briefly holds every hit (about 30 bytes each, PSRAM).
 
 ### D35. New from a template (6.4)
+
+> **Superseded in part by D40 (owner, 2026-12-14):** templates are removed entirely: code, setting (area 9 tag kept reserved) and spec.
 
 - **Choosing the notebook (owner 2026-12-10):** a "Templates" row in Organiser Settings (after Date order; since D37 on the Organiser page) opens the notebook picker. In this mode its All row reads "None" and picks no notebook (`NotebookPickerScreen` `offersNone`). The choice is kept in settings area 9 (new items, `ItemSettings::templatesNotebook`, docs/pim-record-format.md). The default is none, so nothing changes until it is set. Only items directly in that notebook are templates: an "All in X" row picks X alone. Area 9 is separate from area 4 because a templates notebook belongs with the data and may sync, while area 4 may stay on the device; which areas sync is decided with sync.
 - **New (owner):** with templates for the role New makes, New asks first: one popup with the usual new item ("New note", "New task", "New subtask", "New appointment", "New contact"), then the templates by title (`PimScreen::offerTemplates()`). There is no separate "From template" line, so the spec's wording was changed to match. With no templates, New acts at once, as before. The role follows what New makes on each screen: the Notes, Tasks and Contacts lists, and every record view's New (by its app, as before). A task view's New in Tasks adds the copy as a subtask. The Calendar's New already asks, so its event templates follow its lines; since D36 only in Events mode.
@@ -1597,6 +1615,8 @@ the week-number box wasted space, and the link popups too long to use.
 
 ### D37. One Settings for books and the organiser (owner, 2026-12-11)
 
+> **Superseded in part by D40 (owner, 2026-12-14):** the sections and their contents are the owner's tree in D40 (System, Device Display, Reader, Controls, Library, Organiser, Weather, Security, Connectivity); CrossPoint-drawn screens get the organiser font and a Back row.
+
 The owner wants one Settings screen with the reader's and the organiser's
 settings, each where it belongs, in the organiser's look ("Organiser look",
 "Every section").
@@ -1674,6 +1694,8 @@ settings, each where it belongs, in the organiser's look ("Organiser look",
 
 ### D38. Copy and paste (owner, 2026-12-12)
 
+> **Superseded in part by D40 (owner, 2026-12-14):** Copy leaves the Details menus; the strip gains Share and Look Up and a Paste icon; a long press on a space shows Paste.
+
 One clipboard, held in PSRAM by `PimService` (a `std::string` in the PSRAM
 allocator, capped at 64 KB; a copy that would pass the cap keeps the first
 64 KB, cut between characters). RAM only, so sleep or a restart clears it
@@ -1729,6 +1751,8 @@ allocator, capped at 64 KB; a copy that would pass the cap keeps the first
 
 ### D39. Selection popup, Look Up and Share (owner, 2026-12-13; planned)
 
+> **Superseded in part by D40 (owner, 2026-12-14):** the popup is for books only (Copy, Share, Highlight, Look Up); the editor and fields keep the actions in the word strip with a Paste icon; item views show them in the action bar; "Highlights to Notebook" stays; group 18 is replaced by group 20.
+
 Replaces 17.1's Copy/Cut in the word strip with a popup at the selection,
 and turns Paste into an icon (owner: Paste in the strip is quick, but it
 should not take a word's space).
@@ -1773,3 +1797,271 @@ should not take a word's space).
 - **X4/X3:** the book bar is shared code; everything new is under
   `CROSSPDA_PIM`. New labels: "Share" and "Add to" (about 168 B of the 250 B
   left); Look Up, New, Note, Task, Event and Contact already exist.
+
+### D40. Owner UI review of 2026-12-14 (planned, not approved to build)
+
+The owner reviewed the whole interface of the latest build and wrote the
+review in `docs/owner-ui-review-2026-12-14.txt`. Answers given the same
+day settle its open points (below, "owner"). This note records what changes,
+by area; the specs carry the behaviour. Everything is organiser-only
+(`CROSSPDA_PIM`, X4 Pro): X4/X3 code cost 0. **Labels are the exception:**
+this review needs roughly 40-60 new labels (Agenda, Move, New notebook,
+Existing, Modify link, Remove link, Edit link, Week today, Every X day, Event
+time, Location, Job title, the phone and email labels, Bookmarks, Highlights,
+Transfer, Highlight, Device Display, Connectivity, the new button actions...),
+about 3.5-5 KB on X4/X3 at about 84 B each, against about 250 B left. So the
+label build gate (news-reader D10, task 1.1) must come first; without it
+none of these groups fits the X4/X3 flash rule. Removing templates and Copy
+to note gives back a few labels.
+
+**Text selection and the word strip (replaces D39 for the editor):**
+- Editor and single-line fields: while text is selected the word strip shows
+  Cut, Copy, Paste, Share and Look Up (owner: "as in the review"). A small
+  clipboard icon shows in the strip whenever the clipboard has text (owner:
+  "Review, plus Paste icon"); a long press on a space shows Paste.
+- A long press on a word highlights it with drag handles (editor, item
+  views, books). Tapping text puts the caret at the tapped place, in the
+  editor and when opening it from a note's view; tapping an empty ruled line
+  below the text adds empty lines up to it (assumption).
+- Item views have no word strip: while text is selected, the record's action
+  bar shows Copy, Share, Look Up (and Back to end the selection). Default,
+  the owner can change it.
+- Books: a popup at the selection with Copy, Share, Highlight, Look Up
+  (owner); Clip and Bookmark leave the popup. Share from a book shows no
+  keyboard for New note and New task, which save at once (as D39). New
+  event and New contact open their editor, and Back returns to the same
+  book page (owner, 2026-12-14).
+- Look Up and Share are as D39 otherwise.
+
+**Fields:**
+- Email: a simple suggester in the word strip: "@" after the first part,
+  nothing just after "@", then endings (".com", ".co.uk", ".mail" and the
+  common second-level domains) once "." is typed after "@", narrowed by
+  what follows. A fixed list in `lib/PimUi`, PC-tested.
+- Phone fields: a number pad with digits, a space and OK; "+" is added for
+  international numbers (not in the review; default, the owner can change
+  it).
+- Typed dates: a number pad and the pattern from the user's date order
+  (DD/MM/YYYY and so on), filled in as digits are typed.
+- Date picker (new screen, `lib/PimUi` layout plus a PimScreen): years row
+  (this year, next year, Other... as a popup of years), months grid 6 x 2,
+  days grid 6 per row, all at least 48 px. Used by Other date..., the
+  event date in the Event time popup (assumption, beyond the review), and
+  the Calendar's Go to.
+
+**Details, links and views:**
+- Details menus are the owner's lists:
+  - Notes: Move (Move to notebook: the notebook list; New notebook: the
+    new-notebook flow, then the note is moved into it), Link, Private, Copy.
+    "Also a" is removed (owner: "Exactly as the review"; Copy kept, owner
+    2026-12-14).
+  - Tasks: Title; Due date (Today, Tomorrow, Week today = the same weekday
+    next week, Other date... = date picker, No due date); Priority 1-5 and
+    No priority; Repeat (Does not repeat, Every day, Every week, Every 2
+    weeks, Every month, Every year, Every X day = weekly on ticked weekdays
+    (assumption: how "Every X day" is read),
+    the RRULE BYDAY that `PimRecurrence` already supports); Category (New,
+    Existing, No category); Link; Private.
+  - Events: Title, Event time (a popup with the date, through the date
+    picker, and the start and end), Repeat (as tasks), Location, Category,
+    Link, Private.
+  - Contacts: First name, Last name, Company, Job title, Phones (Mobile,
+    Work, Home, Main, Fax, Phone), Emails (Email, Work email, Home email),
+    Address, Birthday, Anniversary, Postcode, Custom field, Link.
+  - Copy (the whole item, as 17.1) stays last in the Details of all four
+    apps (owner, 2026-12-14). "Also a" goes from every app; Link, New covers
+    adding a related task, event or note (owner, 2026-12-14). Only notes can
+    change notebook on the device (default, the owner can change it).
+- Link: New (New note, New task, New event) creates the item linked to the
+  open one, in its notebook, and opens it; Existing opens the link search
+  with all four tabs. D32's role-suited actions and Add note go.
+- A long press on a linked item opens "Modify link": Remove link (the item
+  is kept) and Edit link (opens the linked item for editing; Back returns).
+- Views show labelled fields, and tapping a field opens its editor straight
+  away. Task view: Title, Due (Next when repeating), Repeat, Category,
+  Priority as 1 2 3 4 5 with the current marked, subtasks, linked items; no
+  Done or Skip beside Repeat (a repeating task is done with its tick box;
+  Skip goes: default, the owner can change it). Event view: Title, Event time, Repeat,
+  Location, Category, linked items; tapping an event in the Calendar edits
+  it. Contact view: every field with a value and its label (Company:, Job
+  Title:, Mobile:, ... Postcode:, Custom field labels).
+- New in Tasks opens a new task with the keyboard for its title, no menu
+  (the menu was the templates popup).
+
+**Categories (extends D28 to every app):**
+- Store tags, at most one per item, shared by notes, tasks, events and
+  contacts (owner: "Yes, notes too"). No store format change: tags already
+  attach to any item.
+- Filters list All, None, then the categories by name, paged with Previous
+  and Next past the popup's size. A new item takes the filter's category; a
+  subtask takes its parent's, and changing a parent's category changes its
+  subtasks' too (default, the owner can change it).
+- Notes' title bar: a Notebooks button on the left (today's picker) and the
+  category filter on the right. Tasks and Contacts: the category filter
+  ("All" in Contacts opens it). Calendar keeps its Events / Tasks switch.
+- A Category screen: the categories as a list with a search row, from
+  Details, Category, Existing.
+
+**Contacts list index:** the right-hand index lists letter groups plus
+"#0" (digits and symbols). Tapping a group lists only its contacts and
+splits the index into its letters; tapping a letter lists only that
+letter; Back returns to all. Replaces the letter jump of D29.
+
+**Calendar:**
+- Action bar Back, Previous, New, Next; Previous and Next move a day, a
+  week or a month by view, without limit. Show... goes: private records
+  follow the global private setting (assumption, beyond the review), and
+  day hours and Month marks or titles move to Settings, Organiser. Go to:
+  tapping the date in the title opens the date picker (owner, 2026-12-14).
+- Day view hours and the Week grid's hours are separated by the note
+  body's dotted lines.
+- Week grid in Tasks mode becomes a list: each date on the left with its
+  tasks grouped under it.
+
+**Agenda (replaces Today and D9's timeline):**
+- Renamed Agenda in the strip (order Agenda, Calendar, Contacts, Tasks,
+  Notes; owner). One day per page: the date, the day's weather under it,
+  then entries in time order with a thin vertical line, no grouping by kind
+  and no battery. Earlier/Later move a day; reach 1-7 days back and forward
+  (Settings, Organiser, Agenda view; "None" stops at today).
+- Entries: alarms (repeating ones every day), timed tasks, events,
+  birthdays and anniversaries, notes and contacts at their creation or edit
+  time, reading at the time a book was opened, and today's floating tasks
+  at the current time. An event made for a later day appears on that day
+  only (creation of events is not an entry).
+- The review's third example is labelled [Today] but shows later times; it
+  is read as the previous day (assumption, owner answer 8).
+- **Reading needs a record that does not exist:** CrossPoint keeps recent
+  books, not when they were read. Plan: a small append-only log
+  (`/CrossPDA/reading.log`: time, book path hash, title; one line per
+  opening, merged when the same book is reopened within 30 minutes),
+  written from the reader's open path behind `CROSSPDA_PIM` (a flagged hook,
+  0 on X4/X3), trimmed to the Agenda's reach.
+- The page builder keeps D9's "build only what is shown" rule; the anchor
+  becomes a date.
+
+**Settings (supersedes D37's tree):**
+- System: Language, Keyboard layouts, Typing, Show hidden files, Show file
+  extensions, Clock, Date order, First day of week, Check for updates, SD
+  card firmware update, About.
+- Device Display: Sleep screen, Sleep screen cover mode, Sleep screen cover
+  filter, Quick resume on timeout, Hide battery %, UI theme, UI font,
+  Restore light on wake, Night mode, Time to sleep.
+- Reader: Text settings, Manage fonts, Reading orientation, Refresh
+  frequency (1, 3, 5, 10, 15, 30 pages, Never), Images, Reader menu style,
+  Customise status bar, Status bar position, Clear reading cache.
+- Controls:
+  - Home button: Tap, Double tap, Long press, each one of Launcher,
+    Agenda, Refresh screen, Confirm, Toggle frontlight, Open reader, None.
+    Long press defaults to the Agenda (owner, 2026-12-14: Agenda added).
+  - Left and Right button: Tap and Hold, each one of Launcher, Refresh
+    screen, Confirm, Toggle frontlight, Open reader, Previous page, Next
+    page, New task, New note, New contact, New event, Quick note,
+    Calculator, Weather, None (Quick note kept, owner 2026-12-14).
+  - Power button: Short click and Double click, each one of Toggle
+    frontlight, Sleep, Next page, Refresh screen, Confirm, None.
+  - Screen gestures: Touch controls On/Off; Next page and Previous page,
+    each Tap, Swipe, Tap or swipe, None.
+  - These lists replace D5's action list. Actions in today's list but not
+    in these (Calendar, Contacts, Tasks, Notes, Library, Jump to today,
+    Search, Sync) are dropped (Jump to today: owner, 2026-12-14; the
+    Agenda slot does its job); a stored choice of a dropped action reads as
+    the default. "Continue reading" is renamed Open reader. Home double tap
+    needs a double-tap detector on the Home key (SDK input check first).
+- Library: Use book metadata, Hide new files in recent, Clear read books
+  from recent, Move finished books to Read, Refresh library.
+- Organiser: Row size, Refresh frequency (On app switch, On changes,
+  Manual), Highlights to Notebook (owner: kept, D18; one note per book in
+  the chosen notebook, as well as the book's highlights), Agenda view (a
+  fixed list that never reorders: Past events and Future events 1-7 days
+  or None, Tasks All / Completed only / Due only, Notes created/edited,
+  Birthdays/Anniversaries, Notebooks All or ticked, Weather), plus the
+  Calendar options moved from Show....
+- Weather; Security (applies to the whole device); Connectivity (Wi-Fi
+  networks, CrossPoint sync, OPDS servers, Plugins).
+- Settings that exist but are not in the tree (time format, units, day
+  view hours, density...) go to the section of what they affect
+  (assumption, beyond the review).
+- Every settings screen, including CrossPoint's own (Language, Clock,
+  Check for updates, Home button gestures, CrossPoint sync), uses the
+  organiser's font and a Back row at the bottom with no "<" at the top.
+
+**Launcher:** action bar Previous, Resume, Search (global search), Next; no
+Back: the Launcher is the root of the history, and a Back gesture there
+does nothing. Assumptions beyond the review: apps on pages of 12; a
+Launcher settings screen to pick the apps and their order; new apps (News,
+plugins) appended to the last page. Stored as an ordered list in organiser
+settings. Sync is an app tile, shown disabled until a sync partner exists.
+
+**Books, Library, Bookmarks, Highlights, reading (new capability
+`pim-books`, X4 Pro only; owner):**
+- Books: organiser screen with the last book's cover and Continue Reading,
+  Library, Bookmarks, Highlights, Transfer (CrossPoint's file transfer);
+  Back; app strip.
+- Library: organiser status strip; view row Recent, Title, Author, Read;
+  bar Back, Sync (CrossPoint sync), Search; no icons.
+- Bookmarks: grouped by book, newest first, "Pg. X" and date; Back,
+  Previous, Next; long press offers Delete.
+- Highlights replace clippings: books with highlights, then a book's
+  highlights (start and date); long press opens one on its own screen with
+  Back and Delete; a short tap opens the book at the highlight
+  (default, the owner can change it). Only books still in the library.
+  Existing clippings are converted to highlights once (default, the owner
+  can change it); the clipping selection test is replaced or renamed with
+  the clippings.
+- Reading bar: a tap in the middle shows the slider with Back, Bookmark
+  (adds one at once), Font (the font choices in organiser layout) and Menu,
+  plus the app strip (owner, 2026-12-14).
+- Menu popup: Index (the book's chapters, first; owner 2026-12-14),
+  Bookmarks, Highlights (this book), Night mode, Front light,
+  Display (Orientation, Frontlight, Night mode), Pages (Go to %, Auto turn
+  Off/1/3/6/12). Take screenshot, Show page as QR, Go home and Delete book
+  cache leave the menu (cache clearing is in Settings, Reader).
+- These are CrossPoint screens: each gets an organiser-layout version under
+  `CROSSPDA_PIM`, chosen at the same seams D37 used for Settings, so
+  CrossPoint's own stay untouched for X4/X3 and upstream merges.
+
+**Small items:** Calculator "Copy" copies to the clipboard (Copy to note
+goes) and keys get outlines; Clock screens are titled World clock, Timer,
+Alarm, Stopwatch; on X4 Pro builds the file manager can move files between
+folders (`pim-navigation` "Moving files", under `CROSSPDA_PIM`; owner
+2026-12-14: not part of `pim-books`); every
+screen whose content runs over gets Previous and Next (owner answer 7);
+templates are removed (code, `templatesFor`, the Organiser row; area 9's
+tag stays reserved).
+
+**Dummy weather for testing:** a `CROSSPDA_DEV_WEATHER` flag, on only in
+the emulator/dev environment. With it, a forecast file in Open-Meteo's
+`/v1/forecast` JSON form at `/CrossPDA/dev/forecast.json` is run through
+`pim::ui::parseForecast` and saved as the cached forecast for each saved
+place (`pim_weather` cache), with its days shifted so the first is today.
+Release builds carry none of it. A sample file goes in `docs/` or `test/`.
+
+**Decided on 2026-12-14 (owner):** "Also a" goes; Copy stays in all four
+Details menus; Go to from the Calendar's title date; Agenda in the Home list
+and the Home long-press default; the reading bar Back, Bookmark, Font, Menu
+with Index first in Menu; Share from a book opens the editor for a new
+event or contact and returns to the page; Quick note kept, Jump to today
+dropped; moving files is its own X4 Pro requirement.
+
+**Defaults the owner can change:** item-view selection actions in the
+action bar; Skip goes with Done/Skip; "+" on the phone pad; a parent's
+category change reaches its subtasks; existing clippings converted to
+highlights once; a short tap on a highlight opens the book there; only notes
+change notebook on the device.
+
+**Assumptions beyond the review:** the global private setting in place of
+the Calendar's own toggle; settings outside the owner's tree placed by what
+they affect; 12 apps per Launcher page, a Launcher settings screen and new
+apps on the last page; "Every X day" as weekly on ticked weekdays; the event
+date chosen in the Event time popup through the date picker; tapping an
+empty ruled line adds lines; the review's third Agenda example read as
+yesterday; Edit link opens the linked item.
+
+**Recommended build order** (groups 19-29 in tasks.md): news-reader 1.1
+(label gate) first; then 19 (quick fixes and the dummy weather), 20 (fields
+and the date picker, needed by Details), 21 (categories, Details, links,
+views), 22 (selection, strip actions, Share, Look Up; replaces group 18),
+23 (Calendar), 24 (Agenda), 25 (Settings and gestures), 26 (Launcher), 27
+(Books, Library, Bookmarks, Highlights), 28 (reading bar and menu), 29
+(files); then 15.2's layout pass over everything, 12 and 7.5.

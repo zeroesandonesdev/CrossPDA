@@ -16,12 +16,12 @@ All PIM screens SHALL work in portrait. Week view, month view and text entry wit
 - **THEN** it is shown in portrait
 
 ### Requirement: App strip on every PIM screen
-Every PIM screen, including Today and the Launcher, SHALL show a strip with five slots: Today, Calendar, Contacts, Tasks and Notes. Today SHALL open Today at the Now block; the others SHALL open that app's list. Home is the device's Home button, not a strip slot.
+Every PIM screen, including the Agenda and the Launcher, SHALL show a strip with five slots: Agenda, Calendar, Contacts, Tasks and Notes (owner, 2026-12-14: Today renamed Agenda). Agenda SHALL open today's Agenda page; the others SHALL open that app's list. Home is the device's Home button, not a strip slot.
 
-#### Scenario: Today from the strip
+#### Scenario: Agenda from the strip
 - **GIVEN** a note is open
-- **WHEN** Today is tapped in the strip
-- **THEN** Today is shown at the Now block
+- **WHEN** Agenda is tapped in the strip
+- **THEN** today's Agenda page is shown
 
 #### Scenario: Jumping between apps
 - **GIVEN** a contact's detail screen is open
@@ -29,35 +29,39 @@ Every PIM screen, including Today and the Launcher, SHALL show a strip with five
 - **THEN** the Tasks list opens
 
 ### Requirement: Back on every screen
-Every PIM screen SHALL have Back as the first action in its action bar. Back SHALL return to the previous screen in the history, at the same position. Where there is no previous screen, Back SHALL be shown greyed and do nothing.
+Every PIM screen except the Launcher SHALL have Back as the first action in its action bar. Back SHALL return to the previous screen in the history, at the same position. The Launcher is the root of the history: it has no Back action, and a Back gesture or button there does nothing.
 
 #### Scenario: Back from a note to its list
 - **GIVEN** the Notes list is shown and a note is opened from it
 - **WHEN** Back is tapped
 - **THEN** the Notes list is shown on the same page
 
-#### Scenario: Nothing to go back to
-- **GIVEN** the Launcher was reached with Home
-- **WHEN** the action bar is shown
-- **THEN** Back is greyed
+#### Scenario: Back to the Launcher
+- **GIVEN** the Agenda was opened from the app strip
+- **WHEN** Back is tapped
+- **THEN** the Launcher is shown
 
 ### Requirement: Buttons map to actions chosen by the user
-Each of Home, Left and Right SHALL have a tap action and a hold action chosen from a fixed list: Today, Launcher, Calendar, Contacts, Tasks, Notes, Quick note, Continue reading, Library, Previous, Next, Jump to today, Search, Sync and None. Mappings SHALL persist.
+Each button gesture SHALL have an action chosen from the fixed lists in design D40: Home tap, double tap and long press; Left and Right tap and hold; the Power button's short and double click. Screen gestures SHALL be On or Off, with Next and Previous page each set to Tap, Swipe, Tap or swipe, or None. Choices SHALL persist.
 
 #### Scenario: Remapping
-- **WHEN** the user maps Left-hold to Quick note
-- **THEN** holding Left on any PIM screen opens a new quick note
+- **WHEN** the user sets Left hold to New note
+- **THEN** holding Left on any PIM screen opens a new note
+
+#### Scenario: Double tap
+- **WHEN** the user sets Home double tap to Toggle frontlight
+- **THEN** a quick double tap on Home turns the frontlight on or off
 
 ### Requirement: Book actions for buttons
-Continue reading SHALL reopen the book last read at its saved position, or open the library if no book has been read. Library SHALL open CrossPoint's library.
+Open Reader SHALL reopen the book last read at its saved position, or open the Library if no book has been read. On X4 Pro builds the Library is the one in `pim-books`.
 
 #### Scenario: Hold Right to read
-- **GIVEN** Right hold is mapped to Continue reading
+- **GIVEN** Right hold is mapped to Open Reader
 - **WHEN** Right is held on any PIM screen
 - **THEN** the last book opens where reading stopped
 
 ### Requirement: Default button actions
-By default, Home tap SHALL go to the Launcher and Home hold to Today; both MAY be remapped. Left and Right taps SHALL be Previous and Next: day in Calendar, page in lists, and in a detail screen, page through the body if it is longer than the screen, otherwise the previous or next item.
+By default, Home tap SHALL go to the Launcher and Home hold to the Agenda; both MAY be remapped. Left and Right taps SHALL be Previous and Next: day in Calendar, page in lists, and in a detail screen, page through the body if it is longer than the screen, otherwise the previous or next item.
 
 #### Scenario: Calendar day
 - **GIVEN** the Calendar shows Saturday 2 January
@@ -69,37 +73,57 @@ By default, Home tap SHALL go to the Launcher and Home hold to Today; both MAY b
 - **WHEN** Right is tapped
 - **THEN** the second screen of the same note is shown
 
-### Requirement: Notebook picker selects the category in every app
-Each app except Tasks and Calendar SHALL show the current notebook in its title bar (Tasks shows its category filter instead, see `pim-item-screens` "Task categories"; Calendar shows its Events / Tasks switch, see `pim-item-screens` "Calendar shows events or tasks"). Tapping it SHALL open a picker listing All, recent notebooks, pinned notebooks, then the notebook tree one level at a time. Choosing a notebook SHALL include all notebooks below it.
+### Requirement: Notebooks button and category filter
+Notes SHALL have a Notebooks button at the left of its title bar, opening the notebook picker (All, recent and pinned notebooks, then the tree one level at a time; a notebook includes all notebooks below it), and the category filter at the right. Tasks and Contacts SHALL show the category filter; Calendar its Events / Tasks switch.
 
 #### Scenario: Deep notebook
-- **WHEN** the user browses 02 LIFE, then Technology, then Servers & VPS, and picks VPS
-- **THEN** the app shows only items in VPS, using one screen per level with no scrolling within a level
+- **WHEN** the user taps Notebooks, browses 02 LIFE, then Technology, then Servers & VPS, and picks VPS
+- **THEN** Notes shows only notes in VPS, using one screen per level with no scrolling within a level
 
-#### Scenario: Recent shortcut
-- **GIVEN** Football Coaching was picked recently
-- **WHEN** the picker opens
-- **THEN** Football Coaching is listed under recent and can be chosen with one tap
+#### Scenario: Notes by category
+- **GIVEN** two notes have the category "House"
+- **WHEN** House is chosen in the filter at the right of the Notes title bar
+- **THEN** only those two notes are listed
 
-### Requirement: New items go to the current notebook
-An item created in an app SHALL go into the notebook the app is showing. If the app is showing All, or has no notebook picker (Calendar), it SHALL go into the default notebook.
+### Requirement: New items go to the current notebook and category
+A note created in Notes SHALL go into the notebook Notes is showing, or the default notebook when it shows All; other new items SHALL go into the default notebook. A new item SHALL take the category its list is filtered to.
 
 #### Scenario: Creating inside a filter
-- **GIVEN** Tasks is filtered to Football Coaching
+- **GIVEN** Tasks is filtered to the category Football
 - **WHEN** New is tapped and a task is saved
-- **THEN** the task is in Football Coaching
+- **THEN** the task has the category Football
 
 ### Requirement: One Settings screen
-Builds with the organiser SHALL have one Settings screen, in the organiser's layout, listing General, Display, Reader, Controls, Library, Network and Organiser; every section SHALL be shown in the same layout. The Launcher's Settings and the reader's Settings SHALL both open it. Each setting SHALL be in the section of what it affects: date order, first weekday and typing in General; the organiser's button actions in Controls beside the reader's; density, full refresh and templates in Organiser.
+Builds with the organiser SHALL have one Settings screen, in the organiser's layout, listing System, Device Display, Reader, Controls, Library, Organiser, Weather, Security and Connectivity, with each setting where design D40 puts it. The Launcher's Settings and the reader's Settings SHALL both open it. The Agenda's options SHALL be a fixed list that does not reorder when one is turned off.
 
 #### Scenario: From the reader
 - **GIVEN** the reader's home screen is shown
 - **WHEN** Settings is opened
 - **THEN** the same Settings screen as from the Launcher is shown, with Organiser among its sections
 
-#### Scenario: Organiser buttons in Controls
+#### Scenario: Button gestures in Controls
 - **WHEN** Controls is opened in Settings
-- **THEN** it lists the reader's button settings and Organiser buttons
+- **THEN** it lists Home, Left and Right button gestures, Power button and Screen gestures
+
+#### Scenario: Agenda options stay put
+- **GIVEN** Settings, Organiser, Agenda view is open
+- **WHEN** Birthdays is turned Off
+- **THEN** every option stays in the same place in the list
+
+### Requirement: Settings screens look the same
+Every settings screen, including those CrossPoint draws (Language, Clock, Check for updates, Home button gestures, CrossPoint sync), SHALL use the organiser's font and have a Back row at the bottom, with no "<" at the top.
+
+#### Scenario: Language
+- **WHEN** Settings, System, Language is opened
+- **THEN** it uses the same font as the other settings and has Back at the bottom
+
+### Requirement: Long screens page with Previous and Next
+Every screen whose content runs over SHALL offer Previous and Next to page through it.
+
+#### Scenario: Long category list
+- **GIVEN** a list longer than the screen
+- **WHEN** Next is tapped
+- **THEN** the next page of the list is shown
 
 ### Requirement: Following a link and coming back
 Opening a linked item from a detail screen SHALL push it onto the screen history, and Back SHALL return to the previous screen at the same position.
@@ -123,9 +147,16 @@ A single search SHALL find notes, tasks, events and contacts in which every sear
 - **THEN** the note is found
 
 ### Requirement: Quick capture
-A Quick note action SHALL open a new, empty note in the default notebook ready for typing, from any PIM screen or from Today.
+A Quick note action, offered for the Left and Right buttons' tap and hold, SHALL open a new, empty note in the default notebook ready for typing, from any PIM screen.
 
 #### Scenario: Capture to Inbox
-- **GIVEN** the default notebook is 01 INBOX
-- **WHEN** Quick note is used and some text is typed and saved
+- **GIVEN** the default notebook is 01 INBOX and Left hold is set to Quick note
+- **WHEN** Left is held, some text is typed and saved
 - **THEN** a note with that text is in 01 INBOX
+
+### Requirement: Moving files
+On X4 Pro builds the file manager SHALL be able to move a file to another folder.
+
+#### Scenario: Into a folder
+- **WHEN** "notes.txt" is moved to the folder "Archive"
+- **THEN** it is in "Archive" and no longer where it was

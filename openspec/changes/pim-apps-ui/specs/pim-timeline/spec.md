@@ -2,96 +2,82 @@
 
 ## Purpose
 
-Defines the Today timeline: one screen that merges dated things from all four
-apps around a "Now" block, with the past above and the future below, paged on
-e-ink and configurable by the user.
+Defines the Agenda: one day per page, everything that happened or will happen
+that day in time order, from the store, the clock and the reader.
 
 ## ADDED Requirements
 
-### Requirement: Past above, Now in the middle, future below
-The timeline SHALL show entries in time order, with the Now block (see `pim-home`) between past and future entries. The Now block SHALL be a page of its own; the next page SHALL start with today's later entries and the previous page SHALL end with today's earlier ones. Entries SHALL be grouped under day headers, and days with no entries SHALL be skipped. Each entry SHALL show an icon for its kind (event, task to do, overdue task, done task, note, birthday, anniversary) and its time or date.
+### Requirement: One day per page, in time order
+The Agenda SHALL show one day per page: the date, that day's weather under it, then the day's entries in time order, not grouped by kind, joined by a thin vertical line. Earlier and Later SHALL move one day back or forward. The Agenda SHALL NOT show the battery.
 
-#### Scenario: Opening Today
-- **WHEN** Today is opened at 11:40
-- **THEN** the Now block is shown, and the next page shows later entries for today, then tomorrow's
+#### Scenario: Today at 11:30
+- **GIVEN** it is 11:30 on Sunday 13 December
+- **WHEN** the Agenda is opened
+- **THEN** it shows "Sun 13 Dec 2026", the weather, then the 8:00 alarm, the 9:00 task, the note made at 10:00, the contact made at 10:30, the book read at 11:00, the floating tasks, the 12:30 event and the 21:00 event, in that order
 
-#### Scenario: Empty day
-- **GIVEN** nothing is on Sunday
-- **WHEN** the user pages from Saturday into the future
-- **THEN** the next day header shown is Monday
+#### Scenario: Later
+- **GIVEN** today's page is shown
+- **WHEN** Later is tapped
+- **THEN** tomorrow's page is shown, with its weather, its alarm, its timed task and its events in time order
 
-### Requirement: Past entries
-Above Now, the timeline SHALL be able to show: events that have ended or started, tasks at the time they were completed, notes at their latest creation or change (one entry per note), and items shared in or sent from book highlights at the time they arrived.
+#### Scenario: Earlier
+- **GIVEN** today's page is shown
+- **WHEN** Earlier is tapped
+- **THEN** yesterday's page is shown, with its tasks, notes and contacts made, reading and events in time order
 
-#### Scenario: Busy note
-- **GIVEN** "Session plan" was edited five times yesterday
-- **WHEN** the past is shown
-- **THEN** "Session plan" appears once, at its last edit
+### Requirement: Agenda entries
+A day's page SHALL be able to show: alarms (with repeating ones on each day), tasks at their due time, events, birthdays and anniversaries, notes and contacts at the time they were created or edited, and reading at the time a book was read. Today's floating tasks (no time) SHALL be placed at the current time. An event made for a later day SHALL appear only on that day.
 
-#### Scenario: Completed task
-- **GIVEN** "Order cones" was completed yesterday at 18:30
-- **WHEN** the past is shown
-- **THEN** "Order cones" appears under Yesterday at 18:30 marked done
+#### Scenario: Event made for tomorrow
+- **GIVEN** at 10:00 today the user creates an event for tomorrow at 12:00
+- **WHEN** today's page is shown
+- **THEN** the event is not on it; it is on tomorrow's page at 12:00
 
-### Requirement: Future entries
-Below Now, the timeline SHALL be able to show: events (every occurrence of repeating events within reach), open tasks at their due date (the next occurrence only for repeating tasks), and contacts' birthdays and anniversaries as all-day entries. Tasks with no due date SHALL NOT appear as timeline entries.
+#### Scenario: Floating task
+- **GIVEN** it is 11:30 and an undone task has no time
+- **WHEN** today's page is shown
+- **THEN** the task is listed after the 11:00 entries and before the 12:30 event
 
-#### Scenario: Weekly training
-- **GIVEN** weekly Saturday training and a 90-day reach
-- **WHEN** the user pages through the future
-- **THEN** every Saturday training within 90 days appears
+### Requirement: Reading sessions are recorded
+Opening a book SHALL record the time and the book's title, so the Agenda can show when a book was read.
 
-#### Scenario: Undated task
-- **GIVEN** an open task with no due date
-- **WHEN** the future is shown
-- **THEN** it does not appear as an entry
+#### Scenario: Read in the morning
+- **GIVEN** the user opened "Persuasion" at 11:00 today
+- **WHEN** today's page is shown
+- **THEN** it lists reading "Persuasion" at 11:00
 
-### Requirement: Weather on day headers
-When forecasts are available, the headers of the next 7 days SHALL show that day's condition, high and low, and rain chance for the default place, and outdoor events SHALL carry their rain warning.
+### Requirement: What the Agenda shows is configurable
+In Settings, Organiser, Agenda view, the user SHALL set how many days back and forward the Agenda reaches (1 to 7 each, or None), which tasks it shows (All, Completed only, Due only), and whether it shows notes created or edited, birthdays and anniversaries, and weather, and from which notebooks (All, or ticked ones). Changes SHALL apply at once and persist.
 
-#### Scenario: Tomorrow's header
-- **WHEN** the future is shown and tomorrow has an 80% rain chance
-- **THEN** the "Tomorrow" header shows rain 80% with the high and low
-
-### Requirement: What the timeline shows is configurable
-The user SHALL be able to turn each kind of past and future entry on or off, turn weather on day headers on or off, and limit the timeline to chosen notebooks. Changes SHALL apply immediately and persist.
-
-#### Scenario: Coaching only
-- **WHEN** the timeline is limited to "Football Coaching"
-- **THEN** only entries from that notebook and those below it are shown, and the Now block is unchanged
+#### Scenario: Three days back
+- **GIVEN** past events are set to 3 days
+- **WHEN** the user taps Earlier from today four times
+- **THEN** the fourth tap does nothing: the page three days ago is the earliest
 
 #### Scenario: Hide edited notes
-- **WHEN** "Notes created or edited" is turned off
-- **THEN** no note entries appear in the past
+- **WHEN** Notes created or edited is turned off
+- **THEN** no note entries appear
 
-### Requirement: Reach is a user setting
-The user SHALL set how far back and how far ahead the timeline reaches, defaulting to 30 days back and 90 days ahead. Paging SHALL stop at those limits.
+### Requirement: Returning to today
+The Agenda slot in the strip and the Agenda button action SHALL return to today's page.
 
-#### Scenario: Default reach
-- **GIVEN** the default settings
-- **WHEN** the user pages into the past
-- **THEN** paging stops at entries 30 days ago
-
-### Requirement: Paging and returning to Now
-The timeline SHALL move one page at a time towards the past or the future with the Previous and Next actions (Left and Right by default) or a swipe. A Today action in the action bar, the Today slot, and the Jump to today button action SHALL return to the Now block.
-
-#### Scenario: Back to now
-- **GIVEN** the user has paged three pages into the past
-- **WHEN** Today is tapped
-- **THEN** the Now block is shown
+#### Scenario: Back to today
+- **GIVEN** the Agenda shows three days ahead
+- **WHEN** Agenda is tapped in the strip
+- **THEN** today's page is shown
 
 ### Requirement: Entries open their record
-Tapping an entry SHALL open its record, and Back SHALL return to the same place in the timeline.
+Tapping an entry SHALL open its record (or, for reading, the book), and Back SHALL return to the same Agenda page.
 
 #### Scenario: Open and return
-- **GIVEN** the timeline shows next Saturday
+- **GIVEN** the Agenda shows next Saturday
 - **WHEN** an event is opened and Back is pressed
-- **THEN** the timeline shows next Saturday again
+- **THEN** next Saturday's page is shown again
 
-### Requirement: Timeline pages appear quickly
-Each page SHALL be worked out when needed, without loading the whole reach, so moving one page takes no longer than any other list page.
+### Requirement: Agenda pages appear quickly
+Each day's page SHALL be worked out when needed, without loading the whole reach, so moving one day takes no longer than any other list page.
 
-#### Scenario: Paging far ahead
-- **GIVEN** a 365-day reach and several repeating events
-- **WHEN** the user pages 10 times into the future
+#### Scenario: Paging ahead
+- **GIVEN** several repeating events
+- **WHEN** the user taps Later seven times
 - **THEN** each page appears as quickly as the first

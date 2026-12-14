@@ -14,16 +14,16 @@ store is built. Design and tasks will be written when this step starts.
 - **Portrait is the main orientation**, with landscape offered where it helps
   (week and month views, typing on a Bluetooth keyboard). Layouts follow the
   Palm's 160x160 grid at 3x, which is exactly the 480 px portrait width.
-- **Home is a Palm-style Launcher** (the Home button); **Today** is the first
-  slot of the app strip (owner, 2026-12-12). **Today is a timeline:** a Now block of user-chosen widgets (weather, due
-  tasks...) in the middle, the past above (events, completed tasks, edited
-  notes, things shared in) and the future below (events, dated tasks,
-  birthdays, forecasts on day headers), paged on e-ink. What it shows and how
-  far it reaches are user settings.
-- **An app strip on every screen** (Today, Calendar, Contacts, Tasks, Notes),
+- **Home is a Palm-style Launcher** (the Home button), with pages of apps the
+  user chooses and orders. **The Agenda** is the first slot of the app strip
+  (owner, 2026-12-14, replacing Today): one day per page, everything that
+  happened or will happen that day in time order (alarms, tasks, events,
+  notes and contacts made, reading, weather), paged a day at a time up to
+  seven days back and forward.
+- **An app strip on every screen** (Agenda, Calendar, Contacts, Tasks, Notes),
   standing in for the Palm's four hard buttons.
 - **User-remappable buttons** (tap and hold per button), with defaults: Home tap
-  goes to the Launcher, Home hold to Today, and Left/Right are
+  goes to the Launcher, Home hold to the Agenda, and Left/Right are
   previous/next.
 - **Palm's record pattern:** opening a record shows its content first, with a
   **Details** popup for settings (priority, notebook, due date, "Also a" roles,
@@ -46,15 +46,19 @@ store is built. Design and tasks will be written when this step starts.
   the default notebook.
 - **A weather app** modelled on the owner's BigWeather: now with quick answers,
   hourly, 7-day and details, for saved places from Open-Meteo, with forecasts
-  on calendar days, at event locations, and rain warnings on Today. Weather
+  on calendar days, at event locations, and rain warnings on the Agenda. Weather
   source (Off, Device, Hub or Both) is set by the user.
 - **Import** of `.vcf`, `.ics` and Joplin Markdown exports from the SD card.
 - **Export** of notes as `.txt` or plain `.md` files (one note, a notebook or
   all notes).
 - **Bold, italic and underline** in notes, shown formatted while viewing and
   while editing, from a formatting row above the keyboard.
-- **Book highlights to Notes** from the reader.
-- **Templates** and a **Trash** screen.
+- **Book highlights to Notes** from the reader, and on X4 Pro builds the
+  reader's own screens (Books, Library, Bookmarks, Highlights, reading menu)
+  in the organiser's layout (owner, 2026-12-14).
+- **Copy, cut, paste, Share and Look Up** on selected text, and **categories**
+  shared by all four apps.
+- A **Trash** screen (templates were removed, owner 2026-12-14).
 - **UK-style defaults:** 24-hour time, Monday first, day-month-year.
 - **A status strip** with date, time and battery on every organiser screen,
   with marks for timers, sync, offline and private; while reading, the
@@ -73,8 +77,7 @@ store is built. Design and tasks will be written when this step starts.
 
 ### New Capabilities
 
-- `pim-home`: the Today screen and its widgets, the Launcher, choosing between
-  them, and the weather widget's data source.
+- `pim-home`: the Launcher, the Agenda's place, and the weather data source.
 - `pim-navigation`: the app strip, button mapping, the notebook picker, moving
   between linked items with Back, global search and quick capture.
 - `pim-item-screens`: list and record screens for the four apps, the Details
@@ -84,15 +87,16 @@ store is built. Design and tasks will be written when this step starts.
   and editing Markdown bodies.
 - `pim-appearance`: the Palm-inspired layout, finger-sized touch targets, the
   density, full-refresh, and date and time format settings.
-- `pim-timeline`: the Today timeline: past and future entries around the Now
-  block, day headers, paging, and its settings.
+- `pim-timeline`: the Agenda: one day per page in time order, its entries,
+  paging, and its settings.
 - `pim-weather`: the weather app, saved places, and weather in the calendar,
-  event views and Today.
+  event views and the Agenda.
 - `pim-import`: importing vCard, iCalendar and Joplin Markdown files from the SD
   card.
 - `pim-export`: exporting one note, a notebook or all notes as `.txt` or
   `.md` files to the SD card.
-- `reader-to-notes`: sending book highlights to Notes.
+- `reader-to-notes`: sending book text and highlights to Notes.
+- `pim-books`: the reader's screens in the organiser's layout on X4 Pro builds.
 - `pim-offline`: the rule that everything works offline except a named list of
   network features, which show an offline state.
 - `pim-clock`: world clock, stopwatch, timer and alarm clock, notifying silently

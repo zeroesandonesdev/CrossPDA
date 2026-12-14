@@ -5,7 +5,7 @@
 Defines the CrossPDA weather app, modelled on the owner's BigWeather Pebble app:
 current conditions with plain-language answers, hourly and multi-day forecasts
 for saved places from Open-Meteo, and weather shown where it matters in the
-calendar and on Today.
+calendar and on the Agenda.
 
 ## ADDED Requirements
 
@@ -18,10 +18,10 @@ The weather app SHALL open on a Now screen for the selected place: temperature, 
 - **THEN** it says rain from 3pm until 7pm (in the user's time format)
 
 ### Requirement: "Now" uses the nearest hourly reading
-Values described as current or "next" SHALL use the hourly reading nearest to the moment described, so the widget, the app and the calendar never disagree for the same time.
+Values described as current or "next" SHALL use the hourly reading nearest to the moment described, so the Agenda, the app and the calendar never disagree for the same time.
 
-#### Scenario: Widget and app agree
-- **WHEN** the weather widget and the Now screen are viewed at 10:40
+#### Scenario: Agenda and app agree
+- **WHEN** the Agenda's weather and the Now screen are viewed at 10:40
 - **THEN** both show the 11:00 reading's temperature
 
 ### Requirement: Hourly forecast
@@ -51,7 +51,7 @@ For the selected place, the app SHALL show sunrise and sunset, wind speed, direc
 - **THEN** visibility 200 m and the cloud cover are listed
 
 ### Requirement: Saved places
-The user SHALL be able to search places by name, save several, rename and reorder them, and choose a default. The default place SHALL be used by the Today widget and the calendar. Saved places SHALL be kept in the store so they sync.
+The user SHALL be able to search places by name, save several, rename and reorder them, and choose a default. The default place SHALL be used by the Agenda and the calendar. Saved places SHALL be kept in the store so they sync.
 
 #### Scenario: Adding the club
 - **WHEN** the user searches "Riverside Park", picks the right result and saves it as "Club"
@@ -103,9 +103,9 @@ An event within the next 7 days whose location matches a saved place's name, ign
 - **THEN** it shows the Club forecast for Saturday 13:00
 
 ### Requirement: Rain warnings for outdoor events
-An event SHALL count as outdoor when it has a location. The user SHALL choose a rain-warning threshold (default 50%), separate from the threshold for the quick answers' wet hours (default 50%, or 0.5 mm of rain). Today SHALL warn about outdoor events in the next 48 hours whose forecast rain chance at their time reaches the warning threshold; an all-day event spanning several days SHALL be warned on its wettest day in the window. Forecast hours SHALL be shown in the device's time zone for every place.
+An event SHALL count as outdoor when it has a location. The user SHALL choose a rain-warning threshold (default 50%), separate from the threshold for the quick answers' wet hours (default 50%, or 0.5 mm of rain). The Agenda SHALL warn about outdoor events in the next 48 hours whose forecast rain chance at their time reaches the warning threshold; an all-day event spanning several days SHALL be warned on its wettest day in the window. Forecast hours SHALL be shown in the device's time zone for every place.
 
 #### Scenario: Wet training
 - **GIVEN** Saturday's training has a location and an 80% rain chance
-- **WHEN** Today is shown on Friday
+- **WHEN** the Agenda is shown on Friday
 - **THEN** it warns that Saturday's training is likely to be wet

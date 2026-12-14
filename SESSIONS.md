@@ -2,6 +2,31 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-14 (planned: the owner's UI review, pim-apps-ui groups 19-29, D40)
+
+- The owner reviewed the whole interface of the latest build and wrote
+  `docs/owner-ui-review-2026-12-14.txt` (about 18 KB): Notes, Contacts, Tasks and Calendar Details
+  menus and views with field labels; categories; links (Modify link);
+  number pads, an email suggester and a date picker; selection actions;
+  Agenda replacing Today; Calendar Previous/New/Next; a new Settings tree
+  and button gesture lists; a paged, user-arranged Launcher; Books,
+  Library, Bookmarks, Highlights and the reading menu redone in the
+  organiser's style; templates removed; Calculator, Clock and file manager
+  fixes; dummy weather for testing.
+- Owner answers (three rounds): strip actions plus a Paste icon (long press
+  on a space shows Paste); books get a popup with Copy, Share, Highlight,
+  Look Up; categories in all four apps; "Highlights to Notebook" kept;
+  Details lose "Also a" but keep Copy everywhere; strip order Agenda,
+  Calendar, Contacts, Tasks, Notes; the books redesign and moving files are
+  X4 Pro only; long screens page with Previous/Next; New Notebook moves the
+  note; Calendar Go to by tapping the title date; Agenda stays the Home hold
+  default; reading bar Back, Bookmark, Font, Menu with Index in Menu; book
+  Share > New event/contact opens the editor and Back returns to the page;
+  Quick note kept, Jump to today dropped.
+- Written by a forked agent; a read-only coverage check against the review
+  found 4 gaps, 6 unmarked extensions and 5 contradictions, all fixed or
+  marked as assumptions/defaults in D40. Not approved to build.
+
 ## 2026-12-13 (planned: news reader, openspec change news-reader)
 
 - Owner asked whether chrisdiana/crosspoint-reader-rss (MIT; RSS reader and

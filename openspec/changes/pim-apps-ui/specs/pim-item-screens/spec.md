@@ -17,30 +17,49 @@ Opening any item from any app SHALL show a view screen led by its content: title
 - **THEN** both show the same view, with its due date, event time and linked items
 
 ### Requirement: Details menu for settings and links
-A Details action SHALL open a menu of the item's settings and link actions. For a task it SHALL hold Title, Due date, Priority, Repeat, Category, Add note (a new note, or an existing one found by search; no recent notes), Link, notebook, the "Also a" role choices (note, task, event, contact) and Private; other roles SHALL offer the settings that apply to them. Each choice SHALL be saved as soon as it is made.
+A Details action SHALL open a menu of the item's settings and links, saving each choice as soon as it is made. Notes SHALL offer Move, Link, Private and Copy; tasks Title, Due date, Priority, Repeat, Category, Link, Private and Copy; events Title, Event time, Repeat, Location, Category, Link, Private and Copy; contacts their fields, Link and Copy (design D40). Details SHALL NOT offer "Also a"; Link, New adds related items instead.
 
-#### Scenario: Note becomes a task
+#### Scenario: Moving a note to a new notebook
 - **GIVEN** note "Fencing ideas" is open
-- **WHEN** Details is opened and Task is ticked under "Also a"
-- **THEN** the item is listed in Tasks and still in Notes
+- **WHEN** Details, Move, New notebook is chosen and "Garden" is typed
+- **THEN** a notebook "Garden" exists and the note is in it, not in its old notebook
 
-#### Scenario: Unticking asks first
-- **GIVEN** an item with an event on Saturday
-- **WHEN** Event is unticked in Details
-- **THEN** the user is asked to confirm that the time slot will be removed
+#### Scenario: Due a week today
+- **GIVEN** today is Monday 14 December and task "Bins" is open
+- **WHEN** Details, Due date, Week today is chosen
+- **THEN** "Bins" is due Monday 21 December
 
-#### Scenario: Attaching an existing note
-- **GIVEN** task "Fix fence" is open and note "Fence measurements" exists
-- **WHEN** Details, Add note, Existing note is chosen and "Fence measurements" is picked
-- **THEN** "Fence measurements" is listed on the task's view and opens with one tap
+#### Scenario: Repeating on chosen days
+- **GIVEN** task "Training" is open
+- **WHEN** Details, Repeat, Every X day is chosen and Monday and Thursday are ticked
+- **THEN** "Training" repeats every Monday and Thursday
+
+#### Scenario: Copying a whole note
+- **WHEN** Copy is chosen in a note's Details
+- **THEN** the note's title and body are on the clipboard
+
+#### Scenario: Contact phone
+- **GIVEN** contact "Sam" is open
+- **WHEN** Details, Phones, Work is chosen and a number is typed
+- **THEN** Sam's view shows "Work:" with that number
 
 ### Requirement: Linked items are on the view, never in a menu
-A record's view SHALL list every item linked to it in either direction, each marked with its main role and opening with one tap. Linked items SHALL NOT be reachable only through Details or another menu, except that when there are more than three, the view SHALL show the first two and a row "N more linked items" that opens a list of all of them.
+A record's view SHALL list every item linked to it in either direction, each marked with its main role and opening with one tap. When there are more than three, the view SHALL show the first two and a row "N more linked items" that opens a list of all of them. A long press on a linked item SHALL open a Modify link popup with Remove link and Edit link.
 
 #### Scenario: Seen from the note
 - **GIVEN** "Fencing ideas" is attached to "Fix fence"
 - **WHEN** "Fencing ideas" is opened
 - **THEN** "Fix fence" is listed on the view and opens with one tap
+
+#### Scenario: Removing a link
+- **GIVEN** task "Fix fence" lists contact "Bob" as linked
+- **WHEN** "Bob" is long-pressed and Remove link is chosen
+- **THEN** "Bob" is no longer listed on the task, and the contact still exists
+
+#### Scenario: Editing a linked item
+- **GIVEN** task "Fix fence" lists event "Buy posts"
+- **WHEN** "Buy posts" is long-pressed and Edit link is chosen
+- **THEN** "Buy posts" opens for editing, and Back returns to the task
 
 ### Requirement: Record action bar
 Every record view SHALL show an always-visible action bar with Back, New, Delete and Details. New SHALL create a new item in the app the record was opened from and in the record's notebook, except that New on a task opened from Tasks SHALL create a subtask of it. Delete SHALL ask for confirmation first (see "Deleting asks for confirmation and names the effect"). Link SHALL be in Details.
@@ -58,10 +77,10 @@ Every record view SHALL show an always-visible action bar with Back, New, Delete
 #### Scenario: Linking from Details
 - **GIVEN** task "Fix fence" is open
 - **WHEN** Details is tapped and Link is chosen
-- **THEN** the Link picker for "Fix fence" opens
+- **THEN** New and Existing are offered for "Fix fence"
 
 ### Requirement: List action bar and row taps
-Every record list SHALL show an always-visible action bar with Back, New, Search and Show... (the list's sort and display preferences). The Trash screen has Back and its own actions instead (see "Trash screen"). Tapping a row SHALL open that record; lists SHALL NOT depend on long-press or other hidden gestures.
+Every record list SHALL show an always-visible action bar with Back, New, Search and Show... (the list's sort and display preferences). The Trash screen has Back and its own actions instead (see "Trash screen"). Tapping a row SHALL open that record. A long press MAY offer extra actions (such as deleting a bookmark), but nothing SHALL be reachable only by a long press.
 
 #### Scenario: Opening from a list
 - **WHEN** a row in the Tasks list is tapped outside its tick-box area
@@ -76,7 +95,7 @@ List rows SHALL show a small marker when the record has linked items and, for ta
 - **THEN** its row shows the link marker and 1/3
 
 ### Requirement: Private records are hidden until the PIN is entered
-While a PIN is set, private items SHALL be hidden from lists, search, Today and linked-item lists until the PIN is entered, and SHALL be hidden again when the device sleeps. With no PIN set, private items SHALL be shown. The user SHALL be able to set, change and remove the PIN. Changed dates of a private repeating event SHALL be private with it, a new subtask of a private task SHALL be private, and a snoozed private alarm SHALL be labelled only "Private".
+While a PIN is set, private items SHALL be hidden from lists, search, the Agenda and linked-item lists until the PIN is entered, and SHALL be hidden again when the device sleeps. With no PIN set, private items SHALL be shown. The user SHALL be able to set, change and remove the PIN. Changed dates of a private repeating event SHALL be private with it, a new subtask of a private task SHALL be private, and a snoozed private alarm SHALL be labelled only "Private".
 
 #### Scenario: Hidden by default
 - **GIVEN** a private contact and a PIN set
@@ -100,65 +119,71 @@ A note with a source SHALL show a short header naming the kind, who it was from 
 - **WHEN** it is opened
 - **THEN** a header such as "Email from Bob Smith, 3 Dec" is shown above the body
 
-### Requirement: The Link picker suits the open record
-The Link picker SHALL list, in order: actions suited to the open record, Search, and creating a new linked item. It SHALL NOT list recent items. Actions that add a role (such as Make it a task or Schedule it) SHALL change the open record itself; the others SHALL create or attach other items. A new item SHALL be created in the open record's notebook.
+### Requirement: Link offers New and Existing
+Details, Link SHALL offer New (New note, New task, New event) and Existing. New SHALL create that item, linked to the open record and in its notebook, and open it for editing. Existing SHALL open the link search with all four tabs. Link SHALL NOT list recent items or role changes such as Make it a task (owner, 2026-12-14).
 
-#### Scenario: Link on a note
-- **GIVEN** note "Fencing ideas" is open
-- **WHEN** Link is chosen in Details
-- **THEN** the picker offers Make it a task, Schedule it, Attach to a task, Attach to an event and Link a contact, then Search and New linked item
-
-#### Scenario: Link on a task
-- **GIVEN** task "Fix fence" is open
-- **WHEN** Link is chosen in Details
-- **THEN** the picker offers Schedule it, Add a subtask, Attach a note, Add a contact and New note for it, then Search and New linked item
-
-#### Scenario: Link on a contact
+#### Scenario: New task from a contact
 - **GIVEN** contact "Bob Smith" is open
-- **WHEN** Link is chosen in Details
-- **THEN** the picker offers New note about Bob, New task for Bob, New meeting with Bob and Link existing, then Search and New linked item
+- **WHEN** Details, Link, New, New task is chosen and "Call Bob" is typed
+- **THEN** task "Call Bob" exists, linked to Bob, and Bob's view lists it
 
-#### Scenario: Make it a task keeps one item
-- **GIVEN** note "Fencing ideas" is open
-- **WHEN** Make it a task is chosen from Link
-- **THEN** "Fencing ideas" itself gains the task role and no new item is created
-
-#### Scenario: Attach a note by searching
-- **GIVEN** task "Fix fence" is open and there are 300 notes
-- **WHEN** Attach a note is chosen from Link and "fen" is typed
-- **THEN** only notes matching "fen", such as "Fencing ideas", are listed, and one tap attaches it
+#### Scenario: Existing on a note
+- **GIVEN** note "Fencing ideas" is open and there are 300 notes
+- **WHEN** Details, Link, Existing is chosen, the Tasks tab is tapped and "fen" is typed
+- **THEN** only tasks matching "fen" are listed, and one tap links one
 
 ### Requirement: Choosing an item to link is a search
-Every choice of an existing item to link (Attach to a task or an event, Link a contact, Add a contact, Attach a note, Link existing, Existing note in Add note, and Search in the Link picker) SHALL open a screen with a search row and the role tabs Notes, Tasks, Events and Contacts, instead of a list of every item. Before anything is typed, the tab SHALL list its items that can be linked, most recently changed first; typing SHALL narrow the list to matching items. Tapping an item SHALL link it and return to the record.
+Choosing an existing item to link SHALL open a screen with a search row and the tabs Notes, Tasks, Events and Contacts, instead of a list of every item. Before anything is typed, the tab SHALL list its items that can be linked, most recently changed first; typing SHALL narrow the list. Tapping an item SHALL link it and return to the record.
 
 #### Scenario: Picking a found item
 - **GIVEN** the search screen lists "Fencing ideas"
 - **WHEN** it is tapped
 - **THEN** it is linked and the record is shown again with it among its linked items
 
-### Requirement: The link search shows the tabs the action allows
-An action that needs one kind of item SHALL show only that kind's tab; Link existing and Search SHALL show all four tabs.
-
-#### Scenario: Attach to a task shows only tasks
-- **GIVEN** note "Fencing ideas" is open
-- **WHEN** Attach to a task is chosen from Link
-- **THEN** the search screen opens on Tasks with no other tabs
-
-#### Scenario: Link existing on a contact
-- **GIVEN** contact "Bob Smith" is open
-- **WHEN** Link existing is chosen and the Events tab is tapped
-- **THEN** events that can be linked are listed, most recently changed first
-
 ### Requirement: Notes are edited where they are shown
-A note's view SHALL show its title above its body, with the body on faint ruled lines like lined paper. Tapping the title SHALL edit the title, and tapping the body SHALL edit the body, without an Edit action. A task's title SHALL be edited by tapping it in the same way.
+A note's view SHALL show its title above its body, with the body on faint ruled lines like lined paper. Tapping the title SHALL edit the title, and tapping the body SHALL edit the body with the caret at the tapped place, without an Edit action. A task's title SHALL be edited by tapping it in the same way.
 
 #### Scenario: Adding text to a new note
 - **GIVEN** a new note titled "Shopping" with no body is open
 - **WHEN** the empty body under the title is tapped and "milk" is typed and saved
 - **THEN** the note shows "milk" on the first ruled line
 
-### Requirement: Task categories
-A task SHALL have at most one category, a name the user types. Details, Category SHALL offer the existing categories, "New category..." and "No category". The Tasks list's title bar SHALL hold a category filter offering All, each category and No category, in place of the notebook picker; the Tasks list SHALL show tasks from every notebook. A task created while a category is shown SHALL get that category.
+#### Scenario: Editing from the middle
+- **GIVEN** a note's view shows "Paint the red fence"
+- **WHEN** the user taps just before "fence"
+- **THEN** the editor opens with the caret before "fence"
+
+### Requirement: Fields are edited by tapping them
+In task, event and contact views, each field SHALL be shown with its label, and tapping a field SHALL open its editor straight away, the same screen Details would open.
+
+#### Scenario: Changing a due date
+- **GIVEN** task "Bins" shows "Due: Mon 21 Dec"
+- **WHEN** that line is tapped
+- **THEN** the due date choices open at once, without the Details menu
+
+### Requirement: Task view layout
+A task's view SHALL show, each with its label: Title; Due (or Next, when the task repeats); Repeat; Category; Priority, as 1 2 3 4 5 with the task's priority marked; then its subtasks and linked items. It SHALL NOT show Done or Skip buttons beside Repeat.
+
+#### Scenario: Repeating task
+- **GIVEN** task "Bins" repeats every Tuesday and the next one is Tuesday 15 December
+- **WHEN** it is opened
+- **THEN** it shows "Next: Tue 15 Dec" and "Repeat: Every week", with no Done or Skip buttons
+
+### Requirement: Event view layout
+An event's view SHALL show its fields with their labels (Title, Event time, Repeat, Location, Category), then its linked items. Details, Event time SHALL open a popup with the date (chosen with the date picker), the start and the end time.
+
+#### Scenario: Changing the end time
+- **GIVEN** event "Dentist" from 10:00 to 10:30 is open
+- **WHEN** its Event time line is tapped and the end is set to 11:00
+- **THEN** the view shows "Event time: 10:00 - 11:00"
+
+#### Scenario: Moving an event to another day
+- **GIVEN** event "Dentist" on Monday is open
+- **WHEN** its Event time line is tapped, the date is tapped and Thursday is picked in the date picker
+- **THEN** "Dentist" is on Thursday at the same times
+
+### Requirement: Categories in every app
+Notes, tasks, events and contacts SHALL share one list of categories, and an item SHALL have at most one. Each list's category filter SHALL offer All, None and each category, paged with Previous and Next when longer than the popup. A subtask SHALL take its parent's category. A Category screen SHALL list the categories with a search row.
 
 #### Scenario: Filtering by category
 - **GIVEN** "Fix fence" has the category "House" and "Renew passport" has "Admin"
@@ -167,8 +192,18 @@ A task SHALL have at most one category, a name the user types. Details, Category
 
 #### Scenario: New category
 - **GIVEN** task "Book pitch" is open and no category "Football" exists
-- **WHEN** Details, Category, New category... is chosen and "Football" is typed
-- **THEN** "Book pitch" has the category "Football", and Football is offered in the Tasks filter from then on
+- **WHEN** Details, Category, New category is chosen and "Football" is typed
+- **THEN** "Book pitch" has the category "Football", and Football is offered in every app's filter from then on
+
+#### Scenario: Subtask takes the category
+- **GIVEN** task "Fix fence" has the category "House"
+- **WHEN** a subtask "Buy posts" is added
+- **THEN** "Buy posts" has the category "House"
+
+#### Scenario: Many categories
+- **GIVEN** there are 30 categories
+- **WHEN** the filter is opened
+- **THEN** it lists All, None and the first categories, with Next to see the rest
 
 ### Requirement: Notes list in Memo style
 The Notes list SHALL show each note's first line in a manual order that the user can change by moving notes up and down.
@@ -198,12 +233,19 @@ A task's detail screen SHALL list its subtasks in order, and those subtasks' own
 - **THEN** "Buy posts" and "Get quote" are both visible
 
 ### Requirement: Repeating tasks show the latest missed and next
-A repeating task SHALL appear with at most one missed occurrence, marked as missed, and its next occurrence. Each SHALL be completable or skippable.
+A repeating task SHALL appear with at most one missed occurrence, marked as missed, and its next occurrence. Each SHALL be completed with its tick box.
 
 #### Scenario: Away for three weeks
 - **GIVEN** "Bins" every Tuesday was last handled three weeks ago
 - **WHEN** the Tasks list is shown
 - **THEN** one missed "Bins" and the next "Bins" are shown, and nothing older
+
+### Requirement: New in Tasks starts with the title
+New in Tasks SHALL open a new task with the keyboard for its title at once, without a menu.
+
+#### Scenario: Quick task
+- **WHEN** New is tapped in Tasks and "Call the bank" is typed and OK is tapped
+- **THEN** task "Call the bank" is created and its view is shown
 
 ### Requirement: Calendar views and the view row
 The Calendar SHALL offer a Day view, a Week grid, Week boxes and a Month view. A 48 px row above the action bar SHALL hold Today and the view buttons; a view button SHALL switch to that view with one tap and mark the current one. The Calendar SHALL reopen in the last view used. The user SHALL choose which views appear in the row and in what order.
@@ -240,15 +282,24 @@ In Events mode every view SHALL show events, birthdays and anniversaries and no 
 - **THEN** "Pay invoice" is in Monday's box and first in Wednesday's box, marked Monday
 
 ### Requirement: Calendar action bar
-The Calendar's action bar SHALL hold Back, New (a menu, see "New in the Calendar"), Go to (pick a date) and Show...; Today SHALL be the first button of the view row. Show... SHALL hold view options such as the day's hours, titles or marks in Month, and private records. Left and Right SHALL move by the current view's step: a day, a week or a month.
+The Calendar's action bar SHALL hold Back, Previous, New and Next. Previous and Next SHALL move by the current view's step, as many times as needed: a day in the Day view, a week in the week views, a month in the Month view. Today SHALL stay the first button of the view row, and tapping the date in the title SHALL open the date picker to go to a date. There SHALL be no Show... button; its options move to Settings (owner, 2026-12-14).
+
+#### Scenario: Going to a date
+- **WHEN** the date in the Calendar's title is tapped and 14 March is picked
+- **THEN** the current view shows 14 March
+
+#### Scenario: Two days ahead
+- **GIVEN** the Day view for Monday is shown
+- **WHEN** Next is tapped twice
+- **THEN** Wednesday is shown
 
 #### Scenario: Next week
 - **GIVEN** the Week grid for week 49 is shown
-- **WHEN** Right is tapped
+- **WHEN** Next is tapped
 - **THEN** week 50 is shown
 
 ### Requirement: Day view
-The Day view SHALL show, top to bottom: a strip of the current week's days for one-tap moves within the week; in Events mode the day's untimed items (all-day and multi-day events, birthdays and anniversaries), then the day's hours with events in their slots; in Tasks mode the day's tasks as a list, without hours. Rows SHALL show a mark when the item has a body or links.
+The Day view SHALL show, top to bottom: a strip of the current week's days for one-tap moves within the week; in Events mode the day's untimed items (all-day and multi-day events, birthdays and anniversaries), then the day's hours with events in their slots, the hours separated by the faint dotted lines used in note bodies; in Tasks mode the day's tasks as a list, without hours. Rows SHALL show a mark when the item has a body or links.
 
 #### Scenario: Tasks of the day
 - **GIVEN** a floating to-do from Monday is not done, and today is Wednesday
@@ -274,11 +325,16 @@ The Day view SHALL show the hours from a user-set start hour to end hour, defaul
 - **THEN** the 06:30 event is shown before 08:00
 
 ### Requirement: Week grid
-The Week grid SHALL show seven day columns with the week number (in Tasks mode, in the title); in Events mode, timed events as blocks in their hours and untimed items above the grid; in Tasks mode, each day's tasks as lines in its column, without hours. Tapping a block SHALL open the event; tapping a day's header SHALL open that day.
+The Week grid SHALL show the week number. In Events mode it SHALL show seven day columns with timed events as blocks in their hours, untimed items above the grid, and hours separated by the faint dotted lines used in note bodies. In Tasks mode it SHALL be a list: each date on the left with that day's tasks grouped under it. Tapping a block or a task SHALL open it; tapping a day's header SHALL open that day.
 
 #### Scenario: Week number
 - **WHEN** the week of Monday 7 December 2026 is shown with weeks starting Monday
 - **THEN** week 50 is shown
+
+#### Scenario: Tasks by day
+- **GIVEN** Tuesday has two tasks and Friday one
+- **WHEN** the Week grid is shown in Tasks mode
+- **THEN** Tuesday is listed with its two tasks under it, then Friday with its task, each date on the left
 
 ### Requirement: Week boxes
 Week boxes SHALL show the week as seven boxes, each with its date and its items' times and titles in compact lines, with the week number in the title. In portrait the days SHALL be in two columns in date order, the first four days then the last three, the big day twice as tall as the other days in its column; in landscape, in two rows the same way, the big day twice as wide as the other days in its row. The big day SHALL be today when today is in the week, and otherwise the shown day. Tapping anywhere in a box SHALL open that day's Day view, from which its items are opened. The lines are too small to be tap targets.
@@ -299,20 +355,20 @@ Week boxes SHALL show the week as seven boxes, each with its date and its items'
 - **THEN** Saturday's Day view is shown, not the event
 
 ### Requirement: Month view
-The Month view SHALL show the month as a grid with week numbers, days from the neighbouring months greyed, and today marked. Each day SHALL show either marks for its items or the start of their titles, chosen in Show...; in portrait at most two titles SHALL be shown, with the number of the others. In landscape the whole month SHALL be shown with marks only; its days are too short for titles, and may be shorter than the 48 px minimum touch target (an exception to "Touch targets are finger-sized"). Tapping a day SHALL open its Day view.
+The Month view SHALL show the month as a grid with week numbers, days from the neighbouring months greyed, and today marked. Each day SHALL show either marks for its items or the start of their titles, chosen in Settings, Organiser; in portrait at most two titles SHALL be shown, with the number of the others. In landscape the whole month SHALL be shown with marks only; its days are too short for titles, and may be shorter than the 48 px minimum touch target (an exception to "Touch targets are finger-sized"). Tapping a day SHALL open its Day view.
 
 #### Scenario: Titles in cells
-- **GIVEN** Show... is set to titles and the screen is in portrait
+- **GIVEN** Month titles are chosen in Settings and the screen is in portrait
 - **WHEN** the Month view is shown
 - **THEN** each day cell shows the beginning of its items' titles
 
 #### Scenario: Landscape month
-- **GIVEN** Show... is set to titles and the screen is in landscape
+- **GIVEN** Month titles are chosen in Settings and the screen is in landscape
 - **WHEN** the Month view is shown
 - **THEN** the whole month is shown and each day shows marks for its items
 
 ### Requirement: New in the Calendar
-New in the Calendar SHALL offer an Appointment in Events mode, and a To-do due on the shown day or a Floating to-do on the shown day in Tasks mode. Tapping an empty hour in the Events Day view SHALL start a new appointment at that hour. New items SHALL go into the default notebook. Templates SHALL be offered in Events mode only: a task template's copy has no due date, so it would not show on the day.
+New in the Calendar SHALL offer an Appointment in Events mode, and a To-do due on the shown day or a Floating to-do on the shown day in Tasks mode. Tapping an empty hour in the Events Day view SHALL start a new appointment at that hour. New items SHALL go into the default notebook.
 
 #### Scenario: Tap an empty hour
 - **WHEN** the empty 14:00 line in Tuesday's Day view is tapped
@@ -338,7 +394,7 @@ Editing or deleting an occurrence of a repeating event SHALL ask whether to chan
 - **THEN** only that date's training moves
 
 ### Requirement: Events with a time zone are shown in this device's time
-A timed event whose time zone the device knows SHALL be shown in this device's time, on this device's dates, in every Calendar view, on Today and the timeline, in rain warnings and on the event view. All-day events and events with no or an unknown time zone SHALL be shown as stored. When the event's own time differs, the event view SHALL also show its start and end in its own zone with the zone's name, and the date when it differs. Dates and times SHALL be changed in the event's own zone, and the Date and Time choices SHALL name that zone.
+A timed event whose time zone the device knows SHALL be shown in this device's time, on this device's dates, in every Calendar view, on the Agenda and the timeline, in rain warnings and on the event view. All-day events and events with no or an unknown time zone SHALL be shown as stored. When the event's own time differs, the event view SHALL also show its start and end in its own zone with the zone's name, and the date when it differs. Dates and times SHALL be changed in the event's own zone, and the Date and Time choices SHALL name that zone.
 
 #### Scenario: New York event on a London device
 - **GIVEN** a London device and a 09:00-10:00 America/New_York event on 10 December
@@ -356,7 +412,7 @@ A timed event whose time zone the device knows SHALL be shown in this device's t
 - **THEN** the start offered is 09:00 and the title names New York
 
 ### Requirement: On-screen alarms
-If the device can wake on a timer, an event alarm SHALL wake the device at the alarm time and show a notice with the event's start (in this device's time) and title, offering Done and Snooze. With no interaction, the device SHALL return to sleep after one minute with the alarm still listed on Today. If timer wake is not possible, alarms SHALL be shown when the device is next woken. Alarms on all-day events SHALL count from 00:00 on the event's day. An alarm set more than 28 days before its event SHALL ring 28 days before. Event alarms arrive by sync or import; this build has no screen for setting them.
+If the device can wake on a timer, an event alarm SHALL wake the device at the alarm time and show a notice with the event's start (in this device's time) and title, offering Done and Snooze. With no interaction, the device SHALL return to sleep after one minute with the alarm still listed on the Agenda. If timer wake is not possible, alarms SHALL be shown when the device is next woken. Alarms on all-day events SHALL count from 00:00 on the event's day. An alarm set more than 28 days before its event SHALL ring 28 days before. Event alarms arrive by sync or import; this build has no screen for setting them.
 
 #### Scenario: Alarm while asleep
 - **GIVEN** an event at 10:00 with a 10-minute alarm and the device asleep
@@ -369,11 +425,25 @@ If the device can wake on a timer, an event alarm SHALL wake the device at the a
 - **THEN** the alarm notice for the event shows
 
 ### Requirement: Contacts list
-The Contacts list SHALL show contacts sorted by last name, then first name, with company, and jump to a letter. The detail screen SHALL show all contact fields that have values, with custom fields under their shared labels.
+The Contacts list SHALL show contacts sorted by last name, then first name, with company. An index on the right SHALL list letter groups, with "#0" for names starting with a digit or symbol. Tapping a group SHALL list only that group's contacts and split the index into the group's letters; tapping a letter SHALL list only that letter.
 
-#### Scenario: Letter jump
-- **WHEN** the letter S is chosen
-- **THEN** the list moves to the first contact whose last name starts with S
+#### Scenario: Choosing a group
+- **GIVEN** contacts Ming, Rob; Mullet, Jane; Norbet, Ben; Ning, Ag and others
+- **WHEN** the MN group is tapped
+- **THEN** only those four are listed, and the index shows M and N
+
+#### Scenario: Numbers and symbols
+- **GIVEN** a contact named "3D Printing Ltd"
+- **WHEN** the #0 group is tapped
+- **THEN** "3D Printing Ltd" is listed
+
+### Requirement: Contact view shows labels
+A contact's view SHALL show every field that has a value, each with its label: Company, Job Title, Mobile, Work, Home, Main, Fax, Phone, Email, Work Email, Home Email, Address, Postcode, Birthday, Anniversary and custom fields under their own labels.
+
+#### Scenario: Work number
+- **GIVEN** Sam has a work number and no mobile
+- **WHEN** Sam is opened
+- **THEN** "Work:" and the number are shown, and no Mobile line
 
 ### Requirement: Deleting asks for confirmation and names the effect
 Deleting an item SHALL ask for confirmation, and SHALL say how many links will be removed and that linked items will be kept.
@@ -382,14 +452,6 @@ Deleting an item SHALL ask for confirmation, and SHALL say how many links will b
 - **GIVEN** "Fencing ideas" is attached to two tasks
 - **WHEN** delete is chosen
 - **THEN** the confirmation says the note will be removed from 2 tasks and the tasks kept
-
-### Requirement: New from a template
-The user SHALL choose a notebook whose items act as templates. When there are templates for what New makes, New SHALL offer them after the usual new item, creating a copy of the chosen template's title, body, roles, priority and tags, with new copies of its subtasks, and linking the same attached items. Dates SHALL NOT be copied.
-
-#### Scenario: Training session plan
-- **GIVEN** a template task "Training session plan" with subtasks "Book pitch" and "Plan drills"
-- **WHEN** New, then Training session plan, is chosen
-- **THEN** a new task with two new subtasks is created in the current notebook, and the template is unchanged
 
 ### Requirement: Trash screen
 A Trash screen SHALL list trashed items newest first with the date each was deleted, and offer Restore, Delete now and Empty Trash. The delete confirmation SHALL say the item can be restored from Trash for 30 days.

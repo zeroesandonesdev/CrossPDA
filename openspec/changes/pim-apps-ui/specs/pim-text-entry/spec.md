@@ -71,12 +71,30 @@ While editing, a formatting row SHALL be shown above the word suggestions, with 
 - **THEN** it is no longer underlined and the `<u>` tags are removed
 
 ### Requirement: Selecting text
-In the editor, a long press on a word SHALL select it, and dragging either end SHALL extend the selection. With a Bluetooth keyboard, Shift with the arrow keys SHALL select, and Ctrl+B, Ctrl+I and Ctrl+U SHALL apply Bold, Italic and Underline.
+In the editor and in item views, a long press on a word SHALL highlight it with a handle at each end, and dragging either handle SHALL extend the selection. With a Bluetooth keyboard, Shift with the arrow keys SHALL select, and Ctrl+B, Ctrl+I and Ctrl+U SHALL apply Bold, Italic and Underline.
+
+#### Scenario: Extending a selection
+- **GIVEN** the word "fence" is selected in the editor
+- **WHEN** the right handle is dragged to the end of the line
+- **THEN** the text from "fence" to the end of the line is selected
 
 #### Scenario: Keyboard shortcut
 - **GIVEN** a Bluetooth keyboard and a selected phrase
 - **WHEN** Ctrl+I is pressed
 - **THEN** the phrase is italic
+
+### Requirement: Tapping text places the caret
+In the editor, tapping anywhere in the text SHALL put the caret at the tapped place. Tapping an empty ruled line below the text SHALL put the caret on that line, adding empty lines up to it (owner, 2026-12-14).
+
+#### Scenario: Editing in the middle
+- **GIVEN** a note is being edited with the caret at the end
+- **WHEN** the user taps between "red" and "fence" on the second line
+- **THEN** the caret moves there and typed text goes in at that place
+
+#### Scenario: Writing further down
+- **GIVEN** a note with two lines of text is being edited
+- **WHEN** the user taps the fifth ruled line
+- **THEN** the caret is on the fifth line and the lines in between are empty
 
 ### Requirement: Checkboxes in bodies can be ticked while viewing
 Tapping a Markdown checkbox while viewing a body SHALL toggle it and save the body, without entering edit mode.
@@ -154,16 +172,26 @@ The keyboard SHALL capitalise the first letter of a field, a note and each sente
 - **THEN** the text reads "done. "
 
 ### Requirement: Copy and paste
-The organiser SHALL keep one clipboard of copied text in memory. Text selected in a book or in the note editor SHALL be copyable; the note editor SHALL also offer Cut. A note, task, event or contact view SHALL offer copying its whole text. The note editor and single-line text fields SHALL offer Paste, inserting the clipboard at the caret; while the clipboard has text, Paste SHALL be a clipboard icon at the end of the word-suggestion strip, one tap away, leaving the rest of the strip to suggestions. The clipboard SHALL be cleared when the reader sleeps or restarts.
+The organiser SHALL keep one clipboard of copied text in memory, cleared when the reader sleeps or restarts. Text selected in a book, in the note editor or in an item view SHALL be copyable, and Details, Copy SHALL copy a note's, task's, event's or contact's whole text; the editor SHALL also offer Cut. Paste SHALL insert the clipboard at the caret in the note editor and in single-line text fields.
 
 #### Scenario: Book to note
 - **GIVEN** a sentence is selected in a book
 - **WHEN** Copy is chosen, a note is opened for editing and Paste is chosen
 - **THEN** the sentence is inserted at the caret
 
-#### Scenario: Copying a whole note
-- **WHEN** Copy is chosen in a note's Details
-- **THEN** the note's title and body are on the clipboard
+#### Scenario: Copying a whole contact
+- **WHEN** Copy is chosen in contact Sam's Details
+- **THEN** Sam's name and fields, one per line, are on the clipboard
+
+#### Scenario: Paste icon in the word strip
+- **GIVEN** text was copied
+- **WHEN** the user is typing a note
+- **THEN** a small clipboard icon shows in the word-suggestion strip beside the suggestions, and tapping it pastes at the caret
+
+#### Scenario: Long press on a space
+- **GIVEN** text was copied
+- **WHEN** the user long-presses a space in the editor
+- **THEN** Paste is shown in the word-suggestion strip
 
 #### Scenario: Paste into a title
 - **GIVEN** text is on the clipboard
@@ -176,17 +204,34 @@ The organiser SHALL keep one clipboard of copied text in memory. Text selected i
 - **THEN** Paste is not offered
 
 ### Requirement: Selection actions
-Selecting text SHALL show a small popup of actions next to the selection: Cut (where the text can be edited), Copy, Look Up and Share. A selection SHALL be possible by a long press on a word in the note editor, in note, task, event and contact views, and in books. Look Up SHALL show the word's definition from the dictionary the reader uses, and SHALL be left out when no dictionary is installed. Share SHALL offer Note, Task, Event and Contact, and then New or Add to: New SHALL create that kind of item from the selected text (a note or task SHALL be saved without leaving the screen; an event or contact SHALL open in its editor), and Add to SHALL add the selected text to an existing item chosen with the link search. In books the selection bar SHALL offer the same actions alongside Clip and Bookmark.
+While text is selected, the editor and single-line fields SHALL show Cut, Copy, Paste, Share and Look Up in the word-suggestion strip instead of suggestions; an item view SHALL show Copy, Share and Look Up in its action bar. In books a popup at the selection SHALL offer Copy, Share, Highlight and Look Up. Look Up SHALL be left out when no dictionary is installed.
+
+#### Scenario: Actions in the strip
+- **GIVEN** the word "Rondo" is selected in the note editor
+- **WHEN** the user looks at the strip above the keys
+- **THEN** it shows Cut, Copy, Paste, Share and Look Up, and the suggestions come back when the selection ends
 
 #### Scenario: Looking up a word in a note
 - **GIVEN** a dictionary is installed
 - **WHEN** the user long-presses "ephemeral" in a note view and chooses Look Up
 - **THEN** the definition of "ephemeral" is shown, and Back returns to the note
 
+#### Scenario: Selecting in a book
+- **WHEN** the user long-presses a word in a book
+- **THEN** a popup at the word offers Copy, Share, Highlight and Look Up, and no Clip or Bookmark
+
+### Requirement: Share
+Share SHALL offer Note, Task, Event and Contact, then New or Add to. New SHALL make that kind of item from the selected text; Add to SHALL add the text to an existing item chosen with the link search. A new note or task SHALL be saved without leaving the screen; a new event or contact SHALL open in its editor, and Back SHALL return to the same place, in a book the same page.
+
 #### Scenario: A task from a book
 - **GIVEN** a sentence is selected in a book
 - **WHEN** the user chooses Share, Task, New
 - **THEN** a new task is created with the sentence as its title, and the book stays open
+
+#### Scenario: An event from a book
+- **GIVEN** "Book club" is selected in a book
+- **WHEN** the user chooses Share, Event, New
+- **THEN** a new event "Book club" opens in its editor, and Back returns to the same page of the book
 
 #### Scenario: An event from a note
 - **GIVEN** "Dentist" is selected in a note
@@ -198,7 +243,35 @@ Selecting text SHALL show a small popup of actions next to the selection: Cut (w
 - **WHEN** the user chooses Share, Contact, Add to and picks "Sam" in the search
 - **THEN** the number is added to Sam's notes
 
-#### Scenario: Quick paste
-- **GIVEN** text was copied
-- **WHEN** the user is typing a note
-- **THEN** a clipboard icon shows at the end of the suggestion strip, and tapping it pastes at the caret
+### Requirement: Email addresses are suggested piece by piece
+While an email address is typed, the word-suggestion strip SHALL offer "@" after the first part, nothing just after "@", and common endings such as ".com", ".co.uk" and ".mail" once a "." follows the "@", narrowed by the letters typed after it.
+
+#### Scenario: Typing an address
+- **WHEN** the user types "ben" in an email field
+- **THEN** "@" is offered
+- **WHEN** the user then types "@gmail."
+- **THEN** ".com", ".co.uk" and ".mail" are offered
+- **WHEN** the user then types "c"
+- **THEN** only the endings starting with "c", such as ".com" and ".co.uk", are offered
+
+### Requirement: Phone numbers on a number pad
+A phone number field SHALL show a number pad with the digits, "+", a space and OK instead of the keyboard.
+
+#### Scenario: Mobile number
+- **WHEN** the user chooses Phones, Mobile in a contact's Details
+- **THEN** a number pad is shown, not the keyboard
+
+### Requirement: Dates typed on a number pad
+A field that takes a typed date SHALL show a number pad and the date pattern chosen in Settings (such as DD/MM/YYYY), which the digits fill in.
+
+#### Scenario: Birthday
+- **GIVEN** the date order in Settings is day, month, year
+- **WHEN** the user types 2, 4, 0, 3, 1, 9, 8, 0 in a contact's Birthday
+- **THEN** the field reads 24/03/1980
+
+### Requirement: Date picker
+Choosing a date from a list (such as a task's Other date...) SHALL open a date picker made for fingers: a row of years (this year, next year and Other..., which opens a list of years), a grid of the twelve months, and a grid of the chosen month's days. Tapping a day SHALL choose the date.
+
+#### Scenario: Picking a date next year
+- **WHEN** the user taps 2027, then Mar, then 14
+- **THEN** 14 March 2027 is chosen and the picker closes

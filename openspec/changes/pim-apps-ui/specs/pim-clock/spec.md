@@ -39,12 +39,12 @@ The user SHALL be able to set alarms with a time, repeat days and a label, and t
 - **THEN** it is due at 07:00 on the next weekday
 
 ### Requirement: Alarms and timers notify on screen
-When an alarm or timer is due, the device SHALL wake and show a notice over the current screen with Done and Snooze (or +5 minutes for timers), on any organiser screen, never replacing a popup the user has open, and flash the frontlight if the user has enabled flashing. The notice SHALL stay until dismissed or, after one minute with no interaction, the device SHALL sleep and the notice SHALL appear in the timeline's Now block. One snooze SHALL wait at a time; a new snooze replaces it.
+When an alarm or timer is due, the device SHALL wake and show a notice over the current screen with Done and Snooze (or +5 minutes for timers), on any organiser screen, never replacing a popup the user has open, and flash the frontlight if the user has enabled flashing. The notice SHALL stay until dismissed or, after one minute with no interaction, the device SHALL sleep and the notice SHALL appear on the Agenda. One snooze SHALL wait at a time; a new snooze replaces it.
 
 #### Scenario: Missed timer
 - **GIVEN** a timer ends while nobody is looking
 - **WHEN** the user wakes the device ten minutes later
-- **THEN** the Now block shows the timer ended at its time
+- **THEN** the Agenda shows the timer ended at its time
 
 ### Requirement: Late notices if the device cannot wake itself
 If the hardware cannot wake on a timer, due alarms and timers SHALL be shown when the device is next woken, marked with how late they are.
@@ -53,3 +53,10 @@ If the hardware cannot wake on a timer, due alarms and timers SHALL be shown whe
 - **GIVEN** timer wake is unavailable and an alarm was due at 07:00
 - **WHEN** the device is woken at 07:20
 - **THEN** the alarm notice shows, marked 20 minutes late
+
+### Requirement: Clock screens are titled by function
+Each Clock screen SHALL show its function as its title: World clock, Timer, Alarm or Stopwatch.
+
+#### Scenario: Timer title
+- **WHEN** the countdown timer is opened
+- **THEN** the title reads Timer, not Clock

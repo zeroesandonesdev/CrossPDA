@@ -134,13 +134,87 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 - [x] 17.1 Add the clipboard (`PimService`, PSRAM, 64 KB, cleared on sleep), Copy and Cut in the styled note editor, Paste at the caret there, and "Copy text" in Details for notes, tasks, events and contacts; verify PC tests for the clipboard and text extraction and an emulator copy from one note into another
 - [x] 17.2 Add Copy to the reader's selection buttons and Paste (and Copy) in single-line fields; verify the `pim-text-entry` "Copy and paste" scenarios in the emulator, including a book sentence pasted into a note and a title
 
-## 18. Selection popup, Look Up and Share (owner, 2026-12-13; D39; planned, not approved to build)
+## 18. Selection popup, Look Up and Share (owner, 2026-12-13; D39) - superseded by group 22 (owner, 2026-12-14; D40)
 
-- [ ] 18.1 Replace the word-strip Copy/Cut with a selection popup in the note editor (Cut, Copy) and make Paste a clipboard icon at the end of the suggestion strip, in the editor and one-line fields; verify PC tests for the popup placement and an emulator copy, cut and paste
-- [ ] 18.2 Add Look Up to the popup using the organiser's open dictionary and CrossPoint's definition screen, hidden without a dictionary; verify the "Looking up a word in a note" scenario in the emulator
-- [ ] 18.3 Add Share (Note, Task, Event, Contact, then New or Add to through the link search); verify PC tests for the new-item and add-to text rules and the "Adding to a contact" scenario in the emulator
-- [ ] 18.4 Add a long press on a word in note, task, event and contact views, with the popup (Copy, Look Up, Share); verify in the emulator
-- [ ] 18.5 Make the book's selection bar Look Up, Clip, Bookmark, Copy, Share (organiser builds), with Notes moving into Share; verify the "A task from a book" scenario and the clipping selection test
+Not to be built; kept for the record.
+
+- (superseded) 18.1 Replace the word-strip Copy/Cut with a selection popup in the note editor (Cut, Copy) and make Paste a clipboard icon at the end of the suggestion strip, in the editor and one-line fields; verify PC tests for the popup placement and an emulator copy, cut and paste
+- (superseded) 18.2 Add Look Up to the popup using the organiser's open dictionary and CrossPoint's definition screen, hidden without a dictionary; verify the "Looking up a word in a note" scenario in the emulator
+- (superseded) 18.3 Add Share (Note, Task, Event, Contact, then New or Add to through the link search); verify PC tests for the new-item and add-to text rules and the "Adding to a contact" scenario in the emulator
+- (superseded) 18.4 Add a long press on a word in note, task, event and contact views, with the popup (Copy, Look Up, Share); verify in the emulator
+- (superseded) 18.5 Make the book's selection bar Look Up, Clip, Bookmark, Copy, Share (organiser builds), with Notes moving into Share; verify the "A task from a book" scenario and the clipping selection test
+
+## 19. Owner UI review 2026-12-14: quick fixes (D40; planned, not approved to build)
+
+Before any group from 19 on: news-reader task 1.1 (the label build gate), as these groups need about 40-60 new labels that X4/X3 cannot carry otherwise.
+
+- [ ] 19.1 Dummy weather for testing: `CROSSPDA_DEV_WEATHER` (emulator/dev only) loads `/CrossPDA/dev/forecast.json` through `parseForecast` into each saved place's cache, days shifted to start today, plus a sample file; verify the Weather app and the Agenda show it in the emulator and that release builds don't change
+- [ ] 19.2 Remove templates (code, `templatesFor`, the Organiser row, labels; area 9 tag reserved); verify PC tests and that New in Notes, Tasks and Contacts acts at once
+- [ ] 19.3 Calculator: Copy puts the result on the clipboard (Copy to note goes) and keys get outlines; verify the `pim-calculator` "Copy the result" scenario in the emulator
+- [ ] 19.4 Clock screens titled World clock, Timer, Alarm, Stopwatch; verify in the emulator
+- [ ] 19.5 Every screen whose content runs over gets Previous and Next; list the screens that need it and verify each in the emulator
+
+## 20. Fields and the date picker (D40; planned, not approved to build)
+
+- [ ] 20.1 Phone fields use a number pad (digits, +, space, OK); verify the "Mobile number" scenario in the emulator
+- [ ] 20.2 Typed dates use a number pad and the date-order pattern; verify PC tests for the pattern filling and the "Birthday" scenario in the emulator
+- [ ] 20.3 Email suggester in the word strip; verify PC tests for the "Typing an address" scenario
+- [ ] 20.4 Date picker screen (years, months, days, Other... years popup); verify PC tests for its layout and the "Picking a date next year" scenario in the emulator
+
+## 21. Categories, Details, links and views (D40; planned, not approved to build)
+
+- [ ] 21.1 Categories for notes, tasks, events and contacts (store tags), filters with All, None and paging, new items take the filter's category, subtasks take the parent's, and the Category screen with search; verify PC tests and the `pim-item-screens` "Categories in every app" scenarios in the emulator
+- [ ] 21.2 Notes: Notebooks button and category filter in the title bar; Details Move (Move to notebook, New notebook), Link, Private; verify the "Moving a note to a new notebook" and "Notes by category" scenarios
+- [ ] 21.3 Link New (note, task, event) and Existing, replacing the Link picker; long press on a linked item for Modify link (Remove, Edit); verify the "Link offers New and Existing" and linked-item scenarios
+- [ ] 21.4 Tasks: New opens a task at once; Details per D40 (Week today, Priority 1-5, Every X day, date picker for Other date); labelled task view with Priority 1-5 and no Done/Skip; tapping a field edits it; verify PC tests for the due-date and repeat choices and the task scenarios in the emulator
+- [ ] 21.5 Events: Details per D40, Event time popup (date through the date picker, start and end), labelled view, tapping an event edits it; verify the "Event view layout" scenarios, including moving an event to another day
+- [ ] 21.6 Contacts: Details field list, labelled view, the letter-group index with #0; verify PC tests for grouping and the "Choosing a group" scenario
+
+## 22. Selection, word-strip actions, Share and Look Up (D40; replaces group 18; planned, not approved to build)
+
+- [ ] 22.1 Tapping places the caret, in the editor and when opening it from a note's view, including empty ruled lines; verify the "Tapping text places the caret" scenarios in the emulator
+- [ ] 22.2 Selection with handles; Cut, Copy, Paste, Share and Look Up in the word strip; the Paste icon; long press on a space for Paste (Details Copy stays); verify the `pim-text-entry` "Copy and paste" and "Selection actions" scenarios
+- [ ] 22.3 Look Up with the organiser's dictionary and CrossPoint's definition screen, hidden without one; verify "Looking up a word in a note"
+- [ ] 22.4 Share (Note, Task, Event, Contact, then New or Add to; a new event or contact opens its editor and Back returns to the same place or book page); verify PC tests for the new-item and add-to text rules and the `Share` scenarios
+- [ ] 22.5 Long press on a word in note, task, event and contact views, with Copy, Share and Look Up in the action bar; verify in the emulator
+
+## 23. Calendar (D40; planned, not approved to build)
+
+- [ ] 23.1 Action bar Back, Previous, New, Next; Go to from the title's date through the date picker; Show... options (day hours, Month marks or titles) moved to Settings, private records following the global setting; verify the "Calendar action bar" scenarios
+- [ ] 23.2 Week grid in Tasks mode as a list by date; dotted hour lines in the Day view and the Week grid; verify the "Tasks by day" scenario and the look in the emulator
+
+## 24. Agenda (D40; replaces the Today timeline; planned, not approved to build)
+
+- [ ] 24.1 Reading log (`/CrossPDA/reading.log`) written when a book opens, behind `CROSSPDA_PIM`; verify PC tests for merging and trimming and that the X4/X3 build doesn't change
+- [ ] 24.2 Agenda day builder in `lib/PimUi` (entry kinds, floating tasks at the current time, events made for later days only on their day, reach 1-7); verify PC tests for every `pim-timeline` scenario
+- [ ] 24.3 Agenda screen (date, weather, entries with a vertical line, Earlier/Later, no battery) and the strip slot renamed Agenda; verify the "Today at 11:30", "Later" and "Earlier" scenarios in the emulator with the dummy weather
+
+## 25. Settings and button gestures (D40; planned, not approved to build)
+
+- [ ] 25.1 The Settings tree of D40 (System, Device Display, Reader, Controls, Library, Organiser, Weather, Security, Connectivity), with Agenda view as a fixed list; verify every row is in its place in the emulator
+- [ ] 25.2 CrossPoint-drawn settings screens with the organiser font and a Back row; verify the "Settings screens look the same" scenario
+- [ ] 25.3 Button gestures: the D40 action lists (Agenda in Home, Quick note in Left/Right, Open reader renamed, Jump to today dropped), Home double tap (after an SDK input check), Power button and Screen gestures; dropped actions read as defaults; verify PC tests for the mapping and the "Remapping" and "Double tap" scenarios
+
+## 26. Launcher (D40; planned, not approved to build)
+
+- [ ] 26.1 Pages, Previous, Resume, Search and Next, the user's choice and order of apps, new apps appended; verify the `pim-home` "The Launcher's pages of apps" scenarios
+
+## 27. Books, Library, Bookmarks and Highlights (X4 Pro only; D40; planned, not approved to build)
+
+- [ ] 27.1 Books screen; verify the "Resuming" scenario and that the X4 build is unchanged
+- [ ] 27.2 Library in the organiser layout (view row, Back, Sync, Search); verify the "By author" scenario
+- [ ] 27.3 Bookmarks screen (grouped, newest first, long press Delete); verify the "Deleting a bookmark" scenario
+- [ ] 27.4 Highlights replacing clippings (list by book, own screen with Back and Delete, books still in the library), Highlights to Notebook setting, existing clippings converted once; replace or rename the clipping selection test along with the clippings; verify the `pim-books` and `reader-to-notes` highlight scenarios and that test
+- [ ] 27.5 The book's selection popup: Copy, Share, Highlight, Look Up; verify the "Selecting in a book" and "A task from a book" scenarios
+
+## 28. Reading bar and menu (X4 Pro only; D40; planned, not approved to build)
+
+- [ ] 28.1 Middle tap shows the slider with Back, Bookmark, Font, Menu and the app strip; Font in the organiser layout; verify the "Quick bookmark" scenario
+- [ ] 28.2 Menu popup (Index first, then Bookmarks, Highlights, Night mode, Front light, Display, Pages); verify the "Chapter list" and "Auto turn" scenarios
+
+## 29. Files (D40; planned, not approved to build)
+
+- [ ] 29.1 Move a file to another folder in the file manager (X4 Pro, `CROSSPDA_PIM`; `pim-navigation` "Moving files"); verify the "Into a folder" scenario in the emulator and that the X4 build doesn't change
 
 ## 15. Offline and integration
 

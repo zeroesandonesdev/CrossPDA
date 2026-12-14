@@ -2,33 +2,19 @@
 
 ## Purpose
 
-Defines what the user sees when they go home: either a Today screen made of
-widgets they choose and order, or a Palm-style launcher, including where the
-weather widget gets its forecast.
+Defines what the user sees when they go home: a Palm-style launcher, the
+Agenda reached from the app strip, and where the Agenda's weather gets its
+forecast.
 
 ## ADDED Requirements
 
 ### Requirement: The Launcher is the home screen
-The organiser's home screen SHALL be the Launcher; there is no setting for it. Going home (the Home button by default, or Back with nothing to go back to) SHALL show the Launcher. Today SHALL be reached from the app strip.
+The organiser's home screen SHALL be the Launcher; there is no setting for it. Going home (the Home button by default) SHALL show the Launcher, the root of the history: Back from any screen eventually returns to it, and does nothing on it. The Agenda SHALL be reached from the app strip.
 
 #### Scenario: Going home
 - **GIVEN** a note is open
 - **WHEN** the Home button is pressed
 - **THEN** the Launcher is shown
-
-### Requirement: The launcher lists every app
-The Launcher SHALL show Calendar, Contacts, Tasks, Notes, Weather, Clock, Calculator, Books, Trash, Settings, Sync and Files, each opening with one tap. Sync SHALL be shown but disabled until a sync partner exists.
-
-#### Scenario: Opening the e-reader
-- **WHEN** Books is tapped in the Launcher
-- **THEN** CrossPoint's own home screen opens, with its recent books and library
-
-### Requirement: Today is a timeline with a Now block
-Today SHALL be the timeline defined in `pim-timeline`. Its Now block SHALL be made of user-chosen widgets in a user-chosen order; the user SHALL be able to turn each widget on or off and reorder them, and the choices SHALL persist.
-
-#### Scenario: Reordering the Now block
-- **WHEN** the user moves Due tasks above Weather
-- **THEN** the Now block shows Due tasks first from then on
 
 #### Scenario: Waking the device
 - **WHEN** the device wakes and no book was open
@@ -39,48 +25,51 @@ Today SHALL be the timeline defined in `pim-timeline`. Its Now block SHALL be ma
 - **WHEN** it wakes
 - **THEN** the book opens at page 112, as in CrossPoint; Home from the book opens the Launcher
 
-### Requirement: Available widgets
-The widgets SHALL include: date and battery (the time is in the status strip); today's schedule or the next N days; due tasks (today, overdue, or all open including undated); recent notes; pinned notebooks; birthdays this week; the book currently being read; a quick-note button; the last sync time; weather for the default place; rain warnings for outdoor events; and alarm and timer notices that have not been dismissed.
+### Requirement: The Launcher's pages of apps
+The Launcher SHALL show the apps on one or more pages, each opening with one tap. The user SHALL choose which apps appear and in what order, and an app added later (such as a plugin or News) SHALL be put on a page. Its action bar SHALL hold Previous, Resume, Search and Next; Previous and Next SHALL move between pages. The Sync app tile SHALL be shown disabled until a sync partner exists.
 
-#### Scenario: Due tasks widget
-- **GIVEN** a task due today and one overdue
-- **WHEN** Today is shown with the due tasks widget set to "today and overdue"
-- **THEN** both tasks are listed, the overdue one marked as overdue
+#### Scenario: Opening Books
+- **WHEN** Books is tapped in the Launcher
+- **THEN** the Books screen opens (see `pim-books`)
 
-#### Scenario: Tapping a widget entry
-- **WHEN** an event in the schedule widget is tapped
-- **THEN** that event's detail screen opens, and Back returns to Today
+#### Scenario: Second page
+- **GIVEN** the user has put 16 apps on the Launcher, 12 to a page
+- **WHEN** Next is tapped
+- **THEN** the page with the last four apps is shown
 
-### Requirement: Reading widget is on by default
-The widget for the book currently being read SHALL be on by default in the Now block. It SHALL show the book's title and reading progress, and tapping it SHALL reopen the book at the saved position. When no book has been opened, it SHALL offer to open the library.
+#### Scenario: Hiding an app
+- **WHEN** the user turns Trash off in the Launcher's choices
+- **THEN** Trash is no longer on any Launcher page
 
-#### Scenario: Resume from Today
-- **GIVEN** a book was last read at 43%
-- **WHEN** the reading widget is tapped
-- **THEN** the book opens at the position where reading stopped
+### Requirement: The Agenda replaces Today
+The Agenda SHALL be the day-by-day timeline defined in `pim-timeline`. It replaces Today and its Now block of widgets (owner, 2026-12-14).
 
-### Requirement: Today works offline
-Every widget and timeline entry except weather SHALL be drawn from data on the device, without a network connection.
+#### Scenario: Opening the Agenda
+- **WHEN** Agenda is tapped in the app strip
+- **THEN** today's Agenda page is shown
+
+### Requirement: The Agenda works offline
+Every Agenda entry except weather SHALL be drawn from data on the device, without a network connection.
 
 #### Scenario: No Wi-Fi
 - **GIVEN** Wi-Fi is unavailable
-- **WHEN** Today is shown
-- **THEN** every widget except weather shows current data, and weather shows its last forecast or "no forecast"
+- **WHEN** the Agenda is shown
+- **THEN** every entry except weather is current, and weather shows its last forecast or nothing
 
 ### Requirement: Weather source is a user setting
-The weather widget's source SHALL be one of Off, Device, Hub or Both. With Device, the device SHALL fetch the forecast from Open-Meteo for the saved places (see `pim-weather`). With Hub, it SHALL use a forecast delivered by a sync partner.
+The weather source SHALL be one of Off, Device, Hub or Both. With Device, the device SHALL fetch the forecast from Open-Meteo for the saved places (see `pim-weather`). With Hub, it SHALL use a forecast delivered by a sync partner.
 
 #### Scenario: Off
 - **WHEN** the weather source is Off
-- **THEN** the device makes no weather requests and the weather widget cannot be enabled
+- **THEN** the device makes no weather requests and the Agenda shows no weather
 
 ### Requirement: Device weather fetches only when stale
-With the Device source, the device SHALL fetch a forecast only on its way into sleep, with a saved Wi-Fi network in range and the battery at 20% or more, when the last forecast is older than a user-set number of hours; or when the user asks for a refresh. The widget SHALL show the forecast's age.
+With the Device source, the device SHALL fetch a forecast only on its way into sleep, with a saved Wi-Fi network in range and the battery at 20% or more, when the last forecast is older than a user-set number of hours; or when the user asks for a refresh. The Agenda and Weather SHALL show the forecast's age.
 
 #### Scenario: Recent forecast
 - **GIVEN** the stale age is 3 hours and the last forecast is 1 hour old
 - **WHEN** the device goes to sleep and wakes again
-- **THEN** no request is made and the widget shows the forecast's age
+- **THEN** no request is made and the forecast's age is shown
 
 ### Requirement: Weather requests carry no personal data
 A forecast request SHALL contain only the location coordinates, rounded to 2 decimal places, and the forecast fields wanted. A place search SHALL contain only the name the user typed. Neither SHALL include any PIM data or device identifier.

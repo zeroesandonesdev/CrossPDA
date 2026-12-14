@@ -26,9 +26,17 @@ The calculator SHALL offer memory add, memory subtract, memory recall and memory
 - **WHEN** the device sleeps and wakes and the calculator is opened
 - **THEN** memory recall gives 102
 
-### Requirement: Copy the result into a note
-The calculator SHALL offer to copy the current result into a note, either a new note or the end of a chosen existing note.
+### Requirement: Copy the result
+The calculator SHALL offer Copy, which puts the current result on the clipboard (owner, 2026-12-14: in place of Copy to note).
 
-#### Scenario: Into an existing note
-- **WHEN** Copy to note is chosen with result 102 and the note "Kit order" is picked
-- **THEN** "102" is appended to "Kit order"
+#### Scenario: Pasting a result
+- **GIVEN** the result is 102
+- **WHEN** Copy is tapped and Paste is chosen in a note being edited
+- **THEN** "102" is inserted at the caret
+
+### Requirement: Keys are outlined
+Each calculator key SHALL be drawn with an outline.
+
+#### Scenario: Key edges
+- **WHEN** the calculator is shown
+- **THEN** every key has a visible border
