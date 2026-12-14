@@ -1855,6 +1855,45 @@ to note gives back a few labels.
   days grid 6 per row, all at least 48 px. Used by Other date..., the
   event date in the Event time popup (assumption, beyond the review), and
   the Calendar's Go to.
+- **As built (20.1-20.4):** all three field kinds are
+  `PimEditorActivity::Field` values on the Title mode editor, so the
+  Copy/Paste bar (17.2) works in each:
+  - Phone: a 4 x 4 pad (1 2 3 Del / 4 5 6 + / 7 8 9 Space / 0 OK), flash
+    tables; Space is a Normal key, as the SDK draws KeyKind::Space with no
+    label. Paste keeps only digits, "+" and space
+    (`pim::ui::keepAllowed`). Used for every contact phone label.
+  - Date: the same pad with blanks for "+" and Space. The digits fill the
+    pattern of the date order (`lib/PimUi` `PimDateEntry.*`): "24/0" then
+    the pattern's remaining letters "M/YYYY" greyed after the caret. A
+    digit that makes no month or day (13, 32, 31 April, a day in February
+    starting with 3) is refused, as is a four-digit year before 1900 or
+    one that leaves 29 February in a common year; a two-digit year is left
+    to the parser. A starting date the pad couldn't have typed starts it
+    empty. OK greys until the day and month (no year), a two-digit year or
+    a four-digit year are in; year-month-day needs all eight digits, as
+    four make only the year. **Open owner question:** in year-month-day
+    order a contact's birthday or anniversary can't be typed without a
+    year (one already stored that way opens the pad empty). The
+    text goes to the existing `parseTypedDate()` / `parseContactDate()`,
+    which keep their meaning of a missing or two-digit year. Replaces
+    KeyboardEntryActivity in `PimScreen::typeDate()` (Other date..., Go
+    to, an event's Date, Schedule it) and `typeContactDate()`.
+  - Email: the suggestion bar shows `pim::ui::suggestEmail()`
+    (`PimEmailSuggest.*`): "@", nothing after "@" until a ".", then
+    endings from a fixed list (".co.uk", ".com", ".mail" first, in the
+    owner's order, then ".net", ".org", ".org.uk", ".uk", ...), narrowed
+    by what follows the first "." after the "@" (either case) and
+    replacing it; no space is added. No capitals or double-space full stop
+    in these fields.
+  - Date picker: `DatePickerScreen`, opened by `PimScreen::pickDate(title,
+    initial, onDate)`; not yet used (group 21 wires it in). Layout and taps
+    are `lib/PimUi` `PimDatePicker.*`: on the 480 x 800 content area rows
+    are 57 px and day boxes 75 px wide. One tap area covers the content
+    (46 boxes is more than UiAppHost's 26), as in the Calendar. Other...
+    lists this year - 50 to + 20; once a year is picked from it the box
+    shows "2031..." chosen. With no clock it starts in the build year.
+    Tapping a day returns the date at once; Back returns nothing. Month names are the organiser's English names, as
+    elsewhere.
 
 **Details, links and views:**
 - Details menus are the owner's lists:

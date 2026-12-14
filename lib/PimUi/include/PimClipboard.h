@@ -49,4 +49,8 @@ void contactCopyText(const PString& name, const PString& subtitle, const PVector
 // nothing went in.
 bool pasteSingleLine(std::string& text, size_t& cursor, const char* clip, size_t length, size_t maxLength);
 
+// The bytes of `clip` found in `allowed` (ASCII), in order, for a field
+// whose keys type only those: a phone number's digits, "+" and space.
+void keepAllowed(const char* clip, size_t length, const char* allowed, PString& out);
+
 }  // namespace pim::ui

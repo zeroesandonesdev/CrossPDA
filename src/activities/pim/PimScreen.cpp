@@ -35,7 +35,6 @@
 #include "PimTextRender.h"
 #include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
-#include "activities/util/KeyboardEntryActivity.h"
 
 namespace fui = freeink::ui;
 using pim::ui::AppSlot;
@@ -464,28 +463,30 @@ void PimScreen::typeDate(const char* title, const uint32_t shown, std::function<
   if (shown != 0) {
     pim::ui::formatDate(start, sizeof(start), shown, pim::ui::DateStyle::Numeric, order, pim::ui::kEnglishDateNames);
   }
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, title, start, 20, InputType::Text);
+  auto keyboard =
+      makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, title, start, PimEditorActivity::Mode::Title,
+                                           pim::ui::kDatePatternSize, false, PimEditorActivity::Field::Date);
   if (!keyboard) {
-    LOG_ERR("PIM", "OOM: date keyboard");
+    LOG_ERR("PIM", "OOM: date pad");
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard),
-                         [this, title, shown, order, onDate = std::move(onDate)](const ActivityResult& result) {
-                           if (result.isCancelled) return;
-                           const std::string& text = std::get<KeyboardResult>(result.data).text;
-                           uint32_t today = 0;
-                           uint32_t seconds = 0;
-                           if (!PIM_SERVICE.localNow(today, seconds)) today = shown;
-                           uint32_t date = 0;
-                           if (!pim::ui::parseTypedDate(text.c_str(), text.size(), order, today, date)) {
-                             char message[80];
-                             snprintf(message, sizeof(message), tr(STR_PIM_NOT_A_DATE_FORMAT), text.c_str());
-                             showMessage(title, message);
-                             return;
-                           }
-                           onDate(date);
-                         });
+  startActivityForResult(std::move(keyboard), [this, title = std::string(title), shown, order,
+                                               onDate = std::move(onDate)](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    uint32_t today = 0;
+    uint32_t seconds = 0;
+    if (!PIM_SERVICE.localNow(today, seconds)) today = shown;
+    uint32_t date = 0;
+    if (!pim::ui::parseTypedDate(text.c_str(), text.size(), order, today, date)) {
+      char message[80];
+      snprintf(message, sizeof(message), tr(STR_PIM_NOT_A_DATE_FORMAT), text.c_str());
+      showMessage(title.c_str(), message);
+      return;
+    }
+    onDate(date);
+  });
 }
 
 void PimScreen::pickTime(const char* title, const uint16_t current, std::function<void(uint16_t)> onTime,

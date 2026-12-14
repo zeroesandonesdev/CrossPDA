@@ -156,10 +156,10 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 
 ## 20. Fields and the date picker (D40; planned, not approved to build)
 
-- [ ] 20.1 Phone fields use a number pad (digits, +, space, OK); verify the "Mobile number" scenario in the emulator
-- [ ] 20.2 Typed dates use a number pad and the date-order pattern; verify PC tests for the pattern filling and the "Birthday" scenario in the emulator
-- [ ] 20.3 Email suggester in the word strip; verify PC tests for the "Typing an address" scenario
-- [ ] 20.4 Date picker screen (years, months, days, Other... years popup); verify PC tests for its layout and the "Picking a date next year" scenario in the emulator
+- [x] 20.1 Phone fields use a number pad (digits, +, space, OK); verify the "Mobile number" scenario in the emulator
+- [x] 20.2 Typed dates use a number pad and the date-order pattern; verify PC tests for the pattern filling and the "Birthday" scenario in the emulator
+- [x] 20.3 Email suggester in the word strip; verify PC tests for the "Typing an address" scenario
+- [x] 20.4 Date picker screen (years, months, days, Other... years popup); verify PC tests for its layout and the "Picking a date next year" scenario in the emulator (screen built and PC-tested 2026-12-14; its emulator scenario runs once 21.4-21.5 wire it in)
 
 ## 21. Categories, Details, links and views (D40; planned, not approved to build)
 

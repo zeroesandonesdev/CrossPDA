@@ -2,6 +2,28 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-14 (pim-apps-ui group 20: fields and the date picker)
+
+- Owner choices this session: build groups 20 and 21; the fixed X4/X3 4 KB
+  budget is dropped (still measure and report every `default` change).
+- Built by a forked agent, checked here. `PimEditorActivity` one-line mode
+  gains a field kind (Text, Email, Phone, Date): a 4x4 number pad for
+  phones and dates, Paste filtered to what the pad allows. `PimDateEntry`
+  fills the date-order pattern and refuses impossible digits as typed;
+  `PimEmailSuggest` offers @, then .co.uk/.com/.mail and more after the
+  first dot; `PimDatePicker` + `DatePickerScreen` (years, months, day grid,
+  Other... years popup), not wired yet.
+- Review (one round), nothing blocking. Fixed: a year-less date in
+  year-month-day order filled the year slot; two titles kept as raw
+  pointers to stack text (one older, in typeDate's handler); 29 Feb in a
+  common year refused at the last digit; grey pattern hint; endings in the
+  owner's order and case-insensitive; Space key label. Also fixed the
+  emulator link (dev weather flag now set in `PimWeather.h`).
+- Open: year-less contact dates in year-month-day order (owner question).
+  default +8 B unexplained (no organiser code reaches it).
+- Emulator: phone pad, birthday pad with grey hint, email suggestions.
+  1,900 PC tests pass. default 5,454,757 B (+8); x4pro 5,902,554 B (+3,048).
+
 ## 2026-12-14 (pim-apps-ui group 19: the owner review's quick fixes)
 
 - Built by a forked agent, checked here. 19.1 dummy weather: emulator

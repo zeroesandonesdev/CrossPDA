@@ -1,10 +1,6 @@
 #if CROSSPDA_PIM
 
-// Dummy weather (design D40) is on in the emulator, which has no network;
-// a device build can set -DCROSSPDA_DEV_WEATHER=1. Release builds never do.
-#if !defined(CROSSPDA_DEV_WEATHER) && defined(CROSSPOINT_EMULATOR)
-#define CROSSPDA_DEV_WEATHER 1
-#endif
+// Dummy weather (design D40): CROSSPDA_DEV_WEATHER is set in PimWeather.h.
 
 #include "PimWeatherFetch.h"
 

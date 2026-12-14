@@ -4,6 +4,7 @@
 
 #include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
+#include <PimDateEntry.h>
 #include <PimTextEdit.h>
 #include <PimWords.h>
 
@@ -29,15 +30,20 @@
 // With typing aids (design D12), a bar above the keys offers three words for
 // the word being typed, shift turns on where a sentence starts, and two
 // spaces after a word make a full stop; the last two follow the Typing
-// settings. Fields such as phone numbers turn the aids off.
+// settings. Fields such as postcodes turn the aids off.
+// Title mode fields (design D40): an email field with typing aids shows "@"
+// and endings (pim::ui::suggestEmail) in the bar, with no capitals; a phone field gets a
+// number pad (digits, "+", space); a date field gets a number pad whose
+// digits fill the date order's pattern, returned as typed ("24/03/1980").
 // Tapping the text moves the caret; Left/Right and Up/Down move it too. OK
 // returns the text as a KeyboardResult; Back cancels.
 class PimEditorActivity final : public Activity {
  public:
   enum class Mode : uint8_t { Title, Body };
+  enum class Field : uint8_t { Text, Email, Phone, Date };  // Title mode only
   PimEditorActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string header, std::string text,
                     Mode mode, size_t maxLength = 0,  // maxLength: Title mode only
-                    bool typingAids = true);
+                    bool typingAids = true, Field field = Field::Text);
 
   void onEnter() override;
   void loop() override;
@@ -66,6 +72,9 @@ class PimEditorActivity final : public Activity {
   void buildLayer();
   bool activate(int16_t value, bool longPress);
   bool format(Format button);
+  // Date field: one digit typed or pasted, if it fits the pattern.
+  bool typeDateDigit(char digit);
+  bool numberPad() const { return field == Field::Phone || field == Field::Date; }
   // Copy, Cut or Paste, by its slot in the bar (Title mode: no Cut).
   enum ClipSlot : uint8_t { kCopySlot, kCutSlot, kPasteSlot };
   static constexpr int kClipSlots = kPasteSlot + 1;
@@ -86,6 +95,7 @@ class PimEditorActivity final : public Activity {
   bool touchText(bool pressedDown, int downX, int downY, bool inContact, int heldX, int heldY);
 
   // Under the render lock.
+  void buildNumberPad();
   void rewrap();  // Title mode
   void scrollToCursor();
   void refreshArea();  // Body mode: lays out, and marks the band that changed
@@ -104,6 +114,13 @@ class PimEditorActivity final : public Activity {
   Mode mode;
   size_t maxLength;
   bool typingAids;
+  Field field;
+  // Email field: where an accepted suggestion starts replacing the text.
+  size_t suggestFrom = 0;
+  // Date field, under the render lock: the digits typed; `text` is them in the pattern.
+  pim::ui::DateOrder dateOrder = pim::ui::DateOrder::DayMonthYear;
+  char dateDigits[pim::ui::kDateDigits] = {};
+  size_t dateCount = 0;
   // Read by render() under the render lock.
   pim::PString suggestions[pim::ui::kSuggestions];
   size_t suggestionCount = 0;

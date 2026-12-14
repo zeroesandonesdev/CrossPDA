@@ -148,4 +148,11 @@ bool pasteSingleLine(std::string& text, size_t& cursor, const char* clip, const 
   return true;
 }
 
+void keepAllowed(const char* clip, const size_t length, const char* allowed, PString& out) {
+  out.clear();
+  for (size_t i = 0; i < length; ++i) {
+    if (clip[i] != '\0' && std::strchr(allowed, clip[i]) != nullptr) out.push_back(clip[i]);
+  }
+}
+
 }  // namespace pim::ui

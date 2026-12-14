@@ -9,6 +9,7 @@
 
 #include <functional>
 
+#include "PimEditorActivity.h"
 #include "PimNavigation.h"
 #include "PimScreen.h"
 
@@ -191,11 +192,12 @@ class PimRecordScreen : public PimScreen {
   // The keyboard starting with `current`; `set` puts the trimmed typing
   // (maybe empty) into the contact (false: nothing to save). With `name`
   // (a name or the company), the title is then rebuilt (core D4); with no
-  // name or company left, a message says so and nothing is saved. Phone
-  // numbers, emails and postcodes turn `typingAids` off.
+  // name or company left, a message says so and nothing is saved.
+  // Postcodes and phones turn `typingAids` off; `field` gives phones the
+  // number pad and emails their suggestions.
   void typeContactField(const char* title, const pim::PString& current,
                         std::function<bool(pim::Item&, const pim::PString&)> set, bool name = false,
-                        bool typingAids = true);
+                        bool typingAids = true, PimEditorActivity::Field field = PimEditorActivity::Field::Text);
   void editLabelledList(bool email);
   void pickContactLabel(bool email, uint8_t current, std::function<void(uint8_t)> onPicked);
   void typeContactDate(bool birthday);

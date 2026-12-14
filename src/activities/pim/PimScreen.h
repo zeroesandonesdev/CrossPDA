@@ -134,11 +134,15 @@ class PimScreen : public Activity, protected UiAppHost {
   // next date), then calls `reload`. After the last open subtask, offers to
   // tick the parent (spec "Last subtask done"). Loop task.
   void tickTask(const pim::ui::TaskRow& task, std::function<void()> reload);
-  // A date typed on the keyboard, which starts with `shown` (if not 0) in
-  // the user's order so the order shows. A date without a year is the next
+  // A date typed on the number pad (design D40), which starts with `shown`
+  // (if not 0) in the user's date pattern. A date without a year is the next
   // one from today (or from `shown` if today is unknown). A typing that is
   // no date is shown as a message. Loop task.
   void typeDate(const char* title, uint32_t shown, std::function<void(uint32_t)> onDate);
+  // The date picker (DatePickerScreen), starting at `initial` (YYYYMMDD; 0
+  // for today); `onDate` gets the date tapped, and is not called on Back.
+  // Loop task.
+  void pickDate(const char* title, uint32_t initial, std::function<void(uint32_t)> onDate);
   // A time: the hour, then its minutes (00, 15, 30, 45, and `current`'s own
   // if it is another), owner 2026-12-09; `step` (a divisor of 60, at least
   // 5) gives other steps. `current` (minutes from midnight) is offered

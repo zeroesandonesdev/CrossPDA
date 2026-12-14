@@ -4,6 +4,7 @@
 
 #include <I18n.h>
 #include <PimClipboard.h>
+#include <PimEmailSuggest.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -44,6 +45,27 @@ constexpr unsigned long kLongPressMs = 500;
 constexpr int kTouchSlop = 16;  // a touch moving further is not a long press
 constexpr int kDragLift = 24;   // a dragged end sits above the finger, so it stays visible
 
+// The number pads (design D40), constant tables in flash, four keys to a
+// row; the Date pad has blanks where the Phone pad has "+" and Space.
+constexpr fui::KeyboardKey padKey(const char* label, const int16_t value,
+                                  const fui::KeyKind kind = fui::KeyKind::Normal, const uint8_t units = 2) {
+  return fui::KeyboardKey{
+      label, kind == fui::KeyKind::Normal ? label : nullptr, kind, fui::StateNormal, value, units, true, nullptr};
+}
+constexpr fui::KeyboardKey kPadDelete = padKey("Del", fui::QWERTY_KEY_BACKSPACE, fui::KeyKind::Delete);
+constexpr fui::KeyboardKey kPadBlank{nullptr, nullptr, fui::KeyKind::Disabled, fui::StateNormal, 0, 2, false, nullptr};
+constexpr fui::KeyboardKey kPadRow1[] = {padKey("1", '1'), padKey("2", '2'), padKey("3", '3'), kPadDelete};
+constexpr fui::KeyboardKey kPhoneRow2[] = {padKey("4", '4'), padKey("5", '5'), padKey("6", '6'), padKey("+", '+')};
+constexpr fui::KeyboardKey kPhoneRow3[] = {
+    padKey("7", '7'), padKey("8", '8'), padKey("9", '9'),
+    // Normal, not KeyKind::Space, which the SDK draws without its label.
+    fui::KeyboardKey{"Space", " ", fui::KeyKind::Normal, fui::StateNormal, fui::QWERTY_KEY_SPACE, 2, true, nullptr}};
+constexpr fui::KeyboardKey kDateRow2[] = {padKey("4", '4'), padKey("5", '5'), padKey("6", '6'), kPadBlank};
+constexpr fui::KeyboardKey kDateRow3[] = {padKey("7", '7'), padKey("8", '8'), padKey("9", '9'), kPadBlank};
+constexpr fui::KeyboardKey kPadRow4[] = {padKey("0", '0', fui::KeyKind::Normal, 4),
+                                         padKey("OK", fui::QWERTY_KEY_ENTER, fui::KeyKind::Ok, 4)};
+constexpr const char* kPhoneChars = "0123456789+ ";
+
 int keyGap(const ThemeMetrics& metrics) { return std::max(metrics.keyboardKeySpacing, kMinGap); }
 
 int keysHeight(const ThemeMetrics& metrics, const int rows) {
@@ -53,12 +75,15 @@ int keysHeight(const ThemeMetrics& metrics, const int rows) {
 }  // namespace
 
 PimEditorActivity::PimEditorActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string header,
-                                     std::string text, const Mode mode, const size_t maxLength, const bool typingAids)
+                                     std::string text, const Mode mode, const size_t maxLength, const bool typingAids,
+                                     const Field field)
     : Activity("PimEditor", renderer, mappedInput),
       header(std::move(header)),
       mode(mode),
       maxLength(maxLength),
-      typingAids(typingAids),
+      typingAids(typingAids &&
+                 !(mode == Mode::Title && (field == Field::Phone || field == Field::Date))),  // pads: none
+      field(mode == Mode::Title ? field : Field::Text),
       text(std::move(text)),
       area(renderer) {}
 
@@ -69,9 +94,24 @@ void PimEditorActivity::onEnter() {
   showLangKey = (enabledLayouts & (enabledLayouts - 1)) != 0;
   touchRouter.reset();
   interactionsReady = false;
-  if (typingAids) PIM_SERVICE.recheckWordSources();
+  if (typingAids && field == Field::Text) PIM_SERVICE.recheckWordSources();
   {
     RenderLock lock;
+    if (field == Field::Date) {  // the shown date's digits, laid into the user's pattern
+      dateOrder = PIM_SERVICE.settings().appearance.dateOrder;
+      // Digits the pad couldn't have typed (a year-less "03-24" in
+      // year-month-day order) start it empty instead.
+      char shown[pim::ui::kDateDigits];
+      const size_t count = pim::ui::dateDigitsOf(text.data(), text.size(), shown);
+      dateCount = 0;
+      while (dateCount < count && pim::ui::dateDigitFits(dateOrder, dateDigits, dateCount, shown[dateCount])) {
+        dateDigits[dateCount] = shown[dateCount];
+        ++dateCount;
+      }
+      if (dateCount < count || !pim::ui::dateDigitsComplete(dateOrder, dateCount)) dateCount = 0;
+      char filled[pim::ui::kDatePatternSize];
+      text.assign(filled, pim::ui::fillDatePattern(dateOrder, dateDigits, dateCount, filled, sizeof(filled)));
+    }
     buildLayer();
     canPaste = PIM_SERVICE.hasClipboard();
     if (mode == Mode::Body) {
@@ -103,7 +143,23 @@ const fui::KeyboardLayout& PimEditorActivity::builtinLayer() const {
   return fui::builtinKeyboardLayout(layoutId, shifted, false, /*numberRow=*/true, showLangKey);
 }
 
+void PimEditorActivity::buildNumberPad() {
+  const bool phone = field == Field::Phone;
+  layerRows[0] = fui::KeyboardRow{kPadRow1, 4};
+  layerRows[1] = fui::KeyboardRow{phone ? kPhoneRow2 : kDateRow2, 4};
+  layerRows[2] = fui::KeyboardRow{phone ? kPhoneRow3 : kDateRow3, 4};
+  // OK greys until the digits make a date.
+  std::copy(std::begin(kPadRow4), std::end(kPadRow4), bottomKeys);
+  bottomKeys[1].enabled = phone || pim::ui::dateDigitsComplete(dateOrder, dateCount);
+  layerRows[3] = fui::KeyboardRow{bottomKeys, 2};
+  layer = fui::KeyboardLayout{layerRows, 4};
+}
+
 void PimEditorActivity::buildLayer() {
+  if (numberPad()) {
+    buildNumberPad();
+    return;
+  }
   const fui::KeyboardLayout& base = builtinLayer();
   const uint8_t rowCount = std::min<uint8_t>(base.rowCount, fui::KeyboardLayoutBuffer::MAX_ROWS);
   std::copy(base.rows, base.rows + rowCount, layerRows);
@@ -214,6 +270,16 @@ bool PimEditorActivity::backspace() {
     refreshArea();
     return true;
   }
+  if (field == Field::Date) {
+    if (dateCount == 0) return false;
+    --dateCount;
+    char filled[pim::ui::kDatePatternSize];
+    text.assign(filled, pim::ui::fillDatePattern(dateOrder, dateDigits, dateCount, filled, sizeof(filled)));
+    cursor = text.size();
+    buildNumberPad();
+    rewrap();
+    return true;
+  }
   if (cursor == 0) return false;
   const size_t from = pim::ui::previousChar(text.data(), cursor);
   text.erase(from, cursor - from);
@@ -231,6 +297,7 @@ bool PimEditorActivity::enter() {
 }
 
 bool PimEditorActivity::moveCursor(const bool right) {
+  if (field == Field::Date) return false;  // digits go in at the end only
   RenderLock lock;
   if (mode == Mode::Body) {
     if (!(right ? area.doc().moveRight() : area.doc().moveLeft())) return false;
@@ -246,6 +313,7 @@ bool PimEditorActivity::moveCursor(const bool right) {
 }
 
 bool PimEditorActivity::moveLine(const int delta) {
+  if (field == Field::Date) return false;
   const pim_text::RendererMeasure measure(renderer);
   RenderLock lock;
   if (mode == Mode::Body) {
@@ -263,6 +331,7 @@ bool PimEditorActivity::moveLine(const int delta) {
 }
 
 void PimEditorActivity::placeCursor(const int x, const int y) {
+  if (field == Field::Date) return;
   const Area a = textArea();
   const pim_text::RendererMeasure measure(renderer);
   RenderLock lock;
@@ -276,6 +345,18 @@ void PimEditorActivity::placeCursor(const int x, const int y) {
   const size_t line = std::min<size_t>(firstLine + static_cast<size_t>(row), lines.size() - 1);
   cursor = pim::ui::cursorAtX(text.data(), text.size(), lines[line], x - a.left, measure, TextFont::Body);
   scrollToCursor();
+}
+
+bool PimEditorActivity::typeDateDigit(const char digit) {
+  RenderLock lock;
+  if (!pim::ui::dateDigitFits(dateOrder, dateDigits, dateCount, digit)) return false;
+  dateDigits[dateCount++] = digit;
+  char filled[pim::ui::kDatePatternSize];
+  text.assign(filled, pim::ui::fillDatePattern(dateOrder, dateDigits, dateCount, filled, sizeof(filled)));
+  cursor = text.size();
+  buildNumberPad();
+  rewrap();
+  return true;
 }
 
 bool PimEditorActivity::format(const Format button) {
@@ -324,8 +405,20 @@ bool PimEditorActivity::clipAction(const ClipSlot slot) {
     }
     if (slot != kPasteSlot || !canPaste) return false;
     const pim::PString& clip = PIM_SERVICE.clipboard();
+    if (field == Field::Date) {  // the digits, as far as they fit the date
+      bool typed = false;
+      for (const char c : clip) {
+        if (c < '0' || c > '9') continue;
+        if (!typeDateDigit(c)) break;
+        typed = true;
+      }
+      return typed;
+    }
+    pim::PString kept;  // a phone field takes only what its keys type
+    if (field == Field::Phone) pim::ui::keepAllowed(clip.data(), clip.size(), kPhoneChars, kept);
+    const pim::PString& pasted = field == Field::Phone ? kept : clip;
     RenderLock lock;
-    if (!pim::ui::pasteSingleLine(text, cursor, clip.data(), clip.size(), maxLength)) return false;
+    if (!pim::ui::pasteSingleLine(text, cursor, pasted.data(), pasted.size(), maxLength)) return false;
     rewrap();
     return true;
   }
@@ -392,7 +485,12 @@ bool PimEditorActivity::refreshSuggestions() {
   suggestionsStale = false;
   pim::PString found[pim::ui::kSuggestions];
   size_t count = 0;
-  if (!caretInWord()) {  // none mid-word: a suggestion would leave the word's end behind it
+  size_t from = 0;
+  if (field == Field::Email) {
+    const char* endings[pim::ui::kSuggestions];
+    count = pim::ui::suggestEmail(text.data(), cursor, endings, pim::ui::kSuggestions, from);
+    for (size_t i = 0; i < count; ++i) found[i] = endings[i];
+  } else if (!caretInWord()) {  // none mid-word: a suggestion would leave the word's end behind it
     pim::PString before;
     beforeCaret(before);
     const size_t start = pim::ui::wordStartBefore(before.data(), before.size());
@@ -406,6 +504,7 @@ bool PimEditorActivity::refreshSuggestions() {
     suggestions[i] = std::move(found[i]);
   }
   suggestionCount = count;
+  suggestFrom = from;
   if (changed) markChanged(suggestTop());
   return changed;
 }
@@ -414,6 +513,7 @@ void PimEditorActivity::updateTypingAids() {
   if (!typingAids) return;
   suggestionsStale = true;
   typedAt = millis();
+  if (field == Field::Email) return;  // no capitals in an address
   pim::PString before;
   beforeCaret(before);
   const bool wantShift =
@@ -436,6 +536,13 @@ bool PimEditorActivity::acceptSuggestion(const size_t index) {
     if (mode == Mode::Body) {
       if (!area.doc().acceptSuggestion(word.data(), word.size())) return false;
       refreshArea();
+    } else if (field == Field::Email) {
+      // "@" or an ending, with no space after it: the address goes on.
+      const size_t start = std::min(suggestFrom, cursor);
+      if (maxLength != 0 && text.size() - (cursor - start) + word.size() > maxLength) return false;
+      text.replace(start, cursor - start, word.c_str(), word.size());
+      cursor = start + word.size();
+      rewrap();
     } else {
       const size_t start = pim::ui::wordStartBefore(text.data(), cursor);
       if (maxLength != 0 && text.size() - (cursor - start) + word.size() + 1 > maxLength) return false;
@@ -454,7 +561,7 @@ bool PimEditorActivity::acceptSuggestion(const size_t index) {
 }
 
 bool PimEditorActivity::fullStop() {
-  if (!typingAids || !PIM_SERVICE.settings().typing.doubleSpaceStop) return false;
+  if (!typingAids || field != Field::Text || !PIM_SERVICE.settings().typing.doubleSpaceStop) return false;
   if (mode == Mode::Body && area.doc().hasSelection()) return false;  // the space replaces the selection
   pim::PString before;
   beforeCaret(before);
@@ -506,6 +613,7 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
       return true;
     }
     case fui::QWERTY_KEY_ENTER:  // OK
+      if (field == Field::Date && !pim::ui::dateDigitsComplete(dateOrder, dateCount)) return false;
       if (mode == Mode::Body) {
         const pim::PString& body = area.doc().text();
         setResult(KeyboardResult{std::string(body.data(), body.size())});
@@ -526,6 +634,11 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
       const char* out = longPress ? fui::keyboardAltOutputFor(layer, value) : nullptr;
       if (!out) out = fui::keyboardOutputFor(layer, value);
       if (!out) return false;
+      if (field == Field::Date) {
+        if (!typeDateDigit(out[0])) return false;
+        updateTypingAids();
+        return true;
+      }
       if (!(strcmp(out, " ") == 0 && fullStop()) && !insert(out)) return false;
       if (shifted && !symbols) {  // shift lets go after one character
         RenderLock lock;
@@ -843,6 +956,16 @@ void PimEditorActivity::render(RenderLock&&) {
         const int x =
             a.left + std::min(a.width - 2, pim::ui::cursorX(text.data(), line, cursor, measure, TextFont::Body));
         renderer.fillRect(x, y + 2, 2, a.lineHeight - 4, true);
+        // A date field: the pattern's letters still to fill, after the caret,
+        // greyed (every other pixel cleared) so they don't read as typed.
+        if (field == Field::Date) {
+          const char* hint = pim::ui::datePattern(dateOrder) + std::min<size_t>(text.size(), 10);
+          renderer.drawText(fontId, x + 4, y, hint);
+          const int hintRight = x + 4 + renderer.getTextWidth(fontId, hint);
+          for (int py = y; py < y + a.lineHeight; ++py) {
+            for (int px = x + 4 + (py & 1); px < hintRight; px += 2) renderer.drawPixel(px, py, false);
+          }
+        }
       }
     }
   }

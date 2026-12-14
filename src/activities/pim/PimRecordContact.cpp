@@ -17,7 +17,6 @@
 #include "PimEditorActivity.h"
 #include "PimRecordScreen.h"
 #include "PimService.h"
-#include "activities/util/KeyboardEntryActivity.h"
 
 namespace {
 
@@ -33,6 +32,12 @@ constexpr pim::EmailLabel kEmailLabels[] = {pim::EmailLabel::Other, pim::EmailLa
 // The entry the menu showed is still at `index` (a sync may have changed the list).
 bool sameEntry(const pim::PVector<pim::LabelledText>& items, const uint8_t index, const pim::PString& text) {
   return index < items.size() && items[index].text == text;
+}
+
+// Phones get the number pad; emails the address suggestions (design D40),
+// so typing aids are on for emails only.
+PimEditorActivity::Field fieldOf(const bool email) {
+  return email ? PimEditorActivity::Field::Email : PimEditorActivity::Field::Phone;
 }
 
 pim::PVector<pim::LabelledText>& labelledList(pim::Item& contact, const bool email) {
@@ -201,11 +206,11 @@ void PimRecordScreen::editContactPart(const ContactPart part) {
 
 void PimRecordScreen::typeContactField(const char* title, const pim::PString& current,
                                        std::function<bool(pim::Item&, const pim::PString&)> set, const bool name,
-                                       const bool typingAids) {
+                                       const bool typingAids, const PimEditorActivity::Field field) {
   std::string start(current.c_str(), current.size());
   auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, title, std::move(start),
                                                        PimEditorActivity::Mode::Title,
-                                                       std::max(kFieldMax, current.size()), typingAids);
+                                                       std::max(kFieldMax, current.size()), typingAids, field);
   if (!keyboard) {
     LOG_ERR("PIM", "OOM: contact field keyboard");
     return;
@@ -318,7 +323,7 @@ void PimRecordScreen::editLabelledList(const bool email) {
                         labelledList(c, email).push_back(pim::LabelledText{label, typed});
                         return true;
                       },
-                      false, false);
+                      false, email, fieldOf(email));
                 });
               });
 }
@@ -352,7 +357,7 @@ void PimRecordScreen::editLabelled(const bool email, const uint8_t index) {
                         }
                         return true;
                       },
-                      false, false);
+                      false, email, fieldOf(email));
                 } else if (choice == 1) {
                   pickContactLabel(email, label, [this, email, index, was = shown[index].text](const uint8_t picked) {
                     saveItem([email, index, picked, was](pim::Item& c) {
@@ -452,7 +457,7 @@ void PimRecordScreen::editContactDate(const bool birthday) {
               });
 }
 
-// The year may be left out (pim::ui::parseContactDate).
+// On the number pad; the year may be left out (pim::ui::parseContactDate).
 void PimRecordScreen::typeContactDate(const bool birthday) {
   pim::Item card;
   if (!loadContact(card)) return;
@@ -463,9 +468,11 @@ void PimRecordScreen::typeContactDate(const bool birthday) {
     pim::ui::formatDate(start, sizeof(start), *date, pim::ui::DateStyle::Numeric, order, pim::ui::kEnglishDateNames);
   }
   const char* title = birthday ? tr(STR_PIM_BIRTHDAY) : tr(STR_PIM_ANNIVERSARY);
-  auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, title, start, 20, InputType::Text);
+  auto keyboard =
+      makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, title, start, PimEditorActivity::Mode::Title,
+                                           pim::ui::kDatePatternSize, false, PimEditorActivity::Field::Date);
   if (!keyboard) {
-    LOG_ERR("PIM", "OOM: date keyboard");
+    LOG_ERR("PIM", "OOM: date pad");
     return;
   }
   app.clearTapFlash();

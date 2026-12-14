@@ -1,5 +1,11 @@
 #pragma once
 
+// Dummy weather (design D40) is on in the emulator, which has no network;
+// a device build can set -DCROSSPDA_DEV_WEATHER=1. Release builds never do.
+#if !defined(CROSSPDA_DEV_WEATHER) && defined(CROSSPOINT_EMULATOR)
+#define CROSSPDA_DEV_WEATHER 1
+#endif
+
 // Weather from Open-Meteo (spec pim-weather, design D14): the forecast as
 // parsed from a /v1/forecast response, its cache file, and the answers the
 // screens and Today work out from it. Fetching, showing units, saved places,
