@@ -1,5 +1,5 @@
-// Details shared by the record views (design D33): the shared lines, Also a,
-// the notebook, and the task and event settings any view can show.
+// Details shared by the record views (design D33, D40): the shared lines,
+// Move, categories, and the task and event settings any view can show.
 #if CROSSPDA_PIM
 #include <I18n.h>
 #include <Logging.h>
@@ -9,6 +9,7 @@
 #include <PimEventEdit.h>
 #include <PimEventTime.h>
 #include <PimNoteEdit.h>
+#include <PimNotebookPicker.h>
 #include <PimRecurrence.h>
 
 #include <algorithm>
@@ -17,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "CategoryScreen.h"
 #include "CrossPointSettings.h"
 #include "NotebookPickerScreen.h"
 #include "PimEditorActivity.h"
@@ -28,8 +30,8 @@
 namespace {
 
 constexpr size_t kCategoryMax = 40;  // bytes typed for a new category
-constexpr size_t kLocationMax = 80;  // bytes typed for a location
-constexpr uint8_t kRoles[] = {pim::kRoleNote, pim::kRoleTask, pim::kRoleEvent, pim::kRoleContact};
+constexpr size_t kLocationMax = 80;      // bytes typed for a location
+constexpr size_t kNotebookNameMax = 60;  // bytes typed for a new notebook
 
 using pim_rows::clock24h;
 
@@ -39,20 +41,6 @@ uint32_t today() {
   return PIM_SERVICE.localNow(date, seconds) ? date : 0;
 }
 
-// What removing `role` takes away (spec "Unticking asks first").
-const char* removeMessage(const uint8_t role) {
-  switch (role) {
-    case pim::kRoleTask:
-      return tr(STR_PIM_REMOVE_TASK_ROLE);
-    case pim::kRoleEvent:
-      return tr(STR_PIM_REMOVE_EVENT_ROLE);
-    case pim::kRoleContact:
-      return tr(STR_PIM_REMOVE_CONTACT_ROLE);
-    default:
-      return tr(STR_PIM_REMOVE_NOTE_ROLE);
-  }
-}
-
 }  // namespace
 
 void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, size_t count) {
@@ -60,16 +48,10 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   const pim::PimStore& store = PIM_SERVICE.store();
   const pim::ItemSummary* self = store.summary(item);
   if (!self) return;
-  // Room for the fixed lines added below: Link, Notebook, Also a, up to three
+  // Room for the fixed lines added below: Move, Category, Link, up to three
   // other roles' settings, Private and Copy.
   constexpr size_t kFixedLines = 8;
   count = std::min(count, kMaxDetails - kFixedLines);
-  // A missing notebook means the default one (record format, tag 6).
-  const pim::Notebook* book = store.notebook(self->notebook);
-  if (!book) book = store.notebook(store.defaultNotebook());
-  pim::PString notebookLabel = tr(STR_PIM_NOTEBOOK);  // whole, so no character is cut
-  notebookLabel += ": ";
-  if (book) notebookLabel += book->name;
   const char* options[kMaxDetails];
   uint8_t parts[kMaxDetails];
   size_t shown = 0;
@@ -78,16 +60,20 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
     parts[shown++] = part;
   };
   for (size_t i = 0; i < count; ++i) add(own[i].label, own[i].part);
+  // Design D40, owner 2026-12-15: Move in every app, a Category line for
+  // notes and contacts (tasks and events have theirs among their own lines);
+  // "Also a" is gone.
+  add(tr(STR_PIM_MOVE), kMovePart);
+  if (view == pim::kRoleNote || view == pim::kRoleContact) add(tr(STR_PIM_CATEGORY), kCategoryPart);
   add(tr(STR_PIM_LINK), kLinkPart);
-  add(notebookLabel.c_str(), kNotebookPart);
-  add(tr(STR_PIM_ALSO_A), kRolesPart);
-  // A line for each other role with settings (owner 2026-12-10); a note has none.
+  // A line for each other role with settings (owner 2026-12-10), for items
+  // made with several roles before D40 or by sync; a note has none.
   if (view != pim::kRoleTask && (self->roles & pim::kRoleTask)) add(tr(STR_PIM_TASK_SETTINGS), kTaskSettings);
   if (view != pim::kRoleEvent && (self->roles & pim::kRoleEvent)) add(tr(STR_PIM_EVENT_SETTINGS), kEventSettings);
   if (view != pim::kRoleContact && (self->roles & pim::kRoleContact)) {
     add(tr(STR_PIM_CONTACT_SETTINGS), kContactSettings);
   }
-  // Spec pim-item-screens: Private, ticked like Also a's roles.
+  // Spec pim-item-screens: Private, ticked.
   char privateLabel[32];
   snprintf(privateLabel, sizeof(privateLabel), self->is(pim::ItemSummary::kPrivate) ? "[x] %s" : "[  ] %s",
            tr(STR_PIM_PRIVATE));
@@ -116,6 +102,7 @@ size_t PimRecordScreen::addRoleSettings(const uint8_t role, DetailsEntry* out) c
       out[count++] = {tr(STR_PIM_TIME), kEventPart + static_cast<uint8_t>(EventPart::Time)};
       out[count++] = {tr(STR_PIM_REPEAT), kEventPart + static_cast<uint8_t>(EventPart::Repeat)};
       out[count++] = {tr(STR_PIM_LOCATION), kEventPart + static_cast<uint8_t>(EventPart::Location)};
+      out[count++] = {tr(STR_PIM_CATEGORY), kEventPart + static_cast<uint8_t>(EventPart::Category)};
       break;
     case pim::kRoleContact:
       for (uint8_t i = 0; i <= static_cast<uint8_t>(ContactPart::CustomLabels); ++i) {
@@ -157,11 +144,11 @@ void PimRecordScreen::runPart(const uint8_t view, const uint8_t part) {
   } else if (part < kLinkPart) {
     editContactPart(static_cast<ContactPart>(part - kContactPart));
   } else if (part == kLinkPart) {
-    showLinkPicker(view);
-  } else if (part == kNotebookPart) {
-    pickNotebook();
-  } else if (part == kRolesPart) {
-    editRoles(view);
+    showLink();
+  } else if (part == kMovePart) {
+    showMove();
+  } else if (part == kCategoryPart) {
+    editCategory();
   } else if (part == kTaskSettings) {
     showRoleSettings(pim::kRoleTask);
   } else if (part == kEventSettings) {
@@ -213,7 +200,16 @@ void PimRecordScreen::togglePrivateItem() {
   });
 }
 
-// The notebook picker screen (owner 2026-12-10), picking for this record.
+// Move (design D40, every app since owner 2026-12-15): Move to notebook (the
+// notebook picker screen, picking for this item) or New notebook.
+void PimRecordScreen::showMove() {
+  const char* options[] = {tr(STR_PIM_MOVE_TO_NOTEBOOK), tr(STR_PIM_NEW_NOTEBOOK)};
+  showOptions(tr(STR_PIM_MOVE), options, 2, 0, [this](const int choice) {
+    if (choice == 0) pickNotebook();
+    if (choice == 1) newNotebookForItem();
+  });
+}
+
 void PimRecordScreen::pickNotebook() {
   if (!PIM_SERVICE.isOpen()) return;
   // Shared with the picker, which writes the choice before it closes.
@@ -222,78 +218,54 @@ void PimRecordScreen::pickNotebook() {
   startActivityForResult(std::make_unique<NotebookPickerScreen>(renderer, mappedInput, appSlot(), choice, notebook),
                          [this, choice](const ActivityResult&) {
                            if (pim::isZeroId(*choice) || *choice == notebook) return;
-                           const pim::RecordId to = *choice;
-                           // The notebook belongs to the whole item, so a series is not asked which dates.
-                           saveItem([to](pim::Item& record) {
-                             record.notebook = to;
-                             return true;
-                           });
+                           moveToNotebook(*choice);
                          });
 }
 
-void PimRecordScreen::editRoles(const uint8_t view) {
-  if (!PIM_SERVICE.isOpen()) return;
-  const pim::ItemSummary* self = PIM_SERVICE.store().summary(item);
-  if (!self) return;
-  char labels[std::size(kRoles)][48];
-  const char* options[std::size(kRoles)];
-  for (size_t i = 0; i < std::size(kRoles); ++i) {
-    snprintf(labels[i], sizeof(labels[i]), (self->roles & kRoles[i]) ? "[x] %s" : "[  ] %s",
-             PimRecordScreen::roleLabel(kRoles[i]));
-    options[i] = labels[i];
+// Spec "Moving a note to a new notebook": the name, then the notebook of
+// that name (a new top-level one if none has it), then the item moved into
+// it. A new notebook is deleted again if the move fails.
+void PimRecordScreen::newNotebookForItem() {
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_NOTEBOOK), "",
+                                                       PimEditorActivity::Mode::Title, kNotebookNameMax);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: notebook keyboard");
+    return;
   }
-  showOptions(tr(STR_PIM_ALSO_A), options, static_cast<int>(std::size(kRoles)), 0, [this, view](const int choice) {
-    if (choice >= 0 && static_cast<size_t>(choice) < std::size(kRoles)) toggleRole(view, kRoles[choice]);
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    if (result.isCancelled || !PIM_SERVICE.isOpen()) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    pim::PString name;
+    if (!pim::ui::titleFromTyping(text.c_str(), text.size(), name)) return;  // nothing typed
+    pim::PimStore& store = PIM_SERVICE.store();
+    pim::RecordId to = pim::ui::notebookNamed(store, name);
+    const bool made = pim::isZeroId(to);
+    if (made && !store.createNotebook(name, pim::RecordId{}, to)) {
+      LOG_ERR("PIM", "Notebook not created: %u", static_cast<unsigned>(store.lastError()));
+      showMessage(tr(STR_PIM_NEW_NOTEBOOK), tr(STR_PIM_NOT_SAVED));
+      return;
+    }
+    pim::Item record;
+    bool moved = store.getItem(item, record) && !record.trashedAt;
+    if (moved) {
+      record.notebook = to;
+      moved = store.saveItem(record);
+    }
+    if (!moved) {
+      LOG_ERR("PIM", "Not moved: %u", static_cast<unsigned>(store.lastError()));
+      if (made && !store.deleteNotebook(to)) LOG_ERR("PIM", "Empty notebook left");
+      showMessage(tr(STR_PIM_NEW_NOTEBOOK), tr(STR_PIM_NOT_SAVED));
+    }
+    reload();
   });
 }
 
-void PimRecordScreen::toggleRole(const uint8_t view, const uint8_t role) {
-  if (!PIM_SERVICE.isOpen()) return;
-  const pim::ItemSummary* self = PIM_SERVICE.store().summary(item);
-  if (!self) return;
-  const uint8_t roles = self->roles;
-  if (!(roles & role)) {
-    // As in the Link picker (design D32): a repeating item gains no task or event role.
-    if ((role == pim::kRoleTask || role == pim::kRoleEvent) && self->is(pim::ItemSummary::kRepeats)) {
-      showMessage(tr(STR_PIM_ALSO_A), tr(STR_PIM_REPEATS_KEEP_ROLES));
-      return;
-    }
-    if (role == pim::kRoleTask) {
-      runLinkAction(pim::ui::LinkAction::MakeTask);
-    } else if (role == pim::kRoleEvent) {
-      runLinkAction(pim::ui::LinkAction::Schedule);  // asks the date and time
-    } else {
-      saveItem([role](pim::Item& record) {
-        pim::addRole(record, static_cast<pim::Role>(role));
-        return true;
-      });
-    }
-    return;
-  }
-  if (roles == role) {
-    showMessage(tr(STR_PIM_ALSO_A), tr(STR_PIM_NEEDS_A_ROLE));
-    return;
-  }
-  char title[48];
-  snprintf(title, sizeof(title), tr(STR_PIM_REMOVE_ROLE_FORMAT), PimRecordScreen::roleLabel(role));
-  confirmAction(title, removeMessage(role), tr(STR_PIM_REMOVE), [this, view, role] {
-    saveItem([role](pim::Item& record) {
-      // A repeating task left without its event counts from the event's start.
-      if (role == pim::kRoleEvent && record.has(pim::kRoleTask) && !record.repeatRule.empty() && !record.dueDate &&
-          record.startDate != 0) {
-        record.dueDate = record.startDate;
-      }
-      pim::removeRole(record, static_cast<pim::Role>(role));
-      return true;
-    });
-    // This view's role is gone: show the item in the view of its main role.
-    if (role == view && PIM_SERVICE.isOpen()) {
-      const pim::ItemSummary* now = PIM_SERVICE.store().summary(item);
-      if (now && !(now->roles & role)) {
-        app.clearTapFlash();
-        PimNavigation::replaceItem(renderer, mappedInput, viewOf(pim::ui::mainRole(now->roles)), appSlot(), item);
-      }
-    }
+void PimRecordScreen::moveToNotebook(const pim::RecordId& to) {
+  // The notebook belongs to the whole item, so a series is not asked which dates.
+  saveItem([to](pim::Item& record) {
+    record.notebook = to;
+    return true;
   });
 }
 
@@ -383,43 +355,49 @@ void PimRecordScreen::typeDueDate(const uint32_t shown) {
   });
 }
 
-// Spec "Task categories": the existing ones, New category..., No category.
+// Spec "Categories in every app" (owner review 2026-12-14): New category,
+// Existing category (the Category screen) and No category. A task's
+// subtasks follow it (design D40).
 void PimRecordScreen::editCategory() {
   if (!PIM_SERVICE.isOpen()) return;
-  const pim::PimStore& store = PIM_SERVICE.store();
-  pim::PVector<pim::RecordId> tags = pim::ui::categories(store);
-  if (tags.size() > pim::ui::kMaxCategoriesShown) {
-    LOG_INF("PIM", "%u categories not listed", static_cast<unsigned>(tags.size() - pim::ui::kMaxCategoriesShown));
-    tags.resize(pim::ui::kMaxCategoriesShown);
+  const bool has = !pim::isZeroId(pim::ui::categoryOf(PIM_SERVICE.store(), item));
+  const char* options[] = {tr(STR_PIM_NEW_CATEGORY), tr(STR_PIM_EXISTING_CATEGORY), tr(STR_PIM_NO_CATEGORY)};
+  showOptions(tr(STR_PIM_CATEGORY), options, 3, has ? 1 : 2, [this](const int choice) {
+    switch (choice) {
+      case 0:
+        typeCategory();
+        return;
+      case 1:
+        chooseCategory();
+        return;
+      case 2:
+        setItemCategory(pim::PString());
+        return;
+      default:
+        return;
+    }
+  });
+}
+
+void PimRecordScreen::chooseCategory() {
+  auto chosen = std::make_shared<pim::RecordId>();
+  auto screen = makeUniqueNoThrow<CategoryScreen>(renderer, mappedInput, appSlot(), chosen);
+  if (!screen) {
+    LOG_ERR("PIM", "OOM: category screen");
+    return;
   }
-  const pim::RecordId current = pim::ui::categoryOf(store, item);
-  // Short-lived: the popup copies the labels.
-  std::vector<const char*> options;
-  options.reserve(tags.size() + 2);
-  int shown = static_cast<int>(tags.size()) + 1;  // No category
-  for (const pim::RecordId& tag : tags) {
-    if (tag == current) shown = static_cast<int>(options.size());
-    options.push_back(store.tag(tag)->name.c_str());
-  }
-  options.push_back(tr(STR_PIM_NEW_CATEGORY));
-  options.push_back(tr(STR_PIM_NO_CATEGORY));
-  showOptions(tr(STR_PIM_CATEGORY), options.data(), static_cast<int>(options.size()), shown,
-              [this, tags = std::move(tags)](const int choice) {
-                if (choice < 0) return;
-                const auto index = static_cast<size_t>(choice);
-                if (index == tags.size()) {
-                  typeCategory();
-                  return;
-                }
-                if (index > tags.size() + 1 || !PIM_SERVICE.isOpen()) return;
-                pim::PimStore& store = PIM_SERVICE.store();
-                const pim::Tag* tag = index < tags.size() ? store.tag(tags[index]) : nullptr;
-                if (index < tags.size() && !tag) return;  // gone meanwhile
-                if (!pim::ui::setCategory(store, item, tag ? tag->name : pim::PString())) {
-                  LOG_ERR("PIM", "Category not set");
-                }
-                reload();
-              });
+  app.clearTapFlash();
+  startActivityForResult(std::move(screen), [this, chosen](const ActivityResult&) {
+    if (pim::isZeroId(*chosen) || !PIM_SERVICE.isOpen()) return;
+    const pim::Tag* tag = PIM_SERVICE.store().tag(*chosen);
+    if (tag) setItemCategory(tag->name);  // a copy: setting it can change the store's tags
+  });
+}
+
+void PimRecordScreen::setItemCategory(const pim::PString name) {
+  if (!PIM_SERVICE.isOpen()) return;
+  if (!pim::ui::setCategoryWithSubtasks(PIM_SERVICE.store(), item, name)) LOG_ERR("PIM", "Category not set");
+  reload();
 }
 
 void PimRecordScreen::typeCategory() {
@@ -435,8 +413,7 @@ void PimRecordScreen::typeCategory() {
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     pim::PString name;
     if (!pim::ui::titleFromTyping(text.c_str(), text.size(), name)) return;  // nothing typed
-    if (!pim::ui::setCategory(PIM_SERVICE.store(), item, name)) LOG_ERR("PIM", "Category not set");
-    reload();
+    setItemCategory(name);
   });
 }
 
@@ -541,6 +518,9 @@ void PimRecordScreen::editEventPart(const EventPart part) {
       return;
     case EventPart::Location:
       editLocation();
+      return;
+    case EventPart::Category:
+      editCategory();
       return;
     case EventPart::Repeat: {
       pim::Item event;

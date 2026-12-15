@@ -54,13 +54,13 @@ class PimRecordScreen : public PimScreen {
   void loadLinked();
   int16_t linkedHeight() const;
   void drawLinked(UiScreen& screen, freeink::ui::Rect area);
-  // Add note (task Details): a new note attached to this item, or an
-  // existing one found by search. Loop task.
-  void addNote();
-  // Link in Details (spec "The Link picker suits the open record", design
-  // D32, D36): the actions for a record open in the view of `view` (one
-  // role), Search... and New linked item. Loop task.
-  void showLinkPicker(uint8_t view);
+  // Link in Details (spec "Link offers New and Existing", design D40): New
+  // (a note, task or event linked to this record) or Existing (the link
+  // search). Loop task.
+  void showLink();
+  // Long presses reach the linked rows (Modify link); every other control
+  // takes them as taps (PimScreen::loop()).
+  bool usesLongPress() const override { return true; }
 
   // ---- Details (spec "Details menu for settings and links", design D33) ----
   // A Details line. Parts below kRolePart are the view's own and go to
@@ -71,13 +71,13 @@ class PimRecordScreen : public PimScreen {
   };
   static constexpr uint8_t kRolePart = 100;
   static constexpr size_t kMaxDetails = 24;
-  // The view's own lines, then Link, Notebook, Also a..., a settings line
-  // for each other role the item has, Private and Copy. `view` is the view's
-  // role (one role). Loop task.
+  // The view's own lines, then Move, Category (notes and contacts), Link, a
+  // settings line for each other role the item has, Private and Copy (design
+  // D40). `view` is the view's role (one role). Loop task.
   void showDetails(uint8_t view, const DetailsEntry* own, size_t count);
   virtual void editPart(uint8_t /*part*/) {}
   // Appends `role`'s settings to `out` (room for 11); returns how many. A
-  // subtask has no Category (design D27).
+  // subtask has no Category: it follows its parent's (design D27, D40).
   size_t addRoleSettings(uint8_t role, DetailsEntry* out) const;
 
   // ---- Saving (loop task) ----
@@ -150,38 +150,41 @@ class PimRecordScreen : public PimScreen {
  private:
   // ---- Details: role settings and the shared lines (PimRecordSettings.cpp) ----
   enum class TaskPart : uint8_t { DueDate, Priority, Repeat, Category };
-  enum class EventPart : uint8_t { Date, Time, Repeat, Location };
+  enum class EventPart : uint8_t { Date, Time, Repeat, Location, Category };
   // Part numbers: each role's settings from kRolePart, then the shared lines.
   static constexpr uint8_t kTaskPart = kRolePart;          // + TaskPart
   static constexpr uint8_t kEventPart = kRolePart + 10;    // + EventPart
   static constexpr uint8_t kContactPart = kRolePart + 20;  // + ContactPart
   enum SharedPart : uint8_t {
     kLinkPart = kRolePart + 40,
-    kNotebookPart,
-    kRolesPart,
+    kMovePart,
+    kCategoryPart,
     kTaskSettings,
     kEventSettings,
     kContactSettings,
     kPrivatePart,
     kCopyPart,
   };
-  static_assert(kEventPart + static_cast<uint8_t>(EventPart::Location) < kContactPart, "event parts overlap");
+  static_assert(kEventPart + static_cast<uint8_t>(EventPart::Category) < kContactPart, "event parts overlap");
   static_assert(kContactPart + static_cast<uint8_t>(ContactPart::CustomLabels) < kLinkPart, "contact parts overlap");
   void runPart(uint8_t view, uint8_t part);
   void togglePrivateItem();
   // Copy (design D38): the item's text on the clipboard, as `view` shows it.
   void copyText(uint8_t view);
   void showRoleSettings(uint8_t role);
+  // Move: Move to notebook or New notebook.
+  void showMove();
   void pickNotebook();
-  // "Also a...": the four roles, ticked; a tap adds or (after asking)
-  // removes one.
-  void editRoles(uint8_t view);
-  void toggleRole(uint8_t view, uint8_t role);
+  void newNotebookForItem();
+  void moveToNotebook(const pim::RecordId& to);
   void editTaskPart(TaskPart part);
   void editDueDate();
   void typeDueDate(uint32_t shown);
   void editCategory();
   void typeCategory();
+  void chooseCategory();
+  // The category for the item and, for a task, its subtasks; empty removes it.
+  void setItemCategory(pim::PString name);
   void editEventPart(EventPart part);
   void editEventTime();
   void editLocation();
@@ -203,7 +206,7 @@ class PimRecordScreen : public PimScreen {
   void typeContactDate(bool birthday);
   void editCustomLabels();
 
-  // ---- Linked items and the Link picker (PimRecordScreen.cpp) ----
+  // ---- Linked items and Link (PimRecordScreen.cpp) ----
   // Kept high, clear of the views' own ids.
   static constexpr freeink::ui::ActionId kLinkedAction = kFirstScreenAction + 15;
   static constexpr int16_t kMoreLinked = -1;  // tap value of the "N more" row
@@ -215,11 +218,11 @@ class PimRecordScreen : public PimScreen {
   // Opens the view of `role` (the row's main role).
   void openLinked(const pim::RecordId& id, uint8_t role);
   void showAllLinked();
-  void attachExisting();
-  void runLinkAction(pim::ui::LinkAction action);
-  // "New linked item...": Note, Task, Event or Contact, made in the record's
+  // Link, New: New note, New task or New event, made in the record's
   // notebook, linked to it and opened.
-  void newLinkedItem();
+  void newLinked();
+  // Modify link: Remove link (both items kept) or Edit link (opens it).
+  void modifyLink(const pim::RecordId& id, uint8_t role);
   // Links `chosen` to this record and shows it.
   void linkHere(const pim::RecordId& chosen);
   // The link search screen (D36) for items with one of `roles` (0: any,

@@ -125,27 +125,29 @@ TEST(PimLinks, LinkableItemsOfAnyRole) {
   EXPECT_EQ(linkableItems(s.store, bob.id, kRoleTask, 10).size(), 1u);  // only the open task
 }
 
-std::vector<LinkAction> actionsFor(const uint8_t view, const uint8_t roles, const bool repeats = false) {
-  LinkAction out[kMaxLinkActions];
-  return std::vector<LinkAction>(out, out + linkActions(view, roles, repeats, out));
-}
+// Spec "Removing a link": both items are kept, and links both ways go.
+TEST(PimLinks, RemovingALinkKeepsBothItems) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item fence = store_test::withRoles("Fix fence", kRoleTask);
+  Item bob = store_test::withRoles("Bob", kRoleContact);
+  Item posts = store_test::withRoles("Fence plan", kRoleNote);
+  ASSERT_TRUE(s.store.createItem(fence));
+  ASSERT_TRUE(s.store.createItem(bob));
+  ASSERT_TRUE(s.store.createItem(posts));
+  ASSERT_TRUE(s.store.attach(fence.id, bob.id));
+  ASSERT_TRUE(s.store.attach(bob.id, fence.id));  // the other way too, as sync can make
+  ASSERT_TRUE(s.store.attach(fence.id, posts.id));
 
-// Spec "Link on a note", "Link on a task", "Link on a contact"; events mirror tasks (owner).
-TEST(PimLinks, PickerActionsSuitTheRecord) {
-  using A = LinkAction;
-  EXPECT_EQ(actionsFor(kRoleNote, kRoleNote),
-            (std::vector<A>{A::MakeTask, A::Schedule, A::AttachToTask, A::AttachToEvent, A::LinkContact}));
-  EXPECT_EQ(actionsFor(kRoleTask, kRoleTask),
-            (std::vector<A>{A::Schedule, A::AddSubtask, A::AttachNote, A::AddContact, A::NewNoteForIt}));
-  EXPECT_EQ(actionsFor(kRoleContact, kRoleContact),
-            (std::vector<A>{A::NewNoteAbout, A::NewTaskFor, A::NewMeetingWith, A::LinkExisting}));
-  EXPECT_EQ(actionsFor(kRoleEvent, kRoleEvent),
-            (std::vector<A>{A::MakeTask, A::AttachNote, A::AddContact, A::NewNoteForIt}));
-  // A note that is already a task isn't offered Make it a task.
-  EXPECT_EQ(actionsFor(kRoleNote, kRoleNote | kRoleTask),
-            (std::vector<A>{A::Schedule, A::AttachToTask, A::AttachToEvent, A::LinkContact}));
-  // A repeating record is offered no new role (owner 2026-12-10).
-  EXPECT_EQ(actionsFor(kRoleTask, kRoleTask, true),
-            (std::vector<A>{A::AddSubtask, A::AttachNote, A::AddContact, A::NewNoteForIt}));
-  EXPECT_EQ(actionsFor(kRoleEvent, kRoleEvent, true), (std::vector<A>{A::AttachNote, A::AddContact, A::NewNoteForIt}));
+  EXPECT_TRUE(unlinkItems(s.store, fence.id, bob.id));
+  const PVector<LinkedItem> left = linkedItems(s.store, fence.id);
+  ASSERT_EQ(left.size(), 1u);
+  EXPECT_EQ(left[0].id, posts.id);
+  EXPECT_NE(s.store.summary(bob.id), nullptr);  // the contact still exists
+  EXPECT_TRUE(linkedItems(s.store, bob.id).empty());
+  EXPECT_FALSE(unlinkItems(s.store, fence.id, bob.id));  // nothing left to remove
+  EXPECT_FALSE(unlinkItems(s.store, bob.id, posts.id));  // never linked
+  // Seen from the other end.
+  EXPECT_TRUE(unlinkItems(s.store, posts.id, fence.id));
+  EXPECT_TRUE(linkedItems(s.store, fence.id).empty());
 }

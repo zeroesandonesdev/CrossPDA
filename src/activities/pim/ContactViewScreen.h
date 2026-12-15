@@ -41,10 +41,7 @@ class ContactViewScreen final : public PimRecordScreen {
   const char* lineLabel(const pim::ui::ContactLine& line) const;
   static void onEvent(const freeink::ui::ActionEvent& event, void* user);
 
-  // Editing (loop task): the shared contact settings (design D31, D33),
-  // then Add note.
-  static constexpr uint8_t kAddNotePart = 0;
-  void editPart(uint8_t part) override;
+  // Editing (loop task): the shared contact settings (design D31, D33).
   void editLine(int16_t line);  // a tapped field line, or kNameLine
 
   // Read by the render task under RenderLock.

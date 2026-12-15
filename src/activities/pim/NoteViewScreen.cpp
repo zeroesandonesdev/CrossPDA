@@ -90,15 +90,9 @@ void NoteViewScreen::onNew() {
   newNote(into);
 }
 
-void NoteViewScreen::onDetails() {
-  DetailsEntry own[2] = {{tr(STR_PIM_TITLE), static_cast<uint8_t>(EditPart::Title)},
-                         {tr(STR_PIM_NOTE_TEXT), static_cast<uint8_t>(EditPart::Body)}};
-  showDetails(pim::kRoleNote, own, 2);
-}
-
-void NoteViewScreen::editPart(const uint8_t part) {
-  if (part <= static_cast<uint8_t>(EditPart::Body)) edit(static_cast<EditPart>(part));
-}
+// Spec "Details menu for settings and links": Move, Link, Private and Copy;
+// the title and body are edited where they are shown.
+void NoteViewScreen::onDetails() { showDetails(pim::kRoleNote, nullptr, 0); }
 
 void NoteViewScreen::editBody() { edit(EditPart::Body); }
 

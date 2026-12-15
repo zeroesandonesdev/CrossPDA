@@ -3,7 +3,7 @@
 ## Purpose
 
 Defines how the user moves around CrossPDA with few buttons: the app strip, the
-remappable buttons, the notebook picker used as the category selector, following
+remappable buttons, the notebook picker and the category filters, following
 links with Back, global search and quick capture.
 
 ## ADDED Requirements

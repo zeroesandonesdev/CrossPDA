@@ -4,6 +4,7 @@
 
 #include <I18n.h>
 #include <Logging.h>
+#include <PimCategories.h>
 #include <PimNotebookPicker.h>
 
 #include "PimListIcons.h"
@@ -57,10 +58,12 @@ void NotesListScreen::loadNotes(const pim::RecordId& select, const bool restoreP
     pim::PimStore& store = PIM_SERVICE.store();
     const pim::PVector<pim::ui::OrderedNote> notes =
         pim::ui::notesUnder(store, PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Notes));
+    PIM_SERVICE.dropMissingCategory(pim::ui::AppSlot::Notes);  // the category went: All
+    const pim::ui::CategoryFilter& category = PIM_SERVICE.categoryFilter(pim::ui::AppSlot::Notes);
     loaded.reserve(notes.size());
     for (const pim::ui::OrderedNote& note : notes) {
       const pim::ItemSummary* summary = store.summary(note.id);
-      if (!summary) continue;
+      if (!summary || !pim::ui::matchesCategory(store, note.id, category)) continue;
       NoteRow row;
       row.id = note.id;
       row.notebook = note.notebook;

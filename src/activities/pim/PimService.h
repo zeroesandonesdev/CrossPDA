@@ -103,13 +103,15 @@ class PimService {
   // UTC ms since 1970, 0 while the clock is not trusted. Any task.
   int64_t nowMs() { return clock.nowMs(); }
 
-  // The Tasks list's category filter (design D28), kept in RAM like the
+  // Each app's category filter (design D28, D40), kept in RAM like the
   // notebooks, and the shown category's name. The render task may read the
-  // name under RenderLock; pickTaskCategory() changes both under it. A
-  // category that no longer exists shows All. Loop task.
-  const pim::ui::CategoryFilter& taskCategory() const { return category; }
-  const pim::PString& taskCategoryName() const { return categoryName; }
-  void pickTaskCategory(const pim::ui::CategoryFilter& filter);
+  // name under RenderLock; pickCategory() changes both under it. A
+  // category that no longer exists shows All (dropMissingCategory()).
+  // Loop task.
+  const pim::ui::CategoryFilter& categoryFilter(pim::ui::AppSlot app) const;
+  const pim::PString& categoryFilterName(pim::ui::AppSlot app) const;
+  void pickCategory(pim::ui::AppSlot app, const pim::ui::CategoryFilter& filter);
+  void dropMissingCategory(pim::ui::AppSlot app);
 
   // The Tasks list's Show... choices, kept in RAM like the notebooks.
   // Loop task only.
@@ -237,8 +239,11 @@ class PimService {
   pim::ui::ScreenHistory screenHistory;
   pim::RecordId notebooks[pim::ui::kAppSlotCount]{};
   pim::PString notebookNames[pim::ui::kAppSlotCount];
-  pim::ui::CategoryFilter category;
-  pim::PString categoryName;
+  // Contacts, Tasks and Notes have a filter (filterSlot()); the others show All.
+  static constexpr uint8_t kFilterApps = 3;
+  static int filterSlot(pim::ui::AppSlot app);
+  pim::ui::CategoryFilter categoryFilters[kFilterApps];
+  pim::PString categoryNames[kFilterApps];
   pim::PString lastSearch;
   pim::PString clip;
   uint8_t lastSearchRole = 0;

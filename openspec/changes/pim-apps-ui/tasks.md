@@ -163,9 +163,9 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 
 ## 21. Categories, Details, links and views (D40; planned, not approved to build)
 
-- [ ] 21.1 Categories for notes, tasks, events and contacts (store tags), filters with All, None and paging, new items take the filter's category, subtasks take the parent's, and the Category screen with search; verify PC tests and the `pim-item-screens` "Categories in every app" scenarios in the emulator
-- [ ] 21.2 Notes: Notebooks button and category filter in the title bar; Details Move (Move to notebook, New notebook), Link, Private; verify the "Moving a note to a new notebook" and "Notes by category" scenarios
-- [ ] 21.3 Link New (note, task, event) and Existing, replacing the Link picker; long press on a linked item for Modify link (Remove, Edit); verify the "Link offers New and Existing" and linked-item scenarios
+- [x] 21.1 Categories for notes, tasks, events and contacts (store tags), filters with All, None and paging, new items take the filter's category, subtasks take the parent's, and the Category screen with search; verify PC tests and the `pim-item-screens` "Categories in every app" scenarios in the emulator
+- [x] 21.2 Notes: Notebooks button and category filter in the title bar; Details Move (Move to notebook, New notebook), Link, Private; verify the "Moving a note to a new notebook" and "Notes by category" scenarios
+- [x] 21.3 Link New (note, task, event) and Existing, replacing the Link picker; long press on a linked item for Modify link (Remove, Edit); verify the "Link offers New and Existing" and linked-item scenarios
 - [ ] 21.4 Tasks: New opens a task at once; Details per D40 (Week today, Priority 1-5, Every X day, date picker for Other date); labelled task view with Priority 1-5 and no Done/Skip; tapping a field edits it; verify PC tests for the due-date and repeat choices and the task scenarios in the emulator; the view pages with Previous and Next when its content runs over (from 19.5)
 - [ ] 21.5 Events: Details per D40, Event time popup (date through the date picker, start and end), labelled view, tapping an event edits it; verify the "Event view layout" scenarios, including moving an event to another day; the view pages with Previous and Next when its content runs over (from 19.5)
 - [ ] 21.6 Contacts: Details field list, labelled view, the letter-group index with #0; verify PC tests for grouping and the "Choosing a group" scenario

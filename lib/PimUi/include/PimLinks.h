@@ -32,28 +32,9 @@ PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, uint8
 PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PString& query, uint8_t roles,
                                   size_t limit);
 
-// The Link picker's actions (spec "The Link picker suits the open record";
-// events mirror tasks, owner 2026-12-10; design D32).
-enum class LinkAction : uint8_t {
-  MakeTask,       // adds the task role to the open record
-  Schedule,       // adds the event role
-  AttachToTask,   // attaches the open record to a chosen task
-  AttachToEvent,  // ... to a chosen event
-  LinkContact,    // "Link a contact" (a note)
-  AddContact,     // "Add a contact" (a task or event)
-  AddSubtask,
-  AttachNote,      // an existing note
-  NewNoteForIt,    // a new note attached to it
-  NewNoteAbout,    // a contact's: "New note about Bob"
-  NewTaskFor,      // "New task for Bob"
-  NewMeetingWith,  // "New meeting with Bob"
-  LinkExisting,    // any item
-};
-constexpr size_t kMaxLinkActions = 5;
-// The actions for a record open in the view of `view` (one role) whose roles
-// are `roles`; roles it already has are not offered, nor any role if it
-// `repeats` (the task and event roles share the rule but not its start; owner
-// 2026-12-10). Returns the count.
-size_t linkActions(uint8_t view, uint8_t roles, bool repeats, LinkAction (&out)[kMaxLinkActions]);
+// Modify link, Remove link (spec "Removing a link"): removes every attached
+// link between `a` and `b`, either way; both items are kept. False if none
+// was found or one could not be removed.
+bool unlinkItems(PimStore& store, const RecordId& a, const RecordId& b);
 
 }  // namespace pim::ui

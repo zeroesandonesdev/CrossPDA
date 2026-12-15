@@ -2,6 +2,8 @@
 #include <PimList.h>
 #include <gtest/gtest.h>
 
+#include <vector>
+
 #include "../pim_store/StoreFixture.h"
 
 using namespace pim;
@@ -151,4 +153,114 @@ TEST(PimCategories, NamesDifferingInCaseAreOneCategory) {
   work.kind = CategoryFilter::Kind::Category;
   work.tag = shown;
   EXPECT_EQ(taskRows(s.store, RecordId{}, TaskShow::All, TaskSort::Priority, 20270101, work).size(), 2u);
+}
+
+// Spec "Categories in every app": notes and contacts filter the same way.
+TEST(PimCategories, NotesAndContactsMatchTheFilter) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item note = store_test::withRoles("Fencing ideas", kRoleNote);
+  Item bob = store_test::withRoles("Bob", kRoleContact);
+  Item plain = store_test::withRoles("Shopping", kRoleNote);
+  ASSERT_TRUE(s.store.createItem(note));
+  ASSERT_TRUE(s.store.createItem(bob));
+  ASSERT_TRUE(s.store.createItem(plain));
+  ASSERT_TRUE(setCategory(s.store, note.id, name("House")));
+  ASSERT_TRUE(setCategory(s.store, bob.id, name("house")));  // the same category
+
+  CategoryFilter house;
+  house.kind = CategoryFilter::Kind::Category;
+  house.tag = s.store.findTag(name("House"));
+  EXPECT_TRUE(matchesCategory(s.store, note.id, house));
+  EXPECT_TRUE(matchesCategory(s.store, bob.id, house));
+  EXPECT_FALSE(matchesCategory(s.store, plain.id, house));
+  CategoryFilter none;
+  none.kind = CategoryFilter::Kind::None;
+  EXPECT_FALSE(matchesCategory(s.store, note.id, none));
+  EXPECT_TRUE(matchesCategory(s.store, plain.id, none));
+  EXPECT_TRUE(matchesCategory(s.store, plain.id, CategoryFilter{}));
+  EXPECT_EQ(categories(s.store).size(), 1u);
+}
+
+// Spec "Subtask takes the category"; D40: a parent's change reaches its subtasks.
+TEST(PimCategories, SubtasksFollowTheirParent) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  const RecordId fence = task(s.store, "Fix fence");
+  const RecordId posts = task(s.store, "Buy posts");
+  const RecordId nails = task(s.store, "Buy nails");
+  const RecordId other = task(s.store, "Other");
+  ASSERT_TRUE(s.store.addSubtask(fence, posts, RecordId{}));
+  ASSERT_TRUE(s.store.addSubtask(posts, nails, RecordId{}));
+  ASSERT_TRUE(setCategoryWithSubtasks(s.store, fence, name("House")));
+  const RecordId house = s.store.findTag(name("House"));
+  EXPECT_EQ(categoryOf(s.store, fence), house);
+  EXPECT_EQ(categoryOf(s.store, posts), house);
+  EXPECT_EQ(categoryOf(s.store, nails), house);
+  EXPECT_TRUE(isZeroId(categoryOf(s.store, other)));
+  ASSERT_TRUE(setCategoryWithSubtasks(s.store, fence, PString()));
+  EXPECT_TRUE(isZeroId(categoryOf(s.store, nails)));
+}
+
+// The Category screen's search row.
+TEST(PimCategories, SearchingCategories) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  const RecordId a = task(s.store, "A");
+  const RecordId b = task(s.store, "B");
+  const RecordId c = task(s.store, "C");
+  ASSERT_TRUE(setCategory(s.store, a, name("Football")));
+  ASSERT_TRUE(setCategory(s.store, b, name("Footpath")));
+  ASSERT_TRUE(setCategory(s.store, c, name("House")));
+  PVector<RecordId> found = categoriesMatching(s.store, name("FOOT"));
+  ASSERT_EQ(found.size(), 2u);
+  EXPECT_EQ(s.store.tag(found[0])->name, name("Football"));
+  EXPECT_EQ(s.store.tag(found[1])->name, name("Footpath"));
+  EXPECT_EQ(categoriesMatching(s.store, name("ball")).size(), 1u);
+  EXPECT_EQ(categoriesMatching(s.store, PString()).size(), 3u);
+  EXPECT_TRUE(categoriesMatching(s.store, name("garden")).empty());
+}
+
+namespace {
+
+std::vector<FilterLine> page(const size_t count, const size_t number) {
+  FilterLine out[kFilterPageLines];
+  return std::vector<FilterLine>(out, out + filterPage(count, number, out));
+}
+
+}  // namespace
+
+// Spec "Many categories": All, None and the first categories, Next for the rest.
+TEST(PimCategories, ManyCategoriesArePaged) {
+  using K = FilterLine::Kind;
+  // Few: one page, no Next.
+  std::vector<FilterLine> lines = page(3, 0);
+  ASSERT_EQ(lines.size(), 5u);
+  EXPECT_EQ(lines[0].kind, K::All);
+  EXPECT_EQ(lines[1].kind, K::None);
+  EXPECT_EQ(lines[4].kind, K::Category);
+  EXPECT_EQ(lines[4].index, 2u);
+  EXPECT_EQ(filterPageCount(3), 1u);
+  EXPECT_EQ(filterPageCount(kFilterPageLines - 2), 1u);  // exactly fills the first page
+  EXPECT_EQ(filterPageCount(kFilterPageLines - 1), 2u);  // one more needs Next
+  EXPECT_EQ(filterPageCount(0), 1u);
+  EXPECT_EQ(page(0, 0).size(), 2u);
+
+  // 30: every category once, in order, across the pages.
+  const size_t pages = filterPageCount(30);
+  EXPECT_GT(pages, 1u);
+  size_t next = 0;
+  for (size_t p = 0; p < pages; ++p) {
+    lines = page(30, p);
+    EXPECT_LE(lines.size(), kFilterPageLines);
+    EXPECT_EQ(lines.front().kind, p == 0 ? K::All : K::Previous);
+    EXPECT_EQ(lines.back().kind == K::Next, p + 1 < pages);
+    for (const FilterLine& line : lines) {
+      if (line.kind != K::Category) continue;
+      EXPECT_EQ(line.index, next);
+      ++next;
+    }
+  }
+  EXPECT_EQ(next, 30u);
+  EXPECT_EQ(page(30, 99).front().kind, K::Previous);  // past the end: the last page
 }

@@ -1321,6 +1321,8 @@ Delete was first placed inside Details; since the owner's review of 2026-12-08 i
 
 ### D27. Task view and editing
 
+> **Superseded in part by D40 (owner, 2026-12-14):** Add note leaves Details: Link, New (New note, New task, New event) and Existing replace it; a subtask follows its parent's category.
+
 - **Shared base:** `PimRecordScreen` sits between `PimScreen` and the note, task and event views. It owns the record action bar (Back / New / Delete / Details, D28) and `confirmDelete()`. Each view supplies `onNew()` and `onDetails()`; since 6.2 the base also holds the Details lines shared by every view and the task, event and contact settings (D33). `newNote()` stays in `PimScreen`, because list New and Quick note use it too. Rows and ticking are shared with the Tasks list: `TaskRows.*` fills and draws a row, and `PimScreen::tickTask()` holds the tick and the "Mark it done too?" offer.
 - **Layout:** title (with a tick box unless it repeats), then the due date and priority. For a repeating task the repeat ("Every week") replaces the due date, followed by the missed date (if any) and the next date. Done and Skip sit on the first of these and act on the missed date first (the store's `handleTaskOccurrence`). Then up to 3 lines of the task's notes as plain text (7.x renders them), then the subtasks two levels deep, each tickable and openable, paged with Previous/Next at up to 8 rows. A third level is reached by opening its parent. Linked items (3.6) sit between the notes and the subtasks.
 - **Details menu (3.6, 3.7):** Title, Due date, Priority, Repeat, Category, Add note and Link (D32; the title is also edited by tapping it). Existing note lists up to 40 notes not yet linked, most recently changed first, in the same chooser as the Link picker (D32). New note opens the keyboard, creates the note in the task's notebook, attaches it and opens it.
@@ -1460,7 +1462,7 @@ text; first and last name are separate entries.
 
 ### D33. The complete Details menu (6.2)
 
-> **Superseded in part by D40 (owner, 2026-12-14):** the Details menus are the owner's lists in D40; "Also a", notebook (except Move for notes) and Copy leave Details.
+> **Superseded in part by D40 (owner, 2026-12-14 and 2026-12-15):** the Details menus are the owner's lists in D40; "Also a" and the Notebook line leave Details, Move (Move to notebook, New notebook) is in every app, and Copy stays last.
 
 - **Order:** each view's own lines (the note view: Title, Note text; the task and event views: Title, their role's settings, Add note; the contact view: its fields, Add note), then the shared lines from `PimRecordScreen::showDetails()`: Link, "Notebook: <name>" (the default notebook when its own is gone), "Also a...", then "Task settings...", "Event settings..." or "Contact settings..." for each other role the item has. A note has no settings line: its text is edited on its view. Each choice saves at once (D28).
 - **Also a... (owner 2026-12-10, "One line, then ticks"):** a popup of Note, Task, Event and Contact marked "[x]" or "[  ]" (the UI font has no tick glyph). Adding Task or Event goes through Make it a task and Schedule it (D32), so an event asks for its date and time, and a repeating item gains neither. Adding Note or Contact just adds the role; a new contact keeps its title until a name is typed. Removing asks first ("Remove Event?" and every field that goes, spec "Unticking asks first"); the last role can't be removed. A repeating task losing its event role gets the event's start as its due date, so it can still be saved and counted. Removing the role of the open view replaces it with the view of the main role left.
@@ -1701,7 +1703,7 @@ settings, each where it belongs, in the organiser's look ("Organiser look",
 
 ### D38. Copy and paste (owner, 2026-12-12)
 
-> **Superseded in part by D40 (owner, 2026-12-14):** Copy leaves the Details menus; the strip gains Share and Look Up and a Paste icon; a long press on a space shows Paste.
+> **Superseded in part by D40 (owner, 2026-12-14):** Copy stays last in every app's Details; the strip gains Share and Look Up and a Paste icon; a long press on a space shows Paste.
 
 One clipboard, held in PSRAM by `PimService` (a `std::string` in the PSRAM
 allocator, capped at 64 KB; a copy that would pass the cap keeps the first
@@ -1916,8 +1918,9 @@ to note gives back a few labels.
     Address, Birthday, Anniversary, Postcode, Custom field, Link.
   - Copy (the whole item, as 17.1) stays last in the Details of all four
     apps (owner, 2026-12-14). "Also a" goes from every app; Link, New covers
-    adding a related task, event or note (owner, 2026-12-14). Only notes can
-    change notebook on the device (default, the owner can change it).
+    adding a related task, event or note (owner, 2026-12-14). Every app
+    has Move (owner 2026-12-15, "Keep Move for all"; first planned as
+    notes only).
 - Link: New (New note, New task, New event) creates the item linked to the
   open one, in its notebook, and opens it; Existing opens the link search
   with all four tabs. D32's role-suited actions and Add note go.
@@ -1947,6 +1950,46 @@ to note gives back a few labels.
   ("All" in Contacts opens it). Calendar keeps its Events / Tasks switch.
 - A Category screen: the categories as a list with a search row, from
   Details, Category, Existing.
+- **As built (21.1-21.3, 2026-12-14; owner answers 2026-12-15):**
+  - Categories: `lib/PimUi` `PimCategories.*` works on any item
+    (`matchesCategory`, `categoriesMatching`, `setCategoryWithSubtasks`);
+    no store format change. Notes, Tasks and Contacts each keep a filter in
+    RAM (`PimService::categoryFilter(app)`), All after a restart, as the
+    notebooks: two 3-entry arrays in the PimService singleton (a filter and
+    its name), 96 B of static RAM on the X4 Pro only (data+bss 115,852 B at
+    50837f37, 115,948 B now), so the title
+    row can draw the name without reading the store. The filter popup
+    (`PimScreen::pickCategoryFilter`) shows All, None, the categories, and
+    Previous / Next lines when they run over (`filterPage`, 10 lines a
+    page); the title row says "None" too. The old 40-category cap is gone.
+    Contacts now lists every notebook and New puts a contact in the default
+    notebook. New items made in a filtered list take the category; a new
+    subtask takes its parent's, and setting a task's category sets its
+    subtasks' (owner 2026-12-15: keep the cascade; a subtask has no
+    Category line, D27). Category in Details (tasks and events among their
+    own lines; notes and contacts after Move, owner 2026-12-15): New
+    category, Existing category (the new `CategoryScreen`: search row and
+    paged list) and No category.
+  - Notes: a Notebooks button left of the category filter, naming the
+    notebook shown ("Notebooks" for All), opens the notebook picker.
+  - Details: "Also a" and the Notebook line are gone. Every app has Move
+    (owner 2026-12-15, "Keep Move for all"): Move to notebook (the picker)
+    or New notebook (a name; an existing notebook of that name, ASCII case
+    ignored, is used, otherwise a new top-level one, deleted again if the
+    move fails). Contacts keep Private (owner 2026-12-15). An item that
+    already has several roles keeps its other roles' settings lines.
+  - Link: New (New note, New task, New event: made in the record's
+    notebook, linked and opened; with no clock an event asks its day in the
+    date picker) and Existing (the link search, all four tabs). D32's
+    role-suited actions, Add note and their labels are removed
+    (`pim::ui::linkActions` too). A long press on a linked item opens
+    Modify link: Remove link (`pim::ui::unlinkItems`, both directions; both
+    items kept) and Edit link (opens the item's view, where each field
+    edits with a tap; Back returns). Record views always take long presses;
+    `PimScreen::loop()` routes a long press that no area takes again as a
+    tap, so every other control behaves the same. The "N more linked
+    items" list is an option popup, which has no long press: Modify link
+    is reached from the view's own rows only.
 
 **Contacts list index:** the right-hand index lists letter groups plus
 "#0" (digits and symbols). Tapping a group lists only its contacts and

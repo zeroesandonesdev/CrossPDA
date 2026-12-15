@@ -142,3 +142,15 @@ TEST(PimNotebookPicker, DecodeDropsDuplicatesAndExtras) {
   ASSERT_EQ(loaded.navigation.recentNotebooks.size(), kMaxRecentNotebooks);
   EXPECT_EQ(loaded.navigation.recentNotebooks[1], idOf(2));
 }
+
+// Details, Move, New notebook reuses a notebook of the typed name.
+TEST(PimNotebookPicker, NotebookNamedFindsAnExistingOne) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  const RecordId life = make(s.store, "Life");
+  const RecordId deepGarden = make(s.store, "Garden", life);
+  EXPECT_EQ(notebookNamed(s.store, PString("garden")), deepGarden);
+  const RecordId garden = make(s.store, "Garden");
+  EXPECT_EQ(notebookNamed(s.store, PString("GARDEN")), garden);  // the top level first
+  EXPECT_TRUE(isZeroId(notebookNamed(s.store, PString("Gardens"))));
+}

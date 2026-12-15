@@ -186,15 +186,12 @@ void EventViewScreen::onDetails() {
   size_t count = 0;
   own[count++] = {tr(STR_PIM_TITLE), kTitlePart};
   count += addRoleSettings(pim::kRoleEvent, own + count);
-  own[count++] = {tr(STR_PIM_ADD_NOTE), kAddNotePart};
   showDetails(pim::kRoleEvent, own, count);
 }
 
 void EventViewScreen::editPart(const uint8_t part) {
   if (part == kTitlePart) {
     editTitle(eventTitle);
-  } else if (part == kAddNotePart) {
-    addNote();
   }
 }
 

@@ -111,18 +111,12 @@ void ContactViewScreen::onNew() {
   }
 }
 
-// Every field, empty ones too (design D31), Add note and Link (D32).
+// Every field, empty ones too (design D31), then Link (D40).
 void ContactViewScreen::onDetails() {
   if (!found) return;
-  // Every contact field (design D31), then Add note.
   DetailsEntry own[kMaxDetails];
-  size_t count = addRoleSettings(pim::kRoleContact, own);
-  own[count++] = {tr(STR_PIM_ADD_NOTE), kAddNotePart};
+  const size_t count = addRoleSettings(pim::kRoleContact, own);
   showDetails(pim::kRoleContact, own, count);
-}
-
-void ContactViewScreen::editPart(const uint8_t part) {
-  if (part == kAddNotePart) addNote();
 }
 
 void ContactViewScreen::editLine(const int16_t line) {

@@ -9,7 +9,8 @@
 // The Contacts list (spec pim-item-screens "Contacts list"): "Smith, Bob"
 // with the company on the right, by last name, then first name, and a strip
 // of letter pairs down the right edge that jumps to the pair's first name
-// (owner, 2026-12-09; design D29).
+// (owner, 2026-12-09; design D29). Every notebook is shown; the title row
+// has the category filter (design D40).
 class ContactsListScreen final : public PimListScreen {
  public:
   ContactsListScreen(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -21,6 +22,8 @@ class ContactsListScreen final : public PimListScreen {
   void onAction(uint8_t index) override;
   void onEnterScreen() override;
   void onNotebookChanged() override;
+  const char* pickerLabel() const override { return categoryLabel(); }
+  void onNotebookPicker() override { pickCategoryFilter(); }
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
 
   uint32_t listCount() const override { return static_cast<uint32_t>(rows.size()); }

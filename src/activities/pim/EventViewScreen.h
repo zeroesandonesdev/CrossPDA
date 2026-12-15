@@ -41,7 +41,6 @@ class EventViewScreen final : public PimRecordScreen {
   void load();
   // Its own Details lines; the event settings are shared (design D33).
   static constexpr uint8_t kTitlePart = 0;
-  static constexpr uint8_t kAddNotePart = 1;
   void editPart(uint8_t part) override;
   uint32_t eventDate() const override { return shownDate; }
   // Moves the shown occurrence to `date`, or (asked) the series by the same

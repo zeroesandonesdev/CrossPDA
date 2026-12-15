@@ -9,6 +9,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimCategories.h>
 #include <PimContacts.h>
 #include <PimDateFormat.h>
 #include <PimEventEdit.h>
@@ -45,6 +46,7 @@ namespace {
 constexpr fui::ActionId kActionFrame = 1;
 constexpr int16_t kValueNotebook = 0;
 constexpr int16_t kValueBack = 1;
+constexpr int16_t kValueNotebooks = 2;
 constexpr int16_t kValueFirstAction = 10;
 constexpr int16_t kValueFirstAppSlot = 20;
 
@@ -330,6 +332,7 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
     }
     // If the item went meanwhile, the note is kept on its own.
     if (!pim::isZeroId(attachTo) && !store.attach(attachTo, note.id)) LOG_ERR("PIM", "Note not attached");
+    if (pim::isZeroId(attachTo) && appSlot() == AppSlot::Notes) takeFilterCategory(note.id);
     PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, slot, note.id);
   });
 }
@@ -407,6 +410,17 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
         }
         // Last among the subtasks. If the parent went meanwhile, the new one stays a plain task.
         if (subtask && !store.addSubtask(parent, task.id, pim::RecordId{})) LOG_ERR("PIM", "Not made a subtask");
+        // Spec "Subtask takes the category"; a top-level task made in Tasks
+        // takes the list's (spec "Creating inside a filter").
+        if (subtask) {
+          const pim::RecordId tag = pim::ui::categoryOf(store, parent);
+          const pim::Tag* category = pim::isZeroId(tag) ? nullptr : store.tag(tag);
+          // A copy: setting it can change the store's tags.
+          const pim::PString name = category ? category->name : pim::PString();
+          if (category && !pim::ui::setCategory(store, task.id, name)) LOG_ERR("PIM", "Category not set");
+        } else if (pim::isZeroId(attachTo) && appSlot() == AppSlot::Tasks) {
+          takeFilterCategory(task.id);
+        }
         if (!pim::isZeroId(attachTo) && !store.attach(attachTo, task.id)) LOG_ERR("PIM", "Task not attached");
         PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, appSlot(), task.id);
       });
@@ -437,7 +451,7 @@ void PimScreen::newContact(const pim::RecordId& notebook, std::function<void(con
           LOG_ERR("PIM", "OOM: contact keyboard");
           return;
         }
-        startActivityForResult(std::move(last), [notebook, first = std::move(first),
+        startActivityForResult(std::move(last), [this, notebook, first = std::move(first),
                                                  onCreated = std::move(onCreated)](const ActivityResult& lastResult) {
           if (lastResult.isCancelled || !PIM_SERVICE.isOpen()) return;
           const std::string& typed = std::get<KeyboardResult>(lastResult.data).text;
@@ -452,6 +466,7 @@ void PimScreen::newContact(const pim::RecordId& notebook, std::function<void(con
             LOG_ERR("PIM", "Contact not created: %u", static_cast<unsigned>(store.lastError()));
             return;
           }
+          if (appSlot() == AppSlot::Contacts) takeFilterCategory(contact.id);
           onCreated(contact.id);
         });
       });
@@ -644,7 +659,14 @@ void PimScreen::loop() {
   checkStrip();
   checkClockDue();
   if (popup && popup->handleInput(mappedInput, [this] { requestUpdate(); })) return;
-  const auto route = routeTouch(mappedInput, usesLongPress());
+  auto route = routeTouch(mappedInput, usesLongPress());
+  if (route.routed && !route.event && route.snap.longPress && route.snap.touchReleased) {
+    // A long press where nothing takes one counts as a tap, so a screen with
+    // long-press rows treats every other control as one without them.
+    fui::InputSnapshot tap = route.snap;
+    tap.longPress = false;
+    route.event = this->route(tap);
+  }
   if (route.routed && app.invalidated()) requestUpdate();
   if (route) return;
   const pim::ui::ButtonAction action = pressedButtonAction();
@@ -831,7 +853,92 @@ const char* PimScreen::pickerLabel() const {
   return name.empty() ? tr(STR_PIM_ALL) : name.c_str();
 }
 
-void PimScreen::onNotebookPicker() {
+void PimScreen::onNotebookPicker() { openNotebookPicker(); }
+
+const char* PimScreen::categoryLabel() const {
+  switch (PIM_SERVICE.categoryFilter(currentApp).kind) {
+    case pim::ui::CategoryFilter::Kind::Category:
+      return PIM_SERVICE.categoryFilterName(currentApp).c_str();
+    case pim::ui::CategoryFilter::Kind::None:
+      return tr(STR_NONE_OPT);  // as the popup and the owner's list say
+    case pim::ui::CategoryFilter::Kind::All:
+      break;
+  }
+  return tr(STR_PIM_ALL);
+}
+
+void PimScreen::pickCategoryFilter(const size_t page) {
+  if (!PIM_SERVICE.isOpen()) return;
+  using pim::ui::FilterLine;
+  const pim::PimStore& store = PIM_SERVICE.store();
+  pim::PVector<pim::RecordId> tags = pim::ui::categories(store);
+  FilterLine onPage[pim::ui::kFilterPageLines];
+  const size_t count = pim::ui::filterPage(tags.size(), page, onPage);
+  std::array<FilterLine, pim::ui::kFilterPageLines> lines{};  // kept by the popup's handler
+  std::copy(onPage, onPage + count, lines.begin());
+  const pim::ui::CategoryFilter& shown = PIM_SERVICE.categoryFilter(currentApp);
+  const char* options[pim::ui::kFilterPageLines];
+  int current = 0;
+  for (size_t i = 0; i < count; ++i) {
+    switch (lines[i].kind) {
+      case FilterLine::Kind::All:
+        options[i] = tr(STR_PIM_ALL);
+        break;
+      case FilterLine::Kind::None:
+        options[i] = tr(STR_NONE_OPT);
+        if (shown.kind == pim::ui::CategoryFilter::Kind::None) current = static_cast<int>(i);
+        break;
+      case FilterLine::Kind::Category:
+        options[i] = store.tag(tags[lines[i].index])->name.c_str();
+        if (shown.kind == pim::ui::CategoryFilter::Kind::Category && shown.tag == tags[lines[i].index]) {
+          current = static_cast<int>(i);
+        }
+        break;
+      case FilterLine::Kind::Previous:
+        options[i] = tr(STR_PIM_PREVIOUS);
+        break;
+      case FilterLine::Kind::Next:
+        options[i] = tr(STR_PIM_NEXT);
+        break;
+    }
+  }
+  showOptions(tr(STR_PIM_CATEGORY), options, static_cast<int>(count), current,
+              [this, page, count, lines, tags = std::move(tags)](const int choice) {
+                if (choice < 0 || static_cast<size_t>(choice) >= count) return;
+                const FilterLine line = lines[choice];
+                pim::ui::CategoryFilter filter;
+                switch (line.kind) {
+                  case FilterLine::Kind::Previous:
+                    pickCategoryFilter(page > 0 ? page - 1 : 0);
+                    return;
+                  case FilterLine::Kind::Next:
+                    pickCategoryFilter(page + 1);
+                    return;
+                  case FilterLine::Kind::None:
+                    filter.kind = pim::ui::CategoryFilter::Kind::None;
+                    break;
+                  case FilterLine::Kind::Category:
+                    filter.kind = pim::ui::CategoryFilter::Kind::Category;
+                    filter.tag = tags[line.index];
+                    break;
+                  case FilterLine::Kind::All:
+                    break;
+                }
+                PIM_SERVICE.pickCategory(currentApp, filter);
+                onNotebookChanged();
+              });
+}
+
+void PimScreen::takeFilterCategory(const pim::RecordId& id) {
+  if (!PIM_SERVICE.isOpen()) return;
+  PIM_SERVICE.dropMissingCategory(currentApp);
+  if (PIM_SERVICE.categoryFilter(currentApp).kind != pim::ui::CategoryFilter::Kind::Category) return;
+  if (!pim::ui::setCategory(PIM_SERVICE.store(), id, PIM_SERVICE.categoryFilterName(currentApp))) {
+    LOG_ERR("PIM", "Category not set");
+  }
+}
+
+void PimScreen::openNotebookPicker() {
   app.clearTapFlash();
   startActivityForResult(std::make_unique<NotebookPickerScreen>(renderer, mappedInput, currentApp),
                          [this](const ActivityResult&) { onNotebookChanged(); });
@@ -861,10 +968,12 @@ void PimScreen::buildFrame(UiScreen& screen) {
   titleText.color = fui::Color::White;
   titleText.align = fui::TextAlign::Center;
   const char* titleLabel = title();
+  const bool notebooksButton = filtersByNotebook() && showsNotebooksButton();
+  const auto slotsWidth = static_cast<int16_t>(kNotebookWidth * (notebooksButton ? 2 : 1));
   const int16_t tabWidth =
       static_cast<int16_t>(target.measureText(titleText.font, titleLabel, titleText).width + 2 * kTitleTabPadding);
   const fui::Rect tab{0, static_cast<int16_t>(frame.title.y + kTitleTabTop),
-                      std::min<int16_t>(tabWidth, static_cast<int16_t>(full.width - kNotebookWidth)),
+                      std::min<int16_t>(tabWidth, static_cast<int16_t>(full.width - slotsWidth)),
                       static_cast<int16_t>(frame.title.height - kTitleTabTop)};
   target.fill(tab, fui::Paint::solid(fui::Color::Black), 8, fui::CornerTopRight);
   target.text(fui::Rect{static_cast<int16_t>(tab.x + kTitleTabPadding), tab.y,
@@ -882,6 +991,20 @@ void PimScreen::buildFrame(UiScreen& screen) {
     screen.button(notebook, fui::Rect{static_cast<int16_t>(full.width - kNotebookWidth),
                                       static_cast<int16_t>(frame.title.y + kRuleWidth), kNotebookWidth,
                                       static_cast<int16_t>(frame.title.height - kRuleWidth)});
+  }
+  if (notebooksButton) {
+    // The notebook shown, or "Notebooks" for All.
+    const pim::PString& shown = PIM_SERVICE.currentNotebookName(currentApp);
+    fui::ButtonProps notebooks;
+    notebooks.label = shown.empty() ? tr(STR_PIM_NOTEBOOKS) : shown.c_str();
+    notebooks.action = kActionFrame;
+    notebooks.value = kValueNotebooks;
+    notebooks.minTouchSize = pim::ui::kMinTouchSize;
+    notebooks.borderEdges = fui::EdgesNone;
+    notebooks.text.font = theme.fontBody;
+    screen.button(notebooks, fui::Rect{static_cast<int16_t>(full.width - slotsWidth),
+                                       static_cast<int16_t>(frame.title.y + kRuleWidth), kNotebookWidth,
+                                       static_cast<int16_t>(frame.title.height - kRuleWidth)});
   }
 
   // Action bar: Back, then up to three of the screen's actions, equal widths.
@@ -960,6 +1083,8 @@ void PimScreen::onFrameEvent(const fui::ActionEvent& event, void* user) {
   const int16_t value = event.value;
   if (value == kValueNotebook) {
     self->onNotebookPicker();
+  } else if (value == kValueNotebooks) {
+    self->openNotebookPicker();
   } else if (value == kValueBack) {
     if (self->backEnabled()) self->goBack();
   } else if (value >= kValueFirstAppSlot && value < kValueFirstAppSlot + pim::ui::kAppSlotCount) {

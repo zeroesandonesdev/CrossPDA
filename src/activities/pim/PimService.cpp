@@ -576,7 +576,44 @@ void PimService::pickNotebook(const pim::ui::AppSlot app, const pim::RecordId& n
   if (navigation.recentNotebooks != currentSettings.navigation.recentNotebooks) setNavigation(navigation);
 }
 
-void PimService::pickTaskCategory(const pim::ui::CategoryFilter& filter) {
+int PimService::filterSlot(const pim::ui::AppSlot app) {
+  switch (app) {
+    case pim::ui::AppSlot::Contacts:
+      return 0;
+    case pim::ui::AppSlot::Tasks:
+      return 1;
+    case pim::ui::AppSlot::Notes:
+      return 2;
+    default:
+      return -1;
+  }
+}
+
+namespace {
+const pim::ui::CategoryFilter kShowAll{};
+const pim::PString kNoName;
+}  // namespace
+
+const pim::ui::CategoryFilter& PimService::categoryFilter(const pim::ui::AppSlot app) const {
+  const int slot = filterSlot(app);
+  return slot < 0 ? kShowAll : categoryFilters[slot];
+}
+
+const pim::PString& PimService::categoryFilterName(const pim::ui::AppSlot app) const {
+  const int slot = filterSlot(app);
+  return slot < 0 ? kNoName : categoryNames[slot];
+}
+
+void PimService::dropMissingCategory(const pim::ui::AppSlot app) {
+  const pim::ui::CategoryFilter& shown = categoryFilter(app);
+  if (shown.kind == pim::ui::CategoryFilter::Kind::Category && (!opened || !pimStore.tag(shown.tag))) {
+    pickCategory(app, pim::ui::CategoryFilter{});
+  }
+}
+
+void PimService::pickCategory(const pim::ui::AppSlot app, const pim::ui::CategoryFilter& filter) {
+  const int slot = filterSlot(app);
+  if (slot < 0) return;
   pim::ui::CategoryFilter shown = filter;
   const pim::Tag* tag = nullptr;
   if (filter.kind == pim::ui::CategoryFilter::Kind::Category) {
@@ -585,8 +622,8 @@ void PimService::pickTaskCategory(const pim::ui::CategoryFilter& filter) {
   }
   pim::PString name = tag ? tag->name : pim::PString();
   RenderLock lock;
-  category = shown;
-  categoryName.swap(name);
+  categoryFilters[slot] = shown;
+  categoryNames[slot].swap(name);
 }
 
 bool PimService::togglePinnedNotebook(const pim::RecordId& notebook) {

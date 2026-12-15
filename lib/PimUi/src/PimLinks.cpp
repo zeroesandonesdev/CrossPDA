@@ -110,42 +110,15 @@ PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, const
   return items;
 }
 
-size_t linkActions(const uint8_t view, const uint8_t roles, const bool repeats, LinkAction (&out)[kMaxLinkActions]) {
-  size_t count = 0;
-  const auto add = [&](const LinkAction action) {
-    if (count < kMaxLinkActions) out[count++] = action;
-  };
-  switch (view) {
-    case kRoleNote:
-      if (!(roles & kRoleTask) && !repeats) add(LinkAction::MakeTask);
-      if (!(roles & kRoleEvent) && !repeats) add(LinkAction::Schedule);
-      add(LinkAction::AttachToTask);
-      add(LinkAction::AttachToEvent);
-      add(LinkAction::LinkContact);
-      break;
-    case kRoleTask:
-      if (!(roles & kRoleEvent) && !repeats) add(LinkAction::Schedule);
-      add(LinkAction::AddSubtask);
-      add(LinkAction::AttachNote);
-      add(LinkAction::AddContact);
-      add(LinkAction::NewNoteForIt);
-      break;
-    case kRoleEvent:
-      if (!(roles & kRoleTask) && !repeats) add(LinkAction::MakeTask);
-      add(LinkAction::AttachNote);
-      add(LinkAction::AddContact);
-      add(LinkAction::NewNoteForIt);
-      break;
-    case kRoleContact:
-      add(LinkAction::NewNoteAbout);
-      add(LinkAction::NewTaskFor);
-      add(LinkAction::NewMeetingWith);
-      add(LinkAction::LinkExisting);
-      break;
-    default:
-      break;
+bool unlinkItems(PimStore& store, const RecordId& a, const RecordId& b) {
+  bool found = false;
+  bool ok = true;
+  for (const PimStore::LinkView& link : store.linksOf(a)) {
+    if (link.type != LinkType::Attached || link.other != b) continue;
+    found = true;
+    if (!store.removeLink(link.link)) ok = false;
   }
-  return count;
+  return found && ok;
 }
 
 }  // namespace pim::ui

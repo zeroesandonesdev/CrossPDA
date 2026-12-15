@@ -10,7 +10,8 @@
 // and due date on each row; subtasks two levels deep under their parent; a
 // repeating task's latest missed and next dates. The rows are drawn here, as
 // an SDK list row has one value and one tap area (design D1). The title bar
-// filters by category ("Task categories"), and every notebook is shown.
+// has the category filter ("Categories in every app"), and every notebook is
+// shown.
 class TasksListScreen final : public PimListScreen {
  public:
   TasksListScreen(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -20,7 +21,8 @@ class TasksListScreen final : public PimListScreen {
   uint8_t actionCount() const override { return 3; }
   const char* actionLabel(uint8_t index) const override;
   void onAction(uint8_t index) override;
-  // New: the keyboard, then the task in the default notebook.
+  // New: the keyboard, then the task in the default notebook, in the shown
+  // category.
   void newTopTask();
   void onEnterScreen() override;
   void onNotebookChanged() override;

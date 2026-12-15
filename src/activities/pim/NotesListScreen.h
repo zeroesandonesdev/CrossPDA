@@ -6,7 +6,9 @@
 
 // The Notes list in Memo style (spec pim-item-screens): each note's title
 // (the "first line"), in the notebook's manual order, with a mark on notes
-// that have linked items.
+// that have linked items. The title row has the Notebooks button and the
+// category filter (spec pim-navigation "Notebooks button and category
+// filter").
 // Show... offers moving notes: tap a note, then Up, Down or To top.
 class NotesListScreen final : public PimListScreen {
  public:
@@ -20,6 +22,9 @@ class NotesListScreen final : public PimListScreen {
   void onAction(uint8_t index) override;
   void onEnterScreen() override;
   void onNotebookChanged() override;
+  bool showsNotebooksButton() const override { return true; }
+  const char* pickerLabel() const override { return categoryLabel(); }
+  void onNotebookPicker() override { pickCategoryFilter(); }
   bool onBack() override;
   bool backEnabled() const override;
 

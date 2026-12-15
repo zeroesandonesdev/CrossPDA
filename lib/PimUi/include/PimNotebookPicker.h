@@ -21,6 +21,9 @@ bool togglePinnedNotebook(PVector<RecordId>& pinned, const RecordId& id);
 bool dropMissingNotebooks(PVector<RecordId>& ids, const PimStore& store);
 // The notebook new items go into: the one shown, or the default under All.
 RecordId newItemNotebook(const RecordId& shown, const PimStore& store);
+// Details, Move, New notebook: the notebook named `name` (ASCII case
+// ignored), nearest the top level first; all zeros if none.
+RecordId notebookNamed(const PimStore& store, const PString& name);
 
 enum class PickerRowKind : uint8_t {
   All,       // every notebook (root level only)

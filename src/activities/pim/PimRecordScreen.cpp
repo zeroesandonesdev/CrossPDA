@@ -11,9 +11,7 @@
 #include <PimTrash.h>
 
 #include <algorithm>
-#include <array>
 #include <cstdio>
-#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -208,7 +206,9 @@ void PimRecordScreen::drawLinked(UiScreen& screen, const fui::Rect area) {
     const fui::Rect titleRect{titleX, static_cast<int16_t>(rect.y + (kLinkedRowHeight - bodyHeight) / 2), titleWidth,
                               bodyHeight};
     target.text(titleRect, shown, body);
-    screen.frame().hit(rect, kLinkedAction, moreRow ? kMoreLinked : static_cast<int16_t>(i), fui::InputTouch);
+    // A long press opens Modify link (spec "Linked items are on the view").
+    screen.frame().hit(rect, kLinkedAction, moreRow ? kMoreLinked : static_cast<int16_t>(i),
+                       fui::InputTouch | fui::InputLongPress);
   }
 }
 
@@ -220,7 +220,12 @@ void PimRecordScreen::onLinkedEvent(const fui::ActionEvent& event, void* user) {
   }
   // The loop task is the only writer of `linked`, so it reads without the lock.
   if (event.value < 0 || static_cast<size_t>(event.value) >= self->linked.size()) return;
-  self->openLinked(self->linked[event.value].id, self->linked[event.value].role);
+  const LinkedRow& row = self->linked[event.value];
+  if (event.longPress) {
+    self->modifyLink(row.id, row.role);
+  } else {
+    self->openLinked(row.id, row.role);
+  }
 }
 
 // Spec pim-navigation "Following a link": pushed in the current app, so Back returns here.
@@ -260,22 +265,6 @@ void PimRecordScreen::showAllLinked() {
               });
 }
 
-void PimRecordScreen::addNote() {
-  const char* options[] = {tr(STR_PIM_NEW_NOTE), tr(STR_PIM_EXISTING_NOTE)};
-  showOptions(tr(STR_PIM_ADD_NOTE), options, 2, 0, [this](const int choice) {
-    if (choice == 0 && PIM_SERVICE.isOpen()) newNote(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store()), item);
-    if (choice == 1) attachExisting();
-  });
-}
-
-// Spec pim-item-screens "Attaching an existing note".
-void PimRecordScreen::attachExisting() {
-  chooseItem(tr(STR_PIM_EXISTING_NOTE), pim::kRoleNote, [this](const pim::RecordId& note) {
-    if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().attach(item, note)) LOG_ERR("PIM", "Note not attached");
-    reload();
-  });
-}
-
 namespace {
 
 uint32_t todayOrZero() {
@@ -284,82 +273,45 @@ uint32_t todayOrZero() {
   return PIM_SERVICE.localNow(date, seconds) ? date : 0;
 }
 
-// A contact's first name for "New note about Bob", or its whole title.
-pim::PString firstName(const pim::ItemSummary& summary) {
-  if (summary.lastNameAt == 0 || summary.lastNameAt > summary.title.size()) return summary.title;
-  return pim::PString(summary.title.c_str(), summary.lastNameAt - 1);
-}
-
-pim::PString linkActionLabel(const pim::ui::LinkAction action, const pim::PString& name) {
-  using pim::ui::LinkAction;
-  const char* format = nullptr;
-  switch (action) {
-    case LinkAction::MakeTask:
-      return tr(STR_PIM_MAKE_IT_A_TASK);
-    case LinkAction::Schedule:
-      return tr(STR_PIM_SCHEDULE_IT);
-    case LinkAction::AttachToTask:
-      return tr(STR_PIM_ATTACH_TO_TASK);
-    case LinkAction::AttachToEvent:
-      return tr(STR_PIM_ATTACH_TO_EVENT);
-    case LinkAction::LinkContact:
-      return tr(STR_PIM_LINK_A_CONTACT);
-    case LinkAction::AddContact:
-      return tr(STR_PIM_ADD_A_CONTACT);
-    case LinkAction::AddSubtask:
-      return tr(STR_PIM_ADD_A_SUBTASK);
-    case LinkAction::AttachNote:
-      return tr(STR_PIM_ATTACH_A_NOTE);
-    case LinkAction::NewNoteForIt:
-      return tr(STR_PIM_NEW_NOTE_FOR_IT);
-    case LinkAction::NewNoteAbout:
-      format = tr(STR_PIM_NEW_NOTE_ABOUT_FORMAT);
-      break;
-    case LinkAction::NewTaskFor:
-      format = tr(STR_PIM_NEW_TASK_FOR_FORMAT);
-      break;
-    case LinkAction::NewMeetingWith:
-      format = tr(STR_PIM_NEW_MEETING_WITH_FORMAT);
-      break;
-    case LinkAction::LinkExisting:
-      return tr(STR_PIM_LINK_EXISTING);
-  }
-  char text[96];
-  snprintf(text, sizeof(text), format, name.c_str());  // a long name ends cut; the popup wraps the rest
-  return text;
-}
-
 }  // namespace
 
-void PimRecordScreen::showLinkPicker(const uint8_t view) {
-  if (!PIM_SERVICE.isOpen() || !found) return;
-  const pim::PimStore& store = PIM_SERVICE.store();
-  const pim::ItemSummary* self = store.summary(item);
-  if (!self) return;
-  pim::ui::LinkAction actions[pim::ui::kMaxLinkActions];
-  const size_t actionCount = pim::ui::linkActions(view, self->roles, self->is(pim::ItemSummary::kRepeats), actions);
-  const pim::PString name = firstName(*self);
-  pim::PVector<pim::PString> labels;  // short-lived: the popup copies them
-  labels.reserve(actionCount + 2);
-  for (size_t i = 0; i < actionCount; ++i) labels.push_back(linkActionLabel(actions[i], name));
-  labels.push_back(tr(STR_PIM_SEARCH_DOTS));
-  labels.push_back(tr(STR_PIM_NEW_LINKED_ITEM));
-  std::vector<const char*> options;
-  options.reserve(labels.size());
-  for (const pim::PString& label : labels) options.push_back(label.c_str());
-  std::array<pim::ui::LinkAction, pim::ui::kMaxLinkActions> shown{};
-  std::copy(actions, actions + actionCount, shown.begin());
-  showOptions(tr(STR_PIM_LINK), options.data(), static_cast<int>(options.size()), 0,
-              [this, shown, actionCount](const int choice) {
-                if (choice < 0) return;
-                if (static_cast<size_t>(choice) < actionCount) {
-                  runLinkAction(shown[choice]);
-                } else if (static_cast<size_t>(choice) == actionCount) {
-                  chooseItem(tr(STR_PIM_LINK), 0, [this](const pim::RecordId& chosen) { linkHere(chosen); });
-                } else {
-                  newLinkedItem();
-                }
-              });
+// Spec "Link offers New and Existing" (design D40).
+void PimRecordScreen::showLink() {
+  const char* options[] = {tr(STR_PIM_NEW), tr(STR_PIM_EXISTING)};
+  showOptions(tr(STR_PIM_LINK), options, 2, 0, [this](const int choice) {
+    if (choice == 0) newLinked();
+    if (choice == 1) chooseItem(tr(STR_PIM_LINK), 0, [this](const pim::RecordId& chosen) { linkHere(chosen); });
+  });
+}
+
+// New note, New task or New event: made in the record's notebook, linked to
+// it and opened; Back returns here.
+void PimRecordScreen::newLinked() {
+  const char* options[] = {tr(STR_PIM_NEW_NOTE), tr(STR_PIM_NEW_TASK), tr(STR_PIM_NEW_EVENT)};
+  showOptions(tr(STR_PIM_NEW), options, 3, 0, [this](const int choice) {
+    if (!PIM_SERVICE.isOpen()) return;
+    const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
+    switch (choice) {
+      case 0:
+        newNote(into, item);
+        return;
+      case 1:
+        newTask(into, pim::RecordId{}, item);
+        return;
+      case 2: {
+        const uint32_t today = todayOrZero();
+        if (today != 0) {
+          newAppointment(today, into, -1, item);
+        } else {
+          // No clock: the day first.
+          pickDate(tr(STR_PIM_DATE), 0, [this, into](const uint32_t date) { newAppointment(date, into, -1, item); });
+        }
+        return;
+      }
+      default:
+        return;
+    }
+  });
 }
 
 void PimRecordScreen::linkHere(const pim::RecordId& chosen) {
@@ -367,98 +319,17 @@ void PimRecordScreen::linkHere(const pim::RecordId& chosen) {
   reload();
 }
 
-void PimRecordScreen::runLinkAction(const pim::ui::LinkAction action) {
-  using pim::ui::LinkAction;
-  if (!PIM_SERVICE.isOpen()) return;
-  const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
-  // Attached links read the same both ways (linkedItems); the direction only
-  // follows the words: "Attach to a task" puts this record on the task.
-  const auto attachTo = [this](const pim::RecordId& chosen) {
-    if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().attach(chosen, item)) LOG_ERR("PIM", "Not attached");
-    reload();
-  };
-  const auto attachHere = [this](const pim::RecordId& chosen) { linkHere(chosen); };
-  switch (action) {
-    case LinkAction::MakeTask:
-      // The record itself gains the role (spec "Make it a task keeps one item").
-      saveItem([](pim::Item& record) {
-        if (record.has(pim::kRoleTask)) return false;
-        pim::addRole(record, pim::kRoleTask);
-        return true;
-      });
-      break;
-    case LinkAction::Schedule:
-      typeDate(tr(STR_PIM_SCHEDULE_IT), todayOrZero(), [this](const uint32_t date) {
-        pickTime(tr(STR_PIM_STARTS_AT), static_cast<uint16_t>(PIM_SERVICE.settings().calendar.dayStartHour * 60),
-                 [this, date](const uint16_t start) {
-                   saveItem([date, start](pim::Item& record) {
-                     if (record.has(pim::kRoleEvent)) return false;
-                     pim::addRole(record, pim::kRoleEvent);
-                     pim::ui::startEvent(record, date, start);
-                     return true;
-                   });
-                 });
-      });
-      break;
-    case LinkAction::AttachToTask:
-      chooseItem(tr(STR_PIM_ATTACH_TO_TASK), pim::kRoleTask, attachTo);
-      break;
-    case LinkAction::AttachToEvent:
-      chooseItem(tr(STR_PIM_ATTACH_TO_EVENT), pim::kRoleEvent, attachTo);
-      break;
-    case LinkAction::LinkContact:
-    case LinkAction::AddContact:
-      chooseItem(tr(STR_PIM_CONTACTS), pim::kRoleContact, attachHere);
-      break;
-    case LinkAction::LinkExisting:
-      chooseItem(tr(STR_PIM_LINK_EXISTING), 0, attachHere);
-      break;
-    case LinkAction::AddSubtask:
-      newTask(into, item);
-      break;
-    case LinkAction::AttachNote:
-      attachExisting();
-      break;
-    case LinkAction::NewNoteForIt:
-    case LinkAction::NewNoteAbout:
-      newNote(into, item);
-      break;
-    case LinkAction::NewTaskFor:
-      newTask(into, pim::RecordId{}, item);
-      break;
-    case LinkAction::NewMeetingWith:
-      if (todayOrZero() != 0) {
-        newAppointment(todayOrZero(), into, -1, item);
-      } else {
-        // No clock: ask for the day first, as Schedule it does.
-        typeDate(tr(STR_PIM_DATE), 0, [this, into](const uint32_t date) { newAppointment(date, into, -1, item); });
+// Spec "Removing a link", "Editing a linked item".
+void PimRecordScreen::modifyLink(const pim::RecordId& id, const uint8_t role) {
+  const char* options[] = {tr(STR_PIM_REMOVE_LINK), tr(STR_PIM_EDIT_LINK)};
+  showOptions(tr(STR_PIM_MODIFY_LINK), options, 2, 0, [this, id, role](const int choice) {
+    if (choice == 0) {
+      if (!PIM_SERVICE.isOpen() || !pim::ui::unlinkItems(PIM_SERVICE.store(), item, id)) {
+        LOG_ERR("PIM", "Link not removed");
       }
-      break;
-  }
-}
-
-void PimRecordScreen::newLinkedItem() {
-  static constexpr uint8_t kRoles[] = {pim::kRoleNote, pim::kRoleTask, pim::kRoleEvent, pim::kRoleContact};
-  const char* options[std::size(kRoles)];
-  for (size_t i = 0; i < std::size(kRoles); ++i) options[i] = roleLabel(kRoles[i]);
-  showOptions(tr(STR_PIM_NEW_LINKED_ITEM), options, static_cast<int>(std::size(kRoles)), 0, [this](const int choice) {
-    if (choice < 0 || static_cast<size_t>(choice) >= std::size(kRoles) || !PIM_SERVICE.isOpen()) return;
-    switch (kRoles[choice]) {
-      case pim::kRoleNote:
-        runLinkAction(pim::ui::LinkAction::NewNoteForIt);
-        break;
-      case pim::kRoleTask:
-        runLinkAction(pim::ui::LinkAction::NewTaskFor);
-        break;
-      case pim::kRoleEvent:
-        runLinkAction(pim::ui::LinkAction::NewMeetingWith);
-        break;
-      default:
-        newContact(pim::ui::newItemNotebook(notebook, PIM_SERVICE.store()), [this](const pim::RecordId& contact) {
-          if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().attach(item, contact)) LOG_ERR("PIM", "Contact not linked");
-          openLinked(contact, pim::kRoleContact);
-        });
-        break;
+      reload();
+    } else if (choice == 1) {
+      openLinked(id, role);  // its view edits each field with a tap
     }
   });
 }

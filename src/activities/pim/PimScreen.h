@@ -82,6 +82,21 @@ class PimScreen : public Activity, protected UiAppHost {
   // mode instead, leaving the notebook alone.
   virtual void onNotebookPicker();
   virtual void onNotebookChanged() {}
+  // The notebook picker screen for this app (what onNotebookPicker() does
+  // here). Loop task.
+  void openNotebookPicker();
+  // Notes (spec pim-navigation "Notebooks button and category filter"): a
+  // Notebooks button left of the right slot, naming the notebook shown, that
+  // opens the notebook picker; the right slot is then the category filter.
+  virtual bool showsNotebooksButton() const { return false; }
+  // Lists filtered by category (design D40): the right slot's label (render
+  // task), and its popup: All, None, the categories, paged with Previous and
+  // Next (loop task; onNotebookChanged() runs after a choice).
+  const char* categoryLabel() const;
+  void pickCategoryFilter(size_t page = 0);
+  // Spec pim-navigation "Creating inside a filter": gives a new item made in
+  // this screen's app the category its list is filtered to. Loop task.
+  void takeFilterCategory(const pim::RecordId& id);
   // A timer duration as a notice and the Clock show it: "25 min", or
   // "1:30" when it isn't whole minutes.
   static void timerDurationText(uint32_t seconds, char* out, size_t size);
@@ -111,7 +126,8 @@ class PimScreen : public Activity, protected UiAppHost {
   // New and Quick note: the note editor, then the note in `notebook`, opened
   // in its view. Nothing is created if the editor is cancelled or the title is empty.
   // With `attachTo`, the note is attached to that item and opened in this
-  // screen's app, as linked items are (Add note).
+  // screen's app, as linked items are (Link, New); without, made in Notes it
+  // takes the list's category.
   void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{});
   // Search (design D34): the keyboard (with `again`, holding the last query),
   // then the results with `firstRole`'s group first (0: none); with `again`
@@ -123,12 +139,14 @@ class PimScreen : public Activity, protected UiAppHost {
   // The role whose group comes first when searching from `app`'s screens.
   static uint8_t searchRoleOf(pim::ui::AppSlot app);
   // New task: the keyboard, then the task in `notebook` (last subtask of
-  // `parent` if given; attached to `attachTo` if given), opened in its view
-  // in this screen's app.
+  // `parent` if given, with its category; attached to `attachTo` if given),
+  // opened in its view in this screen's app. A top-level task made in Tasks
+  // takes the list's category.
   void newTask(const pim::RecordId& notebook, const pim::RecordId& parent = pim::RecordId{},
                const pim::RecordId& attachTo = pim::RecordId{});
   // New contact (design D29): the first name, then the last name (either
-  // may be empty, not both), in `notebook`; then `onCreated` with its id.
+  // may be empty, not both), in `notebook` (made in Contacts, with the list's
+  // category); then `onCreated` with its id.
   void newContact(const pim::RecordId& notebook, std::function<void(const pim::RecordId&)> onCreated);
   // Ticks or unticks `task` (for a repeating task, completes its missed or
   // next date), then calls `reload`. After the last open subtask, offers to
@@ -166,6 +184,7 @@ class PimScreen : public Activity, protected UiAppHost {
   // Shows private records (after askPin()) or hides them, then `onChanged`.
   void togglePrivate(std::function<void()> onChanged);
   // True if content rows take long presses (they need fui::InputLongPress).
+  // A long press elsewhere on the screen then counts as a tap.
   virtual bool usesLongPress() const { return false; }
   // Back: return true if handled; otherwise the screen history goes back.
   virtual bool onBack() { return false; }

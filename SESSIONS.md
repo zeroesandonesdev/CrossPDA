@@ -2,6 +2,28 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-15 (pim-apps-ui 21.1-21.3: categories, Move, Link New/Existing)
+
+- Built by a forked agent, checked here. Categories in every app use the
+  store's tags (no format change): `lib/PimUi` `PimCategories` (matching,
+  paging, search, subtask cascade), per-app filters in `PimService` (RAM
+  only, Contacts/Tasks/Notes; +96 B static RAM on x4pro), `CategoryScreen`
+  with search. Notes title row: Notebooks button + filter. Details: Move
+  (Move to notebook, New notebook) and Category in every app; "Also a" and
+  the Notebook line gone. Link = New / Existing; Add note and the D32 link
+  actions removed (26 labels). Long press on a linked row: Modify link.
+- Review (one round), nothing blocking. Fixed: long press only worked on
+  views with links (now a long press with no action acts as a tap); New
+  notebook made duplicates; stale design banners and spec lines.
+- Owner decisions: Category also on notes and contacts; Move for every
+  app; subtasks follow the parent's category; year-less contact dates in
+  year-month-day order get a "No year" key (planned for 21.6). Not done:
+  Modify link from the "N more" popup (popups have no long press).
+- Emulator: Tasks filter, Notes title row, note Details, Link New/Existing,
+  Modify link and Edit link, hold-as-tap. 1,905 PC tests pass. default
+  5,454,749 B (same as f855a671; group 20's +8 B was not organiser code);
+  x4pro 5,907,714 B (+5,160).
+
 ## 2026-12-14 (pim-apps-ui group 20: fields and the date picker)
 
 - Owner choices this session: build groups 20 and 21; the fixed X4/X3 4 KB

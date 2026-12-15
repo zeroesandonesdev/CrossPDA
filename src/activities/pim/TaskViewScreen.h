@@ -46,7 +46,6 @@ class TaskViewScreen final : public PimRecordScreen {
   void load();
   // Its own Details lines; the task settings are shared (design D33).
   static constexpr uint8_t kTitlePart = 0;
-  static constexpr uint8_t kAddNotePart = 1;
   void editPart(uint8_t part) override;
   void handleOccurrence(bool completed);
   static void onEvent(const freeink::ui::ActionEvent& event, void* user);

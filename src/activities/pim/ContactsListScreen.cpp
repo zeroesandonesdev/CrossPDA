@@ -5,7 +5,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <PimFrameLayout.h>
-#include <PimNotebookPicker.h>
+#include <PimCategories.h>
 
 #include <algorithm>
 
@@ -47,12 +47,14 @@ void ContactsListScreen::loadContacts(const pim::RecordId& select, const bool re
   pim::PVector<char> loadedLetters;
   int32_t selected = -1;
   if (PIM_SERVICE.isOpen()) {
+    PIM_SERVICE.dropMissingCategory(pim::ui::AppSlot::Contacts);  // the category went: All
     const pim::PimStore& store = PIM_SERVICE.store();
-    const pim::PVector<pim::RecordId> ids =
-        pim::ui::sortedContacts(store, PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Contacts));
+    const pim::ui::CategoryFilter& category = PIM_SERVICE.categoryFilter(pim::ui::AppSlot::Contacts);
+    const pim::PVector<pim::RecordId> ids = pim::ui::sortedContacts(store, pim::RecordId{});
     loaded.reserve(ids.size());
     loadedLetters.reserve(ids.size());
     for (const pim::RecordId& id : ids) {
+      if (!pim::ui::matchesCategory(store, id, category)) continue;
       const pim::ItemSummary* summary = store.summary(id);
       ContactRow row;
       row.id = id;
@@ -153,9 +155,8 @@ void ContactsListScreen::onAction(const uint8_t index) {
     return;
   }
   if (index != kNew || !PIM_SERVICE.isOpen()) return;
-  const pim::RecordId into =
-      pim::ui::newItemNotebook(PIM_SERVICE.currentNotebook(pim::ui::AppSlot::Contacts), PIM_SERVICE.store());
-  newContact(into, [this](const pim::RecordId& id) { loadContacts(id, false); });
+  // Spec pim-navigation: new items other than notes go to the default notebook.
+  newContact(PIM_SERVICE.store().defaultNotebook(), [this](const pim::RecordId& id) { loadContacts(id, false); });
 }
 
 #endif  // CROSSPDA_PIM

@@ -2,9 +2,9 @@
 
 ## Purpose
 
-Defines the list and detail screens of Notes, Tasks, Calendar and Contacts: one
-shared detail screen where roles are switched on and off and links are shown and
-added, plus each app's list and the calendar's views and alarms.
+Defines the list and detail screens of Notes, Tasks, Calendar and Contacts: a
+view for each item with its linked items and a Details menu of its settings and
+links, plus each app's list and the calendar's views and alarms.
 
 ## ADDED Requirements
 
@@ -17,12 +17,27 @@ Opening any item from any app SHALL show a view screen led by its content: title
 - **THEN** both show the same view, with its due date, event time and linked items
 
 ### Requirement: Details menu for settings and links
-A Details action SHALL open a menu of the item's settings and links, saving each choice as soon as it is made. Notes SHALL offer Move, Link, Private and Copy; tasks Title, Due date, Priority, Repeat, Category, Link, Private and Copy; events Title, Event time, Repeat, Location, Category, Link, Private and Copy; contacts their fields, Link and Copy (design D40). Details SHALL NOT offer "Also a"; Link, New adds related items instead.
+A Details action SHALL open a menu of the item's settings, saving each choice at once. Notes SHALL offer Move, Category, Link, Private and Copy; tasks Title, Due date, Priority, Repeat, Category, Move, Link, Private and Copy; events Title, Event time, Repeat, Location, Category, Move, Link, Private and Copy; contacts their fields, Move, Category, Link, Private and Copy (design D40, owner 2026-12-15), without "Also a".
 
 #### Scenario: Moving a note to a new notebook
 - **GIVEN** note "Fencing ideas" is open
 - **WHEN** Details, Move, New notebook is chosen and "Garden" is typed
 - **THEN** a notebook "Garden" exists and the note is in it, not in its old notebook
+
+#### Scenario: New notebook with a name already used
+- **GIVEN** a notebook "Garden" exists and note "Seeds" is open
+- **WHEN** Details, Move, New notebook is chosen and "garden" is typed
+- **THEN** "Seeds" is in the existing Garden and no second Garden is made
+
+#### Scenario: Moving a contact to another notebook
+- **GIVEN** contact "Bob Smith" is in "Personal" and a notebook "Work" exists
+- **WHEN** Details, Move, Move to notebook is chosen and Work is picked
+- **THEN** Bob Smith is in Work
+
+#### Scenario: Category on a note
+- **GIVEN** note "Fencing ideas" is open
+- **WHEN** Details, Category, Existing category is chosen and House is tapped
+- **THEN** the note has the category House and is listed when Notes is filtered to House
 
 #### Scenario: Due a week today
 - **GIVEN** today is Monday 14 December and task "Bins" is open

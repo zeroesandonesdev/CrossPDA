@@ -1,6 +1,7 @@
 #include "PimNotebookPicker.h"
 
 #include <algorithm>
+#include <cctype>
 
 namespace pim::ui {
 
@@ -63,6 +64,27 @@ bool dropMissingNotebooks(PVector<RecordId>& ids, const PimStore& store) {
 
 RecordId newItemNotebook(const RecordId& shown, const PimStore& store) {
   return !isZero(shown) && store.notebook(shown) ? shown : store.defaultNotebook();
+}
+
+RecordId notebookNamed(const PimStore& store, const PString& name) {
+  const auto same = [&name](const PString& other) {
+    if (other.size() != name.size()) return false;
+    for (size_t i = 0; i < name.size(); ++i) {
+      if (std::tolower(static_cast<unsigned char>(other[i])) != std::tolower(static_cast<unsigned char>(name[i])))
+        return false;
+    }
+    return true;
+  };
+  // Breadth first, so a top-level notebook wins; no notebook is visited twice.
+  PVector<RecordId> queue = store.childNotebooks(RecordId{});
+  for (size_t i = 0; i < queue.size(); ++i) {
+    const Notebook* book = store.notebook(queue[i]);
+    if (book && same(book->name)) return queue[i];
+    for (const RecordId& child : store.childNotebooks(queue[i])) {
+      if (std::find(queue.begin(), queue.end(), child) == queue.end()) queue.push_back(child);
+    }
+  }
+  return RecordId{};
 }
 
 PVector<PickerRow> notebookPickerRows(const PimStore& store, const RecordId& level, const PVector<RecordId>& recent,

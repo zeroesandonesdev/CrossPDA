@@ -185,15 +185,12 @@ void TaskViewScreen::onDetails() {
   size_t count = 0;
   own[count++] = {tr(STR_PIM_TITLE), kTitlePart};
   count += addRoleSettings(pim::kRoleTask, own + count);
-  own[count++] = {tr(STR_PIM_ADD_NOTE), kAddNotePart};
   showDetails(pim::kRoleTask, own, count);
 }
 
 void TaskViewScreen::editPart(const uint8_t part) {
   if (part == kTitlePart) {
     editTitle(taskTitle);
-  } else if (part == kAddNotePart) {
-    addNote();
   }
 }
 
