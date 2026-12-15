@@ -3,6 +3,7 @@
 #include "PimEditorActivity.h"
 
 #include <I18n.h>
+#include <Memory.h>
 #include <PimClipboard.h>
 #include <PimEmailSuggest.h>
 
@@ -10,10 +11,12 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "CrossPointSettings.h"
 #include "HapticFeedback.h"
 #include "MappedInputManager.h"
 #include "PimService.h"
 #include "PimTextRender.h"
+#include "activities/reader/DictionaryWordSelectActivity.h"
 #include "activities/util/KeyboardLayoutSet.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -33,9 +36,10 @@ constexpr int kMinGap = 6;
 constexpr int kPanelPadding = 4;
 
 // Above the keys (design D11 layout): the format row (Body mode only), then a
-// band always kept for the word suggestions or the Copy/Cut/Paste bar.
+// band always kept for the word suggestions or the actions bar.
 constexpr int kFormatHeight = 48;
 constexpr int kSuggestHeight = 64;
+constexpr int kPasteIconWidth = 64;  // the clipboard icon at the bar's right end
 // Suggestions are looked up once typing pauses this long, so the card reads
 // never delay a key.
 constexpr unsigned long kSuggestPauseMs = 250;
@@ -108,6 +112,7 @@ void PimEditorActivity::onEnter() {
     }
     buildLayer();
     canPaste = PIM_SERVICE.hasClipboard();
+    hasDictionary = SETTINGS.dictionaryName[0] != '\0';
     if (mode == Mode::Body) {
       // The body moves to PSRAM; the copy it came in is freed.
       const bool opened = area.doc().open(text.data(), text.size());
@@ -120,8 +125,13 @@ void PimEditorActivity::onEnter() {
         finish();
         return;
       }
-      area.doc().setCaret(pim::ui::DocPos{area.doc().lineCount() - 1, UINT32_MAX});
+      if (startSet) {
+        area.doc().setCaret(area.doc().posAtSource(startOffset));
+      } else {
+        area.doc().setCaret(pim::ui::DocPos{area.doc().lineCount() - 1, UINT32_MAX});
+      }
       refreshArea();
+      if (startEmptyLines > 0) addEmptyLines(startEmptyLines);
     } else {
       text.reserve(maxLength);  // one block for the whole edit, not a copy per doubling
       cursor = text.size();
@@ -200,7 +210,7 @@ fui::Rect PimEditorActivity::keyboardRect() const {
                    static_cast<int16_t>(pageHeight - y)};
 }
 
-// The bar is always there, as Copy, Cut and Paste use it.
+// The bar is always there, as the actions bar uses it.
 int PimEditorActivity::suggestTop() const { return keyboardRect().y - kSuggestHeight; }
 
 int PimEditorActivity::formatRowTop() const { return suggestTop() - kFormatHeight; }
@@ -244,7 +254,7 @@ void PimEditorActivity::scrollToCursor() {
   if (line >= firstLine + static_cast<uint32_t>(a.lines)) firstLine = line - a.lines + 1;
   const auto lastFirst = static_cast<uint32_t>(std::max<int>(0, static_cast<int>(lines.size()) - a.lines));
   firstLine = std::min(firstLine, lastFirst);
-  clipMenu = false;  // every Title mode change comes here: it hides the Copy and Paste bar
+  clipMenu = false;  // every Title mode change comes here: it hides the actions bar
 }
 
 bool PimEditorActivity::insert(const char* out) {
@@ -334,6 +344,9 @@ void PimEditorActivity::placeCursor(const int x, const int y) {
   const pim_text::RendererMeasure measure(renderer);
   RenderLock lock;
   if (mode == Mode::Body) {
+    // An empty ruled line below the text: empty lines down to it.
+    const int below = area.emptyRowsBelow(y);
+    if (below > 0 && addEmptyLines(below)) return;
     area.doc().setCaret(area.posAt(x, y));
     refreshArea();
     return;
@@ -418,17 +431,117 @@ bool PimEditorActivity::clipBarShown() const {
   return clipMenu || (mode == Mode::Body && area.doc().hasSelection());
 }
 
+bool PimEditorActivity::addEmptyLines(const int count) {
+  if (mode != Mode::Body || count <= 0) return false;
+  constexpr int kMaxAdded = 40;  // more than any screen holds
+  char breaks[kMaxAdded];
+  const int n = std::min(count, kMaxAdded);
+  std::fill(breaks, breaks + n, '\n');
+  pim::ui::StyledDoc& doc = area.doc();
+  doc.setCaret(pim::ui::DocPos{doc.lineCount() - 1, UINT32_MAX});
+  if (!doc.paste(breaks, static_cast<size_t>(n))) return false;
+  refreshArea();
+  return true;
+}
+
+bool PimEditorActivity::actionText(pim::PString& out, const size_t max) const {
+  out.clear();
+  if (mode == Mode::Body) {
+    if (!area.doc().hasSelection()) return false;
+    area.doc().selectedText(out, max);
+  } else {
+    pim::ui::appendCut(out, text.data(), text.size(), max);
+  }
+  return !out.empty();
+}
+
+bool PimEditorActivity::wordAtCaret(size_t& start, size_t& end) const {
+  return pim::ui::wordAt(text.data(), text.size(), cursor, start, end);
+}
+
+bool PimEditorActivity::slotOn(const ClipSlot slot) const {
+  const bool hasText = mode == Mode::Body ? area.doc().hasSelection() : !text.empty();
+  switch (slot) {
+    case kCutSlot:
+    case kCopySlot:
+      return hasText;
+    case kPasteSlot:
+      return canPaste;
+    case kShareSlot:
+      return kShareBuilt && hasText && !numberPad();
+    case kLookUpSlot: {
+      if (!hasDictionary || !hasText || numberPad()) return false;
+      size_t start = 0;
+      size_t end = 0;
+      return mode == Mode::Body || wordAtCaret(start, end);  // a one-line field: the word at the press
+    }
+  }
+  return false;
+}
+
+bool PimEditorActivity::share(const char*, size_t) { return false; }
+
+bool PimEditorActivity::lookUp(const char* textToLook, const size_t length) {
+  std::string query;
+  if (!pim::ui::lookupQuery(textToLook, length, query)) return false;
+  // CrossPoint's lookup: opens the dictionary, builds its index if needed and
+  // shows the definition; all it holds is freed when it finishes.
+  auto lookup =
+      makeUniqueNoThrow<DictionaryWordSelectActivity>(renderer, mappedInput, nullptr, 0, 0, std::move(query));
+  if (!lookup) {
+    LOG_ERR("PIM", "OOM: Look Up");
+    return false;
+  }
+  if (privateLookups) lookup->skipVocabulary();
+  touchRouter.reset();
+  startActivityForResult(std::move(lookup), [this](const ActivityResult&) {
+    PIM_SERVICE.recheckWordSources();  // a lookup may have built the index suggestions need
+    {
+      RenderLock lock;
+      firstDraw = true;  // the whole screen comes back
+      clipMenu = false;
+    }
+    requestUpdate();
+  });
+  return true;
+}
+
 bool PimEditorActivity::clipAction(const ClipSlot slot) {
+  {
+    RenderLock lock;
+    if (!slotOn(slot)) return false;
+  }
+  if (slot == kShareSlot || slot == kLookUpSlot) {
+    pim::PString taken;
+    if (slot == kLookUpSlot && mode == Mode::Title) {
+      size_t start = 0;
+      size_t end = 0;
+      if (!wordAtCaret(start, end)) return false;
+      taken.assign(text.data() + start, end - start);
+    } else if (!actionText(taken, slot == kLookUpSlot ? 4 * pim::ui::kLookupMax : pim::ui::kClipboardMax)) {
+      return false;
+    }
+    return slot == kShareSlot ? share(taken.data(), taken.size()) : lookUp(taken.data(), taken.size());
+  }
   if (mode == Mode::Title) {
-    // Copy takes the whole field; Paste goes in at the caret as one line.
-    if (slot == kCopySlot && !text.empty()) {
+    if (slot == kCopySlot || slot == kCutSlot) {  // the whole field
       PIM_SERVICE.setClipboard(text.data(), text.size());
       RenderLock lock;
       canPaste = PIM_SERVICE.hasClipboard();
       clipMenu = false;
+      if (slot == kCutSlot) {
+        if (field == Field::Date) {
+          dateCount = 0;
+          fillDateText();
+          buildNumberPad();
+        } else {
+          text.clear();
+          cursor = 0;
+        }
+        rewrap();
+      }
       return true;
     }
-    if (slot != kPasteSlot || !canPaste) return false;
     const pim::PString& clip = PIM_SERVICE.clipboard();
     if (field == Field::Date) {  // the digits, as far as they fit the date
       bool typed = false;
@@ -449,14 +562,12 @@ bool PimEditorActivity::clipAction(const ClipSlot slot) {
   }
   pim::ui::StyledDoc& doc = area.doc();
   if (slot == kPasteSlot) {
-    if (!canPaste) return false;
     const pim::PString& clip = PIM_SERVICE.clipboard();
     RenderLock lock;
     if (!doc.paste(clip.data(), clip.size())) return false;
     refreshArea();
     return true;
   }
-  if (!doc.hasSelection()) return false;
   pim::PString copied;
   // Cut deletes the whole selection, so it must all fit on the clipboard.
   if (!doc.selectedText(copied, pim::ui::kClipboardMax) && slot == kCutSlot) return false;
@@ -728,7 +839,7 @@ bool PimEditorActivity::touchText(const bool pressedDown, const int downX, const
   }
   if (millis() - touchAt < kLongPressMs) return false;
   if (mode == Mode::Title) {
-    // The caret goes there, then Copy (the whole field) and Paste.
+    // The caret goes there, then the actions bar (Cut and Copy take the whole field).
     placeCursor(touchX, touchY);
     RenderLock lock;
     clipMenu = canPaste || !text.empty();
@@ -792,12 +903,21 @@ void PimEditorActivity::loop() {
     }
     return;
   }
+  if (tapped && tapY >= barTop && tapY < barTop + kSuggestHeight && canPaste && tapX >= pasteIconLeft()) {
+    if (clipAction(kPasteSlot)) {
+      haptic_feedback::touchAction(false);
+      updateTypingAids();
+      requestUpdate();
+    }
+    return;
+  }
   // A tap before the bar caught up with the typing would pick a word for older text: ignored.
   if (typingAids && tapped && tapY >= barTop && tapY < barTop + kSuggestHeight) {
     if (suggestionsStale) return;
     const Rect content = UITheme::getContentArea(renderer);
     const int count = static_cast<int>(pim::ui::kSuggestions);
-    const int index = std::clamp((tapX - content.x) * count / std::max(1, content.width), 0, count - 1);
+    const int width = (canPaste ? pasteIconLeft() : content.x + content.width) - content.x;
+    const int index = std::clamp((tapX - content.x) * count / std::max(1, width), 0, count - 1);
     if (acceptSuggestion(static_cast<size_t>(index))) {
       haptic_feedback::touchAction(false);
       requestUpdate();
@@ -908,14 +1028,39 @@ void PimEditorActivity::drawFormatRow() const {
   }
 }
 
+int PimEditorActivity::pasteIconLeft() const {
+  const Rect content = UITheme::getContentArea(renderer);
+  return content.x + content.width - kPasteIconWidth;
+}
+
+void PimEditorActivity::drawPasteIcon(const int left, const int top, const int width) const {
+  // A clipboard: the board, its clip and two lines of text.
+  constexpr int kBoardW = 24;
+  constexpr int kBoardH = 30;
+  const int x = left + (width - kBoardW) / 2;
+  const int y = top + (kSuggestHeight - kBoardH) / 2;
+  renderer.drawRect(x, y + 3, kBoardW, kBoardH - 3, 2, true);
+  renderer.fillRect(x + 7, y, kBoardW - 14, 7, true);
+  renderer.fillRect(x + 6, y + 14, kBoardW - 12, 2, true);
+  renderer.fillRect(x + 6, y + 20, kBoardW - 12, 2, true);
+}
+
 void PimEditorActivity::drawSuggestions() const {
+  if (!typingAids && !canPaste) return;
   const Rect content = UITheme::getContentArea(renderer);
   const int top = suggestTop();
-  const int count = static_cast<int>(pim::ui::kSuggestions);
   renderer.drawLine(content.x, top, content.x + content.width - 1, top, true);
+  const int right = canPaste ? pasteIconLeft() : content.x + content.width;
+  if (canPaste) {
+    renderer.drawLine(right, top + 12, right, top + kSuggestHeight - 12, true);
+    drawPasteIcon(right, top, content.x + content.width - right);
+  }
+  if (!typingAids) return;
+  const int width = right - content.x;
+  const int count = static_cast<int>(pim::ui::kSuggestions);
   for (int i = 0; i < count; ++i) {
-    const int x = content.x + content.width * i / count;
-    const int w = content.width * (i + 1) / count - content.width * i / count;
+    const int x = content.x + width * i / count;
+    const int w = width * (i + 1) / count - width * i / count;
     if (i > 0) renderer.drawLine(x, top + 12, x, top + kSuggestHeight - 12, true);
     if (static_cast<size_t>(i) >= suggestionCount) continue;
     char shown[pim::ui::kWordMax + 4];  // "…" (3 bytes), the word, NUL
@@ -929,21 +1074,29 @@ void PimEditorActivity::drawSuggestions() const {
 void PimEditorActivity::drawClipBar() const {
   const Rect content = UITheme::getContentArea(renderer);
   const int top = suggestTop();
-  const int fontId = pim_text::fontFor(TextFont::Body);
-  // Title mode copies the whole field and has no Cut.
-  const bool selected = mode == Mode::Body && area.doc().hasSelection();
-  const bool copy = mode == Mode::Body ? selected : !text.empty();
-  const char* labels[kClipSlots] = {copy ? tr(STR_PIM_COPY) : nullptr, selected ? tr(STR_PIM_CUT) : nullptr,
-                                    canPaste ? tr(STR_PIM_PASTE) : nullptr};
+  const char* labels[kClipSlots] = {tr(STR_PIM_CUT), tr(STR_PIM_COPY), tr(STR_PIM_PASTE), tr(STR_PIM_SHARE),
+                                    tr(STR_LOOKUP)};
+  const bool hasText = mode == Mode::Body ? area.doc().hasSelection() : !text.empty();
   renderer.drawLine(content.x, top, content.x + content.width - 1, top, true);
   for (int i = 0; i < kClipSlots; ++i) {
+    const auto slot = static_cast<ClipSlot>(i);
     const int x = content.x + content.width * i / kClipSlots;
     const int w = content.width * (i + 1) / kClipSlots - content.width * i / kClipSlots;
     if (i > 0) renderer.drawLine(x, top + 12, x, top + kSuggestHeight - 12, true);
-    if (!labels[i]) continue;
-    const int textW = renderer.getTextWidth(fontId, labels[i]);
-    renderer.drawText(fontId, x + (w - textW) / 2, top + (kSuggestHeight - renderer.getLineHeight(fontId)) / 2,
-                      labels[i]);
+    // Share shows greyed until it is built; the rest show only when they act.
+    const bool greyed = slot == kShareSlot && !kShareBuilt && hasText && !numberPad();
+    if (!slotOn(slot) && !greyed) continue;
+    char shown[32];
+    const int labelFont = pim_text::fitWord(renderer, labels[i], w - 6, shown, sizeof(shown));
+    const int textW = renderer.getTextWidth(labelFont, shown);
+    const int textX = x + (w - textW) / 2;
+    const int textY = top + (kSuggestHeight - renderer.getLineHeight(labelFont)) / 2;
+    renderer.drawText(labelFont, textX, textY, shown);
+    if (greyed) {  // every other pixel cleared, as elsewhere in the organiser
+      for (int py = textY; py < textY + renderer.getLineHeight(labelFont); ++py) {
+        for (int px = textX + (py & 1); px < textX + textW; px += 2) renderer.drawPixel(px, py, false);
+      }
+    }
   }
 }
 
@@ -955,7 +1108,7 @@ void PimEditorActivity::render(RenderLock&&) {
 
   if (clipBarShown()) {
     drawClipBar();
-  } else if (typingAids) {
+  } else {
     drawSuggestions();
   }
   if (mode == Mode::Body) {

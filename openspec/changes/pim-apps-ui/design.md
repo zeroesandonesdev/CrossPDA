@@ -1850,6 +1850,46 @@ to note gives back a few labels.
   event and New contact open their editor, and Back returns to the same
   book page (owner, 2026-12-14).
 - Look Up and Share are as D39 otherwise.
+- **As built (22.1-22.3, 2026-12-15):**
+  - Caret: tapping the editor's text already placed the caret (11.x);
+    tapping an empty ruled line below the body now adds empty lines down
+    to it (`StyledTextArea::emptyRowsBelow`), past a third of a line of
+    slack under the last line; in an empty note, from the first line. A tap on the note view opens
+    the editor at that place: `pim::ui::noteSourceAtX()` finds the source
+    byte on the laid line, `StyledDoc::posAtSource()` turns it into the
+    caret (`PimEditorActivity::startAt()`); below the last line of the last
+    page (with the same slack, or anywhere in an empty note) it starts at
+    the end with the empty lines added. A long press routed as a tap opens
+    at the end, as before. A run the editor shows as written (a link)
+    maps byte for byte; a placeholder goes to its start.
+  - Actions bar: five slots, Cut, Copy, Paste, Share, Look Up, each shown
+    only when it acts (Look Up needs a dictionary; Share and Look Up are
+    left out on the number pads). Single-line fields have no selection: a
+    long press puts the caret there and shows the bar, Cut and Copy take
+    the whole field and Look Up the word at the caret (`pim::ui::wordAt`),
+    hidden when the press was not on a word.
+    A long press on a space shows Paste alone, as 17.1's bar did.
+  - Paste icon: a clipboard drawn with rectangles (no icon generator on the
+    build host) in a 64 px slot at the bar's right end while the clipboard
+    has text; the three suggestions share the rest. Fields without typing
+    aids show the icon alone.
+  - Share: the slot shows greyed and does nothing until 22.4
+    (`PimEditorActivity::share()`).
+  - Look Up: CrossPoint's `DictionaryWordSelectActivity` with no page
+    behind it, given the query (`pim::ui::lookupQuery`: ends trimmed of
+    punctuation, line breaks as spaces, at most 64 bytes). It opens the
+    dictionary, builds a missing index with its "Indexing" popup, shows
+    `DictionaryDefinitionActivity`, and frees everything when it finishes;
+    the editor then redraws in full and checks the word sources again, so
+    an index the lookup built turns on word suggestions. The selection is
+    copied for it only up to 256 bytes. Nothing new is held while the
+    editor is open. Lookups from a private item are not saved to CrossPoint's vocabulary
+    history (owner, 2026-12-15): the record screens mark the editors they
+    open for a private note, task, event or contact
+    (`keepLookupsPrivate()`), and `DictionaryWordSelectActivity` has an
+    organiser-only `skipVocabulary()`; other lookups are saved as before
+    when the setting is on. "Look Up" reuses the ungated `STR_LOOKUP`; one new label,
+    `STR_PIM_SHARE`.
 
 **Fields:**
 - Email: a simple suggester in the word strip: "@" after the first part,

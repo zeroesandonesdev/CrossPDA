@@ -26,6 +26,12 @@ class DictionaryWordSelectActivity final : public Activity {
         lookupText(std::move(lookupText)),
         vocabulary(std::move(vocabulary)) {}
 
+#if CROSSPDA_PIM
+  // A lookup from a private organiser item is not saved to the vocabulary
+  // history (owner, 2026-12-15).
+  void skipVocabulary() { saveVocabulary = false; }
+#endif
+
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
@@ -42,6 +48,9 @@ class DictionaryWordSelectActivity final : public Activity {
 
   std::string lookupText;
   VocabularyContext vocabulary;
+#if CROSSPDA_PIM
+  bool saveVocabulary = true;
+#endif
   bool lookupPending = false;
   Dictionary dict;
   bool dictOpenAttempted = false;

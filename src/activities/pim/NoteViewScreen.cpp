@@ -96,7 +96,48 @@ void NoteViewScreen::onDetails() { showDetails(pim::kRoleNote, nullptr, 0); }
 
 void NoteViewScreen::editBody() { edit(EditPart::Body); }
 
-void NoteViewScreen::edit(const EditPart part) {
+void NoteViewScreen::editAtTap() {
+  int x = 0;
+  int y = 0;
+  if (!mappedInput.wasScreenTapped(x, y)) {  // a long press routed as a tap: the end, as before
+    editBody();
+    return;
+  }
+  uint32_t offset = UINT32_MAX;
+  int emptyLines = 0;
+  {
+    RenderLock lock;  // the render task extends the layout
+    if (page < layout.pageStarts.size()) {
+      const uint32_t first = layout.pageStarts[page];
+      const uint32_t end = page + 1 < layout.pageStarts.size() ? layout.pageStarts[page + 1] : layout.nextLine;
+      const bool lastPage = page + 1 == layout.pageStarts.size() && layout.complete;
+      const RendererMeasure measure(renderer);
+      const int gap = std::max(1, measure.lineHeight(pim::ui::TextFont::Body));
+      if (first >= end) {  // an empty note: its ruled lines from the top of the body
+        if (lastPage && y > bodyStartY) {
+          emptyLines = (y - bodyStartY) / gap;
+          offset = static_cast<uint32_t>(body.size());
+        }
+      }
+      for (uint32_t i = first; i < end; ++i) {
+        const LaidLine& line = layout.lines[i];
+        const int lineBottom = pageTop + line.y + line.height;
+        if (y >= lineBottom && i + 1 < end) continue;
+        // Below the last line of the text, past a little slack: empty lines down to the tap.
+        if (lastPage && i + 1 == end && y >= lineBottom + gap / 3) {
+          emptyLines = (y - lineBottom) / gap + 1;
+          offset = static_cast<uint32_t>(body.size());
+        } else {
+          offset = pim::ui::noteSourceAtX(body.c_str(), parsed, layout, i, x - bodyLeft, measure);
+        }
+        break;
+      }
+    }
+  }
+  edit(EditPart::Body, offset, emptyLines);
+}
+
+void NoteViewScreen::edit(const EditPart part, const uint32_t offset, const int emptyLines) {
   // The body editor is headed by the note's title, so it is clear which note is open.
   const char* label = part == EditPart::Title ? tr(STR_PIM_TITLE)
                       : noteTitle.empty()     ? tr(STR_PIM_UNTITLED)
@@ -110,12 +151,15 @@ void NoteViewScreen::edit(const EditPart part) {
   // The title is one line of plain text; the body is edited formatted.
   const auto editorMode = part == EditPart::Title ? PimEditorActivity::Mode::Title : PimEditorActivity::Mode::Body;
   const size_t limit = part == EditPart::Title ? std::max(pim::ui::kTitleEditMax, start.size()) : 0;
-  std::unique_ptr<Activity> editor =
+  auto created =
       makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, label, std::move(start), editorMode, limit);
-  if (!editor) {
+  if (!created) {
     LOG_ERR("PIM", "OOM: note editor");
     return;
   }
+  if (part == EditPart::Body && offset != UINT32_MAX) created->startAt(offset, emptyLines);
+  if (recordPrivate()) created->keepLookupsPrivate();
+  std::unique_ptr<Activity> editor = std::move(created);
   app.clearTapFlash();
   startActivityForResult(std::move(editor), [this, part](const ActivityResult& result) {
     if (!result.isCancelled) saveEdit(part, std::get<KeyboardResult>(result.data).text);
@@ -211,7 +255,7 @@ void NoteViewScreen::onTitleEvent(const fui::ActionEvent&, void* user) {
 }
 
 void NoteViewScreen::onBodyEvent(const fui::ActionEvent&, void* user) {
-  static_cast<NoteViewScreen*>(user)->editBody();
+  static_cast<NoteViewScreen*>(user)->editAtTap();
 }
 
 bool NoteViewScreen::onButtonAction(const pim::ui::ButtonAction action) {
@@ -284,6 +328,9 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const int16_t top = static_cast<int16_t>(content.y + kTop);
   const auto bodyTop = static_cast<int16_t>(page == 0 ? top + header : top);
   const auto bodyBottom = static_cast<int16_t>(content.y + content.height - footer);
+  bodyLeft = left;
+  pageTop = top;
+  bodyStartY = bodyTop;
 
   // Tap areas: the title, then the body under it. Checklist lines are
   // registered after the body's and win where they overlap.

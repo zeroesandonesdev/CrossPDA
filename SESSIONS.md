@@ -2,6 +2,28 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-15 (pim-apps-ui 22.1-22.3: caret, actions bar, Look Up)
+
+- Owner approved group 22. Built by a forked agent, checked here: tap
+  places the caret (note view -> editor at the tapped byte, `noteSourceAtX`,
+  `StyledDoc::posAtSource`), empty lines added below; five-slot actions bar;
+  drawn Paste icon; Look Up via CrossPoint's dictionary screens.
+- Review (one round), nothing blocking. Fixed: taps inside a written link
+  went to its start (found by a new test), tap slack below the text, empty
+  notes, Look Up copy capped at 256 B, one-line Look Up only on a word,
+  suggestions recheck after an index build, stale comments.
+- Owner decision: Look Up in private items doesn't write vocabulary history
+  (`DictionaryWordSelectActivity::skipVocabulary()`, inside CROSSPDA_PIM;
+  default build byte-identical).
+- Emulator: caret placement, empty lines, word selection with handles,
+  Copy then Paste icon. Look Up not checked (no dictionary on the card).
+  A stray "9" once appeared on opening the editor; not reproduced and no
+  code path found (likely the emulator driver). The organiser store had
+  been changed by the owner's own testing at 10:53; saved first as
+  `records-1.log.12-15` in the scratchpad backup and restored after.
+- 1,933 PC tests pass. default 5,454,749 B (unchanged); x4pro 5,920,546 B
+  (+3,344).
+
 ## 2026-12-15 (pim-apps-ui 21.4-21.6: labelled views, Details, index)
 
 - Built by a forked agent, checked here. Shared view paging

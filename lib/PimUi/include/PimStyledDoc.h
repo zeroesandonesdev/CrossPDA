@@ -69,6 +69,9 @@ class StyledDoc {
   void setSelection(DocPos anchor, DocPos caret);
   // Selects the word at or touching `at`; with none, places the caret there.
   void selectWord(DocPos at);
+  // The visible position of source byte `offset` (a tap on the note view);
+  // a byte in a hidden marker goes to the text after it.
+  DocPos posAtSource(uint32_t offset) const;
   bool moveLeft();
   bool moveRight();
 

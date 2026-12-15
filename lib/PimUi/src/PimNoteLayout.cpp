@@ -272,6 +272,36 @@ uint32_t notePageOf(const NoteLayout& layout, const uint32_t offset) {
   return page;
 }
 
+uint32_t noteSourceAtX(const char* text, const ParsedMarkdown& parsed, const NoteLayout& layout, const uint32_t index,
+                       const int x, const TextMeasure& measure) {
+  const LaidLine& line = layout.lines[index];
+  if (line.pieceCount == 0) return line.source;
+  const TextFont font = blockFont(parsed.blocks[line.block]);
+  const uint32_t last = line.firstPiece + line.pieceCount - 1;
+  for (uint32_t i = line.firstPiece; i <= last; ++i) {
+    const LaidPiece& p = layout.pieces[i];
+    if (x < p.x) {  // in the gap before it: the nearer side
+      if (i == line.firstPiece) return p.start;
+      const LaidPiece& before = layout.pieces[i - 1];
+      return x - (before.x + before.width) < p.x - x ? before.end : p.start;
+    }
+    if (x >= p.x + p.width) continue;
+    if (p.kind != RunKind::Text) return x - p.x < p.width / 2 ? p.start : p.end;
+    // Character by character, to the nearer edge.
+    uint32_t q = p.start;
+    int left = 0;
+    while (q < p.end) {
+      const uint32_t next = q + charLength(text, q, p.end);
+      const int right = measure.textWidth(font, p.style, text + p.start, next - p.start);
+      if (x - p.x < right) return (x - p.x) - left < right - (x - p.x) ? q : next;
+      left = right;
+      q = next;
+    }
+    return p.end;
+  }
+  return layout.pieces[last].end;
+}
+
 bool toggleCheckbox(PString& body, const uint32_t checkOffset) {
   if (checkOffset == 0 || checkOffset + 1 >= body.size()) return false;
   if (body[checkOffset - 1] != '[' || body[checkOffset + 1] != ']') return false;

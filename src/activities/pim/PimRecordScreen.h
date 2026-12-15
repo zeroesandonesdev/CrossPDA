@@ -40,6 +40,9 @@ class PimRecordScreen : public PimScreen {
   void onAction(uint8_t index) override;
   virtual void onNew() = 0;
   virtual void onDetails() = 0;
+  // Whether this record is private (its own flag or its series'): its
+  // editors then keep Look Up out of the vocabulary history. Loop task.
+  bool recordPrivate() const;
   // Reads the item again, linked items included, and redraws. Loop task.
   virtual void reload() = 0;
 

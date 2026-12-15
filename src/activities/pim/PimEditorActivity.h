@@ -19,14 +19,17 @@
 // The organiser's note editor (design D11), on the keyboard copied from
 // KeyboardEntryActivity. Two modes:
 // - Title: one line of plain text; OK saves. A long press puts the caret
-//   there and offers Copy (the whole field) and Paste in the bar (D38).
+//   there and shows the actions bar: Cut and Copy take the whole field, Look
+//   Up the word at the caret.
 // - Body: a Markdown body shown formatted with its markers hidden
 //   (StyledTextArea), an Enter key, a formatting row (Bold, Italic,
 //   Underline, Bulleted list, Checkbox, Heading). A long press selects a
-//   word, whose ends can then be dragged. Typing pushes only the band of the
-//   screen that changed. With a selection, or after a long press when the
-//   clipboard has text, Copy, Cut and Paste take the suggestion bar's place
-//   (design D38).
+//   word, whose ends can then be dragged; on a space it shows Paste. Tapping
+//   below the text adds empty lines down to the tap. Typing pushes only the
+//   band of the screen that changed.
+// The actions bar (design D40) takes the suggestion bar's place: Cut, Copy,
+// Paste, Share and Look Up (Look Up only with a dictionary). Otherwise a
+// clipboard icon at the bar's right end pastes, while the clipboard has text.
 // With typing aids (design D12), a bar above the keys offers three words for
 // the word being typed, shift turns on where a sentence starts, and two
 // spaces after a word make a full stop; the last two follow the Typing
@@ -49,6 +52,17 @@ class PimEditorActivity final : public Activity {
   // Date field: a "No year" key on the pad (contact dates, owner 2026-12-15).
   // Call before starting the activity.
   void offerNoYear() { noYearKey = true; }
+  // The text is a private item's: Look Up doesn't save to the vocabulary
+  // history (owner, 2026-12-15). Call before starting the activity.
+  void keepLookupsPrivate() { privateLookups = true; }
+  // Body mode: the caret starts at source byte `offset` (a tap on the note
+  // view), with `emptyLines` added after the text when the tap was below it.
+  // Call before starting the activity.
+  void startAt(const uint32_t offset, const int emptyLines) {
+    startSet = true;
+    startOffset = offset;
+    startEmptyLines = emptyLines;
+  }
 
   void onEnter() override;
   void loop() override;
@@ -85,11 +99,27 @@ class PimEditorActivity final : public Activity {
   // Under the render lock: `text` from the date digits.
   void fillDateText();
   bool numberPad() const { return field == Field::Phone || field == Field::Date; }
-  // Copy, Cut or Paste, by its slot in the bar (Title mode: no Cut).
-  enum ClipSlot : uint8_t { kCopySlot, kCutSlot, kPasteSlot };
-  static constexpr int kClipSlots = kPasteSlot + 1;
+  // The actions bar's slots, in the spec's order.
+  enum ClipSlot : uint8_t { kCutSlot, kCopySlot, kPasteSlot, kShareSlot, kLookUpSlot };
+  static constexpr int kClipSlots = kLookUpSlot + 1;
   bool clipAction(ClipSlot slot);
   bool clipBarShown() const;
+  // Which slots act now. Read under the render lock.
+  bool slotOn(ClipSlot slot) const;
+  // What Share and Look Up take, up to `max` bytes: the selection, or the whole field.
+  bool actionText(pim::PString& out, size_t max) const;
+  // Title mode: the word at the caret, for Look Up. False if there is none.
+  bool wordAtCaret(size_t& start, size_t& end) const;
+  // Opens CrossPoint's dictionary lookup over the editor. False if not started.
+  bool lookUp(const char* text, size_t length);
+  // Share (design D39) is built in task 22.4; until then its slot is greyed.
+  static constexpr bool kShareBuilt = false;
+  bool share(const char* text, size_t length);
+  // Under the render lock: Body mode, the caret to the end with `count` new lines.
+  bool addEmptyLines(int count);
+  // The clipboard icon's left edge in the bar, while it shows.
+  int pasteIconLeft() const;
+  void drawPasteIcon(int left, int top, int width) const;
   // Loop task, after the text, caret or layer changed: sets the automatic
   // shift, and marks the suggestions for refreshSuggestions().
   void updateTypingAids();
@@ -133,6 +163,12 @@ class PimEditorActivity final : public Activity {
   size_t dateCount = 0;
   bool noYearKey = false;  // set before onEnter()
   bool noYear = false;     // the pattern has no year
+  // Body mode, set before onEnter(): where the caret starts.
+  bool startSet = false;
+  uint32_t startOffset = 0;
+  int startEmptyLines = 0;
+  bool hasDictionary = false;  // Look Up is offered
+  bool privateLookups = false;
   // Read by render() under the render lock.
   pim::PString suggestions[pim::ui::kSuggestions];
   size_t suggestionCount = 0;
@@ -147,14 +183,14 @@ class PimEditorActivity final : public Activity {
   // Body mode.
   StyledTextArea area;
   // Read by render() under the render lock: the clipboard has text, and a
-  // long press asked for the Copy/Paste bar (until the next change).
+  // long press asked for the actions bar (until the next change).
   bool canPaste = false;
   bool clipMenu = false;
   // The top of the screen band to push next; INT_MAX pushes it all.
   int changedTop = INT_MAX;
   bool firstDraw = true;
   // Touches in the text: a long press selects a word in Body mode (a selection
-  // end can be dragged) or shows the Copy/Paste bar in Title mode.
+  // end can be dragged) or shows the actions bar in Title mode.
   bool touchDown = false;
   int touchX = 0;
   int touchY = 0;

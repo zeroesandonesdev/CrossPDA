@@ -204,7 +204,7 @@ The organiser SHALL keep one clipboard of copied text in memory, cleared when th
 - **THEN** Paste is not offered
 
 ### Requirement: Selection actions
-While text is selected, the editor and single-line fields SHALL show Cut, Copy, Paste, Share and Look Up in the word-suggestion strip instead of suggestions; an item view SHALL show Copy, Share and Look Up in its action bar. In books a popup at the selection SHALL offer Copy, Share, Highlight and Look Up. Look Up SHALL be left out when no dictionary is installed.
+While text is selected in the editor, and after a long press in a single-line field (where Cut, Copy and Share take the whole field and Look Up the word at the press), the word-suggestion strip SHALL show Cut, Copy, Paste, Share and Look Up instead of suggestions; an item view SHALL show Copy, Share and Look Up in its action bar. In books a popup at the selection SHALL offer Copy, Share, Highlight and Look Up. Look Up SHALL be left out when no dictionary is installed.
 
 #### Scenario: Actions in the strip
 - **GIVEN** the word "Rondo" is selected in the note editor
@@ -215,6 +215,11 @@ While text is selected, the editor and single-line fields SHALL show Cut, Copy, 
 - **GIVEN** a dictionary is installed
 - **WHEN** the user long-presses "ephemeral" in a note view and chooses Look Up
 - **THEN** the definition of "ephemeral" is shown, and Back returns to the note
+
+#### Scenario: Looking up a word in a private note
+- **GIVEN** a dictionary is installed, vocabulary history is on, and the note is private
+- **WHEN** the user looks up a word in the note
+- **THEN** the definition is shown, and the word is not added to the vocabulary history (owner, 2026-12-15)
 
 #### Scenario: Selecting in a book
 - **WHEN** the user long-presses a word in a book

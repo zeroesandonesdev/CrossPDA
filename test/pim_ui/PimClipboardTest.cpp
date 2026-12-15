@@ -342,3 +342,35 @@ TEST(PimClipboard, SingleLinePasteDropsTrailingBreak) {
   EXPECT_EQ(text, "ab cd");
   EXPECT_EQ(cursor, 5u);
 }
+
+// Look Up in a one-line field takes the word at the caret.
+TEST(PimClipboard, WordAtTheCaret) {
+  const std::string text = "don't fix it, Sam";
+  size_t start = 0;
+  size_t end = 0;
+  ASSERT_TRUE(wordAt(text.data(), text.size(), 2, start, end));
+  EXPECT_EQ(text.substr(start, end - start), "don't");
+  ASSERT_TRUE(wordAt(text.data(), text.size(), 9, start, end));  // just after "fix"
+  EXPECT_EQ(text.substr(start, end - start), "fix");
+  ASSERT_TRUE(wordAt(text.data(), text.size(), text.size(), start, end));
+  EXPECT_EQ(text.substr(start, end - start), "Sam");
+  EXPECT_FALSE(wordAt(" , ", 3, 1, start, end));
+  const std::string accented = "café au lait";
+  ASSERT_TRUE(wordAt(accented.data(), accented.size(), 1, start, end));
+  EXPECT_EQ(accented.substr(start, end - start), "café");
+}
+
+// Spec "Selection actions": Look Up's query is the selection, trimmed.
+TEST(PimClipboard, LookUpQuery) {
+  std::string query;
+  const std::string quoted = "\"Ephemeral,\" ";
+  ASSERT_TRUE(lookupQuery(quoted.data(), quoted.size(), query));
+  EXPECT_EQ(query, "Ephemeral");
+  const std::string phrase = "(ad\nhoc)";
+  ASSERT_TRUE(lookupQuery(phrase.data(), phrase.size(), query));
+  EXPECT_EQ(query, "ad hoc");
+  EXPECT_FALSE(lookupQuery("... !", 5, query));
+  const std::string longText(100, 'a');
+  ASSERT_TRUE(lookupQuery(longText.data(), longText.size(), query));
+  EXPECT_EQ(query.size(), kLookupMax);
+}

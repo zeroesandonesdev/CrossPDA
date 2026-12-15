@@ -279,3 +279,36 @@ TEST(PimStyledDoc, CrLfLines) {
   typeText(doc, "!");
   EXPECT_EQ(bodyOf(doc), "one\r\ntwo!");
 }
+
+// A tap on the note view opens the editor at the tapped source byte.
+TEST(PimStyledDoc, PositionOfASourceByte) {
+  StyledDoc doc = docOf("red fence\n- **big** gate");
+  EXPECT_EQ(doc.posAtSource(0), (DocPos{0, 0}));
+  EXPECT_EQ(doc.posAtSource(4), (DocPos{0, 4}));
+  EXPECT_EQ(doc.posAtSource(9), (DocPos{0, 9}));  // the line's end
+  // "- **" is hidden: its bytes go to the text after it.
+  EXPECT_EQ(doc.posAtSource(10), (DocPos{1, 0}));
+  EXPECT_EQ(doc.posAtSource(14), (DocPos{1, 0}));
+  EXPECT_EQ(doc.posAtSource(15), (DocPos{1, 1}));  // after "b"
+  EXPECT_EQ(doc.posAtSource(100), (DocPos{1, 8}));
+}
+
+// An escape's backslash is hidden: bytes after it map one column back.
+TEST(PimStyledDoc, PositionAfterAnEscape) {
+  StyledDoc doc = docOf("2\\*3");
+  EXPECT_EQ(doc.posAtSource(1), (DocPos{0, 1}));
+  EXPECT_EQ(doc.posAtSource(2), (DocPos{0, 1}));
+  EXPECT_EQ(doc.posAtSource(3), (DocPos{0, 2}));
+}
+
+// The editor shows a link as written, so its bytes map one to one; a code
+// line shows its source as written too.
+TEST(PimStyledDoc, PositionInALinkAndInCode) {
+  StyledDoc link = docOf("see [name](:/id) ok");
+  EXPECT_EQ(link.posAtSource(4), (DocPos{0, 4}));
+  EXPECT_EQ(link.posAtSource(6), (DocPos{0, 6}));
+  EXPECT_EQ(link.posAtSource(12), (DocPos{0, 12}));
+  EXPECT_EQ(link.posAtSource(17), (DocPos{0, 17}));
+  StyledDoc code = docOf("```\ncode x\n```");
+  EXPECT_EQ(code.posAtSource(6), (DocPos{1, 2}));
+}

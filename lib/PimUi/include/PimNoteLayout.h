@@ -88,6 +88,11 @@ void layoutNote(const char* text, const ParsedMarkdown& parsed, const NoteLayout
 // The page that shows source byte `offset`, among the pages begun so far.
 uint32_t notePageOf(const NoteLayout& layout, uint32_t offset);
 
+// The source byte nearest `x` (from the text's left edge, as LaidPiece::x)
+// on laid line `index`: a tap on the note view, so the editor opens there.
+uint32_t noteSourceAtX(const char* text, const ParsedMarkdown& parsed, const NoteLayout& layout, uint32_t index,
+                       int x, const TextMeasure& measure);
+
 // Ticks or unticks the box at `checkOffset` (MarkdownBlock::checkOffset).
 // False if that byte is not a box's ' ', 'x' or 'X'.
 bool toggleCheckbox(PString& body, uint32_t checkOffset);

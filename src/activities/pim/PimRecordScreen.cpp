@@ -42,6 +42,12 @@ const char* PimRecordScreen::actionLabel(const uint8_t index) const {
 
 bool PimRecordScreen::actionEnabled(const uint8_t index) const { return found; }
 
+bool PimRecordScreen::recordPrivate() const {
+  const pim::PimStore& store = PIM_SERVICE.store();
+  const pim::ItemSummary* summary = store.summary(item);
+  return summary != nullptr && store.privateItem(*summary);
+}
+
 void PimRecordScreen::onAction(const uint8_t index) {
   if (!found) return;
   switch (index) {
@@ -375,6 +381,7 @@ void PimRecordScreen::editTitle(const pim::PString& current) {
     LOG_ERR("PIM", "OOM: title keyboard");
     return;
   }
+  if (recordPrivate()) keyboard->keepLookupsPrivate();
   app.clearTapFlash();
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (result.isCancelled) return;

@@ -200,6 +200,23 @@ DocPos StyledTextArea::posAt(const int x, const int y) const {
   return DocPos{best->line, col};
 }
 
+int StyledTextArea::emptyRowsBelow(const int y) const {
+  if (y >= top + height || text.lineCount() == 0) return 0;
+  const pim_text::RendererMeasure measure(renderer);
+  const int gap = std::max(1, measure.lineHeight(pim::ui::TextFont::Body));
+  int textBottom = top + gap;  // an empty body still has its first line
+  if (!shown.empty()) {
+    const Shown& s = shown.back();
+    if (s.line + 1 != text.lineCount()) return 0;
+    textBottom = s.top + static_cast<int>(std::max<size_t>(1, s.rows.size())) * s.rowHeight;
+  } else if (text.lineCount() > 1 || !text.text().empty()) {
+    return 0;
+  }
+  // A little slack under the last line, so a tap just below it stays on it.
+  if (y < textBottom + gap / 3) return 0;
+  return (y - textBottom) / gap + 1;
+}
+
 bool StyledTextArea::moveRow(const int delta) {
   const pim_text::RendererMeasure measure(renderer);
   const DocPos caret = text.caret();

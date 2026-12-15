@@ -224,3 +224,31 @@ TEST(PimNoteLayout, BadTextStillEnds) {
   EXPECT_EQ(laid.layout.lines.size(), 125u);
   for (const LaidPiece& piece : laid.layout.pieces) EXPECT_LE(piece.width, 400);
 }
+
+// Spec "Tapping text places the caret": a tap on the view finds its source byte.
+TEST(PimNoteLayout, TapFindsTheSourceByte) {
+  Laid laid;
+  lay(laid, "red fence\n\n- **big** gate", 400);
+  ASSERT_EQ(laid.layout.lines.size(), 3u);  // the blank line takes a half line
+  // "red" at 0-30, "fence" at 40-90: x 14 is nearer the "e" boundary at 10.
+  EXPECT_EQ(noteSourceAtX(laid.text.c_str(), laid.parsed, laid.layout, 0, 14, FixedMeasure()), 1u);
+  EXPECT_EQ(noteSourceAtX(laid.text.c_str(), laid.parsed, laid.layout, 0, 16, FixedMeasure()), 2u);
+  // In the gap between the words: the nearer side.
+  EXPECT_EQ(noteSourceAtX(laid.text.c_str(), laid.parsed, laid.layout, 0, 32, FixedMeasure()), 3u);
+  EXPECT_EQ(noteSourceAtX(laid.text.c_str(), laid.parsed, laid.layout, 0, 38, FixedMeasure()), 4u);
+  // Past the end, and before the start.
+  EXPECT_EQ(noteSourceAtX(laid.text.c_str(), laid.parsed, laid.layout, 0, 300, FixedMeasure()), 9u);
+  EXPECT_EQ(noteSourceAtX(laid.text.c_str(), laid.parsed, laid.layout, 0, -5, FixedMeasure()), 0u);
+  // A list item: the hidden "**" are skipped; "big" starts after the marker.
+  const LaidPiece& big = laid.layout.pieces[laid.layout.lines[2].firstPiece];
+  EXPECT_EQ(laid.text.substr(big.start, big.end - big.start), "big");
+  EXPECT_EQ(noteSourceAtX(laid.text.c_str(), laid.parsed, laid.layout, 2, big.x + 11, FixedMeasure()), big.start + 1);
+}
+
+// A tap inside a two-byte character goes to one of its edges.
+TEST(PimNoteLayout, TapInsideAUtf8Character) {
+  Laid laid;
+  lay(laid, "caf\xC3\xA9 au", 400);  // "café": é is two bytes, 20 px here
+  EXPECT_EQ(noteSourceAtX(laid.text.c_str(), laid.parsed, laid.layout, 0, 34, FixedMeasure()), 3u);
+  EXPECT_EQ(noteSourceAtX(laid.text.c_str(), laid.parsed, laid.layout, 0, 46, FixedMeasure()), 5u);
+}

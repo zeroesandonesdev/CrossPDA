@@ -65,7 +65,12 @@ void DictionaryWordSelectActivity::performLookup() {
       popup = Popup::None;
       page.reset();
     }
-    if (SETTINGS.vocabularyHistoryEnabled &&
+#if CROSSPDA_PIM
+    const bool save = SETTINGS.vocabularyHistoryEnabled && saveVocabulary;
+#else
+    const bool save = SETTINGS.vocabularyHistoryEnabled;
+#endif
+    if (save &&
         !VocabularyStore::append(vocabulary, lookupText, headword, definition, dict.definitionsAreHtml())) {
       LOG_ERR("VOCAB", "Could not save successful dictionary lookup");
     }

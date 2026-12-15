@@ -32,6 +32,9 @@ class StyledTextArea {
 
   // The text position at a screen point; points outside take the nearest row.
   pim::ui::DocPos posAt(int x, int y) const;
+  // The empty ruled lines from the end of the text down to y (counting y's
+  // line), when the body's last line is shown above y; 0 otherwise.
+  int emptyRowsBelow(int y) const;
   // Moves the caret a row up or down, keeping its x. False at either end.
   bool moveRow(int delta);
   // Whether (x, y) is on a selection end's handle, and which end.

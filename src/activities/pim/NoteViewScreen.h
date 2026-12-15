@@ -12,9 +12,9 @@
 // first", pim-text-entry "Markdown is shown lightly formatted"): the title,
 // where a shared note came from and its linked items, then the formatted
 // body, a page at a time (Previous and Next), on faint ruled lines. Tapping
-// the title edits it; tapping the body opens it in the note editor (spec
-// "Notes are edited where they are shown"), or adds a line to a body too
-// long for that.
+// the title edits it; tapping the body opens it in the note editor with the
+// caret at the tapped place, or below the text with empty lines down to it
+// (spec "Tapping text places the caret").
 // Tapping the first line of a checklist item ticks or unticks its box and
 // saves the note. The page is kept in the history as a source offset, so
 // Back returns to the same text after an edit. Details offers the same
@@ -45,8 +45,11 @@ class NoteViewScreen final : public PimRecordScreen {
   void show(pim::Item& note, bool ok);
   void toggleBox(uint32_t block);
   enum class EditPart : uint8_t { Title, Body };
-  void edit(EditPart part);
+  // offset: Body only, the source byte the caret starts at (UINT32_MAX: the end).
+  void edit(EditPart part, uint32_t offset = UINT32_MAX, int emptyLines = 0);
   void editBody();
+  // The body editor, opened where the routed tap was.
+  void editAtTap();
   void saveEdit(EditPart part, const std::string& text);
   void turnPage(uint32_t to);
   void drawLine(const pim::ui::LaidLine& line, int16_t left, int16_t top) const;
@@ -64,6 +67,10 @@ class NoteViewScreen final : public PimRecordScreen {
   uint32_t restoreOffset = 0;  // the history's page to show first, as a source offset
   // Render task: laid out page by page as pages are shown.
   pim::ui::NoteLayout layout;
+  // Written by the render task: where the body's text and the page start on screen.
+  int16_t bodyLeft = 0;
+  int16_t pageTop = 0;
+  int16_t bodyStartY = 0;
 };
 
 #endif  // CROSSPDA_PIM

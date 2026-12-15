@@ -104,6 +104,31 @@ void StyledDoc::setCaret(const DocPos at, const bool select) {
   typing = styleAt(line, caretPos.col);
 }
 
+DocPos StyledDoc::posAtSource(const uint32_t offset) const {
+  // The last line starting at or before the offset.
+  uint32_t lo = 0;
+  uint32_t hi = lineCount();
+  while (hi - lo > 1) {
+    const uint32_t mid = lo + (hi - lo) / 2;
+    if (lines[mid].start <= offset) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  StyledLine line;
+  readLine(lo, line);
+  for (const StyledPiece& p : line.pieces) {
+    if (offset < p.srcStart) return DocPos{lo, p.visStart};
+    if (offset < p.srcEnd) {
+      // A run shown as written maps byte for byte; a placeholder goes to its start.
+      if (p.kind != RunKind::Text && p.visEnd - p.visStart != p.srcEnd - p.srcStart) return DocPos{lo, p.visStart};
+      return DocPos{lo, std::min(p.visEnd, p.visStart + (offset - p.srcStart))};
+    }
+  }
+  return DocPos{lo, line.size()};
+}
+
 void StyledDoc::setSelection(const DocPos anchor, const DocPos caret) {
   setCaret(anchor);
   setCaret(caret, true);

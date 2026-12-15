@@ -53,4 +53,14 @@ bool pasteSingleLine(std::string& text, size_t& cursor, const char* clip, size_t
 // whose keys type only those: a phone number's digits, "+" and space.
 void keepAllowed(const char* clip, size_t length, const char* allowed, PString& out);
 
+// The word at or just before `pos` in one-line `text` (letters, digits, UTF-8
+// and an apostrophe inside a word): [start, end). False if there is none.
+bool wordAt(const char* text, size_t length, size_t pos, size_t& start, size_t& end);
+
+// Look Up's query from selected text (design D39): spaces and punctuation
+// trimmed from both ends, line breaks and tabs as spaces, cut between
+// characters at kLookupMax bytes. False if nothing is left.
+constexpr size_t kLookupMax = 64;
+bool lookupQuery(const char* text, size_t length, std::string& out);
+
 }  // namespace pim::ui

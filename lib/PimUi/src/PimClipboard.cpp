@@ -6,6 +6,7 @@
 
 #include "PimMarkdown.h"
 #include "PimSettings.h"
+#include "PimWords.h"
 
 namespace pim::ui {
 
@@ -153,6 +154,41 @@ void keepAllowed(const char* clip, const size_t length, const char* allowed, PSt
   for (size_t i = 0; i < length; ++i) {
     if (clip[i] != '\0' && std::strchr(allowed, clip[i]) != nullptr) out.push_back(clip[i]);
   }
+}
+
+bool wordAt(const char* text, const size_t length, size_t pos, size_t& start, size_t& end) {
+  pos = std::min(pos, length);
+  // An apostrophe counts only between word characters ("don't").
+  const auto inWord = [&](const size_t i) {
+    if (isWordChar(text[i])) return true;
+    return text[i] == '\'' && i > 0 && i + 1 < length && isWordChar(text[i - 1]) && isWordChar(text[i + 1]);
+  };
+  if (!(pos < length && inWord(pos)) && !(pos > 0 && inWord(pos - 1))) return false;
+  start = pos;
+  while (start > 0 && inWord(start - 1)) --start;
+  end = pos;
+  while (end < length && inWord(end)) ++end;
+  return start < end;
+}
+
+bool lookupQuery(const char* text, const size_t length, std::string& out) {
+  out.clear();
+  // Kept at the ends: word characters only, so quotes, stops and brackets go.
+  size_t from = 0;
+  while (from < length && !isWordChar(text[from])) ++from;
+  size_t to = length;
+  while (to > from && !isWordChar(text[to - 1])) --to;
+  for (size_t i = from; i < to && out.size() < kLookupMax + 4; ++i) {
+    const auto c = static_cast<unsigned char>(text[i]);
+    if (c == '\r' || c == '\n' || c == '\t') {
+      if (!out.empty() && out.back() != ' ') out.push_back(' ');
+    } else if (c >= 0x20 && c != 0x7F) {
+      out.push_back(static_cast<char>(c));
+    }
+  }
+  out.resize(utf8Cut(out.data(), out.size(), kLookupMax));
+  while (!out.empty() && out.back() == ' ') out.pop_back();
+  return !out.empty();
 }
 
 }  // namespace pim::ui
