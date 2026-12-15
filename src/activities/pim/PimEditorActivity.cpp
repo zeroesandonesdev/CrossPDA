@@ -6,6 +6,7 @@
 #include <Memory.h>
 #include <PimClipboard.h>
 #include <PimEmailSuggest.h>
+#include <PimShare.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -16,6 +17,7 @@
 #include "MappedInputManager.h"
 #include "PimService.h"
 #include "PimTextRender.h"
+#include "ShareScreen.h"
 #include "activities/reader/DictionaryWordSelectActivity.h"
 #include "activities/util/KeyboardLayoutSet.h"
 #include "components/UITheme.h"
@@ -468,7 +470,14 @@ bool PimEditorActivity::slotOn(const ClipSlot slot) const {
     case kPasteSlot:
       return canPaste;
     case kShareSlot:
-      return kShareBuilt && hasText && !numberPad();
+      if (!itemText || !hasText || numberPad()) return false;
+      {
+        // Markers or spaces alone have nothing to share. The check reads at
+        // most the selection's first 1 KB, so it stays cheap on every draw.
+        pim::PString start;
+        pim::PString plain;
+        return actionText(start, 1024) && pim::ui::shareOneLine(start.data(), start.size(), 8, plain);
+      }
     case kLookUpSlot: {
       if (!hasDictionary || !hasText || numberPad()) return false;
       size_t start = 0;
@@ -479,7 +488,25 @@ bool PimEditorActivity::slotOn(const ClipSlot slot) const {
   return false;
 }
 
-bool PimEditorActivity::share(const char*, size_t) { return false; }
+bool PimEditorActivity::share(pim::PString shared) {
+  const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
+  const pim::ui::AppSlot slot = history.empty() ? pim::ui::AppSlot::Today : history.top().app;
+  auto screen = makeUniqueNoThrow<ShareScreen>(renderer, mappedInput, slot, std::move(shared), sourceItem, privateItem);
+  if (!screen) {
+    LOG_ERR("PIM", "OOM: Share");
+    return false;
+  }
+  touchRouter.reset();
+  startActivityForResult(std::move(screen), [this](const ActivityResult&) {
+    {
+      RenderLock lock;
+      firstDraw = true;  // the whole screen comes back
+      clipMenu = false;
+    }
+    requestUpdate();
+  });
+  return true;
+}
 
 bool PimEditorActivity::lookUp(const char* textToLook, const size_t length) {
   std::string query;
@@ -492,7 +519,7 @@ bool PimEditorActivity::lookUp(const char* textToLook, const size_t length) {
     LOG_ERR("PIM", "OOM: Look Up");
     return false;
   }
-  if (privateLookups) lookup->skipVocabulary();
+  if (privateItem) lookup->skipVocabulary();
   touchRouter.reset();
   startActivityForResult(std::move(lookup), [this](const ActivityResult&) {
     PIM_SERVICE.recheckWordSources();  // a lookup may have built the index suggestions need
@@ -521,7 +548,8 @@ bool PimEditorActivity::clipAction(const ClipSlot slot) {
     } else if (!actionText(taken, slot == kLookUpSlot ? 4 * pim::ui::kLookupMax : pim::ui::kClipboardMax)) {
       return false;
     }
-    return slot == kShareSlot ? share(taken.data(), taken.size()) : lookUp(taken.data(), taken.size());
+    if (slot == kShareSlot) return share(std::move(taken));  // slotOn() checked it has plain text
+    return lookUp(taken.data(), taken.size());
   }
   if (mode == Mode::Title) {
     if (slot == kCopySlot || slot == kCutSlot) {  // the whole field
@@ -1076,27 +1104,19 @@ void PimEditorActivity::drawClipBar() const {
   const int top = suggestTop();
   const char* labels[kClipSlots] = {tr(STR_PIM_CUT), tr(STR_PIM_COPY), tr(STR_PIM_PASTE), tr(STR_PIM_SHARE),
                                     tr(STR_LOOKUP)};
-  const bool hasText = mode == Mode::Body ? area.doc().hasSelection() : !text.empty();
   renderer.drawLine(content.x, top, content.x + content.width - 1, top, true);
   for (int i = 0; i < kClipSlots; ++i) {
     const auto slot = static_cast<ClipSlot>(i);
     const int x = content.x + content.width * i / kClipSlots;
     const int w = content.width * (i + 1) / kClipSlots - content.width * i / kClipSlots;
     if (i > 0) renderer.drawLine(x, top + 12, x, top + kSuggestHeight - 12, true);
-    // Share shows greyed until it is built; the rest show only when they act.
-    const bool greyed = slot == kShareSlot && !kShareBuilt && hasText && !numberPad();
-    if (!slotOn(slot) && !greyed) continue;
+    if (!slotOn(slot)) continue;  // each shows only when it acts
     char shown[32];
     const int labelFont = pim_text::fitWord(renderer, labels[i], w - 6, shown, sizeof(shown));
     const int textW = renderer.getTextWidth(labelFont, shown);
     const int textX = x + (w - textW) / 2;
     const int textY = top + (kSuggestHeight - renderer.getLineHeight(labelFont)) / 2;
     renderer.drawText(labelFont, textX, textY, shown);
-    if (greyed) {  // every other pixel cleared, as elsewhere in the organiser
-      for (int py = textY; py < textY + renderer.getLineHeight(labelFont); ++py) {
-        for (int px = textX + (py & 1); px < textX + textW; px += 2) renderer.drawPixel(px, py, false);
-      }
-    }
   }
 }
 

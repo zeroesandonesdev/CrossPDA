@@ -77,7 +77,12 @@ A record's view SHALL list every item linked to it in either direction, each mar
 - **THEN** "Buy posts" opens for editing, and Back returns to the task
 
 ### Requirement: Record action bar
-Every record view SHALL show an always-visible action bar with Back, New, Delete and Details. New SHALL create a new item in the app the record was opened from and in the record's notebook, except that New on a task opened from Tasks SHALL create a subtask of it. Delete SHALL ask for confirmation first (see "Deleting asks for confirmation and names the effect"). Link SHALL be in Details.
+Every record view SHALL show an always-visible action bar with Back, New, Delete and Details. New SHALL create a new item in the app the record was opened from and in the record's notebook, except that New on a task opened from Tasks SHALL create a subtask of it. Delete SHALL ask for confirmation first (see "Deleting asks for confirmation and names the effect"). Link SHALL be in Details. While text is selected in the view (see pim-text-entry "Selecting text"), the bar SHALL show Back, Copy, Share and Look Up instead, and a tap on the view's content SHALL only end the selection, without acting on what was tapped (owner, 2026-12-15).
+
+#### Scenario: Selection actions in a view
+- **GIVEN** the word "Dentist" is selected in an event's view
+- **WHEN** the user taps Copy in the action bar
+- **THEN** "Dentist" is on the clipboard and the selection ends
 
 #### Scenario: New from a task opened in Tasks
 - **GIVEN** "Fix fence" (task and event) was opened from Tasks and is in "Home"

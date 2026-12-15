@@ -62,6 +62,12 @@ class Activity {
   // True for organiser screens: the Home key skips CrossPoint's Home-button
   // actions and reaches the screen's own button table (design D5).
   virtual bool usesOrganiserButtons() const { return false; }
+  // Pushed from an organiser screen that sits over another activity (Share
+  // over the editor): organiser screens then stay over too (PimScreen).
+  virtual void openOver() {}
+  // True while this activity holds unsaved text (the organiser editor):
+  // the Home gesture does nothing while it is anywhere on the stack.
+  virtual bool blocksHome() const { return false; }
 #endif
   virtual ScreenshotInfo getScreenshotInfo() const { return {}; }
 

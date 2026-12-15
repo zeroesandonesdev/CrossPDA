@@ -27,7 +27,10 @@ class ContactViewScreen final : public PimRecordScreen {
   void reload() override { load(); }
   void onEnterScreen() override;
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
-  void renderOverlay() override { drawn = true; }
+  void renderOverlay() override {
+    PimRecordScreen::renderOverlay();
+    drawn = true;
+  }
 
  private:
   static constexpr freeink::ui::ActionId kFieldAction = kFirstScreenAction;

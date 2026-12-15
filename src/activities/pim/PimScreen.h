@@ -42,6 +42,13 @@ class PimScreen : public Activity, protected UiAppHost {
   // Call before the screen is shown: its first draw is a cleaning refresh
   // whatever the refresh setting (after waking, to clear the sleep image).
   void cleanFirstDraw() { cleanFirst = true; }
+  // Call before the screen is shown, when it is pushed over another activity
+  // (Share, and what is opened from it): Back then closes it, back to that
+  // activity, and nothing on it leaves that activity: the app strip is off,
+  // button actions other than page turns and the Home gesture do nothing.
+  // Screens it pushes are opened over too (startActivityForResult()).
+  void openOver() override { openedOver = true; }
+  bool handleHomeGesture() override { return openedOver; }
   // A choice popup over this screen (CrossPoint's OptionPopup). While it is
   // open it takes every input; onSelect runs on the loop task. Loop task.
   void showOptions(const char* title, const char* const* labels, int count, int current,
@@ -52,6 +59,12 @@ class PimScreen : public Activity, protected UiAppHost {
 
  protected:
   PimScreen(std::string name, GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
+
+  // Activity's, but what a screen opened over pushes is opened over too.
+  void startActivityForResult(std::unique_ptr<Activity>&& activity, ActivityResultHandler resultHandler) {
+    if (openedOver && activity) activity->openOver();
+    Activity::startActivityForResult(std::move(activity), std::move(resultHandler));
+  }
 
   // Action ids below this are the frame's; subclasses use this and above.
   static constexpr freeink::ui::ActionId kFirstScreenAction = 16;
@@ -114,8 +127,9 @@ class PimScreen : public Activity, protected UiAppHost {
   // Drawn over the finished frame, on the render task (after the popup's
   // owner screen has drawn; the popup itself is drawn last).
   virtual void renderOverlay() {}
-  // A wrapped message of up to six lines with an OK button. Loop task.
-  void showMessage(const char* title, const char* message);
+  // A wrapped message of up to six lines with an OK button; `onOk` runs when
+  // OK is chosen. Loop task.
+  void showMessage(const char* title, const char* message, std::function<void()> onOk = nullptr);
   // The choice popup itself, for code that drives an OptionPopup (CrossPoint's
   // settings rows). Create it before the screen is shown.
   OptionPopup& choicePopup();
@@ -186,18 +200,31 @@ class PimScreen : public Activity, protected UiAppHost {
   // True if content rows take long presses (they need fui::InputLongPress).
   // A long press elsewhere on the screen then counts as a tap.
   virtual bool usesLongPress() const { return false; }
-  // Back: return true if handled; otherwise the screen history goes back.
+  // A long press that no control takes, at (x, y). Return true if used;
+  // otherwise it counts as a tap. Loop task.
+  virtual bool onLongPressAt(int16_t /*x*/, int16_t /*y*/) { return false; }
+  // After a touch reached a control or the frame (the action bar, a row).
+  virtual void onTouchRouted() {}
+  // While true, each touch frame (held frames too) goes to takeTouch()
+  // before the controls; return true there to take it (a selection's
+  // handles). Loop task.
+  virtual bool wantsTouchFirst() const { return false; }
+  virtual bool takeTouch(const freeink::ui::InputSnapshot& /*snap*/) { return false; }
+  // Back: return true if handled; otherwise the screen history goes back
+  // (or, opened over another activity, the screen closes).
   virtual bool onBack() { return false; }
   // Whether the Back action is live: a screen whose onBack() acts must say
   // so here. By default, whether the history has a screen behind this one.
   // Render task, like actionCount().
   virtual bool backEnabled() const;
-  // False: the app strip is drawn empty and takes no taps (the lock screen).
-  virtual bool appStripLive() const { return true; }
+  // False: the app strip is drawn empty and takes no taps (the lock screen,
+  // and screens opened over another activity, which it would close).
+  virtual bool appStripLive() const { return !openedOver; }
   // False: the status strip shows no marks, only the date, time and battery
   // (the lock screen). Render task.
   virtual bool showsStatusMarks() const { return true; }
   pim::ui::AppSlot appSlot() const { return currentApp; }
+  bool isOpenedOver() const { return openedOver; }
   // Whether the strip shows this screen's app slot selected. Screens under the
   // Launcher (Clock, Settings, ...) share the first slot's app but are not
   // Today, so only Today itself selects it.
@@ -238,6 +265,7 @@ class PimScreen : public Activity, protected UiAppHost {
 
   pim::ui::AppSlot currentApp;
   bool historyBehind = false;  // set on entry: the history has a screen behind this one
+  bool openedOver = false;     // see openOver()
   // Loop task: the UTC second of the last clock check.
   int64_t lastDueSecond = 0;
   // Loop task: when it last compared the strip with the clock.

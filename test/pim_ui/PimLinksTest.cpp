@@ -87,6 +87,23 @@ TEST(PimLinks, AttachableNotesAreRecentAndNotYetLinked) {
   EXPECT_EQ(notes[0], recent.id);
 }
 
+// Share, Add to: only the item shared from is left out; its linked items are offered.
+TEST(PimLinks, AddToKeepsLinkedItems) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item fence = store_test::withRoles("Fix fence", kRoleNote);
+  Item linked = store_test::withRoles("Linked", kRoleNote);
+  ASSERT_TRUE(s.store.createItem(fence));
+  ASSERT_TRUE(s.store.createItem(linked));
+  ASSERT_TRUE(s.store.attach(fence.id, linked.id));
+  const PVector<RecordId> notes = linkableItems(s.store, fence.id, kRoleNote, 10, false);
+  ASSERT_EQ(notes.size(), 1u);
+  EXPECT_EQ(notes[0], linked.id);
+  const PVector<RecordId> hits = linkableMatches(s.store, fence.id, PString("Linked"), kRoleNote, 10, false);
+  ASSERT_EQ(hits.size(), 1u);
+  EXPECT_EQ(hits[0], linked.id);
+}
+
 // A link each way between the same pair (as sync can leave) is one linked item, in the view and on Delete.
 TEST(PimLinks, TwoWayLinksCountOnce) {
   store_test::Device device;

@@ -1873,8 +1873,7 @@ to note gives back a few labels.
     build host) in a 64 px slot at the bar's right end while the clipboard
     has text; the three suggestions share the rest. Fields without typing
     aids show the icon alone.
-  - Share: the slot shows greyed and does nothing until 22.4
-    (`PimEditorActivity::share()`).
+  - Share: built in 22.4 (below); until then the slot was greyed.
   - Look Up: CrossPoint's `DictionaryWordSelectActivity` with no page
     behind it, given the query (`pim::ui::lookupQuery`: ends trimmed of
     punctuation, line breaks as spaces, at most 64 bytes). It opens the
@@ -1886,10 +1885,90 @@ to note gives back a few labels.
     editor is open. Lookups from a private item are not saved to CrossPoint's vocabulary
     history (owner, 2026-12-15): the record screens mark the editors they
     open for a private note, task, event or contact
-    (`keepLookupsPrivate()`), and `DictionaryWordSelectActivity` has an
+    (`editsItem()`), and `DictionaryWordSelectActivity` has an
     organiser-only `skipVocabulary()`; other lookups are saved as before
     when the setting is on. "Look Up" reuses the ungated `STR_LOOKUP`; one new label,
     `STR_PIM_SHARE`.
+- **As built (22.4-22.5, 2026-12-15):**
+  - Share is a screen, `ShareScreen`, opened over the editor or an item
+    view: the text's start on up to three lines, then Note, Task, Event and
+    Contact; a tap offers New or Add to in a popup. Back closes it. It is a
+    screen, not a popup, because the editor is not a `PimScreen` and has no
+    popups, and Add to needs the link search over it. Screens opened over
+    another activity (`PimScreen::openOver()`) close with Back and turn the
+    app strip off, which would otherwise close the editor below unsaved.
+  - The text rules are `lib/PimUi` `PimShare.*`, PC-tested: a new note as
+    `noteFromEditor`; a task or event title as one line of plain text
+    (markers hidden, lines joined) cut to 60 bytes at a word; a contact's
+    last word is the last name, the rest the first name; Add to puts the
+    text on a new line at the end of the body (the note, or the notes), CR
+    LF if the body uses it.
+  - New note or task: saved in the default notebook, private if the text
+    came from a private item, then "Done" (`STR_DONE`), and Share closes.
+    New event: today, all day (the date picker first when there is no
+    clock). New event or contact: its view opens over Share and Back from
+    it closes both; in that view New is greyed, Delete closes it, and page
+    turns leave the history alone.
+  - Nothing opened over the editor may leave it, or its unsaved text is
+    lost: a `PimScreen` pushed from one opened over is opened over too
+    (`PimScreen::startActivityForResult`, through an organiser-only
+    `Activity::openOver()`), so the link search, date picker and the new
+    item's view are covered. Opened over, the app strip is off, button
+    actions other than Previous, Next and Jump to today do nothing, the
+    Home gesture is taken, linked rows don't open, Link goes straight to
+    Existing, and a change to one date of a repeating event changes the
+    series (its copy could not be shown in place).
+  - Auto-sleep: on the organiser build `ActivityManager::preventAutoSleep()`
+    asks every activity on the stack, so the editor below Share or Look Up
+    still keeps the device awake. The default build is unchanged.
+  - Add to: `LinkSearchScreen` for that kind, leaving out only the item the
+    text came from (the view's, or the editor's through
+    `PimEditorActivity::editsItem()`); its linked items are offered; done
+    tasks are left out as in Link. The editor offers Share only when the
+    selection has plain text.
+  - Item views (owner, 2026-12-15: "handles now"): a long press on a word
+    of the title, a line's value or the notes selects it white on black,
+    with the editor's handle under each end (`pim_text::drawSelectionHandle`
+    and `onSelectionHandle`, shared with `StyledTextArea`). Dragging a handle
+    moves that end across lines; the ends swap when they cross. A long press
+    on another word of the same block extends to it, across lines and
+    styles, so a selection can also be made without dragging. A selection
+    stays in one block: the title, one labelled value, or the notes (in the
+    note view, the body on the page shown). This is the simplest rule: the
+    labelled values are separate fields, and copying across them would mix
+    labels and values. Only what a line shows before a "..." can be picked,
+    and the band stays inside each line's shown text. The range rules are
+    `lib/PimUi` `PimViewSelection.*` (PC-tested): spans of text in one
+    joined string, blocks, the word at a press, extending, moving an end,
+    each span's part, and the text (lines joined with a space). The views
+    note each line or piece they draw (`PimRecordScreen::addWordSpan`, a
+    copy of the text, rebuilt each drawing), and the loop task measures as
+    it was drawn.
+  - While text is selected, the action bar is Back, Copy, Share, Look Up
+    (Look Up only with a dictionary). A tap on the content only ends the
+    selection, and does nothing else (owner, 2026-12-15); a long press off
+    any word does the same. Back and a page turn end it too. The handles
+    and these taps reach the view before its controls
+    (`PimScreen::wantsTouchFirst()` and `takeTouch()`).
+  - Look Up from a private item skips the vocabulary history. Add to from a
+    private item may pick any item (owner, 2026-12-15: "Any item"); the
+    text then belongs to that item and is learned for word suggestions like
+    any of its text.
+  - Share is offered only in editors of item text (owner, 2026-12-15): a
+    note's body and title, and task, event and contact fields, new items
+    included. Search, notebook, category and place names, alarm labels and
+    owner info have none. The callers mark item text with
+    `PimEditorActivity::editsItem()`.
+  - Home: on the organiser build the Home gesture or key does nothing while
+    an organiser editor is anywhere on the activity stack (the editor, Look
+    Up over it, nested editors, Share over it), as going home would drop
+    its unsaved text (`Activity::blocksHome()`). Known limit: the power
+    button's sleep and low-battery sleep still clear the stack and lose
+    unsaved editor text, as before.
+  - Book Share is task 27.5.
+  - One new label, `STR_PIM_ADD_TO` ("Add to"); the rest reuse
+    `STR_PIM_SHARE`, `STR_PIM_ROLE_*`, `STR_PIM_NEW`, `STR_DONE`,
+    `STR_PIM_COPY` and `STR_LOOKUP`.
 
 **Fields:**
 - Email: a simple suggester in the word strip: "@" after the first part,

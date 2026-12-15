@@ -52,9 +52,17 @@ class PimEditorActivity final : public Activity {
   // Date field: a "No year" key on the pad (contact dates, owner 2026-12-15).
   // Call before starting the activity.
   void offerNoYear() { noYearKey = true; }
-  // The text is a private item's: Look Up doesn't save to the vocabulary
-  // history (owner, 2026-12-15). Call before starting the activity.
-  void keepLookupsPrivate() { privateLookups = true; }
+  // The text is an item's (zero `id`: a new one): only then is Share
+  // offered (owner, 2026-12-15: not in search, names of notebooks,
+  // categories or places, labels or owner info), and Share leaves the item
+  // out of Add to. If it is private, Look Up doesn't save to the vocabulary
+  // history (owner, 2026-12-15) and items Share makes are private. Call
+  // before starting the activity.
+  void editsItem(const pim::RecordId& id, const bool isPrivate) {
+    itemText = true;
+    sourceItem = id;
+    privateItem = isPrivate;
+  }
   // Body mode: the caret starts at source byte `offset` (a tap on the note
   // view), with `emptyLines` added after the text when the tap was below it.
   // Call before starting the activity.
@@ -68,6 +76,7 @@ class PimEditorActivity final : public Activity {
   void loop() override;
   void render(RenderLock&&) override;
   bool preventAutoSleep() override { return true; }
+  bool blocksHome() const override { return true; }  // going home would drop the text
 
  private:
   struct Area {
@@ -112,9 +121,8 @@ class PimEditorActivity final : public Activity {
   bool wordAtCaret(size_t& start, size_t& end) const;
   // Opens CrossPoint's dictionary lookup over the editor. False if not started.
   bool lookUp(const char* text, size_t length);
-  // Share (design D39) is built in task 22.4; until then its slot is greyed.
-  static constexpr bool kShareBuilt = false;
-  bool share(const char* text, size_t length);
+  // Opens Share (design D39) over the editor with `text`. False if not started.
+  bool share(pim::PString text);
   // Under the render lock: Body mode, the caret to the end with `count` new lines.
   bool addEmptyLines(int count);
   // The clipboard icon's left edge in the bar, while it shows.
@@ -168,7 +176,9 @@ class PimEditorActivity final : public Activity {
   uint32_t startOffset = 0;
   int startEmptyLines = 0;
   bool hasDictionary = false;  // Look Up is offered
-  bool privateLookups = false;
+  bool itemText = false;  // see editsItem()
+  pim::RecordId sourceItem{};
+  bool privateItem = false;
   // Read by render() under the render lock.
   pim::PString suggestions[pim::ui::kSuggestions];
   size_t suggestionCount = 0;

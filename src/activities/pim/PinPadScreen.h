@@ -29,7 +29,7 @@ class PinPadScreen final : public PimScreen {
   // closing. Call before the screen is shown.
   void lockUntilPin(std::function<void()> onUnlock) { unlock = std::move(onUnlock); }
   int controlCentreTapBand() const override { return unlock ? 0 : PimScreen::controlCentreTapBand(); }
-  bool handleHomeGesture() override { return static_cast<bool>(unlock); }
+  bool handleHomeGesture() override { return static_cast<bool>(unlock) || PimScreen::handleHomeGesture(); }
 
  protected:
   const char* title() const override { return heading; }

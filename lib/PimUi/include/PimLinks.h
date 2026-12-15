@@ -23,14 +23,16 @@ PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id);
 // Items that can be linked to `id`: with one of `roles` (0: any role), not
 // trashed, not `id` itself and not already linked to it, most recently changed
 // first, at most `limit`. A done task is left out unless another of its roles
-// is wanted.
-PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, uint8_t roles, size_t limit);
+// is wanted. With `leaveOutLinked` false only `id` itself is left out (Share,
+// Add to).
+PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, uint8_t roles, size_t limit,
+                                bool leaveOutLinked = true);
 
 // The link search screen: the hits of `query` with one of `roles` (0: any)
 // that can be linked to `id`, by the same rules, in the store's search order,
 // at most `limit`. Done tasks are kept: the user asked for them by name.
 PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PString& query, uint8_t roles,
-                                  size_t limit);
+                                  size_t limit, bool leaveOutLinked = true);
 
 // Modify link, Remove link (spec "Removing a link"): removes every attached
 // link between `a` and `b`, either way; both items are kept. False if none

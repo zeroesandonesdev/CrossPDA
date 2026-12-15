@@ -442,6 +442,7 @@ void CalendarScreen::newTodo(const pim::RecordId& notebook, const bool floating)
     LOG_ERR("PIM", "OOM: new to-do keyboard");
     return;
   }
+  keyboard->editsItem(pim::RecordId{}, false);
   app.clearTapFlash();
   const uint32_t due = date;
   startActivityForResult(std::move(keyboard), [this, notebook, floating, due](const ActivityResult& result) {

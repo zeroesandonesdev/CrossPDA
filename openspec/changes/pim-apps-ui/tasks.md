@@ -175,8 +175,8 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 22.1 Tapping places the caret, in the editor and when opening it from a note's view, including empty ruled lines; verify the "Tapping text places the caret" scenarios in the emulator
 - [x] 22.2 Selection with handles; Cut, Copy, Paste, Share and Look Up in the word strip; the Paste icon; long press on a space for Paste (Details Copy stays); verify the `pim-text-entry` "Copy and paste" and "Selection actions" scenarios
 - [x] 22.3 Look Up with the organiser's dictionary and CrossPoint's definition screen, hidden without one; verify "Looking up a word in a note"
-- [ ] 22.4 Share (Note, Task, Event, Contact, then New or Add to; a new event or contact opens its editor and Back returns to the same place or book page); verify PC tests for the new-item and add-to text rules and the `Share` scenarios
-- [ ] 22.5 Long press on a word in note, task, event and contact views, with Copy, Share and Look Up in the action bar; verify in the emulator
+- [x] 22.4 Share (Note, Task, Event, Contact, then New or Add to; a new event or contact opens its editor and Back returns to the same place or book page); verify PC tests for the new-item and add-to text rules and the `Share` scenarios
+- [x] 22.5 Long press on a word in note, task, event and contact views, with Copy, Share and Look Up in the action bar; verify in the emulator
 
 ## 23. Calendar (D40; planned, not approved to build)
 

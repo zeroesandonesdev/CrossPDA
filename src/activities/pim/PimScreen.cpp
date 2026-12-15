@@ -36,6 +36,7 @@
 #include "PimTextRender.h"
 #include "RecentBooksStore.h"
 #include "activities/ActivityManager.h"
+#include "components/UiAppHelpers.h"
 
 namespace fui = freeink::ui;
 using pim::ui::AppSlot;
@@ -315,6 +316,7 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
     LOG_ERR("PIM", "OOM: new note editor");
     return;
   }
+  editor->editsItem(pim::RecordId{}, false);
   app.clearTapFlash();
   const AppSlot slot = pim::isZeroId(attachTo) ? AppSlot::Notes : appSlot();
   startActivityForResult(std::move(editor), [this, notebook, attachTo, slot](const ActivityResult& result) {
@@ -391,6 +393,9 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
     LOG_ERR("PIM", "OOM: new task keyboard");
     return;
   }
+  // A private task's new subtask is private too (owner, 2026-12-12), and so is its typing.
+  const pim::ItemSummary* parentSummary = subtask ? PIM_SERVICE.store().summary(parent) : nullptr;
+  keyboard->editsItem(pim::RecordId{}, parentSummary != nullptr && PIM_SERVICE.store().privateItem(*parentSummary));
   app.clearTapFlash();
   startActivityForResult(
       std::move(keyboard), [this, notebook, parent, subtask, attachTo](const ActivityResult& result) {
@@ -438,6 +443,7 @@ void PimScreen::newContact(const pim::RecordId& notebook, std::function<void(con
     LOG_ERR("PIM", "OOM: contact keyboard");
     return;
   }
+  keyboard->editsItem(pim::RecordId{}, false);
   app.clearTapFlash();
   startActivityForResult(
       std::move(keyboard), [this, notebook, onCreated = std::move(onCreated)](const ActivityResult& result) mutable {
@@ -451,6 +457,7 @@ void PimScreen::newContact(const pim::RecordId& notebook, std::function<void(con
           LOG_ERR("PIM", "OOM: contact keyboard");
           return;
         }
+        last->editsItem(pim::RecordId{}, false);
         startActivityForResult(std::move(last), [this, notebook, first = std::move(first),
                                                  onCreated = std::move(onCreated)](const ActivityResult& lastResult) {
           if (lastResult.isCancelled || !PIM_SERVICE.isOpen()) return;
@@ -554,6 +561,7 @@ void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& noteboo
     LOG_ERR("PIM", "OOM: new appointment keyboard");
     return;
   }
+  keyboard->editsItem(pim::RecordId{}, false);
   app.clearTapFlash();
   startActivityForResult(std::move(keyboard), [this, date, notebook, start, attachTo](const ActivityResult& result) {
     if (result.isCancelled) return;
@@ -630,13 +638,15 @@ void PimScreen::tickTask(const pim::ui::TaskRow& row, std::function<void()> relo
       tr(STR_PIM_LEAVE_OPEN));
 }
 
-void PimScreen::showMessage(const char* title, const char* message) {
+void PimScreen::showMessage(const char* title, const char* message, std::function<void()> onOk) {
   app.clearTapFlash();
   const char* options[] = {tr(STR_OK_BUTTON)};
   {
     RenderLock lock;  // render() reads the popup's strings
     if (!popup) popup = std::make_unique<OptionPopup>();
-    popup->showMessage(title, message, options, 1, 0, [](int) {});
+    popup->showMessage(title, message, options, 1, 0, [onOk = std::move(onOk)](int) {
+      if (onOk) onOk();
+    });
   }
   requestUpdate();
 }
@@ -659,8 +669,19 @@ void PimScreen::loop() {
   checkStrip();
   checkClockDue();
   if (popup && popup->handleInput(mappedInput, [this] { requestUpdate(); })) return;
-  auto route = routeTouch(mappedInput, usesLongPress());
+  TouchRoute route;
+  if (wantsTouchFirst() && routingReady()) {
+    route.snap = touchSnapshotFrom(mappedInput, usesLongPress());
+    if (takeTouch(route.snap)) return;
+    if (route.snap.touchPressed || route.snap.touchReleased) {
+      route.routed = true;
+      route.event = this->route(route.snap);
+    }
+  } else {
+    route = routeTouch(mappedInput, usesLongPress());
+  }
   if (route.routed && !route.event && route.snap.longPress && route.snap.touchReleased) {
+    if (onLongPressAt(route.snap.touchX, route.snap.touchY)) return;
     // A long press where nothing takes one counts as a tap, so a screen with
     // long-press rows treats every other control as one without them.
     fui::InputSnapshot tap = route.snap;
@@ -668,6 +689,7 @@ void PimScreen::loop() {
     route.event = this->route(tap);
   }
   if (route.routed && app.invalidated()) requestUpdate();
+  if (route.event) onTouchRouted();
   if (route) return;
   const pim::ui::ButtonAction action = pressedButtonAction();
   if (action != pim::ui::ButtonAction::None) {
@@ -680,10 +702,14 @@ void PimScreen::loop() {
 void PimScreen::goBack() {
   app.clearTapFlash();  // Back leaves the screen or changes its level
   if (onBack()) return;
+  if (openedOver) {
+    finish();
+    return;
+  }
   PimNavigation::back(renderer, mappedInput);
 }
 
-bool PimScreen::backEnabled() const { return historyBehind; }
+bool PimScreen::backEnabled() const { return historyBehind || openedOver; }
 
 pim::ui::ButtonAction PimScreen::pressedButtonAction() {
   using pim::ui::PimButton;
@@ -718,6 +744,11 @@ pim::ui::ButtonAction PimScreen::pressedButtonAction() {
 void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
   using pim::ui::ButtonAction;
   LOG_DBG("PIM", "Button action %u", static_cast<unsigned>(action));
+  // Opened over another activity: only what stays on this screen.
+  if (openedOver && action != ButtonAction::Previous && action != ButtonAction::Next &&
+      action != ButtonAction::JumpToToday) {
+    return;
+  }
   if (onButtonAction(action)) return;
   switch (action) {
     case ButtonAction::Launcher:

@@ -66,8 +66,8 @@ bool canLink(const ItemSummary& summary, const RecordId& id, const PVector<Recor
 }  // namespace
 
 PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PString& query, const uint8_t roles,
-                                  const size_t limit) {
-  const PVector<RecordId> linked = attachedTo(store, id);
+                                  const size_t limit, const bool leaveOutLinked) {
+  const PVector<RecordId> linked = leaveOutLinked ? attachedTo(store, id) : PVector<RecordId>();
   PVector<RecordId> items;
   for (const PimStore::SearchHit& hit : store.search(query)) {
     if (items.size() >= limit) break;
@@ -79,8 +79,9 @@ PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PSt
   return items;
 }
 
-PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, const uint8_t roles, const size_t limit) {
-  const PVector<RecordId> linked = attachedTo(store, id);
+PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, const uint8_t roles, const size_t limit,
+                                const bool leaveOutLinked) {
+  const PVector<RecordId> linked = leaveOutLinked ? attachedTo(store, id) : PVector<RecordId>();
   // The newest `limit` kept in order as the items go by: one pass, no copy of the store.
   struct Candidate {
     RecordId id;

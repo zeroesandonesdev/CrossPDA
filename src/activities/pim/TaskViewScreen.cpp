@@ -294,11 +294,7 @@ void TaskViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
     const char* shownTitle = taskTitle.empty() ? tr(STR_PIM_UNTITLED) : taskTitle.c_str();
     screen.frame().hit(fui::Rect{titleX, y, static_cast<int16_t>(content.x + content.width - titleX), headingHeight},
                        kFieldAction, kTitleField, fui::InputTouch);
-    renderer.drawText(kTitleFont, titleX, y,
-                      renderer.truncatedText(kTitleFont, shownTitle, static_cast<int16_t>(left + width - titleX),
-                                             EpdFontFamily::BOLD)
-                          .c_str(),
-                      true, EpdFontFamily::BOLD);
+    drawViewTitle(kTitleFont, titleX, y, static_cast<int16_t>(left + width - titleX), shownTitle);
     y = static_cast<int16_t>(y + headHeight);
   }
 

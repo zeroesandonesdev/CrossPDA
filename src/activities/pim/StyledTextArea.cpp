@@ -12,8 +12,7 @@ using pim::ui::StyledRow;
 
 namespace {
 
-constexpr int kHandle = 12;       // a selection end's handle: a bar under it
-constexpr int kHandleReach = 24;  // how near a touch counts as on a handle
+using pim_text::kHandle;
 
 bool isSpace(const char c) { return c == ' ' || c == '\t'; }
 
@@ -253,9 +252,7 @@ bool StyledTextArea::handleAt(const int px, const int py, bool& startEnd) const 
     int y = 0;
     int h = 0;
     if (!placeOf(start ? text.selectionStart() : text.selectionEnd(), x, y, h)) continue;
-    const int cx = x;
-    const int cy = y + h + kHandle / 2;
-    if (std::abs(px - cx) <= kHandleReach && std::abs(py - cy) <= kHandleReach) {
+    if (pim_text::onSelectionHandle(x, y, h, px, py)) {
       startEnd = start;
       return true;
     }
@@ -355,8 +352,8 @@ void StyledTextArea::draw() const {
     return;
   }
   // Handles under the selection's ends, for dragging.
-  if (placeOf(text.selectionStart(), x, y, h)) renderer.fillRect(x - kHandle / 2, y + h, kHandle, kHandle / 2, true);
-  if (placeOf(text.selectionEnd(), x, y, h)) renderer.fillRect(x - kHandle / 2, y + h, kHandle, kHandle / 2, true);
+  if (placeOf(text.selectionStart(), x, y, h)) pim_text::drawSelectionHandle(renderer, x, y, h);
+  if (placeOf(text.selectionEnd(), x, y, h)) pim_text::drawSelectionHandle(renderer, x, y, h);
 }
 
 #endif  // CROSSPDA_PIM

@@ -142,6 +142,13 @@ void ActivityManager::loop() {
       if (currentActivity->handleHomeGesture()) {
         return;
       }
+#if CROSSPDA_PIM
+      // An organiser editor below (or this one) would lose its text.
+      if (currentActivity->blocksHome()) return;
+      for (const auto& below : stackActivities) {
+        if (below && below->blocksHome()) return;
+      }
+#endif
       goHome();
       return;
     }
@@ -449,7 +456,17 @@ void ActivityManager::popActivity() {
   pendingAction = PendingAction::Pop;
 }
 
-bool ActivityManager::preventAutoSleep() const { return currentActivity && currentActivity->preventAutoSleep(); }
+bool ActivityManager::preventAutoSleep() const {
+  if (currentActivity && currentActivity->preventAutoSleep()) return true;
+#if CROSSPDA_PIM
+  // An organiser editor under Share or Look Up holds unsaved text, and sleep
+  // would clear the stack.
+  for (const auto& below : stackActivities) {
+    if (below && below->preventAutoSleep()) return true;
+  }
+#endif
+  return false;
+}
 
 bool ActivityManager::requiresExclusiveStorageLoop() const {
   return currentActivity && currentActivity->requiresExclusiveStorageLoop();

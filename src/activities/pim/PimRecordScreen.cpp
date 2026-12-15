@@ -5,22 +5,31 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimClipboard.h>
 #include <PimEventEdit.h>
 #include <PimNoteEdit.h>
 #include <PimNotebookPicker.h>
+#include <PimSettings.h>
 #include <PimTrash.h>
+#include <PimViewSelection.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "CrossPointSettings.h"
 #include "LinkSearchScreen.h"
 #include "PimEditorActivity.h"
 #include "PimListIcons.h"
 #include "PimNavigation.h"
 #include "PimService.h"
+#include "PimTextRender.h"
+#include "ShareScreen.h"
+#include "activities/reader/DictionaryWordSelectActivity.h"
+#include "components/UiAppHelpers.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -30,6 +39,10 @@ PimRecordScreen::PimRecordScreen(std::string name, GfxRenderer& renderer, Mapped
     : PimScreen(std::move(name), renderer, mappedInput, app), item(item) {}
 
 const char* PimRecordScreen::actionLabel(const uint8_t index) const {
+  if (selection.active) {
+    const char* labels[] = {tr(STR_PIM_COPY), tr(STR_PIM_SHARE), tr(STR_LOOKUP)};
+    return index < 3 ? labels[index] : "";
+  }
   switch (index) {
     case kNew:
       return tr(STR_PIM_NEW);
@@ -40,7 +53,11 @@ const char* PimRecordScreen::actionLabel(const uint8_t index) const {
   }
 }
 
-bool PimRecordScreen::actionEnabled(const uint8_t index) const { return found; }
+// New is off in a view opened over Share: it would leave the screens below.
+bool PimRecordScreen::actionEnabled(const uint8_t index) const {
+  if (selection.active) return true;
+  return found && !(index == kNew && isOpenedOver());
+}
 
 bool PimRecordScreen::recordPrivate() const {
   const pim::PimStore& store = PIM_SERVICE.store();
@@ -49,6 +66,10 @@ bool PimRecordScreen::recordPrivate() const {
 }
 
 void PimRecordScreen::onAction(const uint8_t index) {
+  if (selection.active) {
+    selectionAction(index);
+    return;
+  }
   if (!found) return;
   switch (index) {
     case kNew:
@@ -109,8 +130,16 @@ void PimRecordScreen::confirmDelete() {
       LOG_ERR("PIM", "Not moved to Trash");
       return;
     }
-    if (!PimNavigation::back(renderer, mappedInput)) PimNavigation::openApp(renderer, mappedInput, appSlot());
+    leaveDeleted();
   });
+}
+
+void PimRecordScreen::leaveDeleted() {
+  if (isOpenedOver()) {
+    finish();
+    return;
+  }
+  if (!PimNavigation::back(renderer, mappedInput)) PimNavigation::openApp(renderer, mappedInput, appSlot());
 }
 
 namespace {
@@ -235,8 +264,9 @@ void PimRecordScreen::onLinkedEvent(const fui::ActionEvent& event, void* user) {
 }
 
 // Spec pim-navigation "Following a link": pushed in the current app, so Back returns here.
+// Not from a view opened over Share: it would leave the screens below.
 void PimRecordScreen::openLinked(const pim::RecordId& id, const uint8_t role) {
-  if (!PIM_SERVICE.isOpen()) return;
+  if (!PIM_SERVICE.isOpen() || isOpenedOver()) return;
   const pim::ItemSummary* summary = PIM_SERVICE.store().summary(id);
   if (!summary || summary->is(pim::ItemSummary::kTrashed) || !(summary->roles & role)) {
     reload();
@@ -283,6 +313,10 @@ uint32_t todayOrZero() {
 
 // Spec "Link offers New and Existing" (design D40).
 void PimRecordScreen::showLink() {
+  if (isOpenedOver()) {  // New opens the new item, leaving the screens below
+    chooseItem(tr(STR_PIM_LINK), 0, [this](const pim::RecordId& chosen) { linkHere(chosen); });
+    return;
+  }
   const char* options[] = {tr(STR_PIM_NEW), tr(STR_PIM_EXISTING)};
   showOptions(tr(STR_PIM_LINK), options, 2, 0, [this](const int choice) {
     if (choice == 0) newLinked();
@@ -381,7 +415,7 @@ void PimRecordScreen::editTitle(const pim::PString& current) {
     LOG_ERR("PIM", "OOM: title keyboard");
     return;
   }
-  if (recordPrivate()) keyboard->keepLookupsPrivate();
+  keyboard->editsItem(item, recordPrivate());
   app.clearTapFlash();
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (result.isCancelled) return;
@@ -501,9 +535,11 @@ bool PimRecordScreen::turnPage(const int delta) {
     if (next < 0 || next >= pageCount) return false;
     viewPage = static_cast<uint16_t>(next);
   }
+  clearWordSelection();
   pim::ui::ScrollAnchor anchor;
   anchor.time = viewPage;
-  if (!PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
+  // Opened over Share, the history's top is another screen's.
+  if (!isOpenedOver() && !PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
   requestUpdate();
   return true;
 }
@@ -587,7 +623,9 @@ void PimRecordScreen::drawLabelled(UiScreen& screen, const fui::Rect row, const 
     target.text(fui::Rect{left, static_cast<int16_t>(row.y + bodyHeight - smallHeight), kLabelWidth, smallHeight},
                 text, small);
   }
-  target.text(fui::Rect{valueX, row.y, valueWidth, bodyHeight}, value, body);
+  const fui::Rect valueRect{valueX, row.y, valueWidth, bodyHeight};
+  target.text(valueRect, value, body);
+  addWordSpan(valueRect, value, strlen(value), body);
 }
 
 namespace {
@@ -636,6 +674,365 @@ void PimRecordScreen::drawNoteLine(UiScreen& screen, const fui::Rect row, const 
   std::copy(text.c_str() + at.start, text.c_str() + at.start + length, shown);
   shown[length] = '\0';
   screen.target().text(box, shown, screen.theme().smallText);
+  addWordSpan(box, shown, length, screen.theme().smallText, SpanGroup::Notes);
+}
+
+// ---- Selecting text ----
+
+namespace {
+constexpr char kEllipsis[] = "\xe2\x80\xa6";  // what GfxRenderer::truncatedText() ends a cut text with
+}  // namespace
+
+void PimRecordScreen::addWordSpan(const int16_t x, const int16_t y, const int16_t height, const char* text,
+                                  const size_t length, const int fontId, const EpdFontFamily::Style style,
+                                  const SpanGroup group) {
+  SpanDraw draw;
+  draw.fontId = fontId;
+  draw.style = static_cast<uint8_t>(style);
+  draw.x = x;
+  addSpan(draw, y, height, text, length, group);
+}
+
+void PimRecordScreen::addWordSpan(const fui::Rect rect, const char* text, const size_t length,
+                                  const fui::TextStyle& style, const SpanGroup group) {
+  SpanDraw draw;
+  draw.uiStyle = style;
+  draw.ui = true;
+  draw.x = rect.x;
+  draw.maxWidth = rect.width;  // the UI target cuts the text to its rect
+  addSpan(draw, rect.y, rect.height, text, length, group);
+}
+
+void PimRecordScreen::addSpan(const SpanDraw& draw, const int16_t y, const int16_t height, const char* text,
+                              size_t length, const SpanGroup group) {
+  if (!spansOpen) {  // the first span of this drawing: the last drawing's go
+    spans.clear();
+    spanDraws.clear();
+    spanText.clear();
+    spansOpen = true;
+    lastGroup = SpanGroup::Own;
+  }
+  length = pim::ui::utf8Cut(text, length, kSpanMax);  // past this, a line runs off the screen
+  if (length == 0) return;
+  char shown[kSpanMax + 1];
+  std::copy(text, text + length, shown);
+  shown[length] = '\0';
+  const int width = draw.ui ? makeUiTarget(renderer).measureText(draw.uiStyle.font, shown, draw.uiStyle).width
+                            : renderer.getTextWidth(draw.fontId, shown, static_cast<EpdFontFamily::Style>(draw.style));
+  pim::ui::SelectSpan span;
+  span.offset = static_cast<uint32_t>(spanText.size());
+  span.length = static_cast<uint16_t>(length);
+  span.x = draw.x;
+  span.width = static_cast<int16_t>(std::min<int>(width, draw.maxWidth));
+  const bool continues = !spans.empty() && group != SpanGroup::Own && group == lastGroup;
+  span.block = continues ? spans.back().block : static_cast<uint16_t>(spans.empty() ? 0 : spans.back().block + 1);
+  span.y = y;
+  span.height = height;
+  lastGroup = group;
+  spanText.append(text, length);
+  spans.push_back(span);
+  spanDraws.push_back(draw);
+}
+
+void PimRecordScreen::drawViewTitle(const int fontId, const int16_t x, const int16_t y, const int16_t width,
+                                    const char* title) {
+  const std::string shown = renderer.truncatedText(fontId, title, width, EpdFontFamily::BOLD);
+  renderer.drawText(fontId, x, y, shown.c_str(), true, EpdFontFamily::BOLD);
+  // A cut title ends in "…", which is not the title's text.
+  size_t length = shown.size();
+  if (shown != title && length >= sizeof(kEllipsis) - 1 &&
+      shown.compare(length - (sizeof(kEllipsis) - 1), sizeof(kEllipsis) - 1, kEllipsis) == 0) {
+    length -= sizeof(kEllipsis) - 1;
+  }
+  addWordSpan(x, y, static_cast<int16_t>(renderer.getLineHeight(fontId)), shown.c_str(), length, fontId,
+              EpdFontFamily::BOLD);
+}
+
+int PimRecordScreen::spanWidth(const size_t i, const char* text, const fui::DrawTarget& target) const {
+  const SpanDraw& draw = spanDraws[i];
+  if (draw.ui) return target.measureText(draw.uiStyle.font, text, draw.uiStyle).width;
+  return renderer.getTextWidth(draw.fontId, text, static_cast<EpdFontFamily::Style>(draw.style));
+}
+
+template <typename Visit>
+void PimRecordScreen::forEachChar(const size_t i, const fui::DrawTarget& target, Visit visit) const {
+  const pim::ui::SelectSpan& span = spans[i];
+  const SpanDraw& draw = spanDraws[i];
+  char line[kSpanMax + 1];
+  std::copy(spanText.data() + span.offset, spanText.data() + span.offset + span.length, line);
+  line[span.length] = '\0';
+  int limit = spanWidth(i, line, target);
+  if (limit > draw.maxWidth) limit = draw.maxWidth - spanWidth(i, kEllipsis, target);
+  int left = 0;
+  for (size_t next = 0; next < span.length;) {
+    const size_t at = next;
+    ++next;
+    while (next < span.length && (static_cast<uint8_t>(line[next]) & 0xC0) == 0x80) ++next;
+    const char kept = line[next];
+    line[next] = '\0';
+    const int right = spanWidth(i, line, target);
+    line[next] = kept;
+    if (right > limit) return;  // cut off
+    if (!visit(at, next, draw.x + left, draw.x + right)) return;
+    left = right;
+  }
+}
+
+uint32_t PimRecordScreen::spanByteAt(const size_t i, const int x, const fui::DrawTarget& target) const {
+  uint32_t pos = 0;
+  forEachChar(i, target, [&](const size_t at, const size_t next, const int left, const int right) {
+    if (x < (left + right) / 2) {
+      pos = static_cast<uint32_t>(at);
+      return false;
+    }
+    pos = static_cast<uint32_t>(next);
+    return true;
+  });
+  return spans[i].offset + pos;
+}
+
+bool PimRecordScreen::onLongPressAt(const int16_t x, const int16_t y) {
+  dragging = false;  // a long press ends any contact
+  if (!found) return false;
+  const fui::GfxRendererTarget target = makeUiTarget(renderer);
+  bool picked = false;
+  {
+    RenderLock lock;  // the spans are the render task's
+    for (size_t i = 0; i < spans.size(); ++i) {
+      const pim::ui::SelectSpan& span = spans[i];
+      if (y < span.y || y >= span.y + span.height || x < spanDraws[i].x) continue;
+      // The character under the finger, and where the shown text ends.
+      size_t pos = SIZE_MAX;
+      size_t shownEnd = 0;
+      forEachChar(i, target, [&](const size_t at, const size_t next, int, const int right) {
+        shownEnd = next;
+        if (pos == SIZE_MAX && right > x) pos = at;
+        return true;
+      });
+      if (pos == SIZE_MAX) continue;
+      pim::ui::ViewSelection grown = selection;
+      if (!pim::ui::pressWord(spanText.data(), spans.data(), spans.size(), i, static_cast<uint32_t>(pos), grown)) {
+        continue;
+      }
+      // A word running into a "...": only its shown part.
+      const uint32_t limit = span.offset + static_cast<uint32_t>(shownEnd);
+      if (grown.end > limit && grown.start < limit && grown.end <= span.offset + span.length) grown.end = limit;
+      selection = grown;
+      pim::ui::selectionText(spanText.data(), spans.data(), spans.size(), selection, selectedWord);
+      hasDictionary = SETTINGS.dictionaryName[0] != '\0';
+      picked = true;
+      break;
+    }
+  }
+  if (!picked) {
+    if (!selection.active) return false;
+    clearWordSelection();  // not on a word: like a tap, it only ends the selection
+    return true;
+  }
+  app.clearTapFlash();
+  requestUpdate();
+  return true;
+}
+
+// Owner, 2026-12-15: while text is selected, a tap on the content only ends
+// the selection; the handles drag; the action bar and the strip work as ever.
+bool PimRecordScreen::takeTouch(const fui::InputSnapshot& snap) {
+  if (snap.longPress) {  // onLongPressAt(); the contact has ended
+    dragging = false;
+    return false;
+  }
+  if (dragging) {
+    if (snap.touchHeld) {
+      const fui::GfxRendererTarget target = makeUiTarget(renderer);
+      {
+        RenderLock lock;
+        const size_t i = pim::ui::blockSpanAt(spans.data(), spans.size(), selection.block, snap.touchX,
+                                              static_cast<int16_t>(snap.touchY - pim_text::kHandleReach));
+        if (i == SIZE_MAX) return true;
+        const uint32_t to = spanByteAt(i, snap.touchX, target);
+        const uint32_t before = selection.start;
+        const uint32_t after = selection.end;
+        dragStart = pim::ui::moveSelectionEnd(selection, dragStart, to);
+        if (selection.start == before && selection.end == after) return true;
+        pim::ui::selectionText(spanText.data(), spans.data(), spans.size(), selection, selectedWord);
+      }
+      requestUpdate();
+      return true;
+    }
+    if (snap.touchReleased) dragging = false;
+    return true;
+  }
+  const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
+                                                    static_cast<int16_t>(renderer.getScreenHeight()));
+  const fui::Rect content{frame.content.x, frame.content.y, frame.content.width, frame.content.height};
+  const bool inContent = snap.touchX >= content.x && snap.touchX < content.right() && snap.touchY >= content.y &&
+                         snap.touchY < content.bottom();
+  if (snap.touchPressed) {
+    {
+      RenderLock lock;
+      for (int end = 0; end < 2; ++end) {
+        const HandlePlace& place = handles[end];
+        if (place.shown &&
+            pim_text::onSelectionHandle(place.x, place.y, place.height, snap.touchX, snap.touchY)) {
+          dragging = true;
+          dragStart = end == 0;
+          return true;
+        }
+      }
+    }
+    return inContent;  // no press flash on a control the tap won't reach
+  }
+  if (snap.touchReleased && inContent) {
+    app.clearTapFlash();
+    clearWordSelection();
+    return true;
+  }
+  return false;
+}
+
+void PimRecordScreen::clearWordSelection() {
+  dragging = false;
+  if (!selection.active) return;
+  {
+    RenderLock lock;
+    selection.active = false;
+    selectedWord.clear();
+  }
+  requestUpdate();
+}
+
+bool PimRecordScreen::onBack() {
+  if (!selection.active) return false;
+  clearWordSelection();
+  return true;
+}
+
+bool PimRecordScreen::backEnabled() const { return selection.active || PimScreen::backEnabled(); }
+
+// The selection white on black, as the editor shows one: each line's
+// selected characters drawn again over a black band, inside what the line
+// shows; then a handle at each end.
+void PimRecordScreen::renderOverlay() {
+  if (!spansOpen) {  // nothing was drawn to pick from
+    spans.clear();
+    spanDraws.clear();
+    spanText.clear();
+  }
+  spansOpen = false;
+  handles[0].shown = false;
+  handles[1].shown = false;
+  if (!selection.active) return;
+  fui::GfxRendererTarget target = makeUiTarget(renderer);
+  // The shown part of span i's selection: its bytes and screen edges.
+  const auto shownPart = [&](const size_t i, uint16_t& from, size_t& to, int& left, int& right) {
+    uint16_t end = 0;
+    if (!pim::ui::selectedPart(selection, spans[i], from, end)) return false;
+    left = INT16_MAX;
+    right = INT16_MIN;
+    to = from;
+    forEachChar(i, target, [&](const size_t at, const size_t next, const int charLeft, const int charRight) {
+      if (at >= from && next <= end) {
+        left = std::min(left, charLeft);
+        right = std::max(right, charRight);
+        to = next;
+      }
+      return next < end;
+    });
+    return left < right;
+  };
+  // One black band a line, from its first selected character to its last,
+  // the spaces between pieces included.
+  for (size_t i = 0; i < spans.size();) {
+    const int16_t lineY = spans[i].y;
+    int bandLeft = INT16_MAX;
+    int bandRight = INT16_MIN;
+    int16_t bandHeight = 0;
+    size_t next = i;
+    for (; next < spans.size() && spans[next].y == lineY; ++next) {
+      uint16_t from = 0;
+      size_t to = 0;
+      int left = 0;
+      int right = 0;
+      if (!shownPart(next, from, to, left, right)) continue;
+      bandLeft = std::min(bandLeft, left);
+      bandRight = std::max(bandRight, right);
+      bandHeight = std::max(bandHeight, spans[next].height);
+      // The block's spans come in reading order: the first part starts it, the last ends it.
+      if (!handles[0].shown) handles[0] = HandlePlace{static_cast<int16_t>(left), lineY, spans[next].height, true};
+      handles[1] = HandlePlace{static_cast<int16_t>(right), lineY, spans[next].height, true};
+    }
+    if (bandLeft < bandRight) renderer.fillRect(bandLeft, lineY, bandRight - bandLeft, bandHeight, true);
+    i = next;
+  }
+  // The selected characters again, white on the bands.
+  for (size_t i = 0; i < spans.size(); ++i) {
+    uint16_t from = 0;
+    size_t to = 0;
+    int left = 0;
+    int right = 0;
+    if (!shownPart(i, from, to, left, right)) continue;
+    const pim::ui::SelectSpan& span = spans[i];
+    const SpanDraw& draw = spanDraws[i];
+    char part[kSpanMax + 1];
+    std::copy(spanText.data() + span.offset + from, spanText.data() + span.offset + to, part);
+    part[to - from] = '\0';
+    if (draw.ui) {
+      fui::TextStyle style = draw.uiStyle;
+      style.color = fui::Color::White;
+      target.text(fui::Rect{static_cast<int16_t>(left), span.y, static_cast<int16_t>(right - left + 8), span.height},
+                  part, style);
+    } else {
+      renderer.drawText(draw.fontId, left, span.y, part, false, static_cast<EpdFontFamily::Style>(draw.style));
+    }
+  }
+  for (const HandlePlace& place : handles) {
+    if (place.shown) pim_text::drawSelectionHandle(renderer, place.x, place.y, place.height);
+  }
+}
+
+void PimRecordScreen::selectionAction(const uint8_t index) {
+  switch (index) {
+    case 0:
+      PIM_SERVICE.setClipboard(selectedWord.data(), selectedWord.size());
+      return;
+    case 1:
+      shareSelection();
+      return;
+    case 2:
+      lookUpSelection();
+      return;
+    default:
+      return;
+  }
+}
+
+void PimRecordScreen::shareSelection() {
+  auto share =
+      makeUniqueNoThrow<ShareScreen>(renderer, mappedInput, appSlot(), selectedWord, item, recordPrivate());
+  if (!share) {
+    LOG_ERR("PIM", "OOM: Share");
+    showMessage(tr(STR_PIM_SHARE), tr(STR_MEMORY_ERROR));
+    return;
+  }
+  app.clearTapFlash();
+  startActivityForResult(std::move(share), [this](const ActivityResult&) { reload(); });  // it may have added here
+}
+
+void PimRecordScreen::lookUpSelection() {
+  std::string query;
+  if (!hasDictionary || !pim::ui::lookupQuery(selectedWord.data(), selectedWord.size(), query)) return;
+  auto lookup =
+      makeUniqueNoThrow<DictionaryWordSelectActivity>(renderer, mappedInput, nullptr, 0, 0, std::move(query));
+  if (!lookup) {
+    LOG_ERR("PIM", "OOM: Look Up");
+    return;
+  }
+  if (recordPrivate()) lookup->skipVocabulary();  // owner, 2026-12-15
+  app.clearTapFlash();
+  startActivityForResult(std::move(lookup), [this](const ActivityResult&) {
+    PIM_SERVICE.recheckWordSources();  // a lookup may have built the index suggestions need
+    requestUpdate();
+  });
 }
 
 #endif  // CROSSPDA_PIM

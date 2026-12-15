@@ -31,7 +31,10 @@ class TaskViewScreen final : public PimRecordScreen {
   void reload() override { load(); }
   void onEnterScreen() override;
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
-  void renderOverlay() override { rowsDrawn = true; }
+  void renderOverlay() override {
+    PimRecordScreen::renderOverlay();
+    rowsDrawn = true;
+  }
 
  private:
   static constexpr freeink::ui::ActionId kTickAction = kFirstScreenAction;      // value: -1 = the task, else a subtask

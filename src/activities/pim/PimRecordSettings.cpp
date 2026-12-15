@@ -625,7 +625,7 @@ void PimRecordScreen::editLocation() {
     LOG_ERR("PIM", "OOM: location keyboard");
     return;
   }
-  if (recordPrivate()) keyboard->keepLookupsPrivate();
+  keyboard->editsItem(item, recordPrivate());
   app.clearTapFlash();
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     if (result.isCancelled) return;

@@ -158,7 +158,7 @@ void NoteViewScreen::edit(const EditPart part, const uint32_t offset, const int 
     return;
   }
   if (part == EditPart::Body && offset != UINT32_MAX) created->startAt(offset, emptyLines);
-  if (recordPrivate()) created->keepLookupsPrivate();
+  created->editsItem(item, recordPrivate());
   std::unique_ptr<Activity> editor = std::move(created);
   app.clearTapFlash();
   startActivityForResult(std::move(editor), [this, part](const ActivityResult& result) {
@@ -281,7 +281,9 @@ void NoteViewScreen::turnPage(const uint32_t to) {
   // The anchor's time holds the page's first source byte (a note has no timeline).
   pim::ui::ScrollAnchor anchor;
   anchor.time = offset;
-  if (!PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
+  // Opened over Share, the history's top is another screen's.
+  if (!isOpenedOver() && !PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
+  clearWordSelection();
   app.clearTapFlash();
   requestUpdate();
 }
@@ -342,9 +344,7 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
 
   if (page == 0) {
     const char* shown = noteTitle.empty() ? tr(STR_PIM_UNTITLED) : noteTitle.c_str();
-    renderer.drawText(kTitleFont, left, top,
-                      renderer.truncatedText(kTitleFont, shown, width, EpdFontFamily::BOLD).c_str(), true,
-                      EpdFontFamily::BOLD);
+    drawViewTitle(kTitleFont, left, top, width, shown);
     if (source[0]) {
       renderer.drawText(SMALL_FONT_ID, left, top + titleHeight,
                         renderer.truncatedText(SMALL_FONT_ID, source, width).c_str());
@@ -393,7 +393,7 @@ void NoteViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   }
 }
 
-void NoteViewScreen::drawLine(const LaidLine& line, const int16_t left, const int16_t top) const {
+void NoteViewScreen::drawLine(const LaidLine& line, const int16_t left, const int16_t top) {
   const pim::ui::MarkdownBlock& block = parsed.blocks[line.block];
   const int fontId = fontFor(pim::ui::blockFont(block));
   const int y = top + line.y;
@@ -411,6 +411,10 @@ void NoteViewScreen::drawLine(const LaidLine& line, const int16_t left, const in
     }
     const int x = left + piece.x;
     renderer.drawText(fontId, x, y, text, true, fontStyle(piece.style));
+    if (piece.kind == pim::ui::RunKind::Text) {
+      addWordSpan(static_cast<int16_t>(x), static_cast<int16_t>(y), line.height, text, strlen(text), fontId,
+                  fontStyle(piece.style), SpanGroup::NoteBody);
+    }
     if (piece.style & pim::ui::kStyleUnderline) renderer.drawLine(x, underlineY, x + piece.width, underlineY);
   }
 }

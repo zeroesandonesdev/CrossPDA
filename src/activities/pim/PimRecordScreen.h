@@ -2,11 +2,13 @@
 
 #if CROSSPDA_PIM
 
+#include <EpdFontFamily.h>
 #include <PimContacts.h>
 #include <PimEventEdit.h>
 #include <PimLinks.h>
 #include <PimTaskEdit.h>
 #include <PimViewPages.h>
+#include <PimViewSelection.h>
 
 #include <algorithm>
 #include <atomic>
@@ -34,7 +36,8 @@ class PimRecordScreen : public PimScreen {
   enum RecordAction : uint8_t { kNew, kDelete, kDetails };
 
   bool filtersByNotebook() const override { return false; }
-  uint8_t actionCount() const override { return 3; }
+  // While a word is selected: Copy, Share and Look Up (with a dictionary).
+  uint8_t actionCount() const override { return selection.active && !hasDictionary ? 2 : 3; }
   const char* actionLabel(uint8_t index) const override;
   bool actionEnabled(uint8_t index) const override;
   void onAction(uint8_t index) override;
@@ -67,7 +70,8 @@ class PimRecordScreen : public PimScreen {
   void showLink();
   // Long presses reach the linked rows (Modify link); every other control
   // takes them as taps (PimScreen::loop()).
-  bool usesLongPress() const override { return true; }
+  // Not while a handle is dragged: a long press would end the contact unseen.
+  bool usesLongPress() const override { return !dragging; }
 
   // ---- Pages and labelled lines (design D40; 19.5: every view whose content
   // runs over pages with Previous and Next) ----
@@ -204,6 +208,37 @@ class PimRecordScreen : public PimScreen {
   pim::RecordId notebook;  // loop task: where New puts a new item
   bool found = false;      // the item exists; written under RenderLock
 
+  // ---- Selecting text (design D40; spec pim-text-entry "Selecting text") ----
+  // A long press on a word of the title, a line's value or the notes selects
+  // it, with a handle at each end to drag; a long press on another word of
+  // the same block extends to it. A selection stays in its block: the title,
+  // one line's value, or the notes (or a note's body). The action bar then
+  // shows Copy, Share and Look Up; Back, a page turn or a tap on the content
+  // ends it, and that tap does nothing else (owner, 2026-12-15).
+  // The views name the text they draw (render task): `text` drawn with
+  // renderer.drawText() at (x, y), or with the UI target in `rect` (one
+  // line, left aligned). Spans of a group that follow one another form one
+  // block.
+  enum class SpanGroup : uint8_t { Own, Notes, NoteBody };
+  void addWordSpan(int16_t x, int16_t y, int16_t height, const char* text, size_t length, int fontId,
+                   EpdFontFamily::Style style, SpanGroup group = SpanGroup::Own);
+  void addWordSpan(freeink::ui::Rect rect, const char* text, size_t length, const freeink::ui::TextStyle& style,
+                   SpanGroup group = SpanGroup::Own);
+  // Render task: the title in `fontId`, bold, cut to `width`, as a word span.
+  void drawViewTitle(int fontId, int16_t x, int16_t y, int16_t width, const char* title);
+  // Loop task: ends the selection, if any.
+  void clearWordSelection();
+  bool onLongPressAt(int16_t x, int16_t y) override;
+  bool wantsTouchFirst() const override { return selection.active; }
+  bool takeTouch(const freeink::ui::InputSnapshot& snap) override;
+  void onTouchRouted() override { clearWordSelection(); }
+  bool onBack() override;
+  bool backEnabled() const override;
+  void renderOverlay() override;
+  // Opened over Share (PimScreen::openOver()), a deleted item closes the
+  // view; otherwise the history goes back.
+  void leaveDeleted();
+
  private:
   // ---- Details: role settings and the shared lines (PimRecordSettings.cpp) ----
   // Part numbers: each role's settings from kRolePart, then the shared lines.
@@ -292,6 +327,51 @@ class PimRecordScreen : public PimScreen {
   std::atomic<uint16_t> pageCount{1};
 
   pim::PVector<LinkedRow> linked;  // read by the render task under RenderLock
+
+  // Selection. Spans: written by the render task, read by the loop task
+  // under RenderLock; their text is copied, so a reload can't leave them
+  // pointing at freed strings. Cleared at the first span of a drawing.
+  static constexpr size_t kSpanMax = 255;  // bytes kept of one span
+  struct SpanDraw {
+    freeink::ui::TextStyle uiStyle;  // when `ui`
+    int fontId = 0;                  // when not `ui`
+    uint8_t style = 0;               // EpdFontFamily::Style, when not `ui`
+    bool ui = false;
+    int16_t x = 0;
+    int16_t maxWidth = INT16_MAX;  // the text is cut to this, with "..."
+  };
+  // Measures `text` as span `i` draws it; `target` is for UI spans.
+  int spanWidth(size_t i, const char* text, const freeink::ui::DrawTarget& target) const;
+  // Each shown character of span `i` with its screen edges: `visit(at, next,
+  // left, right)` until it returns false. A span cut with "..." ends there.
+  template <typename Visit>
+  void forEachChar(size_t i, const freeink::ui::DrawTarget& target, Visit visit) const;
+  void addSpan(const SpanDraw& draw, int16_t y, int16_t height, const char* text, size_t length, SpanGroup group);
+  // Under RenderLock: the byte of span `i` nearest x (a character's start or end).
+  uint32_t spanByteAt(size_t i, int x, const freeink::ui::DrawTarget& target) const;
+  void selectionAction(uint8_t index);
+  void shareSelection();
+  void lookUpSelection();
+  bool spansOpen = false;  // render task: this drawing has added a span
+  SpanGroup lastGroup = SpanGroup::Own;
+  pim::PVector<pim::ui::SelectSpan> spans;
+  pim::PVector<SpanDraw> spanDraws;  // one per span
+  pim::PString spanText;
+  // Written by the loop task under RenderLock.
+  pim::ui::ViewSelection selection;
+  pim::PString selectedWord;  // its text
+  // Written by the render task: where the handles were drawn (line top, height).
+  struct HandlePlace {
+    int16_t x = 0;
+    int16_t y = 0;
+    int16_t height = 0;
+    bool shown = false;
+  };
+  HandlePlace handles[2];  // the start's, the end's
+  // Loop task: a handle being dragged, and which.
+  bool dragging = false;
+  bool dragStart = false;
+  bool hasDictionary = false;  // loop task, when the selection is made
 };
 
 #endif  // CROSSPDA_PIM

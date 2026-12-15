@@ -202,9 +202,7 @@ void ContactViewScreen::buildContent(UiScreen& screen, const fui::Rect content) 
     screen.frame().hit(fui::Rect{content.x, y, content.width, headingHeight}, kFieldAction, kNameLine,
                        fui::InputTouch);
     const char* shownName = name.empty() ? tr(STR_PIM_UNTITLED) : name.c_str();
-    renderer.drawText(kTitleFont, left, y,
-                      renderer.truncatedText(kTitleFont, shownName, width, EpdFontFamily::BOLD).c_str(), true,
-                      EpdFontFamily::BOLD);
+    drawViewTitle(kTitleFont, left, y, width, shownName);
     y = static_cast<int16_t>(y + headHeight);
   }
   for (size_t i = from; i < to; ++i) {

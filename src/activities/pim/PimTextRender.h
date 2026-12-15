@@ -37,6 +37,13 @@ size_t wholeChars(const char* text, size_t length, size_t room);
 // A list item's bullet, number or tick box, before its text at `textX`, on
 // a line `height` tall at `y`.
 void drawMarker(const GfxRenderer& renderer, const pim::ui::MarkdownBlock& block, int textX, int y, int height);
+// A selection end's handle: a bar under the line at `x`, for dragging; a
+// touch within kHandleReach of its centre is on it. The editor and the item
+// views draw the same.
+constexpr int kHandle = 12;
+constexpr int kHandleReach = 24;
+void drawSelectionHandle(const GfxRenderer& renderer, int x, int lineY, int lineHeight);
+bool onSelectionHandle(int x, int lineY, int lineHeight, int touchX, int touchY);
 // A faint dotted rule, as on lined paper (e-ink has no grey that refreshes cleanly).
 void drawRule(const GfxRenderer& renderer, int left, int width, int y);
 

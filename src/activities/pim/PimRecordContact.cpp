@@ -218,7 +218,7 @@ void PimRecordScreen::typeContactField(const char* title, const pim::PString& cu
     LOG_ERR("PIM", "OOM: contact field keyboard");
     return;
   }
-  if (recordPrivate()) keyboard->keepLookupsPrivate();
+  keyboard->editsItem(item, recordPrivate());
   app.clearTapFlash();
   startActivityForResult(std::move(keyboard), [this, set = std::move(set), name](const ActivityResult& result) {
     if (result.isCancelled) return;

@@ -6,6 +6,7 @@
 #include <I18n.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <cstdio>
 #include <cstring>
 
@@ -110,6 +111,15 @@ void drawMarker(const GfxRenderer& renderer, const pim::ui::MarkdownBlock& block
     default:
       break;
   }
+}
+
+void drawSelectionHandle(const GfxRenderer& renderer, const int x, const int lineY, const int lineHeight) {
+  renderer.fillRect(x - kHandle / 2, lineY + lineHeight, kHandle, kHandle / 2, true);
+}
+
+bool onSelectionHandle(const int x, const int lineY, const int lineHeight, const int touchX, const int touchY) {
+  const int cy = lineY + lineHeight + kHandle / 2;
+  return std::abs(touchX - x) <= kHandleReach && std::abs(touchY - cy) <= kHandleReach;
 }
 
 void drawRule(const GfxRenderer& renderer, const int left, const int width, const int y) {

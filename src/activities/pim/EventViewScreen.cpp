@@ -239,7 +239,8 @@ void EventViewScreen::moveEventTo(const uint32_t date) {
 }
 
 void EventViewScreen::askWhich(const char* title, std::function<void(bool all)> onChoice) {
-  if (!shownIsOccurrence) {  // e.g. opened from a link on a date it no longer gives
+  // Opened over Share, one date's copy can't be shown in its place: the whole series changes.
+  if (!shownIsOccurrence || isOpenedOver()) {  // or opened from a link on a date it no longer gives
     onChoice(true);
     return;
   }
@@ -308,7 +309,7 @@ void EventViewScreen::confirmDelete() {
         LOG_ERR("PIM", "Occurrence not deleted");
         return;
       }
-      if (!PimNavigation::back(renderer, mappedInput)) PimNavigation::openApp(renderer, mappedInput, appSlot());
+      leaveDeleted();
     });
   });
 }
@@ -371,9 +372,7 @@ void EventViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
     const char* shownTitle = eventTitle.empty() ? tr(STR_PIM_UNTITLED) : eventTitle.c_str();
     screen.frame().hit(fui::Rect{content.x, y, content.width, headingHeight}, kFieldAction, kTitleField,
                        fui::InputTouch);
-    renderer.drawText(kTitleFont, left, y,
-                      renderer.truncatedText(kTitleFont, shownTitle, width, EpdFontFamily::BOLD).c_str(), true,
-                      EpdFontFamily::BOLD);
+    drawViewTitle(kTitleFont, left, y, width, shownTitle);
     y = static_cast<int16_t>(y + headHeight);
   }
   for (size_t i = from; i < to; ++i) {

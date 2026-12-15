@@ -52,7 +52,7 @@ class NoteViewScreen final : public PimRecordScreen {
   void editAtTap();
   void saveEdit(EditPart part, const std::string& text);
   void turnPage(uint32_t to);
-  void drawLine(const pim::ui::LaidLine& line, int16_t left, int16_t top) const;
+  void drawLine(const pim::ui::LaidLine& line, int16_t left, int16_t top);
   static void onBoxEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onTitleEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onBodyEvent(const freeink::ui::ActionEvent& event, void* user);

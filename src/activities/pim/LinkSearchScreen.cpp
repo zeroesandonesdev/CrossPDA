@@ -36,8 +36,12 @@ const char* tabLabel(const uint8_t role) {
 
 LinkSearchScreen::LinkSearchScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::ui::AppSlot app,
                                    const char* heading, const pim::RecordId& record, const uint8_t roles,
-                                   std::shared_ptr<pim::RecordId> choice)
-    : PimScreen("PimLinkSearch", renderer, mappedInput, app), record(record), roles(roles), choice(std::move(choice)) {
+                                   std::shared_ptr<pim::RecordId> choice, const bool leaveOutLinked)
+    : PimScreen("PimLinkSearch", renderer, mappedInput, app),
+      record(record),
+      roles(roles),
+      leaveOutLinked(leaveOutLinked),
+      choice(std::move(choice)) {
   snprintf(this->heading, sizeof(this->heading), "%s", heading);
 }
 
@@ -61,8 +65,8 @@ void LinkSearchScreen::load() {
   if (PIM_SERVICE.isOpen()) {
     pim::PimStore& store = PIM_SERVICE.store();
     const uint8_t role = tabRole();
-    found = query.empty() ? pim::ui::linkableItems(store, record, role, kMaxItems)
-                          : pim::ui::linkableMatches(store, record, query, role, kMaxItems);
+    found = query.empty() ? pim::ui::linkableItems(store, record, role, kMaxItems, leaveOutLinked)
+                          : pim::ui::linkableMatches(store, record, query, role, kMaxItems, leaveOutLinked);
     names.reserve(found.size());
     for (const pim::RecordId& id : found) names.push_back(store.summary(id)->title);
   }

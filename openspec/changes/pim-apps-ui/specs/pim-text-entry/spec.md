@@ -71,12 +71,22 @@ While editing, a formatting row SHALL be shown above the word suggestions, with 
 - **THEN** it is no longer underlined and the `<u>` tags are removed
 
 ### Requirement: Selecting text
-In the editor and in item views, a long press on a word SHALL highlight it with a handle at each end, and dragging either handle SHALL extend the selection. With a Bluetooth keyboard, Shift with the arrow keys SHALL select, and Ctrl+B, Ctrl+I and Ctrl+U SHALL apply Bold, Italic and Underline.
+In the editor and in item views, a long press on a word SHALL highlight it with a handle at each end, and dragging either handle SHALL extend the selection. In an item view a long press on another word of the same block SHALL also extend the selection to it; a selection SHALL stay within one block: the title, one labelled value, or the notes. With a Bluetooth keyboard, Shift with the arrow keys SHALL select, and Ctrl+B, Ctrl+I and Ctrl+U SHALL apply Bold, Italic and Underline.
 
 #### Scenario: Extending a selection
 - **GIVEN** the word "fence" is selected in the editor
 - **WHEN** the right handle is dragged to the end of the line
 - **THEN** the text from "fence" to the end of the line is selected
+
+#### Scenario: Extending a selection in a view with long presses
+- **GIVEN** a note's view shows "Call **Sam** today"
+- **WHEN** the user long-presses "Call" and then "today"
+- **THEN** "Call Sam today" is selected, with a handle at each end
+
+#### Scenario: A tap only ends the selection
+- **GIVEN** a word is selected in a task's view
+- **WHEN** the user taps the task's Due line
+- **THEN** the selection ends and the due date is not opened
 
 #### Scenario: Keyboard shortcut
 - **GIVEN** a Bluetooth keyboard and a selected phrase
@@ -226,7 +236,7 @@ While text is selected in the editor, and after a long press in a single-line fi
 - **THEN** a popup at the word offers Copy, Share, Highlight and Look Up, and no Clip or Bookmark
 
 ### Requirement: Share
-Share SHALL offer Note, Task, Event and Contact, then New or Add to. New SHALL make that kind of item from the selected text; Add to SHALL add the text to an existing item chosen with the link search. A new note or task SHALL be saved without leaving the screen; a new event or contact SHALL open in its editor, and Back SHALL return to the same place, in a book the same page.
+Share SHALL offer Note, Task, Event and Contact, then New or Add to. New SHALL make that kind of item from the selected text; Add to SHALL add the text to an existing item chosen with the link search, which SHALL offer any item of that kind but the one the text came from, even when that one is private. Share SHALL be offered only where item text is edited or shown: note bodies and titles, task, event and contact fields, and item views; not in search boxes, names of notebooks, categories or places, alarm labels or owner info. A new note or task SHALL be saved without leaving the screen; a new event or contact SHALL open in its view, where each line is edited with a tap, and Back SHALL return to the same place, in a book the same page.
 
 #### Scenario: A task from a book
 - **GIVEN** a sentence is selected in a book
@@ -236,12 +246,16 @@ Share SHALL offer Note, Task, Event and Contact, then New or Add to. New SHALL m
 #### Scenario: An event from a book
 - **GIVEN** "Book club" is selected in a book
 - **WHEN** the user chooses Share, Event, New
-- **THEN** a new event "Book club" opens in its editor, and Back returns to the same page of the book
+- **THEN** a new event "Book club" opens in its view, and Back returns to the same page of the book
 
 #### Scenario: An event from a note
 - **GIVEN** "Dentist" is selected in a note
 - **WHEN** the user chooses Share, Event, New
-- **THEN** a new event titled "Dentist" opens in its editor, and Back returns to the note
+- **THEN** a new event titled "Dentist" opens in its view, and Back returns to the note
+
+#### Scenario: No Share in a search box
+- **GIVEN** text is selected in the search box
+- **THEN** the strip offers Cut, Copy, Paste and Look Up, and no Share
 
 #### Scenario: Adding to a contact
 - **GIVEN** a phone number is selected in a note

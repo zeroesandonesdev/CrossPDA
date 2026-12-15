@@ -2,6 +2,32 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-15 (pim-apps-ui 22.4-22.5: Share and selection in views)
+
+- Built by a forked agent, checked here. Share screen over the editor or a
+  view; `PimShare` text rules; long-press selection in views.
+- Review 1, blocking: anything above Share could replace the activity stack
+  and lose the editor's unsaved text (Home, strip, links, pickers), and
+  auto-sleep with Share or Look Up on top did the same. Fixed: "opened
+  over" is inherited by every PimScreen pushed from one; leaving actions
+  ignored; links disabled there; stack-wide `preventAutoSleep` and
+  `blocksHome` (both inside CROSSPDA_PIM; default build unchanged).
+- Owner decisions: Add to from a private item may go into any item; a tap
+  while a word is selected only clears; Share only in item-text editors;
+  drag handles and multi-line selection in views now (within one block).
+- Review 2 fixed: a stuck drag after a long press on a handle, multi-piece
+  lines in hit testing, a new subtask under a private parent treated as
+  public while typing, UTF-8 span cuts, "..." of cut titles selectable;
+  emulator: highlight gaps between words.
+- Known limit: power-button or low-battery sleep with the editor open still
+  loses unsaved text (as before group 22). Handle dragging needs a device
+  check (the emulator driver can't drag).
+- Emulator: view selection and extend, Share -> Task/Event -> New, Back to
+  the editor with text intact, Home and strip blocked over Share, tap
+  clears only, solid highlight band, Home ignored in the editor.
+- 1,952 PC tests pass. default 5,454,749 B (unchanged); x4pro 5,938,710 B
+  (+18,164 over 8be095ed), RAM unchanged.
+
 ## 2026-12-15 (pim-apps-ui 22.1-22.3: caret, actions bar, Look Up)
 
 - Owner approved group 22. Built by a forked agent, checked here: tap
