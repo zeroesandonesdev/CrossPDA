@@ -36,6 +36,10 @@ Every tappable control SHALL have a touch area at least 48 px in each direction,
 - **WHEN** a finger taps beside, not on, a task's tick box within the left part of the row
 - **THEN** the task is ticked and its detail view does not open
 
+#### Scenario: Contacts index
+- **WHEN** the Contacts list is shown in portrait
+- **THEN** its index has 13 cells (AB to WX, then YZ#), each at least 48 px high
+
 ### Requirement: Ghosting refresh is a user setting
 The user SHALL choose when PIM screens do a cleaning (flashing) refresh: on app switch (default), every N screen changes, or only when asked. Other redraws SHALL use fast refresh, except that after an hour of status strip updates the next screen redraw also cleans, unless the setting is only when asked.
 

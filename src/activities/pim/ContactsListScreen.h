@@ -7,10 +7,13 @@
 #include "PimListScreen.h"
 
 // The Contacts list (spec pim-item-screens "Contacts list"): "Smith, Bob"
-// with the company on the right, by last name, then first name, and a strip
-// of letter pairs down the right edge that jumps to the pair's first name
-// (owner, 2026-12-09; design D29). Every notebook is shown; the title row
-// has the category filter (design D40).
+// with the company on the right, by last name, then first name, and an index
+// down the right edge (design D40): letter groups A-B to W-X, then YZ# (Y, Z,
+// digits and symbols). Tapping
+// a group lists only its contacts and splits the index into its letters;
+// tapping a letter lists only that letter (again: the group); Back returns
+// to the group, then to all. Every notebook is shown; the title row has the
+// category filter.
 class ContactsListScreen final : public PimListScreen {
  public:
   ContactsListScreen(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -22,6 +25,9 @@ class ContactsListScreen final : public PimListScreen {
   void onAction(uint8_t index) override;
   void onEnterScreen() override;
   void onNotebookChanged() override;
+  bool onBack() override;
+  // Back also leaves a chosen group or letter, with nothing behind in the history.
+  bool backEnabled() const override { return group != pim::ui::kAllGroups || PimListScreen::backEnabled(); }
   const char* pickerLabel() const override { return categoryLabel(); }
   void onNotebookPicker() override { pickCategoryFilter(); }
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
@@ -46,11 +52,19 @@ class ContactsListScreen final : public PimListScreen {
   void loadContacts(const pim::RecordId& select, bool restorePage);
   // Reads the page's companies from their cards.
   void beforePage(uint32_t top) override;
+  // A tapped index cell: a group, or one of the chosen group's letters.
+  void chooseIndex(int16_t cell);
+  // The group and letter, kept in the history so Back returns to them.
+  int64_t anchorTime() const override;
+  void saveIndexChoice();
   static void onLetter(const freeink::ui::ActionEvent& event, void* user);
 
   // Read by the render task under RenderLock.
   pim::PVector<ContactRow> rows;
-  pim::PVector<char> letters;  // each row's letter, for the strip
+  uint8_t group = pim::ui::kAllGroups;  // the group listed; written by the loop task under RenderLock
+  char onlyLetter = '\0';               // and the letter, once one is chosen
+  uint16_t groupsPresent = 0;           // bit per group with a contact (in the category)
+  uint32_t lettersPresent = 0;          // bit per letter, 'A' = bit 0, '#' = bit 26
 };
 
 #endif  // CROSSPDA_PIM

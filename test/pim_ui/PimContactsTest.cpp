@@ -1,4 +1,5 @@
 #include <PimContacts.h>
+#include <algorithm>
 #include <gtest/gtest.h>
 
 #include <string>
@@ -65,21 +66,90 @@ TEST(PimContacts, SortedByLastThenFirstName) {
                                                            "Smith, Bob", "Widget Supplies"}));
 }
 
-// Spec "Letter jump": S goes to the first last name starting with S.
-TEST(PimContacts, LetterJump) {
+// Spec "Choosing a group": the MN group lists only M and N names and
+// splits into M and N; "Numbers and symbols": #0 lists "3D Printing Ltd".
+// The index letter: a lowercase initial is upper-cased; an accented Latin
+// one folds into its letter (owner 2026-12-15); other scripts and an empty
+// name go under #.
+TEST(PimContacts, IndexLetterOfOddNames) {
+  const auto letterOf = [](const char* title) {
+    ItemSummary summary;
+    summary.title = title;
+    return contactLetter(summary);
+  };
+  EXPECT_EQ(letterOf("lee"), 'L');
+  EXPECT_EQ(letterOf("\xC3\x89tienne"), 'E');      // Étienne
+  EXPECT_EQ(letterOf("\xC3\xA9tienne"), 'E');      // étienne
+  EXPECT_EQ(letterOf("\xC3\x98vre"), 'O');         // Øvre
+  EXPECT_EQ(letterOf("\xC3\x87" "elik"), 'C');        // Çelik
+  EXPECT_EQ(letterOf("\xC3\x9F"), 'S');            // ß
+  EXPECT_EQ(letterOf("\xC5\x81ukasz"), 'L');       // Łukasz
+  EXPECT_EQ(letterOf("\xC5\xBDi\xC5\xBE" "ek"), 'Z');  // Žižek
+  EXPECT_EQ(letterOf("\xC3\x97"), '#');            // × is not a letter
+  EXPECT_EQ(letterOf("\xD0\x90\xD0\xBD\xD1\x8F"), '#');  // Аня (Cyrillic)
+  EXPECT_EQ(letterOf("\xE7\x8E\x8B"), '#');       // 王
+  EXPECT_EQ(letterOf("\xC3"), '#');                 // a cut-off sequence
+  EXPECT_EQ(letterOf(""), '#');
+  // Through a saved contact: the last name's initial.
   store_test::Device d;
   store_test::Device::Session s(d);
-  add(s.store, "Jane", "Adams");
-  add(s.store, "Bob", "Smith");
-  add(s.store, "Ann", "Young");
-  add(s.store, "", "", "3M");
+  add(s.store, "Emile", "\xC3\x89tienne");
   const PVector<RecordId> ids = sortedContacts(s.store, RecordId{});
-  PVector<char> letters;
-  for (const RecordId& id : ids) letters.push_back(contactLetter(*s.store.summary(id)));
-  EXPECT_EQ(std::string(letters.begin(), letters.end()), "#ASY");
-  EXPECT_EQ(firstInPair(letters, 9), 2u);   // S-T: Smith
-  EXPECT_EQ(firstInPair(letters, 2), 4u);   // E-F: none
-  EXPECT_EQ(firstInPair(letters, 12), 3u);  // Y-Z
+  ASSERT_EQ(ids.size(), 1u);
+  EXPECT_EQ(contactLetter(*s.store.summary(ids[0])), 'E');
+}
+
+TEST(PimContacts, ChoosingAGroup) {
+  store_test::Device d;
+  store_test::Device::Session s(d);
+  add(s.store, "Rob", "Ming");
+  add(s.store, "Jane", "Mullet");
+  add(s.store, "Ben", "Norbet");
+  add(s.store, "Ag", "Ning");
+  add(s.store, "Bob", "Smith");
+  add(s.store, "", "", "3D Printing Ltd");
+  const PVector<RecordId> ids = sortedContacts(s.store, RecordId{});
+  std::vector<std::string> listed;
+  const auto list = [&](const uint8_t group, const char only) {
+    listed.clear();
+    PString name;
+    for (const RecordId& id : ids) {
+      const ItemSummary& summary = *s.store.summary(id);
+      if (!contactListed(contactLetter(summary), group, only)) continue;
+      contactListName(summary, name);
+      listed.emplace_back(name.c_str());
+    }
+  };
+  const uint8_t mn = contactGroupOf('M');
+  EXPECT_EQ(mn, contactGroupOf('N'));
+  char label[4];
+  contactGroupLabel(mn, label);
+  EXPECT_STREQ(label, "MN");
+  list(mn, '\0');
+  EXPECT_EQ(listed, (std::vector<std::string>{"Ming, Rob", "Mullet, Jane", "Ning, Ag", "Norbet, Ben"}));
+  char letters[3];
+  ASSERT_EQ(contactGroupLetters(mn, letters), 2u);
+  EXPECT_EQ(letters[0], 'M');
+  EXPECT_EQ(letters[1], 'N');
+  list(mn, 'N');
+  EXPECT_EQ(listed, (std::vector<std::string>{"Ning, Ag", "Norbet, Ben"}));
+  // YZ#: Y, Z, digits and symbols (owner 2026-12-15: 13 cells of 48 px).
+  contactGroupLabel(kLastGroup, label);
+  EXPECT_STREQ(label, "YZ#");
+  EXPECT_EQ(contactGroupOf(contactLetter(*s.store.summary(ids[0]))), kLastGroup);
+  EXPECT_EQ(contactGroupOf('Y'), kLastGroup);
+  EXPECT_EQ(contactGroupOf('Z'), kLastGroup);
+  EXPECT_EQ(contactGroupOf('X'), kLastGroup - 1);
+  ASSERT_EQ(contactGroupLetters(kLastGroup, letters), 3u);
+  EXPECT_EQ(std::string(letters, 3), "YZ#");
+  list(kLastGroup, '\0');
+  EXPECT_EQ(listed, (std::vector<std::string>{"3D Printing Ltd"}));
+  list(kLastGroup, '#');
+  EXPECT_EQ(listed, (std::vector<std::string>{"3D Printing Ltd"}));
+  list(kLastGroup, 'Y');
+  EXPECT_TRUE(listed.empty());
+  list(kAllGroups, '\0');
+  EXPECT_EQ(listed.size(), 6u);
 }
 
 // Spec "Contacts list": the view shows every field with a value.
@@ -125,15 +195,34 @@ TEST(PimContacts, ViewLines) {
   EXPECT_TRUE(subtitle.empty());
 }
 
-TEST(PimContacts, Pages) {
-  uint16_t starts[8];
-  const int16_t lines[] = {40, 40, 40, 40, 120};
-  ASSERT_EQ(pageStarts(lines, 5, 100, 130, starts), 3);  // 2 lines; 3 lines; then the block
-  EXPECT_EQ(std::vector<uint16_t>(starts, starts + 3), (std::vector<uint16_t>{0, 2, 4}));
-  EXPECT_EQ(pageStarts(lines, 0, 100, 130, starts), 1);
-  const int16_t tall[] = {40, 400, 40};  // taller than a page: a page of its own
-  ASSERT_EQ(pageStarts(tall, 3, 100, 130, starts), 3);
-  EXPECT_EQ(std::vector<uint16_t>(starts, starts + 3), (std::vector<uint16_t>{0, 1, 2}));
+// Spec "Contact view shows labels": the view's lines start with Company and
+// Job title, and the postcode has a line of its own after the address.
+TEST(PimContacts, LabelledViewLines) {
+  Item c;
+  c.title = "Bob Smith";
+  c.company = "Acme Ltd";
+  c.jobTitle = "Engineer";
+  c.phones.push_back(LabelledText{static_cast<uint8_t>(PhoneLabel::Work), "0113 496 0000"});
+  c.city = "Leeds";
+  c.postcode = "LS1 1AA";
+  c.country = "UK";
+  PVector<ContactLine> lines;
+  contactLines(c, DateOrder::DayMonthYear, kEnglishDateNames, lines, true);
+  std::vector<ContactField> fields;
+  std::vector<std::string> texts;
+  for (const ContactLine& line : lines) {
+    fields.push_back(line.field);
+    texts.emplace_back(line.text.c_str(), line.text.size());
+  }
+  EXPECT_EQ(texts, (std::vector<std::string>{"Acme Ltd", "Engineer", "0113 496 0000", "Leeds", "UK", "LS1 1AA"}));
+  EXPECT_EQ(fields, (std::vector<ContactField>{ContactField::Company, ContactField::JobTitle, ContactField::Phone,
+                                               ContactField::Address, ContactField::Address, ContactField::Postcode}));
+  // A company-only contact: its company is the title, so no Company line.
+  Item company;
+  company.title = "Widget Supplies";
+  company.company = "Widget Supplies";
+  contactLines(company, DateOrder::DayMonthYear, kEnglishDateNames, lines, true);
+  EXPECT_TRUE(lines.empty());
 }
 
 TEST(PimContacts, TypedBirthday) {

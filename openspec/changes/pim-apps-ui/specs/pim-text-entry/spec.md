@@ -262,12 +262,17 @@ A phone number field SHALL show a number pad with the digits, "+", a space and O
 - **THEN** a number pad is shown, not the keyboard
 
 ### Requirement: Dates typed on a number pad
-A field that takes a typed date SHALL show a number pad and the date pattern chosen in Settings (such as DD/MM/YYYY), which the digits fill in.
+A field that takes a typed date SHALL show a number pad and the date pattern chosen in Settings (such as DD/MM/YYYY), which the digits fill in. A contact's birthday or anniversary pad SHALL have a No year key that leaves the year out (owner, 2026-12-15).
 
 #### Scenario: Birthday
 - **GIVEN** the date order in Settings is day, month, year
 - **WHEN** the user types 2, 4, 0, 3, 1, 9, 8, 0 in a contact's Birthday
 - **THEN** the field reads 24/03/1980
+
+#### Scenario: Birthday without a year
+- **GIVEN** the date order in Settings is year, month, day
+- **WHEN** the user taps No year on a contact's Birthday pad and types 0, 3, 2, 4
+- **THEN** the field reads 03-24, OK saves it, and the birthday is kept without a year
 
 ### Requirement: Date picker
 Choosing a date from a list (such as a task's Other date...) SHALL open a date picker made for fingers: a row of years (this year, next year and Other..., which opens a list of years), a grid of the twelve months, and a grid of the chosen month's days. Tapping a day SHALL choose the date.

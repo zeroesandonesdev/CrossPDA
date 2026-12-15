@@ -2,6 +2,26 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-15 (pim-apps-ui 21.4-21.6: labelled views, Details, index)
+
+- Built by a forked agent, checked here. Shared view paging
+  (`PimViewPages`: pages by height and the 26-tap budget, note wrapping);
+  labelled task/event/contact views, tap a line to edit; weekday repeat
+  ("Every X day", BYDAY); Event time popup; contact field list and letter
+  index; No year key (`PimDateEntry::startingDateDigits`, `datePatternRest`).
+- Review (one round): blocking - moving a weekday series kept BYDAY while
+  dates shifted (now rotated, tested). Also fixed: a start on an unticked
+  day vanished (moved to the first ticked day), contacts group lost on
+  Back, silent 400-line cut, rows under 48 px, stale D26/D27/D30 text.
+  Emulator found: No year hint and held look on open (the SDK keyboard
+  ignores `KeyboardKey::state`; `selectedIndex` is used), the picker
+  opening at the series start, and an MSVC lambda return-type error.
+- Owner decisions: 13 index cells at 48 px (last "YZ#"); accented Latin
+  initials fold to their letter; Skip missed date in task Details; the
+  label stays "Every X day".
+- 1,926 PC tests pass. default 5,454,749 B (unchanged); x4pro 5,917,202 B
+  (+9,488 over 1fb64882), static RAM unchanged.
+
 ## 2026-12-15 (pim-apps-ui 21.1-21.3: categories, Move, Link New/Existing)
 
 - Built by a forked agent, checked here. Categories in every app use the

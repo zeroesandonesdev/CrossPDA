@@ -46,6 +46,7 @@ void PimListScreen::showRow(const uint32_t index, const bool atTop) {
   }
   pim::ui::ScrollAnchor anchor;
   if (listTop < listCount()) anchor.item = pageAnchor(listTop);
+  anchor.time = anchorTime();
   if (!PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
   app.clearTapFlash();
   requestUpdate();

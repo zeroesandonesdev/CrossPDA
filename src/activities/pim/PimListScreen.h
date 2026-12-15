@@ -44,6 +44,8 @@ class PimListScreen : public PimScreen {
   virtual void beforePage(uint32_t /*top*/) {}
   // The record saved in the history for a page starting at `top`.
   virtual pim::RecordId pageAnchor(uint32_t top) const { return rowId(top); }
+  // Kept in the history anchor's time with the page (Contacts: its index choice).
+  virtual int64_t anchorTime() const { return 0; }
   // True if pages always start at multiples of rowsPerPage() (no jumps):
   // restoring then shows the page holding the anchor.
   virtual bool alignedPages() const { return false; }

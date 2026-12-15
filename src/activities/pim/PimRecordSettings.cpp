@@ -94,18 +94,22 @@ size_t PimRecordScreen::addRoleSettings(const uint8_t role, DetailsEntry* out) c
       out[count++] = {tr(STR_PIM_DUE_DATE), kTaskPart + static_cast<uint8_t>(TaskPart::DueDate)};
       out[count++] = {tr(STR_PIM_PRIORITY), kTaskPart + static_cast<uint8_t>(TaskPart::Priority)};
       out[count++] = {tr(STR_PIM_REPEAT), kTaskPart + static_cast<uint8_t>(TaskPart::Repeat)};
+      // Owner 2026-12-15: Skip lives here, offered while a date is missed.
+      const uint32_t now = today();
+      if (PIM_SERVICE.isOpen() && now != 0 && PIM_SERVICE.store().taskDue(item, now).missed != 0) {
+        out[count++] = {tr(STR_PIM_SKIP_MISSED), kTaskPart + static_cast<uint8_t>(TaskPart::SkipMissed)};
+      }
       if (topLevel) out[count++] = {tr(STR_PIM_CATEGORY), kTaskPart + static_cast<uint8_t>(TaskPart::Category)};
       break;
     }
     case pim::kRoleEvent:
-      out[count++] = {tr(STR_PIM_DATE), kEventPart + static_cast<uint8_t>(EventPart::Date)};
-      out[count++] = {tr(STR_PIM_TIME), kEventPart + static_cast<uint8_t>(EventPart::Time)};
+      out[count++] = {tr(STR_PIM_EVENT_TIME), kEventPart + static_cast<uint8_t>(EventPart::EventTime)};
       out[count++] = {tr(STR_PIM_REPEAT), kEventPart + static_cast<uint8_t>(EventPart::Repeat)};
       out[count++] = {tr(STR_PIM_LOCATION), kEventPart + static_cast<uint8_t>(EventPart::Location)};
       out[count++] = {tr(STR_PIM_CATEGORY), kEventPart + static_cast<uint8_t>(EventPart::Category)};
       break;
     case pim::kRoleContact:
-      for (uint8_t i = 0; i <= static_cast<uint8_t>(ContactPart::CustomLabels); ++i) {
+      for (uint8_t i = 0; i <= static_cast<uint8_t>(ContactPart::Custom); ++i) {
         out[count++] = {contactPartLabel(static_cast<ContactPart>(i)), static_cast<uint8_t>(kContactPart + i)};
       }
       break;
@@ -280,11 +284,20 @@ void PimRecordScreen::editTaskPart(const TaskPart part) {
     editCategory();
     return;
   }
+  if (part == TaskPart::SkipMissed) {
+    // The missed date is passed over without being done (spec "Skipping").
+    const uint32_t now = today();
+    if (!PIM_SERVICE.isOpen() || now == 0) return;
+    if (!PIM_SERVICE.store().handleTaskOccurrence(item, now, false)) LOG_ERR("PIM", "Occurrence not skipped");
+    reload();
+    return;
+  }
   pim::Item task;
   if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(item, task)) return;
   switch (part) {
     case TaskPart::DueDate:
     case TaskPart::Category:
+    case TaskPart::SkipMissed:
       return;
     case TaskPart::Priority: {
       char labels[5][32];
@@ -304,10 +317,14 @@ void PimRecordScreen::editTaskPart(const TaskPart part) {
     }
     case TaskPart::Repeat: {
       const uint32_t due = task.dueDate ? *task.dueDate : 0;
-      pickRepeat(pim::ui::repeatChoiceOf(task.repeatRule, due), [this](const pim::ui::RepeatChoice picked) {
-        const uint32_t now = today();
-        saveItem([picked, now](pim::Item& record) { return pim::ui::setRepeat(record, picked, now); });
-      });
+      pickRepeat(pim::ui::repeatChoiceOf(task.repeatRule, due), pim::ui::repeatWeekdays(task.repeatRule, due),
+                 due != 0 ? due : today(), [this](const pim::ui::RepeatChoice picked, const uint8_t days) {
+                   const uint32_t now = today();
+                   saveItem([picked, days, now](pim::Item& record) {
+                     return picked == pim::ui::RepeatChoice::Weekdays ? pim::ui::setRepeatWeekdays(record, days, now)
+                                                                       : pim::ui::setRepeat(record, picked, now);
+                   });
+                 });
       return;
     }
   }
@@ -319,11 +336,21 @@ void PimRecordScreen::editDueDate() {
   const uint32_t due = task.dueDate ? *task.dueDate : 0;
   // A repeating task counts from its due date, so it can't lose it.
   const bool canClear = pim::ui::repeatChoiceOf(task.repeatRule, due) == pim::ui::RepeatChoice::None;
-  const char* options[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TOMORROW), tr(STR_PIM_IN_A_WEEK), tr(STR_PIM_OTHER_DATE),
+  // The picker opens at the date the view shows: Next for a repeating task, else today.
+  const uint32_t now = today();
+  uint32_t shown = due;
+  if (!task.repeatRule.empty() && now != 0) {
+    const uint32_t next = PIM_SERVICE.store().taskDue(item, now).next;
+    if (next != 0) shown = next;
+  }
+  if (shown == 0) shown = now;
+  // The owner's list (design D40): Week today is the same weekday next week;
+  // Other date... opens the date picker.
+  const char* options[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TOMORROW), tr(STR_PIM_WEEK_TODAY), tr(STR_PIM_OTHER_DATE),
                            tr(STR_PIM_NO_DUE_DATE)};
-  showOptions(tr(STR_PIM_DUE_DATE), options, canClear ? 5 : 4, 0, [this, due](const int choice) {
+  showOptions(tr(STR_PIM_DUE_DATE), options, canClear ? 5 : 4, 0, [this, shown](const int choice) {
     if (choice == 3) {
-      typeDueDate(due != 0 ? due : today());
+      pickDueDate(shown);
       return;
     }
     static constexpr pim::ui::QuickDue kQuick[] = {pim::ui::QuickDue::Today, pim::ui::QuickDue::Tomorrow,
@@ -345,8 +372,8 @@ void PimRecordScreen::editDueDate() {
   });
 }
 
-void PimRecordScreen::typeDueDate(const uint32_t shown) {
-  typeDate(tr(STR_PIM_DUE_DATE), shown, [this](const uint32_t date) {
+void PimRecordScreen::pickDueDate(const uint32_t shown) {
+  pickDate(tr(STR_PIM_DUE_DATE), shown, [this](const uint32_t date) {
     saveItem([date](pim::Item& record) {
       record.dueDate = date;
       pim::ui::restartRepeat(record, today());
@@ -491,29 +518,7 @@ void PimRecordScreen::moveWholeEvent(const uint32_t from, const uint32_t date) {
 
 void PimRecordScreen::editEventPart(const EventPart part) {
   switch (part) {
-    case EventPart::Date: {
-      // Today, Tomorrow, In a week or a typed date; the event keeps how many days it spans.
-      // Dates are in the event's own zone, which the title names.
-      const char* options[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TOMORROW), tr(STR_PIM_IN_A_WEEK), tr(STR_PIM_OTHER_DATE)};
-      char title[64];
-      const char* zone = eventZoneShown();
-      snprintf(title, sizeof(title), zone != nullptr ? "%s  %s" : "%s", tr(STR_PIM_DATE), zone);
-      showOptions(title, options, 4, 0, [this, zone](const int choice) {
-        if (choice == 3) {
-          char typed[64];
-          snprintf(typed, sizeof(typed), zone != nullptr ? "%s  %s" : "%s", tr(STR_PIM_DATE), zone);
-          typeDate(typed, eventDate(), [this](const uint32_t date) { moveEventTo(date); });
-          return;
-        }
-        static constexpr pim::ui::QuickDue kQuick[] = {pim::ui::QuickDue::Today, pim::ui::QuickDue::Tomorrow,
-                                                       pim::ui::QuickDue::InAWeek};
-        if (choice < 0 || choice > 2) return;
-        const uint32_t date = pim::ui::quickDueDate(kQuick[choice], eventToday());
-        if (date != 0) moveEventTo(date);  // 0: today is unknown
-      });
-      return;
-    }
-    case EventPart::Time:
+    case EventPart::EventTime:
       editEventTime();
       return;
     case EventPart::Location:
@@ -525,23 +530,29 @@ void PimRecordScreen::editEventPart(const EventPart part) {
     case EventPart::Repeat: {
       pim::Item event;
       if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(item, event)) return;
-      pickRepeat(pim::ui::eventRepeat(event), [this](const pim::ui::RepeatChoice picked) {
-        const uint32_t now = today();
-        // Repeat always changes the series.
-        saveItem([picked, now](pim::Item& record) {
-          if (!pim::ui::setEventRepeat(record, picked)) return false;
-          // Also a task: count it from today, as the task view does.
-          if (record.roles & pim::kRoleTask) pim::ui::restartRepeat(record, now);
-          return true;
-        });
-      });
+      pickRepeat(pim::ui::eventRepeat(event), pim::ui::repeatWeekdays(event.repeatRule, event.startDate),
+                 event.startDate, [this](const pim::ui::RepeatChoice picked, const uint8_t days) {
+                   const uint32_t now = today();
+                   // Repeat always changes the series.
+                   saveItem([picked, days, now](pim::Item& record) {
+                     const bool set = picked == pim::ui::RepeatChoice::Weekdays
+                                          ? pim::ui::setEventRepeatWeekdays(record, days)
+                                          : pim::ui::setEventRepeat(record, picked);
+                     if (!set) return false;
+                     // Also a task: count it from today, as the task view does.
+                     if (record.roles & pim::kRoleTask) pim::ui::restartRepeat(record, now);
+                     return true;
+                   });
+                 });
       return;
     }
   }
 }
 
-// All day, the start (keeping the length) or the end, each with the
-// hour-then-minutes picker.
+// Spec "Event view layout": the date (the date picker; the event keeps how
+// many days it spans), All day, the start (keeping the length) or the end,
+// each time with the hour-then-minutes picker. Dates and times are in the
+// event's own zone, which the title names.
 void PimRecordScreen::editEventTime() {
   pim::Item event;
   if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(item, event)) return;
@@ -560,12 +571,24 @@ void PimRecordScreen::editEventTime() {
   }
   snprintf(startLabel, sizeof(startLabel), tr(STR_PIM_START_FORMAT), start);
   snprintf(endLabel, sizeof(endLabel), tr(STR_PIM_END_FORMAT), end);
-  const char* options[] = {tr(STR_PIM_ALL_DAY), startLabel, endLabel};
-  // Times are edited in the event's own zone, which the title names.
+  char day[pim::ui::kDateTextSize];
+  pim::ui::formatDate(day, sizeof(day), eventDate(), pim::ui::DateStyle::Short,
+                      PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
+  char dateLabel[pim::ui::kDateTextSize + 16];
+  snprintf(dateLabel, sizeof(dateLabel), tr(STR_PIM_DATE_LINE_FORMAT), day);
+  const char* options[] = {dateLabel, tr(STR_PIM_ALL_DAY), startLabel, endLabel};
   char title[64];
   const char* zone = eventZoneShown();
-  snprintf(title, sizeof(title), zone != nullptr ? "%s  %s" : "%s", tr(STR_PIM_TIME), zone);
-  showOptions(title, options, timed ? 3 : 2, timed ? 1 : 0, [this, timed, startTime, endTime](const int choice) {
+  snprintf(title, sizeof(title), zone != nullptr ? "%s  %s" : "%s", tr(STR_PIM_EVENT_TIME), zone);
+  showOptions(title, options, timed ? 4 : 3, 0, [this, timed, startTime, endTime](const int pick) {
+    if (pick == 0) {
+      char pickerTitle[64];
+      const char* shownZone = eventZoneShown();
+      snprintf(pickerTitle, sizeof(pickerTitle), shownZone != nullptr ? "%s  %s" : "%s", tr(STR_PIM_DATE), shownZone);
+      pickDate(pickerTitle, eventDate(), [this](const uint32_t date) { moveEventTo(date); });
+      return;
+    }
+    const int choice = pick - 1;
     if (choice == 0) {
       saveShown([](pim::Item& record) {
         pim::ui::setAllDay(record);

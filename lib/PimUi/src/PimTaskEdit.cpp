@@ -2,6 +2,8 @@
 
 #include <PimRecurrence.h>
 
+#include <cstdio>
+
 namespace pim::ui {
 
 RepeatChoice repeatChoiceOf(const PString& text, const uint32_t due) {
@@ -12,6 +14,9 @@ RepeatChoice repeatChoiceOf(const PString& text, const uint32_t due) {
   // The start's own weekday or day of the month is the same as none given.
   if (due != 0 && rule.weekdays == (1u << weekdayOf(due))) rule.weekdays = 0;
   if (due != 0 && rule.monthDay == due % 100) rule.monthDay = 0;
+  if (rule.weekdays != 0 && rule.monthDay == 0 && rule.freq == RepeatRule::Freq::Weekly && rule.interval == 1) {
+    return RepeatChoice::Weekdays;
+  }
   if (rule.weekdays != 0 || rule.monthDay != 0) return RepeatChoice::Other;
   if (rule.interval == 1) {
     switch (rule.freq) {
@@ -29,7 +34,7 @@ RepeatChoice repeatChoiceOf(const PString& text, const uint32_t due) {
 }
 
 bool repeatRuleText(const RepeatChoice choice, PString& out) {
-  if (choice == RepeatChoice::None || choice == RepeatChoice::Other) return false;
+  if (choice == RepeatChoice::None || choice == RepeatChoice::Weekdays || choice == RepeatChoice::Other) return false;
   RepeatRule rule;
   switch (choice) {
     case RepeatChoice::Daily:
@@ -56,8 +61,64 @@ bool repeatRuleText(const RepeatChoice choice, PString& out) {
   return true;
 }
 
+uint8_t repeatWeekdays(const PString& text, const uint32_t due) {
+  if (repeatChoiceOf(text, due) != RepeatChoice::Weekdays) return 0;
+  RepeatRule rule;
+  return parseRule(text.data(), text.size(), rule) ? rule.weekdays : 0;
+}
+
+uint8_t rotateWeekdays(const uint8_t weekdays, const int days) {
+  const int n = ((days % 7) + 7) % 7;
+  const unsigned mask = weekdays & 0x7Fu;
+  return static_cast<uint8_t>(((mask << n) | (mask >> (7 - n))) & 0x7Fu);
+}
+
+uint32_t firstWeekdayFrom(const uint32_t date, const uint8_t weekdays) {
+  if (date == 0 || (weekdays & 0x7F) == 0) return date;
+  uint32_t day = date;
+  for (int i = 0; i < 7 && !(weekdays & (1u << weekdayOf(day))); ++i) day = addDays(day, 1);
+  return day;
+}
+
+bool weekdaysRuleText(const uint8_t weekdays, const uint32_t due, PString& out) {
+  if ((weekdays & 0x7F) == 0) return false;
+  // Only the start's own weekday: plain Every week.
+  if (due != 0 && (weekdays & 0x7F) == (1u << weekdayOf(due))) return repeatRuleText(RepeatChoice::Weekly, out);
+  RepeatRule rule;
+  rule.freq = RepeatRule::Freq::Weekly;
+  rule.weekdays = weekdays & 0x7F;
+  char text[kMaxRuleText];
+  const size_t length = formatRule(rule, text, sizeof(text));
+  if (length == 0) return false;
+  out.assign(text, length);
+  return true;
+}
+
+bool setRepeatWeekdays(Item& task, const uint8_t weekdays, const uint32_t today) {
+  if (!task.dueDate && today == 0) return false;
+  const uint32_t due = firstWeekdayFrom(task.dueDate ? *task.dueDate : today, weekdays);
+  PString text;
+  if (!weekdaysRuleText(weekdays, due, text)) return false;
+  task.dueDate = due;
+  task.repeatRule = text;
+  restartRepeat(task, today);
+  return true;
+}
+
+void weekdaysText(const uint8_t weekdays, const char* const* names, char* out, const size_t size) {
+  if (size == 0) return;
+  size_t written = 0;
+  out[0] = '\0';
+  for (int day = 0; day < 7; ++day) {
+    if (!(weekdays & (1u << day))) continue;
+    const int n = snprintf(out + written, size - written, written == 0 ? "%s" : ", %s", names[day]);
+    if (n < 0 || static_cast<size_t>(n) >= size - written) break;
+    written += static_cast<size_t>(n);
+  }
+}
+
 bool setRepeat(Item& task, const RepeatChoice choice, const uint32_t today) {
-  if (choice == RepeatChoice::Other) return false;
+  if (choice == RepeatChoice::Other || choice == RepeatChoice::Weekdays) return false;
   if (choice == RepeatChoice::None) {
     task.repeatRule.clear();
     task.lastHandled.reset();

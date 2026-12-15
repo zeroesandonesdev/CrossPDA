@@ -5,6 +5,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimCategories.h>
 #include <PimEventEdit.h>
 #include <PimEventTime.h>
 #include <PimNoteEdit.h>
@@ -28,16 +29,12 @@ namespace fui = freeink::ui;
 
 namespace {
 
-constexpr int16_t kSide = 16;
-constexpr int16_t kTop = 12;
 constexpr int kTitleFont =
 #ifdef OMIT_FONTS
     NOTOSANS_14_FONT_ID;
 #else
     NOTOSANS_18_FONT_ID;
 #endif
-constexpr int16_t kGap = 8;
-
 using pim_rows::clock24h;
 
 }  // namespace
@@ -49,8 +46,9 @@ EventViewScreen::EventViewScreen(GfxRenderer& renderer, MappedInputManager& mapp
 const char* EventViewScreen::title() const { return tr(STR_PIM_CALENDAR); }
 
 void EventViewScreen::onEnterScreen() {
-  app.on(kTitleAction, &EventViewScreen::onEvent, this);
+  app.on(kFieldAction, &EventViewScreen::onEvent, this);
   registerLinked();
+  registerPages();
   load();
 }
 
@@ -66,7 +64,8 @@ void EventViewScreen::load() {
   char due[sizeof(dueText)] = "";
   char weatherLine[sizeof(weatherText)] = "";
   pim::ui::WeatherSymbol symbol = pim::ui::WeatherSymbol::None;
-  const char* repeats = "";
+  char repeats[sizeof(repeatShown)] = "";
+  pim::PString category;
   if (ok) {
     const pim::PimStore& store = PIM_SERVICE.store();
     // A repeating event shows the occurrence opened.
@@ -97,14 +96,14 @@ void EventViewScreen::load() {
     pim::ui::formatEventSpan(time, sizeof(time), shown.allDay, shown.startDate, shown.endDate, shown.startTime,
                              shown.endTime, order, clock24h(), names, tr(STR_PIM_ALL_DAY));
     shownDeviceDate = shown.startDate;
-    const pim::ui::RepeatChoice repeat = pim::ui::eventRepeat(event);
-    if (repeat != pim::ui::RepeatChoice::None) repeats = repeatLabel(repeat);
+    repeatText(event.repeatRule, event.startDate, repeats, sizeof(repeats));
     if ((event.roles & pim::kRoleTask) && event.dueDate) {
-      char date[pim::ui::kDateTextSize];
-      pim::ui::formatDate(date, sizeof(date), *event.dueDate, pim::ui::DateStyle::Short, order, names);
-      snprintf(due, sizeof(due), tr(STR_PIM_DUE_FORMAT), date);
+      pim::ui::formatDate(due, sizeof(due), *event.dueDate, pim::ui::DateStyle::Short, order, names);
     }
+    const pim::Tag* tag = store.tag(pim::ui::categoryOf(store, item));
+    category = tag ? tag->name : pim::PString(tr(STR_NONE_OPT));
     loadWeather(shown, event.location, weatherLine, symbol);
+    if (event.location.empty()) event.location = tr(STR_NONE_OPT);
   }
   notebook = event.notebook;
   loadLinked();
@@ -120,7 +119,8 @@ void EventViewScreen::load() {
     std::copy(due, due + sizeof(due), dueText);
     std::copy(weatherLine, weatherLine + sizeof(weatherLine), weatherText);
     weatherSymbol = symbol;
-    repeatText = repeats;
+    std::copy(repeats, repeats + sizeof(repeats), repeatShown);
+    categoryText.swap(category);
     drawn = false;
   }
   requestUpdate();
@@ -190,8 +190,29 @@ void EventViewScreen::onDetails() {
 }
 
 void EventViewScreen::editPart(const uint8_t part) {
-  if (part == kTitlePart) {
-    editTitle(eventTitle);
+  if (part == kTitlePart) editTitle(eventTitle);
+}
+
+// A tapped line opens its choices at once (spec "Event view layout").
+void EventViewScreen::editField(const int16_t field) {
+  switch (field) {
+    case kTitleField:
+      editTitle(eventTitle);
+      return;
+    case kTimeField:
+      editEventPart(EventPart::EventTime);
+      return;
+    case kRepeatField:
+      editEventPart(EventPart::Repeat);
+      return;
+    case kLocationField:
+      editEventPart(EventPart::Location);
+      return;
+    case kCategoryField:
+      editEventPart(EventPart::Category);
+      return;
+    default:
+      return;
   }
 }
 
@@ -295,7 +316,7 @@ void EventViewScreen::confirmDelete() {
 void EventViewScreen::onEvent(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<EventViewScreen*>(user);
   if (!self->drawn || !self->found) return;
-  if (event.action == kTitleAction) self->editTitle(self->eventTitle);
+  if (event.action == kFieldAction) self->editField(event.value);
 }
 
 void EventViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
@@ -311,41 +332,100 @@ void EventViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const int16_t bodyHeight = target.lineHeight(body.font);
   const int16_t smallHeight = target.lineHeight(small.font);
   const auto headingHeight = static_cast<int16_t>(renderer.getLineHeight(kTitleFont));
-  const auto left = static_cast<int16_t>(content.x + kSide);
-  const auto width = static_cast<int16_t>(content.width - 2 * kSide);
-  auto y = static_cast<int16_t>(content.y + kTop);
+  const auto left = static_cast<int16_t>(content.x + kViewSide);
+  const auto width = static_cast<int16_t>(content.width - 2 * kViewSide);
+  // Each tappable line at least the minimum touch height, as in the task view.
+  const auto lineStep = static_cast<int16_t>(std::max<int16_t>(bodyHeight, kMinLineHeight) + kViewGap);
+  const auto lineInset = static_cast<int16_t>((lineStep - kViewGap - bodyHeight) / 2);
 
-  const char* shownTitle = eventTitle.empty() ? tr(STR_PIM_UNTITLED) : eventTitle.c_str();
-  screen.frame().hit(fui::Rect{content.x, y, content.width, headingHeight}, kTitleAction, 0, fui::InputTouch);
-  renderer.drawText(kTitleFont, left, y,
-                    renderer.truncatedText(kTitleFont, shownTitle, width, EpdFontFamily::BOLD).c_str(), true,
-                    EpdFontFamily::BOLD);
-  y = static_cast<int16_t>(y + headingHeight + kGap);
-
-  const char* lines[] = {dayText, timeText, zoneText, repeatText, locationText.c_str(), weatherText, dueText};
-  for (const char* line : lines) {
-    if (!line[0]) continue;
-    const fui::Rect rect{left, y, width, bodyHeight};
-    if (line == weatherText) {
-      // The weather at the location, after its symbol.
-      pim_rows::drawIconText(target, rect, pim_weather::symbolIcon(weatherSymbol), line, body, kGap);
-    } else if (line == zoneText) {
-      target.text(rect, line, small);
-    } else {
-      target.text(rect, line, body);
-    }
-    y = static_cast<int16_t>(y + bodyHeight + kGap);
-  }
-
-  // The event's notes, up to three lines, then its linked items.
-  if (!eventBody.empty()) {
-    fui::TextStyle notes = small;
-    notes.maxLines = 3;
-    target.text(fui::Rect{left, y, width, static_cast<int16_t>(smallHeight * 3)}, eventBody.c_str(), notes);
-    y = static_cast<int16_t>(y + smallHeight * 3 + kGap);
-  }
+  // The spec's fields, then what else the event has, its notes and its links.
+  blocks.clear();
+  kinds.clear();
+  const auto add = [&](const Kind kind, const int16_t height, const uint8_t taps, const uint32_t index = 0) {
+    blocks.push_back(pim::ui::ViewBlock{height, taps});
+    kinds.push_back(Block{kind, index});
+  };
+  add(Kind::Time, lineStep, 1);
+  if (dayText[0]) add(Kind::Day, lineStep, 1);
+  if (zoneText[0]) add(Kind::Zone, static_cast<int16_t>(smallHeight + kViewGap), 0);
+  add(Kind::Repeat, lineStep, 1);
+  add(Kind::Location, lineStep, 1);
+  add(Kind::Category, lineStep, 1);
+  if (weatherText[0]) add(Kind::Weather, lineStep, 0);
+  if (dueText[0]) add(Kind::Due, lineStep, 0);
+  wrapNotes(screen, eventBody, width);
+  for (uint32_t i = 0; i < noteLines.size(); ++i) add(Kind::Note, smallHeight, 0, i);
+  if (!noteLines.empty()) blocks.back().height = static_cast<int16_t>(blocks.back().height + kViewGap);
   const int16_t linkedRows = linkedHeight();
-  if (linkedRows > 0) drawLinked(screen, fui::Rect{content.x, y, content.width, linkedRows});
+  if (linkedRows > 0) add(Kind::Linked, linkedRows, linkedTaps());
+
+  const auto headHeight = static_cast<int16_t>(headingHeight + kViewGap);
+  starts.resize(blocks.size() + 1);
+  uint16_t pages = 1;
+  const uint16_t shown = layoutPages(blocks.data(), blocks.size(), content, headHeight, 1, starts.data(), pages);
+  const size_t from = starts[shown];
+  const size_t to = shown + 1 < pages ? starts[shown + 1] : blocks.size();
+
+  auto y = static_cast<int16_t>(content.y + kViewTop);
+  if (shown == 0) {
+    const char* shownTitle = eventTitle.empty() ? tr(STR_PIM_UNTITLED) : eventTitle.c_str();
+    screen.frame().hit(fui::Rect{content.x, y, content.width, headingHeight}, kFieldAction, kTitleField,
+                       fui::InputTouch);
+    renderer.drawText(kTitleFont, left, y,
+                      renderer.truncatedText(kTitleFont, shownTitle, width, EpdFontFamily::BOLD).c_str(), true,
+                      EpdFontFamily::BOLD);
+    y = static_cast<int16_t>(y + headHeight);
+  }
+  for (size_t i = from; i < to; ++i) {
+    const fui::Rect line{content.x, static_cast<int16_t>(y + lineInset), content.width, bodyHeight};
+    const auto field = [&](const int16_t value) {
+      screen.frame().hit(fui::Rect{content.x, y, content.width, lineStep}, kFieldAction, value, fui::InputTouch);
+    };
+    switch (kinds[i].kind) {
+      case Kind::Time:
+        drawLabelled(screen, line, tr(STR_PIM_EVENT_TIME), timeText);
+        field(kTimeField);
+        break;
+      case Kind::Day:
+        drawLabelled(screen, line, "", dayText);
+        field(kTimeField);
+        break;
+      case Kind::Zone:  // its own times, in small text
+        target.text(fui::Rect{static_cast<int16_t>(left + kLabelWidth), y,
+                              static_cast<int16_t>(width - kLabelWidth), smallHeight},
+                    zoneText, small);
+        break;
+      case Kind::Repeat:
+        drawLabelled(screen, line, tr(STR_PIM_REPEAT), repeatShown);
+        field(kRepeatField);
+        break;
+      case Kind::Location:
+        drawLabelled(screen, line, tr(STR_PIM_LOCATION), locationText.c_str());
+        field(kLocationField);
+        break;
+      case Kind::Category:
+        drawLabelled(screen, line, tr(STR_PIM_CATEGORY), categoryText.c_str());
+        field(kCategoryField);
+        break;
+      case Kind::Weather:  // the weather at the location, after its symbol
+        pim_rows::drawIconText(target,
+                               fui::Rect{static_cast<int16_t>(left + kLabelWidth), line.y,
+                                         static_cast<int16_t>(width - kLabelWidth), bodyHeight},
+                               pim_weather::symbolIcon(weatherSymbol), weatherText, body, kViewGap);
+        break;
+      case Kind::Due:
+        drawLabelled(screen, line, tr(STR_PIM_DUE), dueText);
+        break;
+      case Kind::Note:
+        drawNoteLine(screen, fui::Rect{content.x, y, content.width, smallHeight}, eventBody, kinds[i].index);
+        break;
+      case Kind::Linked:
+        drawLinked(screen, fui::Rect{content.x, y, content.width, linkedRows});
+        break;
+    }
+    y = static_cast<int16_t>(y + blocks[i].height);
+  }
+  drawPageArrows(screen, content, shown, pages);
 }
 
 #endif  // CROSSPDA_PIM

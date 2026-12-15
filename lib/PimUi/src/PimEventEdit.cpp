@@ -77,9 +77,16 @@ void moveSeries(Item& event, const SeriesShift& shift) {
   // A simple rule may name the old weekday or day (an import); written
   // again it names none, so it follows the new start.
   const RepeatChoice choice = eventRepeat(event);
+  const uint32_t start = shiftDate(event.startDate, shift);
   PString rule;
-  if (choice != RepeatChoice::Other && repeatRuleText(choice, rule)) event.repeatRule = rule;
-  setEventDate(event, shiftDate(event.startDate, shift));
+  if (choice == RepeatChoice::Weekdays) {
+    // Every X day: the ticked days move with it (always a Days shift, see seriesShift).
+    const uint8_t days = repeatWeekdays(event.repeatRule, event.startDate);
+    if (weekdaysRuleText(rotateWeekdays(days, shift.count), start, rule)) event.repeatRule = rule;
+  } else if (choice != RepeatChoice::Other && repeatRuleText(choice, rule)) {
+    event.repeatRule = rule;
+  }
+  setEventDate(event, start);
 }
 
 void setEventStart(Item& event, const uint16_t start) {
@@ -120,6 +127,16 @@ bool setEventRepeat(Item& event, const RepeatChoice choice) {
   PString text;
   if (!repeatRuleText(choice, text)) return false;
   event.repeatRule = text;
+  return true;
+}
+
+bool setEventRepeatWeekdays(Item& event, const uint8_t weekdays) {
+  const uint32_t start = firstWeekdayFrom(event.startDate, weekdays);
+  PString text;
+  if (!weekdaysRuleText(weekdays, start, text)) return false;
+  event.repeatRule = text;
+  // The start must be one of the days, or the event leaves its own day.
+  if (start != event.startDate) setEventDate(event, start);
   return true;
 }
 

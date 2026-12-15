@@ -1315,13 +1315,15 @@ Delete was first placed inside Details; since the owner's review of 2026-12-08 i
 
 - **Rows drawn here:** each row has a tick box, priority, title, link mark, done/total subtasks and due date, so `TasksListScreen` draws them itself (D1) and registers two tap areas per row: the row, then the tick box over its left part. The newest tap area wins where they overlap. At Small density that is 24 areas plus the frame's 10, so organiser builds raise `UiAppHost`'s capacity from 24 to 36 (32 B a slot, 384 B more per open screen; other builds unchanged). Rejected: one area per row reading the tap's x from `InputDrag` (it also fires on every frame while the finger is held), and fewer rows than the density setting gives.
 - **Which tasks are listed:** top-level tasks in the shown notebooks, each followed by its subtasks in their order, two levels deep (a third level is reached by opening its parent, from 3.2). A subtask shows under its parent whatever its own notebook. A subtask whose parent is not listed (another notebook, or done under Open) is listed at the top level, so nothing open is lost. Tasks in a loop of parents (synced copies can make one) are listed at the top level.
-- **Repeating tasks:** a row for the latest missed date, marked "Missed", and one for the next date, kept together when sorting. Ticking completes the missed date first (the store's `handleTaskOccurrence`), so the next row's box is greyed while a missed one waits. A rule that has ended gives one ticked row under All. With no trusted clock the dates can't be worked out: one row, no date, not tickable. Skip is in the task view (3.2).
+- **Repeating tasks:** a row for the latest missed date, marked "Missed", and one for the next date, kept together when sorting. Ticking completes the missed date first (the store's `handleTaskOccurrence`), so the next row's box is greyed while a missed one waits. A rule that has ended gives one ticked row under All. With no trusted clock the dates can't be worked out: one row, no date, not tickable. ~~Skip is in the task view (3.2).~~ *Superseded by D40 (21.4): the task view has no Skip; a repeating task is done with its tick box, and Skip missed date is in Details (owner 2026-12-15).*
 - **Last subtask:** ticking the last open subtask of an open, non-repeating parent offers "Mark done" / "Leave open"; the parent is never ticked on its own. A repeating subtask is never done, so its parent is not offered.
 - **Show...:** Open tasks / All tasks, and the sort not in use (priority or due date). Kept in RAM like the shown notebook, not in settings: it is a view choice, and open tasks sorted by priority is a sensible start after a restart.
 
 ### D27. Task view and editing
 
 > **Superseded in part by D40 (owner, 2026-12-14):** Add note leaves Details: Link, New (New note, New task, New event) and Existing replace it; a subtask follows its parent's category.
+>
+> **Superseded by D40 "As built (21.4-21.6)":** the Layout bullet (no Done or Skip; labelled Due/Next, Repeat, Category and Priority lines; notes wrapped in full and paged, not cut at 3 lines; subtasks paged with the view, not at 8 rows), the Due date bullet (Week today; Other date... is the date picker, not typed) and the Repeat bullet's list (Every X day added). The "Category: House" line is now the labelled Category line.
 
 - **Shared base:** `PimRecordScreen` sits between `PimScreen` and the note, task and event views. It owns the record action bar (Back / New / Delete / Details, D28) and `confirmDelete()`. Each view supplies `onNew()` and `onDetails()`; since 6.2 the base also holds the Details lines shared by every view and the task, event and contact settings (D33). `newNote()` stays in `PimScreen`, because list New and Quick note use it too. Rows and ticking are shared with the Tasks list: `TaskRows.*` fills and draws a row, and `PimScreen::tickTask()` holds the tick and the "Mark it done too?" offer.
 - **Layout:** title (with a tick box unless it repeats), then the due date and priority. For a repeating task the repeat ("Every week") replaces the due date, followed by the missed date (if any) and the next date. Done and Skip sit on the first of these and act on the missed date first (the store's `handleTaskOccurrence`). Then up to 3 lines of the task's notes as plain text (7.x renders them), then the subtasks two levels deep, each tickable and openable, paged with Previous/Next at up to 8 rows. A third level is reached by opening its parent. Linked items (3.6) sit between the notes and the subtasks.
@@ -1383,6 +1385,13 @@ side, always shown; the old 5.1 is split into 5.1 list, 5.2 view, 5.3 editing.
 Owner, 2026-12-10: a Palm-style label column; a long contact turns pages
 with small up/down arrows and an "n/m" indicator, not Earlier/Later bars;
 dates show no age.
+
+> **Superseded by D40 "As built (21.4-21.6)":** the Content and Pages
+> bullets below. The subtitle is gone (Company and Job title are labelled
+> lines, the postcode has its own line), notes are wrapped in full rather
+> than 3 lines, the 64-line cap is gone, and pages come from the shared
+> `PimRecordScreen` paging (`pageBlocks()`, which also counts tap areas)
+> instead of `pageStarts()`, now removed.
 
 - **Content** (`ContactViewScreen`, logic in `lib/PimUi` `PimContacts.*`):
   the name, then "Company · Job" (`contactSubtitle()`; the company is left
@@ -1873,9 +1882,12 @@ to note gives back a few labels.
     to the parser. A starting date the pad couldn't have typed starts it
     empty. OK greys until the day and month (no year), a two-digit year or
     a four-digit year are in; year-month-day needs all eight digits, as
-    four make only the year. **Open owner question:** in year-month-day
-    order a contact's birthday or anniversary can't be typed without a
-    year (one already stored that way opens the pad empty). The
+    four make only the year. A contact date's pad has a No year key
+    (owner 2026-12-15, built in 21.6) in the "+" slot: it switches to
+    DD/MM, MM/DD or MM-DD, OK after 4 digits (year-month-day drops digits
+    typed so far, as they were the year; the other orders keep the day and
+    month, and finish if both are in); a year-less date stored in
+    year-month-day order opens with no year. The
     text goes to the existing `parseTypedDate()` / `parseContactDate()`,
     which keep their meaning of a missing or two-digit year. Replaces
     KeyboardEntryActivity in `PimScreen::typeDate()` (Other date..., Go
@@ -1990,6 +2002,69 @@ to note gives back a few labels.
     tap, so every other control behaves the same. The "N more linked
     items" list is an option popup, which has no long press: Modify link
     is reached from the view's own rows only.
+
+- **As built (21.4-21.6, 2026-12-15):**
+  - Views: `PimRecordScreen` gives every record view the same pages
+    (`registerPages`, `layoutPages`, `drawPageArrows`; Previous/Next with
+    the arrows or side buttons, the page kept for Back) over blocks
+    (`lib/PimUi` `PimViewPages.*`: `pageBlocks` splits by height and by
+    UiAppHost's 26 tap areas, so many subtasks page too; `wrapLines` wraps
+    notes into one-line blocks, so a long note runs on to the next page
+    instead of being cut at 3 lines, at most 400 lines). Labelled lines are
+    "Label:" in small text with the value beside it (`drawLabelled`).
+  - Task view: tick box and title, then Due (Next when repeating, with a
+    Missed line under it when one is missed), Repeat, Category (a
+    subtask's is its parent's and doesn't tap), Priority as 1 2 3 4 5 with
+    the task's filled, an Event line if also an event, the notes, the
+    subtasks (2 tap areas each) and the linked items. Each line taps
+    straight into its choices; Done and Skip are gone from the view, and a
+    repeating task is done with its tick box (`tickTask` completes the date
+    due). Skip missed date is in Details (owner 2026-12-15), listed after
+    Repeat only while a date is missed; it calls `handleTaskOccurrence(...,
+    false)`, already tested in `RepeatStoreTest` "Skipping".
+  - Task Details: Due date offers Today, Tomorrow, Week today (the same
+    weekday next week), Other date... (the date picker) and No due date.
+    Repeat offers the owner's list with Every X day: the weekdays as
+    "[x] Monday" lines and Done, kept as `FREQ=WEEKLY;BYDAY=...`
+    (the label stays "Every X day", owner 2026-12-15;
+    `RepeatChoice::Weekdays`, `setRepeatWeekdays`, `setEventRepeatWeekdays`;
+    a weekly rule on only the due date's weekday still reads as Every
+    week). **Not built: "No priority"** (owner's list): the record format
+    reads an absent or out-of-range priority as 1 (spec "Default
+    priority"), so "none" needs a format change; Priority offers 1-5.
+  - Event view: title, then Event time (the time, the day on the line under
+    it, the event's own zone in small text when it differs), Repeat,
+    Location and Category ("None" when empty), then the weather, Due if
+    also a task, the notes and the linked items. Event time (view and
+    Details) opens Date: (the date picker; a series asks Only/All as
+    before), All day, Start and End. Details is Title, Event time, Repeat,
+    Location, Category, then the shared lines; the separate Date and Time
+    lines are gone. "Tapping an event in the Calendar edits it" is read as:
+    the tap opens this view, where each line edits with one tap.
+  - Contact view: every field with its label, Company and Job title first
+    (the company only when it isn't the title) and Postcode on its own line
+    after the address (`contactLines(..., labelled)`); the subtitle under
+    the name is gone. Details is the owner's list: First name ... Anniversary,
+    Postcode (on its own), Custom field (the four fields, then Custom
+    labels), then Move, Category, Link, Private, Copy.
+  - Contacts index (owner 2026-12-15): 13 cells, A-B to W-X, then YZ#
+    holding Y, Z and digits/symbols, so each cell is 48 px or more in
+    portrait; YZ# splits into Y, Z and #. Greyed where no contact is. An
+    accented Latin initial folds into its letter through a 192-byte flash
+    table for U+00C0-U+017F (`kLatinFold` in `PimContacts.cpp`: É to E,
+    Ø and Œ to O, ß to S, Þ to T); other scripts go under #. A group lists only its contacts and the index shows its letters; a
+    letter lists only that letter (tapping it again returns to the group);
+    Back (shown even with nothing behind) goes letter, group, all. The
+    group and letter are kept in the history anchor's time (group + 1 in
+    the low byte, the letter above it), so Back from a contact returns to
+    them. With at most 12 rows (`PimListScreen::kMaxRows`) plus the 13
+    cells, the list uses 25 of its 26 content tap areas.
+  - Follow-ups after review (2026-12-15): moving a series on chosen days
+    rotates the days with it; choosing days moves an event's start (or a
+    task's due date) to the first ticked day on or after it, and only its
+    own weekday is saved as plain weekly; tappable view lines are at least
+    48 px; a note past 400 lines ends with a "..." line; the due-date
+    picker opens at the date shown (Next for a repeating task).
 
 **Contacts list index:** the right-hand index lists letter groups plus
 "#0" (digits and symbols). Tapping a group lists only its contacts and

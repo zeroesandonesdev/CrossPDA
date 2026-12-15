@@ -177,12 +177,17 @@ In task, event and contact views, each field SHALL be shown with its label, and 
 - **THEN** the due date choices open at once, without the Details menu
 
 ### Requirement: Task view layout
-A task's view SHALL show, each with its label: Title; Due (or Next, when the task repeats); Repeat; Category; Priority, as 1 2 3 4 5 with the task's priority marked; then its subtasks and linked items. It SHALL NOT show Done or Skip buttons beside Repeat.
+A task's view SHALL show, each with its label: Title; Due (or Next, when the task repeats); Repeat; Category; Priority, as 1 2 3 4 5 with the task's priority marked; then its subtasks and linked items. It SHALL NOT show Done or Skip buttons beside Repeat. While a repeating task has a missed date, its Details SHALL offer Skip missed date, which passes that date over without completing it (owner, 2026-12-15).
 
 #### Scenario: Repeating task
 - **GIVEN** task "Bins" repeats every Tuesday and the next one is Tuesday 15 December
 - **WHEN** it is opened
 - **THEN** it shows "Next: Tue 15 Dec" and "Repeat: Every week", with no Done or Skip buttons
+
+#### Scenario: Skipping a missed date from Details
+- **GIVEN** task "Bins" missed Tuesday 8 December and is next due Tuesday 15 December
+- **WHEN** Skip missed date is chosen in its Details
+- **THEN** 8 December is no longer missed, it is not marked done, and Next stays Tue 15 Dec
 
 ### Requirement: Event view layout
 An event's view SHALL show its fields with their labels (Title, Event time, Repeat, Location, Category), then its linked items. Details, Event time SHALL open a popup with the date (chosen with the date picker), the start and the end time.
@@ -440,7 +445,7 @@ If the device can wake on a timer, an event alarm SHALL wake the device at the a
 - **THEN** the alarm notice for the event shows
 
 ### Requirement: Contacts list
-The Contacts list SHALL show contacts sorted by last name, then first name, with company. An index on the right SHALL list letter groups, with "#0" for names starting with a digit or symbol. Tapping a group SHALL list only that group's contacts and split the index into the group's letters; tapping a letter SHALL list only that letter.
+The Contacts list SHALL show contacts sorted by last name, then first name, with company. An index on the right SHALL list 13 letter groups, AB to WX, then "YZ#", which also holds names starting with a digit, a symbol or a letter from a non-Latin script; an accented Latin initial SHALL count as its letter (É as E, Ø as O, ß as S; owner, 2026-12-15). Tapping a group SHALL list only that group's contacts and split the index into the group's letters; tapping a letter SHALL list only that letter.
 
 #### Scenario: Choosing a group
 - **GIVEN** contacts Ming, Rob; Mullet, Jane; Norbet, Ben; Ning, Ag and others
@@ -449,8 +454,13 @@ The Contacts list SHALL show contacts sorted by last name, then first name, with
 
 #### Scenario: Numbers and symbols
 - **GIVEN** a contact named "3D Printing Ltd"
-- **WHEN** the #0 group is tapped
-- **THEN** "3D Printing Ltd" is listed
+- **WHEN** the YZ# group is tapped
+- **THEN** "3D Printing Ltd" is listed, and the index shows Y, Z and #
+
+#### Scenario: Accented initial
+- **GIVEN** a contact named "Emile Étienne"
+- **WHEN** the EF group is tapped
+- **THEN** "Étienne, Emile" is listed
 
 ### Requirement: Contact view shows labels
 A contact's view SHALL show every field that has a value, each with its label: Company, Job Title, Mobile, Work, Home, Main, Fax, Phone, Email, Work Email, Home Email, Address, Postcode, Birthday, Anniversary and custom fields under their own labels.

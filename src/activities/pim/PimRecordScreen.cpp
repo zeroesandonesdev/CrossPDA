@@ -385,13 +385,15 @@ void PimRecordScreen::editTitle(const pim::PString& current) {
   });
 }
 
-void PimRecordScreen::pickRepeat(const pim::ui::RepeatChoice current,
-                                 std::function<void(pim::ui::RepeatChoice)> onPicked) {
+void PimRecordScreen::pickRepeat(const pim::ui::RepeatChoice current, const uint8_t weekdays, const uint32_t due,
+                                 std::function<void(pim::ui::RepeatChoice, uint8_t)> onPicked) {
+  // The owner's list (design D40), then "Custom repeat" for a rule set
+  // elsewhere, which is kept if chosen.
   static constexpr pim::ui::RepeatChoice kChoices[] = {
-      pim::ui::RepeatChoice::None,        pim::ui::RepeatChoice::Daily,   pim::ui::RepeatChoice::Weekly,
+      pim::ui::RepeatChoice::None,    pim::ui::RepeatChoice::Daily,  pim::ui::RepeatChoice::Weekly,
       pim::ui::RepeatChoice::Fortnightly, pim::ui::RepeatChoice::Monthly, pim::ui::RepeatChoice::Yearly,
-      pim::ui::RepeatChoice::Other};
-  constexpr int kSimple = 6;  // all but Other
+      pim::ui::RepeatChoice::Weekdays, pim::ui::RepeatChoice::Other};
+  constexpr int kSimple = 7;  // all but Other
   const int count = current == pim::ui::RepeatChoice::Other ? kSimple + 1 : kSimple;
   const char* options[kSimple + 1];
   int shown = 0;
@@ -399,9 +401,41 @@ void PimRecordScreen::pickRepeat(const pim::ui::RepeatChoice current,
     options[i] = repeatLabel(kChoices[i]);
     if (kChoices[i] == current) shown = i;
   }
-  showOptions(tr(STR_PIM_REPEAT), options, count, shown, [onPicked = std::move(onPicked)](const int choice) {
-    if (choice >= 0 && choice < kSimple) onPicked(kChoices[choice]);  // Other: kept
-  });
+  // Every X day starts from the days set, or the due date's own weekday.
+  const uint8_t start = weekdays != 0 ? weekdays : due != 0 ? static_cast<uint8_t>(1u << pim::weekdayOf(due)) : 0;
+  showOptions(tr(STR_PIM_REPEAT), options, count, shown,
+              [this, start, onPicked = std::move(onPicked)](const int choice) {
+                if (choice < 0 || choice >= kSimple) return;  // Other: kept
+                if (kChoices[choice] != pim::ui::RepeatChoice::Weekdays) {
+                  onPicked(kChoices[choice], 0);
+                  return;
+                }
+                pickWeekdays(start, [onPicked](const uint8_t days) {
+                  if (days != 0) onPicked(pim::ui::RepeatChoice::Weekdays, days);
+                });
+              });
+}
+
+void PimRecordScreen::pickWeekdays(const uint8_t weekdays, std::function<void(uint8_t)> onDone, const int focus) {
+  // "[x] Monday" ... "[  ] Sunday", then Done; each tick shows the list again.
+  static constexpr StrId kDays[] = {StrId::STR_PIM_MONDAY, StrId::STR_PIM_TUESDAY,  StrId::STR_PIM_WEDNESDAY,
+                                    StrId::STR_PIM_THURSDAY, StrId::STR_PIM_FRIDAY, StrId::STR_PIM_SATURDAY,
+                                    StrId::STR_PIM_SUNDAY};
+  char labels[7][32];
+  const char* options[8];
+  for (int day = 0; day < 7; ++day) {
+    snprintf(labels[day], sizeof(labels[day]), (weekdays & (1u << day)) ? "[x] %s" : "[  ] %s", I18N.get(kDays[day]));
+    options[day] = labels[day];
+  }
+  options[7] = tr(STR_DONE);
+  showOptions(tr(STR_PIM_REPEAT_WEEKDAYS), options, 8, focus,
+              [this, weekdays, onDone = std::move(onDone)](const int choice) {
+                if (choice == 7) {
+                  onDone(weekdays);
+                } else if (choice >= 0 && choice < 7) {
+                  pickWeekdays(static_cast<uint8_t>(weekdays ^ (1u << choice)), onDone, choice);  // focus stays
+                }
+              });
 }
 
 const char* PimRecordScreen::repeatLabel(const pim::ui::RepeatChoice choice) {
@@ -416,11 +450,185 @@ const char* PimRecordScreen::repeatLabel(const pim::ui::RepeatChoice choice) {
       return tr(STR_PIM_REPEAT_MONTHLY);
     case pim::ui::RepeatChoice::Yearly:
       return tr(STR_PIM_REPEAT_YEARLY);
+    case pim::ui::RepeatChoice::Weekdays:
+      return tr(STR_PIM_REPEAT_WEEKDAYS);
     case pim::ui::RepeatChoice::Other:
       return tr(STR_PIM_REPEAT_OTHER);
     default:
       return tr(STR_PIM_REPEAT_NONE);
   }
+}
+
+void PimRecordScreen::repeatText(const pim::PString& rule, const uint32_t due, char* out, const size_t size) {
+  const pim::ui::RepeatChoice choice = pim::ui::repeatChoiceOf(rule, due);
+  if (choice == pim::ui::RepeatChoice::Weekdays) {
+    pim::ui::weekdaysText(pim::ui::repeatWeekdays(rule, due), pim::ui::kEnglishDateNames.weekdays, out, size);
+  } else {
+    snprintf(out, size, "%s", repeatLabel(choice));
+  }
+}
+
+// ---- Pages and labelled lines ----
+
+void PimRecordScreen::registerPages() {
+  app.on(kPageAction, &PimRecordScreen::onPageEvent, this);
+  // Back from a followed link returns to the page it was on (spec
+  // "Following a link and coming back"); the anchor's time holds the page.
+  const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
+  if (!history.empty() && history.top().item == item) {
+    viewPage = static_cast<uint16_t>(std::clamp<int64_t>(history.top().anchor.time, 0, UINT16_MAX));
+  }
+}
+
+bool PimRecordScreen::onButtonAction(const pim::ui::ButtonAction action) {
+  if (action != pim::ui::ButtonAction::Previous && action != pim::ui::ButtonAction::Next) return false;
+  turnPage(action == pim::ui::ButtonAction::Next ? 1 : -1);
+  return true;
+}
+
+bool PimRecordScreen::turnPage(const int delta) {
+  {
+    RenderLock lock;
+    // A reload may have left fewer pages: start from the one shown.
+    const int next = std::min<int>(viewPage, pageCount - 1) + delta;
+    if (next < 0 || next >= pageCount) return false;
+    viewPage = static_cast<uint16_t>(next);
+  }
+  pim::ui::ScrollAnchor anchor;
+  anchor.time = viewPage;
+  if (!PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
+  requestUpdate();
+  return true;
+}
+
+void PimRecordScreen::onPageEvent(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<PimRecordScreen*>(user);
+  self->app.clearTapFlash();
+  self->turnPage(event.value);
+}
+
+uint16_t PimRecordScreen::layoutPages(const pim::ui::ViewBlock* blocks, const size_t count, const fui::Rect content,
+                                      const int16_t headHeight, const uint8_t headTaps, uint16_t* starts,
+                                      uint16_t& pages) {
+  const auto height = static_cast<int16_t>(content.height - kViewTop);
+  pages = pim::ui::pageBlocks(blocks, count, static_cast<int16_t>(height - headHeight), height, headTaps,
+                              kContentTaps, starts);
+  if (pages > 1) {  // room for the arrows at the bottom: their height and 2 tap areas
+    const auto arrows = static_cast<int16_t>(pim::ui::kMinTouchSize);
+    pages = pim::ui::pageBlocks(blocks, count, static_cast<int16_t>(height - headHeight - arrows),
+                                static_cast<int16_t>(height - arrows), headTaps, kContentTaps - 2, starts);
+  }
+  pageCount = pages;
+  return std::min<uint16_t>(viewPage, static_cast<uint16_t>(pages - 1));
+}
+
+void PimRecordScreen::drawPageArrows(UiScreen& screen, const fui::Rect content, const uint16_t shown,
+                                     const uint16_t pages) {
+  if (pages <= 1) return;
+  constexpr int16_t kArrowWidth = 64;
+  auto& target = screen.target();
+  fui::TextStyle pageStyle = screen.theme().smallText;
+  const int16_t smallHeight = target.lineHeight(pageStyle.font);
+  const auto size = static_cast<int16_t>(pim::ui::kMinTouchSize);
+  const auto top = static_cast<int16_t>(content.y + content.height - size);
+  const auto left = static_cast<int16_t>(content.x + kViewSide);
+  const auto right = static_cast<int16_t>(content.x + content.width - kViewSide);
+  char where[12];
+  snprintf(where, sizeof(where), "%u/%u", static_cast<unsigned>(shown + 1), static_cast<unsigned>(pages));
+  pageStyle.align = fui::TextAlign::Right;
+  target.text(fui::Rect{left, static_cast<int16_t>(top + (size - smallHeight) / 2),
+                        static_cast<int16_t>(right - 2 * kArrowWidth - kViewGap - left), smallHeight},
+              where, pageStyle);
+  const fui::Paint ink = fui::Paint::solid(fui::Color::Black);
+  for (int d = -1; d <= 1; d += 2) {
+    const fui::Rect cell{static_cast<int16_t>(d < 0 ? right - 2 * kArrowWidth : right - kArrowWidth), top, kArrowWidth,
+                         size};
+    const auto cx = static_cast<int16_t>(cell.x + cell.width / 2);
+    const auto cy = static_cast<int16_t>(cell.y + cell.height / 2);
+    constexpr int16_t kHalf = 12;
+    if (d < 0) {
+      target.triangle(fui::Point{cx, static_cast<int16_t>(cy - kHalf / 2 - 2)},
+                      fui::Point{static_cast<int16_t>(cx - kHalf), static_cast<int16_t>(cy + kHalf / 2)},
+                      fui::Point{static_cast<int16_t>(cx + kHalf), static_cast<int16_t>(cy + kHalf / 2)}, ink);
+    } else {
+      target.triangle(fui::Point{static_cast<int16_t>(cx - kHalf), static_cast<int16_t>(cy - kHalf / 2)},
+                      fui::Point{static_cast<int16_t>(cx + kHalf), static_cast<int16_t>(cy - kHalf / 2)},
+                      fui::Point{cx, static_cast<int16_t>(cy + kHalf / 2 + 2)}, ink);
+    }
+    const bool can = d < 0 ? shown > 0 : shown + 1 < pages;
+    if (can) {
+      screen.frame().hit(cell, kPageAction, static_cast<int16_t>(d), fui::InputTouch);
+    } else {
+      greyOut(cell);
+    }
+  }
+}
+
+void PimRecordScreen::drawLabelled(UiScreen& screen, const fui::Rect row, const char* label, const char* value) {
+  auto& target = screen.target();
+  const fui::TextStyle body = screen.theme().bodyText;
+  const fui::TextStyle small = screen.theme().smallText;
+  const int16_t bodyHeight = target.lineHeight(body.font);
+  const int16_t smallHeight = target.lineHeight(small.font);
+  const auto left = static_cast<int16_t>(row.x + kViewSide);
+  const auto valueX = static_cast<int16_t>(left + kLabelWidth);
+  const auto valueWidth = static_cast<int16_t>(row.x + row.width - kViewSide - valueX);
+  if (label[0] != '\0') {
+    char text[48];
+    snprintf(text, sizeof(text), "%s:", label);
+    // On the value's baseline: small text, lower in the line.
+    target.text(fui::Rect{left, static_cast<int16_t>(row.y + bodyHeight - smallHeight), kLabelWidth, smallHeight},
+                text, small);
+  }
+  target.text(fui::Rect{valueX, row.y, valueWidth, bodyHeight}, value, body);
+}
+
+namespace {
+constexpr uint32_t kMoreLine = UINT32_MAX;  // noteLines' start for the "..." line
+
+// FNV-1a: an edit that keeps the note's length still wraps again.
+uint32_t textHash(const pim::PString& text) {
+  uint32_t hash = 2166136261u;
+  for (const char c : text) hash = (hash ^ static_cast<uint8_t>(c)) * 16777619u;
+  return hash;
+}
+}  // namespace
+
+void PimRecordScreen::wrapNotes(UiScreen& screen, const pim::PString& text, const int16_t width) {
+  const uint32_t hash = textHash(text);
+  if (text.size() == wrappedSize && width == wrappedWidth && hash == wrappedHash) return;
+  wrappedSize = text.size();
+  wrappedWidth = width;
+  wrappedHash = hash;
+  const auto& target = screen.target();
+  const fui::TextStyle small = screen.theme().smallText;
+  const bool whole = pim::ui::wrapLines(text.c_str(), text.size(), width,
+                     [&](const char* start, const size_t length) {
+                       char line[200];
+                       if (length >= sizeof(line)) return static_cast<int>(INT16_MAX);  // too long to be one line
+                       std::copy(start, start + length, line);
+                       line[length] = '\0';
+                       return static_cast<int>(target.measureText(small.font, line, small).width);
+                     },
+                     kMaxNoteLines, noteLines);
+  if (!whole) noteLines.push_back(pim::ui::TextLine{kMoreLine, 0});  // more than the view keeps
+}
+
+void PimRecordScreen::drawNoteLine(UiScreen& screen, const fui::Rect row, const pim::PString& text,
+                                   const size_t line) {
+  if (line >= noteLines.size()) return;
+  const pim::ui::TextLine& at = noteLines[line];
+  const fui::Rect box{static_cast<int16_t>(row.x + kViewSide), row.y, static_cast<int16_t>(row.width - 2 * kViewSide),
+                      row.height};
+  if (at.start == kMoreLine) {
+    screen.target().text(box, "...", screen.theme().smallText);
+    return;
+  }
+  char shown[200];
+  const size_t length = std::min<size_t>(at.length, sizeof(shown) - 1);
+  std::copy(text.c_str() + at.start, text.c_str() + at.start + length, shown);
+  shown[length] = '\0';
+  screen.target().text(box, shown, screen.theme().smallText);
 }
 
 #endif  // CROSSPDA_PIM

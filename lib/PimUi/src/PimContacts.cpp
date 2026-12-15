@@ -88,21 +88,52 @@ void contactListName(const ItemSummary& contact, PString& out) {
   out.append(contact.title.c_str(), at - 1);
 }
 
+namespace {
+// U+00C0-U+017F (Latin-1 Supplement and Latin Extended-A) folded to the
+// index letter: À-Å Æ to A, Ç to C, Ð to D, Ø Œ to O, Þ to T, ß ſ to S,
+// Ł to L and so on; '#' for × and ÷. 192 bytes in flash.
+constexpr char kLatinFold[] =
+    "AAAAAAACEEEEIIIIDNOOOOO#OUUUUYTSAAAAAAACEEEEIIIIDNOOOOO#OUUUUYTY"
+    "AAAAAACCCCCCCCDDDDEEEEEEEEEEGGGGGGGGHHHHIIIIIIIIIIIIJJKKKLLLLLLLLL"
+    "LNNNNNNNNNOOOOOOOORRRRRRSSSSSSSSTTTTTTUUUUUUUUUUUUWWYYYZZZZZZS";
+static_assert(sizeof(kLatinFold) == 0x180 - 0xC0 + 1, "one letter per code point");
+}  // namespace
+
 char contactLetter(const ItemSummary& contact) {
   const size_t at = std::min<size_t>(contact.lastNameAt, contact.title.size());
   if (at >= contact.title.size()) return '#';
-  const char c = upper(contact.title[at]);
+  const auto first = static_cast<uint8_t>(contact.title[at]);
+  if (first >= 0xC3 && first <= 0xC5 && at + 1 < contact.title.size()) {  // a two-byte U+00C0-U+017F
+    const auto next = static_cast<uint8_t>(contact.title[at + 1]);
+    if ((next & 0xC0) == 0x80) return kLatinFold[(((first & 0x1F) << 6) | (next & 0x3F)) - 0xC0];
+  }
+  const char c = upper(static_cast<char>(first));
   return c >= 'A' && c <= 'Z' ? c : '#';
 }
 
-size_t firstInPair(const PVector<char>& letters, const uint8_t pair) {
-  const char from = static_cast<char>('A' + pair * 2);
-  const char to = static_cast<char>(from + 1);
-  for (size_t i = 0; i < letters.size(); ++i) {
-    const char c = letters[i];
-    if (c >= from && c <= to) return i;
-  }
-  return letters.size();
+uint8_t contactGroupOf(const char letter) {
+  return letter >= 'A' && letter <= 'X' ? static_cast<uint8_t>((letter - 'A') / 2) : kLastGroup;
+}
+
+void contactGroupLabel(const uint8_t group, char* out) {
+  out[0] = static_cast<char>('A' + std::min(group, kLastGroup) * 2);
+  out[1] = static_cast<char>(out[0] + 1);
+  out[2] = group >= kLastGroup ? '#' : '\0';
+  out[3] = '\0';
+}
+
+uint8_t contactGroupLetters(const uint8_t group, char* out) {
+  out[0] = static_cast<char>('A' + std::min(group, kLastGroup) * 2);
+  out[1] = static_cast<char>(out[0] + 1);
+  if (group < kLastGroup) return 2;
+  out[2] = '#';
+  return 3;
+}
+
+bool contactListed(const char letter, const uint8_t group, const char only) {
+  if (group == kAllGroups) return true;
+  if (only != '\0') return letter == only;
+  return contactGroupOf(letter) == group;
 }
 
 void contactSubtitle(const Item& contact, PString& out) {
@@ -136,8 +167,17 @@ void addDate(PVector<ContactLine>& out, const ContactField field, const std::opt
 
 }  // namespace
 
-void contactLines(const Item& contact, const DateOrder order, const DateNames& names, PVector<ContactLine>& out) {
+void contactLines(const Item& contact, const DateOrder order, const DateNames& names, PVector<ContactLine>& out,
+                  const bool labelled) {
   out.clear();
+  if (labelled) {
+    if (!contact.company.empty() && contact.company != contact.title) {
+      addLine(out, ContactField::Company, 0, contact.company.c_str(), contact.company.size());
+    }
+    if (!contact.jobTitle.empty()) {
+      addLine(out, ContactField::JobTitle, 0, contact.jobTitle.c_str(), contact.jobTitle.size());
+    }
+  }
   const auto addLabelled = [&out](const PVector<LabelledText>& list, const ContactField field) {
     for (size_t i = 0; i < list.size() && i <= UINT8_MAX; ++i) {
       if (list[i].text.empty()) continue;
@@ -168,8 +208,11 @@ void contactLines(const Item& contact, const DateOrder order, const DateNames& n
     town += contact.region;
   }
   addAddress(town.c_str(), town.size());
-  addAddress(contact.postcode.c_str(), contact.postcode.size());
+  if (!labelled) addAddress(contact.postcode.c_str(), contact.postcode.size());
   addAddress(contact.country.c_str(), contact.country.size());
+  if (labelled && !contact.postcode.empty()) {
+    addLine(out, ContactField::Postcode, 0, contact.postcode.c_str(), contact.postcode.size());
+  }
   addDate(out, ContactField::Birthday, contact.birthday, order, names);
   addDate(out, ContactField::Anniversary, contact.anniversary, order, names);
   for (uint8_t i = 0; i < 4; ++i) {
@@ -177,22 +220,6 @@ void contactLines(const Item& contact, const DateOrder order, const DateNames& n
       addLine(out, ContactField::Custom, i, contact.custom[i].c_str(), contact.custom[i].size());
     }
   }
-}
-
-uint16_t pageStarts(const int16_t* heights, const size_t count, const int16_t firstHeight, const int16_t height,
-                    uint16_t* starts) {
-  uint16_t pages = 1;
-  starts[0] = 0;
-  int16_t room = firstHeight;
-  for (size_t i = 0; i < count; ++i) {
-    // A new page, unless this block is the page's first.
-    if (heights[i] > room && starts[pages - 1] != i) {
-      starts[pages++] = static_cast<uint16_t>(i);
-      room = height;
-    }
-    room = static_cast<int16_t>(room - heights[i]);
-  }
-  return pages;
 }
 
 bool parseContactDate(const char* text, const size_t length, const DateOrder order, const uint32_t today,

@@ -6,7 +6,10 @@
 #include <PimEventEdit.h>
 #include <PimLinks.h>
 #include <PimTaskEdit.h>
+#include <PimViewPages.h>
 
+#include <algorithm>
+#include <atomic>
 #include <functional>
 
 #include "PimEditorActivity.h"
@@ -53,6 +56,7 @@ class PimRecordScreen : public PimScreen {
   void registerLinked();
   void loadLinked();
   int16_t linkedHeight() const;
+  uint8_t linkedTaps() const { return static_cast<uint8_t>(std::min<size_t>(linked.size(), kMaxLinkedRows)); }
   void drawLinked(UiScreen& screen, freeink::ui::Rect area);
   // Link in Details (spec "Link offers New and Existing", design D40): New
   // (a note, task or event linked to this record) or Existing (the link
@@ -61,6 +65,41 @@ class PimRecordScreen : public PimScreen {
   // Long presses reach the linked rows (Modify link); every other control
   // takes them as taps (PimScreen::loop()).
   bool usesLongPress() const override { return true; }
+
+  // ---- Pages and labelled lines (design D40; 19.5: every view whose content
+  // runs over pages with Previous and Next) ----
+  // Call registerPages() from onEnterScreen(): it takes 1 handler and
+  // returns to the page a followed link left. The side buttons turn pages.
+  static constexpr int16_t kViewSide = 16;
+  static constexpr int16_t kViewTop = 12;
+  static constexpr int16_t kViewGap = 8;
+  static constexpr int16_t kLabelWidth = 136;
+  static constexpr int16_t kMinLineHeight = 40;  // + kViewGap: a tappable line's 48 px  // "Anniversary:", "Event time:" in the small font
+  static constexpr uint8_t kContentTaps = 26;  // UiAppHost's tap areas left by the frame
+  void registerPages();
+  bool onButtonAction(pim::ui::ButtonAction action) override;
+  // Render task: splits `blocks` into pages under a head of `headHeight` and
+  // `headTaps` (page 1 only), leaving room for the arrows when there are
+  // several; `starts` has room for count + 1. Returns the page to show and
+  // sets `pages`.
+  uint16_t layoutPages(const pim::ui::ViewBlock* blocks, size_t count, freeink::ui::Rect content, int16_t headHeight,
+                       uint8_t headTaps, uint16_t* starts, uint16_t& pages);
+  // Render task: "2/3" and the arrows at the bottom right (owner, 2026-12-10).
+  void drawPageArrows(UiScreen& screen, freeink::ui::Rect content, uint16_t shown, uint16_t pages);
+  // Render task: "Label:" in small text on the value's baseline, then the value.
+  void drawLabelled(UiScreen& screen, freeink::ui::Rect row, const char* label, const char* value);
+  // Render task: `text` wrapped to `width` in the small font into
+  // `noteLines` (at most kMaxNoteLines), for blocks of one line each.
+  static constexpr size_t kMaxNoteLines = 400;
+  void wrapNotes(UiScreen& screen, const pim::PString& text, int16_t width);
+  void drawNoteLine(UiScreen& screen, freeink::ui::Rect row, const pim::PString& text, size_t line);
+  pim::PVector<pim::ui::TextLine> noteLines;  // render task only; a last line past the limit reads "..."
+  // Render task only: what `noteLines` was wrapped from, so a redraw doesn't measure again.
+  size_t wrappedSize = SIZE_MAX;
+  uint32_t wrappedHash = 0;
+  int16_t wrappedWidth = -1;
+  // The page shown; written by the loop task under RenderLock.
+  uint16_t viewPage = 0;
 
   // ---- Details (spec "Details menu for settings and links", design D33) ----
   // A Details line. Parts below kRolePart are the view's own and go to
@@ -95,8 +134,13 @@ class PimRecordScreen : public PimScreen {
   void editTitle(const pim::PString& current);
   // Does not repeat, every day ... every year, then "Custom repeat" if
   // `current` is a rule set elsewhere, which is kept if chosen.
-  void pickRepeat(pim::ui::RepeatChoice current, std::function<void(pim::ui::RepeatChoice)> onPicked);
+  // Every X day (design D40) asks the days, ticked from `weekdays` (bit 0 =
+  // Monday; 0: `due`'s weekday), and passes them with Weekdays.
+  void pickRepeat(pim::ui::RepeatChoice current, uint8_t weekdays, uint32_t due,
+                  std::function<void(pim::ui::RepeatChoice, uint8_t)> onPicked);
   static const char* repeatLabel(pim::ui::RepeatChoice choice);
+  // The repeat as a view shows it: the label, or "Mon, Thu" for Every X day.
+  static void repeatText(const pim::PString& rule, uint32_t due, char* out, size_t size);
 
   // ---- Event settings (PimRecordSettings.cpp) ----
   // The event date Date starts from: the event view's shown occurrence,
@@ -117,6 +161,8 @@ class PimRecordScreen : public PimScreen {
   void eventDayLabel(uint32_t date, char* out, size_t size) const;
 
   // ---- Contact settings used by the contact view's taps (PimRecordContact.cpp) ----
+  // The owner's Details list (design D40); Custom field lists the four
+  // fields and Custom labels.
   enum class ContactPart : uint8_t {
     FirstName,
     LastName,
@@ -127,13 +173,14 @@ class PimRecordScreen : public PimScreen {
     Address,
     Birthday,
     Anniversary,
-    Custom,
-    CustomLabels
+    Postcode,
+    Custom
   };  // the first four also make the name menu
   static const char* contactPartLabel(ContactPart part);
   void editContactPart(ContactPart part);
   void editLabelled(bool email, uint8_t index);  // one phone or email
   void editAddress();
+  void editPostcode();
   void editContactDate(bool birthday);
   void editCustomField(uint8_t index);
   static const char* phoneLabel(uint8_t label);
@@ -143,14 +190,19 @@ class PimRecordScreen : public PimScreen {
   // A contact line's label; `custom` is from customLabelTexts().
   static const char* contactLineLabel(const pim::ui::ContactLine& line, const pim::PString (&custom)[4]);
 
+  // ---- Task and event settings, for Details and the views' taps ----
+  enum class TaskPart : uint8_t { DueDate, Priority, Repeat, Category, SkipMissed };
+  enum class EventPart : uint8_t { EventTime, Repeat, Location, Category };
+  void editTaskPart(TaskPart part);
+  void editEventPart(EventPart part);
+  void editCategory();
+
   const pim::RecordId item;
   pim::RecordId notebook;  // loop task: where New puts a new item
   bool found = false;      // the item exists; written under RenderLock
 
  private:
   // ---- Details: role settings and the shared lines (PimRecordSettings.cpp) ----
-  enum class TaskPart : uint8_t { DueDate, Priority, Repeat, Category };
-  enum class EventPart : uint8_t { Date, Time, Repeat, Location, Category };
   // Part numbers: each role's settings from kRolePart, then the shared lines.
   static constexpr uint8_t kTaskPart = kRolePart;          // + TaskPart
   static constexpr uint8_t kEventPart = kRolePart + 10;    // + EventPart
@@ -166,7 +218,7 @@ class PimRecordScreen : public PimScreen {
     kCopyPart,
   };
   static_assert(kEventPart + static_cast<uint8_t>(EventPart::Category) < kContactPart, "event parts overlap");
-  static_assert(kContactPart + static_cast<uint8_t>(ContactPart::CustomLabels) < kLinkPart, "contact parts overlap");
+  static_assert(kContactPart + static_cast<uint8_t>(ContactPart::Custom) < kLinkPart, "contact parts overlap");
   void runPart(uint8_t view, uint8_t part);
   void togglePrivateItem();
   // Copy (design D38): the item's text on the clipboard, as `view` shows it.
@@ -177,15 +229,13 @@ class PimRecordScreen : public PimScreen {
   void pickNotebook();
   void newNotebookForItem();
   void moveToNotebook(const pim::RecordId& to);
-  void editTaskPart(TaskPart part);
   void editDueDate();
-  void typeDueDate(uint32_t shown);
-  void editCategory();
+  void pickDueDate(uint32_t shown);
   void typeCategory();
   void chooseCategory();
   // The category for the item and, for a task, its subtasks; empty removes it.
   void setItemCategory(pim::PString name);
-  void editEventPart(EventPart part);
+  // Event time (design D40): Date (the date picker), All day, Start, End.
   void editEventTime();
   void editLocation();
 
@@ -229,6 +279,14 @@ class PimRecordScreen : public PimScreen {
   // with tabs) that can be linked; `onChosen` runs with the item tapped.
   void chooseItem(const char* title, uint8_t roles, std::function<void(const pim::RecordId&)> onChosen);
   static void onLinkedEvent(const freeink::ui::ActionEvent& event, void* user);
+  // The ticked days, re-shown after each tick until Done.
+  // `focus`: the line focused first (the day just ticked, when shown again).
+  void pickWeekdays(uint8_t weekdays, std::function<void(uint8_t)> onDone, int focus = 0);
+  static constexpr freeink::ui::ActionId kPageAction = kFirstScreenAction + 14;
+  bool turnPage(int delta);
+  static void onPageEvent(const freeink::ui::ActionEvent& event, void* user);
+  // Written by the render task: how many pages the last drawing had.
+  std::atomic<uint16_t> pageCount{1};
 
   pim::PVector<LinkedRow> linked;  // read by the render task under RenderLock
 };

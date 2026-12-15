@@ -11,9 +11,10 @@
 
 namespace pim::ui {
 
-// The simple rule picker. Other is a rule set elsewhere (an import or a
-// sync); choosing anything replaces it.
-enum class RepeatChoice : uint8_t { None, Daily, Weekly, Fortnightly, Monthly, Yearly, Other };
+// The simple rule picker. Weekdays is "Every X day": weekly on the ticked
+// days (design D40). Other is a rule set elsewhere (an import or a sync);
+// choosing anything replaces it.
+enum class RepeatChoice : uint8_t { None, Daily, Weekly, Fortnightly, Monthly, Yearly, Weekdays, Other };
 
 // `due` is the task's due date, the rule's start: a weekly rule on its
 // weekday, or a monthly one on its day, is still the simple choice.
@@ -21,8 +22,24 @@ RepeatChoice repeatChoiceOf(const PString& rule, uint32_t due);
 
 // The rule text for a simple choice, counted from the item's date (a
 // task's due date, an event's start). It names no weekday or day, so it
-// follows that date when it moves. False for None and Other.
+// follows that date when it moves. False for None, Weekdays and Other.
 bool repeatRuleText(RepeatChoice choice, PString& out);
+
+// Weekdays: bit 0 = Monday ... bit 6 = Sunday. The days of a Weekdays rule
+// (0 for any other rule).
+uint8_t repeatWeekdays(const PString& rule, uint32_t due);
+// "FREQ=WEEKLY;BYDAY=..." for the ticked days; false if none are ticked.
+// Only `due`'s own weekday ticked gives plain "FREQ=WEEKLY" (due 0: never).
+bool weekdaysRuleText(uint8_t weekdays, uint32_t due, PString& out);
+// `weekdays` moved `days` later (earlier if negative), wrapping round the week.
+uint8_t rotateWeekdays(uint8_t weekdays, int days);
+// The first date on or after `date` on a ticked weekday (`date` if none ticked).
+uint32_t firstWeekdayFrom(uint32_t date, uint8_t weekdays);
+// Sets a Weekdays rule on `task`, as setRepeat() does for the others; a due
+// date on an unticked day moves to the next ticked one.
+bool setRepeatWeekdays(Item& task, uint8_t weekdays, uint32_t today);
+// "Mon, Thu" with the given short day names, cut to fit `size`.
+void weekdaysText(uint8_t weekdays, const char* const* names, char* out, size_t size);
 
 // Sets `task`'s repeat rule, counted from its due date. A task with no due
 // date gets `today` as its due date; false (and `task` unchanged) if it has
@@ -35,6 +52,7 @@ bool setRepeat(Item& task, RepeatChoice choice, uint32_t today);
 // older handled date. Does nothing if `today` is 0.
 void restartRepeat(Item& task, uint32_t today);
 
+// InAWeek is "Week today": the same weekday next week (design D40).
 enum class QuickDue : uint8_t { Today, Tomorrow, InAWeek, None };
 // The date for `choice` (0 for None, or when `today` is 0).
 uint32_t quickDueDate(QuickDue choice, uint32_t today);

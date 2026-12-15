@@ -34,7 +34,8 @@
 // Title mode fields (design D40): an email field with typing aids shows "@"
 // and endings (pim::ui::suggestEmail) in the bar, with no capitals; a phone field gets a
 // number pad (digits, "+", space); a date field gets a number pad whose
-// digits fill the date order's pattern, returned as typed ("24/03/1980").
+// digits fill the date order's pattern, returned as typed ("24/03/1980");
+// with offerNoYear(), its "No year" key drops the year ("24/03", "03-24").
 // Tapping the text moves the caret; Left/Right and Up/Down move it too. OK
 // returns the text as a KeyboardResult; Back cancels.
 class PimEditorActivity final : public Activity {
@@ -44,6 +45,10 @@ class PimEditorActivity final : public Activity {
   PimEditorActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string header, std::string text,
                     Mode mode, size_t maxLength = 0,  // maxLength: Title mode only
                     bool typingAids = true, Field field = Field::Text);
+
+  // Date field: a "No year" key on the pad (contact dates, owner 2026-12-15).
+  // Call before starting the activity.
+  void offerNoYear() { noYearKey = true; }
 
   void onEnter() override;
   void loop() override;
@@ -74,6 +79,11 @@ class PimEditorActivity final : public Activity {
   bool format(Format button);
   // Date field: one digit typed or pasted, if it fits the pattern.
   bool typeDateDigit(char digit);
+  // The "No year" key: drops the year (keeping a typed day and month, and
+  // finishing if both are in) or brings it back.
+  bool toggleNoYear();
+  // Under the render lock: `text` from the date digits.
+  void fillDateText();
   bool numberPad() const { return field == Field::Phone || field == Field::Date; }
   // Copy, Cut or Paste, by its slot in the bar (Title mode: no Cut).
   enum ClipSlot : uint8_t { kCopySlot, kCutSlot, kPasteSlot };
@@ -121,6 +131,8 @@ class PimEditorActivity final : public Activity {
   pim::ui::DateOrder dateOrder = pim::ui::DateOrder::DayMonthYear;
   char dateDigits[pim::ui::kDateDigits] = {};
   size_t dateCount = 0;
+  bool noYearKey = false;  // set before onEnter()
+  bool noYear = false;     // the pattern has no year
   // Read by render() under the render lock.
   pim::PString suggestions[pim::ui::kSuggestions];
   size_t suggestionCount = 0;
@@ -160,6 +172,7 @@ class PimEditorActivity final : public Activity {
   static constexpr int kMaxBottomKeys = 6;
   freeink::ui::KeyboardRow layerRows[freeink::ui::KeyboardLayoutBuffer::MAX_ROWS];
   freeink::ui::KeyboardKey bottomKeys[kMaxBottomKeys];
+  freeink::ui::KeyboardKey dateRow2[4];  // the Date pad's second row with "No year"
   freeink::ui::KeyboardLayout layer;
 
   // Key hit areas, published by render() and routed by loop(), as in KeyboardEntryActivity.

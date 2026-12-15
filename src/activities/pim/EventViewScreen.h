@@ -11,9 +11,12 @@
 
 #include "PimRecordScreen.h"
 
-// One event (spec pim-item-screens "Opening a record shows its content
-// first"): title, day, time, repeat, location, due date if also a task,
-// notes and linked items. Details as design D22 "As built (4.7)".
+// One event (spec pim-item-screens "Event view layout"): the title, then
+// labelled lines: Event time (its day under it), Repeat, Location, Category;
+// the weather at the location, the due date if also a task, the notes and
+// the linked items. Tapping the title or a line edits it at once (design
+// D40); Event time opens the date, start and end. The view pages with
+// Previous and Next when it runs over (19.5).
 class EventViewScreen final : public PimRecordScreen {
  public:
   // `date`: the occurrence opened, for a repeating event (0 = its start).
@@ -35,7 +38,19 @@ class EventViewScreen final : public PimRecordScreen {
   void renderOverlay() override { drawn = true; }
 
  private:
-  static constexpr freeink::ui::ActionId kTitleAction = kFirstScreenAction;
+  static constexpr freeink::ui::ActionId kFieldAction = kFirstScreenAction;  // value: a Field
+  enum Field : int16_t { kTitleField, kTimeField, kRepeatField, kLocationField, kCategoryField };
+  // What a block of the view shows.
+  enum class Kind : uint8_t { Time, Day, Zone, Repeat, Location, Category, Weather, Due, Note, Linked };
+  struct Block {
+    Kind kind;
+    uint32_t index;  // the note line
+  };
+  void editField(int16_t field);
+  // Render task only: this drawing's blocks and pages.
+  pim::PVector<pim::ui::ViewBlock> blocks;
+  pim::PVector<Block> kinds;
+  pim::PVector<uint16_t> starts;
 
   // Loop task: reads the event, then swaps its texts in under RenderLock.
   void load();
@@ -68,9 +83,10 @@ class EventViewScreen final : public PimRecordScreen {
   char timeText[2 * pim::ui::kDateTextSize + 16] = "";
   // An event whose zone reads differently: its own times, "09:00-10:00  New York / Toronto".
   char zoneText[64] = "";
-  const char* repeatText = "";  // a translated string, or "" if it doesn't repeat
-  pim::PString locationText;
-  char dueText[pim::ui::kDateTextSize + 32] = "";  // also a task: "Due Mon 7 Dec"
+  char repeatShown[48] = "";
+  pim::PString locationText;  // the location, or "None"
+  pim::PString categoryText;  // the name, or "None"
+  char dueText[pim::ui::kDateTextSize + 32] = "";  // also a task: its due date, "Mon 7 Dec"
   char weatherText[40] = "";                       // "12°C  60%  12 mph"
   pim::ui::WeatherSymbol weatherSymbol = pim::ui::WeatherSymbol::None;
   std::atomic<bool> drawn{false};

@@ -27,9 +27,11 @@ TEST(PimTaskEdit, RepeatChoicesRoundTrip) {
   }
   const uint32_t tuesday = 20261208;
   EXPECT_EQ(repeatChoiceOf(PString("FREQ=WEEKLY;BYDAY=TU"), tuesday), RepeatChoice::Weekly);  // its own weekday
-  EXPECT_EQ(repeatChoiceOf(PString("FREQ=WEEKLY;BYDAY=WE"), tuesday), RepeatChoice::Other);
+  // Other weekdays are Every X day (design D40).
+  EXPECT_EQ(repeatChoiceOf(PString("FREQ=WEEKLY;BYDAY=WE"), tuesday), RepeatChoice::Weekdays);
   EXPECT_EQ(repeatChoiceOf(PString("FREQ=MONTHLY;BYMONTHDAY=9"), tuesday), RepeatChoice::Other);
-  EXPECT_EQ(repeatChoiceOf(PString("FREQ=WEEKLY;BYDAY=MO,TH"), tuesday), RepeatChoice::Other);
+  EXPECT_EQ(repeatChoiceOf(PString("FREQ=WEEKLY;BYDAY=MO,TH"), tuesday), RepeatChoice::Weekdays);
+  EXPECT_EQ(repeatChoiceOf(PString("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH"), tuesday), RepeatChoice::Other);
   EXPECT_EQ(repeatChoiceOf(PString("FREQ=DAILY;UNTIL=20270101"), tuesday), RepeatChoice::Other);
   EXPECT_EQ(repeatChoiceOf(PString("FREQ=DAILY;INTERVAL=3"), tuesday), RepeatChoice::Other);
   EXPECT_EQ(repeatChoiceOf(PString("nonsense"), tuesday), RepeatChoice::Other);

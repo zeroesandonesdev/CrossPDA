@@ -52,6 +52,8 @@ void moveSeries(Item& event, const SeriesShift& shift);
 RepeatChoice eventRepeat(const Item& event);
 // Counted from the start date. Other is refused.
 bool setEventRepeat(Item& event, RepeatChoice choice);
+// Every X day: weekly on the ticked days (bit 0 = Monday); false if none.
+bool setEventRepeatWeekdays(Item& event, uint8_t weekdays);
 
 // The last day of the occurrence starting `start` (0: the event's own).
 uint32_t occurrenceEnd(const Item& event, uint32_t start);

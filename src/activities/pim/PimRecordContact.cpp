@@ -125,10 +125,10 @@ const char* PimRecordScreen::contactPartLabel(const ContactPart part) {
       return tr(STR_PIM_BIRTHDAY);
     case ContactPart::Anniversary:
       return tr(STR_PIM_ANNIVERSARY);
+    case ContactPart::Postcode:
+      return tr(STR_PIM_POSTCODE);
     case ContactPart::Custom:
-      return tr(STR_PIM_CUSTOM_FIELDS);
-    case ContactPart::CustomLabels:
-      return tr(STR_PIM_CUSTOM_LABELS);
+      return tr(STR_PIM_CUSTOM_FIELD);
   }
   return "";
 }
@@ -186,21 +186,24 @@ void PimRecordScreen::editContactPart(const ContactPart part) {
     case ContactPart::Anniversary:
       editContactDate(false);
       break;
+    case ContactPart::Postcode:
+      editPostcode();
+      break;
     case ContactPart::Custom: {
+      // The four fields, then Custom labels (which name them for every contact).
       pim::PString labels[4];  // short-lived: the popup copies them
-      const char* options[4];
+      const char* options[5];
       for (uint8_t i = 0; i < 4; ++i) {
         labels[i] = menuLine(customLabelText(i).c_str(), card.custom[i]);
         options[i] = labels[i].c_str();
       }
-      showOptions(tr(STR_PIM_CUSTOM_FIELDS), options, 4, 0, [this](const int choice) {
+      options[4] = tr(STR_PIM_CUSTOM_LABELS);
+      showOptions(tr(STR_PIM_CUSTOM_FIELD), options, 5, 0, [this](const int choice) {
         if (choice >= 0 && choice < 4) editCustomField(static_cast<uint8_t>(choice));
+        if (choice == 4) editCustomLabels();
       });
       break;
     }
-    case ContactPart::CustomLabels:
-      editCustomLabels();
-      break;
   }
 }
 
@@ -286,6 +289,12 @@ const char* PimRecordScreen::contactLineLabel(const pim::ui::ContactLine& line, 
       return tr(STR_PIM_ANNIVERSARY);
     case ContactField::Custom:
       return custom[line.label & 3].c_str();
+    case ContactField::Company:
+      return tr(STR_PIM_COMPANY);
+    case ContactField::JobTitle:
+      return tr(STR_PIM_JOB_TITLE);
+    case ContactField::Postcode:
+      return tr(STR_PIM_POSTCODE);
   }
   return "";
 }
@@ -435,6 +444,19 @@ void PimRecordScreen::editAddress() {
   });
 }
 
+// Postcode on its own (the owner's Details list, design D40): no typing aids.
+void PimRecordScreen::editPostcode() {
+  pim::Item card;
+  if (!loadContact(card)) return;
+  typeContactField(
+      tr(STR_PIM_POSTCODE), card.postcode,
+      [](pim::Item& c, const pim::PString& typed) {
+        c.postcode = typed;
+        return true;
+      },
+      false, false);
+}
+
 // Set: Change or Delete; empty: the date at once.
 void PimRecordScreen::editContactDate(const bool birthday) {
   pim::Item card;
@@ -457,7 +479,8 @@ void PimRecordScreen::editContactDate(const bool birthday) {
               });
 }
 
-// On the number pad; the year may be left out (pim::ui::parseContactDate).
+// On the number pad, with its No year key (pim::ui::parseContactDate keeps
+// a date without a year).
 void PimRecordScreen::typeContactDate(const bool birthday) {
   pim::Item card;
   if (!loadContact(card)) return;
@@ -475,6 +498,7 @@ void PimRecordScreen::typeContactDate(const bool birthday) {
     LOG_ERR("PIM", "OOM: date pad");
     return;
   }
+  keyboard->offerNoYear();  // owner 2026-12-15: a birthday may have no year
   app.clearTapFlash();
   startActivityForResult(std::move(keyboard), [this, birthday, title, order](const ActivityResult& result) {
     if (result.isCancelled) return;

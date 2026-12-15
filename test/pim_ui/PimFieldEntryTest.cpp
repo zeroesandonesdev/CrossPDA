@@ -16,14 +16,14 @@ using namespace pim::ui;
 namespace {
 
 // Types `keys` one at a time as the pad does: a digit that doesn't fit is refused.
-std::string typeDate(const DateOrder order, const char* keys) {
+std::string typeDate(const DateOrder order, const char* keys, const bool noYear = false) {
   char digits[kDateDigits];
   size_t count = 0;
   for (const char* k = keys; *k != '\0'; ++k) {
-    if (dateDigitFits(order, digits, count, *k)) digits[count++] = *k;
+    if (dateDigitFits(order, digits, count, *k, noYear)) digits[count++] = *k;
   }
   char out[kDatePatternSize];
-  fillDatePattern(order, digits, count, out, sizeof(out));
+  fillDatePattern(order, digits, count, out, sizeof(out), noYear);
   return out;
 }
 
@@ -174,6 +174,93 @@ TEST(PimDateEntry, StartingDigitsComeFromTheShownDate) {
   EXPECT_EQ(dateDigitsOf("24/03", 5, digits), 4u);
   EXPECT_EQ(dateDigitsOf("2026-12-24 extra 99", 19, digits), 8u);
   EXPECT_EQ(std::string(digits, 8), "20261224");
+}
+
+// ---- The "No year" key (owner 2026-12-15) ----
+
+TEST(PimDateEntry, NoYearPatternsTakeDayAndMonth) {
+  EXPECT_STREQ(datePattern(DateOrder::DayMonthYear, true), "DD/MM");
+  EXPECT_STREQ(datePattern(DateOrder::MonthDayYear, true), "MM/DD");
+  EXPECT_STREQ(datePattern(DateOrder::YearMonthDay, true), "MM-DD");
+  EXPECT_EQ(dateDigitLimit(true), 4u);
+  EXPECT_EQ(typeDate(DateOrder::DayMonthYear, "240319", true), "24/03");
+  EXPECT_EQ(typeDate(DateOrder::YearMonthDay, "0324", true), "03-24");
+  EXPECT_EQ(typeDate(DateOrder::YearMonthDay, "13", true), "1");  // no month 13
+  EXPECT_EQ(typeDate(DateOrder::YearMonthDay, "0229", true), "02-29");  // a birthday on 29 February
+  EXPECT_EQ(typeDate(DateOrder::YearMonthDay, "0230", true), "02-0");  // no 3 for a February day
+  for (const DateOrder order : {DateOrder::DayMonthYear, DateOrder::MonthDayYear, DateOrder::YearMonthDay}) {
+    EXPECT_FALSE(dateDigitsComplete(order, 3, true));
+    EXPECT_TRUE(dateDigitsComplete(order, 4, true));
+  }
+}
+
+TEST(PimDateEntry, NoYearKeepsTheDayAndMonthTyped) {
+  EXPECT_EQ(digitsKeptWithoutYear(DateOrder::DayMonthYear, 6), 4u);
+  EXPECT_EQ(digitsKeptWithoutYear(DateOrder::MonthDayYear, 3), 3u);
+  EXPECT_EQ(digitsKeptWithoutYear(DateOrder::YearMonthDay, 6), 0u);  // those were the year
+}
+
+// Year-month-day with no year: "03-24" is kept without a year.
+TEST(PimDateEntry, NoYearBirthdayInYearMonthDayOrder) {
+  const std::string text = typeDate(DateOrder::YearMonthDay, "0324", true);
+  uint32_t date = 0;
+  ASSERT_TRUE(parseContactDate(text.c_str(), text.size(), DateOrder::YearMonthDay, 20261214, date));
+  EXPECT_EQ(date, 324u);
+}
+
+TEST(PimDateEntry, NoYearInMonthDayYearOrder) {
+  const std::string text = typeDate(DateOrder::MonthDayYear, "1225", true);
+  EXPECT_EQ(text, "12/25");
+  uint32_t date = 0;
+  ASSERT_TRUE(parseContactDate(text.c_str(), text.size(), DateOrder::MonthDayYear, 20261214, date));
+  EXPECT_EQ(date, 1225u);
+  EXPECT_EQ(typeDate(DateOrder::MonthDayYear, "13", true), "1");  // no month 13
+}
+
+// Each order: a date typed with no year reads back as the same year-less date
+// and opens the pad again with No year on (emulator report 9: day-month order
+// opened with it off, hinting "/YYYY"). Without the key, day-month and
+// month-day still take the 4 digits (OK allows them); year-month-day can't.
+TEST(PimDateEntry, YearLessDatesRoundTrip) {
+  struct Case {
+    DateOrder order;
+    const char* keys;
+  };
+  const Case cases[] = {{DateOrder::DayMonthYear, "0103"}, {DateOrder::MonthDayYear, "0301"},
+                        {DateOrder::YearMonthDay, "0301"}};
+  for (const Case& c : cases) {
+    const std::string text = typeDate(c.order, c.keys, true);
+    uint32_t date = 0;
+    ASSERT_TRUE(parseContactDate(text.c_str(), text.size(), c.order, 20261214, date)) << text;
+    EXPECT_EQ(date, 301u) << text;  // 1 March, no year
+    char digits[kDateDigits];
+    bool noYear = false;
+    const bool yearFirst = c.order == DateOrder::YearMonthDay;
+    EXPECT_EQ(startingDateDigits(c.order, text.c_str(), text.size(), true, digits, noYear), 4u) << text;
+    EXPECT_TRUE(noYear) << text;
+    // Without the key (not a contact date) year-month-day starts empty.
+    EXPECT_EQ(startingDateDigits(c.order, text.c_str(), text.size(), false, digits, noYear), yearFirst ? 0u : 4u)
+        << text;
+    EXPECT_FALSE(noYear);
+  }
+  // A whole date opens as it is, with its year.
+  char digits[kDateDigits];
+  bool noYear = true;
+  EXPECT_EQ(startingDateDigits(DateOrder::DayMonthYear, "24/03/1980", 10, true, digits, noYear), 8u);
+  EXPECT_FALSE(noYear);
+  uint32_t date = 0;
+  ASSERT_TRUE(parseContactDate("24/03/1980", 10, DateOrder::DayMonthYear, 20261214, date));
+  EXPECT_EQ(date, 19800324u);
+}
+
+// Emulator report 9: the greyed hint follows No year in every order.
+TEST(PimDateEntry, HintFollowsNoYear) {
+  EXPECT_STREQ(datePatternRest(DateOrder::DayMonthYear, true, 0), "DD/MM");
+  EXPECT_STREQ(datePatternRest(DateOrder::MonthDayYear, true, 0), "MM/DD");
+  EXPECT_STREQ(datePatternRest(DateOrder::YearMonthDay, true, 0), "MM-DD");
+  EXPECT_STREQ(datePatternRest(DateOrder::DayMonthYear, false, 3), "MM/YYYY");
+  EXPECT_STREQ(datePatternRest(DateOrder::DayMonthYear, true, 3), "MM");
+  EXPECT_STREQ(datePatternRest(DateOrder::YearMonthDay, true, 9), "");
 }
 
 // ---- 20.3 Email suggester ----

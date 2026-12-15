@@ -61,6 +61,8 @@ constexpr fui::KeyboardKey kPhoneRow3[] = {
     // Normal, not KeyKind::Space, which the SDK draws without its label.
     fui::KeyboardKey{"Space", " ", fui::KeyKind::Normal, fui::StateNormal, fui::QWERTY_KEY_SPACE, 2, true, nullptr}};
 constexpr fui::KeyboardKey kDateRow2[] = {padKey("4", '4'), padKey("5", '5'), padKey("6", '6'), kPadBlank};
+constexpr int16_t kNoYearKey = 0x7E01;  // clear of characters and the QWERTY_KEY_ codes
+constexpr int16_t kNoYearKeyIndex = 4 + 3;  // the pad's keys in drawing order: row 2, column 4
 constexpr fui::KeyboardKey kDateRow3[] = {padKey("7", '7'), padKey("8", '8'), padKey("9", '9'), kPadBlank};
 constexpr fui::KeyboardKey kPadRow4[] = {padKey("0", '0', fui::KeyKind::Normal, 4),
                                          padKey("OK", fui::QWERTY_KEY_ENTER, fui::KeyKind::Ok, 4)};
@@ -99,18 +101,10 @@ void PimEditorActivity::onEnter() {
     RenderLock lock;
     if (field == Field::Date) {  // the shown date's digits, laid into the user's pattern
       dateOrder = PIM_SERVICE.settings().appearance.dateOrder;
-      // Digits the pad couldn't have typed (a year-less "03-24" in
-      // year-month-day order) start it empty instead.
-      char shown[pim::ui::kDateDigits];
-      const size_t count = pim::ui::dateDigitsOf(text.data(), text.size(), shown);
-      dateCount = 0;
-      while (dateCount < count && pim::ui::dateDigitFits(dateOrder, dateDigits, dateCount, shown[dateCount])) {
-        dateDigits[dateCount] = shown[dateCount];
-        ++dateCount;
-      }
-      if (dateCount < count || !pim::ui::dateDigitsComplete(dateOrder, dateCount)) dateCount = 0;
-      char filled[pim::ui::kDatePatternSize];
-      text.assign(filled, pim::ui::fillDatePattern(dateOrder, dateDigits, dateCount, filled, sizeof(filled)));
+      // Digits the pad couldn't have typed start it empty; with the No year
+      // key, a year-less "03-24" in year-month-day order starts with no year.
+      dateCount = pim::ui::startingDateDigits(dateOrder, text.data(), text.size(), noYearKey, dateDigits, noYear);
+      fillDateText();
     }
     buildLayer();
     canPaste = PIM_SERVICE.hasClipboard();
@@ -147,10 +141,16 @@ void PimEditorActivity::buildNumberPad() {
   const bool phone = field == Field::Phone;
   layerRows[0] = fui::KeyboardRow{kPadRow1, 4};
   layerRows[1] = fui::KeyboardRow{phone ? kPhoneRow2 : kDateRow2, 4};
+  if (!phone && noYearKey) {  // "No year" in the Date pad's first blank; render() shows it held while on
+    std::copy(std::begin(kDateRow2), std::end(kDateRow2), dateRow2);
+    dateRow2[3] = padKey(tr(STR_PIM_NO_YEAR), kNoYearKey);
+    dateRow2[3].output = nullptr;
+    layerRows[1] = fui::KeyboardRow{dateRow2, 4};
+  }
   layerRows[2] = fui::KeyboardRow{phone ? kPhoneRow3 : kDateRow3, 4};
   // OK greys until the digits make a date.
   std::copy(std::begin(kPadRow4), std::end(kPadRow4), bottomKeys);
-  bottomKeys[1].enabled = phone || pim::ui::dateDigitsComplete(dateOrder, dateCount);
+  bottomKeys[1].enabled = phone || pim::ui::dateDigitsComplete(dateOrder, dateCount, noYear);
   layerRows[3] = fui::KeyboardRow{bottomKeys, 2};
   layer = fui::KeyboardLayout{layerRows, 4};
 }
@@ -273,9 +273,7 @@ bool PimEditorActivity::backspace() {
   if (field == Field::Date) {
     if (dateCount == 0) return false;
     --dateCount;
-    char filled[pim::ui::kDatePatternSize];
-    text.assign(filled, pim::ui::fillDatePattern(dateOrder, dateDigits, dateCount, filled, sizeof(filled)));
-    cursor = text.size();
+    fillDateText();
     buildNumberPad();
     rewrap();
     return true;
@@ -349,13 +347,40 @@ void PimEditorActivity::placeCursor(const int x, const int y) {
 
 bool PimEditorActivity::typeDateDigit(const char digit) {
   RenderLock lock;
-  if (!pim::ui::dateDigitFits(dateOrder, dateDigits, dateCount, digit)) return false;
+  if (!pim::ui::dateDigitFits(dateOrder, dateDigits, dateCount, digit, noYear)) return false;
   dateDigits[dateCount++] = digit;
-  char filled[pim::ui::kDatePatternSize];
-  text.assign(filled, pim::ui::fillDatePattern(dateOrder, dateDigits, dateCount, filled, sizeof(filled)));
-  cursor = text.size();
+  fillDateText();
   buildNumberPad();
   rewrap();
+  return true;
+}
+
+void PimEditorActivity::fillDateText() {
+  char filled[pim::ui::kDatePatternSize];
+  text.assign(filled, pim::ui::fillDatePattern(dateOrder, dateDigits, dateCount, filled, sizeof(filled), noYear));
+  cursor = text.size();
+}
+
+bool PimEditorActivity::toggleNoYear() {
+  {
+    RenderLock lock;
+    if (!noYear) {
+      dateCount = pim::ui::digitsKeptWithoutYear(dateOrder, dateCount);
+      noYear = true;
+    } else {
+      // Year first: the month and day typed would sit in the year.
+      if (dateOrder == pim::ui::DateOrder::YearMonthDay) dateCount = 0;
+      noYear = false;
+    }
+    fillDateText();
+    buildNumberPad();
+    rewrap();
+  }
+  // Day and month already typed: that is the whole date.
+  if (noYear && pim::ui::dateDigitsComplete(dateOrder, dateCount, true)) {
+    setResult(KeyboardResult{text});
+    finish();
+  }
   return true;
 }
 
@@ -613,7 +638,7 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
       return true;
     }
     case fui::QWERTY_KEY_ENTER:  // OK
-      if (field == Field::Date && !pim::ui::dateDigitsComplete(dateOrder, dateCount)) return false;
+      if (field == Field::Date && !pim::ui::dateDigitsComplete(dateOrder, dateCount, noYear)) return false;
       if (mode == Mode::Body) {
         const pim::PString& body = area.doc().text();
         setResult(KeyboardResult{std::string(body.data(), body.size())});
@@ -626,6 +651,8 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
       if (!backspace()) return false;
       updateTypingAids();
       return true;
+    case kNoYearKey:
+      return noYearKey && field == Field::Date && toggleNoYear();
     case kNewLineKey:
       if (!enter()) return false;
       updateTypingAids();
@@ -959,7 +986,7 @@ void PimEditorActivity::render(RenderLock&&) {
         // A date field: the pattern's letters still to fill, after the caret,
         // greyed (every other pixel cleared) so they don't read as typed.
         if (field == Field::Date) {
-          const char* hint = pim::ui::datePattern(dateOrder) + std::min<size_t>(text.size(), 10);
+          const char* hint = pim::ui::datePatternRest(dateOrder, noYear, text.size());
           renderer.drawText(fontId, x + 4, y, hint);
           const int hintRight = x + 4 + renderer.getTextWidth(fontId, hint);
           for (int py = y; py < y + a.lineHeight; ++py) {
@@ -988,7 +1015,9 @@ void PimEditorActivity::render(RenderLock&&) {
   props.okLabel = tr(STR_OK_BUTTON);
   props.modeLabel = symbols ? tr(STR_KEY_MODE_ABC) : tr(STR_KEY_MODE_SYMBOLS);
   props.inputMask = static_cast<uint16_t>(fui::InputTouch | fui::InputLongPress);
-  props.selectedIndex = -1;
+  // The SDK draws a key from its interactions and `selectedIndex`, not from
+  // KeyboardKey::state, so No year shows held as the selected key.
+  props.selectedIndex = numberPad() && noYearKey && noYear ? kNoYearKeyIndex : -1;
   props.labelText.font = layoutId == fui::KeyboardLayoutId::ArabicAr && !symbols ? fui::GfxRendererTarget::FONT_SMALL
                                                                                  : fui::GfxRendererTarget::FONT_BODY;
   props.altText.font = fui::GfxRendererTarget::FONT_SMALL;
