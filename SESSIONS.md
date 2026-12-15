@@ -2,6 +2,25 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-15 (pim-apps-ui group 23: Calendar)
+
+- Owner approved group 23. Built by a forked agent, checked here: Calendar
+  action bar Back/Previous/New/Next; title tap -> date picker (typed Go to
+  and `PimScreen::typeDate` removed); Show... options moved to a new
+  Settings > Organiser > Calendar page (area 8, no format change; the
+  Calendar's own private toggle removed in favour of the global one);
+  Tasks-mode Week grid as a list by date (`weekTaskPage`); dotted hour
+  lines (`pim_text::drawRule`, dots aligned across columns).
+- Review, nothing blocking. Fixed: blank empty Tasks lists ("No tasks
+  here"), no feedback when the last view can't be hidden (new label),
+  stale comments, view names moved to `pim_rows::calendarViewName`.
+- Owner check: in the Tasks week list the selected day shows only when it
+  has tasks, so New may add to a day that isn't visible.
+- Emulator: action bar, title -> picker -> 14 Mar 2027, dotted lines,
+  Tasks week list, Calendar settings page, empty week message.
+- 1,957 PC tests pass. default 5,454,749 B (unchanged); x4pro 5,937,514 B
+  (-1,196 B).
+
 ## 2026-12-15 (pim-apps-ui 22.4-22.5: Share and selection in views)
 
 - Built by a forked agent, checked here. Share screen over the editor or a

@@ -12,8 +12,10 @@
 
 // The Calendar (spec pim-item-screens "Calendar views and the view row",
 // "Calendar action bar"): a view from the registry in the content area,
-// with a 48 px view row under it holding Today and the view buttons. Left
-// and Right move by the view's step; the Earlier and Later bars, or holding
+// with a 48 px view row under it holding Today and the view buttons.
+// Previous and Next (the action bar, or Left and Right) move by the view's
+// step, and the title's date opens the date picker. Its options are in
+// Settings > Organiser > Calendar; the Earlier and Later bars, or holding
 // Left and Right, turn the pages of a Day view or Week grid that doesn't fit
 // (owner, 2026-12-09). The content is one tap area: the tap's position picks
 // the box (calendarHit()), as a month has more boxes than UiAppHost has tap
@@ -32,6 +34,8 @@ class CalendarScreen final : public PimScreen {
   void onEnterScreen() override;
   const char* pickerLabel() const override;
   void onNotebookPicker() override;
+  bool titleTappable() const override { return true; }
+  void onTitleTap() override;
   bool onButtonAction(pim::ui::ButtonAction action) override;
   bool onSideHold(bool right) override;
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
@@ -44,13 +48,6 @@ class CalendarScreen final : public PimScreen {
   // under RenderLock, back on the first page.
   void show(pim::ui::CalendarViewId view, uint32_t date);
   void turnPage(int direction);
-  void goToDate();
-  void showMenu();
-  void chooseHours();
-  void chooseViews();
-  // Saves the Calendar's settings and shows the view again with them.
-  void saveSettings(pim::ui::CalendarSettings calendar);
-  static void hourLabel(char* out, size_t size, uint8_t hour);
   void onBox(const pim::ui::CalendarBox& box);
   void newMenu();
   void newTodo(const pim::RecordId& notebook, bool floating);

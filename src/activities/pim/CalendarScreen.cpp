@@ -21,6 +21,7 @@
 #include "PimNavigation.h"
 #include "PimRowText.h"
 #include "PimService.h"
+#include "PimTextRender.h"
 #include "PimWeatherShared.h"
 
 namespace fui = freeink::ui;
@@ -31,7 +32,7 @@ using pim::ui::CalendarViewId;
 
 namespace {
 
-enum CalendarAction : uint8_t { kNew, kGoTo, kShow };
+enum CalendarAction : uint8_t { kPrevious, kNew, kNext };
 constexpr int16_t kValueToday = 0;  // then kValueToday + 1 + the view's id
 
 constexpr uint32_t kNoClockDate = 20260101;  // shown until the clock is set
@@ -42,20 +43,6 @@ constexpr int16_t kWideRow = 120;  // narrower rows and blocks are in a week col
 constexpr int16_t kLabelWidth = pim::ui::CalendarLayoutInput{}.labelWidth;
 
 const fui::BitmapRef kLinkMark = fui::bitmapFromIcon(icon_pim_link_20);
-
-const char* viewLabel(const CalendarViewId id) {
-  switch (id) {
-    case CalendarViewId::Day:
-      return tr(STR_PIM_VIEW_DAY);
-    case CalendarViewId::WeekGrid:
-      return tr(STR_PIM_VIEW_WEEK);
-    case CalendarViewId::WeekBoxes:
-      return tr(STR_PIM_VIEW_BOXES);
-    case CalendarViewId::Month:
-      break;
-  }
-  return tr(STR_PIM_VIEW_MONTH);
-}
 
 fui::Rect toRect(const pim::ui::FrameRect& r) { return fui::Rect{r.x, r.y, r.width, r.height}; }
 
@@ -255,168 +242,24 @@ void CalendarScreen::turnPage(const int direction) {
 
 const char* CalendarScreen::actionLabel(const uint8_t index) const {
   switch (index) {
+    case kPrevious:
+      return tr(STR_PIM_PREVIOUS);
     case kNew:
       return tr(STR_PIM_NEW);
-    case kGoTo:
-      return tr(STR_PIM_GO_TO);
     default:
-      return tr(STR_PIM_SHOW);
+      return tr(STR_PIM_NEXT);
   }
 }
 
 bool CalendarScreen::actionEnabled(const uint8_t) const { return true; }
 
+// Spec "Calendar action bar": Previous and Next move by the view's step.
 void CalendarScreen::onAction(const uint8_t index) {
-  if (index == kNew) newMenu();
-  if (index == kGoTo) goToDate();
-  if (index == kShow) showMenu();
-}
-
-void CalendarScreen::saveSettings(pim::ui::CalendarSettings calendar) {
-  // Leave the view only if this change took it out of the row; saving
-  // `lastView` with it keeps this to one record.
-  const pim::ui::CalendarSettings& before = PIM_SERVICE.settings().calendar;
-  const auto id = static_cast<uint8_t>(view);
-  const bool hidden = pim::ui::viewShown(before, id) && !pim::ui::viewShown(calendar, id);
-  const CalendarViewId shown = hidden ? static_cast<CalendarViewId>(calendar.views[0]) : view;
-  calendar.lastView = static_cast<uint8_t>(shown);
-  if (!PIM_SERVICE.setCalendar(calendar)) {
-    LOG_ERR("PIM", "Calendar settings not saved");
-    return;
-  }
-  show(shown, date);  // titles may be needed now
-}
-
-// Spec "Calendar action bar": the Day view's hours, titles or marks in
-// Month, the view row, and private records (with a PIN set).
-void CalendarScreen::showMenu() {
-  enum : int { kHours, kMonth, kViews, kPrivate };
-  const pim::ui::CalendarSettings& calendar = PIM_SERVICE.settings().calendar;
-  char start[pim::ui::kDateTextSize];
-  char end[pim::ui::kDateTextSize];
-  hourLabel(start, sizeof(start), calendar.dayStartHour);
-  hourLabel(end, sizeof(end), calendar.dayEndHour);
-  char hours[2 * pim::ui::kDateTextSize + 32];
-  snprintf(hours, sizeof(hours), tr(STR_PIM_DAY_HOURS_FORMAT), start, end);
-  char month[48];
-  snprintf(month, sizeof(month), tr(STR_PIM_MONTH_FORMAT),
-           calendar.monthTitles ? tr(STR_PIM_TITLES) : tr(STR_PIM_MARKS));
-  char privateRecords[48];
-  snprintf(privateRecords, sizeof(privateRecords),
-           PIM_SERVICE.privateShown() ? tr(STR_PIM_VIEW_SHOWN_FORMAT) : tr(STR_PIM_VIEW_HIDDEN_FORMAT),
-           tr(STR_PIM_PRIVATE));
-  const char* options[] = {hours, month, tr(STR_PIM_VIEWS), privateRecords};
-  // Private records only with a PIN: with none they are always shown.
-  const int count = PIM_SERVICE.pinSet() ? 4 : 3;
-  showOptions(tr(STR_PIM_SHOW), options, count, 0, [this](const int choice) {
-    if (choice == kHours) chooseHours();
-    if (choice == kMonth) {
-      const char* kinds[] = {tr(STR_PIM_MARKS), tr(STR_PIM_TITLES)};
-      showOptions(tr(STR_PIM_VIEW_MONTH), kinds, 2, PIM_SERVICE.settings().calendar.monthTitles ? 1 : 0,
-                  [this](const int kind) {
-                    if (kind < 0 || kind > 1) return;
-                    pim::ui::CalendarSettings changed = PIM_SERVICE.settings().calendar;
-                    changed.monthTitles = kind == 1;
-                    saveSettings(changed);
-                  });
-    }
-    if (choice == kViews) chooseViews();
-    if (choice == kPrivate) togglePrivate([this]() { show(view, date); });
-  });
-}
-
-void CalendarScreen::hourLabel(char* out, const size_t size, const uint8_t hour) {
-  if (hour >= 24) {
-    snprintf(out, size, "%s", tr(STR_PIM_MIDNIGHT));
+  if (index == kNew) {
+    newMenu();
   } else {
-    pim::ui::formatTime(out, size, static_cast<uint16_t>(hour * 60), clock24h(), pim::ui::kEnglishDateNames);
+    show(view, pim::ui::calendarView(view).step(date, index == kNext ? 1 : -1));
   }
-}
-
-// The start hour, then an end hour after it (spec "Day view hours are a user setting").
-void CalendarScreen::chooseHours() {
-  // Short-lived: the popup copies the labels.
-  char labels[24][pim::ui::kDateTextSize];
-  const char* options[24];
-  for (uint8_t hour = 0; hour < 24; ++hour) {
-    hourLabel(labels[hour], sizeof(labels[hour]), hour);
-    options[hour] = labels[hour];
-  }
-  showOptions(tr(STR_PIM_DAY_STARTS), options, 24, PIM_SERVICE.settings().calendar.dayStartHour,
-              [this](const int first) {
-                if (first < 0 || first > 23) return;
-                char ends[24][pim::ui::kDateTextSize];
-                const char* endOptions[24];
-                const int count = 24 - first;  // first + 1 to 24
-                for (int i = 0; i < count; ++i) {
-                  hourLabel(ends[i], sizeof(ends[i]), static_cast<uint8_t>(first + 1 + i));
-                  endOptions[i] = ends[i];
-                }
-                const int endNow = PIM_SERVICE.settings().calendar.dayEndHour;
-                const int current = endNow > first ? endNow - first - 1 : count - 1;
-                showOptions(tr(STR_PIM_DAY_ENDS), endOptions, count, current, [this, first](const int last) {
-                  if (last < 0 || last >= 24 - first) return;
-                  pim::ui::CalendarSettings changed = PIM_SERVICE.settings().calendar;
-                  changed.dayStartHour = static_cast<uint8_t>(first);
-                  changed.dayEndHour = static_cast<uint8_t>(first + 1 + last);
-                  saveSettings(changed);
-                });
-              });
-}
-
-// Every view, the row's first (owner, 2026-12-09); a chosen view offers
-// only what it can do (Hide, Show, Move left, Move right), then the list
-// shows again. Back from that choice also returns to the list.
-void CalendarScreen::chooseViews() {
-  using pim::ui::CalendarSettings;
-  const CalendarSettings& calendar = PIM_SERVICE.settings().calendar;
-  uint8_t listed[CalendarSettings::kViews];
-  std::copy(calendar.views, calendar.views + CalendarSettings::kViews, listed);
-  char labels[CalendarSettings::kViews][48];
-  const char* options[CalendarSettings::kViews];
-  for (uint8_t i = 0; i < CalendarSettings::kViews; ++i) {
-    snprintf(labels[i], sizeof(labels[i]),
-             i < calendar.viewCount ? tr(STR_PIM_VIEW_SHOWN_FORMAT) : tr(STR_PIM_VIEW_HIDDEN_FORMAT),
-             viewLabel(static_cast<CalendarViewId>(listed[i])));
-    options[i] = labels[i];
-  }
-  showOptions(tr(STR_PIM_VIEWS), options, CalendarSettings::kViews, 0, [this, listed](const int choice) {
-    if (choice < 0 || choice >= CalendarSettings::kViews) return;
-    const uint8_t picked = listed[choice];
-    enum Act : uint8_t { kToggle, kLeft, kRight };
-    const CalendarSettings& now = PIM_SERVICE.settings().calendar;
-    const bool shown = choice < now.viewCount;
-    Act acts[3];
-    const char* labels[3];
-    int count = 0;
-    if (!shown || now.viewCount > 1) {
-      acts[count] = kToggle;
-      labels[count++] = shown ? tr(STR_HIDE) : tr(STR_SHOW);
-    }
-    if (shown && choice > 0) {
-      acts[count] = kLeft;
-      labels[count++] = tr(STR_PIM_MOVE_LEFT);
-    }
-    if (shown && choice + 1 < now.viewCount) {
-      acts[count] = kRight;
-      labels[count++] = tr(STR_PIM_MOVE_RIGHT);
-    }
-    if (count == 0) {  // the only view: nothing to do
-      chooseViews();
-      return;
-    }
-    showOptions(viewLabel(static_cast<CalendarViewId>(picked)), labels, count, 0,
-                [this, picked, shown, acts, count](const int action) {
-                  if (action >= 0 && action < count) {
-                    CalendarSettings changed = PIM_SERVICE.settings().calendar;
-                    const bool done = acts[action] == kToggle
-                                          ? pim::ui::showView(changed, picked, !shown)
-                                          : pim::ui::moveView(changed, picked, acts[action] == kLeft ? -1 : 1);
-                    if (done) saveSettings(changed);
-                  }
-                  chooseViews();
-                });
-  });
 }
 
 // Spec "New in the Calendar": on the shown day, in the default notebook (the
@@ -463,8 +306,9 @@ void CalendarScreen::newTodo(const pim::RecordId& notebook, const bool floating)
   });
 }
 
-void CalendarScreen::goToDate() {
-  typeDate(tr(STR_PIM_GO_TO_DATE), date, [this](const uint32_t picked) { show(view, picked); });
+// Spec "Going to a date": the title's date opens the date picker.
+void CalendarScreen::onTitleTap() {
+  pickDate(tr(STR_PIM_GO_TO_DATE), date, [this](const uint32_t picked) { show(view, picked); });
 }
 
 bool CalendarScreen::onButtonAction(const pim::ui::ButtonAction action) {
@@ -591,7 +435,7 @@ void CalendarScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   for (int i = 0; i < buttons; ++i) {
     const auto rowView = static_cast<CalendarViewId>(i > 0 ? calendar.views[i - 1] : 0);
     fui::ButtonProps button;
-    button.label = i == 0 ? tr(STR_PIM_TODAY) : viewLabel(rowView);
+    button.label = i == 0 ? tr(STR_PIM_TODAY) : pim_rows::calendarViewName(rowView);
     button.action = kViewRowAction;
     // The view's id, not its place, so a tap can't pick a view the row just moved.
     button.value = static_cast<int16_t>(i == 0 ? kValueToday : kValueToday + 1 + static_cast<int>(rowView));
@@ -626,6 +470,13 @@ void CalendarScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   // One tap area for the whole view; onContentEvent() finds the box.
   screen.frame().hit(toRect(in.area), kContentAction, 0, fui::InputTouch);
   for (const CalendarBox& box : layout.boxes) drawBox(screen, box);
+  // A Tasks list (Day view, Week grid) with nothing on it says so.
+  if (!in.hours && view != CalendarViewId::WeekBoxes && view != CalendarViewId::Month && layout.contentHeight == 0) {
+    fui::TextStyle empty = theme.bodyText;
+    empty.align = fui::TextAlign::Center;
+    target.text(fui::Rect{in.area.x, layout.scrollTop, in.area.width, pim::ui::kMinTouchSize}, tr(STR_PIM_NO_TASKS),
+                empty);
+  }
 }
 
 void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
@@ -669,7 +520,10 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
       return;
     }
     case CalendarBox::Kind::HourLine: {
-      target.fill(fui::Rect{rect.x, rect.y, rect.width, 1}, fui::Paint::solid(fui::Color::LightGray));
+      // The dotted line of note bodies, its dots on every 4th x so a week's
+      // columns line up.
+      const int16_t skip = static_cast<int16_t>((4 - rect.x % 4) % 4);
+      pim_text::drawRule(renderer, rect.x + skip, rect.width - skip, rect.y);
       if (!box.label) return;
       pim::ui::formatTime(text, sizeof(text), box.minutes, clock24h(), names);
       // In the label strip at the area's left.

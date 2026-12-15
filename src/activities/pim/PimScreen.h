@@ -102,6 +102,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // Notebooks button left of the right slot, naming the notebook shown, that
   // opens the notebook picker; the right slot is then the category filter.
   virtual bool showsNotebooksButton() const { return false; }
+  // Whether a tap on the title tab calls onTitleTap() (render task); the
+  // Calendar's date opens the date picker there (spec "Calendar action bar").
+  virtual bool titleTappable() const { return false; }
+  virtual void onTitleTap() {}  // loop task
   // Lists filtered by category (design D40): the right slot's label (render
   // task), and its popup: All, None, the categories, paged with Previous and
   // Next (loop task; onNotebookChanged() runs after a choice).
@@ -166,11 +170,6 @@ class PimScreen : public Activity, protected UiAppHost {
   // next date), then calls `reload`. After the last open subtask, offers to
   // tick the parent (spec "Last subtask done"). Loop task.
   void tickTask(const pim::ui::TaskRow& task, std::function<void()> reload);
-  // A date typed on the number pad (design D40), which starts with `shown`
-  // (if not 0) in the user's date pattern. A date without a year is the next
-  // one from today (or from `shown` if today is unknown). A typing that is
-  // no date is shown as a message. Loop task.
-  void typeDate(const char* title, uint32_t shown, std::function<void(uint32_t)> onDate);
   // The date picker (DatePickerScreen), starting at `initial` (YYYYMMDD; 0
   // for today); `onDate` gets the date tapped, and is not called on Back.
   // Loop task.

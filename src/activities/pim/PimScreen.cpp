@@ -48,6 +48,7 @@ constexpr fui::ActionId kActionFrame = 1;
 constexpr int16_t kValueNotebook = 0;
 constexpr int16_t kValueBack = 1;
 constexpr int16_t kValueNotebooks = 2;
+constexpr int16_t kValueTitle = 3;
 constexpr int16_t kValueFirstAction = 10;
 constexpr int16_t kValueFirstAppSlot = 20;
 
@@ -477,38 +478,6 @@ void PimScreen::newContact(const pim::RecordId& notebook, std::function<void(con
           onCreated(contact.id);
         });
       });
-}
-
-void PimScreen::typeDate(const char* title, const uint32_t shown, std::function<void(uint32_t)> onDate) {
-  const pim::ui::DateOrder order = PIM_SERVICE.settings().appearance.dateOrder;
-  char start[pim::ui::kDateTextSize] = "";
-  if (shown != 0) {
-    pim::ui::formatDate(start, sizeof(start), shown, pim::ui::DateStyle::Numeric, order, pim::ui::kEnglishDateNames);
-  }
-  auto keyboard =
-      makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, title, start, PimEditorActivity::Mode::Title,
-                                           pim::ui::kDatePatternSize, false, PimEditorActivity::Field::Date);
-  if (!keyboard) {
-    LOG_ERR("PIM", "OOM: date pad");
-    return;
-  }
-  app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this, title = std::string(title), shown, order,
-                                               onDate = std::move(onDate)](const ActivityResult& result) {
-    if (result.isCancelled) return;
-    const std::string& text = std::get<KeyboardResult>(result.data).text;
-    uint32_t today = 0;
-    uint32_t seconds = 0;
-    if (!PIM_SERVICE.localNow(today, seconds)) today = shown;
-    uint32_t date = 0;
-    if (!pim::ui::parseTypedDate(text.c_str(), text.size(), order, today, date)) {
-      char message[80];
-      snprintf(message, sizeof(message), tr(STR_PIM_NOT_A_DATE_FORMAT), text.c_str());
-      showMessage(title.c_str(), message);
-      return;
-    }
-    onDate(date);
-  });
 }
 
 void PimScreen::pickTime(const char* title, const uint16_t current, std::function<void(uint16_t)> onTime,
@@ -1010,6 +979,10 @@ void PimScreen::buildFrame(UiScreen& screen) {
   target.text(fui::Rect{static_cast<int16_t>(tab.x + kTitleTabPadding), tab.y,
                         static_cast<int16_t>(tab.width - 2 * kTitleTabPadding), tab.height},
               titleLabel, titleText);
+  if (titleTappable()) {
+    screen.frame().hit(fui::Rect{tab.x, frame.title.y, tab.width, frame.title.height}, kActionFrame, kValueTitle,
+                       fui::InputTouch);
+  }
 
   if (filtersByNotebook()) {
     fui::ButtonProps notebook;
@@ -1116,6 +1089,9 @@ void PimScreen::onFrameEvent(const fui::ActionEvent& event, void* user) {
     self->onNotebookPicker();
   } else if (value == kValueNotebooks) {
     self->openNotebookPicker();
+  } else if (value == kValueTitle) {
+    self->app.clearTapFlash();
+    self->onTitleTap();
   } else if (value == kValueBack) {
     if (self->backEnabled()) self->goBack();
   } else if (value >= kValueFirstAppSlot && value < kValueFirstAppSlot + pim::ui::kAppSlotCount) {

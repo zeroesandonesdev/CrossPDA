@@ -11,6 +11,10 @@
 
 #include "PimDeviceTime.h"
 
+namespace pim::ui {
+enum class CalendarViewId : uint8_t;  // PimCalendar.h
+}
+
 // Row text and marks shared by organiser screens: Today's widget names, the
 // kind icons and right-hand times of Today's rows, birthday titles, the
 // clock format and time zone, and an icon drawn before its text.
@@ -27,6 +31,8 @@ void drawIconText(freeink::ui::DrawTarget& target, freeink::ui::Rect rect, const
 
 // A Today widget's name, as its heading and in its settings.
 const char* widgetName(pim::ui::WidgetKind widget);
+// A Calendar view's name, as on its view-row button and its Settings row.
+const char* calendarViewName(pim::ui::CalendarViewId view);
 // The 20 px icon for a row kind, or null for none (day headers).
 const freeink::ui::BitmapRef* markIcon(pim::ui::RowMark mark);
 // "11:00", "7 Dec", "7 Dec 11:00", "All day" or "Day 2 of 3"; "" for none.

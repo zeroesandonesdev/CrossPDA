@@ -83,7 +83,8 @@ struct CalendarLayoutInput {
   int16_t lineHeight = 28;             // a drawn-only line of small text
   bool monthTitles = false;            // Month: titles in the days, not marks
   // Day and Week grid: false for tasks, which have no times: rows only, with
-  // no hours, label column or week-number box. Week boxes and Month ignore it.
+  // no hours, label column or week-number box (the Week grid becomes a list
+  // by date). Week boxes and Month ignore it.
   bool hours = true;
   int32_t scroll = 0;  // where the scrolling part starts: 0 or a nextScroll
 };
@@ -171,7 +172,9 @@ void layoutDay(const CalendarLayoutInput& in, CalendarLayout& out);
 // labels) and the seven day headers stay in place; below them, by pages,
 // each day's untimed entries in up to two rows (one in landscape), the
 // last saying "N more" when there are more, and the hours with each day's
-// events in its column.
+// events in its column. Without hours (Tasks mode) it is a list by pages:
+// each day with tasks as a DayHeader on the left (beside its first row,
+// and again at a page's top) and its tasks as EntryRows on the right.
 void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out);
 
 // Week boxes (spec "Week boxes"): seven day boxes in date order, the first

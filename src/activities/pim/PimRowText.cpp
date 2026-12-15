@@ -3,6 +3,7 @@
 #include "PimRowText.h"
 
 #include <I18n.h>
+#include <PimCalendar.h>
 #include <PimDateFormat.h>
 
 #include <algorithm>
@@ -46,6 +47,20 @@ void drawIconText(fui::DrawTarget& target, const fui::Rect rect, const fui::Bitm
   if (iconWidth > 0) x = static_cast<int16_t>(x + iconWidth + gap);
   if (x < rect.right())
     target.text(fui::Rect{x, rect.y, static_cast<int16_t>(rect.right() - x), rect.height}, text, style);
+}
+
+const char* calendarViewName(const pim::ui::CalendarViewId view) {
+  switch (view) {
+    case pim::ui::CalendarViewId::Day:
+      return tr(STR_PIM_VIEW_DAY);
+    case pim::ui::CalendarViewId::WeekGrid:
+      return tr(STR_PIM_VIEW_WEEK);
+    case pim::ui::CalendarViewId::WeekBoxes:
+      return tr(STR_PIM_VIEW_BOXES);
+    case pim::ui::CalendarViewId::Month:
+      break;
+  }
+  return tr(STR_PIM_VIEW_MONTH);
 }
 
 const char* widgetName(const pim::ui::WidgetKind widget) {

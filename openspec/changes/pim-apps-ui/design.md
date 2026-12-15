@@ -2200,6 +2200,51 @@ letter; Back returns to all. Replaces the letter jump of D29.
   body's dotted lines.
 - Week grid in Tasks mode becomes a list: each date on the left with its
   tasks grouped under it.
+- **As built (23.1-23.2, 2026-12-15):**
+  - Action bar Back, Previous, New, Next; Previous and Next use the view's
+    `step()`, as Left and Right already did. A tap on the title tab (the
+    day, the week's number or the month) opens the date picker
+    (`PimScreen::pickDate`); `PimScreen` gained `titleTappable()` and
+    `onTitleTap()`, a frame tap area over the tab only, so the Events /
+    Tasks switch keeps its slot. The typed Go to is gone.
+  - Show... moves to a new page, Settings > Organiser > Calendar
+    (`SettingsPage::Calendar`, rows in `lib/PimUi` `PimSettingsRows`,
+    PC-tested): Day starts (00:00-23:00), Day ends (01:00-Midnight), Month
+    (Marks / Titles), then a "Views" header and a row per view, the shown
+    ones first in the view row's order, each saying "Week: shown" or
+    "Week: hidden" and opening Hide / Show / Move left / Move right (only
+    what it can do; the last shown view can't be hidden). Choosing a start
+    at or after the end moves the end an hour after it, and an end at or
+    before the start moves the start an hour before it, so the two rows are
+    independent single choices. Saved at once in settings area 8, which
+    already stored these fields: no record format change. A Calendar left
+    in a view that is then hidden reopens in the row's first view
+    (`onEnterScreen` already did this).
+  - Private records: the Calendar's own toggle is gone; they follow the
+    global setting (Settings > Organiser > Security, with a PIN).
+  - The Day view's and Week grid's hour lines are `pim_text::drawRule`,
+    the note body's dotted line, instead of a solid light grey line.
+  - Week grid in Tasks mode (`weekTaskPage` in `PimCalendarWeek.cpp`): no
+    day strip; per day with tasks, a DayHeader box 96 px wide on the left
+    beside its first task (again at the top of a page if its tasks run on)
+    and its tasks as full rows on the right; days without tasks are left
+    out. The date box opens the day, as the strip did; a row opens the
+    task. Paged like the Day view.
+  - Follow-up (review, 2026-12-15): `PimScreen::typeDate()` is deleted, as
+    nothing calls it now (the earlier notes that name it describe what was
+    built then; `parseTypedDate` stays in `lib/PimUi`, tested, unlinked).
+    An empty Tasks list (Day view or Week grid) says "No tasks here"
+    (`STR_PIM_NO_TASKS`) where the list starts. Tapping the only shown
+    view's row says "At least one view must be shown" (new
+    `STR_PIM_ONE_VIEW_SHOWN`). View names are
+    `pim_rows::calendarViewName()` in `PimRowText`, shared by the Calendar
+    and Settings. Hour-line dots fall on every 4th x, so the Week grid's
+    columns line up.
+  - Labels: no new strings in 23.1-23.2. Removed `STR_PIM_GO_TO`,
+    `STR_PIM_DAY_HOURS_FORMAT` and `STR_PIM_MONTH_FORMAT`; the rows reuse
+    `STR_PIM_CALENDAR`, `STR_PIM_DAY_STARTS`, `STR_PIM_DAY_ENDS`,
+    `STR_PIM_VIEW_MONTH`, `STR_PIM_MARKS`, `STR_PIM_TITLES`,
+    `STR_PIM_VIEWS` and the view-shown formats.
 
 **Agenda (replaces Today and D9's timeline):**
 - Renamed Agenda in the strip (order Agenda, Calendar, Contacts, Tasks,

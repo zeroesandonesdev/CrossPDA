@@ -178,10 +178,10 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 22.4 Share (Note, Task, Event, Contact, then New or Add to; a new event or contact opens its editor and Back returns to the same place or book page); verify PC tests for the new-item and add-to text rules and the `Share` scenarios
 - [x] 22.5 Long press on a word in note, task, event and contact views, with Copy, Share and Look Up in the action bar; verify in the emulator
 
-## 23. Calendar (D40; planned, not approved to build)
+## 23. Calendar (D40; approved 2026-12-15)
 
-- [ ] 23.1 Action bar Back, Previous, New, Next; Go to from the title's date through the date picker; Show... options (day hours, Month marks or titles) moved to Settings, private records following the global setting; verify the "Calendar action bar" scenarios
-- [ ] 23.2 Week grid in Tasks mode as a list by date; dotted hour lines in the Day view and the Week grid; verify the "Tasks by day" scenario and the look in the emulator
+- [x] 23.1 Action bar Back, Previous, New, Next; Go to from the title's date through the date picker; Show... options (day hours, Month marks or titles) moved to Settings, private records following the global setting; verify the "Calendar action bar" scenarios
+- [x] 23.2 Week grid in Tasks mode as a list by date; dotted hour lines in the Day view and the Week grid; verify the "Tasks by day" scenario and the look in the emulator
 
 ## 24. Agenda (D40; replaces the Today timeline; planned, not approved to build)
 

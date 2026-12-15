@@ -14,22 +14,21 @@ namespace {
 // 168 px page still shows two hours.
 constexpr int kWeekUntimedRows = 2;
 constexpr int kWeekUntimedRowsLandscape = 1;
+// Tasks mode: the date column, wide enough for "Wed 9" over the weather.
+constexpr int kWeekTaskDateWidth = 2 * kMinTouchSize;
 
 void weekGridPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool downBar) {
   grid::begin(in, out, kMinTouchSize, downBar);
   grid::Page page{in, out};
-  const int labels = in.hours ? in.labelWidth : 0;
-  const int left = in.area.x + labels;
-  const int width = std::max(0, in.area.width - labels);
+  const int left = in.area.x + in.labelWidth;
+  const int width = std::max(0, in.area.width - in.labelWidth);
   const uint32_t weekStart = startOfWeek(in.date, in.firstWeekday);
 
-  if (in.hours) {
-    CalendarBox number;  // in the corner above the hour labels
-    number.kind = CalendarBox::Kind::WeekNumber;
-    number.date = weekStart;
-    number.rect = {in.area.x, in.area.y, in.labelWidth, kMinTouchSize};
-    out.boxes.push_back(number);
-  }
+  CalendarBox number;  // in the corner above the hour labels
+  number.kind = CalendarBox::Kind::WeekNumber;
+  number.date = weekStart;
+  number.rect = {in.area.x, in.area.y, in.labelWidth, kMinTouchSize};
+  out.boxes.push_back(number);
   grid::dayHeaders(in, out, left, width);
 
   grid::Column columns[7];
@@ -46,11 +45,10 @@ void weekGridPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool
   }
 
   // Untimed entries above the hours, at most kWeekUntimedRows per day; the
-  // last row says how many more when they don't fit. Without hours, every
-  // entry has its row, by pages.
+  // last row says how many more when they don't fit.
   const int rowHeight = std::max<int>(in.rowHeight, kMinTouchSize);
   const bool landscape = in.area.width > in.area.height;
-  const size_t cap = !in.hours ? mostUntimed : landscape ? kWeekUntimedRowsLandscape : kWeekUntimedRows;
+  const size_t cap = landscape ? kWeekUntimedRowsLandscape : kWeekUntimedRows;
   const int rows = static_cast<int>(std::min(mostUntimed, cap));
   for (int r = 0; r < rows; ++r) {
     for (int c = 0; c < 7; ++c) {
@@ -69,12 +67,51 @@ void weekGridPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool
       page.whole(box, r * rowHeight, rowHeight);
     }
   }
-  out.contentHeight = in.hours ? grid::hours(page, columns, 7, rows * rowHeight) : rows * rowHeight;
+  out.contentHeight = grid::hours(page, columns, 7, rows * rowHeight);
+}
+
+// Tasks mode (spec "Tasks by day"): a list by pages, each day with tasks
+// as its date on the left beside its first row (again at a page's top) and
+// its tasks under one another on the right. Days with none are left out.
+void weekTaskPage(const CalendarLayoutInput& in, CalendarLayout& out, const bool downBar) {
+  grid::begin(in, out, 0, downBar);
+  grid::Page page{in, out};
+  const int dateWidth = std::min<int>(kWeekTaskDateWidth, in.area.width / 2);
+  const int rowHeight = std::max<int>(in.rowHeight, kMinTouchSize);
+  const uint32_t weekStart = startOfWeek(in.date, in.firstWeekday);
+  int y = 0;
+  for (int d = 0; d < 7; ++d) {
+    const uint32_t date = addDays(weekStart, d);
+    size_t count = 0;
+    if (in.source) in.source->entries(date, count);
+    for (size_t i = 0; i < count; ++i, y += rowHeight) {
+      if (i == 0 || y == page.top()) {
+        CalendarBox day;
+        day.kind = CalendarBox::Kind::DayHeader;
+        day.date = date;
+        day.selected = date == in.date;
+        day.today = date == in.today;
+        day.rect.x = in.area.x;
+        day.rect.width = static_cast<int16_t>(dateWidth);
+        page.whole(day, y, rowHeight);
+      }
+      CalendarBox row;
+      row.kind = CalendarBox::Kind::EntryRow;
+      row.date = date;
+      row.entry = static_cast<uint16_t>(i);
+      row.rect.x = static_cast<int16_t>(in.area.x + dateWidth);
+      row.rect.width = static_cast<int16_t>(in.area.width - dateWidth);
+      page.whole(row, y, rowHeight);
+    }
+  }
+  out.contentHeight = y;
 }
 
 }  // namespace
 
-void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out) { grid::paged(in, out, weekGridPage); }
+void layoutWeekGrid(const CalendarLayoutInput& in, CalendarLayout& out) {
+  grid::paged(in, out, in.hours ? weekGridPage : weekTaskPage);
+}
 
 void layoutWeekBoxes(const CalendarLayoutInput& in, CalendarLayout& out) {
   grid::begin(in, out, in.area.height);  // no pages: contentHeight and nextScroll stay 0

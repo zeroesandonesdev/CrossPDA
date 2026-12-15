@@ -23,6 +23,7 @@ enum class SettingsPage : uint8_t {
   TodayTimeline,
   Weather,
   Security,
+  Calendar,
 };
 
 enum class SettingRow : uint8_t {
@@ -92,6 +93,18 @@ enum class SettingRow : uint8_t {
   // The reader's status bar position (spec pim-appearance, area 2 tag 7), in
   // Settings' Reader section.
   ReadingBarPosition,  // Bottom, Top
+  // The Calendar page (owner 2026-12-14: the Calendar's Show... options).
+  Calendar,           // opens the Calendar page
+  CalendarDayStarts,  // kHourChoiceCount: 0-23; an end not after it moves to an hour after it
+  CalendarDayEnds,    // kHourChoiceCount: 1-24 (24 = midnight); a start not before it moves to an hour before it
+  CalendarMonth,      // Month view: Marks, Titles
+  CalendarViews,      // the header above the view rows; takes no taps
+  // A row per Calendar view, in CalendarViewId order; shown ones first, in
+  // the view row's order. Each opens its choices (show or hide, move).
+  CalendarViewDay,
+  CalendarViewWeek,
+  CalendarViewBoxes,
+  CalendarViewMonth,
 };
 
 constexpr size_t kMaxSettingRows = 10;
@@ -108,6 +121,22 @@ inline WidgetKind widgetOfRow(const SettingRow row) {
 inline SettingRow rowOfWidget(const WidgetKind widget) {
   return static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::WidgetDate) + static_cast<uint8_t>(widget));
 }
+static_assert(static_cast<uint8_t>(SettingRow::CalendarViewMonth) - static_cast<uint8_t>(SettingRow::CalendarViewDay) +
+                      1 ==
+                  CalendarSettings::kViews,
+              "a view row per Calendar view");
+// A Calendar view row's view id (CalendarViewId), and back.
+inline bool isCalendarViewRow(const SettingRow row) {
+  return row >= SettingRow::CalendarViewDay && row <= SettingRow::CalendarViewMonth;
+}
+inline uint8_t viewOfRow(const SettingRow row) {
+  return static_cast<uint8_t>(static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::CalendarViewDay));
+}
+inline SettingRow rowOfView(const uint8_t view) {
+  return static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::CalendarViewDay) + view);
+}
+// The day's hours: a start of 0-23 and an end of 1-24.
+constexpr uint8_t kHourChoiceCount = 24;
 // Choices for "refresh every N changes".
 constexpr uint8_t kRefreshEveryChoices[] = {5, 10, 15, 20, 30, 50};
 constexpr uint8_t kRefreshEveryChoiceCount = sizeof(kRefreshEveryChoices);

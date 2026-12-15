@@ -139,8 +139,31 @@ const char* labelOf(const SettingRow row) {
              "F";
     case SettingRow::WeatherWind:
       return "mph / km/h / m/s";
+    case SettingRow::Calendar:
+      return tr(STR_PIM_CALENDAR);
+    case SettingRow::CalendarDayStarts:
+      return tr(STR_PIM_DAY_STARTS);
+    case SettingRow::CalendarDayEnds:
+      return tr(STR_PIM_DAY_ENDS);
+    case SettingRow::CalendarMonth:
+      return tr(STR_PIM_VIEW_MONTH);
+    case SettingRow::CalendarViews:
+      return tr(STR_PIM_VIEWS);
+    case SettingRow::CalendarViewDay:
+    case SettingRow::CalendarViewWeek:
+    case SettingRow::CalendarViewBoxes:
+    case SettingRow::CalendarViewMonth:
+      return pim_rows::calendarViewName(static_cast<pim::ui::CalendarViewId>(pim::ui::viewOfRow(row)));
   }
   return "";
+}
+
+// An hour of the day, 0-24: its time in the user's clock, or Midnight for 24.
+const char* hourLabel(const uint8_t hour, char (&buffer)[PimSettingsScreen::kChoiceTextSize]) {
+  if (hour >= 24) return tr(STR_PIM_MIDNIGHT);
+  pim::ui::formatTime(buffer, sizeof(buffer), static_cast<uint16_t>(hour * 60), pim_rows::clock24h(),
+                      pim::ui::kEnglishDateNames);
+  return buffer;
 }
 
 bool weatherOff() { return PIM_SERVICE.settings().weather.source == pim::ui::WeatherSource::Off; }
@@ -209,6 +232,12 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
       return index == 0 ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
     case SettingRow::ReadingBarPosition:
       return index == 0 ? tr(STR_BOTTOM) : tr(STR_TOP);
+    case SettingRow::CalendarDayStarts:
+      return hourLabel(index, buffer);
+    case SettingRow::CalendarDayEnds:
+      return hourLabel(static_cast<uint8_t>(index + 1), buffer);
+    case SettingRow::CalendarMonth:
+      return index == 0 ? tr(STR_PIM_MARKS) : tr(STR_PIM_TITLES);
     case SettingRow::WeatherStale:
       std::snprintf(buffer, sizeof(buffer), "%u h", static_cast<unsigned>(pim::ui::kWeatherStaleChoices[index]));
       return buffer;
@@ -300,6 +329,9 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
     case SettingRow::Security:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSecuritySettings);
       return true;
+    case SettingRow::Calendar:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenCalendarSettings);
+      return true;
     case SettingRow::WeatherPlaces:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherPlaces);
       return true;
@@ -311,15 +343,14 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
 void PimSettingsScreen::showChoices(PimScreen& screen, const SettingRow row, std::function<void(int)> onChoice) {
   const uint8_t count = pim::ui::settingChoiceCount(row);
   if (count == 0) return;
-  // Only Refresh every, Date order, the days, the weather rows and Lock on
-  // wake build their labels; the popup copies them, so the buffers only live
-  // for this call.
+  // Only Refresh every, Date order, the days, the weather rows, Lock on
+  // wake and the day's hours build their labels; the popup copies them, so
+  // the buffers only live for this call.
   constexpr uint8_t kBuilt =
       std::max({pim::ui::kRefreshEveryChoiceCount, pim::ui::kTimelineDayChoiceCount, pim::ui::kWeatherStaleChoiceCount,
-                pim::ui::kWeatherPercentChoiceCount, pim::ui::kWakeLockChoiceCount});
+                pim::ui::kWeatherPercentChoiceCount, pim::ui::kWakeLockChoiceCount, pim::ui::kHourChoiceCount});
   char buffers[kBuilt][kChoiceTextSize];
-  const char* labels[pim::ui::kButtonActionCount];
-  static_assert(pim::ui::kButtonActionCount >= kBuilt, "a label per choice");
+  const char* labels[std::max(pim::ui::kButtonActionCount, kBuilt)];
   for (uint8_t i = 0; i < count; ++i) {
     labels[i] = choiceText(row, i, buffers[i < kBuilt ? i : 0]);
   }
@@ -347,6 +378,8 @@ const char* PimSettingsScreen::title() const {
       return tr(STR_PIM_WEATHER);
     case pim::ui::SettingsPage::Security:
       return tr(STR_PIM_SECURITY);
+    case pim::ui::SettingsPage::Calendar:
+      return tr(STR_PIM_CALENDAR);
     case pim::ui::SettingsPage::Main:
       break;
   }
@@ -381,7 +414,7 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
     } else if (rows[i] == SettingRow::Pin) {
       items[i].value = PIM_SERVICE.pinSet() ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
     } else if (rows[i] == SettingRow::PrivateRecords) {
-      // As the Calendar's Show... says it: "Private: shown".
+      // Read as one phrase: "Private: shown".
       snprintf(values[i], sizeof(values[i]),
                PIM_SERVICE.privateShown() ? tr(STR_PIM_VIEW_SHOWN_FORMAT) : tr(STR_PIM_VIEW_HIDDEN_FORMAT),
                tr(STR_PIM_PRIVATE));
@@ -389,7 +422,15 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
       items[i].value = "";
     } else if (rows[i] == SettingRow::OwnerInfo) {
       items[i].value = settings.typing.owner.empty() ? tr(STR_NONE_OPT) : settings.typing.owner.c_str();
-    } else if (rows[i] == SettingRow::SdNote) {
+    } else if (pim::ui::isCalendarViewRow(rows[i])) {
+      // Read as one phrase: "Week: hidden".
+      snprintf(values[i], sizeof(values[i]),
+               pim::ui::viewShown(settings.calendar, pim::ui::viewOfRow(rows[i])) ? tr(STR_PIM_VIEW_SHOWN_FORMAT)
+                                                                                  : tr(STR_PIM_VIEW_HIDDEN_FORMAT),
+               labelOf(rows[i]));
+      items[i].label = values[i];
+      items[i].value = "";
+    } else if (rows[i] == SettingRow::SdNote || rows[i] == SettingRow::CalendarViews) {
       items[i].isHeader = true;  // a note, not a setting: drawn as text, takes no taps
     } else {
       items[i].value = ">";
@@ -430,6 +471,10 @@ void PimSettingsScreen::openRow(const SettingRow row) {
     chooseTimelineNotebooks();
     return;
   }
+  if (pim::ui::isCalendarViewRow(row)) {
+    chooseCalendarView(pim::ui::viewOfRow(row));
+    return;
+  }
   if (row == SettingRow::Pin) {
     choosePin();
     return;
@@ -468,11 +513,56 @@ void PimSettingsScreen::saveChoice(const SettingRow row, const int index) {
     case pim::ui::kAreaItems:
       saved = PIM_SERVICE.setItems(settings.items);
       break;
+    case pim::ui::kAreaCalendar:
+      saved = PIM_SERVICE.setCalendar(settings.calendar);
+      break;
     default:
       saved = PIM_SERVICE.setAppearance(settings.appearance);
       break;
   }
   if (!saved) LOG_ERR("PIM", "Setting not saved");
+}
+
+// A Calendar view's choices (moved from the Calendar's Show..., owner
+// 2026-12-14): only what it can do. The last shown view can't be hidden,
+// and says so.
+// A hidden view the Calendar was left in reopens as the row's first.
+void PimSettingsScreen::chooseCalendarView(const uint8_t view) {
+  using pim::ui::CalendarSettings;
+  enum Act : uint8_t { kToggle, kLeft, kRight };
+  const CalendarSettings& calendar = PIM_SERVICE.settings().calendar;
+  uint8_t place = 0;
+  while (place < CalendarSettings::kViews && calendar.views[place] != view) ++place;
+  const bool shown = place < calendar.viewCount;
+  Act acts[3];
+  const char* labels[3];
+  int count = 0;
+  if (!shown || calendar.viewCount > 1) {
+    acts[count] = kToggle;
+    labels[count++] = shown ? tr(STR_HIDE) : tr(STR_SHOW);
+  }
+  if (shown && place > 0) {
+    acts[count] = kLeft;
+    labels[count++] = tr(STR_PIM_MOVE_LEFT);
+  }
+  if (shown && place + 1 < calendar.viewCount) {
+    acts[count] = kRight;
+    labels[count++] = tr(STR_PIM_MOVE_RIGHT);
+  }
+  if (count == 0) {  // the only view
+    showMessage(pim_rows::calendarViewName(static_cast<pim::ui::CalendarViewId>(view)), tr(STR_PIM_ONE_VIEW_SHOWN));
+    return;
+  }
+  showOptions(pim_rows::calendarViewName(static_cast<pim::ui::CalendarViewId>(view)), labels, count, 0,
+              [this, view, shown, acts, count](const int action) {
+                if (action < 0 || action >= count) return;
+                CalendarSettings changed = PIM_SERVICE.settings().calendar;
+                const bool done = acts[action] == kToggle
+                                      ? pim::ui::showView(changed, view, !shown)
+                                      : pim::ui::moveView(changed, view, acts[action] == kLeft ? -1 : 1);
+                if (done && !PIM_SERVICE.setCalendar(changed)) LOG_ERR("PIM", "Calendar views not saved");
+                requestUpdate();
+              });
 }
 
 // No PIN: New PIN, Confirm. A PIN: Change (Current PIN, New PIN, Confirm)

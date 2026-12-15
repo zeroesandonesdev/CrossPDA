@@ -254,29 +254,121 @@ TEST(PimCalendarWeek, GridInLandscapeHasOneUntimedRow) {
   EXPECT_EQ(week.of(CalendarBox::Kind::PageDown).size(), 1u);
 }
 
-// Spec "Switching to tasks": the Week grid lists each day's tasks as rows,
-// all of them, with no hours, week number box or label column.
-TEST(PimCalendarWeek, TaskGridHasNoHours) {
+void addTask(PimStore& store, const char* title, uint32_t due) {
+  Item task = store_test::withRoles(title, kRoleTask);
+  task.dueDate = due;
+  ASSERT_TRUE(store.createItem(task));
+}
+
+// Scenario "Tasks by day": the Week grid in Tasks mode is a list, each date
+// on the left beside its tasks, days without tasks left out; no hours, week
+// number, day strip or events.
+TEST(PimCalendarWeek, TasksByDay) {
   store_test::Device device;
   store_test::Device::Session s(device);
-  for (int i = 0; i < 4; ++i) {
-    Item task = store_test::withRoles("Task", kRoleTask);
-    task.dueDate = 20261209;  // Wednesday
-    ASSERT_TRUE(s.store.createItem(task));
-  }
+  addTask(s.store, "Bins", 20261208);  // Tuesday
+  addTask(s.store, "Post", 20261208);
+  addTask(s.store, "Shop", 20261211);  // Friday
   addEvent(s.store, "Meeting", 20261209, 10 * 60, 11 * 60);
   const Week week(s.store, CalendarViewId::WeekGrid, 20261207, kPortrait, CalendarMode::Tasks);
   EXPECT_TRUE(week.of(CalendarBox::Kind::WeekNumber).empty());
   EXPECT_TRUE(week.of(CalendarBox::Kind::HourLine).empty());
   EXPECT_TRUE(week.of(CalendarBox::Kind::MoreRow).empty());
+
+  const std::vector<CalendarBox> dates = week.of(CalendarBox::Kind::DayHeader);
+  ASSERT_EQ(dates.size(), 2u);
+  EXPECT_EQ(dates[0].date, 20261208u);
+  EXPECT_EQ(dates[1].date, 20261211u);
+  EXPECT_EQ(dates[0].rect.x, 0);
+  EXPECT_EQ(dates[0].rect.y, kPortrait.y);  // no day strip above
+  EXPECT_EQ(dates[1].rect.y, kPortrait.y + 2 * kMinTouchSize);
+
   const std::vector<CalendarBox> rows = week.of(CalendarBox::Kind::EntryRow);
-  ASSERT_EQ(rows.size(), 4u);
-  for (const CalendarBox& row : rows) EXPECT_EQ(row.date, 20261209u);
-  const std::vector<CalendarBox> headers = week.of(CalendarBox::Kind::DayHeader);
-  ASSERT_EQ(headers.size(), 7u);
-  EXPECT_EQ(headers[0].rect.x, 0);  // the full width
-  EXPECT_EQ(headers[6].rect.x + headers[6].rect.width, 480);
-  EXPECT_EQ(week.layout.contentHeight, 4 * kMinTouchSize);
+  ASSERT_EQ(rows.size(), 3u);
+  const uint32_t days[] = {20261208, 20261208, 20261211};
+  for (size_t i = 0; i < rows.size(); ++i) {
+    EXPECT_EQ(rows[i].date, days[i]);
+    EXPECT_EQ(rows[i].rect.y, kPortrait.y + static_cast<int>(i) * kMinTouchSize);
+    EXPECT_EQ(rows[i].rect.x, dates[0].rect.width);  // right of the dates
+    EXPECT_EQ(rows[i].rect.x + rows[i].rect.width, 480);
+  }
+  EXPECT_EQ(rows[1].entry, 1);
+  EXPECT_EQ(week.layout.contentHeight, 3 * kMinTouchSize);
+
+  // A date opens its day; a task opens the task.
+  const CalendarBox* hit = calendarHit(week.layout, dates[1].rect.x + 2, dates[1].rect.y + 2);
+  ASSERT_NE(hit, nullptr);
+  EXPECT_EQ(hit->kind, CalendarBox::Kind::DayHeader);
+  EXPECT_EQ(hit->date, 20261211u);
+  hit = calendarHit(week.layout, rows[2].rect.x + 2, rows[2].rect.y + 2);
+  ASSERT_NE(hit, nullptr);
+  EXPECT_EQ(hit->kind, CalendarBox::Kind::EntryRow);
+}
+
+// A day's tasks that run onto the next page show the date again at its top.
+TEST(PimCalendarWeek, TasksByDayPages) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  for (int i = 0; i < 6; ++i) addTask(s.store, "Task", 20261209);  // Wednesday
+  constexpr FrameRect kShort{0, 88, 480, 4 * kMinTouchSize};
+  Week week(s.store, CalendarViewId::WeekGrid, 20261207, kShort, CalendarMode::Tasks);
+  // Three rows fit above the PageDown bar.
+  ASSERT_EQ(week.of(CalendarBox::Kind::PageDown).size(), 1u);
+  EXPECT_EQ(week.of(CalendarBox::Kind::EntryRow).size(), 3u);
+  EXPECT_EQ(week.of(CalendarBox::Kind::DayHeader).size(), 1u);
+  ASSERT_EQ(week.layout.nextScroll, 3 * kMinTouchSize);
+  week.in.scroll = week.layout.nextScroll;
+  calendarView(CalendarViewId::WeekGrid).layout(week.in, week.layout);
+  const std::vector<CalendarBox> dates = week.of(CalendarBox::Kind::DayHeader);
+  ASSERT_EQ(dates.size(), 1u);
+  EXPECT_EQ(dates[0].date, 20261209u);
+  const std::vector<CalendarBox> rows = week.of(CalendarBox::Kind::EntryRow);
+  ASSERT_FALSE(rows.empty());
+  EXPECT_EQ(dates[0].rect.y, rows[0].rect.y);
+  EXPECT_EQ(rows[0].entry, 3);
+}
+
+// An empty week lays out nothing: the screen says "No tasks here" where
+// the list would start.
+TEST(PimCalendarWeek, TasksByDayEmpty) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  addEvent(s.store, "Meeting", 20261209, 10 * 60, 11 * 60);  // not a task
+  const Week week(s.store, CalendarViewId::WeekGrid, 20261207, kPortrait, CalendarMode::Tasks);
+  EXPECT_TRUE(week.layout.boxes.empty());
+  EXPECT_EQ(week.layout.contentHeight, 0);
+  EXPECT_EQ(week.layout.nextScroll, 0);
+  EXPECT_EQ(week.layout.scrollTop, kPortrait.y);
+}
+
+// After a page turn, the run-on day's date is at the top and the next day's
+// date starts mid-page beside its first task.
+TEST(PimCalendarWeek, TasksByDayNextDayMidPage) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  for (int i = 0; i < 4; ++i) addTask(s.store, "Mon", 20261207);
+  for (int i = 0; i < 2; ++i) addTask(s.store, "Wed", 20261209);
+  constexpr FrameRect kShort{0, 88, 480, 4 * kMinTouchSize};
+  Week week(s.store, CalendarViewId::WeekGrid, 20261207, kShort, CalendarMode::Tasks);
+  ASSERT_EQ(week.layout.nextScroll, 3 * kMinTouchSize);  // three Monday rows, then PageDown
+  week.in.scroll = week.layout.nextScroll;
+  calendarView(CalendarViewId::WeekGrid).layout(week.in, week.layout);
+  EXPECT_EQ(week.of(CalendarBox::Kind::PageUp).size(), 1u);
+  EXPECT_TRUE(week.of(CalendarBox::Kind::PageDown).empty());  // the rest fits
+  const std::vector<CalendarBox> rows = week.of(CalendarBox::Kind::EntryRow);
+  ASSERT_EQ(rows.size(), 3u);
+  EXPECT_EQ(rows[0].date, 20261207u);
+  EXPECT_EQ(rows[0].entry, 3);
+  EXPECT_EQ(rows[1].date, 20261209u);
+  EXPECT_EQ(rows[1].entry, 0);
+  const std::vector<CalendarBox> dates = week.of(CalendarBox::Kind::DayHeader);
+  ASSERT_EQ(dates.size(), 2u);
+  EXPECT_EQ(dates[0].date, 20261207u);
+  EXPECT_EQ(dates[0].rect.y, rows[0].rect.y);
+  EXPECT_EQ(dates[0].rect.y, week.layout.scrollTop);
+  EXPECT_EQ(dates[1].date, 20261209u);
+  EXPECT_EQ(dates[1].rect.y, rows[1].rect.y);
+  EXPECT_EQ(rows[1].rect.y, week.layout.scrollTop + kMinTouchSize);
 }
 
 // Today is the big box when it is in the week, whatever day is shown; with

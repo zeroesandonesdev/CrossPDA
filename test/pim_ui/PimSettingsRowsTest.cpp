@@ -10,15 +10,16 @@ using namespace pim::ui;
 TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 7u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 8u);
   EXPECT_EQ(rows[0], SettingRow::Density);
   EXPECT_EQ(rows[2], SettingRow::HighlightNotes);
   EXPECT_EQ(rows[3], SettingRow::HighlightNotebook);
   EXPECT_EQ(rows[4], SettingRow::Today);
-  EXPECT_EQ(rows[5], SettingRow::Weather);
-  EXPECT_EQ(rows[6], SettingRow::Security);
+  EXPECT_EQ(rows[5], SettingRow::Calendar);
+  EXPECT_EQ(rows[6], SettingRow::Weather);
+  EXPECT_EQ(rows[7], SettingRow::Security);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 8u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 9u);
   EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
   EXPECT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 6u);
   EXPECT_EQ(rows[5], SettingRow::RightHold);
@@ -121,11 +122,11 @@ TEST(PimSettingsRows, TimelineRows) {
 }
 
 TEST(PimSettingsRows, ChoicesRoundTrip) {
-  const SettingRow choosable[] = {SettingRow::Density,        SettingRow::FullRefresh,
-                                  SettingRow::RefreshEvery,    SettingRow::FirstWeekday,   SettingRow::DateOrder,
-                                  SettingRow::HomeTap,         SettingRow::RightHold,      SettingRow::AutoCapitalise,
-                                  SettingRow::DoubleSpaceStop, SettingRow::ShowPastEvents, SettingRow::ShowBirthdays,
-                                  SettingRow::DaysBack,        SettingRow::DaysAhead};
+  const SettingRow choosable[] = {SettingRow::Density,        SettingRow::FullRefresh,    SettingRow::RefreshEvery,
+                                  SettingRow::FirstWeekday,   SettingRow::DateOrder,      SettingRow::HomeTap,
+                                  SettingRow::RightHold,      SettingRow::AutoCapitalise, SettingRow::DoubleSpaceStop,
+                                  SettingRow::ShowPastEvents, SettingRow::ShowBirthdays,  SettingRow::DaysBack,
+                                  SettingRow::DaysAhead,      SettingRow::CalendarMonth};
   for (const SettingRow row : choosable) {
     for (uint8_t i = 0; i < settingChoiceCount(row); ++i) {
       PimSettings settings;
@@ -143,8 +144,7 @@ TEST(PimSettingsRows, Areas) {
   PimSettings settings;
   EXPECT_EQ(applySettingChoice(SettingRow::Density, 2, settings), kAreaAppearance);
   EXPECT_EQ(applySettingChoice(SettingRow::LeftHold, 7, settings), kAreaNavigation);
-  EXPECT_EQ(buttonAction(settings.navigation, PimButton::Left, Press::Hold),
-            ButtonAction::QuickNote);
+  EXPECT_EQ(buttonAction(settings.navigation, PimButton::Left, Press::Hold), ButtonAction::QuickNote);
   EXPECT_EQ(settings.appearance.density, Density::Large);
   EXPECT_EQ(applySettingChoice(SettingRow::AutoCapitalise, 1, settings), kAreaSecurity);
   EXPECT_FALSE(settings.typing.autoCapitalise);
@@ -224,4 +224,61 @@ TEST(PimSettingsRows, ReadingBarPosition) {
   EXPECT_EQ(settingChoice(SettingRow::ReadingBarPosition, settings), 1);
   applySettingChoice(SettingRow::ReadingBarPosition, 0, settings);
   EXPECT_FALSE(settings.appearance.readingBarTop);
+}
+
+// The Calendar's options moved from its Show... menu (owner 2026-12-14):
+// the day's hours, Month marks or titles, then a row per view, shown first
+// in the view row's order.
+TEST(PimSettingsRows, CalendarPage) {
+  PimSettings settings;
+  SettingRow rows[kMaxSettingRows];
+  ASSERT_TRUE(showView(settings.calendar, 1, false));  // Week grid hidden
+  ASSERT_TRUE(moveView(settings.calendar, 3, -1));     // Month before Boxes
+  ASSERT_EQ(settingRows(SettingsPage::Calendar, settings, rows), 8u);
+  EXPECT_EQ(rows[0], SettingRow::CalendarDayStarts);
+  EXPECT_EQ(rows[1], SettingRow::CalendarDayEnds);
+  EXPECT_EQ(rows[2], SettingRow::CalendarMonth);
+  EXPECT_EQ(rows[3], SettingRow::CalendarViews);
+  EXPECT_EQ(rows[4], SettingRow::CalendarViewDay);
+  EXPECT_EQ(rows[5], SettingRow::CalendarViewMonth);
+  EXPECT_EQ(rows[6], SettingRow::CalendarViewBoxes);
+  EXPECT_EQ(rows[7], SettingRow::CalendarViewWeek);
+  EXPECT_TRUE(isCalendarViewRow(rows[7]));
+  EXPECT_FALSE(isCalendarViewRow(rows[3]));
+  EXPECT_EQ(viewOfRow(rows[5]), 3);
+  EXPECT_EQ(rowOfView(2), SettingRow::CalendarViewBoxes);
+  EXPECT_EQ(settingChoiceCount(SettingRow::Calendar), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::CalendarViews), 0);
+  EXPECT_EQ(settingChoiceCount(SettingRow::CalendarViewDay), 0);
+}
+
+TEST(PimSettingsRows, CalendarHours) {
+  PimSettings settings;  // 08:00 to 18:00
+  EXPECT_EQ(settingChoiceCount(SettingRow::CalendarDayStarts), 24);
+  EXPECT_EQ(settingChoiceCount(SettingRow::CalendarDayEnds), 24);
+  EXPECT_EQ(settingChoice(SettingRow::CalendarDayStarts, settings), 8);
+  EXPECT_EQ(settingChoice(SettingRow::CalendarDayEnds, settings), 17);  // choice 0 is 01:00
+  EXPECT_EQ(applySettingChoice(SettingRow::CalendarDayStarts, 6, settings), kAreaCalendar);
+  EXPECT_EQ(settings.calendar.dayStartHour, 6);
+  EXPECT_EQ(settings.calendar.dayEndHour, 18);
+  // A start at or after the end takes the end an hour after it.
+  applySettingChoice(SettingRow::CalendarDayStarts, 20, settings);
+  EXPECT_EQ(settings.calendar.dayStartHour, 20);
+  EXPECT_EQ(settings.calendar.dayEndHour, 21);
+  // An end at or before the start takes the start an hour before it.
+  EXPECT_EQ(applySettingChoice(SettingRow::CalendarDayEnds, 9, settings), kAreaCalendar);  // 10:00
+  EXPECT_EQ(settings.calendar.dayEndHour, 10);
+  EXPECT_EQ(settings.calendar.dayStartHour, 9);
+  applySettingChoice(SettingRow::CalendarDayEnds, 23, settings);  // midnight
+  EXPECT_EQ(settings.calendar.dayEndHour, 24);
+  EXPECT_EQ(settings.calendar.dayStartHour, 9);
+  applySettingChoice(SettingRow::CalendarDayStarts, 23, settings);
+  EXPECT_EQ(settings.calendar.dayEndHour, 24);
+  // A damaged end still gives a choice in range.
+  settings.calendar.dayEndHour = 0;
+  EXPECT_EQ(settingChoice(SettingRow::CalendarDayEnds, settings), 0);
+  settings.calendar.dayEndHour = 200;
+  EXPECT_EQ(settingChoice(SettingRow::CalendarDayEnds, settings), 23);
+  EXPECT_EQ(applySettingChoice(SettingRow::CalendarMonth, 1, settings), kAreaCalendar);
+  EXPECT_TRUE(settings.calendar.monthTitles);
 }

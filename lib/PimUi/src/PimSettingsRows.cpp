@@ -1,5 +1,6 @@
 #include "PimSettingsRows.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cstdlib>
 
@@ -109,6 +110,17 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     out[count++] = SettingRow::SdNote;
     return count;
   }
+  if (page == SettingsPage::Calendar) {
+    out[count++] = SettingRow::CalendarDayStarts;
+    out[count++] = SettingRow::CalendarDayEnds;
+    out[count++] = SettingRow::CalendarMonth;
+    out[count++] = SettingRow::CalendarViews;
+    for (const uint8_t view : settings.calendar.views) {
+      if (view < CalendarSettings::kViews) out[count++] = rowOfView(view);
+    }
+    assert(count <= kMaxSettingRows);
+    return count;
+  }
   if (page == SettingsPage::Typing) {
     out[count++] = SettingRow::WordList;
     out[count++] = SettingRow::AutoCapitalise;
@@ -123,6 +135,7 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   out[count++] = SettingRow::HighlightNotes;
   out[count++] = SettingRow::HighlightNotebook;
   out[count++] = SettingRow::Today;
+  out[count++] = SettingRow::Calendar;
   out[count++] = SettingRow::Weather;
   out[count++] = SettingRow::Security;
   assert(count <= kMaxSettingRows);
@@ -145,7 +158,11 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::WeatherTemperature:
     case SettingRow::HighlightNotes:
     case SettingRow::ReadingBarPosition:
+    case SettingRow::CalendarMonth:
       return 2;
+    case SettingRow::CalendarDayStarts:
+    case SettingRow::CalendarDayEnds:
+      return kHourChoiceCount;
     case SettingRow::WeatherWind:
       return 3;
     case SettingRow::WeatherStale:
@@ -199,6 +216,12 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return settings.items.highlightPerBook ? 0 : 1;
     case SettingRow::ReadingBarPosition:
       return appearance.readingBarTop ? 1 : 0;
+    case SettingRow::CalendarDayStarts:
+      return std::min<uint8_t>(settings.calendar.dayStartHour, kHourChoiceCount - 1);
+    case SettingRow::CalendarDayEnds:
+      return static_cast<uint8_t>(std::min<uint8_t>(std::max<uint8_t>(settings.calendar.dayEndHour, 1), 24) - 1);
+    case SettingRow::CalendarMonth:
+      return settings.calendar.monthTitles ? 1 : 0;
     case SettingRow::WeatherSource:
       return settings.weather.source == WeatherSource::Off ? 1 : 0;
     case SettingRow::WeatherStale:
@@ -232,8 +255,7 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
   if (index >= settingChoiceCount(row)) return kAreaAppearance;  // nothing changed; saving is a no-op
   AppearanceSettings& appearance = settings.appearance;
   if (isButtonRow(row)) {
-    setButtonAction(settings.navigation, buttonOf(row), pressOf(row),
-                    static_cast<ButtonAction>(index));
+    setButtonAction(settings.navigation, buttonOf(row), pressOf(row), static_cast<ButtonAction>(index));
     return kAreaNavigation;
   }
   if (bool* shown = filterOf(row, settings.home.timeline)) {
@@ -256,6 +278,20 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
     case SettingRow::HighlightNotes:
       settings.items.highlightPerBook = index == 0;
       return kAreaItems;
+    // The end stays after the start: the other hour moves to make room.
+    case SettingRow::CalendarDayStarts:
+      settings.calendar.dayStartHour = index;
+      if (settings.calendar.dayEndHour <= index || settings.calendar.dayEndHour > 24) {
+        settings.calendar.dayEndHour = static_cast<uint8_t>(index + 1);
+      }
+      return kAreaCalendar;
+    case SettingRow::CalendarDayEnds:
+      settings.calendar.dayEndHour = static_cast<uint8_t>(index + 1);
+      if (settings.calendar.dayStartHour > index) settings.calendar.dayStartHour = index;
+      return kAreaCalendar;
+    case SettingRow::CalendarMonth:
+      settings.calendar.monthTitles = index == 1;
+      return kAreaCalendar;
     case SettingRow::WakeLock:
       if (index < 2) {
         settings.typing.wakeLock = index == 0 ? WakeLock::Off : WakeLock::EveryWake;
