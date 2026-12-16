@@ -5,6 +5,7 @@
 #include <Logging.h>
 #include <PimHistory.h>
 
+#include "AgendaScreen.h"
 #include "CalculatorScreen.h"
 #include "CalendarScreen.h"
 #include "ClockScreen.h"
@@ -22,7 +23,6 @@
 #include "SettingsSectionScreen.h"
 #include "TaskViewScreen.h"
 #include "TasksListScreen.h"
-#include "TodayScreen.h"
 #include "TrashScreen.h"
 #include "WeatherPlacesScreen.h"
 #include "WeatherScreen.h"
@@ -82,8 +82,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::TodayWidgets);
     case PimNavigation::kScreenTodayTimeline:
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::TodayTimeline);
-    case PimNavigation::kScreenToday:
-      return std::make_unique<TodayScreen>(renderer, mappedInput, entry.anchor);
+    case PimNavigation::kScreenAgenda:
+      return std::make_unique<AgendaScreen>(renderer, mappedInput, entry.anchor);
     case PimNavigation::kScreenWeatherPlaces:
       return std::make_unique<WeatherPlacesScreen>(renderer, mappedInput);
     case PimNavigation::kScreenWeather:
@@ -150,7 +150,7 @@ bool PimNavigation::openApp(GfxRenderer& renderer, MappedInputManager& mappedInp
   list.app = app;
   switch (app) {
     case pim::ui::AppSlot::Today:
-      list.screen = kScreenToday;  // at its Now page
+      list.screen = kScreenAgenda;  // at today
       break;
     case pim::ui::AppSlot::Notes:
       list.screen = kScreenNotes;

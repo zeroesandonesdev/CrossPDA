@@ -102,6 +102,11 @@ class PimService {
   static void localTime(int64_t ms, uint32_t& date, uint32_t& seconds);
   // UTC ms since 1970, 0 while the clock is not trusted. Any task.
   int64_t nowMs() { return clock.nowMs(); }
+  // The card, for files the store doesn't own (the reading log). Loop task.
+  pim::FileSystem& fileSystem() { return fs; }
+  // Records a book opening for the Agenda (PimReadingLog.h); nothing while
+  // the clock is not trusted. Loop task, once per opening.
+  void bookOpened(const std::string& path, const std::string& title);
 
   // Each app's category filter (design D28, D40), kept in RAM like the
   // notebooks, and the shown category's name. The render task may read the
@@ -137,11 +142,6 @@ class PimService {
   // the results screen (design D34). Loop task only.
   pim::PString& searchQuery() { return lastSearch; }
   uint8_t& searchFirstRole() { return lastSearchRole; }
-  // The date and minute Today's timeline pages were built for, so a page
-  // restored after opening an entry is built the same way (PimTimeline.h);
-  // set when Today shows its Now page. Date 0: none yet. Loop task only.
-  uint32_t& todayDate() { return todaySessionDate; }
-  uint16_t& todayMinute() { return todaySessionMinute; }
   // The shared alarm and timer check (PimScreen): the last alarm shown, and
   // the timer end and late snooze whose notices were shown, so a failed save
   // can't repeat them. Loop task only.
@@ -247,8 +247,6 @@ class PimService {
   pim::PString lastSearch;
   pim::PString clip;
   uint8_t lastSearchRole = 0;
-  uint32_t todaySessionDate = 0;
-  uint16_t todaySessionMinute = 0;
   pim::ui::DueCursor dueCursor;
   int64_t shownTimerEnd = 0;
   int64_t shownLateSnooze = 0;

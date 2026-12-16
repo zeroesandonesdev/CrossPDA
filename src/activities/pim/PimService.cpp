@@ -8,6 +8,7 @@
 #include <Memory.h>
 #include <PimClipboard.h>
 #include <PimNotebookPicker.h>
+#include <PimReadingLog.h>
 #include <PimWakeLock.h>
 
 #include <algorithm>
@@ -116,6 +117,12 @@ bool PimService::localNow(uint32_t& date, uint32_t& seconds) {
 
 void PimService::localTime(const int64_t ms, uint32_t& date, uint32_t& seconds) {
   pim_time::DeviceLocalTime().zoneTime().splitSeconds(ms, date, seconds);
+}
+
+void PimService::bookOpened(const std::string& path, const std::string& title) {
+  const int64_t nowMs = clock.nowMs();
+  if (nowMs == 0) return;
+  if (!pim::ui::recordReading(fs, nowMs, path.c_str(), title.c_str())) LOG_ERR("PIM", "Reading log not written");
 }
 
 void PimService::backupIfDue() {

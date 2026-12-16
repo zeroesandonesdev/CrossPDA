@@ -2267,6 +2267,81 @@ letter; Back returns to all. Replaces the letter jump of D29.
   0 on X4/X3), trimmed to the Agenda's reach.
 - The page builder keeps D9's "build only what is shown" rule; the anchor
   becomes a date.
+- **As built (24.1-24.3, 2026-12-15):**
+  - Reading log: `lib/PimUi` `PimReadingLog.*` over `pim::FileSystem`
+    (PC-tested on the memory card). A line is
+    `<UTC ms>\t<book path>\t<title>\n`: the path, not its hash, so tapping
+    a reading entry opens the book even after it has left the 10 recent
+    books; the path also serves for merging. The title is cut to 80 bytes.
+    A new line is not written when the last line is the same book less
+    than 30 minutes earlier (and no cut line follows it). A cut line is
+    ended with a newline before the next one unless the trim rewrote the
+    file. Before a write
+    that would take the file past 8 KB, the file is read into one PSRAM
+    buffer and rewritten with the lines of the last 8 days (7 back and
+    today: the longest reach, so a reach raised later still shows them),
+    at most 4 KB of the newest. FAT has no safe rename (D2), so a power cut
+    during that rewrite can lose the log; it is only a history. A cut last
+    line gets a newline before the next one, and is never read. The hook
+    is one guarded call in `ReaderActivity::rememberBookOnceRendered()`
+    (once per opening, after the first page is drawn):
+    `PimService::bookOpened()`. Nothing is written without a trusted
+    clock. The log stays plain text and its entries are shown whatever the
+    private setting (owner, 2026-12-15). CrossPoint's `reading_sessions.jsonl` was not reused: it is
+    written at the end of a measured session, never trimmed, and JSON.
+  - Day builder: `lib/PimUi` `PimAgenda.*` builds one day from that day's
+    occurrences, two time-index queries, `tasksDueBetween(day, day, today)`
+    and one pass for birthdays. Tasks have no time of their own, so a "timed task" is a
+    task that is also an event: it is listed once, as its occurrence, with
+    the task icon. Tasks follow the Calendar's Tasks mode, as the old Today
+    did (`tasksDueBetween`): a dated task on its due date; a repeating one
+    on each date due, but before today only on its latest missed date;
+    every undone task due earlier, floating or not, also on today. Today's
+    tasks are at the current minute (refreshed each time a page is built),
+    after everything else at that minute, the oldest due first; other
+    days' at the top of the day. Undone tasks with no due date are on
+    today only, at the current minute after the dated ones, in the Tasks
+    list's default order (priority, then title; subtasks not grouped under
+    their parent), with the usual private and notebook rules (owner,
+    2026-12-15). Done tasks are at their completion. Notes
+    and contacts are at their latest creation or change, on that day only;
+    an item that is also a task or event is listed as that. Alarms are
+    listed from today on only (the settings say nothing about the past); a
+    one-time alarm on the day `nextAlarmTime()` gives. Reading entries come from the
+    log. The Today timeline's area 3 settings are read as the Agenda view:
+    days back and ahead capped at 7 (the 30 and 90 day defaults read as 7;
+    0 is None), Due tasks and Completed tasks as the Tasks choice, Notes,
+    Birthdays, Notebooks and the weather switch. The old past/future event
+    switches are ignored (D40's list has none). Until the Agenda view
+    rows (task 25.1), the Today > Timeline days choices above 7 act as 7,
+    and the Today > Widgets row is hidden (the Agenda has no widgets; the
+    stored widget settings are kept).
+  - Screen: `AgendaScreen` (was `TodayScreen`; the Now block of widgets,
+    `PimToday.*` and the timeline builder are removed, `PimTimeline.h`
+    keeps only `LocalTime`). Rows: the date ("Sun 13 Dec 2026", with Today,
+    Tomorrow or Yesterday at the right; tap: the Calendar's day), the
+    weather (the day's high/low and rain chance; today also the nearest
+    hour's symbol and temperature and the rain answer; tap: Weather), on
+    today up to 3 rain warnings for outdoor events on later days, a light
+    rule, then the entries: time at the left, a 2 px vertical line with a
+    dot per entry, the kind's icon and the title, and at the right "Day 2
+    of 3" or an outdoor event's rain chance (umbrella icon). Alarms open
+    the Clock's alarms, reading entries the book. One tap area for the
+    page (the row is found from y), so the 26-tap budget is not used up.
+    A day with more entries than fit is shown in parts: an Earlier line
+    starts a later part and a "N more" line ends a part; Earlier/Later
+    still move whole days. Today opens at the part holding the current
+    time. The history keeps date and part (`agendaAnchor`, parts up to 63),
+    so Back returns to the same page; today opened at the current time
+    keeps 0, so Back after midnight shows the new today; a kept page
+    outside the reach shows today. A day with no entries says "Nothing on
+    this day". A rain-warned event shows the umbrella in place of its
+    event or task icon (one icon slot).
+    With no 20 px contact icon, contact entries draw the Contacts app's 40 px icon
+    at half size, and reading entries CrossPoint's 24 px book. The slot
+    and title read "Agenda" (`STR_PIM_AGENDA`; the enum stays
+    `AppSlot::Today`); new labels `STR_PIM_AGENDA`, `STR_PIM_YESTERDAY`,
+    `STR_PIM_NOTHING_ON_DAY`.
 
 **Settings (supersedes D37's tree):**
 - System: Language, Keyboard layouts, Typing, Show hidden files, Show file

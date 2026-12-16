@@ -64,7 +64,7 @@ fui::Rect toRect(const pim::ui::FrameRect& r) { return fui::Rect{r.x, r.y, r.wid
 const char* appSlotLabel(AppSlot slot) {
   switch (slot) {
     case AppSlot::Today:
-      return tr(STR_PIM_TODAY);
+      return tr(STR_PIM_AGENDA);
     case AppSlot::Calendar:
       return tr(STR_PIM_CALENDAR);
     case AppSlot::Contacts:
@@ -725,7 +725,7 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       app.clearTapFlash();
       PimNavigation::openLauncher(renderer, mappedInput);
       return;
-    case ButtonAction::Today:  // Today handles it itself (back to its Now page)
+    case ButtonAction::Today:  // the Agenda handles it itself (back to today)
       app.clearTapFlash();
       PimNavigation::openApp(renderer, mappedInput, AppSlot::Today);
       return;
@@ -945,7 +945,7 @@ void PimScreen::openNotebookPicker() {
 }
 
 void PimScreen::onAppSlot(AppSlot slot) {
-  // On Today, its own Today action goes back to the Now page.
+  // On the Agenda, its own slot goes back to today.
   if (slot == AppSlot::Today && onButtonAction(pim::ui::ButtonAction::Today)) return;
   PimNavigation::openApp(renderer, mappedInput, slot);
 }

@@ -26,7 +26,7 @@ The Agenda SHALL show one day per page: the date, that day's weather under it, t
 - **THEN** yesterday's page is shown, with its tasks, notes and contacts made, reading and events in time order
 
 ### Requirement: Agenda entries
-A day's page SHALL be able to show: alarms (with repeating ones on each day), tasks at their due time, events, birthdays and anniversaries, notes and contacts at the time they were created or edited, and reading at the time a book was read. Today's floating tasks (no time) SHALL be placed at the current time. An event made for a later day SHALL appear only on that day.
+A day's page SHALL be able to show: alarms (with repeating ones on each day), tasks at their due time, events, birthdays and anniversaries, notes and contacts at the time they were created or edited, and reading at the time a book was read. Today's floating tasks (no time) SHALL be placed at the current time. Undone tasks with no due date SHALL be listed on today's page only, at the current time, after the overdue and dated ones. An event made for a later day SHALL appear only on that day.
 
 #### Scenario: Event made for tomorrow
 - **GIVEN** at 10:00 today the user creates an event for tomorrow at 12:00
@@ -37,6 +37,12 @@ A day's page SHALL be able to show: alarms (with repeating ones on each day), ta
 - **GIVEN** it is 11:30 and an undone task has no time
 - **WHEN** today's page is shown
 - **THEN** the task is listed after the 11:00 entries and before the 12:30 event
+
+#### Scenario: Undated task on today
+- **GIVEN** it is 11:30 and an undone task has no due date
+- **WHEN** today's page is shown
+- **THEN** the task is listed at the current time, after the tasks that are due or overdue
+- **AND** it is not listed on any other day
 
 ### Requirement: Reading sessions are recorded
 Opening a book SHALL record the time and the book's title, so the Agenda can show when a book was read.

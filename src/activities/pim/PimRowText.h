@@ -4,8 +4,7 @@
 
 #include <FreeInkUICore.h>
 #include <FreeInkUIIcon.h>
-#include <PimTimeline.h>
-#include <PimToday.h>
+#include <PimSettings.h>
 
 #include <cstddef>
 
@@ -15,9 +14,9 @@ namespace pim::ui {
 enum class CalendarViewId : uint8_t;  // PimCalendar.h
 }
 
-// Row text and marks shared by organiser screens: Today's widget names, the
-// kind icons and right-hand times of Today's rows, birthday titles, the
-// clock format and time zone, and an icon drawn before its text.
+// Row text shared by organiser screens: Today's widget names (kept for
+// their settings until the Agenda view settings replace them), birthday
+// titles, the clock format and time zone, and an icon drawn before its text.
 namespace pim_rows {
 
 // CrossPoint's clock format setting.
@@ -33,10 +32,6 @@ void drawIconText(freeink::ui::DrawTarget& target, freeink::ui::Rect rect, const
 const char* widgetName(pim::ui::WidgetKind widget);
 // A Calendar view's name, as on its view-row button and its Settings row.
 const char* calendarViewName(pim::ui::CalendarViewId view);
-// The 20 px icon for a row kind, or null for none (day headers).
-const freeink::ui::BitmapRef* markIcon(pim::ui::RowMark mark);
-// "11:00", "7 Dec", "7 Dec 11:00", "All day" or "Day 2 of 3"; "" for none.
-void formatWhen(const pim::ui::RowWhen& when, char* out, size_t size);
 // "Ann Lee's birthday" or "...'s anniversary".
 void birthdayText(bool birthday, const char* name, char* out, size_t size);
 

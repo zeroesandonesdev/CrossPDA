@@ -24,7 +24,7 @@ Press pressOf(const SettingRow row) {
   return static_cast<Press>((static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::HomeTap)) % 2);
 }
 
-// The timeline filter a Show row sets, or null.
+// The Agenda filter a Show row sets, or null.
 bool* filterOf(const SettingRow row, TimelineSettings& timeline) {
   switch (row) {
     case SettingRow::ShowPastEvents:
@@ -72,7 +72,7 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     return count;
   }
   if (page == SettingsPage::Today) {
-    out[count++] = SettingRow::TodayWidgets;
+    // Widgets is left out: the Agenda has none (design D40).
     out[count++] = SettingRow::TodayTimeline;
     return count;
   }

@@ -2,6 +2,28 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-16 (pim-apps-ui group 24: Agenda)
+
+- Owner approved groups 24 and 25. Built by a forked agent, checked here:
+  reading log (`PimReadingLog`, hook in `ReaderActivity` under
+  CROSSPDA_PIM; default binary differs only in build time and hashes),
+  `PimAgenda` day builder replacing PimToday/PimTimeline (38 old tests
+  removed), `AgendaScreen` replacing TodayScreen, strip label Agenda.
+- Review (one round): blocking - tasks used `tasksDueOn` per page, so
+  floating tasks leaked onto every day and repeats onto every missed date;
+  now the Calendar's `tasksDueBetween` rule. Also fixed: stale Now minute,
+  a torn log line merging after a failed trim, part/anchor bits, Back after
+  midnight, empty-day text, stale comments; Today > Widgets hidden.
+- Owner decisions: undated undone tasks on today at Now; the reading log
+  stays plain text and shows regardless of the private setting.
+- Emulator: date, dummy weather, entries with icons on the line, reading
+  entry, Later/Earlier, carried and undated tasks on today. My first
+  "missing task" was the store's data (no due date), not a bug.
+- Next (owner request 2026-12-16): Agenda category filters per kind, to be
+  planned as 24.4 before group 25.
+- 1,947 PC tests pass. default 5,454,749 B (unchanged); x4pro 5,930,658 B
+  (-6,856 B), RAM +8 B.
+
 ## 2026-12-15 (pim-apps-ui group 23: Calendar)
 
 - Owner approved group 23. Built by a forked agent, checked here: Calendar

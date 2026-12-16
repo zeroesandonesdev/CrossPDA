@@ -59,8 +59,11 @@ constexpr size_t kMaxRecentNotebooks = 3;
 constexpr size_t kMaxTimelineNotebooks = 16;
 constexpr uint16_t kMaxTimelineDays = 365;
 
-// What Today's timeline shows (spec pim-timeline "What the timeline shows is
-// configurable", "Reach"). Stored in area 3.
+// What the Agenda shows (spec pim-timeline "What the Agenda shows is
+// configurable"; read through agendaFilter(), PimAgenda.h). Stored in area 3,
+// from the Today timeline: until the Agenda view settings (task 25.1), the
+// days choices above 7 act as 7 and the past/future event switches are
+// ignored.
 struct TimelineSettings {
   bool pastEvents = true;
   bool completedTasks = true;
@@ -75,9 +78,9 @@ struct TimelineSettings {
   bool weatherHeaders = true;  // the next 7 days' headers show the default place's weather
 };
 
-// Today's Now block widgets (spec pim-home "Available widgets"). The values
-// are stored in area 3, so never renumber them. Alarm and timer notices and
-// the last sync time come with their groups.
+// The removed Today screen's Now block widgets (the Agenda replaced it,
+// design D40). Still stored in area 3 and kept on save, so never renumber
+// them; nothing shows them.
 enum class WidgetKind : uint8_t {
   DateClock = 0,  // date, clock and battery
   Reading = 1,    // the book being read
@@ -97,7 +100,7 @@ enum class DueTasksShown : uint8_t { Today = 0, TodayAndOverdue = 1, AllOpen = 2
 constexpr uint8_t kMaxScheduleDays = 7;
 
 struct WidgetSettings {
-  // Every widget once: the Now block's, top to bottom (the first
+  // Every widget once: the old Now block's, top to bottom (the first
   // shownCount), then the hidden ones in id order. Change it only through
   // showWidget() and moveWidget().
   uint8_t order[kWidgetKinds] = {0, 1, 2, 3, 4, 5, 6, 7, 8};
@@ -107,7 +110,7 @@ struct WidgetSettings {
 };
 
 bool widgetShown(const WidgetSettings& settings, WidgetKind widget);
-// Adds `widget` at the bottom of the Now block, or takes it out; false (and
+// Adds `widget` at the bottom of the old Now block, or takes it out; false (and
 // no change) if it already is so.
 bool showWidget(WidgetSettings& settings, WidgetKind widget, bool shown);
 // Moves a shown widget one place up (-1) or down (+1); false at an end.

@@ -26,9 +26,8 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   ASSERT_EQ(settingRows(SettingsPage::Typing, settings, rows), 4u);
   EXPECT_EQ(rows[0], SettingRow::WordList);
   EXPECT_EQ(rows[3], SettingRow::LearnedWords);
-  ASSERT_EQ(settingRows(SettingsPage::Today, settings, rows), 2u);
-  EXPECT_EQ(rows[0], SettingRow::TodayWidgets);
-  EXPECT_EQ(rows[1], SettingRow::TodayTimeline);
+  ASSERT_EQ(settingRows(SettingsPage::Today, settings, rows), 1u);  // no Widgets: the Agenda has none
+  EXPECT_EQ(rows[0], SettingRow::TodayTimeline);
   ASSERT_EQ(settingRows(SettingsPage::TodayTimeline, settings, rows), 10u);
   EXPECT_EQ(rows[0], SettingRow::ShowPastEvents);
   EXPECT_EQ(rows[8], SettingRow::DaysAhead);

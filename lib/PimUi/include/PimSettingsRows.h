@@ -60,8 +60,8 @@ enum class SettingRow : uint8_t {
   WidgetBirthdays,
   WidgetQuickNote,
   WidgetWeather,
-  // Today > Timeline.
-  ShowPastEvents,  // On, Off; the timeline filters
+  // Today > Timeline: the Agenda's settings until task 25.1.
+  ShowPastEvents,  // On, Off; the Agenda filters (past/future events are ignored)
   ShowCompletedTasks,
   ShowNotes,
   ShowFutureEvents,
@@ -140,7 +140,7 @@ constexpr uint8_t kHourChoiceCount = 24;
 // Choices for "refresh every N changes".
 constexpr uint8_t kRefreshEveryChoices[] = {5, 10, 15, 20, 30, 50};
 constexpr uint8_t kRefreshEveryChoiceCount = sizeof(kRefreshEveryChoices);
-// Choices for the timeline's days back and ahead.
+// Choices for the Agenda's days back and ahead; above 7 act as 7 until task 25.1.
 constexpr uint16_t kTimelineDayChoices[] = {0, 7, 14, 30, 60, 90, 180, 365};
 constexpr uint8_t kTimelineDayChoiceCount = sizeof(kTimelineDayChoices) / sizeof(kTimelineDayChoices[0]);
 // Choices for how old a forecast may get (hours) and for the rain thresholds (%).

@@ -1,9 +1,9 @@
+#include <PimAgenda.h>
 #include <PimCalendar.h>
 #include <PimDateFormat.h>
 #include <PimEventEdit.h>
 #include <PimEventTime.h>
 #include <PimTimeline.h>
-#include <PimToday.h>
 #include <PimWeather.h>
 #include <gtest/gtest.h>
 
@@ -45,8 +45,8 @@ struct Events {
   Events() { device.clock.now = kLondon.join(20261201, 8 * 60); }
 
   // startMinute < 0: all day. endMinute < 0: no end. endDate 0: one day.
-  RecordId event(const char* title, const uint32_t date, const int startMinute, const int endMinute,
-                 const char* zone, const char* rule = nullptr, const uint32_t endDate = 0) {
+  RecordId event(const char* title, const uint32_t date, const int startMinute, const int endMinute, const char* zone,
+                 const char* rule = nullptr, const uint32_t endDate = 0) {
     Item e = store_test::withRoles(title, kRoleEvent);
     e.startDate = date;
     if (endDate != 0) e.endDate = endDate;
@@ -275,47 +275,47 @@ TEST(PimEventTime, OwnZoneLine) {
   EXPECT_STREQ(text, "21:00  New York");
 }
 
-// Paging two rows at a time still gives both days of an occurrence that
-// crosses the device's midnight, each opening the same occurrence.
-TEST(PimEventTime, TimelinePagesAcrossMidnight) {
+// An occurrence that crosses the device's midnight is on both Agenda days,
+// each opening the same occurrence.
+TEST(PimEventTime, AgendaDaysAcrossMidnight) {
   Events e;
   const RecordId show = e.event("Show", 20261210, 18 * kH, 21 * kH, "America/New_York");  // 23:00-02:00
   const RecordId early = e.event("Early", 20261211, 8 * kH, 9 * kH, "");
-  TimelineRequest request;
-  request.forward = true;
-  request.maxRows = 2;
-  request.today = 20261210;
-  request.nowMinute = 8 * kH;
-  std::vector<TimelineRow> rows;
-  for (int i = 0; i < 20; ++i) {
-    TimelinePage page;
-    buildTimelinePage(e.s.store, e.times, TimelineFilter{}, request, page);
-    for (const TimelineRow& r : page.rows) {
-      if (r.kind != TimelineRow::Kind::DayHeader) rows.push_back(r);
-    }
-    if (!page.moreAfter) break;
-    request.anchor = page.last;
-  }
-  ASSERT_EQ(rows.size(), 3u);
-  EXPECT_EQ(rows[0].key.item, show);
-  EXPECT_EQ(rows[0].key.date, 20261210u);
-  EXPECT_EQ(rows[0].key.minute, 23 * kH);
-  EXPECT_EQ(rows[1].key.item, show);
-  EXPECT_EQ(rows[1].key.date, 20261211u);
-  EXPECT_EQ(rows[1].dayIndex, 1u);
-  for (int i : {0, 1}) EXPECT_EQ(rows[i].occurrence, 20261210u);
-  EXPECT_EQ(rows[2].key.item, early);
+  AgendaDay day;
+  day.today = 20261210;
+  day.nowMinute = 8 * kH;
+  PVector<AgendaEntry> out;
+  day.date = 20261210;
+  buildAgendaDay(e.s.store, e.times, AgendaFilter{}, day, out);
+  ASSERT_EQ(out.size(), 1u);
+  EXPECT_EQ(out[0].item, show);
+  EXPECT_EQ(out[0].minute, 23 * kH);
+  EXPECT_EQ(out[0].occurrence, 20261210u);
+  day.date = 20261211;
+  buildAgendaDay(e.s.store, e.times, AgendaFilter{}, day, out);
+  ASSERT_EQ(out.size(), 2u);
+  EXPECT_EQ(out[0].item, show);
+  EXPECT_EQ(out[0].minute, -1);
+  EXPECT_EQ(out[0].dayIndex, 1u);
+  EXPECT_EQ(out[0].dayCount, 2u);
+  EXPECT_EQ(out[0].occurrence, 20261210u);
+  EXPECT_EQ(out[1].item, early);
 }
 
-TEST(PimEventTime, ScheduleAndRainWarnings) {
+TEST(PimEventTime, AgendaAndRainWarnings) {
   Events e;
   const RecordId late = e.event("Late", 20261210, 21 * kH, 22 * kH, "America/New_York");  // 02:00 on the 11th
-  PVector<WidgetEntry> out;
-  ASSERT_EQ(scheduleEntries(e.s.store, 20261211, 1, 10, out, e.times), 1u);
+  AgendaDay day;
+  day.today = 20261210;
+  day.date = 20261211;
+  PVector<AgendaEntry> out;
+  buildAgendaDay(e.s.store, e.times, AgendaFilter{}, day, out);
+  ASSERT_EQ(out.size(), 1u);
   EXPECT_EQ(out[0].item, late);
   EXPECT_EQ(out[0].minute, 2 * kH);
   EXPECT_EQ(out[0].occurrence, 20261210u);
-  scheduleEntries(e.s.store, 20261210, 1, 10, out, e.times);
+  day.date = 20261210;
+  buildAgendaDay(e.s.store, e.times, AgendaFilter{}, day, out);
   EXPECT_TRUE(out.empty());
 
   Item event;

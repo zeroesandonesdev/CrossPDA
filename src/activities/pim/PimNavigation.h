@@ -37,7 +37,7 @@ class PimNavigation {
     kScreenSettingsSection = 16,  // anchor.time: settingsAnchor(section, group)
     kScreenOrganiserSettings = 17,
     kScreenTodaySettings = 18,
-    kScreenToday = 19,  // anchor: pim::ui::toAnchor(TodayPlace)
+    kScreenAgenda = 19,  // anchor.time: pim::ui::agendaAnchor()
     kScreenTodayWidgets = 20,
     kScreenTodayTimeline = 21,
     kScreenWeatherPlaces = 22,
@@ -59,11 +59,11 @@ class PimNavigation {
                                               bool clean = false);
   // The Launcher action: the home screen.
   static void openLauncher(GfxRenderer& renderer, MappedInputManager& mappedInput);
-  // App strip and app actions: Today at its Now page or an app's list, over
+  // App strip and app actions: the Agenda at today or an app's list, over
   // the Launcher (Back returns home). False, and nothing changes, unless the
   // app's screen exists.
   static bool openApp(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app);
-  // Opens a screen with no app of its own (on the Today slot, not highlighted), adding it to
+  // Opens a screen with no app of its own (on the Agenda slot, not highlighted), adding it to
   // the history.
   static void openScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, ScreenKind screen,
                          int64_t anchorTime = 0);
