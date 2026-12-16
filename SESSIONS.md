@@ -2,6 +2,23 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-17 (pim-apps-ui 24.4: Agenda by category)
+
+- Owner request 2026-12-16: filter the Agenda by category per kind, set in
+  Settings. Owner answers: birthdays/anniversaries follow Contacts;
+  Settings only, no quick filter on the Agenda.
+- Planned as 24.4 / D41 and built by a forked agent (the first fork run
+  stopped early thinking another agent had the work; re-sent).
+- Review: one medium finding (a ticked tag that is not the canonical one
+  of its case-insensitive name matched nothing) - fixed by reading IDs as
+  canonical tags; also stale IDs dropped before a tick, a message at the
+  16-category cap, format-doc note, subtask/anniversary tests.
+- Emulator: 11-row Timeline page, Categories page, ticking (row reads the
+  name), None shows every uncategorised task. An apparent bug ("h" showed
+  nothing) was my misreading: no task in the test store has a category.
+- 1,956 PC tests pass. default 5,454,749 B (unchanged); x4pro 5,935,430 B
+  (+4,772 B), RAM +64 B (four filter lists in the static settings).
+
 ## 2026-12-16 (pim-apps-ui group 24: Agenda)
 
 - Owner approved groups 24 and 25. Built by a forked agent, checked here:

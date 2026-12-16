@@ -64,6 +64,34 @@ In Settings, Organiser, Agenda view, the user SHALL set how many days back and f
 - **WHEN** Notes created or edited is turned off
 - **THEN** no note entries appear
 
+### Requirement: Agenda by category
+In Settings, Organiser, Agenda view, Categories, the user SHALL choose for tasks, events, notes and contacts whether the Agenda shows all of them or only those in ticked categories (None: no category). Entries SHALL be filtered by the kind they are listed as; birthdays and anniversaries SHALL follow contacts. Alarms, reading and weather SHALL NOT be filtered. Changes SHALL apply at once and persist.
+
+#### Scenario: Tasks by Home and Work
+- **GIVEN** tasks due today in Home, Work and Shopping, and one with no category
+- **WHEN** Tasks is set to Home and Work
+- **THEN** today's page lists the Home and Work tasks only, and events in Shopping still appear
+
+#### Scenario: Contacts by Work only
+- **GIVEN** contacts Ann (Work) and Bob (Home) were added today
+- **WHEN** Contacts is set to Work
+- **THEN** today's page lists Ann and not Bob
+
+#### Scenario: Birthday of a filtered-out contact
+- **GIVEN** Contacts is set to Work and Bob (Home) has a birthday tomorrow
+- **WHEN** tomorrow's page is shown
+- **THEN** Bob's birthday is not listed
+
+#### Scenario: None shows uncategorised
+- **GIVEN** Notes is set to None only
+- **WHEN** a note with no category and a note in Work were edited today
+- **THEN** today's page lists the note with no category only
+
+#### Scenario: Ticked category deleted
+- **GIVEN** Notes is set to Work only
+- **WHEN** the Work category no longer exists
+- **THEN** every note is listed again
+
 ### Requirement: Returning to today
 The Agenda slot in the strip and the Agenda button action SHALL return to today's page.
 

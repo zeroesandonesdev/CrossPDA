@@ -1,4 +1,5 @@
 #include <PimAgenda.h>
+#include <PimCategories.h>
 #include <PimEventTime.h>
 #include <PimRecurrence.h>
 #include <PimTimeZone.h>
@@ -597,4 +598,225 @@ TEST(PimAgenda, DayBoundsInTheDevicesZone) {
   EXPECT_EQ(monday[1].item, late);
   EXPECT_EQ(monday[1].minute, hm(0, 30));
   EXPECT_EQ(countOf(a.day(20270327), before), 1u);
+}
+
+namespace {
+
+// Gives `item` the category `name` at `when`, so its latest change stays there.
+void categorise(Agenda& a, const RecordId& item, const char* name, int64_t when) {
+  a.device.clock.now = when;
+  EXPECT_TRUE(setCategory(a.s.store, item, PString(name)));
+  a.device.clock.now = at(kToday, 11, 30);
+}
+
+AgendaCategories only(std::initializer_list<RecordId> tags, bool none = false) {
+  AgendaCategories c;
+  c.none = none;
+  for (const RecordId& t : tags) c.tags.push_back(t);
+  return c;
+}
+
+AgendaCategories& categoriesOf(Agenda& a, AgendaKind kind) { return a.filter.categories[static_cast<uint8_t>(kind)]; }
+
+}  // namespace
+
+// Spec "Tasks by Home and Work": only tasks in those categories, due or
+// done; other kinds are not filtered by it.
+TEST(PimAgenda, TasksByHomeAndWork) {
+  Agenda a;
+  const int64_t made = at(20261201, 9, 0);
+  const RecordId home = a.task("Bins", kToday);
+  const RecordId work = a.task("Report", kToday);
+  const RecordId shop = a.task("Milk", kToday);
+  const RecordId plain = a.task("Plain", kToday);
+  const RecordId undated = a.task("Someday", 0);
+  const RecordId done = a.doneTask("Filed", kToday, at(kToday, 10, 0));
+  const RecordId event = a.event("Market", kToday, hm(15, 0));
+  categorise(a, home, "Home", made);
+  categorise(a, work, "Work", made);
+  categorise(a, shop, "Shop", made);
+  categorise(a, undated, "Shop", made);
+  categorise(a, done, "Shop", at(kToday, 10, 0));
+  categorise(a, event, "Shop", made);
+  categoriesOf(a, AgendaKind::Tasks) =
+      only({a.s.store.findTag(PString("Home")), a.s.store.findTag(PString("Work"))});
+  const std::vector<AgendaEntry> today = a.day(kToday);
+  EXPECT_EQ(countOf(today, home), 1u);
+  EXPECT_EQ(countOf(today, work), 1u);
+  EXPECT_EQ(countOf(today, shop), 0u);
+  EXPECT_EQ(countOf(today, plain), 0u);
+  EXPECT_EQ(countOf(today, undated), 0u);
+  EXPECT_EQ(countOf(today, done), 0u);
+  EXPECT_EQ(countOf(today, event), 1u);  // events: All
+}
+
+// Spec "Contacts by Work only", "Birthday of a filtered-out contact".
+TEST(PimAgenda, ContactsByWorkOnly) {
+  Agenda a;
+  const RecordId ann = a.contact("Ann", at(kToday, 9, 0), 19801214);
+  const RecordId bob = a.contact("Bob", at(kToday, 9, 30), 19751214);
+  categorise(a, ann, "Work", at(kToday, 9, 0));
+  categorise(a, bob, "Home", at(kToday, 9, 30));
+  const RecordId note = a.note("Home note", at(kToday, 10, 0));
+  categorise(a, note, "Home", at(kToday, 10, 0));
+  categoriesOf(a, AgendaKind::Contacts) = only({a.s.store.findTag(PString("Work"))});
+  const std::vector<AgendaEntry> today = a.day(kToday);
+  EXPECT_EQ(countOf(today, ann), 1u);
+  EXPECT_EQ(countOf(today, bob), 0u);
+  EXPECT_EQ(countOf(today, note), 1u);  // notes: All
+  const std::vector<AgendaEntry> tomorrow = a.day(kTomorrow);
+  EXPECT_EQ(countOf(tomorrow, ann), 1u);  // her birthday
+  EXPECT_EQ(countOf(tomorrow, bob), 0u);  // his follows Contacts
+}
+
+// Spec "None shows uncategorised"; a filter whose categories are all gone
+// shows everything.
+TEST(PimAgenda, NoneShowsUncategorised) {
+  Agenda a;
+  const RecordId plain = a.note("Plain", at(kToday, 9, 0));
+  const RecordId work = a.note("Work note", at(kToday, 9, 30));
+  categorise(a, work, "Work", at(kToday, 9, 30));
+  const RecordId workTag = a.s.store.findTag(PString("Work"));
+  categoriesOf(a, AgendaKind::Notes) = only({}, true);
+  std::vector<AgendaEntry> today = a.day(kToday);
+  EXPECT_EQ(countOf(today, plain), 1u);
+  EXPECT_EQ(countOf(today, work), 0u);
+  categoriesOf(a, AgendaKind::Notes) = only({workTag}, true);
+  today = a.day(kToday);
+  EXPECT_EQ(countOf(today, plain), 1u);
+  EXPECT_EQ(countOf(today, work), 1u);
+  RecordId gone{};
+  gone[0] = 0x5A;
+  categoriesOf(a, AgendaKind::Notes) = only({gone});
+  today = a.day(kToday);
+  EXPECT_EQ(countOf(today, plain), 1u);
+  EXPECT_EQ(countOf(today, work), 1u);
+}
+
+// A task that is also an event is filtered as an event; agendaFilter()
+// takes the stored categories.
+TEST(PimAgenda, TimedTaskFollowsEvents) {
+  Agenda a;
+  const RecordId call = a.timedTask("Call", kToday, hm(14, 0));
+  categorise(a, call, "Work", at(20261201, 9, 0));
+  const RecordId workTag = a.s.store.findTag(PString("Work"));
+  TimelineSettings settings;
+  settings.categories[static_cast<uint8_t>(AgendaKind::Tasks)] = only({}, true);
+  a.filter = agendaFilter(settings);
+  EXPECT_EQ(countOf(a.day(kToday), call), 1u);
+  categoriesOf(a, AgendaKind::Events) = only({}, true);
+  EXPECT_EQ(countOf(a.day(kToday), call), 0u);
+  categoriesOf(a, AgendaKind::Events) = only({workTag});
+  EXPECT_EQ(countOf(a.day(kToday), call), 1u);
+}
+
+// The emulator report of 2026-12-16 (Tasks set to one category showed
+// nothing): undated and overdue tasks in the ticked category are listed on
+// today, others are not.
+TEST(PimAgenda, TickedCategoryKeepsUndatedAndOverdueTasks) {
+  Agenda a;
+  const int64_t made = at(20261201, 9, 0);
+  const RecordId bank = a.task("Call the bank", 0);
+  const RecordId fence = a.task("Fix fence", kYesterday);
+  const RecordId loft = a.task("Sort the loft", 0);
+  categorise(a, bank, "h", made);
+  categorise(a, fence, "h", made);
+  categoriesOf(a, AgendaKind::Tasks) = only({a.s.store.findTag(PString("h"))});
+  const std::vector<AgendaEntry> today = a.day(kToday);
+  ASSERT_EQ(today.size(), 2u);
+  EXPECT_EQ(today[0].item, fence);  // overdue, then undated
+  EXPECT_EQ(today[1].item, bank);
+  EXPECT_EQ(countOf(today, loft), 0u);
+}
+
+// A subtask takes its parent's category (D40) and so follows it; an
+// anniversary follows Contacts as a birthday does.
+TEST(PimAgenda, SubtasksAndAnniversaries) {
+  Agenda a;
+  const int64_t made = at(20261201, 9, 0);
+  const RecordId fence = a.task("Fix fence", kToday);
+  const RecordId posts = a.task("Buy posts", kToday);
+  const RecordId other = a.task("Other", kToday);
+  ASSERT_TRUE(a.s.store.addSubtask(fence, posts, RecordId{}));
+  a.device.clock.now = made;
+  ASSERT_TRUE(setCategoryWithSubtasks(a.s.store, fence, PString("Home")));
+  a.device.clock.now = at(kToday, 11, 30);
+  categoriesOf(a, AgendaKind::Tasks) = only({a.s.store.findTag(PString("Home"))});
+  std::vector<AgendaEntry> today = a.day(kToday);
+  EXPECT_EQ(countOf(today, fence), 1u);
+  EXPECT_EQ(countOf(today, posts), 1u);
+  EXPECT_EQ(countOf(today, other), 0u);
+
+  Item couple = store_test::withRoles("Sam", kRoleContact);
+  couple.firstName = "Sam";
+  couple.anniversary = 20101214;
+  const RecordId sam = a.create(couple, at(20261101, 9, 0));
+  categorise(a, sam, "Home", at(20261101, 9, 0));
+  categoriesOf(a, AgendaKind::Contacts) = only({}, true);
+  EXPECT_EQ(countKind(a.day(kTomorrow), Kind::Anniversary), 0u);
+  categoriesOf(a, AgendaKind::Contacts) = only({a.s.store.findTag(PString("Home"))});
+  EXPECT_EQ(countKind(a.day(kTomorrow), Kind::Anniversary), 1u);
+}
+
+// "Work" and "work" from two copies are one category: ticking either
+// shows items with both, and liveAgendaCategories() keeps it once, as the
+// tag findTag() picks.
+TEST(PimAgenda, CaseDuplicateCategoriesAreOne) {
+  store_test::Device device;
+  device.clock.now = at(kToday, 9, 0);
+  RecordId a, b, first, other;
+  {
+    store_test::Device::Session s(device);
+    Item ia = store_test::withRoles("A", kRoleNote);
+    Item ib = store_test::withRoles("B", kRoleNote);
+    ASSERT_TRUE(s.store.createItem(ia));
+    ASSERT_TRUE(s.store.createItem(ib));
+    a = ia.id;
+    b = ib.id;
+    ASSERT_TRUE(s.store.tagItem(a, PString("Work")));
+    first = s.store.findTag(PString("Work"));
+  }
+  {  // Another copy made its own "work" and tagged B with it.
+    VersionClock versions(device.clock);
+    Log log(device.card, versions, device.random);
+    log.open();
+    Tag tag;
+    tag.id = first;
+    tag.id[0] ^= 0x80;
+    tag.name = PString("work");
+    other = tag.id;
+    Link link;
+    link.id = first;
+    link.id[1] ^= 0x55;
+    link.from = b;
+    link.to = tag.id;
+    link.type = static_cast<uint8_t>(LinkType::HasTag);
+    Entry entry;
+    ASSERT_TRUE(encodeTag(tag, entry));
+    ASSERT_TRUE(log.append(entry));
+    ASSERT_TRUE(encodeLink(link, entry));
+    ASSERT_TRUE(log.append(entry));
+  }
+  store_test::Device::Session s(device);
+  const RecordId shown = s.store.findTag(PString("WORK"));
+  const RecordId hidden = shown == first ? other : first;  // the one findTag() doesn't pick
+  AgendaCategories stored = only({hidden, shown});
+  RecordId gone{};
+  gone[3] = 0x77;
+  stored.tags.push_back(gone);
+  const AgendaCategories live = liveAgendaCategories(s.store, stored);
+  EXPECT_EQ(live.tags, (PVector<RecordId>{shown}));
+  EXPECT_TRUE(liveAgendaCategories(s.store, only({gone})).all());
+
+  AgendaFilter filter;
+  filter.categories[static_cast<uint8_t>(AgendaKind::Notes)] = only({hidden});
+  AgendaDay day;
+  day.date = kToday;
+  day.today = kToday;
+  day.nowMinute = kNow;
+  PVector<AgendaEntry> out;
+  buildAgendaDay(s.store, EventTimes(kUtc, nullptr), filter, day, out);
+  const std::vector<AgendaEntry> entries(out.begin(), out.end());
+  EXPECT_EQ(countOf(entries, a), 1u);
+  EXPECT_EQ(countOf(entries, b), 1u);
 }

@@ -2468,3 +2468,36 @@ views), 22 (selection, strip actions, Share, Look Up; replaces group 18),
 23 (Calendar), 24 (Agenda), 25 (Settings and gestures), 26 (Launcher), 27
 (Books, Library, Bookmarks, Highlights), 28 (reading bar and menu), 29
 (files); then 15.2's layout pass over everything, 12 and 7.5.
+
+### D41. Agenda by category (owner, 2026-12-16)
+
+The owner wants to see some kinds of item on the Agenda only from some
+categories, for example tasks from Home and Work and new contacts from
+Work only.
+
+- Settings, Organiser, Agenda view (for now Today, Timeline) gets a
+  Categories row that opens a page with one row each for Tasks, Events,
+  Notes and Contacts. Each row shows All, or the first ticked category and
+  "+N" for the others. There is no quick filter on the Agenda itself (owner).
+- A row opens a popup of All, None and the categories, a page at a time,
+  with the Previous and Next lines of the list filters (D28). All shows
+  everything and closes the popup. Tapping None or a category ticks or
+  unticks it and shows the page again; ticked lines read "Work: shown".
+  From All, the first tick keeps only that category; unticking the last
+  gives All again. So there is no "show nothing" state: the Tasks and Notes
+  switches already hide a kind.
+- Entries are filtered by the kind they are listed as. A task that is also
+  an event follows Events. Birthdays and anniversaries follow Contacts
+  (owner). Alarms, reading entries and weather are never filtered.
+- A ticked category that is later deleted is ignored. If nothing ticked is
+  left, the kind shows all, as with the notebook filter. Tags whose names
+  differ only in case count as one category (D28), so a ticked tag is read
+  as the tag findTag() picks for its name.
+- At most 16 categories can be ticked per kind; a 17th tick shows a message
+  and changes nothing.
+- Stored in area 3, tags 16-19 (one per kind), only when not All: a flags
+  byte (bit 0: None) followed by up to 16 tag IDs. An absent field means
+  All, so older firmware and settings saved before this change show
+  everything.
+- The Timeline page now has 11 rows, so the most rows on a settings page
+  goes from 10 to 11 (88 + 11 x 48 = 616 px, above the action bar).

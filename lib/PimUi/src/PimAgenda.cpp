@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "PimCategories.h"
 #include "PimClock.h"
 #include "PimDateFormat.h"
 #include "PimEventTime.h"
@@ -55,6 +56,7 @@ class DayBuilder {
              PVector<AgendaEntry>& out, AgendaStats& stats)
       : store(store), times(times), time(times.device()), filter(filter), day(day), out(out), stats(stats) {
     collectNotebooks();
+    collectCategories();
   }
 
   void build() {
@@ -77,6 +79,22 @@ class DayBuilder {
   AgendaStats& stats;
   // The filter's existing notebooks and every notebook below them; empty: all.
   PVector<RecordId> allowed;
+  // Per AgendaKind: the ticked categories as the store has them now.
+  AgendaCategories categories[kAgendaKinds];
+
+  void collectCategories() {
+    for (uint8_t kind = 0; kind < kAgendaKinds; ++kind) {
+      categories[kind] = liveAgendaCategories(store, filter.categories[kind]);
+    }
+  }
+
+  bool inCategories(AgendaKind kind, const RecordId& item) const {
+    const AgendaCategories& c = categories[static_cast<uint8_t>(kind)];
+    if (c.all()) return true;
+    const RecordId tag = categoryOf(store, item);
+    if (tag == RecordId{}) return c.none;
+    return std::find(c.tags.begin(), c.tags.end(), tag) != c.tags.end();
+  }
 
   void collectNotebooks() {
     for (const RecordId& id : filter.notebooks) {
@@ -137,7 +155,7 @@ class DayBuilder {
     stats.occurrences += occurrences.size();
     for (const PimStore::Occurrence& o : occurrences) {
       const ItemSummary* s = store.summary(o.item);
-      if (!shown(s)) continue;
+      if (!shown(s) || !inCategories(AgendaKind::Events, o.item)) continue;
       const uint32_t end = std::max(o.endDate, o.date);
       if (day.date < o.date || day.date > end) continue;
       const int32_t index = dayNumber(day.date) - dayNumber(o.date);
@@ -160,7 +178,7 @@ class DayBuilder {
   void addDueTasks() {
     for (const PimStore::DueTask& t : store.tasksDueBetween(day.date, day.date, day.today)) {
       const ItemSummary* s = store.summary(t.task);
-      if (!shown(s) || s->has(kRoleEvent)) continue;
+      if (!shown(s) || s->has(kRoleEvent) || !inCategories(AgendaKind::Tasks, t.task)) continue;
       if (!t.repeating && s->is(ItemSummary::kDone)) continue;  // listed when it was done
       AgendaEntry e;
       e.kind = Kind::Task;
@@ -179,7 +197,8 @@ class DayBuilder {
   void addUndatedTasks() {
     PVector<const ItemSummary*> undated;
     store.forEachItem([&](const ItemSummary& s) {
-      if (s.has(kRoleTask) && !s.has(kRoleEvent) && s.dueDate == 0 && !s.is(ItemSummary::kDone) && shown(&s)) {
+      if (s.has(kRoleTask) && !s.has(kRoleEvent) && s.dueDate == 0 && !s.is(ItemSummary::kDone) && shown(&s) &&
+          inCategories(AgendaKind::Tasks, s.id)) {
         undated.push_back(&s);
       }
     });
@@ -222,6 +241,7 @@ class DayBuilder {
       for (const PimStore::TimedItem& t : timed(PimStore::kCompletedTime, start, end)) {
         const ItemSummary* s = store.summary(t.item);
         if (!shown(s) || s->has(kRoleEvent) || !isDoneTask(*s) || s->completedAt != t.time) continue;
+        if (!inCategories(AgendaKind::Tasks, t.item)) continue;
         add(Kind::TaskDone, minuteOf(t.time), t.item);
       }
     }
@@ -230,20 +250,25 @@ class DayBuilder {
       if (!shown(s) || s->has(kRoleEvent) || s->has(kRoleTask)) continue;
       if (t.time != std::max(s->created, s->changed)) continue;  // its place is a later day
       if (s->has(kRoleContact)) {
-        add(Kind::Contact, minuteOf(t.time), t.item);
+        if (inCategories(AgendaKind::Contacts, t.item)) add(Kind::Contact, minuteOf(t.time), t.item);
       } else if (filter.notes && s->has(kRoleNote)) {
-        add(Kind::Note, minuteOf(t.time), t.item);
+        if (inCategories(AgendaKind::Notes, t.item)) add(Kind::Note, minuteOf(t.time), t.item);
       }
     }
   }
 
+  // A contact's birthday and anniversary follow the Contacts categories
+  // (owner, 2026-12-16).
   void addBirthdays() {
     const int year = static_cast<int>(day.date / 10000);
     store.forEachItem([&](const ItemSummary& s) {
       if (s.birthday == 0 && s.anniversary == 0) return;
-      if (!shown(&s)) return;
-      if (s.birthday != 0 && yearlyDate(s.birthday, year) == day.date) add(Kind::Birthday, -1, s.id);
-      if (s.anniversary != 0 && yearlyDate(s.anniversary, year) == day.date) add(Kind::Anniversary, -1, s.id);
+      const bool birthday = s.birthday != 0 && yearlyDate(s.birthday, year) == day.date;
+      const bool anniversary = s.anniversary != 0 && yearlyDate(s.anniversary, year) == day.date;
+      if (!birthday && !anniversary) return;
+      if (!shown(&s) || !inCategories(AgendaKind::Contacts, s.id)) return;
+      if (birthday) add(Kind::Birthday, -1, s.id);
+      if (anniversary) add(Kind::Anniversary, -1, s.id);
     });
   }
 
@@ -268,6 +293,17 @@ static_assert(kMaxAgendaPart == (1 << kPartBits) - 1, "a part fits its bits");
 
 }  // namespace
 
+AgendaCategories liveAgendaCategories(const PimStore& store, const AgendaCategories& stored) {
+  AgendaCategories live;
+  live.none = stored.none;
+  for (const RecordId& tag : stored.tags) {
+    const RecordId category = categoryOfTag(store, tag);
+    if (category == RecordId{}) continue;
+    if (std::find(live.tags.begin(), live.tags.end(), category) == live.tags.end()) live.tags.push_back(category);
+  }
+  return live;
+}
+
 AgendaFilter agendaFilter(const TimelineSettings& settings) {
   AgendaFilter filter;
   filter.daysBack = static_cast<uint8_t>(std::min<uint16_t>(settings.daysBack, kMaxAgendaReach));
@@ -277,6 +313,7 @@ AgendaFilter agendaFilter(const TimelineSettings& settings) {
   filter.notes = settings.notes;
   filter.birthdays = settings.birthdays;
   filter.notebooks = settings.notebooks;
+  std::copy(settings.categories, settings.categories + kAgendaKinds, filter.categories);
   return filter;
 }
 

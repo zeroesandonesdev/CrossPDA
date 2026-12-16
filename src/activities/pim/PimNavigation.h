@@ -47,6 +47,7 @@ class PimNavigation {
     kScreenSecuritySettings = 26,
     kScreenCalculator = 27,
     kScreenCalendarSettings = 28,
+    kScreenAgendaCategories = 29,
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group

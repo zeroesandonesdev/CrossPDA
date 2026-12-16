@@ -188,6 +188,7 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 24.1 Reading log (`/CrossPDA/reading.log`) written when a book opens, behind `CROSSPDA_PIM`; verify PC tests for merging and trimming and that the X4/X3 build doesn't change
 - [x] 24.2 Agenda day builder in `lib/PimUi` (entry kinds, floating tasks at the current time, events made for later days only on their day, reach 1-7); verify PC tests for every `pim-timeline` scenario
 - [x] 24.3 Agenda screen (date, weather, entries with a vertical line, Earlier/Later, no battery) and the strip slot renamed Agenda; verify the "Today at 11:30", "Later" and "Earlier" scenarios in the emulator with the dummy weather
+- [x] 24.4 Agenda by category (D41; owner, 2026-12-16): Settings, Agenda view, Categories, with All or ticked categories (None included) for Tasks, Events, Notes and Contacts, birthdays following Contacts; verify PC tests for the "Tasks by Home and Work", "Contacts by Work only", "Birthday of a filtered-out contact" and "None shows uncategorised" and "Ticked category deleted" scenarios and the settings round trip, then the emulator
 
 ## 25. Settings and button gestures (D40; planned, not approved to build)
 

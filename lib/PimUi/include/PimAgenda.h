@@ -49,7 +49,17 @@ struct AgendaFilter {
   bool birthdays = true;       // birthdays and anniversaries
   // Only these notebooks and those below them; empty, or none left: all.
   PVector<RecordId> notebooks;
+  // Only these categories of each kind (AgendaKind); a kind with every
+  // ticked tag gone and None not ticked shows all. Entries are filtered by
+  // the kind they are listed as: an event that is also a task by Events, a
+  // contact's birthday or anniversary by Contacts. Alarms and reading are
+  // never filtered.
+  AgendaCategories categories[kAgendaKinds];
 };
+// `stored` as the store has it now: each tag as its category
+// (categoryOfTag()), once, and tags that no longer exist dropped. A kind
+// with nothing ticked left reads as all.
+AgendaCategories liveAgendaCategories(const PimStore& store, const AgendaCategories& stored);
 // The stored settings, with the days capped at 7 (the Today timeline's
 // 30 and 90 day defaults read as 7).
 AgendaFilter agendaFilter(const TimelineSettings& settings);

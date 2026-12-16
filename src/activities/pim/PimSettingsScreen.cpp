@@ -5,7 +5,9 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimAgenda.h>
 #include <PimButtons.h>
+#include <PimCategories.h>
 #include <PimDateFormat.h>
 
 #include <algorithm>
@@ -154,6 +156,16 @@ const char* labelOf(const SettingRow row) {
     case SettingRow::CalendarViewBoxes:
     case SettingRow::CalendarViewMonth:
       return pim_rows::calendarViewName(static_cast<pim::ui::CalendarViewId>(pim::ui::viewOfRow(row)));
+    case SettingRow::AgendaCategories:
+      return tr(STR_PIM_CATEGORIES);
+    case SettingRow::CategoriesTasks:
+      return tr(STR_PIM_TASKS);
+    case SettingRow::CategoriesEvents:
+      return tr(STR_PIM_EVENTS);
+    case SettingRow::CategoriesNotes:
+      return tr(STR_PIM_NOTES);
+    case SettingRow::CategoriesContacts:
+      return tr(STR_PIM_CONTACTS);
   }
   return "";
 }
@@ -332,6 +344,9 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
     case SettingRow::Calendar:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenCalendarSettings);
       return true;
+    case SettingRow::AgendaCategories:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenAgendaCategories);
+      return true;
     case SettingRow::WeatherPlaces:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherPlaces);
       return true;
@@ -380,6 +395,8 @@ const char* PimSettingsScreen::title() const {
       return tr(STR_PIM_SECURITY);
     case pim::ui::SettingsPage::Calendar:
       return tr(STR_PIM_CALENDAR);
+    case pim::ui::SettingsPage::AgendaCategories:
+      return tr(STR_PIM_CATEGORIES);
     case pim::ui::SettingsPage::Main:
       break;
   }
@@ -390,6 +407,7 @@ void PimSettingsScreen::onEnterScreen() {
   app.on(kRowAction, &PimSettingsScreen::onRowEvent, this);
   loadNotebookNames();
   loadNotebooksText();
+  if (page == pim::ui::SettingsPage::AgendaCategories) loadCategoriesText();
 }
 
 void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content*/) {
@@ -411,6 +429,9 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
       items[i].value = widgetValue(pim::ui::widgetOfRow(rows[i]), values[i]);
     } else if (rows[i] == SettingRow::TimelineNotebooks) {
       items[i].value = notebooksText.empty() ? tr(STR_PIM_ALL) : notebooksText.c_str();
+    } else if (pim::ui::isCategoriesRow(rows[i])) {
+      const pim::PString& text = categoriesText[static_cast<uint8_t>(pim::ui::kindOfRow(rows[i]))];
+      items[i].value = text.empty() ? tr(STR_PIM_ALL) : text.c_str();
     } else if (rows[i] == SettingRow::Pin) {
       items[i].value = PIM_SERVICE.pinSet() ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
     } else if (rows[i] == SettingRow::PrivateRecords) {
@@ -469,6 +490,10 @@ void PimSettingsScreen::openRow(const SettingRow row) {
   }
   if (row == SettingRow::TimelineNotebooks) {
     chooseTimelineNotebooks();
+    return;
+  }
+  if (pim::ui::isCategoriesRow(row)) {
+    chooseAgendaCategories(pim::ui::kindOfRow(row), 0, 0);
     return;
   }
   if (pim::ui::isCalendarViewRow(row)) {
@@ -816,6 +841,117 @@ void PimSettingsScreen::loadNotebooksText() {
   }
   RenderLock lock;
   notebooksText = std::move(text);
+}
+
+// A page of the categories (spec pim-timeline "Agenda by category"): All
+// shows every category and closes; a tap on None or a category ticks or
+// unticks it (toggleAgendaCategory()) and the page shows again, the ticked
+// ones read as "Work: shown"; Previous and Next turn pages. Changes are
+// saved at once.
+void PimSettingsScreen::chooseAgendaCategories(const pim::ui::AgendaKind kind, const size_t page, const int current) {
+  if (!PIM_SERVICE.isOpen()) return;
+  using pim::ui::FilterLine;
+  const pim::PimStore& store = PIM_SERVICE.store();
+  pim::PVector<pim::RecordId> tags = pim::ui::categories(store);
+  FilterLine onPage[pim::ui::kFilterPageLines];
+  const size_t count = pim::ui::filterPage(tags.size(), page, onPage);
+  std::array<FilterLine, pim::ui::kFilterPageLines> lines{};  // kept by the popup's handler
+  std::copy(onPage, onPage + count, lines.begin());
+  const pim::ui::AgendaCategories shown =
+      pim::ui::liveAgendaCategories(store, PIM_SERVICE.settings().home.timeline.categories[static_cast<uint8_t>(kind)]);
+  // Built here, as the popup copies its labels.
+  std::array<std::array<char, kChoiceTextSize + 16>, pim::ui::kFilterPageLines> texts{};
+  const char* options[pim::ui::kFilterPageLines];
+  // With every category shown, the lines are plain names and All is current.
+  const auto ticked = [&](const size_t i, const char* name, const bool on) {
+    if (shown.all()) {
+      options[i] = name;
+      return;
+    }
+    std::snprintf(texts[i].data(), texts[i].size(), on ? tr(STR_PIM_VIEW_SHOWN_FORMAT) : tr(STR_PIM_VIEW_HIDDEN_FORMAT),
+                  name);
+    options[i] = texts[i].data();
+  };
+  for (size_t i = 0; i < count; ++i) {
+    switch (lines[i].kind) {
+      case FilterLine::Kind::All:
+        options[i] = tr(STR_PIM_ALL);
+        break;
+      case FilterLine::Kind::None:
+        ticked(i, tr(STR_NONE_OPT), shown.none);
+        break;
+      case FilterLine::Kind::Category: {
+        const pim::RecordId& tag = tags[lines[i].index];
+        ticked(i, store.tag(tag)->name.c_str(),
+               std::find(shown.tags.begin(), shown.tags.end(), tag) != shown.tags.end());
+        break;
+      }
+      case FilterLine::Kind::Previous:
+        options[i] = tr(STR_PIM_PREVIOUS);
+        break;
+      case FilterLine::Kind::Next:
+        options[i] = tr(STR_PIM_NEXT);
+        break;
+    }
+  }
+  showOptions(labelOf(pim::ui::rowOfKind(kind)), options, static_cast<int>(count), current,
+              [this, kind, page, count, lines, tags = std::move(tags)](const int choice) {
+                if (choice < 0 || static_cast<size_t>(choice) >= count) return;
+                const FilterLine line = lines[choice];
+                if (line.kind == FilterLine::Kind::Previous || line.kind == FilterLine::Kind::Next) {
+                  chooseAgendaCategories(kind, line.kind == FilterLine::Kind::Next ? page + 1 : (page > 0 ? page - 1 : 0),
+                                         0);
+                  return;
+                }
+                pim::ui::HomeSettings home = PIM_SERVICE.settings().home;
+                pim::ui::AgendaCategories& chosen = home.timeline.categories[static_cast<uint8_t>(kind)];
+                // Gone and case-duplicate tags dropped first, so a list of
+                // only gone ones acts as All.
+                chosen = pim::ui::liveAgendaCategories(PIM_SERVICE.store(), chosen);
+                const bool reopen = line.kind != FilterLine::Kind::All;
+                if (line.kind == FilterLine::Kind::All) {
+                  chosen = pim::ui::AgendaCategories{};
+                } else if (!pim::ui::toggleAgendaCategory(
+                               chosen, line.kind == FilterLine::Kind::None ? pim::RecordId{} : tags[line.index])) {
+                  char text[64];
+                  std::snprintf(text, sizeof(text), tr(STR_PIM_TICK_LIMIT_FORMAT),
+                                static_cast<unsigned>(pim::ui::kMaxAgendaCategories));
+                  showMessage(labelOf(pim::ui::rowOfKind(kind)), text,
+                              [this, kind, page, choice]() { chooseAgendaCategories(kind, page, choice); });
+                  return;
+                }
+                if (!PIM_SERVICE.setHome(home)) LOG_ERR("PIM", "Setting not saved");
+                loadCategoriesText();
+                requestUpdate();
+                if (reopen) chooseAgendaCategories(kind, page, choice);
+              });
+}
+
+// Per kind: "Work", "Work +2" for more, empty for all; None counts as one.
+void PimSettingsScreen::loadCategoriesText() {
+  std::array<pim::PString, pim::ui::kAgendaKinds> texts;
+  if (PIM_SERVICE.isOpen()) {
+    const pim::PimStore& store = PIM_SERVICE.store();
+    for (uint8_t kind = 0; kind < pim::ui::kAgendaKinds; ++kind) {
+      const pim::ui::AgendaCategories shown =
+          pim::ui::liveAgendaCategories(store, PIM_SERVICE.settings().home.timeline.categories[kind]);
+      size_t named = 0;
+      if (shown.none) {
+        texts[kind] = tr(STR_NONE_OPT);
+        ++named;
+      }
+      for (const pim::RecordId& id : shown.tags) {
+        if (named++ == 0) texts[kind] = store.tag(id)->name;
+      }
+      if (named > 1) {
+        char more[12];
+        std::snprintf(more, sizeof(more), " +%u", static_cast<unsigned>(named - 1));
+        texts[kind] += more;
+      }
+    }
+  }
+  RenderLock lock;
+  for (uint8_t kind = 0; kind < pim::ui::kAgendaKinds; ++kind) categoriesText[kind] = std::move(texts[kind]);
 }
 
 void PimSettingsScreen::loadNotebookNames() {

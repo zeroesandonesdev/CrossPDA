@@ -31,6 +31,7 @@ constexpr uint16_t kTagWidgetRow = 12;
 constexpr uint16_t kTagScheduleDays = 13;
 constexpr uint16_t kTagDueTasksShown = 14;
 constexpr uint16_t kTagWeatherHeaders = 15;
+constexpr uint16_t kTagFirstAgendaCategories = 16;  // 16-19: AgendaKind order
 // Area 4, buttons: tags 1-6 are Home tap, Home hold, Left tap, Left hold,
 // Right tap, Right hold.
 constexpr uint16_t kTagFirstButton = 1;
@@ -165,6 +166,22 @@ void addDecodedId(PVector<RecordId>& ids, const RecordId& id, const size_t cap) 
   if (ids.size() < cap && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
 }
 
+// A flags byte (bit 0 set: items with no category are shown), then the
+// shown tags' IDs; IDs past kMaxAgendaCategories are ignored. A field of
+// another size, or with unknown flags, keeps every category.
+void decodeAgendaCategories(const RawField& field, AgendaCategories& out) {
+  constexpr size_t kIdSize = sizeof(RecordId);
+  if (field.value.empty() || (field.value.size() - 1) % kIdSize != 0 || field.value[0] > 1) return;
+  AgendaCategories read;
+  read.none = field.value[0] == 1;
+  for (size_t at = 1; at < field.value.size(); at += kIdSize) {
+    RecordId id{};
+    std::copy(field.value.begin() + at, field.value.begin() + at + kIdSize, id.begin());
+    addDecodedId(read.tags, id, kMaxAgendaCategories);
+  }
+  out = std::move(read);
+}
+
 void addIds(PVector<RawField>& fields, uint16_t tag, const PVector<RecordId>& ids) {
   for (const RecordId& id : ids) {
     RawField field;
@@ -282,6 +299,8 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
       readU16(field, kMaxTimelineDays, timeline.daysAhead);
     } else if (field.tag == kTagWeatherHeaders) {
       readBool(field, timeline.weatherHeaders);
+    } else if (field.tag >= kTagFirstAgendaCategories && field.tag < kTagFirstAgendaCategories + kAgendaKinds) {
+      decodeAgendaCategories(field, timeline.categories[field.tag - kTagFirstAgendaCategories]);
     } else if (field.tag == kTagWidgetRow) {
       decodeWidgetRow(field, settings.widgets);
     } else if (field.tag == kTagScheduleDays) {
@@ -309,6 +328,15 @@ PVector<RawField> encodeHome(const HomeSettings& settings) {
   addU16(fields, kTagDaysBack, timeline.daysBack);
   addU16(fields, kTagDaysAhead, timeline.daysAhead);
   addU8(fields, kTagWeatherHeaders, timeline.weatherHeaders ? 1 : 0);
+  for (uint8_t kind = 0; kind < kAgendaKinds; ++kind) {
+    const AgendaCategories& shown = timeline.categories[kind];
+    if (shown.all()) continue;  // absent: every category
+    RawField row;
+    row.tag = kTagFirstAgendaCategories + kind;
+    row.value.push_back(shown.none ? 1 : 0);
+    for (const RecordId& id : shown.tags) row.value.insert(row.value.end(), id.begin(), id.end());
+    fields.push_back(std::move(row));
+  }
   const WidgetSettings& widgets = settings.widgets;
   RawField row;
   row.tag = kTagWidgetRow;
@@ -488,11 +516,26 @@ bool sameWidgetSettings(const WidgetSettings& a, const WidgetSettings& b) {
          std::equal(a.order, a.order + kWidgetKinds, b.order);
 }
 
+bool toggleAgendaCategory(AgendaCategories& shown, const RecordId& tag) {
+  if (tag == RecordId{}) {
+    shown.none = !shown.none;
+    return true;
+  }
+  const auto found = std::find(shown.tags.begin(), shown.tags.end(), tag);
+  if (found != shown.tags.end()) {
+    shown.tags.erase(found);
+    return true;
+  }
+  if (shown.tags.size() >= kMaxAgendaCategories) return false;
+  shown.tags.push_back(tag);
+  return true;
+}
+
 bool sameTimelineSettings(const TimelineSettings& a, const TimelineSettings& b) {
   return a.pastEvents == b.pastEvents && a.completedTasks == b.completedTasks && a.notes == b.notes &&
          a.futureEvents == b.futureEvents && a.dueTasks == b.dueTasks && a.birthdays == b.birthdays &&
          a.notebooks == b.notebooks && a.daysBack == b.daysBack && a.daysAhead == b.daysAhead &&
-         a.weatherHeaders == b.weatherHeaders;
+         a.weatherHeaders == b.weatherHeaders && std::equal(a.categories, a.categories + kAgendaKinds, b.categories);
 }
 
 bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b) {

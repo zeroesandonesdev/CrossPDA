@@ -24,6 +24,7 @@ enum class SettingsPage : uint8_t {
   Weather,
   Security,
   Calendar,
+  AgendaCategories,  // Timeline > Categories: a row per AgendaKind
 };
 
 enum class SettingRow : uint8_t {
@@ -105,9 +106,16 @@ enum class SettingRow : uint8_t {
   CalendarViewWeek,
   CalendarViewBoxes,
   CalendarViewMonth,
+  // Timeline > Categories (owner, 2026-12-16): the screen shows "All" or
+  // the ticked categories, and opens a ticked list of them.
+  AgendaCategories,  // opens the Categories page
+  CategoriesTasks,   // a row per AgendaKind, in its order
+  CategoriesEvents,
+  CategoriesNotes,
+  CategoriesContacts,
 };
 
-constexpr size_t kMaxSettingRows = 10;
+constexpr size_t kMaxSettingRows = 11;
 static_assert(static_cast<uint8_t>(SettingRow::WidgetWeather) - static_cast<uint8_t>(SettingRow::WidgetDate) + 1 ==
                   kWidgetKinds,
               "a widget row per widget");
@@ -134,6 +142,20 @@ inline uint8_t viewOfRow(const SettingRow row) {
 }
 inline SettingRow rowOfView(const uint8_t view) {
   return static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::CalendarViewDay) + view);
+}
+static_assert(static_cast<uint8_t>(SettingRow::CategoriesContacts) - static_cast<uint8_t>(SettingRow::CategoriesTasks) +
+                      1 ==
+                  kAgendaKinds,
+              "a categories row per Agenda kind");
+// A Categories row's kind, and back.
+inline bool isCategoriesRow(const SettingRow row) {
+  return row >= SettingRow::CategoriesTasks && row <= SettingRow::CategoriesContacts;
+}
+inline AgendaKind kindOfRow(const SettingRow row) {
+  return static_cast<AgendaKind>(static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::CategoriesTasks));
+}
+inline SettingRow rowOfKind(const AgendaKind kind) {
+  return static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::CategoriesTasks) + static_cast<uint8_t>(kind));
 }
 // The day's hours: a start of 0-23 and an end of 1-24.
 constexpr uint8_t kHourChoiceCount = 24;

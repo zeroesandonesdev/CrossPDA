@@ -59,6 +59,26 @@ constexpr size_t kMaxRecentNotebooks = 3;
 constexpr size_t kMaxTimelineNotebooks = 16;
 constexpr uint16_t kMaxTimelineDays = 365;
 
+// The kinds of item the Agenda filters by category (owner, 2026-12-16).
+// Birthdays and anniversaries follow Contacts. Never renumber: area 3
+// stores one field per kind.
+enum class AgendaKind : uint8_t { Tasks = 0, Events = 1, Notes = 2, Contacts = 3 };
+constexpr uint8_t kAgendaKinds = 4;
+constexpr size_t kMaxAgendaCategories = 16;
+
+// Which categories of one kind the Agenda shows: every one (the default),
+// or the ticked ones. `none` ticks items with no category.
+struct AgendaCategories {
+  bool none = false;
+  PVector<RecordId> tags;  // store tags, at most kMaxAgendaCategories
+  bool all() const { return !none && tags.empty(); }
+  bool operator==(const AgendaCategories& o) const { return none == o.none && tags == o.tags; }
+};
+// Ticks or unticks `tag` (all zeros: None). From every category, a tick
+// keeps only that one; unticking the last one gives every category again.
+// False (no change) if the list is full.
+bool toggleAgendaCategory(AgendaCategories& shown, const RecordId& tag);
+
 // What the Agenda shows (spec pim-timeline "What the Agenda shows is
 // configurable"; read through agendaFilter(), PimAgenda.h). Stored in area 3,
 // from the Today timeline: until the Agenda view settings (task 25.1), the
@@ -76,6 +96,7 @@ struct TimelineSettings {
   uint16_t daysBack = 30;      // 0-365
   uint16_t daysAhead = 90;     // 0-365
   bool weatherHeaders = true;  // the next 7 days' headers show the default place's weather
+  AgendaCategories categories[kAgendaKinds];  // by AgendaKind
 };
 
 // The removed Today screen's Now block widgets (the Agenda replaced it,

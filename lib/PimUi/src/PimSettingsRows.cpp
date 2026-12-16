@@ -87,8 +87,15 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     for (uint8_t row = static_cast<uint8_t>(SettingRow::ShowPastEvents);
          row <= static_cast<uint8_t>(SettingRow::ShowWeather); ++row) {
       out[count++] = static_cast<SettingRow>(row);
+      if (row == static_cast<uint8_t>(SettingRow::TimelineNotebooks)) out[count++] = SettingRow::AgendaCategories;
     }
     assert(count <= kMaxSettingRows);
+    return count;
+  }
+  if (page == SettingsPage::AgendaCategories) {
+    for (uint8_t kind = 0; kind < kAgendaKinds; ++kind) {
+      out[count++] = static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::CategoriesTasks) + kind);
+    }
     return count;
   }
   if (page == SettingsPage::Weather) {

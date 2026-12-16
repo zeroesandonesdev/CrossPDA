@@ -28,10 +28,21 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   EXPECT_EQ(rows[3], SettingRow::LearnedWords);
   ASSERT_EQ(settingRows(SettingsPage::Today, settings, rows), 1u);  // no Widgets: the Agenda has none
   EXPECT_EQ(rows[0], SettingRow::TodayTimeline);
-  ASSERT_EQ(settingRows(SettingsPage::TodayTimeline, settings, rows), 10u);
+  ASSERT_EQ(settingRows(SettingsPage::TodayTimeline, settings, rows), 11u);
   EXPECT_EQ(rows[0], SettingRow::ShowPastEvents);
-  EXPECT_EQ(rows[8], SettingRow::DaysAhead);
-  EXPECT_EQ(rows[9], SettingRow::ShowWeather);
+  EXPECT_EQ(rows[6], SettingRow::TimelineNotebooks);
+  EXPECT_EQ(rows[7], SettingRow::AgendaCategories);
+  EXPECT_EQ(rows[9], SettingRow::DaysAhead);
+  EXPECT_EQ(rows[10], SettingRow::ShowWeather);
+  EXPECT_EQ(settingChoiceCount(SettingRow::AgendaCategories), 0u);  // opens the Categories page
+  ASSERT_EQ(settingRows(SettingsPage::AgendaCategories, settings, rows), 4u);
+  for (uint8_t kind = 0; kind < kAgendaKinds; ++kind) {
+    EXPECT_TRUE(isCategoriesRow(rows[kind]));
+    EXPECT_EQ(kindOfRow(rows[kind]), static_cast<AgendaKind>(kind));
+    EXPECT_EQ(rowOfKind(static_cast<AgendaKind>(kind)), rows[kind]);
+    EXPECT_EQ(settingChoiceCount(rows[kind]), 0u);
+  }
+  EXPECT_EQ(rows[3], SettingRow::CategoriesContacts);
   // Private records: a row only with a PIN (with none they are always shown).
   // The wake lock too: it applies only with a PIN.
   ASSERT_EQ(settingRows(SettingsPage::Security, settings, rows), 3u);

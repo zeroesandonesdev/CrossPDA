@@ -83,6 +83,10 @@ RecordId categoryOf(const PimStore& store, const RecordId& item) {
   return isZeroId(first) ? first : canonical(store, first);
 }
 
+RecordId categoryOfTag(const PimStore& store, const RecordId& tag) {
+  return store.tag(tag) == nullptr ? RecordId{} : canonical(store, tag);
+}
+
 bool matchesCategory(const PimStore& store, const RecordId& item, const CategoryFilter& filter) {
   switch (filter.kind) {
     case CategoryFilter::Kind::Category:

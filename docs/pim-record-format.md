@@ -386,6 +386,7 @@ choice for an existing setting needs a new tag.
 | 13 | schedule widget days | `u8` | 1 (today), 1–7: the days from today it lists |
 | 14 | due tasks widget | `u8` | 1 = today and overdue, 0 = today, 2 = all open tasks, undated ones included |
 | 15 | weather on day headers | `bool` | true: the timeline's headers for today and the next 6 days show the default place's weather (spec `pim-timeline`) |
+| 16–19 | Agenda categories: tasks, events, notes, contacts | `bytes` | Absent = every category (the default). Otherwise a flags byte (bit 0 set: items with no category are shown; other bits must be 0) followed by the shown categories' tag IDs, 16 bytes each, at most 16 (a reader ignores any more). Tags whose names differ only in case count as one category. Written only when not every category. A field of another size or with other flag bits is read as every category; a tag that no longer exists is ignored, and if nothing shown is left the kind shows every category. Birthdays and anniversaries follow tag 19 (spec `pim-timeline` "Agenda by category") |
 
 **Area 4, navigation and buttons** (spec `pim-navigation`):
 

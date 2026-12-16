@@ -395,6 +395,86 @@ TEST(PimSettings, TimelineRoundTrips) {
   EXPECT_TRUE(sameTimelineSettings(loadSettings(s.store).home.timeline, home.timeline));
 }
 
+// Spec pim-timeline "Agenda by category": area 3 tags 16-19, absent for All.
+TEST(PimSettings, AgendaCategoriesRoundTrip) {
+  HomeSettings home;
+  for (const AgendaCategories& c : decodeHome({}).timeline.categories) EXPECT_TRUE(c.all());
+  for (uint16_t tag = 16; tag <= 19; ++tag) EXPECT_EQ(findTag(encodeHome(home), tag), nullptr);
+
+  pim::RecordId work{};
+  work[0] = 7;
+  pim::RecordId homeTag{};
+  homeTag[15] = 9;
+  AgendaCategories& tasks = home.timeline.categories[static_cast<uint8_t>(AgendaKind::Tasks)];
+  tasks.tags = {homeTag, work};
+  AgendaCategories& contacts = home.timeline.categories[static_cast<uint8_t>(AgendaKind::Contacts)];
+  contacts.none = true;
+  const PVector<RawField> fields = encodeHome(home);
+  const RawField* tasksField = findTag(fields, 16);
+  ASSERT_NE(tasksField, nullptr);
+  ASSERT_EQ(tasksField->value.size(), 33u);
+  EXPECT_EQ(tasksField->value[0], 0);
+  EXPECT_EQ(tasksField->value[16], 9);  // the first ID's last byte
+  EXPECT_EQ(findTag(fields, 17), nullptr);
+  const RawField* contactsField = findTag(fields, 19);
+  ASSERT_NE(contactsField, nullptr);
+  EXPECT_EQ(contactsField->value, (PVector<uint8_t>{1}));
+  const HomeSettings back = decodeHome(fields);
+  EXPECT_TRUE(sameTimelineSettings(back.timeline, home.timeline));
+  EXPECT_TRUE(back.unknown.empty());
+
+  TimelineSettings other = home.timeline;
+  other.categories[static_cast<uint8_t>(AgendaKind::Notes)].none = true;
+  EXPECT_FALSE(sameTimelineSettings(other, home.timeline));
+
+  // A wrong size or unknown flags keep All; repeated IDs are read once.
+  EXPECT_TRUE(decodeHome({field(16, {0, 1, 2})}).timeline.categories[0].all());
+  EXPECT_TRUE(decodeHome({field(16, {2})}).timeline.categories[0].all());
+  EXPECT_TRUE(decodeHome({field(16, {})}).timeline.categories[0].all());
+  RawField twice = field(17, {0});
+  for (int copy = 0; copy < 2; ++copy) twice.value.insert(twice.value.end(), work.begin(), work.end());
+  EXPECT_EQ(decodeHome({twice}).timeline.categories[1].tags.size(), 1u);
+
+  // Stored and read back through the store.
+  store_test::Device device;
+  {
+    store_test::Device::Session s(device);
+    ASSERT_TRUE(saveHome(s.store, home));
+  }
+  store_test::Device::Session s(device);
+  EXPECT_TRUE(sameTimelineSettings(loadSettings(s.store).home.timeline, home.timeline));
+}
+
+// From All a tick keeps only that category; unticking the last gives All.
+TEST(PimSettings, ToggleAgendaCategory) {
+  AgendaCategories c;
+  pim::RecordId work{};
+  work[0] = 1;
+  pim::RecordId homeTag{};
+  homeTag[0] = 2;
+  ASSERT_TRUE(toggleAgendaCategory(c, homeTag));
+  EXPECT_FALSE(c.all());
+  EXPECT_EQ(c.tags, (PVector<pim::RecordId>{homeTag}));
+  ASSERT_TRUE(toggleAgendaCategory(c, work));
+  EXPECT_EQ(c.tags.size(), 2u);
+  ASSERT_TRUE(toggleAgendaCategory(c, pim::RecordId{}));
+  EXPECT_TRUE(c.none);
+  ASSERT_TRUE(toggleAgendaCategory(c, homeTag));
+  ASSERT_TRUE(toggleAgendaCategory(c, work));
+  ASSERT_TRUE(toggleAgendaCategory(c, pim::RecordId{}));
+  EXPECT_TRUE(c.all());
+  // At most kMaxAgendaCategories.
+  for (uint8_t i = 1; i <= kMaxAgendaCategories; ++i) {
+    pim::RecordId id{};
+    id[1] = i;
+    ASSERT_TRUE(toggleAgendaCategory(c, id));
+  }
+  pim::RecordId extra{};
+  extra[2] = 1;
+  EXPECT_FALSE(toggleAgendaCategory(c, extra));
+  EXPECT_EQ(c.tags.size(), kMaxAgendaCategories);
+}
+
 // Spec pim-weather "Saved places", "Units", pim-home "Weather source": area 5.
 TEST(PimSettings, WeatherRoundTripsAndKeepsPlacesInOrder) {
   const WeatherSettings defaults = decodeWeather({});

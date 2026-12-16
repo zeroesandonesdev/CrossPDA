@@ -27,6 +27,10 @@ PVector<RecordId> categoriesMatching(const PimStore& store, const PString& query
 // (by an import) counts the first tag by name.
 RecordId categoryOf(const PimStore& store, const RecordId& item);
 
+// The category tag `tag` counts as (findTag() of its name, see
+// categories()); all zeros if the tag no longer exists.
+RecordId categoryOfTag(const PimStore& store, const RecordId& tag);
+
 // Whether `filter` shows `item` (by the item's own category).
 bool matchesCategory(const PimStore& store, const RecordId& item, const CategoryFilter& filter);
 

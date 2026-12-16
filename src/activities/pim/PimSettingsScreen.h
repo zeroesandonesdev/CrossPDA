@@ -54,6 +54,11 @@ class PimSettingsScreen final : public PimScreen {
   void chooseWidgetOption(pim::ui::WidgetKind widget);
   static const char* widgetOption(pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]);
   void chooseTimelineNotebooks();
+  // Timeline > Categories: page `page` of a kind's ticked list, line
+  // `current` highlighted.
+  void chooseAgendaCategories(pim::ui::AgendaKind kind, size_t page, int current);
+  // Loop task: the Categories rows' text.
+  void loadCategoriesText();
   // A Calendar view row: show or hide it, or move it in the view row.
   void chooseCalendarView(uint8_t view);
   // The PIN row (spec pim-security): set, change or remove it.
@@ -66,6 +71,7 @@ class PimSettingsScreen final : public PimScreen {
   // Read by the render task under RenderLock.
   pim::PString highlightNotebookName;  // the chosen notebook, or the default one
   pim::PString notebooksText;          // empty: every notebook
+  pim::PString categoriesText[pim::ui::kAgendaKinds];  // by AgendaKind; empty: every category
 };
 
 #endif  // CROSSPDA_PIM
