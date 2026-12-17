@@ -52,6 +52,11 @@ Each button gesture SHALL have an action chosen from the fixed lists in design D
 - **WHEN** the user sets Home double tap to Toggle frontlight
 - **THEN** a quick double tap on Home turns the frontlight on or off
 
+#### Scenario: Dropped action
+- **GIVEN** older firmware saved Left hold as Jump to today, which the D40 lists no longer offer
+- **WHEN** Left is held on a PIM screen
+- **THEN** it does what Left hold does by default (nothing), and its row shows None
+
 ### Requirement: Book actions for buttons
 Open Reader SHALL reopen the book last read at its saved position, or open the Library if no book has been read. On X4 Pro builds the Library is the one in `pim-books`.
 
@@ -147,10 +152,10 @@ A single search SHALL find notes, tasks, events and contacts in which every sear
 - **THEN** the note is found
 
 ### Requirement: Quick capture
-A Quick note action, offered for the Left and Right buttons' tap and hold, SHALL open a new, empty note in the default notebook ready for typing, from any PIM screen.
+A New note action, offered for the Left and Right buttons' tap and hold, SHALL open a new, empty note in the default notebook ready for typing, from any PIM screen.
 
 #### Scenario: Capture to Inbox
-- **GIVEN** the default notebook is 01 INBOX and Left hold is set to Quick note
+- **GIVEN** the default notebook is 01 INBOX and Left hold is set to New note
 - **WHEN** Left is held, some text is typed and saved
 - **THEN** a note with that text is in 01 INBOX
 

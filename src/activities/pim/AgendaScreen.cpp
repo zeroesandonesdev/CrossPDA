@@ -438,7 +438,6 @@ bool AgendaScreen::onButtonAction(const pim::ui::ButtonAction action) {
     case ButtonAction::Next:
       turnDay(action == ButtonAction::Next ? 1 : -1);
       return true;
-    case ButtonAction::JumpToToday:
     case ButtonAction::Today:
       // Already here: back to today's page.
       showToday();

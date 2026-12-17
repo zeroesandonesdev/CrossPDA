@@ -2359,8 +2359,10 @@ letter; Back returns to all. Replaces the letter jump of D29.
     Long press defaults to the Agenda (owner, 2026-12-14: Agenda added).
   - Left and Right button: Tap and Hold, each one of Launcher, Refresh
     screen, Confirm, Toggle frontlight, Open reader, Previous page, Next
-    page, New task, New note, New contact, New event, Quick note,
-    Calculator, Weather, None (Quick note kept, owner 2026-12-14).
+    page, New task, New note, New contact, New event, Calculator,
+    Weather, None (Quick note removed, owner 2026-12-17: New note does the
+    same). Toggle frontlight is offered only on boards with a frontlight,
+    as in the Power lists.
   - Power button: Short click and Double click, each one of Toggle
     frontlight, Sleep, Next page, Refresh screen, Confirm, None.
   - Screen gestures: Touch controls On/Off; Next page and Previous page,
@@ -2388,6 +2390,62 @@ letter; Back returns to all. Replaces the letter jump of D29.
 - Every settings screen, including CrossPoint's own (Language, Clock,
   Check for updates, Home button gestures, CrossPoint sync), uses the
   organiser's font and a Back row at the bottom with no "<" at the top.
+
+- **As built (25.1-25.3, 2026-12-16):**
+  - Tree: `SettingsScreen` lists System, Device display, Reader, Controls,
+    Library, Organiser, Weather, Security, Connectivity; Weather and
+    Security open their organiser pages directly and leave the Organiser
+    page, which keeps Row size, Full refresh (Refresh after), Highlights to
+    notes, Notebook for highlights, Agenda view and Calendar. "Device
+    display" (`STR_PIM_DEVICE_DISPLAY`) is the organiser's name for
+    CrossPoint's Display section, in the list and its title.
+  - Agenda view (`SettingsPage::AgendaView`, was Today > Timeline; the
+    Today page, its Widgets page and the widget rows are gone, the stored
+    widget settings are kept): Past events and Future events (None, 1 day,
+    2-7 days; area 3 tags 10-11 read as at most 7, default 7), Tasks (All,
+    Completed only, Due only, from tags 4 and 7; both off reads as All),
+    Notes created or edited, Birthdays and anniversaries, Notebooks,
+    Categories (D41), Weather. The old past/future event switches have no
+    row and are not used.
+  - Buttons (`PimButtons`): the lists above, in that order. Values 15-23
+    are added (area 4); a stored action a button no longer offers reads
+    as its default and is kept: Quick note (7, owner 2026-12-17), and
+    Toggle frontlight where `Frontlight.present()` is false
+    (`setFrontlightPresent`, set in `main.cpp` after `Frontlight.begin`).
+    The reader's and the organiser's Home pages stay separate (owner
+    2026-12-17). Home double tap is area 4 tag 8, default
+    None. New task, note and event are made in the default notebook (an
+    event today, `newAppointment`), a new contact opens in Contacts.
+    Refresh screen pushes a half refresh; Toggle frontlight calls
+    `toggleFrontlight()` (main.cpp); Confirm does nothing on organiser
+    screens (they have no selection).
+  - Home double tap: the SDK reports Home taps and holds only
+    (`wasHomeKeyTapped`, `wasHomeKeyLongPressed`); CrossPoint already
+    times double taps in `HomeButtonInput` (350 ms) for the reader. On
+    organiser screens `MappedInputManager` now runs the same classifier,
+    so no SDK change. A tap waits 350 ms only while Home double tap has
+    an action (`Activity::usesOrganiserDoubleTap()`).
+  - Power button and Screen gestures stay CrossPoint's settings
+    (`shortPwrBtn`, `doublePwrBtn`, `pageTurnGesture`,
+    `previousPageGesture`, saved in CrossPoint's file). In the organiser's
+    Controls their rows offer the owner's lists, limited to what the
+    board offers (CrossPoint's `shortPowerButtonOptions()`); a value from
+    CrossPoint's longer list (Footnotes, Bookmark, Inverted tap...) keeps
+    its CrossPoint name until changed. The Taps and gestures group is
+    titled Screen gestures. Power set to Page turn (or a click set to Next
+    page) turns the page on organiser screens too, as in the reader.
+  - CrossPoint's screens: `UiListActivity` opened from the organiser's
+    Settings (`Activity::useOrganiserLook()`, set by
+    `SettingsSectionScreen::startSettingsChild`) draws its rows in the
+    body font with 48 px rows, a title with no "<", and a 48 px Back row
+    at the bottom (`pim::ui::backRow`; the theme's hint band is 0 px on
+    touch boards, so it is not used). `syncListViewport` ends the list
+    above it, and its rect is the header back target, so a tap there is
+    Back. Portrait touch boards only; a screen opened from one of these
+    (OPDS server, then its settings), Status bar (its own render; its
+    title keeps "<") and CrossPoint screens that are not lists (Clear
+    cache, OTA update, KOReader login) keep CrossPoint's look. The header
+    shows CrossPoint's battery and clock, not the organiser status strip.
 
 **Launcher:** action bar Previous, Resume, Search (global search), Next; no
 Back: the Launcher is the root of the history, and a Back gesture there

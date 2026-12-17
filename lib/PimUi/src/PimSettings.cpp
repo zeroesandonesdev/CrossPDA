@@ -17,7 +17,7 @@ constexpr uint16_t kTagDateOrder = 6;
 constexpr uint16_t kTagReadingBarTop = 7;
 // Area 3, home and timeline.
 constexpr uint16_t kTagRetiredHomeScreen = 1;  // the old home screen choice; dropped when read
-constexpr uint16_t kTagPinnedNotebook = 2;  // repeated
+constexpr uint16_t kTagPinnedNotebook = 2;     // repeated
 constexpr uint16_t kTagShowPastEvents = 3;
 constexpr uint16_t kTagShowCompletedTasks = 4;
 constexpr uint16_t kTagShowNotes = 5;
@@ -36,6 +36,7 @@ constexpr uint16_t kTagFirstAgendaCategories = 16;  // 16-19: AgendaKind order
 // Right tap, Right hold.
 constexpr uint16_t kTagFirstButton = 1;
 constexpr uint16_t kTagRecentNotebook = 7;  // repeated
+constexpr uint16_t kTagHomeDoubleTap = 8;
 // Area 8, calendar views.
 constexpr uint16_t kTagDayStartHour = 1;
 constexpr uint16_t kTagDayEndHour = 2;
@@ -45,7 +46,7 @@ constexpr uint16_t kTagViewRow = 5;
 constexpr uint16_t kTagShowTasks = 6;
 // Area 9.
 constexpr uint16_t kTagRetiredTemplates = 1;  // the old templates notebook; dropped when read
-constexpr uint16_t kTagHighlightNotes = 2;  // 0 one per book, 1 one per highlight
+constexpr uint16_t kTagHighlightNotes = 2;    // 0 one per book, 1 one per highlight
 constexpr uint16_t kTagHighlightNotebook = 3;
 // Area 7, typing.
 constexpr uint16_t kTagWordList = 1;
@@ -311,6 +312,8 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
       settings.unknown.push_back(field);
     }
   }
+  // No tasks at all isn't a choice in the Agenda view's Tasks row.
+  if (!timeline.completedTasks && !timeline.dueTasks) timeline.completedTasks = timeline.dueTasks = true;
   return settings;
 }
 
@@ -355,6 +358,8 @@ NavigationSettings decodeNavigation(const PVector<RawField>& fields) {
     const unsigned slot = field.tag - kTagFirstButton;
     if (field.tag >= kTagFirstButton && slot < kPimButtonCount * kPressCount) {
       if (readU8(field, 0, kLastButtonAction, value)) settings.actions[slot / kPressCount][slot % kPressCount] = value;
+    } else if (field.tag == kTagHomeDoubleTap) {
+      if (readU8(field, 0, kLastButtonAction, value)) settings.homeDoubleTap = value;
     } else if (field.tag == kTagRecentNotebook) {
       RecordId id{};
       if (readId(field, id)) addDecodedId(settings.recentNotebooks, id, kMaxRecentNotebooks);
@@ -373,6 +378,7 @@ PVector<RawField> encodeNavigation(const NavigationSettings& settings) {
     if (value <= kLastButtonAction) addU8(fields, static_cast<uint16_t>(kTagFirstButton + slot), value);
   }
   addIds(fields, kTagRecentNotebook, settings.recentNotebooks);
+  if (settings.homeDoubleTap <= kLastButtonAction) addU8(fields, kTagHomeDoubleTap, settings.homeDoubleTap);
   addUnknown(fields, settings.unknown);
   return fields;
 }

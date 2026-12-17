@@ -317,11 +317,6 @@ bool CalendarScreen::onButtonAction(const pim::ui::ButtonAction action) {
     case pim::ui::ButtonAction::Next:
       show(view, pim::ui::calendarView(view).step(date, action == pim::ui::ButtonAction::Next ? 1 : -1));
       return true;
-    case pim::ui::ButtonAction::JumpToToday: {
-      const uint32_t now = localToday();
-      if (now != 0) show(view, now);
-      return true;
-    }
     default:
       return false;
   }

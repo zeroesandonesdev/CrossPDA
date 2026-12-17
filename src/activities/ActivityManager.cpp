@@ -121,7 +121,8 @@ void ActivityManager::loop() {
 #endif
 #if CROSSPDA_PIM
   // Takes effect from the next input update.
-  mappedInput.setOrganiserButtons(currentActivity && currentActivity->usesOrganiserButtons());
+  mappedInput.setOrganiserButtons(currentActivity && currentActivity->usesOrganiserButtons(),
+                                  currentActivity && currentActivity->usesOrganiserDoubleTap());
 #endif
   if (mappedInput.consumeSuppressedRelease()) return;
 

@@ -57,7 +57,8 @@ constexpr size_t kMaxPinnedNotebooks = 8;
 constexpr size_t kMaxRecentNotebooks = 3;
 
 constexpr size_t kMaxTimelineNotebooks = 16;
-constexpr uint16_t kMaxTimelineDays = 365;
+// The Agenda's reach (design D40); larger stored values read as 7.
+constexpr uint16_t kMaxTimelineDays = 7;
 
 // The kinds of item the Agenda filters by category (owner, 2026-12-16).
 // Birthdays and anniversaries follow Contacts. Never renumber: area 3
@@ -80,10 +81,11 @@ struct AgendaCategories {
 bool toggleAgendaCategory(AgendaCategories& shown, const RecordId& tag);
 
 // What the Agenda shows (spec pim-timeline "What the Agenda shows is
-// configurable"; read through agendaFilter(), PimAgenda.h). Stored in area 3,
-// from the Today timeline: until the Agenda view settings (task 25.1), the
-// days choices above 7 act as 7 and the past/future event switches are
-// ignored.
+// configurable"; read through agendaFilter(), PimAgenda.h), set in the
+// Agenda view (design D40). Stored in area 3, from the Today timeline.
+// pastEvents and futureEvents are kept but not used (the days back and ahead
+// do their job; 0 is None). completedTasks and dueTasks are the Tasks
+// choice: both is All, and both off reads as All.
 struct TimelineSettings {
   bool pastEvents = true;
   bool completedTasks = true;
@@ -93,9 +95,9 @@ struct TimelineSettings {
   bool birthdays = true;  // birthdays and anniversaries
   // Only these notebooks and those below them; empty: every notebook.
   PVector<RecordId> notebooks;
-  uint16_t daysBack = 30;      // 0-365
-  uint16_t daysAhead = 90;     // 0-365
-  bool weatherHeaders = true;  // the next 7 days' headers show the default place's weather
+  uint16_t daysBack = 7;                      // 0-7
+  uint16_t daysAhead = 7;                     // 0-7
+  bool weatherHeaders = true;                 // the next 7 days' headers show the default place's weather
   AgendaCategories categories[kAgendaKinds];  // by AgendaKind
 };
 
@@ -149,12 +151,13 @@ struct HomeSettings {
 // Area 4, kept on this device. Button choices (PimButtons.h) are indexed
 // [PimButton][Press]; kButtonDefault means not chosen: the default applies.
 constexpr uint8_t kButtonDefault = 0xFF;
-constexpr uint8_t kLastButtonAction = 14;  // ButtonAction::Sync
+constexpr uint8_t kLastButtonAction = 23;  // ButtonAction::Weather
 constexpr uint8_t kPimButtonCount = 3;     // Home, Left, Right
 constexpr uint8_t kPressCount = 2;         // tap, hold
 struct NavigationSettings {
   uint8_t actions[kPimButtonCount][kPressCount] = {
       {kButtonDefault, kButtonDefault}, {kButtonDefault, kButtonDefault}, {kButtonDefault, kButtonDefault}};
+  uint8_t homeDoubleTap = kButtonDefault;  // Home's double tap (design D40)
   // Picked in the notebook picker, newest first.
   PVector<RecordId> recentNotebooks;
   PVector<RawField> unknown;

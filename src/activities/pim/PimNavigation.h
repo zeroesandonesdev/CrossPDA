@@ -36,10 +36,9 @@ class PimNavigation {
     kScreenLearnedWords = 15,
     kScreenSettingsSection = 16,  // anchor.time: settingsAnchor(section, group)
     kScreenOrganiserSettings = 17,
-    kScreenTodaySettings = 18,
+    // 18 and 20 were Today's settings pages; not reused.
     kScreenAgenda = 19,  // anchor.time: pim::ui::agendaAnchor()
-    kScreenTodayWidgets = 20,
-    kScreenTodayTimeline = 21,
+    kScreenAgendaView = 21,
     kScreenWeatherPlaces = 22,
     kScreenWeather = 23,
     kScreenWeatherSettings = 24,

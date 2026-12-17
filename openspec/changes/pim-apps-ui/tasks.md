@@ -190,11 +190,11 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 24.3 Agenda screen (date, weather, entries with a vertical line, Earlier/Later, no battery) and the strip slot renamed Agenda; verify the "Today at 11:30", "Later" and "Earlier" scenarios in the emulator with the dummy weather
 - [x] 24.4 Agenda by category (D41; owner, 2026-12-16): Settings, Agenda view, Categories, with All or ticked categories (None included) for Tasks, Events, Notes and Contacts, birthdays following Contacts; verify PC tests for the "Tasks by Home and Work", "Contacts by Work only", "Birthday of a filtered-out contact" and "None shows uncategorised" and "Ticked category deleted" scenarios and the settings round trip, then the emulator
 
-## 25. Settings and button gestures (D40; planned, not approved to build)
+## 25. Settings and button gestures (D40; approved 2026-12-15)
 
-- [ ] 25.1 The Settings tree of D40 (System, Device Display, Reader, Controls, Library, Organiser, Weather, Security, Connectivity), with Agenda view as a fixed list; verify every row is in its place in the emulator
-- [ ] 25.2 CrossPoint-drawn settings screens with the organiser font and a Back row; verify the "Settings screens look the same" scenario
-- [ ] 25.3 Button gestures: the D40 action lists (Agenda in Home, Quick note in Left/Right, Open reader renamed, Jump to today dropped), Home double tap (after an SDK input check), Power button and Screen gestures; dropped actions read as defaults; verify PC tests for the mapping and the "Remapping" and "Double tap" scenarios
+- [x] 25.1 The Settings tree of D40 (System, Device Display, Reader, Controls, Library, Organiser, Weather, Security, Connectivity), with Agenda view as a fixed list; verify every row is in its place in the emulator
+- [x] 25.2 CrossPoint-drawn settings screens with the organiser font and a Back row; verify the "Settings screens look the same" scenario
+- [x] 25.3 Button gestures: the D40 action lists (Agenda in Home, New note in Left/Right - Quick note removed by the owner 2026-12-17, Open reader renamed, Jump to today dropped), Home double tap (after an SDK input check), Power button and Screen gestures; dropped actions read as defaults; verify PC tests for the mapping and the "Remapping" and "Double tap" scenarios
 
 ## 26. Launcher (D40; planned, not approved to build)
 

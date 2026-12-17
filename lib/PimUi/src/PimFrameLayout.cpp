@@ -34,4 +34,13 @@ FrameRect appSlot(const PimFrame& frame, AppSlot slot) {
   return equalSlot(frame.appStrip, kAppSlotCount, static_cast<uint8_t>(slot));
 }
 
+bool organiserLookApplies(const bool requested, const bool touch, const bool portrait) {
+  return requested && touch && portrait;
+}
+
+FrameRect backRow(const FrameRect& area) {
+  const int16_t height = area.height < kMinTouchSize ? area.height : kMinTouchSize;
+  return FrameRect{area.x, static_cast<int16_t>(area.y + area.height - height), area.width, height};
+}
+
 }  // namespace pim::ui

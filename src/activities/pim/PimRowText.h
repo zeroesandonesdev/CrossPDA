@@ -28,8 +28,6 @@ bool clock24h();
 void drawIconText(freeink::ui::DrawTarget& target, freeink::ui::Rect rect, const freeink::ui::BitmapRef& icon,
                   const char* text, const freeink::ui::TextStyle& style, int16_t gap, int16_t reserve = 0);
 
-// A Today widget's name, as its heading and in its settings.
-const char* widgetName(pim::ui::WidgetKind widget);
 // A Calendar view's name, as on its view-row button and its Settings row.
 const char* calendarViewName(pim::ui::CalendarViewId view);
 // "Ann Lee's birthday" or "...'s anniversary".

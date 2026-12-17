@@ -1,30 +1,29 @@
 #pragma once
 
 // The rows of the organiser's settings and how a choice changes PimSettings.
-// The Organiser, Organiser buttons and Typing pages list their rows here
-// (the Organiser page's Weather row opens the Weather page);
-// the Date order, First weekday, Typing and Organiser buttons
-// rows are shown in Settings' General and Controls, Status bar position in Reader (design D37). The screens in
-// src/activities/pim draw the rows and labels and save the area applySettingChoice() names.
+// The Organiser, Organiser buttons, Typing, Agenda view, Weather, Security
+// and Calendar pages list their rows here; the Date order, First weekday,
+// Typing and Organiser buttons rows are shown in Settings' System and
+// Controls, Status bar position in Reader (designs D37, D40). The screens in
+// src/activities/pim draw the rows and labels and save the area
+// applySettingChoice() names.
 #include <cstddef>
 #include <cstdint>
 
+#include "PimButtons.h"
 #include "PimSettings.h"
 
 namespace pim::ui {
 
-// Today opens TodayWidgets and TodayTimeline.
 enum class SettingsPage : uint8_t {
   Main,
   Buttons,
   Typing,
-  Today,
-  TodayWidgets,
-  TodayTimeline,
+  AgendaView,
   Weather,
   Security,
   Calendar,
-  AgendaCategories,  // Timeline > Categories: a row per AgendaKind
+  AgendaCategories,  // Agenda view > Categories: a row per AgendaKind
 };
 
 enum class SettingRow : uint8_t {
@@ -41,38 +40,21 @@ enum class SettingRow : uint8_t {
   LeftHold,
   RightTap,
   RightHold,
+  HomeDouble,  // Home's double tap; on the page after Home tap
   // The Typing page (spec pim-text-entry).
   WordList,         // choices are the list files on the card, so the screen offers them
   AutoCapitalise,   // On, Off
   DoubleSpaceStop,  // On, Off
   LearnedWords,     // opens the learned words list
-  Today,            // opens the Today page
-  // The Today page (spec pim-home, pim-timeline): its two sub-pages.
-  TodayWidgets,
-  TodayTimeline,
-  // Today > Widgets: one row per widget, in WidgetKind order; each opens
-  // its own choices (show or hide, move, its option).
-  WidgetDate,
-  WidgetReading,
-  WidgetSchedule,
-  WidgetDueTasks,
-  WidgetRecentNotes,
-  WidgetPinnedNotebooks,
-  WidgetBirthdays,
-  WidgetQuickNote,
-  WidgetWeather,
-  // Today > Timeline: the Agenda's settings until task 25.1.
-  ShowPastEvents,  // On, Off; the Agenda filters (past/future events are ignored)
-  ShowCompletedTasks,
-  ShowNotes,
-  ShowFutureEvents,
-  ShowDueTasks,
-  ShowBirthdays,
+  // The Agenda view page (design D40): a fixed list that never reorders.
+  AgendaView,         // opens the page
+  DaysBack,           // "Past events": None, 1-7 days
+  DaysAhead,          // "Future events"
+  AgendaTasks,        // All, Completed only, Due only
+  ShowNotes,          // On, Off
+  ShowBirthdays,      // On, Off
   TimelineNotebooks,  // opens the notebook picker
-  DaysBack,           // kTimelineDayChoices
-  DaysAhead,
-  ShowWeather,  // On, Off: weather on the next 7 days' headers
-  Weather,      // opens the Weather page
+  ShowWeather,        // On, Off: the day's weather under its date
   // The Weather page (spec pim-weather, area 5).
   WeatherPlaces,       // opens the saved places; shows the default place
   WeatherSource,       // On (this device; the hub's sources are kept), Off
@@ -81,7 +63,6 @@ enum class SettingRow : uint8_t {
   WeatherWet,          // kWeatherPercentChoices: a wet hour in the quick answers
   WeatherTemperature,  // °C, °F
   WeatherWind,         // mph, km/h, m/s
-  Security,            // opens the Security page
   // The Security page (spec pim-security): the screen runs Pin, PrivateRecords and OwnerInfo.
   Pin,             // set, change or remove the PIN
   PrivateRecords,  // show (with the PIN) or hide private records; only with a PIN
@@ -106,7 +87,7 @@ enum class SettingRow : uint8_t {
   CalendarViewWeek,
   CalendarViewBoxes,
   CalendarViewMonth,
-  // Timeline > Categories (owner, 2026-12-16): the screen shows "All" or
+  // Agenda view > Categories (owner, 2026-12-16): the screen shows "All" or
   // the ticked categories, and opens a ticked list of them.
   AgendaCategories,  // opens the Categories page
   CategoriesTasks,   // a row per AgendaKind, in its order
@@ -116,19 +97,10 @@ enum class SettingRow : uint8_t {
 };
 
 constexpr size_t kMaxSettingRows = 11;
-static_assert(static_cast<uint8_t>(SettingRow::WidgetWeather) - static_cast<uint8_t>(SettingRow::WidgetDate) + 1 ==
-                  kWidgetKinds,
-              "a widget row per widget");
-// A widget row's widget, and back.
-inline bool isWidgetRow(const SettingRow row) {
-  return row >= SettingRow::WidgetDate && row <= SettingRow::WidgetWeather;
-}
-inline WidgetKind widgetOfRow(const SettingRow row) {
-  return static_cast<WidgetKind>(static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::WidgetDate));
-}
-inline SettingRow rowOfWidget(const WidgetKind widget) {
-  return static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::WidgetDate) + static_cast<uint8_t>(widget));
-}
+// A Home, Left or Right row's button and press.
+bool isButtonRow(SettingRow row);
+PimButton buttonOfRow(SettingRow row);
+Press pressOfRow(SettingRow row);
 static_assert(static_cast<uint8_t>(SettingRow::CalendarViewMonth) - static_cast<uint8_t>(SettingRow::CalendarViewDay) +
                       1 ==
                   CalendarSettings::kViews,
@@ -162,8 +134,8 @@ constexpr uint8_t kHourChoiceCount = 24;
 // Choices for "refresh every N changes".
 constexpr uint8_t kRefreshEveryChoices[] = {5, 10, 15, 20, 30, 50};
 constexpr uint8_t kRefreshEveryChoiceCount = sizeof(kRefreshEveryChoices);
-// Choices for the Agenda's days back and ahead; above 7 act as 7 until task 25.1.
-constexpr uint16_t kTimelineDayChoices[] = {0, 7, 14, 30, 60, 90, 180, 365};
+// Choices for the Agenda's days back and ahead: None (0), then 1-7 days.
+constexpr uint16_t kTimelineDayChoices[] = {0, 1, 2, 3, 4, 5, 6, 7};
 constexpr uint8_t kTimelineDayChoiceCount = sizeof(kTimelineDayChoices) / sizeof(kTimelineDayChoices[0]);
 // Choices for how old a forecast may get (hours) and for the rain thresholds (%).
 constexpr uint8_t kWeatherStaleChoices[] = {1, 2, 3, 6, 12, 24, 48};
@@ -177,7 +149,8 @@ constexpr uint8_t kWakeLockChoiceCount = 2 + kLockMinuteChoiceCount;
 
 // The page's rows, in order; returns how many were written (at most kMaxSettingRows).
 size_t settingRows(SettingsPage page, const PimSettings& settings, SettingRow (&out)[kMaxSettingRows]);
-// How many choices a row offers; 0 for rows that open another screen.
+// How many choices a row offers; 0 for rows that open another screen. A
+// button row's choices are its buttonChoices() list (PimButtons.h).
 uint8_t settingChoiceCount(SettingRow row);
 // The choice shown as current. For RefreshEvery, DaysBack, DaysAhead, the
 // weather ages and thresholds and WakeLock's minutes, a value not in the

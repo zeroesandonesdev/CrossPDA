@@ -6,6 +6,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimButtons.h>
 #include <PimClipboard.h>
 #include <PimNotebookPicker.h>
 #include <PimReadingLog.h>
@@ -181,8 +182,7 @@ bool PimService::setAppearance(const pim::ui::AppearanceSettings& appearance) {
 
 bool PimService::setHome(const pim::ui::HomeSettings& home) {
   const pim::ui::HomeSettings& now = currentSettings.home;
-  if (home.pinnedNotebooks == now.pinnedNotebooks &&
-      pim::ui::sameTimelineSettings(home.timeline, now.timeline) &&
+  if (home.pinnedNotebooks == now.pinnedNotebooks && pim::ui::sameTimelineSettings(home.timeline, now.timeline) &&
       pim::ui::sameWidgetSettings(home.widgets, now.widgets)) {
     return true;
   }
@@ -194,8 +194,7 @@ bool PimService::setHome(const pim::ui::HomeSettings& home) {
 
 bool PimService::setNavigation(const pim::ui::NavigationSettings& navigation) {
   const pim::ui::NavigationSettings& now = currentSettings.navigation;
-  if (std::memcmp(navigation.actions, now.actions, sizeof(now.actions)) == 0 &&
-      navigation.recentNotebooks == now.recentNotebooks) {
+  if (pim::ui::sameButtonSettings(navigation, now) && navigation.recentNotebooks == now.recentNotebooks) {
     return true;  // each save appends a record, so skip saves that change nothing
   }
   if (!opened || !pim::ui::saveNavigation(pimStore, navigation)) return false;

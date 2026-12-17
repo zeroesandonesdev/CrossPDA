@@ -2,7 +2,32 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
-## 2026-12-17 (pim-apps-ui 24.4: Agenda by category)
+## 2026-12-17 (pim-apps-ui group 25: Settings and button gestures)
+
+- Built by a forked agent under the owner's "groups 24 and 25" approval.
+  Settings tree per D40, Agenda view fixed list (finishes the group 24
+  carry-overs), CrossPoint list screens in the organiser look with a Back
+  row, organiser button lists per D40, Home double tap.
+- Emulator found the Back row missing: on touch boards
+  `UITheme::getMetrics()` sets `buttonHintsHeight` to 0, so the footer
+  was 0 px tall. Fixed with a fixed 48 px band reserved by
+  `UiListActivity`; its tap area starts 12 px down so the last list row
+  is not read as Back.
+- Review (one round), blocking: Home double tap alone was never saved
+  (setNavigation's unchanged check); Launcher Library/Search did nothing
+  (cases removed from runButtonAction). Also fixed: Power Next page needed
+  double click on; Confirm made Home taps wait 350 ms; format (clang-format
+  lives only in .venv, so an earlier run did nothing).
+- Owner decisions: remove Quick note, keep New note; hide Toggle
+  frontlight on boards without one; keep the reader's and organiser's Home
+  pages separate.
+- Default build checked byte for byte against e993cb2f in a worktree: only
+  the version string (branch name) and build time differ.
+- Fixed the 24.4 dates (work was 2026-12-16, first written as 12-17).
+- 1,965 PC tests pass. default 5,454,749 B (unchanged); x4pro 5,938,182 B
+  (+2,752 B), RAM unchanged.
+
+## 2026-12-16 (pim-apps-ui 24.4: Agenda by category)
 
 - Owner request 2026-12-16: filter the Agenda by category per kind, set in
   Settings. Owner answers: birthdays/anniversaries follow Contacts;

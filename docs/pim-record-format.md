@@ -378,10 +378,10 @@ choice for an existing setting needs a new tag.
 | --- | --- | --- | --- |
 | 1 | *(retired)* | `u8` | Was the home screen (0 = Today, 1 = Launcher). The home screen is now always the Launcher: firmware no longer writes this tag and drops it when read. Do not reuse tag 1. |
 | 2 | pinned notebook | `id`, repeated | In the order pinned, at most 8 (spec `pim-navigation` notebook picker; Today's pinned-notebooks widget). Absent = none. |
-| 3–8 | timeline shows: past events, completed tasks, notes created or edited, future events, tasks due, birthdays and anniversaries | `bool` | true (spec `pim-timeline` "What the timeline shows is configurable") |
+| 3–8 | timeline shows: past events, completed tasks, notes created or edited, future events, tasks due, birthdays and anniversaries | `bool` | true (spec `pim-timeline` "What the timeline shows is configurable"). Since the Agenda view (design D40): tags 3 and 6 are kept but not used; tags 4 and 7 are its Tasks choice (both = All, 4 only = Completed only, 7 only = Due only), and both false is read as both true |
 | 9 | timeline notebook | `id`, repeated | The timeline shows only these notebooks and the notebooks below them; at most 16. Absent = every notebook. A notebook that no longer exists is ignored; if none is left, every notebook is shown. |
-| 10 | timeline days back | `u16` | 30, 0–365; a larger value is read as 365 |
-| 11 | timeline days ahead | `u16` | 90, 0–365; a larger value is read as 365 |
+| 10 | Agenda days back ("Past events") | `u16` | 7, 0–7 (0 = None); a larger value (older firmware allowed up to 365) is read as 7 |
+| 11 | Agenda days ahead ("Future events") | `u16` | 7, 0–7 (0 = None); a larger value is read as 7 |
 | 12 | Now block widgets | `bytes` | The shown widgets' ids, top to bottom, each once: 0 = date, clock and battery, 1 = book being read, 2 = schedule, 3 = due tasks, 4 = recent notes, 5 = pinned notebooks, 6 = birthdays this week, 7 = quick note, 8 = weather (the default place's, then rain warnings for outdoor events). Default 0, 1, 2, 3. Always written; empty = no widgets. Ids this firmware doesn't know (a newer one's widgets) are skipped, so writing the area back drops them; a repeated id means the default (spec `pim-home` "Today is a timeline with a Now block") |
 | 13 | schedule widget days | `u8` | 1 (today), 1–7: the days from today it lists |
 | 14 | due tasks widget | `u8` | 1 = today and overdue, 0 = today, 2 = all open tasks, undated ones included |
@@ -392,13 +392,19 @@ choice for an existing setting needs a new tag.
 
 | Tag | Field | Type | Values |
 | --- | --- | --- | --- |
-| 1–6 | button action: Home tap, Home hold, Left tap, Left hold, Right tap, Right hold | `u8` | 0 = None, 1 = Today, 2 = Launcher, 3 = Calendar, 4 = Contacts, 5 = Tasks, 6 = Notes, 7 = Quick note, 8 = Continue reading, 9 = Library, 10 = Previous, 11 = Next, 12 = Jump to today, 13 = Search, 14 = Sync |
+| 1–6 | button action: Home tap, Home hold, Left tap, Left hold, Right tap, Right hold | `u8` | 0 = None, 1 = Agenda (was Today), 2 = Launcher, 3 = Calendar, 4 = Contacts, 5 = Tasks, 6 = Notes, 7 = Quick note, 8 = Open reader (was Continue reading), 9 = Library, 10 = Previous, 11 = Next, 12 = Jump to today, 13 = Search, 14 = Sync, 15 = Refresh screen, 16 = Confirm, 17 = Toggle frontlight, 18 = New task, 19 = New note, 20 = New contact, 21 = New event, 22 = Calculator, 23 = Weather |
 | 7 | recent notebook | `id`, repeated | Picked in the notebook picker, newest first, at most 3. Kept on this device. |
+| 8 | button action: Home double tap | `u8` | As tags 1–6 |
 
 A button field is written only when the user chose an action other than the
-default. Absent = the default: Home tap is Launcher and Home hold is Today; Left
-and Right taps are Previous and Next; holds are None. In the Calendar,
-Left and Right holds turn pages, whatever they are set to.
+default. Absent = the default: Home tap is Launcher, Home double tap is None and
+Home hold is Agenda; Left and Right taps are Previous and Next; holds are None.
+Each button offers a fixed list (design D40; `PimButtons.cpp`): a stored action
+its button no longer offers (3–7, 9 and 12–14 everywhere, 7 = Quick note
+dropped by the owner on 2026-12-17; Agenda (1) on Left and Right; anything but
+Launcher, Agenda, Refresh screen, Confirm, Toggle frontlight, Open reader and
+None on Home; Toggle frontlight (17) on a board without a frontlight) is read
+as the default, and kept until another choice is saved. In the Calendar, Left and Right holds turn pages, whatever they are set to.
 
 **Area 5, weather** (specs `pim-weather`, `pim-home` "Weather source is a
 user setting"):

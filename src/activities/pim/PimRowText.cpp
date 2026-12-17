@@ -45,30 +45,6 @@ const char* calendarViewName(const pim::ui::CalendarViewId view) {
   return tr(STR_PIM_VIEW_MONTH);
 }
 
-const char* widgetName(const pim::ui::WidgetKind widget) {
-  switch (widget) {
-    case pim::ui::WidgetKind::DateClock:
-      return tr(STR_PIM_DATE);
-    case pim::ui::WidgetKind::Reading:
-      return tr(STR_PIM_CONTINUE_READING);
-    case pim::ui::WidgetKind::Schedule:
-      return tr(STR_PIM_CALENDAR);
-    case pim::ui::WidgetKind::DueTasks:
-      return tr(STR_PIM_DUE_TASKS);
-    case pim::ui::WidgetKind::RecentNotes:
-      return tr(STR_PIM_NOTES);
-    case pim::ui::WidgetKind::PinnedNotebooks:
-      return tr(STR_PIM_PINNED);
-    case pim::ui::WidgetKind::Birthdays:
-      return tr(STR_PIM_BIRTHDAYS);
-    case pim::ui::WidgetKind::QuickNote:
-      return tr(STR_PIM_QUICK_NOTE);
-    case pim::ui::WidgetKind::Weather:
-      return tr(STR_PIM_WEATHER);
-  }
-  return "";
-}
-
 void birthdayText(const bool birthday, const char* name, char* out, const size_t size) {
   std::snprintf(out, size, birthday ? tr(STR_PIM_BIRTHDAY_FORMAT) : tr(STR_PIM_ANNIVERSARY_FORMAT), name);
 }

@@ -23,6 +23,9 @@ class UiListActivity : public Activity, protected UiAppHost {
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;
+#if CROSSPDA_PIM
+  void useOrganiserLook() override { organiserLook = true; }
+#endif
 
  protected:
   // Base-owned row action; subclass-registered actions start at ACTION_USER.
@@ -106,4 +109,9 @@ class UiListActivity : public Activity, protected UiAppHost {
 #endif
 
   const bool wantsTouchLongPress;
+#if CROSSPDA_PIM
+  // True in portrait on touch boards when opened from the organiser's Settings.
+  bool organiserLookShown() const;
+  bool organiserLook = false;
+#endif
 };

@@ -138,8 +138,11 @@ class MappedInputManager {
   // screen change. While on, the Home key adds no
   // CrossPoint action (so Home doesn't exit); its raw tap and hold are read
   // below instead. Power-button actions are unchanged.
-  void setOrganiserButtons(bool on) const;
+  // With `doubleTap`, a Home tap waits HomeButtonInput::DOUBLE_TAP_MS for a
+  // second one (design D40); without, it is reported at once.
+  void setOrganiserButtons(bool on, bool doubleTap) const;
   bool wasOrganiserHomeTapped() const { return organiserHomeTapped; }
+  bool wasOrganiserHomeDoubleTapped() const { return organiserHomeDoubleTapped; }
   bool wasOrganiserHomeHeld() const { return organiserHomeHeld; }
 #endif
   bool wasMenuGesture() const;
@@ -210,7 +213,9 @@ class MappedInputManager {
   }
 #if CROSSPDA_PIM
   mutable bool organiserButtons = false;
+  mutable bool organiserDoubleTap = false;
   mutable bool organiserHomeTapped = false;
+  mutable bool organiserHomeDoubleTapped = false;
   mutable bool organiserHomeHeld = false;
 #endif
   mutable bool touchHeldOverrideValid = false;

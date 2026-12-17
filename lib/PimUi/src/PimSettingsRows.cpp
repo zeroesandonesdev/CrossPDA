@@ -14,29 +14,11 @@ static_assert(static_cast<uint8_t>(SettingRow::RightHold) - static_cast<uint8_t>
                   kPimButtonCount * kPressCount,
               "button rows go Home, Left, Right, each tap then hold");
 
-bool isButtonRow(const SettingRow row) { return row >= SettingRow::HomeTap && row <= SettingRow::RightHold; }
-
-PimButton buttonOf(const SettingRow row) {
-  return static_cast<PimButton>((static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::HomeTap)) / 2);
-}
-
-Press pressOf(const SettingRow row) {
-  return static_cast<Press>((static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::HomeTap)) % 2);
-}
-
-// The Agenda filter a Show row sets, or null.
+// The Agenda view's On/Off switches, or null.
 bool* filterOf(const SettingRow row, TimelineSettings& timeline) {
   switch (row) {
-    case SettingRow::ShowPastEvents:
-      return &timeline.pastEvents;
-    case SettingRow::ShowCompletedTasks:
-      return &timeline.completedTasks;
     case SettingRow::ShowNotes:
       return &timeline.notes;
-    case SettingRow::ShowFutureEvents:
-      return &timeline.futureEvents;
-    case SettingRow::ShowDueTasks:
-      return &timeline.dueTasks;
     case SettingRow::ShowBirthdays:
       return &timeline.birthdays;
     case SettingRow::ShowWeather:
@@ -48,6 +30,16 @@ bool* filterOf(const SettingRow row, TimelineSettings& timeline) {
 
 const bool* filterOf(const SettingRow row, const TimelineSettings& timeline) {
   return filterOf(row, const_cast<TimelineSettings&>(timeline));  // only read through
+}
+
+uint8_t buttonChoiceIndex(const SettingRow row, const NavigationSettings& navigation) {
+  ButtonAction choices[kMaxButtonChoices];
+  const size_t count = buttonChoices(buttonOfRow(row), pressOfRow(row), choices);
+  const ButtonAction now = buttonAction(navigation, buttonOfRow(row), pressOfRow(row));
+  for (size_t i = 0; i < count; ++i) {
+    if (choices[i] == now) return static_cast<uint8_t>(i);
+  }
+  return 0;
 }
 
 // The index of the list value nearest `value`.
@@ -62,30 +54,34 @@ uint8_t nearestChoice(const T (&choices)[N], const int value) {
 
 }  // namespace
 
+bool isButtonRow(const SettingRow row) {
+  return (row >= SettingRow::HomeTap && row <= SettingRow::RightHold) || row == SettingRow::HomeDouble;
+}
+
+PimButton buttonOfRow(const SettingRow row) {
+  if (row == SettingRow::HomeDouble) return PimButton::Home;
+  return static_cast<PimButton>((static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::HomeTap)) / 2);
+}
+
+Press pressOfRow(const SettingRow row) {
+  if (row == SettingRow::HomeDouble) return Press::Double;
+  return static_cast<Press>((static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::HomeTap)) % 2);
+}
+
 size_t settingRows(const SettingsPage page, const PimSettings& settings, SettingRow (&out)[kMaxSettingRows]) {
   size_t count = 0;
   if (page == SettingsPage::Buttons) {
-    for (uint8_t row = static_cast<uint8_t>(SettingRow::HomeTap); row <= static_cast<uint8_t>(SettingRow::RightHold);
+    out[count++] = SettingRow::HomeTap;
+    out[count++] = SettingRow::HomeDouble;
+    for (uint8_t row = static_cast<uint8_t>(SettingRow::HomeHold); row <= static_cast<uint8_t>(SettingRow::RightHold);
          ++row) {
       out[count++] = static_cast<SettingRow>(row);
     }
     return count;
   }
-  if (page == SettingsPage::Today) {
-    // Widgets is left out: the Agenda has none (design D40).
-    out[count++] = SettingRow::TodayTimeline;
-    return count;
-  }
-  if (page == SettingsPage::TodayWidgets) {
-    // Shown widgets in their order, then the hidden ones.
-    for (const uint8_t widget : settings.home.widgets.order) {
-      out[count++] = rowOfWidget(static_cast<WidgetKind>(widget));
-    }
-    return count;
-  }
-  if (page == SettingsPage::TodayTimeline) {
-    for (uint8_t row = static_cast<uint8_t>(SettingRow::ShowPastEvents);
-         row <= static_cast<uint8_t>(SettingRow::ShowWeather); ++row) {
+  if (page == SettingsPage::AgendaView) {
+    for (uint8_t row = static_cast<uint8_t>(SettingRow::DaysBack); row <= static_cast<uint8_t>(SettingRow::ShowWeather);
+         ++row) {
       out[count++] = static_cast<SettingRow>(row);
       if (row == static_cast<uint8_t>(SettingRow::TimelineNotebooks)) out[count++] = SettingRow::AgendaCategories;
     }
@@ -135,30 +131,28 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     out[count++] = SettingRow::LearnedWords;
     return count;
   }
-  // The rest sit in Settings' General and Controls (design D37).
+  // Weather and Security are Settings sections of their own, the rest sit
+  // in System and Controls (designs D37, D40).
   out[count++] = SettingRow::Density;
   out[count++] = SettingRow::FullRefresh;
   if (settings.appearance.fullRefresh == FullRefresh::EveryNChanges) out[count++] = SettingRow::RefreshEvery;
   out[count++] = SettingRow::HighlightNotes;
   out[count++] = SettingRow::HighlightNotebook;
-  out[count++] = SettingRow::Today;
+  out[count++] = SettingRow::AgendaView;
   out[count++] = SettingRow::Calendar;
-  out[count++] = SettingRow::Weather;
-  out[count++] = SettingRow::Security;
   assert(count <= kMaxSettingRows);
   return count;
 }
 
 uint8_t settingChoiceCount(const SettingRow row) {
-  if (isButtonRow(row)) return kButtonActionCount;
+  if (isButtonRow(row)) {
+    ButtonAction choices[kMaxButtonChoices];
+    return static_cast<uint8_t>(buttonChoices(buttonOfRow(row), pressOfRow(row), choices));
+  }
   switch (row) {
     case SettingRow::AutoCapitalise:
     case SettingRow::DoubleSpaceStop:
-    case SettingRow::ShowPastEvents:
-    case SettingRow::ShowCompletedTasks:
     case SettingRow::ShowNotes:
-    case SettingRow::ShowFutureEvents:
-    case SettingRow::ShowDueTasks:
     case SettingRow::ShowBirthdays:
     case SettingRow::ShowWeather:
     case SettingRow::WeatherSource:
@@ -183,6 +177,7 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::Density:
     case SettingRow::FullRefresh:
     case SettingRow::DateOrder:
+    case SettingRow::AgendaTasks:
       return 3;
     case SettingRow::RefreshEvery:
       return kRefreshEveryChoiceCount;
@@ -197,9 +192,7 @@ uint8_t settingChoiceCount(const SettingRow row) {
 
 uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
   const AppearanceSettings& appearance = settings.appearance;
-  if (isButtonRow(row)) {
-    return static_cast<uint8_t>(buttonAction(settings.navigation, buttonOf(row), pressOf(row)));
-  }
+  if (isButtonRow(row)) return buttonChoiceIndex(row, settings.navigation);
   switch (row) {
     case SettingRow::Density:
       return static_cast<uint8_t>(appearance.density);
@@ -211,6 +204,11 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return nearestChoice(kTimelineDayChoices, settings.home.timeline.daysBack);
     case SettingRow::DaysAhead:
       return nearestChoice(kTimelineDayChoices, settings.home.timeline.daysAhead);
+    case SettingRow::AgendaTasks: {
+      const TimelineSettings& timeline = settings.home.timeline;
+      if (timeline.completedTasks && !timeline.dueTasks) return 1;
+      return timeline.dueTasks && !timeline.completedTasks ? 2 : 0;
+    }
     case SettingRow::FirstWeekday:
       return static_cast<uint8_t>(static_cast<uint8_t>(appearance.firstWeekday) - 1);
     case SettingRow::DateOrder:
@@ -262,7 +260,9 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
   if (index >= settingChoiceCount(row)) return kAreaAppearance;  // nothing changed; saving is a no-op
   AppearanceSettings& appearance = settings.appearance;
   if (isButtonRow(row)) {
-    setButtonAction(settings.navigation, buttonOf(row), pressOf(row), static_cast<ButtonAction>(index));
+    ButtonAction choices[kMaxButtonChoices];
+    buttonChoices(buttonOfRow(row), pressOfRow(row), choices);
+    setButtonAction(settings.navigation, buttonOfRow(row), pressOfRow(row), choices[index]);
     return kAreaNavigation;
   }
   if (bool* shown = filterOf(row, settings.home.timeline)) {
@@ -275,6 +275,10 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
       return kAreaHome;
     case SettingRow::DaysAhead:
       settings.home.timeline.daysAhead = kTimelineDayChoices[index];
+      return kAreaHome;
+    case SettingRow::AgendaTasks:
+      settings.home.timeline.completedTasks = index != 2;
+      settings.home.timeline.dueTasks = index != 1;
       return kAreaHome;
     case SettingRow::AutoCapitalise:
       settings.typing.autoCapitalise = index == 0;

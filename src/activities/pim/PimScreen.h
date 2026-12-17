@@ -39,6 +39,7 @@ class PimScreen : public Activity, protected UiAppHost {
   // Only the status strip opens the control centre (design D6).
   int controlCentreTapBand() const override { return pim::ui::kStatusStripHeight; }
   bool usesOrganiserButtons() const override { return true; }
+  bool usesOrganiserDoubleTap() const override;
   // Call before the screen is shown: its first draw is a cleaning refresh
   // whatever the refresh setting (after waking, to clear the sleep image).
   void cleanFirstDraw() { cleanFirst = true; }
@@ -186,7 +187,7 @@ class PimScreen : public Activity, protected UiAppHost {
   void newAppointment(uint32_t date, const pim::RecordId& notebook, int start = -1,
                       const pim::RecordId& attachTo = pim::RecordId{});
   // The book read last whose file is still there, as Books' Continue
-  // reading picks it: false if none. Continue reading and Today's reading widget both use it.
+  // reading picks it: false if none. Used by the Open reader action.
   static bool bookBeingRead(std::string& path, std::string& title);
   // With a PIN set, the PIN pad titled `title`; `onRight` runs once the PIN
   // is entered. With none, `onRight` runs at once. Loop task.

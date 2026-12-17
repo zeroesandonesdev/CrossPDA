@@ -2,6 +2,8 @@
 #include <PimSettingsRows.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 #include "../pim_store/StoreFixture.h"
 
 using namespace pim;
@@ -10,30 +12,41 @@ using namespace pim::ui;
 TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 8u);
+  // Design D40: Weather and Security are Settings sections of their own.
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 6u);
   EXPECT_EQ(rows[0], SettingRow::Density);
   EXPECT_EQ(rows[2], SettingRow::HighlightNotes);
   EXPECT_EQ(rows[3], SettingRow::HighlightNotebook);
-  EXPECT_EQ(rows[4], SettingRow::Today);
+  EXPECT_EQ(rows[4], SettingRow::AgendaView);
   EXPECT_EQ(rows[5], SettingRow::Calendar);
-  EXPECT_EQ(rows[6], SettingRow::Weather);
-  EXPECT_EQ(rows[7], SettingRow::Security);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 9u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 7u);
   EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
-  EXPECT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 6u);
-  EXPECT_EQ(rows[5], SettingRow::RightHold);
+  // Home tap, double tap, hold, then Left and Right.
+  ASSERT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 7u);
+  EXPECT_EQ(rows[0], SettingRow::HomeTap);
+  EXPECT_EQ(rows[1], SettingRow::HomeDouble);
+  EXPECT_EQ(rows[2], SettingRow::HomeHold);
+  EXPECT_EQ(rows[6], SettingRow::RightHold);
   ASSERT_EQ(settingRows(SettingsPage::Typing, settings, rows), 4u);
   EXPECT_EQ(rows[0], SettingRow::WordList);
   EXPECT_EQ(rows[3], SettingRow::LearnedWords);
-  ASSERT_EQ(settingRows(SettingsPage::Today, settings, rows), 1u);  // no Widgets: the Agenda has none
-  EXPECT_EQ(rows[0], SettingRow::TodayTimeline);
-  ASSERT_EQ(settingRows(SettingsPage::TodayTimeline, settings, rows), 11u);
-  EXPECT_EQ(rows[0], SettingRow::ShowPastEvents);
-  EXPECT_EQ(rows[6], SettingRow::TimelineNotebooks);
-  EXPECT_EQ(rows[7], SettingRow::AgendaCategories);
-  EXPECT_EQ(rows[9], SettingRow::DaysAhead);
-  EXPECT_EQ(rows[10], SettingRow::ShowWeather);
+  // The Agenda view: D40's fixed list, then Categories after Notebooks (D41).
+  ASSERT_EQ(settingRows(SettingsPage::AgendaView, settings, rows), 8u);
+  EXPECT_EQ(rows[0], SettingRow::DaysBack);
+  EXPECT_EQ(rows[1], SettingRow::DaysAhead);
+  EXPECT_EQ(rows[2], SettingRow::AgendaTasks);
+  EXPECT_EQ(rows[3], SettingRow::ShowNotes);
+  EXPECT_EQ(rows[4], SettingRow::ShowBirthdays);
+  EXPECT_EQ(rows[5], SettingRow::TimelineNotebooks);
+  EXPECT_EQ(rows[6], SettingRow::AgendaCategories);
+  EXPECT_EQ(rows[7], SettingRow::ShowWeather);
+  // Fixed: turning a row off moves nothing.
+  settings.home.timeline.birthdays = false;
+  SettingRow again[kMaxSettingRows];
+  ASSERT_EQ(settingRows(SettingsPage::AgendaView, settings, again), 8u);
+  EXPECT_TRUE(std::equal(rows, rows + 8, again));
+  settings.home.timeline.birthdays = true;
   EXPECT_EQ(settingChoiceCount(SettingRow::AgendaCategories), 0u);  // opens the Categories page
   ASSERT_EQ(settingRows(SettingsPage::AgendaCategories, settings, rows), 4u);
   for (uint8_t kind = 0; kind < kAgendaKinds; ++kind) {
@@ -58,18 +71,6 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   ASSERT_EQ(settingRows(SettingsPage::Weather, settings, rows), 7u);
   EXPECT_EQ(rows[0], SettingRow::WeatherPlaces);
   EXPECT_EQ(rows[6], SettingRow::WeatherWind);
-  // Widgets: shown ones first, in their order.
-  showWidget(settings.home.widgets, WidgetKind::QuickNote, true);
-  moveWidget(settings.home.widgets, WidgetKind::QuickNote, -1);
-  ASSERT_EQ(settingRows(SettingsPage::TodayWidgets, settings, rows), 9u);
-  EXPECT_EQ(rows[0], SettingRow::WidgetDate);
-  EXPECT_EQ(rows[3], SettingRow::WidgetQuickNote);
-  EXPECT_EQ(rows[4], SettingRow::WidgetDueTasks);
-  EXPECT_EQ(rows[5], SettingRow::WidgetRecentNotes);
-  EXPECT_TRUE(isWidgetRow(rows[7]));
-  EXPECT_EQ(widgetOfRow(rows[7]), WidgetKind::Birthdays);
-  EXPECT_EQ(widgetOfRow(rows[8]), WidgetKind::Weather);
-  EXPECT_EQ(rowOfWidget(WidgetKind::Weather), SettingRow::WidgetWeather);
 }
 
 // The Weather page's rows change area 5; the timeline's weather row area 3.
@@ -110,33 +111,64 @@ TEST(PimSettingsRows, WeatherRows) {
   EXPECT_EQ(settings.weather.wind, WindUnit::MetresPerSecond);
 }
 
-// The Today page's timeline rows change area 3's filters and reach.
-TEST(PimSettingsRows, TimelineRows) {
+// The Agenda view's rows change area 3's filters and reach.
+TEST(PimSettingsRows, AgendaViewRows) {
   PimSettings settings;
   EXPECT_EQ(settingChoice(SettingRow::ShowNotes, settings), 0);
   EXPECT_EQ(applySettingChoice(SettingRow::ShowNotes, 1, settings), kAreaHome);
   EXPECT_FALSE(settings.home.timeline.notes);
-  EXPECT_TRUE(settings.home.timeline.pastEvents);
   EXPECT_EQ(settingChoice(SettingRow::ShowNotes, settings), 1);
-  EXPECT_EQ(settingChoice(SettingRow::DaysBack, settings), 3);   // 30
-  EXPECT_EQ(settingChoice(SettingRow::DaysAhead, settings), 5);  // 90
-  EXPECT_EQ(applySettingChoice(SettingRow::DaysAhead, 7, settings), kAreaHome);
-  EXPECT_EQ(settings.home.timeline.daysAhead, 365);
-  settings.home.timeline.daysBack = 100;  // not a choice: the nearest
-  EXPECT_EQ(settingChoice(SettingRow::DaysBack, settings), 5);
-  EXPECT_EQ(settingChoiceCount(SettingRow::Today), 0);
-  EXPECT_EQ(settingChoiceCount(SettingRow::Weather), 0);
-  EXPECT_EQ(settingChoiceCount(SettingRow::TodayWidgets), 0);
-  EXPECT_EQ(settingChoiceCount(SettingRow::WidgetSchedule), 0);
+  // Past and Future events: None, then 1-7 days; 7 by default.
+  EXPECT_EQ(settingChoiceCount(SettingRow::DaysBack), 8);
+  EXPECT_EQ(settingChoice(SettingRow::DaysBack, settings), 7);
+  EXPECT_EQ(settingChoice(SettingRow::DaysAhead, settings), 7);
+  EXPECT_EQ(applySettingChoice(SettingRow::DaysAhead, 0, settings), kAreaHome);
+  EXPECT_EQ(settings.home.timeline.daysAhead, 0);
+  EXPECT_EQ(applySettingChoice(SettingRow::DaysBack, 3, settings), kAreaHome);
+  EXPECT_EQ(settings.home.timeline.daysBack, 3);
+  settings.home.timeline.daysBack = 30;  // older firmware's choice: the nearest
+  EXPECT_EQ(settingChoice(SettingRow::DaysBack, settings), 7);
+  // Tasks: All, Completed only, Due only.
+  EXPECT_EQ(settingChoiceCount(SettingRow::AgendaTasks), 3);
+  EXPECT_EQ(settingChoice(SettingRow::AgendaTasks, settings), 0);
+  EXPECT_EQ(applySettingChoice(SettingRow::AgendaTasks, 1, settings), kAreaHome);
+  EXPECT_TRUE(settings.home.timeline.completedTasks);
+  EXPECT_FALSE(settings.home.timeline.dueTasks);
+  applySettingChoice(SettingRow::AgendaTasks, 2, settings);
+  EXPECT_FALSE(settings.home.timeline.completedTasks);
+  EXPECT_TRUE(settings.home.timeline.dueTasks);
+  EXPECT_EQ(settingChoice(SettingRow::AgendaTasks, settings), 2);
+  applySettingChoice(SettingRow::AgendaTasks, 0, settings);
+  EXPECT_TRUE(settings.home.timeline.completedTasks && settings.home.timeline.dueTasks);
+  EXPECT_EQ(settingChoiceCount(SettingRow::AgendaView), 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::TimelineNotebooks), 0);
 }
 
+// Design D40's button lists: each row offers its button's list.
+TEST(PimSettingsRows, ButtonRowsOfferTheirLists) {
+  PimSettings settings;
+  EXPECT_EQ(settingChoiceCount(SettingRow::HomeTap), 7);
+  EXPECT_EQ(settingChoiceCount(SettingRow::HomeDouble), 7);
+  EXPECT_EQ(settingChoiceCount(SettingRow::HomeHold), 7);
+  EXPECT_EQ(settingChoiceCount(SettingRow::LeftTap), 14);
+  EXPECT_EQ(settingChoiceCount(SettingRow::RightHold), 14);
+  EXPECT_EQ(buttonOfRow(SettingRow::HomeDouble), PimButton::Home);
+  EXPECT_EQ(pressOfRow(SettingRow::HomeDouble), Press::Double);
+  EXPECT_EQ(buttonOfRow(SettingRow::RightHold), PimButton::Right);
+  EXPECT_EQ(pressOfRow(SettingRow::RightHold), Press::Hold);
+  // Home double tap is None (the list's last) until chosen.
+  EXPECT_EQ(settingChoice(SettingRow::HomeDouble, settings), 6);
+  EXPECT_EQ(applySettingChoice(SettingRow::HomeDouble, 4, settings), kAreaNavigation);  // Toggle frontlight
+  EXPECT_EQ(buttonAction(settings.navigation, PimButton::Home, Press::Double), ButtonAction::ToggleFrontlight);
+  EXPECT_EQ(settingChoice(SettingRow::HomeDouble, settings), 4);
+}
+
 TEST(PimSettingsRows, ChoicesRoundTrip) {
-  const SettingRow choosable[] = {SettingRow::Density,        SettingRow::FullRefresh,    SettingRow::RefreshEvery,
-                                  SettingRow::FirstWeekday,   SettingRow::DateOrder,      SettingRow::HomeTap,
-                                  SettingRow::RightHold,      SettingRow::AutoCapitalise, SettingRow::DoubleSpaceStop,
-                                  SettingRow::ShowPastEvents, SettingRow::ShowBirthdays,  SettingRow::DaysBack,
-                                  SettingRow::DaysAhead,      SettingRow::CalendarMonth};
+  const SettingRow choosable[] = {SettingRow::Density,      SettingRow::FullRefresh,    SettingRow::RefreshEvery,
+                                  SettingRow::FirstWeekday, SettingRow::DateOrder,      SettingRow::HomeTap,
+                                  SettingRow::RightHold,    SettingRow::AutoCapitalise, SettingRow::DoubleSpaceStop,
+                                  SettingRow::HomeDouble,   SettingRow::ShowBirthdays,  SettingRow::DaysBack,
+                                  SettingRow::DaysAhead,    SettingRow::AgendaTasks,    SettingRow::CalendarMonth};
   for (const SettingRow row : choosable) {
     for (uint8_t i = 0; i < settingChoiceCount(row); ++i) {
       PimSettings settings;
@@ -153,19 +185,19 @@ TEST(PimSettingsRows, ChoicesRoundTrip) {
 TEST(PimSettingsRows, Areas) {
   PimSettings settings;
   EXPECT_EQ(applySettingChoice(SettingRow::Density, 2, settings), kAreaAppearance);
-  EXPECT_EQ(applySettingChoice(SettingRow::LeftHold, 7, settings), kAreaNavigation);
-  EXPECT_EQ(buttonAction(settings.navigation, PimButton::Left, Press::Hold), ButtonAction::QuickNote);
+  EXPECT_EQ(applySettingChoice(SettingRow::LeftHold, 8, settings), kAreaNavigation);  // the list's New note
+  EXPECT_EQ(buttonAction(settings.navigation, PimButton::Left, Press::Hold), ButtonAction::NewNote);
   EXPECT_EQ(settings.appearance.density, Density::Large);
   EXPECT_EQ(applySettingChoice(SettingRow::AutoCapitalise, 1, settings), kAreaSecurity);
   EXPECT_FALSE(settings.typing.autoCapitalise);
 }
 
 // Spec pim-navigation "Default button actions": Home tap is the Launcher,
-// Home hold is Today.
+// Home hold is the Agenda (the first two of Home's list).
 TEST(PimSettingsRows, HomeButtonDefaults) {
   const PimSettings settings;
-  EXPECT_EQ(settingChoice(SettingRow::HomeTap, settings), static_cast<uint8_t>(ButtonAction::Launcher));
-  EXPECT_EQ(settingChoice(SettingRow::HomeHold, settings), static_cast<uint8_t>(ButtonAction::Today));
+  EXPECT_EQ(settingChoice(SettingRow::HomeTap, settings), 0);
+  EXPECT_EQ(settingChoice(SettingRow::HomeHold, settings), 1);
 }
 
 TEST(PimSettingsRows, RefreshEveryNearest) {
@@ -180,7 +212,7 @@ TEST(PimSettingsRows, ChoicesSurviveRestart) {
   {
     store_test::Device::Session s(device);
     PimSettings settings = loadSettings(s.store);
-    applySettingChoice(SettingRow::LeftHold, static_cast<uint8_t>(ButtonAction::QuickNote), settings);
+    applySettingChoice(SettingRow::LeftHold, 11, settings);  // the list's Calculator
     applySettingChoice(SettingRow::DateOrder, 2, settings);
     ASSERT_TRUE(saveNavigation(s.store, settings.navigation));
     ASSERT_TRUE(saveAppearance(s.store, settings.appearance));
@@ -188,7 +220,7 @@ TEST(PimSettingsRows, ChoicesSurviveRestart) {
   store_test::Device::Session s(device);
   const PimSettings loaded = loadSettings(s.store);
   EXPECT_EQ(loaded.appearance.dateOrder, DateOrder::YearMonthDay);
-  EXPECT_EQ(buttonAction(loaded.navigation, PimButton::Left, Press::Hold), ButtonAction::QuickNote);
+  EXPECT_EQ(buttonAction(loaded.navigation, PimButton::Left, Press::Hold), ButtonAction::Calculator);
 }
 
 // Lock on wake: Off, every wake, then the minutes; a saved value not in

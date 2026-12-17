@@ -9,10 +9,10 @@
 #include "PimScreen.h"
 
 // The organiser's own settings pages (Settings > Organiser, Organiser
-// buttons, Typing), saved in the store. Rows with choices open a popup;
-// Notebook for highlights opens the notebook picker. The static helpers
-// also serve the organiser rows shown in Settings' General and Controls
-// (design D37).
+// buttons, Typing, Agenda view, Weather, Security, Calendar), saved in the
+// store. Rows with choices open a popup; Notebook for highlights opens the
+// notebook picker. The static helpers also serve the Organiser buttons and
+// Typing rows shown in Settings > Controls and General (design D40).
 class PimSettingsScreen final : public PimScreen {
  public:
   PimSettingsScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::SettingsPage page);
@@ -21,9 +21,8 @@ class PimSettingsScreen final : public PimScreen {
   static const char* rowLabel(pim::ui::SettingRow row);
   // The current choice's text, in `buffer` when it has to be built.
   static const char* currentChoice(pim::ui::SettingRow row, char (&buffer)[kChoiceTextSize]);
-  // Rows that open a page (Organiser buttons, Typing, Learned words, Today
-  // and its two sub-pages, Calendar, Weather, Security) open it; false for
-  // other rows.
+  // Rows that open a page (Organiser buttons, Typing, Learned words, Agenda
+  // view, Calendar, Categories, weather places) open it; false for other rows.
   static bool openPage(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::SettingRow row);
   // The row's choices in `screen`'s popup; `onChoice` runs on the loop task.
   static void showChoices(PimScreen& screen, pim::ui::SettingRow row, std::function<void(int)> onChoice);
@@ -47,14 +46,9 @@ class PimSettingsScreen final : public PimScreen {
   void pickWordList();
   // Loop task: the highlights notebook's name for its row.
   void loadNotebookNames();
-  // Today > Widgets and Today > Timeline (owner, 2026-12-11): a widget's
-  // choices, and the timeline's notebooks. Changes are saved at once.
-  void chooseWidgetAction(pim::ui::WidgetKind widget);
-  static const char* widgetValue(pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]);
-  void chooseWidgetOption(pim::ui::WidgetKind widget);
-  static const char* widgetOption(pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]);
+  // Agenda view > Notebooks: the notebooks shown. Saved at once.
   void chooseTimelineNotebooks();
-  // Timeline > Categories: page `page` of a kind's ticked list, line
+  // Agenda view > Categories: page `page` of a kind's ticked list, line
   // `current` highlighted.
   void chooseAgendaCategories(pim::ui::AgendaKind kind, size_t page, int current);
   // Loop task: the Categories rows' text.
@@ -69,8 +63,8 @@ class PimSettingsScreen final : public PimScreen {
 
   pim::ui::SettingsPage page;
   // Read by the render task under RenderLock.
-  pim::PString highlightNotebookName;  // the chosen notebook, or the default one
-  pim::PString notebooksText;          // empty: every notebook
+  pim::PString highlightNotebookName;                  // the chosen notebook, or the default one
+  pim::PString notebooksText;                          // empty: every notebook
   pim::PString categoriesText[pim::ui::kAgendaKinds];  // by AgendaKind; empty: every category
 };
 

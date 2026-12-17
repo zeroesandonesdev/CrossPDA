@@ -76,12 +76,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Buttons);
     case PimNavigation::kScreenTypingSettings:
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Typing);
-    case PimNavigation::kScreenTodaySettings:
-      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Today);
-    case PimNavigation::kScreenTodayWidgets:
-      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::TodayWidgets);
-    case PimNavigation::kScreenTodayTimeline:
-      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::TodayTimeline);
+    case PimNavigation::kScreenAgendaView:
+      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::AgendaView);
     case PimNavigation::kScreenAgenda:
       return std::make_unique<AgendaScreen>(renderer, mappedInput, entry.anchor);
     case PimNavigation::kScreenWeatherPlaces:

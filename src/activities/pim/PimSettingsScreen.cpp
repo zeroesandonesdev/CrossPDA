@@ -66,46 +66,25 @@ const char* labelOf(const SettingRow row) {
       return tr(STR_PIM_RIGHT_TAP);
     case SettingRow::RightHold:
       return tr(STR_PIM_RIGHT_HOLD);
-    case SettingRow::Today:
-      return tr(STR_PIM_TODAY);
-    case SettingRow::TodayWidgets:
-      return tr(STR_PIM_WIDGETS);
-    case SettingRow::TodayTimeline:
-      return tr(STR_PIM_TIMELINE);
-    case SettingRow::WidgetDate:
-    case SettingRow::WidgetReading:
-    case SettingRow::WidgetSchedule:
-    case SettingRow::WidgetDueTasks:
-    case SettingRow::WidgetRecentNotes:
-    case SettingRow::WidgetPinnedNotebooks:
-    case SettingRow::WidgetBirthdays:
-    case SettingRow::WidgetQuickNote:
-    case SettingRow::WidgetWeather:
-      return pim_rows::widgetName(pim::ui::widgetOfRow(row));
-    case SettingRow::ShowPastEvents:
+    case SettingRow::HomeDouble:
+      return tr(STR_PIM_HOME_DOUBLE_TAP);
+    case SettingRow::AgendaView:
+      return tr(STR_PIM_AGENDA_VIEW);
+    case SettingRow::DaysBack:
       return tr(STR_PIM_PAST_EVENTS);
-    case SettingRow::ShowCompletedTasks:
-      return tr(STR_PIM_COMPLETED_TASKS);
+    case SettingRow::DaysAhead:
+      return tr(STR_PIM_FUTURE_EVENTS);
+    case SettingRow::AgendaTasks:
+      return tr(STR_PIM_TASKS);
     case SettingRow::ShowNotes:
       return tr(STR_PIM_EDITED_NOTES);
-    case SettingRow::ShowFutureEvents:
-      return tr(STR_PIM_FUTURE_EVENTS);
-    case SettingRow::ShowDueTasks:
-      return tr(STR_PIM_DUE_TASKS);
     case SettingRow::ShowBirthdays:
       return tr(STR_PIM_BIRTHDAYS);
     case SettingRow::TimelineNotebooks:
       return tr(STR_PIM_NOTEBOOKS);
-    case SettingRow::DaysBack:
-      return tr(STR_PIM_DAYS_BACK);
-    case SettingRow::DaysAhead:
-      return tr(STR_PIM_DAYS_AHEAD);
-    case SettingRow::Weather:
     case SettingRow::ShowWeather:
     case SettingRow::WeatherSource:
       return tr(STR_PIM_WEATHER);
-    case SettingRow::Security:
-      return tr(STR_PIM_SECURITY);
     case SettingRow::Pin:
       return tr(STR_PIM_PIN);
     case SettingRow::PrivateRecords:
@@ -178,46 +157,43 @@ const char* hourLabel(const uint8_t hour, char (&buffer)[PimSettingsScreen::kCho
   return buffer;
 }
 
-bool weatherOff() { return PIM_SERVICE.settings().weather.source == pim::ui::WeatherSource::Off; }
-
-// The schedule widget's choices, in days: today, or a week.
-constexpr uint8_t kScheduleDayChoices[] = {1, 7};
-
-// Indexed by pim::ui::ButtonAction.
-const char* actionLabel(const uint8_t action) {
-  switch (static_cast<pim::ui::ButtonAction>(action)) {
-    case pim::ui::ButtonAction::None:
+// An action's name in the button menus.
+const char* actionLabel(const pim::ui::ButtonAction action) {
+  using pim::ui::ButtonAction;
+  switch (action) {
+    case ButtonAction::None:
       return tr(STR_NONE_OPT);
-    case pim::ui::ButtonAction::Today:
-      return tr(STR_PIM_TODAY);
-    case pim::ui::ButtonAction::Launcher:
+    case ButtonAction::Today:
+      return tr(STR_PIM_AGENDA);
+    case ButtonAction::Launcher:
       return tr(STR_PIM_LAUNCHER);
-    case pim::ui::ButtonAction::Calendar:
-      return tr(STR_PIM_CALENDAR);
-    case pim::ui::ButtonAction::Contacts:
-      return tr(STR_PIM_CONTACTS);
-    case pim::ui::ButtonAction::Tasks:
-      return tr(STR_PIM_TASKS);
-    case pim::ui::ButtonAction::Notes:
-      return tr(STR_PIM_NOTES);
-    case pim::ui::ButtonAction::QuickNote:
-      return tr(STR_PIM_QUICK_NOTE);
-    case pim::ui::ButtonAction::ContinueReading:
-      return tr(STR_PIM_CONTINUE_READING);
-    case pim::ui::ButtonAction::Library:
-      return tr(STR_LIBRARY);
-    case pim::ui::ButtonAction::Previous:
+    case ButtonAction::ContinueReading:
+      return tr(STR_PIM_OPEN_READER);
+    case ButtonAction::Previous:
       return tr(STR_PIM_PREVIOUS);
-    case pim::ui::ButtonAction::Next:
+    case ButtonAction::Next:
       return tr(STR_PIM_NEXT);
-    case pim::ui::ButtonAction::JumpToToday:
-      return tr(STR_PIM_JUMP_TO_TODAY);
-    case pim::ui::ButtonAction::Search:
-      return tr(STR_SEARCH);
-    case pim::ui::ButtonAction::Sync:
-      return tr(STR_PIM_SYNC);
+    case ButtonAction::RefreshScreen:
+      return tr(STR_PIM_REFRESH_SCREEN);
+    case ButtonAction::Confirm:
+      return tr(STR_CONFIRM);
+    case ButtonAction::ToggleFrontlight:
+      return tr(STR_PIM_TOGGLE_FRONTLIGHT);
+    case ButtonAction::NewTask:
+      return tr(STR_PIM_NEW_TASK);
+    case ButtonAction::NewNote:
+      return tr(STR_PIM_NEW_NOTE);
+    case ButtonAction::NewContact:
+      return tr(STR_PIM_NEW_CONTACT);
+    case ButtonAction::NewEvent:
+      return tr(STR_PIM_NEW_EVENT);
+    case ButtonAction::Calculator:
+      return tr(STR_PIM_CALCULATOR);
+    case ButtonAction::Weather:
+      return tr(STR_PIM_WEATHER);
+    default:  // no longer offered (design D40)
+      return "";
   }
-  return "";
 }
 
 // A word list's name: the two English lists by name, others as their file.
@@ -229,19 +205,23 @@ const char* wordListLabel(const pim::PString& name) {
 
 // The text of choice `index` of `row`, in `buffer` when it has to be built.
 const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)[PimSettingsScreen::kChoiceTextSize]) {
-  if (row >= SettingRow::HomeTap && row <= SettingRow::RightHold) return actionLabel(index);
+  if (pim::ui::isButtonRow(row)) {
+    pim::ui::ButtonAction choices[pim::ui::kMaxButtonChoices];
+    const size_t count = pim::ui::buttonChoices(pim::ui::buttonOfRow(row), pim::ui::pressOfRow(row), choices);
+    return index < count ? actionLabel(choices[index]) : "";
+  }
   switch (row) {
     case SettingRow::AutoCapitalise:
     case SettingRow::DoubleSpaceStop:
-    case SettingRow::ShowPastEvents:
-    case SettingRow::ShowCompletedTasks:
     case SettingRow::ShowNotes:
-    case SettingRow::ShowFutureEvents:
-    case SettingRow::ShowDueTasks:
     case SettingRow::ShowBirthdays:
     case SettingRow::ShowWeather:
     case SettingRow::WeatherSource:
       return index == 0 ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
+    case SettingRow::AgendaTasks: {
+      const char* shown[] = {tr(STR_PIM_ALL), tr(STR_PIM_COMPLETED_ONLY), tr(STR_PIM_DUE_ONLY)};
+      return shown[index];
+    }
     case SettingRow::ReadingBarPosition:
       return index == 0 ? tr(STR_BOTTOM) : tr(STR_TOP);
     case SettingRow::CalendarDayStarts:
@@ -278,9 +258,13 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
       return buffer;
     }
     case SettingRow::DaysBack:
-    case SettingRow::DaysAhead:
-      std::snprintf(buffer, sizeof(buffer), "%u", static_cast<unsigned>(pim::ui::kTimelineDayChoices[index]));
+    case SettingRow::DaysAhead: {
+      const unsigned days = pim::ui::kTimelineDayChoices[index];
+      if (days == 0) return tr(STR_NONE_OPT);
+      if (days == 1) return tr(STR_PIM_ONE_DAY);
+      std::snprintf(buffer, sizeof(buffer), tr(STR_PIM_DAYS_FORMAT), days);
       return buffer;
+    }
     case SettingRow::HighlightNotes:
       return index == 0 ? tr(STR_PIM_ONE_PER_BOOK) : tr(STR_PIM_ONE_PER_HIGHLIGHT);
     case SettingRow::Density: {
@@ -326,20 +310,8 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
     case SettingRow::LearnedWords:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenLearnedWords);
       return true;
-    case SettingRow::Today:
-      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTodaySettings);
-      return true;
-    case SettingRow::TodayWidgets:
-      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTodayWidgets);
-      return true;
-    case SettingRow::TodayTimeline:
-      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenTodayTimeline);
-      return true;
-    case SettingRow::Weather:
-      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherSettings);
-      return true;
-    case SettingRow::Security:
-      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSecuritySettings);
+    case SettingRow::AgendaView:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenAgendaView);
       return true;
     case SettingRow::Calendar:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenCalendarSettings);
@@ -365,7 +337,7 @@ void PimSettingsScreen::showChoices(PimScreen& screen, const SettingRow row, std
       std::max({pim::ui::kRefreshEveryChoiceCount, pim::ui::kTimelineDayChoiceCount, pim::ui::kWeatherStaleChoiceCount,
                 pim::ui::kWeatherPercentChoiceCount, pim::ui::kWakeLockChoiceCount, pim::ui::kHourChoiceCount});
   char buffers[kBuilt][kChoiceTextSize];
-  const char* labels[std::max(pim::ui::kButtonActionCount, kBuilt)];
+  const char* labels[std::max<size_t>(pim::ui::kMaxButtonChoices, kBuilt)];
   for (uint8_t i = 0; i < count; ++i) {
     labels[i] = choiceText(row, i, buffers[i < kBuilt ? i : 0]);
   }
@@ -383,12 +355,8 @@ const char* PimSettingsScreen::title() const {
       return tr(STR_PIM_ORGANISER_BUTTONS);
     case pim::ui::SettingsPage::Typing:
       return tr(STR_PIM_TYPING);
-    case pim::ui::SettingsPage::Today:
-      return tr(STR_PIM_TODAY);
-    case pim::ui::SettingsPage::TodayWidgets:
-      return tr(STR_PIM_WIDGETS);
-    case pim::ui::SettingsPage::TodayTimeline:
-      return tr(STR_PIM_TIMELINE);
+    case pim::ui::SettingsPage::AgendaView:
+      return tr(STR_PIM_AGENDA_VIEW);
     case pim::ui::SettingsPage::Weather:
       return tr(STR_PIM_WEATHER);
     case pim::ui::SettingsPage::Security:
@@ -425,8 +393,6 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
       items[i].value = highlightNotebookName.c_str();
     } else if (rows[i] == SettingRow::WordList) {
       items[i].value = wordListLabel(settings.typing.wordList);
-    } else if (pim::ui::isWidgetRow(rows[i])) {
-      items[i].value = widgetValue(pim::ui::widgetOfRow(rows[i]), values[i]);
     } else if (rows[i] == SettingRow::TimelineNotebooks) {
       items[i].value = notebooksText.empty() ? tr(STR_PIM_ALL) : notebooksText.c_str();
     } else if (pim::ui::isCategoriesRow(rows[i])) {
@@ -482,10 +448,6 @@ void PimSettingsScreen::openRow(const SettingRow row) {
   }
   if (row == SettingRow::WordList) {
     pickWordList();
-    return;
-  }
-  if (pim::ui::isWidgetRow(row)) {
-    chooseWidgetAction(pim::ui::widgetOfRow(row));
     return;
   }
   if (row == SettingRow::TimelineNotebooks) {
@@ -691,98 +653,6 @@ void PimSettingsScreen::pickWordList() {
               });
 }
 
-// Show or hide, move up or down, and the widget's own option.
-void PimSettingsScreen::chooseWidgetAction(const pim::ui::WidgetKind widget) {
-  using pim::ui::WidgetKind;
-  enum Act : uint8_t { kToggle, kUp, kDown, kOption };
-  const pim::ui::WidgetSettings& now = PIM_SERVICE.settings().home.widgets;
-  const bool shown = pim::ui::widgetShown(now, widget);
-  // With weather off, its widget can't be turned on (spec pim-home).
-  if (widget == WidgetKind::Weather && !shown && weatherOff()) return;
-  uint8_t at = 0;
-  while (at < now.shownCount && now.order[at] != static_cast<uint8_t>(widget)) ++at;
-  std::array<Act, 4> acts{};
-  const char* labels[4];
-  char option[kChoiceTextSize];
-  int count = 0;
-  acts[count] = kToggle;
-  labels[count++] = shown ? tr(STR_HIDE) : tr(STR_SHOW);
-  if (shown && at > 0) {
-    acts[count] = kUp;
-    labels[count++] = tr(STR_PIM_MOVE_UP);
-  }
-  if (shown && at + 1 < now.shownCount) {
-    acts[count] = kDown;
-    labels[count++] = tr(STR_PIM_MOVE_DOWN);
-  }
-  if (widget == WidgetKind::Schedule || widget == WidgetKind::DueTasks) {
-    acts[count] = kOption;
-    labels[count++] = widgetOption(widget, option);
-  }
-  showOptions(pim_rows::widgetName(widget), labels, count, 0, [this, widget, acts, count](const int action) {
-    if (action < 0 || action >= count) return;
-    pim::ui::HomeSettings home = PIM_SERVICE.settings().home;
-    switch (acts[action]) {
-      case kToggle:
-        pim::ui::showWidget(home.widgets, widget, !pim::ui::widgetShown(home.widgets, widget));
-        break;
-      case kUp:
-      case kDown:
-        pim::ui::moveWidget(home.widgets, widget, acts[action] == kUp ? -1 : 1);
-        break;
-      case kOption:
-        chooseWidgetOption(widget);
-        return;
-    }
-    if (!PIM_SERVICE.setHome(home)) LOG_ERR("PIM", "Setting not saved");
-    requestUpdate();
-  });
-}
-
-// Off, or On (the schedule and due tasks widgets: their choice).
-const char* PimSettingsScreen::widgetValue(const pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]) {
-  if (widget == pim::ui::WidgetKind::Weather && weatherOff()) return tr(STR_DISABLED);
-  if (!pim::ui::widgetShown(PIM_SERVICE.settings().home.widgets, widget)) return tr(STR_STATE_OFF);
-  if (widget == pim::ui::WidgetKind::Schedule || widget == pim::ui::WidgetKind::DueTasks) {
-    return widgetOption(widget, buffer);
-  }
-  return tr(STR_STATE_ON);
-}
-
-const char* PimSettingsScreen::widgetOption(const pim::ui::WidgetKind widget, char (&buffer)[kChoiceTextSize]) {
-  const pim::ui::WidgetSettings& widgets = PIM_SERVICE.settings().home.widgets;
-  if (widget == pim::ui::WidgetKind::Schedule) {
-    return widgets.scheduleDays > 1 ? tr(STR_PIM_VIEW_WEEK) : tr(STR_PIM_TODAY);
-  }
-  const char* modes[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TODAY_AND_OVERDUE), tr(STR_PIM_OPEN_TASKS)};
-  std::snprintf(buffer, sizeof(buffer), "%s", modes[static_cast<uint8_t>(widgets.dueTasks) % 3]);
-  return buffer;
-}
-
-void PimSettingsScreen::chooseWidgetOption(const pim::ui::WidgetKind widget) {
-  const pim::ui::WidgetSettings& widgets = PIM_SERVICE.settings().home.widgets;
-  if (widget == pim::ui::WidgetKind::Schedule) {
-    const char* labels[] = {tr(STR_PIM_TODAY), tr(STR_PIM_VIEW_WEEK)};
-    showOptions(pim_rows::widgetName(widget), labels, 2, widgets.scheduleDays > 1 ? 1 : 0, [this](const int choice) {
-      if (choice < 0 || choice > 1) return;
-      pim::ui::HomeSettings home = PIM_SERVICE.settings().home;
-      home.widgets.scheduleDays = kScheduleDayChoices[choice];
-      if (!PIM_SERVICE.setHome(home)) LOG_ERR("PIM", "Setting not saved");
-      requestUpdate();
-    });
-    return;
-  }
-  const char* labels[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TODAY_AND_OVERDUE), tr(STR_PIM_OPEN_TASKS)};
-  showOptions(pim_rows::widgetName(widget), labels, 3, static_cast<uint8_t>(widgets.dueTasks),
-              [this](const int choice) {
-                if (choice < 0 || choice > 2) return;
-                pim::ui::HomeSettings home = PIM_SERVICE.settings().home;
-                home.widgets.dueTasks = static_cast<pim::ui::DueTasksShown>(choice);
-                if (!PIM_SERVICE.setHome(home)) LOG_ERR("PIM", "Setting not saved");
-                requestUpdate();
-              });
-}
-
 // All clears the list; Notebooks opens the picker, and the notebook picked
 // is added, or taken out if it was in the list.
 void PimSettingsScreen::chooseTimelineNotebooks() {
@@ -899,8 +769,8 @@ void PimSettingsScreen::chooseAgendaCategories(const pim::ui::AgendaKind kind, c
                 if (choice < 0 || static_cast<size_t>(choice) >= count) return;
                 const FilterLine line = lines[choice];
                 if (line.kind == FilterLine::Kind::Previous || line.kind == FilterLine::Kind::Next) {
-                  chooseAgendaCategories(kind, line.kind == FilterLine::Kind::Next ? page + 1 : (page > 0 ? page - 1 : 0),
-                                         0);
+                  chooseAgendaCategories(kind,
+                                         line.kind == FilterLine::Kind::Next ? page + 1 : (page > 0 ? page - 1 : 0), 0);
                   return;
                 }
                 pim::ui::HomeSettings home = PIM_SERVICE.settings().home;

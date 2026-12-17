@@ -14,6 +14,7 @@
 #include <PimDateFormat.h>
 #include <PimEventEdit.h>
 #include <PimNoteEdit.h>
+#include <PimNotebookPicker.h>
 #include <PimStatusStrip.h>
 #include <PimTrash.h>
 
@@ -26,6 +27,7 @@
 #include <vector>
 
 #include "CrossPointSettings.h"
+#include "FrontlightToggle.h"
 #include "NotebookPickerScreen.h"
 #include "PimDeviceTime.h"
 #include "PimEditorActivity.h"
@@ -680,6 +682,13 @@ void PimScreen::goBack() {
 
 bool PimScreen::backEnabled() const { return historyBehind || openedOver; }
 
+bool PimScreen::usesOrganiserDoubleTap() const {
+  // Confirm does nothing on organiser screens, so Home taps need not wait for it.
+  const auto action =
+      pim::ui::buttonAction(PIM_SERVICE.settings().navigation, pim::ui::PimButton::Home, pim::ui::Press::Double);
+  return action != pim::ui::ButtonAction::None && action != pim::ui::ButtonAction::Confirm;
+}
+
 pim::ui::ButtonAction PimScreen::pressedButtonAction() {
   using pim::ui::PimButton;
   using pim::ui::Press;
@@ -688,9 +697,18 @@ pim::ui::ButtonAction PimScreen::pressedButtonAction() {
   // reader's front-button remapping doesn't touch.
   PimButton button;
   Press press;
-  if (mappedInput.wasOrganiserHomeTapped() || mappedInput.wasOrganiserHomeHeld()) {
+  // Power set to Page turn turns the page here too, as in the reader
+  // (ReaderUtils.h); Refresh screen and the frontlight are handled in main.cpp.
+  if (mappedInput.homeButtonAction() == HomeButtonAction::NextPage ||
+      (SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::PAGE_TURN && mappedInput.wasPowerSingleClick())) {
+    return pim::ui::ButtonAction::Next;
+  }
+  if (mappedInput.wasOrganiserHomeTapped() || mappedInput.wasOrganiserHomeHeld() ||
+      mappedInput.wasOrganiserHomeDoubleTapped()) {
     button = PimButton::Home;
-    press = mappedInput.wasOrganiserHomeHeld() ? Press::Hold : Press::Tap;
+    press = mappedInput.wasOrganiserHomeHeld()           ? Press::Hold
+            : mappedInput.wasOrganiserHomeDoubleTapped() ? Press::Double
+                                                         : Press::Tap;
   } else if (mappedInput.wasLongPressed(Button::Up, pim::ui::kButtonHoldMs)) {
     button = PimButton::Left;
     press = Press::Hold;
@@ -715,7 +733,7 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
   LOG_DBG("PIM", "Button action %u", static_cast<unsigned>(action));
   // Opened over another activity: only what stays on this screen.
   if (openedOver && action != ButtonAction::Previous && action != ButtonAction::Next &&
-      action != ButtonAction::JumpToToday) {
+      action != ButtonAction::RefreshScreen && action != ButtonAction::ToggleFrontlight) {
     return;
   }
   if (onButtonAction(action)) return;
@@ -740,9 +758,6 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       PimNavigation::openApp(renderer, mappedInput, slot);
       return;
     }
-    case ButtonAction::QuickNote:
-      if (PIM_SERVICE.isOpen()) newNote(PIM_SERVICE.store().defaultNotebook());
-      return;
     case ButtonAction::ContinueReading: {
       app.clearTapFlash();
       std::string path;
@@ -754,11 +769,49 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       }
       return;
     }
-    case ButtonAction::Library:
+    case ButtonAction::RefreshScreen: {
+      RenderLock lock;
+      renderer.displayBuffer(HalDisplay::HALF_REFRESH);
+      return;
+    }
+    case ButtonAction::ToggleFrontlight:
+      toggleFrontlight();
+      return;
+    case ButtonAction::NewTask:
+      if (PIM_SERVICE.isOpen()) newTask(pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()));
+      return;
+    case ButtonAction::NewNote:
+      if (PIM_SERVICE.isOpen()) newNote(pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()));
+      return;
+    case ButtonAction::NewEvent: {
+      uint32_t today = 0;
+      uint32_t seconds = 0;
+      if (PIM_SERVICE.isOpen() && PIM_SERVICE.localNow(today, seconds)) {
+        newAppointment(today, pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()));
+      }
+      return;
+    }
+    case ButtonAction::NewContact:
+      if (!PIM_SERVICE.isOpen()) return;
+      newContact(pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()), [this](const pim::RecordId& id) {
+        PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenContactView, AppSlot::Contacts, id);
+      });
+      return;
+    case ButtonAction::Calculator:
+      if (name == "PimCalculator") return;  // already here: no second history entry
+      app.clearTapFlash();
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenCalculator);
+      return;
+    case ButtonAction::Weather:
+      if (name == "PimWeather") return;
+      app.clearTapFlash();
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeather);
+      return;
+    case ButtonAction::Library:  // the Launcher's action bar
       app.clearTapFlash();
       activityManager.goToLibrary();
       return;
-    case ButtonAction::Search:
+    case ButtonAction::Search:  // the Launcher's action bar
       startSearch(searchRoleOf(appSlot()));
       return;
     default:

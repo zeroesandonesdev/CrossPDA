@@ -7,16 +7,113 @@
 #include <PimFrameLayout.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
+#include <cstring>
 
+#include "CrossPointSettings.h"
 #include "PimNavigation.h"
 #include "PimSettingsScreen.h"
+#include "SettingsList.h"
 
 namespace fui = freeink::ui;
 
 namespace {
 constexpr int16_t kRowHeight = pim::ui::kMinTouchSize;
+
+// CrossPoint rows whose choices are the owner's lists (design D40).
+enum Limited : uint8_t { kNotLimited, kShortPower, kDoublePower, kNextGesture, kPreviousGesture };
+using CPS = CrossPointSettings;
+// Stored values, in the owner's order.
+constexpr uint8_t kPowerValues[] = {CPS::PWR_FRONTLIGHT, CPS::SLEEP,       CPS::PAGE_TURN,
+                                    CPS::FORCE_REFRESH,  CPS::PWR_CONFIRM, CPS::IGNORE};
+constexpr uint8_t kGestureValues[] = {CPS::TAP_ONLY, CPS::SWIPE_ONLY, CPS::TAP_AND_SWIPE,
+                                      CPS::PAGE_TURN_GESTURE_DISABLED};
+constexpr size_t kMaxLimited = sizeof(kPowerValues);
+
+uint8_t limitedOf(const SettingInfo& setting) {
+  if (setting.key == nullptr) return kNotLimited;
+  if (std::strcmp(setting.key, "shortPwrBtn") == 0) return kShortPower;
+  if (std::strcmp(setting.key, "doublePwrBtn") == 0) return kDoublePower;
+  if (std::strcmp(setting.key, "pageTurnGesture") == 0) return kNextGesture;
+  if (std::strcmp(setting.key, "previousPageGesture") == 0) return kPreviousGesture;
+  return kNotLimited;
+}
+
+bool isPower(const uint8_t limited) { return limited == kShortPower || limited == kDoublePower; }
+
+uint8_t& storedValue(const uint8_t limited) {
+  switch (limited) {
+    case kShortPower:
+      return SETTINGS.shortPwrBtn;
+    case kDoublePower:
+      return SETTINGS.doublePwrBtn;
+    case kNextGesture:
+      return SETTINGS.pageTurnGesture;
+    default:
+      return SETTINGS.previousPageGesture;
+  }
+}
+
+const char* limitedLabel(const uint8_t limited, const uint8_t value) {
+  if (isPower(limited)) {
+    switch (value) {
+      case CPS::PWR_FRONTLIGHT:
+        return tr(STR_PIM_TOGGLE_FRONTLIGHT);
+      case CPS::SLEEP:
+        return tr(STR_SLEEP);
+      case CPS::PAGE_TURN:
+        return tr(STR_PIM_NEXT_PAGE);
+      case CPS::FORCE_REFRESH:
+        return tr(STR_PIM_REFRESH_SCREEN);
+      case CPS::PWR_CONFIRM:
+        return tr(STR_CONFIRM);
+      case CPS::IGNORE:
+        return tr(STR_NONE_OPT);
+      default:
+        return nullptr;
+    }
+  }
+  switch (value) {
+    case CPS::TAP_ONLY:
+      return tr(STR_PIM_TAP);
+    case CPS::SWIPE_ONLY:
+      return tr(STR_PIM_SWIPE);
+    case CPS::TAP_AND_SWIPE:
+      return tr(STR_PIM_TAP_OR_SWIPE);
+    case CPS::PAGE_TURN_GESTURE_DISABLED:
+      return tr(STR_NONE_OPT);
+    default:
+      return nullptr;
+  }
+}
+
+// The owner's values this board offers, in order.
+size_t limitedValues(const uint8_t limited, uint8_t (&out)[kMaxLimited]) {
+  if (!isPower(limited)) {
+    for (size_t i = 0; i < sizeof(kGestureValues); ++i) out[i] = kGestureValues[i];
+    return sizeof(kGestureValues);
+  }
+  const std::vector<ShortPowerButtonOption> options =
+      limited == kShortPower ? shortPowerButtonOptions() : doublePowerButtonOptions();
+  size_t count = 0;
+  for (const uint8_t value : kPowerValues) {
+    for (const ShortPowerButtonOption& option : options) {
+      if (option.value == value) {
+        out[count++] = value;
+        break;
+      }
+    }
+  }
+  return count;
+}
 }  // namespace
+
+const char* SettingsSectionScreen::sectionTitle(const SettingsSection section) {
+  if (section == SettingsSection::Display) return tr(STR_PIM_DEVICE_DISPLAY);
+  return I18N.get(SETTINGS_SECTION_TITLES[static_cast<size_t>(
+      section < SettingsSection::End ? section : SettingsSection::General)]);
+}
 
 SettingsSectionScreen::SettingsSectionScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                              const SettingsSection section, const ControlsGroup group)
@@ -44,7 +141,10 @@ void SettingsSectionScreen::copyRows() {
     return setting.type == SettingType::ACTION && setting.action == action;
   };
   RenderLock lock;
-  snprintf(heading, sizeof(heading), "%s", rows.title());
+  const char* title = rows.title();
+  if (group == ControlsGroup::Root) title = sectionTitle(section);
+  if (group == ControlsGroup::Touch) title = tr(STR_PIM_SCREEN_GESTURES);
+  snprintf(heading, sizeof(heading), "%s", title);
   shownCount = 0;
   // By what they affect (D37): Typing beside Keyboard layouts;
   // Date order and First weekday after Clock (before the update rows);
@@ -97,6 +197,18 @@ void SettingsSectionScreen::addCrossPointRow(const size_t index, const SettingIn
   Row& row = shown[shownCount++];
   row.source = static_cast<int16_t>(index);
   row.label = I18N.get(setting.nameId);
+  row.limited = limitedOf(setting);
+  if (setting.type == SettingType::ACTION && setting.action == SettingAction::ControlsTouch) {
+    row.label = tr(STR_PIM_SCREEN_GESTURES);
+  }
+  if (row.limited != kNotLimited) {
+    // A value from CrossPoint's longer list keeps CrossPoint's name.
+    const char* label = limitedLabel(row.limited, storedValue(row.limited));
+    if (label != nullptr) {
+      snprintf(row.value, kValueSize, "%s", label);
+      return;
+    }
+  }
   if (SettingsRows::isCheckbox(setting)) {
     snprintf(row.value, kValueSize, "%s", SettingsRows::isChecked(setting) ? tr(STR_STATE_ON) : tr(STR_STATE_OFF));
     return;
@@ -112,6 +224,7 @@ void SettingsSectionScreen::addOrganiserRow(const pim::ui::SettingRow organiser)
   }
   Row& row = shown[shownCount++];
   row.source = -1;
+  row.limited = kNotLimited;
   row.organiser = organiser;
   row.label = PimSettingsScreen::rowLabel(organiser);
   char buffer[PimSettingsScreen::kChoiceTextSize];
@@ -125,6 +238,27 @@ void SettingsSectionScreen::openOrganiserRow(const pim::ui::SettingRow row) {
     PimSettingsScreen::saveChoice(row, index);
     stale = true;
   });
+}
+
+void SettingsSectionScreen::openLimitedRow(const SettingInfo& setting, const uint8_t limited) {
+  uint8_t values[kMaxLimited];
+  const size_t count = limitedValues(limited, values);
+  const char* labels[kMaxLimited];
+  int current = -1;
+  for (size_t i = 0; i < count; ++i) {
+    labels[i] = limitedLabel(limited, values[i]);
+    if (values[i] == storedValue(limited)) current = static_cast<int>(i);
+  }
+  std::array<uint8_t, kMaxLimited> chosen{};
+  std::copy(values, values + count, chosen.begin());
+  showOptions(I18N.get(setting.nameId), labels, static_cast<uint8_t>(count), current < 0 ? 0 : current,
+              [this, limited, chosen, count](const int index) {
+                if (index < 0 || static_cast<size_t>(index) >= count) return;
+                storedValue(limited) = chosen[index];
+                SETTINGS.saveToFile();
+                rows.rebuildSettings();
+                stale = true;
+              });
 }
 
 void SettingsSectionScreen::loop() {
@@ -164,6 +298,7 @@ void SettingsSectionScreen::buildContent(UiScreen& screen, const fui::Rect /*con
 void SettingsSectionScreen::startSettingsChild(std::unique_ptr<Activity>&& activity,
                                                ActivityResultHandler resultHandler) {
   app.clearTapFlash();
+  if (activity) activity->useOrganiserLook();
   // The child may change a value shown here; ActivityManager's redraw on
   // return bypasses requestUpdate() above.
   startActivityForResult(std::move(activity),
@@ -209,7 +344,9 @@ void SettingsSectionScreen::onRowEvent(const fui::ActionEvent& event, void* user
   if (!self->rowsDrawn || self->rowsChanged || event.value < 0 || event.value >= self->shownCount) return;
   self->app.clearTapFlash();
   const Row& row = self->shown[event.value];
-  if (row.source >= 0) {
+  if (row.source >= 0 && row.limited != kNotLimited) {
+    self->openLimitedRow(self->rows.rows()[row.source], row.limited);
+  } else if (row.source >= 0) {
     self->rows.activate(row.source);
   } else {
     self->openOrganiserRow(row.organiser);

@@ -8,7 +8,12 @@
 
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
-#if FREEINK_CAP_TOUCH
+#if CROSSPDA_PIM
+#include <PimFrameLayout.h>
+
+#include "components/HeaderBackTapTarget.h"
+#endif
+#if FREEINK_CAP_TOUCH || CROSSPDA_PIM
 #include "components/UiAppHelpers.h"
 #endif
 #include "fontIds.h"
@@ -209,7 +214,35 @@ void UiListActivity::navigateButtons() {
   });
 }
 
+#if CROSSPDA_PIM
+namespace {
+// The organiser look's Back row: the bottom 48 px of the content area.
+Rect organiserBackRow(const GfxRenderer& renderer) {
+  const Rect area = UITheme::getContentArea(renderer);
+  const auto row =
+      pim::ui::backRow(pim::ui::FrameRect{static_cast<int16_t>(area.x), static_cast<int16_t>(area.y),
+                                          static_cast<int16_t>(area.width), static_cast<int16_t>(area.height)});
+  return Rect{row.x, row.y, row.width, row.height};
+}
+}  // namespace
+#endif
+
 void UiListActivity::syncListViewport(UiScreen& screen, fui::ListProps& props, const int selectionOffset) {
+#if CROSSPDA_PIM
+  if (organiserLookShown()) {
+    // The organiser's rows: body text and a 48 px touch row (design D40).
+    const uint8_t labelLines = props.labelText.maxLines;
+    props.labelText = screen.theme().bodyText;
+    props.labelText.maxLines = labelLines;
+    props.valueText = screen.theme().bodyText;
+    props.rowHeight = std::max<int16_t>(props.rowHeight, 48);
+    // Keep the list off the Back row: touch boards reserve no hint band
+    // (UITheme::getMetrics() zeroes buttonHintsHeight), so screens leave none.
+    const Rect back = organiserBackRow(renderer);
+    const int overlap = screen.contentRect().bottom() - back.y;
+    if (overlap > 0) screen.takeBottom(static_cast<int16_t>(overlap));
+  }
+#endif
   props.toggleCheckbox = true;
   props.toggleWidth = 28;
   props.toggleHeight = 28;
@@ -234,14 +267,48 @@ void UiListActivity::syncListViewport(UiScreen& screen, fui::ListProps& props, c
   }
 }
 
+#if CROSSPDA_PIM
+bool UiListActivity::organiserLookShown() const {
+  return pim::ui::organiserLookApplies(organiserLook, mappedInput.hasTouch(),
+                                       renderer.getOrientation() == GfxRenderer::Orientation::Portrait);
+}
+#endif
+
 void UiListActivity::drawChrome() {
   const char* title = headerTitle();
   if (!title) return;
   const auto& metrics = UITheme::getInstance().getMetrics();
+#if CROSSPDA_PIM
+  if (organiserLookShown()) {
+    // No "<": the Back row at the bottom leaves (drawFooter()).
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, title,
+                   nullptr, false);
+    return;
+  }
+#endif
   GUI.drawHeader(renderer, Rect{0, metrics.topPadding, renderer.getScreenWidth(), metrics.headerHeight}, title);
 }
 
 void UiListActivity::drawFooter() {
+#if CROSSPDA_PIM
+  if (organiserLookShown()) {
+    // A Back row at the bottom, kept clear by syncListViewport(). Its rect
+    // takes the header back button's place, so MappedInputManager reads a
+    // tap on it as Back.
+    const Rect row = organiserBackRow(renderer);
+    renderer.drawLine(row.x, row.y, row.x + row.width - 1, row.y);
+    const char* label = tr(STR_PIM_BACK);
+    const int fontId = uiScaleSpec().bodyFontId;
+    const int textWidth = renderer.getTextWidth(fontId, label);
+    renderer.drawText(fontId, row.x + (row.width - textWidth) / 2,
+                      row.y + std::max(1, (row.height - renderer.getTextHeight(fontId)) / 2), label);
+    // contains() pads by 12 px; start the rect lower so the padding stays
+    // inside the row instead of reaching the last list row.
+    constexpr int kTapPadding = 12;
+    HeaderBackTapTarget::set(row.x, row.y + kTapPadding, row.width, std::max(1, row.height - kTapPadding));
+    return;
+  }
+#endif
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }

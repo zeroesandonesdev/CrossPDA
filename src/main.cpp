@@ -44,6 +44,7 @@
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "FrontlightToggle.h"
 #include "KOReaderCredentialStore.h"
 #include "LcpPassphraseStore.h"
 #include "MappedInputManager.h"
@@ -56,6 +57,8 @@
 #include "activities/ActivityManager.h"
 #include "activities/settings/SdFirmwareUpdateActivity.h"
 #if CROSSPDA_PIM
+#include <PimButtons.h>
+
 #include "activities/pim/PimLock.h"
 #include "activities/pim/PimNavigation.h"
 #include "activities/pim/PimService.h"
@@ -967,6 +970,9 @@ void setup() {
   if (!Frontlight.present() && SETTINGS.doublePwrBtn == CrossPointSettings::PWR_FRONTLIGHT) {
     SETTINGS.doublePwrBtn = CrossPointSettings::IGNORE;
   }
+#if CROSSPDA_PIM
+  pim::ui::setFrontlightPresent(Frontlight.present());
+#endif
 
   LOG_DBG("MAIN", "Starting CrossPoint version " CROSSPOINT_VERSION);
 

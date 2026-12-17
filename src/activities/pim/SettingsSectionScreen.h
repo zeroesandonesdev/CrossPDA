@@ -12,8 +12,10 @@
 // One of CrossPoint's settings sections (or a Controls group) in the
 // organiser's look (design D37). The rows and what a tap does come from
 // SettingsRows, shared with CrossPoint's SettingsActivity; popups are the
-// frame's, and sub-screens open over this one as before. General and
-// Controls also list the organiser rows that belong there.
+// frame's, and sub-screens open over this one in the organiser's look
+// (design D40). System and Controls also list the organiser rows that
+// belong there; the Power button and Screen gestures rows offer the
+// owner's shorter lists (D40), set in CrossPoint's settings as before.
 //
 // SettingsRows replaces its rows on the loop task while the render task may
 // draw, so the render task draws from a copy refreshed by loop(). Its popups
@@ -22,6 +24,8 @@ class SettingsSectionScreen final : public PimScreen, private SettingsRows::Host
  public:
   SettingsSectionScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, SettingsSection section,
                         ControlsGroup group);
+  // A section's name in the Settings tree (design D40: Display is "Device display").
+  static const char* sectionTitle(SettingsSection section);
   void loop() override;
   // Marks the copy stale; loop() refreshes it, then redraws (never at once).
   void requestUpdate(bool immediate = false) override;
@@ -48,6 +52,8 @@ class SettingsSectionScreen final : public PimScreen, private SettingsRows::Host
     char value[kValueSize] = "";
     int16_t source = -1;  // index into SettingsRows::rows(), or -1: `organiser`
     pim::ui::SettingRow organiser{};
+    // A CrossPoint row whose choices are the owner's shorter list (D40).
+    uint8_t limited = 0;
   };
 
   // SettingsRows::Host
@@ -66,6 +72,8 @@ class SettingsSectionScreen final : public PimScreen, private SettingsRows::Host
   void addCrossPointRow(size_t index, const SettingInfo& setting);
   void addOrganiserRow(pim::ui::SettingRow row);
   void openOrganiserRow(pim::ui::SettingRow row);
+  // The Power button and Screen gestures rows' D40 choices (`limited`).
+  void openLimitedRow(const SettingInfo& setting, uint8_t limited);
   void turnPage(int delta);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
 

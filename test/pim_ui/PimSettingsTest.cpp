@@ -341,13 +341,13 @@ TEST(PimSettings, TypingRoundTripsAndChecksTheListName) {
 TEST(PimSettings, TimelineRoundTrips) {
   HomeSettings home;
   EXPECT_TRUE(sameTimelineSettings(decodeHome({}).timeline, TimelineSettings{}));
-  EXPECT_EQ(decodeHome({}).timeline.daysBack, 30);
-  EXPECT_EQ(decodeHome({}).timeline.daysAhead, 90);
+  EXPECT_EQ(decodeHome({}).timeline.daysBack, 7);
+  EXPECT_EQ(decodeHome({}).timeline.daysAhead, 7);
 
   home.timeline.notes = false;
   home.timeline.birthdays = false;
-  home.timeline.daysBack = 7;
-  home.timeline.daysAhead = 365;
+  home.timeline.daysBack = 0;
+  home.timeline.daysAhead = 5;
   pim::RecordId a{};
   a[0] = 1;
   pim::RecordId b{};
@@ -358,8 +358,8 @@ TEST(PimSettings, TimelineRoundTrips) {
   const RawField* ahead = findTag(fields, 11);
   ASSERT_NE(ahead, nullptr);
   ASSERT_EQ(ahead->value.size(), 2u);
-  EXPECT_EQ(ahead->value[0], 365 & 0xFF);  // little-endian
-  EXPECT_EQ(ahead->value[1], 365 >> 8);
+  EXPECT_EQ(ahead->value[0], 5);  // little-endian
+  EXPECT_EQ(ahead->value[1], 0);
   const HomeSettings back = decodeHome(fields);
   EXPECT_TRUE(sameTimelineSettings(back.timeline, home.timeline));
   EXPECT_TRUE(back.unknown.empty());
@@ -373,17 +373,22 @@ TEST(PimSettings, TimelineRoundTrips) {
       decodeHome({field(30, {1}), field(5, {0, 0}), field(4, {0}), field(31, {2, 3}), field(11, {200, 0})});
   EXPECT_TRUE(mixed.timeline.notes);
   EXPECT_FALSE(mixed.timeline.completedTasks);
-  EXPECT_EQ(mixed.timeline.daysAhead, 200);
+  EXPECT_EQ(mixed.timeline.daysAhead, 7);  // older firmware's 200 days: the Agenda's 7
   ASSERT_EQ(mixed.unknown.size(), 2u);
   const HomeSettings mixedBack = decodeHome(encodeHome(mixed));
   EXPECT_TRUE(sameTimelineSettings(mixedBack.timeline, mixed.timeline));
   ASSERT_EQ(mixedBack.unknown.size(), 2u);
   EXPECT_EQ(mixedBack.unknown[1].value, (PVector<uint8_t>{2, 3}));
 
-  // Days are capped at 365; a wrong size keeps the default.
+  // Days are capped at 7 (design D40); a wrong size keeps the default.
   const HomeSettings capped = decodeHome({field(10, {0xFF, 0x7F}), field(11, {5})});
-  EXPECT_EQ(capped.timeline.daysBack, 365);
-  EXPECT_EQ(capped.timeline.daysAhead, 90);
+  EXPECT_EQ(capped.timeline.daysBack, 7);
+  EXPECT_EQ(capped.timeline.daysAhead, 7);
+
+  // The Tasks row has no "none": both off (older firmware) reads as All.
+  const HomeSettings noTasks = decodeHome({field(4, {0}), field(7, {0})});
+  EXPECT_TRUE(noTasks.timeline.completedTasks);
+  EXPECT_TRUE(noTasks.timeline.dueTasks);
 
   // Stored and read back through the store.
   store_test::Device device;

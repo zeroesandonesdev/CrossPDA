@@ -60,3 +60,22 @@ TEST(PimFrameLayout, FiveAppSlots) {
   EXPECT_EQ(appSlot(f, AppSlot::Calendar).y, 736);
   EXPECT_GE(appSlot(f, AppSlot::Tasks).height, kMinTouchSize);
 }
+
+TEST(PimFrameLayout, OrganiserLookOnlyOnPortraitTouch) {
+  EXPECT_TRUE(organiserLookApplies(true, true, true));
+  EXPECT_FALSE(organiserLookApplies(false, true, true));
+  EXPECT_FALSE(organiserLookApplies(true, false, true));
+  EXPECT_FALSE(organiserLookApplies(true, true, false));
+}
+
+TEST(PimFrameLayout, BackRowIsATouchRowAtTheBottom) {
+  // X4 Pro portrait content area; the theme's hint band is 0 px on touch.
+  const FrameRect row = backRow(FrameRect{0, 0, 480, 800});
+  EXPECT_EQ(row.y, 752);
+  EXPECT_EQ(row.height, kMinTouchSize);
+  EXPECT_EQ(row.width, 480);
+  const FrameRect inset = backRow(FrameRect{10, 20, 460, 760});
+  EXPECT_EQ(inset.y + inset.height, 780);
+  EXPECT_EQ(inset.x, 10);
+  EXPECT_EQ(backRow(FrameRect{0, 0, 480, 30}).height, 30);
+}

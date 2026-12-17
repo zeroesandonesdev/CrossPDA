@@ -38,4 +38,11 @@ PimFrame pimFrame(int16_t width, int16_t height);
 FrameRect actionSlot(const PimFrame& frame, uint8_t count, uint8_t index);
 FrameRect appSlot(const PimFrame& frame, AppSlot slot);
 
+// CrossPoint list screens opened from organiser Settings (design D40) get a
+// Back row in place of the header "<", on portrait touch boards only.
+bool organiserLookApplies(bool requested, bool touch, bool portrait);
+// The Back row: the bottom kMinTouchSize px of `area`. It does not use the
+// theme's button-hint band, which is 0 px on touch boards.
+FrameRect backRow(const FrameRect& area);
+
 }  // namespace pim::ui

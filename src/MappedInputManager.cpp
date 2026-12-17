@@ -31,15 +31,21 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
   HalHaptics::feedback(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, pagePressed, SETTINGS.hapticIntensity);
   homeAction = HomeButtonAction::Ignore;
 #if CROSSPDA_PIM
-  organiserHomeTapped = organiserHomeHeld = false;
+  organiserHomeTapped = organiserHomeDoubleTapped = organiserHomeHeld = false;
   if (organiserButtons && gpio.hasHomeKey()) {
-    // A swipe that crosses the key isn't a press, as in HomeButtonInput.
-    const bool swiped = wasSwipe() != SwipeDir::None;
-    organiserHomeTapped = !swiped && gpio.wasHomeKeyTapped();
-    organiserHomeHeld = !swiped && gpio.wasHomeKeyLongPressed();
+    // The reader's classifier, with its actions as markers: Home = tap,
+    // NextPage = double tap, Refresh = hold. A swipe that crosses the key
+    // isn't a press.
+    const HomeButtonAction press = homeButtonInput.update(
+        millis(), gpio.wasHomeKeyTapped(), gpio.wasHomeKeyLongPressed(), wasSwipe() != SwipeDir::None,
+        gpio.wasHomeKeyPressed(), HomeButtonAction::Home,
+        organiserDoubleTap ? HomeButtonAction::NextPage : HomeButtonAction::Ignore, HomeButtonAction::Refresh);
+    organiserHomeTapped = press == HomeButtonAction::Home;
+    organiserHomeDoubleTapped = press == HomeButtonAction::NextPage;
+    organiserHomeHeld = press == HomeButtonAction::Refresh;
     const bool vibrate = SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF;
     if (organiserHomeHeld) HalHaptics::longPress(vibrate, SETTINGS.hapticIntensity);
-    if (organiserHomeTapped) HalHaptics::feedback(vibrate, true, SETTINGS.hapticIntensity);
+    if (organiserHomeTapped || organiserHomeDoubleTapped) HalHaptics::feedback(vibrate, true, SETTINGS.hapticIntensity);
   }
 #endif
   if (gpio.hasHomeKey() && !organiserButtonsOn()) {
@@ -142,9 +148,10 @@ void MappedInputManager::update(const bool deferHomeButtonAction) const {
 }
 
 #if CROSSPDA_PIM
-void MappedInputManager::setOrganiserButtons(const bool on) const {
-  if (on == organiserButtons) return;
+void MappedInputManager::setOrganiserButtons(const bool on, const bool doubleTap) const {
+  if (on == organiserButtons && doubleTap == organiserDoubleTap) return;
   organiserButtons = on;
+  organiserDoubleTap = doubleTap;
   resetHomeButtonInput();  // a half-classified double tap mustn't fire later
 }
 #endif
