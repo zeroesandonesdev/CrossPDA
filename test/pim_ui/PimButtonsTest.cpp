@@ -51,7 +51,7 @@ TEST(PimButtons, DecodeIgnoresBadValuesAndKeepsUnknownTags) {
   f.tag = 8;  // Home double tap
   f.value[0] = static_cast<uint8_t>(ButtonAction::RefreshScreen);
   fields.push_back(f);
-  f.tag = 9;  // unknown
+  f.tag = 11;  // unknown (9 and 10 are the Launcher's apps)
   f.value[0] = 3;
   fields.push_back(f);
   const NavigationSettings decoded = decodeNavigation(fields);
@@ -63,7 +63,7 @@ TEST(PimButtons, DecodeIgnoresBadValuesAndKeepsUnknownTags) {
   ASSERT_EQ(out.size(), 3u);
   EXPECT_EQ(out[0].tag, 4);
   EXPECT_EQ(out[1].tag, 8);
-  EXPECT_EQ(out[2].tag, 9);
+  EXPECT_EQ(out[2].tag, 11);
 }
 
 // Design D40: an action a button no longer offers reads as its default;

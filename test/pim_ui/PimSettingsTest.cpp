@@ -567,3 +567,96 @@ TEST(PimSettings, WeatherPlaceListChanges) {
   for (int i = 1; i <= 20; ++i) addPlace(w, "P", 1, i * 10, 0);
   EXPECT_EQ(w.places.size(), kMaxWeatherPlaces);
 }
+
+// Area 4 tags 9 and 10 (docs/pim-record-format.md): the Launcher's apps.
+TEST(PimSettings, LauncherOrderRoundTrips) {
+  NavigationSettings settings;
+  // The default order is not written: old stores and new ones read the same.
+  EXPECT_EQ(findTag(encodeNavigation(settings), 9), nullptr);
+  EXPECT_EQ(findTag(encodeNavigation(settings), 10), nullptr);
+  ASSERT_TRUE(showApp(settings.launcher, LauncherApp::Trash, false));
+  ASSERT_TRUE(moveApp(settings.launcher, LauncherApp::Notes, -1));
+  const PVector<RawField> fields = encodeNavigation(settings);
+  const RawField* shown = findTag(fields, 9);
+  const RawField* hidden = findTag(fields, 10);
+  ASSERT_NE(shown, nullptr);
+  ASSERT_NE(hidden, nullptr);
+  EXPECT_EQ(shown->value.size(), kLauncherAppCount - 1u);
+  EXPECT_EQ(shown->value[2], static_cast<uint8_t>(LauncherApp::Notes));
+  ASSERT_EQ(hidden->value.size(), 1u);
+  EXPECT_EQ(hidden->value[0], static_cast<uint8_t>(LauncherApp::Trash));
+  const NavigationSettings decoded = decodeNavigation(fields);
+  EXPECT_TRUE(sameLauncherOrder(decoded.launcher, settings.launcher));
+  EXPECT_TRUE(decoded.unknown.empty());
+}
+
+// A store written before an app existed: the new app joins the end of the
+// shown apps; unknown ids are dropped.
+TEST(PimSettings, LauncherNewAppsAppended) {
+  PVector<RawField> fields;
+  fields.push_back(field(9, {9, 0, 1, 2, 3, 4, 5, 6, 7, 99}));
+  fields.push_back(field(10, {8}));
+  const NavigationSettings decoded = decodeNavigation(fields);
+  const LauncherOrder& order = decoded.launcher;
+  ASSERT_EQ(order.shownCount, 11);
+  EXPECT_EQ(order.apps[0], static_cast<uint8_t>(LauncherApp::Settings));
+  EXPECT_EQ(order.apps[9], static_cast<uint8_t>(LauncherApp::Sync));    // new: appended
+  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Files));  // new: appended
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Trash));  // hidden
+  EXPECT_FALSE(appShown(order, LauncherApp::Trash));
+}
+
+TEST(PimSettings, LauncherOrderSurvivesRestart) {
+  store_test::Device device;
+  {
+    store_test::Device::Session s(device);
+    PimSettings settings = loadSettings(s.store);
+    ASSERT_TRUE(showApp(settings.navigation.launcher, LauncherApp::Sync, false));
+    ASSERT_TRUE(saveNavigation(s.store, settings.navigation));
+  }
+  store_test::Device::Session s(device);
+  const PimSettings loaded = loadSettings(s.store);
+  EXPECT_FALSE(appShown(loaded.navigation.launcher, LauncherApp::Sync));
+  EXPECT_EQ(loaded.navigation.launcher.shownCount, kLauncherAppCount - 1);
+}
+
+// Only tag 10: the hidden apps go, the rest stay in id order.
+TEST(PimSettings, LauncherHiddenWithoutShown) {
+  PVector<RawField> fields;
+  fields.push_back(field(10, {8, 10}));
+  const LauncherOrder& order = decodeNavigation(fields).launcher;
+  ASSERT_EQ(order.shownCount, kLauncherAppCount - 2);
+  EXPECT_EQ(order.apps[7], static_cast<uint8_t>(LauncherApp::Books));
+  EXPECT_EQ(order.apps[8], static_cast<uint8_t>(LauncherApp::Settings));
+  EXPECT_EQ(order.apps[9], static_cast<uint8_t>(LauncherApp::Files));
+  EXPECT_FALSE(appShown(order, LauncherApp::Trash));
+  EXPECT_FALSE(appShown(order, LauncherApp::Sync));
+}
+
+// An empty tag 9: no app is placed, so every app not hidden is appended.
+TEST(PimSettings, LauncherEmptyShown) {
+  PVector<RawField> fields;
+  fields.push_back(field(9, {}));
+  EXPECT_TRUE(sameLauncherOrder(decodeNavigation(fields).launcher, LauncherOrder{}));
+  fields.push_back(field(10, {0}));
+  const LauncherOrder& order = decodeNavigation(fields).launcher;
+  EXPECT_EQ(order.shownCount, kLauncherAppCount - 1);
+  EXPECT_EQ(order.apps[0], static_cast<uint8_t>(LauncherApp::Contacts));
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Calendar));
+}
+
+// A reorder with nothing hidden is written (tag 10 empty) and read back.
+TEST(PimSettings, LauncherReorderRoundTrips) {
+  NavigationSettings settings;
+  ASSERT_TRUE(moveApp(settings.launcher, LauncherApp::Files, -1));
+  const PVector<RawField> fields = encodeNavigation(settings);
+  const RawField* shown = findTag(fields, 9);
+  const RawField* hidden = findTag(fields, 10);
+  ASSERT_NE(shown, nullptr);
+  ASSERT_NE(hidden, nullptr);
+  EXPECT_EQ(shown->value.size(), kLauncherAppCount);
+  EXPECT_TRUE(hidden->value.empty());
+  const LauncherOrder decoded = decodeNavigation(fields).launcher;
+  EXPECT_TRUE(sameLauncherOrder(decoded, settings.launcher));
+  EXPECT_EQ(decoded.apps[10], static_cast<uint8_t>(LauncherApp::Files));
+}

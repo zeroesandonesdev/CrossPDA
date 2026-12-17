@@ -19,7 +19,7 @@ class PimNavigation {
  public:
   // Screen kinds stored in pim::ui::HistoryEntry::screen.
   enum ScreenKind : uint8_t {
-    kScreenLauncher = 1,
+    kScreenLauncher = 1,  // anchor.time: the page shown
     kScreenSettings = 2,
     kScreenButtonSettings = 3,
     kScreenNotes = 4,
@@ -47,6 +47,7 @@ class PimNavigation {
     kScreenCalculator = 27,
     kScreenCalendarSettings = 28,
     kScreenAgendaCategories = 29,
+    kScreenLauncherSettings = 30,
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group

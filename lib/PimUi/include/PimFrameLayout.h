@@ -36,6 +36,16 @@ PimFrame pimFrame(int16_t width, int16_t height);
 // Slot `index` of `count` equal slots across the action bar; count is capped
 // at kMaxActions. The last slot takes any leftover pixels.
 FrameRect actionSlot(const PimFrame& frame, uint8_t count, uint8_t index);
+// The action bar's slots: Back first when `back`, then up to the rest of
+// kMaxActions of the screen's `actionCount` actions. `firstAction` is the
+// slot of action 0; `overflow` is set when some actions don't fit.
+struct ActionBarLayout {
+  uint8_t slots = 0;
+  uint8_t firstAction = 0;
+  uint8_t actions = 0;
+  bool overflow = false;
+};
+ActionBarLayout actionBarLayout(bool back, uint8_t actionCount);
 FrameRect appSlot(const PimFrame& frame, AppSlot slot);
 
 // CrossPoint list screens opened from organiser Settings (design D40) get a

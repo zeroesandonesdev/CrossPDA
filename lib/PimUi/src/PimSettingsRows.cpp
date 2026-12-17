@@ -124,6 +124,12 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     assert(count <= kMaxSettingRows);
     return count;
   }
+  if (page == SettingsPage::Launcher) {
+    for (const uint8_t app : settings.navigation.launcher.apps) {
+      if (app < kLauncherAppCount) out[count++] = rowOfApp(static_cast<LauncherApp>(app));
+    }
+    return count;
+  }
   if (page == SettingsPage::Typing) {
     out[count++] = SettingRow::WordList;
     out[count++] = SettingRow::AutoCapitalise;
@@ -140,6 +146,7 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   out[count++] = SettingRow::HighlightNotebook;
   out[count++] = SettingRow::AgendaView;
   out[count++] = SettingRow::Calendar;
+  out[count++] = SettingRow::Launcher;
   assert(count <= kMaxSettingRows);
   return count;
 }

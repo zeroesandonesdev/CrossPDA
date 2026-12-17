@@ -194,7 +194,8 @@ bool PimService::setHome(const pim::ui::HomeSettings& home) {
 
 bool PimService::setNavigation(const pim::ui::NavigationSettings& navigation) {
   const pim::ui::NavigationSettings& now = currentSettings.navigation;
-  if (pim::ui::sameButtonSettings(navigation, now) && navigation.recentNotebooks == now.recentNotebooks) {
+  if (pim::ui::sameButtonSettings(navigation, now) && navigation.recentNotebooks == now.recentNotebooks &&
+      pim::ui::sameLauncherOrder(navigation.launcher, now.launcher)) {
     return true;  // each save appends a record, so skip saves that change nothing
   }
   if (!opened || !pim::ui::saveNavigation(pimStore, navigation)) return false;

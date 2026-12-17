@@ -13,14 +13,15 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
   // Design D40: Weather and Security are Settings sections of their own.
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 6u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 7u);
   EXPECT_EQ(rows[0], SettingRow::Density);
   EXPECT_EQ(rows[2], SettingRow::HighlightNotes);
   EXPECT_EQ(rows[3], SettingRow::HighlightNotebook);
   EXPECT_EQ(rows[4], SettingRow::AgendaView);
   EXPECT_EQ(rows[5], SettingRow::Calendar);
+  EXPECT_EQ(rows[6], SettingRow::Launcher);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 7u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 8u);
   EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
   // Home tap, double tap, hold, then Left and Right.
   ASSERT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 7u);
@@ -323,4 +324,28 @@ TEST(PimSettingsRows, CalendarHours) {
   EXPECT_EQ(settingChoice(SettingRow::CalendarDayEnds, settings), 23);
   EXPECT_EQ(applySettingChoice(SettingRow::CalendarMonth, 1, settings), kAreaCalendar);
   EXPECT_TRUE(settings.calendar.monthTitles);
+}
+
+// Organiser > Launcher lists every app in the Launcher's order, the hidden
+// ones last (design D40).
+TEST(PimSettingsRows, LauncherRowsFollowTheOrder) {
+  PimSettings settings;
+  SettingRow rows[kMaxSettingRows];
+  ASSERT_EQ(settingRows(SettingsPage::Launcher, settings, rows), kLauncherAppCount);
+  EXPECT_EQ(rows[0], SettingRow::LauncherCalendar);
+  EXPECT_EQ(rows[11], SettingRow::LauncherFiles);
+  ASSERT_TRUE(showApp(settings.navigation.launcher, LauncherApp::Calendar, false));
+  ASSERT_TRUE(moveApp(settings.navigation.launcher, LauncherApp::Notes, -1));
+  ASSERT_EQ(settingRows(SettingsPage::Launcher, settings, rows), kLauncherAppCount);
+  EXPECT_EQ(rows[0], SettingRow::LauncherContacts);
+  EXPECT_EQ(rows[1], SettingRow::LauncherNotes);
+  EXPECT_EQ(rows[2], SettingRow::LauncherTasks);
+  EXPECT_EQ(rows[11], SettingRow::LauncherCalendar);
+  for (uint8_t app = 0; app < kLauncherAppCount; ++app) {
+    const auto launcherApp = static_cast<LauncherApp>(app);
+    EXPECT_TRUE(isLauncherAppRow(rowOfApp(launcherApp)));
+    EXPECT_EQ(appOfRow(rowOfApp(launcherApp)), launcherApp);
+    EXPECT_EQ(settingChoiceCount(rowOfApp(launcherApp)), 0);
+  }
+  EXPECT_FALSE(isLauncherAppRow(SettingRow::Launcher));
 }

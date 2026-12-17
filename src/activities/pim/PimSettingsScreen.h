@@ -9,7 +9,7 @@
 #include "PimScreen.h"
 
 // The organiser's own settings pages (Settings > Organiser, Organiser
-// buttons, Typing, Agenda view, Weather, Security, Calendar), saved in the
+// buttons, Typing, Agenda view, Weather, Security, Calendar, Launcher), saved in the
 // store. Rows with choices open a popup; Notebook for highlights opens the
 // notebook picker. The static helpers also serve the Organiser buttons and
 // Typing rows shown in Settings > Controls and General (design D40).
@@ -22,7 +22,7 @@ class PimSettingsScreen final : public PimScreen {
   // The current choice's text, in `buffer` when it has to be built.
   static const char* currentChoice(pim::ui::SettingRow row, char (&buffer)[kChoiceTextSize]);
   // Rows that open a page (Organiser buttons, Typing, Learned words, Agenda
-  // view, Calendar, Categories, weather places) open it; false for other rows.
+  // view, Calendar, Categories, Launcher, weather places) open it; false for other rows.
   static bool openPage(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::SettingRow row);
   // The row's choices in `screen`'s popup; `onChoice` runs on the loop task.
   static void showChoices(PimScreen& screen, pim::ui::SettingRow row, std::function<void(int)> onChoice);
@@ -55,6 +55,8 @@ class PimSettingsScreen final : public PimScreen {
   void loadCategoriesText();
   // A Calendar view row: show or hide it, or move it in the view row.
   void chooseCalendarView(uint8_t view);
+  // A Launcher row: show or hide the app, or move it.
+  void chooseLauncherApp(pim::ui::LauncherApp app);
   // The PIN row (spec pim-security): set, change or remove it.
   void choosePin();
   // Loop task: the timeline notebooks' row text.

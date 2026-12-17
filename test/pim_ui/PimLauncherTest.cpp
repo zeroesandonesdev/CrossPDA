@@ -38,3 +38,63 @@ TEST(PimLauncher, SpecOrder) {
   EXPECT_EQ(files.x + files.width, 480);
   EXPECT_EQ(files.y + files.height, 584);
 }
+
+// Spec pim-home "Second page": 16 apps, 12 to a page; Next shows the last four.
+TEST(PimLauncher, SecondPage) {
+  EXPECT_EQ(launcherPageCount(16), 2);
+  EXPECT_EQ(launcherPageStart(1), 12u);
+  EXPECT_EQ(launcherPageLength(16, 0), 12u);
+  EXPECT_EQ(launcherPageLength(16, 1), 4u);
+  EXPECT_EQ(launcherPageLength(16, 2), 0u);
+  EXPECT_EQ(launcherPageCount(12), 1);
+  EXPECT_EQ(launcherPageCount(13), 2);
+  EXPECT_EQ(launcherPageCount(0), 1);  // an empty Launcher still has its page
+  EXPECT_EQ(launcherPageCount(7, 3), 3);
+  EXPECT_EQ(launcherPageLength(7, 2, 3), 1u);
+}
+
+// Spec pim-home "Hiding an app": Trash off is on no page; on again, it goes last.
+TEST(PimLauncher, HidingAnApp) {
+  LauncherOrder order;
+  ASSERT_TRUE(showApp(order, LauncherApp::Trash, false));
+  EXPECT_FALSE(appShown(order, LauncherApp::Trash));
+  EXPECT_EQ(order.shownCount, kLauncherAppCount - 1);
+  for (uint8_t i = 0; i < order.shownCount; ++i) EXPECT_NE(order.apps[i], static_cast<uint8_t>(LauncherApp::Trash));
+  EXPECT_FALSE(showApp(order, LauncherApp::Trash, false));  // already hidden
+  ASSERT_TRUE(showApp(order, LauncherApp::Trash, true));
+  EXPECT_EQ(order.apps[order.shownCount - 1], static_cast<uint8_t>(LauncherApp::Trash));
+  // Settings stays: the Launcher is the way back to it.
+  EXPECT_FALSE(showApp(order, LauncherApp::Settings, false));
+  EXPECT_TRUE(appShown(order, LauncherApp::Settings));
+}
+
+TEST(PimLauncher, MoveApp) {
+  LauncherOrder order;
+  EXPECT_FALSE(moveApp(order, LauncherApp::Calendar, -1));  // first
+  ASSERT_TRUE(moveApp(order, LauncherApp::Calendar, 1));
+  EXPECT_EQ(order.apps[0], static_cast<uint8_t>(LauncherApp::Contacts));
+  EXPECT_EQ(order.apps[1], static_cast<uint8_t>(LauncherApp::Calendar));
+  ASSERT_TRUE(showApp(order, LauncherApp::Files, false));
+  EXPECT_FALSE(moveApp(order, LauncherApp::Files, -1));  // hidden apps don't move
+  EXPECT_FALSE(moveApp(order, LauncherApp::Sync, 1));    // now the last shown
+  EXPECT_FALSE(sameLauncherOrder(order, LauncherOrder{}));
+}
+
+// Stored lists: unknown ids and repeats are dropped; an app in neither list
+// (new in this firmware) goes after the shown ones; Settings is never hidden.
+TEST(PimLauncher, OrderFromStoredLists) {
+  const uint8_t shown[] = {3, 0, 3, 200, 9};
+  const uint8_t hidden[] = {1, 2, 4, 5, 6, 7, 8, 11, 77};
+  const LauncherOrder order = launcherOrderFrom(shown, sizeof(shown), hidden, sizeof(hidden));
+  ASSERT_EQ(order.shownCount, 4);
+  EXPECT_EQ(order.apps[0], 3);
+  EXPECT_EQ(order.apps[1], 0);
+  EXPECT_EQ(order.apps[2], 9);
+  EXPECT_EQ(order.apps[3], 10);  // Sync, in neither list: appended
+  EXPECT_EQ(order.apps[4], 1);   // then the hidden ones in id order
+  EXPECT_EQ(order.apps[11], 11);
+  const uint8_t settingsHidden[] = {static_cast<uint8_t>(LauncherApp::Settings)};
+  const uint8_t onlyCalendar[] = {0};
+  const LauncherOrder kept = launcherOrderFrom(onlyCalendar, 1, settingsHidden, 1);
+  EXPECT_TRUE(appShown(kept, LauncherApp::Settings));
+}

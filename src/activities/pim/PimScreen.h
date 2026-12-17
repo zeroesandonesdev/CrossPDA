@@ -75,9 +75,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // `content`. Register content handlers in onEnterScreen().
   virtual void buildContent(UiScreen& screen, freeink::ui::Rect content) {}
   virtual void onEnterScreen() {}
-  // The screen's own actions, after Back; more than kMaxScreenActions are
-  // not drawn (and logged).
-  static constexpr uint8_t kMaxScreenActions = pim::ui::kMaxActions - 1;
+  // The screen's own actions, after Back unless showsBack() is false; those
+  // that don't fit in pim::ui::kMaxActions slots are not drawn (and logged).
+  // The Launcher, the root of the history, has no Back (design D40).
+  virtual bool showsBack() const { return true; }
   static constexpr size_t kSearchMax = 64;  // typed search length
   virtual uint8_t actionCount() const { return 0; }
   virtual const char* actionLabel(uint8_t index) const { return ""; }

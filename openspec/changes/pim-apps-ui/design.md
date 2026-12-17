@@ -1530,6 +1530,8 @@ D3).
 
 ### D34. Global search (6.3)
 
+> **Superseded in part by D40 (owner, 2026-12-14; built in 26.1):** the Launcher's bar is Previous / Resume / Search / Next, with no Back or Library.
+
 - **Where (owner 2026-12-10):** Search is the fourth action of the Launcher's bar (Back / Resume / Library / Search; the 12 tiles stay). The Search button of the Notes, Tasks and Contacts lists, and the Search button action, open the same global search, with the group of the app it came from listed first ("Everything, this app first"; from Home no group is moved). In the Link picker, "Search..." sits just above "New linked item...".
 - **Flow:** `PimScreen::askSearchText()` opens the keyboard (64 bytes; blank text does nothing) for both global search and the Link picker. `startSearch()` keeps the query and the role listed first in `PimService` (`searchQuery()`, `searchFirstRole()`) and opens `SearchResultsScreen` (history kind `kScreenSearch`). They are not kept in the history entry, because a page turn replaces its anchor. Search again opens the keyboard holding the last query, and its results replace the current ones in the history, so Back goes to where the search started. There is one last search in RAM, not one per history entry: Back to an older results screen after a newer search shows the newer search, and after a restart the screen says "Nothing found.".
 - **Results:** `pim::ui::searchRows()` (PC-tested) groups the store's hits by main role under a heading for each role (Notes, Tasks, Events, Contacts; `ListItem::isHeader` rows) and keeps the store's order inside each group: title matches first, then the newest change. Each item is listed once, under its main role. Trashed items are left out, and at most 200 items are listed. A tap opens the item's view in the current app; Back returns to the results, on the same page: a page starting with a heading saves the item under it, and the results restore the page holding that item (`PimListScreen::pageAnchor()`, `alignedPages()`).
@@ -2453,6 +2455,23 @@ does nothing. Assumptions beyond the review: apps on pages of 12; a
 Launcher settings screen to pick the apps and their order; new apps (News,
 plugins) appended to the last page. Stored as an ordered list in organiser
 settings. Sync is an app tile, shown disabled until a sync partner exists.
+
+- **As built (26.1, 2026-12-17):** Settings > Organiser > Launcher lists
+  every app in the Launcher's order, hidden ones last, each read as
+  "Trash: shown" or "Trash: hidden"; a tap offers Show or Hide, Up and Down
+  (the Calendar views' pattern). Settings can't be hidden: without another
+  way into Settings, the Launcher is the way back. Stored in area 4 (kept on
+  this device, as each device has its own apps) tags 9 and 10. The page
+  shown is the Launcher's history anchor, so Back from an app returns to
+  it; Home opens page 1. Previous and Next are greyed at the ends, and the
+  side buttons' Previous and Next turn pages too. Resume is Open reader:
+  the last book, or the Library when there is none. Search is the global
+  search. Library left the bar: Books (still CrossPoint's home until
+  group 27) leads to it. With today's 12 apps there is one page; a second
+  appears only once apps are added. The bar has no Back slot
+  (`PimScreen::showsBack()`, `pim::ui::actionBarLayout()`). Opening a
+  strip app or Settings keeps the Launcher's page under it, so Back
+  returns there; Home on the Launcher goes to its first page.
 
 **Books, Library, Bookmarks, Highlights, reading (new capability
 `pim-books`, X4 Pro only; owner):**

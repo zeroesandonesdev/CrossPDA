@@ -196,9 +196,9 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 25.2 CrossPoint-drawn settings screens with the organiser font and a Back row; verify the "Settings screens look the same" scenario
 - [x] 25.3 Button gestures: the D40 action lists (Agenda in Home, New note in Left/Right - Quick note removed by the owner 2026-12-17, Open reader renamed, Jump to today dropped), Home double tap (after an SDK input check), Power button and Screen gestures; dropped actions read as defaults; verify PC tests for the mapping and the "Remapping" and "Double tap" scenarios
 
-## 26. Launcher (D40; planned, not approved to build)
+## 26. Launcher (D40; approved 2026-12-17)
 
-- [ ] 26.1 Pages, Previous, Resume, Search and Next, the user's choice and order of apps, new apps appended; verify the `pim-home` "The Launcher's pages of apps" scenarios
+- [x] 26.1 Pages, Previous, Resume, Search and Next, the user's choice and order of apps, new apps appended; verify the `pim-home` "The Launcher's pages of apps" scenarios
 
 ## 27. Books, Library, Bookmarks and Highlights (X4 Pro only; D40; planned, not approved to build)
 

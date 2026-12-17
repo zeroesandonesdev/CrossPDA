@@ -39,8 +39,13 @@ pim::ui::FrameRect toFrameRect(const fui::Rect& r) { return {r.x, r.y, r.width, 
 
 }  // namespace
 
-LauncherScreen::LauncherScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
-    : PimScreen("PimLauncher", renderer, mappedInput, AppSlot::Today) {}
+LauncherScreen::LauncherScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const uint8_t page)
+    : PimScreen("PimLauncher", renderer, mappedInput, AppSlot::Today), page(page) {}
+
+const char* LauncherScreen::appName(const LauncherApp app) {
+  const auto id = static_cast<uint8_t>(app);
+  return id < pim::ui::kLauncherAppCount ? I18n::getInstance().get(kTiles[id].label) : "";
+}
 
 const char* LauncherScreen::title() const { return tr(STR_PIM_LAUNCHER); }
 
@@ -63,7 +68,33 @@ bool LauncherScreen::tileEnabled(const LauncherApp tile) {
   }
 }
 
-void LauncherScreen::onEnterScreen() { app.on(kActionTile, &LauncherScreen::onTileEvent, this); }
+void LauncherScreen::onEnterScreen() {
+  app.on(kActionTile, &LauncherScreen::onTileEvent, this);
+  if (page >= pageCount()) {  // apps were hidden since
+    RenderLock lock;
+    page = static_cast<uint8_t>(pageCount() - 1);
+  }
+}
+
+uint8_t LauncherScreen::pageCount() const {
+  return pim::ui::launcherPageCount(PIM_SERVICE.settings().navigation.launcher.shownCount);
+}
+
+void LauncherScreen::turnPage(const int step) {
+  const int to = page + step;
+  if (step == 0 || to < 0 || to >= pageCount()) return;
+  {
+    RenderLock lock;
+    page = static_cast<uint8_t>(to);
+  }
+  if (!PIM_SERVICE.history().empty()) {
+    pim::ui::ScrollAnchor anchor;
+    anchor.time = page;
+    PIM_SERVICE.history().setAnchor(anchor);
+  }
+  app.clearTapFlash();
+  requestUpdate();
+}
 
 void LauncherScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const fui::ThemeTokens& theme = screen.theme();
@@ -73,15 +104,20 @@ void LauncherScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   styles.active.background = fui::Paint::solid(fui::Color::LightGray);  // pressed; the label stays readable
   styles.active.foreground = styles.normal.foreground;
   styles.disabled = styles.normal;  // greyOut() does the greying
-  for (uint8_t i = 0; i < pim::ui::kLauncherAppCount; ++i) {
-    const auto tile = static_cast<LauncherApp>(i);
+  const pim::ui::LauncherOrder& order = PIM_SERVICE.settings().navigation.launcher;
+  const size_t first = pim::ui::launcherPageStart(page);
+  const size_t count = pim::ui::launcherPageLength(order.shownCount, page);
+  for (uint8_t i = 0; i < count; ++i) {
+    const uint8_t id = order.apps[first + i];
+    if (id >= pim::ui::kLauncherAppCount) continue;
+    const auto tile = static_cast<LauncherApp>(id);
     const pim::ui::FrameRect r = pim::ui::launcherTile(toFrameRect(content), i);
     const fui::Rect rect{r.x, r.y, r.width, r.height};
     const bool enabled = tileEnabled(tile);
     fui::ButtonProps button;
-    button.icon = fui::bitmapFromIcon(*kTiles[i].icon);
+    button.icon = fui::bitmapFromIcon(*kTiles[id].icon);
     button.action = kActionTile;
-    button.value = static_cast<int16_t>(i);
+    button.value = static_cast<int16_t>(id);
     button.enabled = enabled;
     button.styles = styles;
     button.borderEdges = fui::EdgesNone;
@@ -94,20 +130,58 @@ void LauncherScreen::buildContent(UiScreen& screen, const fui::Rect content) {
     screen.target().text(
         fui::Rect{static_cast<int16_t>(rect.x + 4), static_cast<int16_t>(rect.bottom() - kLabelHeight - 8),
                   static_cast<int16_t>(rect.width - 8), kLabelHeight},
-        I18n::getInstance().get(kTiles[i].label), label);
+        I18n::getInstance().get(kTiles[id].label), label);
     if (!enabled) greyOut(rect);  // icon and label
   }
 }
 
 const char* LauncherScreen::actionLabel(const uint8_t index) const {
   // Short: each action takes a quarter of the bar.
-  return index == 0 ? tr(STR_PIM_RESUME_BOOK) : index == 1 ? tr(STR_LIBRARY) : tr(STR_SEARCH);
+  switch (index) {
+    case 0:
+      return tr(STR_PIM_PREVIOUS);
+    case 1:
+      return tr(STR_PIM_RESUME_BOOK);
+    case 2:
+      return tr(STR_SEARCH);
+    default:
+      return tr(STR_PIM_NEXT);
+  }
+}
+
+bool LauncherScreen::actionEnabled(const uint8_t index) const {
+  if (index == 0) return page > 0;
+  if (index == 3) return page + 1 < pageCount();
+  return true;
 }
 
 void LauncherScreen::onAction(const uint8_t index) {
-  constexpr pim::ui::ButtonAction kActions[] = {pim::ui::ButtonAction::ContinueReading, pim::ui::ButtonAction::Library,
-                                                pim::ui::ButtonAction::Search};
-  if (index < 3) runButtonAction(kActions[index]);
+  switch (index) {
+    case 0:
+      turnPage(-1);
+      return;
+    case 1:
+      runButtonAction(pim::ui::ButtonAction::ContinueReading);  // the last book, or the Library
+      return;
+    case 2:
+      runButtonAction(pim::ui::ButtonAction::Search);
+      return;
+    case 3:
+      turnPage(1);
+      return;
+    default:
+      return;
+  }
+}
+
+bool LauncherScreen::onButtonAction(const pim::ui::ButtonAction action) {
+  if (action == pim::ui::ButtonAction::Launcher) {  // Home here: the first page
+    turnPage(-page);
+    return true;
+  }
+  if (action != pim::ui::ButtonAction::Previous && action != pim::ui::ButtonAction::Next) return false;
+  turnPage(action == pim::ui::ButtonAction::Next ? 1 : -1);
+  return true;
 }
 
 void LauncherScreen::onTileEvent(const fui::ActionEvent& event, void* user) {

@@ -2,6 +2,24 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-17 (pim-apps-ui group 26: Launcher)
+
+- Owner: "ok lets do 26". Built by a forked agent: Launcher pages of 12,
+  the user's app order and hidden apps (Settings > Organiser > Launcher),
+  action bar Previous / Resume / Search / Next.
+- Emulator and review both found Next missing: every PIM screen reserved a
+  slot for Back, leaving 3 for actions. Added `PimScreen::showsBack()`
+  (false only for the Launcher) and a pure `actionBarLayout()` with a test.
+- Review also: Back from Calendar/Contacts/Tasks/Notes went to page 1
+  (now keeps the page); Home on the Launcher did nothing (now page 1);
+  Library action removed (nothing sends it); doc and test gaps.
+- Choices: Resume = Open reader; Settings can't be hidden; storage in
+  area 4 (per device: X4 and X4 Pro have different apps).
+- Emulator: hide (Books) and reorder (Notes up) followed by the Launcher;
+  bar correct; Back from Calendar returns to the Launcher.
+- 1,977 PC tests pass. default 5,454,749 B (unchanged; only PIM files and
+  a STR_PIM_ label changed); x4pro 5,941,734 B (+3,552 B), RAM +16 B.
+
 ## 2026-12-17 (pim-apps-ui group 25: Settings and button gestures)
 
 - Built by a forked agent under the owner's "groups 24 and 25" approval.

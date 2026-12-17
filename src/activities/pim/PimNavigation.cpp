@@ -38,6 +38,15 @@ pim::ui::HistoryEntry homeEntry() {
   return entry;
 }
 
+// Home under a strip app or Settings: the Launcher at the page it was left
+// on, so Back returns there.
+pim::ui::HistoryEntry homeEntryKeepingPage() {
+  pim::ui::HistoryEntry entry = homeEntry();
+  const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
+  if (!history.empty() && history.at(0).screen == PimNavigation::kScreenLauncher) entry.anchor = history.at(0).anchor;
+  return entry;
+}
+
 std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRenderer& renderer,
                                       MappedInputManager& mappedInput);
 
@@ -92,6 +101,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Calendar);
     case PimNavigation::kScreenAgendaCategories:
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::AgendaCategories);
+    case PimNavigation::kScreenLauncherSettings:
+      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Launcher);
     case PimNavigation::kScreenClock:
       return std::make_unique<ClockScreen>(renderer, mappedInput, static_cast<uint8_t>(entry.anchor.time));
     case PimNavigation::kScreenCalculator:
@@ -120,7 +131,9 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
     case PimNavigation::kScreenSearch:
       return std::make_unique<SearchResultsScreen>(renderer, mappedInput, entry.app);
     case PimNavigation::kScreenLauncher:
-      break;
+      return std::make_unique<LauncherScreen>(
+          renderer, mappedInput,
+          static_cast<uint8_t>(entry.anchor.time > 0 && entry.anchor.time < 256 ? entry.anchor.time : 0));
     default:
       LOG_ERR("PIM", "Unknown screen kind %u", static_cast<unsigned>(entry.screen));
       break;
@@ -165,7 +178,7 @@ bool PimNavigation::openApp(GfxRenderer& renderer, MappedInputManager& mappedInp
     default:
       return false;
   }
-  PIM_SERVICE.history().resetTo(homeEntry(), &list);
+  PIM_SERVICE.history().resetTo(homeEntryKeepingPage(), &list);
   activityManager.replaceActivity(makeScreen(list, renderer, mappedInput));
   return true;
 }
@@ -183,7 +196,7 @@ void PimNavigation::openScreen(GfxRenderer& renderer, MappedInputManager& mapped
 void PimNavigation::openSettings(GfxRenderer& renderer, MappedInputManager& mappedInput, const uint8_t section) {
   pim::ui::HistoryEntry settings;
   settings.screen = kScreenSettings;
-  PIM_SERVICE.history().resetTo(homeEntry(), &settings);
+  PIM_SERVICE.history().resetTo(homeEntryKeepingPage(), &settings);
   if (section == static_cast<uint8_t>(SettingsSection::End)) {
     activityManager.replaceActivity(makeScreen(settings, renderer, mappedInput));
     return;

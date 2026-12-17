@@ -1,8 +1,8 @@
 #pragma once
 
 // The rows of the organiser's settings and how a choice changes PimSettings.
-// The Organiser, Organiser buttons, Typing, Agenda view, Weather, Security
-// and Calendar pages list their rows here; the Date order, First weekday,
+// The Organiser, Organiser buttons, Typing, Agenda view, Weather, Security,
+// Calendar and Launcher pages list their rows here; the Date order, First weekday,
 // Typing and Organiser buttons rows are shown in Settings' System and
 // Controls, Status bar position in Reader (designs D37, D40). The screens in
 // src/activities/pim draw the rows and labels and save the area
@@ -24,6 +24,7 @@ enum class SettingsPage : uint8_t {
   Security,
   Calendar,
   AgendaCategories,  // Agenda view > Categories: a row per AgendaKind
+  Launcher,          // Organiser > Launcher: a row per LauncherApp
 };
 
 enum class SettingRow : uint8_t {
@@ -94,9 +95,25 @@ enum class SettingRow : uint8_t {
   CategoriesEvents,
   CategoriesNotes,
   CategoriesContacts,
+  // Organiser > Launcher (design D40): a row per LauncherApp, in its id
+  // order; the page lists them in the Launcher's order, the hidden ones
+  // last. Each opens its choices (show or hide, move).
+  Launcher,  // opens the Launcher page
+  LauncherCalendar,
+  LauncherContacts,
+  LauncherTasks,
+  LauncherNotes,
+  LauncherWeather,
+  LauncherClock,
+  LauncherCalculator,
+  LauncherBooks,
+  LauncherTrash,
+  LauncherSettings,
+  LauncherSync,
+  LauncherFiles,
 };
 
-constexpr size_t kMaxSettingRows = 11;
+constexpr size_t kMaxSettingRows = 12;
 // A Home, Left or Right row's button and press.
 bool isButtonRow(SettingRow row);
 PimButton buttonOfRow(SettingRow row);
@@ -128,6 +145,21 @@ inline AgendaKind kindOfRow(const SettingRow row) {
 }
 inline SettingRow rowOfKind(const AgendaKind kind) {
   return static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::CategoriesTasks) + static_cast<uint8_t>(kind));
+}
+static_assert(static_cast<uint8_t>(SettingRow::LauncherFiles) - static_cast<uint8_t>(SettingRow::LauncherCalendar) +
+                      1 ==
+                  kLauncherAppCount,
+              "a Launcher row per app");
+static_assert(kLauncherAppCount <= kMaxSettingRows, "the Launcher page lists every app");
+// A Launcher row's app, and back.
+inline bool isLauncherAppRow(const SettingRow row) {
+  return row >= SettingRow::LauncherCalendar && row <= SettingRow::LauncherFiles;
+}
+inline LauncherApp appOfRow(const SettingRow row) {
+  return static_cast<LauncherApp>(static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::LauncherCalendar));
+}
+inline SettingRow rowOfApp(const LauncherApp app) {
+  return static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::LauncherCalendar) + static_cast<uint8_t>(app));
 }
 // The day's hours: a start of 0-23 and an end of 1-24.
 constexpr uint8_t kHourChoiceCount = 24;

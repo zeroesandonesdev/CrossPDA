@@ -37,6 +37,8 @@ constexpr uint16_t kTagFirstAgendaCategories = 16;  // 16-19: AgendaKind order
 constexpr uint16_t kTagFirstButton = 1;
 constexpr uint16_t kTagRecentNotebook = 7;  // repeated
 constexpr uint16_t kTagHomeDoubleTap = 8;
+constexpr uint16_t kTagLauncherShown = 9;    // app ids in order
+constexpr uint16_t kTagLauncherHidden = 10;  // app ids
 // Area 8, calendar views.
 constexpr uint16_t kTagDayStartHour = 1;
 constexpr uint16_t kTagDayEndHour = 2;
@@ -354,6 +356,8 @@ PVector<RawField> encodeHome(const HomeSettings& settings) {
 NavigationSettings decodeNavigation(const PVector<RawField>& fields) {
   NavigationSettings settings;
   uint8_t value = 0;
+  const RawField* launcherShown = nullptr;
+  const RawField* launcherHidden = nullptr;
   for (const RawField& field : fields) {
     const unsigned slot = field.tag - kTagFirstButton;
     if (field.tag >= kTagFirstButton && slot < kPimButtonCount * kPressCount) {
@@ -363,9 +367,18 @@ NavigationSettings decodeNavigation(const PVector<RawField>& fields) {
     } else if (field.tag == kTagRecentNotebook) {
       RecordId id{};
       if (readId(field, id)) addDecodedId(settings.recentNotebooks, id, kMaxRecentNotebooks);
+    } else if (field.tag == kTagLauncherShown) {
+      launcherShown = &field;
+    } else if (field.tag == kTagLauncherHidden) {
+      launcherHidden = &field;
     } else {
       settings.unknown.push_back(field);
     }
+  }
+  if (launcherShown != nullptr || launcherHidden != nullptr) {
+    settings.launcher = launcherOrderFrom(
+        launcherShown ? launcherShown->value.data() : nullptr, launcherShown ? launcherShown->value.size() : 0,
+        launcherHidden ? launcherHidden->value.data() : nullptr, launcherHidden ? launcherHidden->value.size() : 0);
   }
   return settings;
 }
@@ -379,6 +392,17 @@ PVector<RawField> encodeNavigation(const NavigationSettings& settings) {
   }
   addIds(fields, kTagRecentNotebook, settings.recentNotebooks);
   if (settings.homeDoubleTap <= kLastButtonAction) addU8(fields, kTagHomeDoubleTap, settings.homeDoubleTap);
+  if (!sameLauncherOrder(settings.launcher, LauncherOrder{})) {
+    RawField shown;
+    shown.tag = kTagLauncherShown;
+    RawField hidden;
+    hidden.tag = kTagLauncherHidden;
+    for (uint8_t i = 0; i < kLauncherAppCount; ++i) {
+      (i < settings.launcher.shownCount ? shown : hidden).value.push_back(settings.launcher.apps[i]);
+    }
+    fields.push_back(std::move(shown));
+    fields.push_back(std::move(hidden));
+  }
   addUnknown(fields, settings.unknown);
   return fields;
 }

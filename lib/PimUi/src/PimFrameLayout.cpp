@@ -43,4 +43,14 @@ FrameRect backRow(const FrameRect& area) {
   return FrameRect{area.x, static_cast<int16_t>(area.y + area.height - height), area.width, height};
 }
 
+ActionBarLayout actionBarLayout(const bool back, const uint8_t actionCount) {
+  ActionBarLayout layout;
+  layout.firstAction = back ? 1 : 0;
+  const uint8_t room = static_cast<uint8_t>(kMaxActions - layout.firstAction);
+  layout.actions = actionCount < room ? actionCount : room;
+  layout.overflow = actionCount > room;
+  layout.slots = static_cast<uint8_t>(layout.firstAction + layout.actions);
+  return layout;
+}
+
 }  // namespace pim::ui

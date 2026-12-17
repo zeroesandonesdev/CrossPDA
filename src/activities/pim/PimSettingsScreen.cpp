@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <memory>
 
+#include "LauncherScreen.h"
 #include "NotebookPickerScreen.h"
 #include "PimEditorActivity.h"
 #include "PimNavigation.h"
@@ -145,6 +146,21 @@ const char* labelOf(const SettingRow row) {
       return tr(STR_PIM_NOTES);
     case SettingRow::CategoriesContacts:
       return tr(STR_PIM_CONTACTS);
+    case SettingRow::Launcher:
+      return tr(STR_PIM_LAUNCHER);
+    case SettingRow::LauncherCalendar:
+    case SettingRow::LauncherContacts:
+    case SettingRow::LauncherTasks:
+    case SettingRow::LauncherNotes:
+    case SettingRow::LauncherWeather:
+    case SettingRow::LauncherClock:
+    case SettingRow::LauncherCalculator:
+    case SettingRow::LauncherBooks:
+    case SettingRow::LauncherTrash:
+    case SettingRow::LauncherSettings:
+    case SettingRow::LauncherSync:
+    case SettingRow::LauncherFiles:
+      return LauncherScreen::appName(pim::ui::appOfRow(row));
   }
   return "";
 }
@@ -319,6 +335,9 @@ bool PimSettingsScreen::openPage(GfxRenderer& renderer, MappedInputManager& mapp
     case SettingRow::AgendaCategories:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenAgendaCategories);
       return true;
+    case SettingRow::Launcher:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenLauncherSettings);
+      return true;
     case SettingRow::WeatherPlaces:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeatherPlaces);
       return true;
@@ -365,6 +384,8 @@ const char* PimSettingsScreen::title() const {
       return tr(STR_PIM_CALENDAR);
     case pim::ui::SettingsPage::AgendaCategories:
       return tr(STR_PIM_CATEGORIES);
+    case pim::ui::SettingsPage::Launcher:
+      return tr(STR_PIM_LAUNCHER);
     case pim::ui::SettingsPage::Main:
       break;
   }
@@ -409,6 +430,15 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
       items[i].value = "";
     } else if (rows[i] == SettingRow::OwnerInfo) {
       items[i].value = settings.typing.owner.empty() ? tr(STR_NONE_OPT) : settings.typing.owner.c_str();
+    } else if (pim::ui::isLauncherAppRow(rows[i])) {
+      // Read as one phrase: "Trash: hidden".
+      snprintf(values[i], sizeof(values[i]),
+               pim::ui::appShown(settings.navigation.launcher, pim::ui::appOfRow(rows[i]))
+                   ? tr(STR_PIM_VIEW_SHOWN_FORMAT)
+                   : tr(STR_PIM_VIEW_HIDDEN_FORMAT),
+               labelOf(rows[i]));
+      items[i].label = values[i];
+      items[i].value = "";
     } else if (pim::ui::isCalendarViewRow(rows[i])) {
       // Read as one phrase: "Week: hidden".
       snprintf(values[i], sizeof(values[i]),
@@ -460,6 +490,10 @@ void PimSettingsScreen::openRow(const SettingRow row) {
   }
   if (pim::ui::isCalendarViewRow(row)) {
     chooseCalendarView(pim::ui::viewOfRow(row));
+    return;
+  }
+  if (pim::ui::isLauncherAppRow(row)) {
+    chooseLauncherApp(pim::ui::appOfRow(row));
     return;
   }
   if (row == SettingRow::Pin) {
@@ -550,6 +584,47 @@ void PimSettingsScreen::chooseCalendarView(const uint8_t view) {
                 if (done && !PIM_SERVICE.setCalendar(changed)) LOG_ERR("PIM", "Calendar views not saved");
                 requestUpdate();
               });
+}
+
+// A Launcher row (design D40): show or hide the app, or move it a place
+// earlier or later. Settings can't be hidden: the Launcher leads back to it.
+void PimSettingsScreen::chooseLauncherApp(const pim::ui::LauncherApp launcherApp) {
+  using pim::ui::LauncherOrder;
+  enum Act : uint8_t { kToggle, kUp, kDown };
+  const LauncherOrder& order = PIM_SERVICE.settings().navigation.launcher;
+  const auto id = static_cast<uint8_t>(launcherApp);
+  uint8_t place = 0;
+  while (place < pim::ui::kLauncherAppCount && order.apps[place] != id) ++place;
+  const bool shown = place < order.shownCount;
+  Act acts[3];
+  const char* labels[3];
+  int count = 0;
+  if (launcherApp != pim::ui::LauncherApp::Settings) {
+    acts[count] = kToggle;
+    labels[count++] = shown ? tr(STR_HIDE) : tr(STR_SHOW);
+  }
+  if (shown && place > 0) {
+    acts[count] = kUp;
+    labels[count++] = tr(STR_PIM_MOVE_UP);
+  }
+  if (shown && place + 1 < order.shownCount) {
+    acts[count] = kDown;
+    labels[count++] = tr(STR_PIM_MOVE_DOWN);
+  }
+  const char* name = LauncherScreen::appName(launcherApp);
+  if (count == 0) {  // Settings, alone on the Launcher
+    showMessage(name, tr(STR_PIM_SETTINGS_STAYS));
+    return;
+  }
+  showOptions(name, labels, count, 0, [this, launcherApp, shown, acts, count](const int action) {
+    if (action < 0 || action >= count) return;
+    pim::ui::NavigationSettings changed = PIM_SERVICE.settings().navigation;
+    const bool done = acts[action] == kToggle
+                          ? pim::ui::showApp(changed.launcher, launcherApp, !shown)
+                          : pim::ui::moveApp(changed.launcher, launcherApp, acts[action] == kUp ? -1 : 1);
+    if (done && !PIM_SERVICE.setNavigation(changed)) LOG_ERR("PIM", "Launcher apps not saved");
+    requestUpdate();
+  });
 }
 
 // No PIN: New PIN, Confirm. A PIN: Change (Current PIN, New PIN, Confirm)

@@ -395,6 +395,8 @@ choice for an existing setting needs a new tag.
 | 1–6 | button action: Home tap, Home hold, Left tap, Left hold, Right tap, Right hold | `u8` | 0 = None, 1 = Agenda (was Today), 2 = Launcher, 3 = Calendar, 4 = Contacts, 5 = Tasks, 6 = Notes, 7 = Quick note, 8 = Open reader (was Continue reading), 9 = Library, 10 = Previous, 11 = Next, 12 = Jump to today, 13 = Search, 14 = Sync, 15 = Refresh screen, 16 = Confirm, 17 = Toggle frontlight, 18 = New task, 19 = New note, 20 = New contact, 21 = New event, 22 = Calculator, 23 = Weather |
 | 7 | recent notebook | `id`, repeated | Picked in the notebook picker, newest first, at most 3. Kept on this device. |
 | 8 | button action: Home double tap | `u8` | As tags 1–6 |
+| 9 | Launcher apps shown | `bytes` | App ids in the Launcher's order: 0 = Calendar, 1 = Contacts, 2 = Tasks, 3 = Notes, 4 = Weather, 5 = Clock, 6 = Calculator, 7 = Books, 8 = Trash, 9 = Settings, 10 = Sync, 11 = Files. Kept on this device. |
+| 10 | Launcher apps hidden | `bytes` | App ids, as tag 9. Kept on this device. |
 
 A button field is written only when the user chose an action other than the
 default. Absent = the default: Home tap is Launcher, Home double tap is None and
@@ -405,6 +407,16 @@ dropped by the owner on 2026-12-17; Agenda (1) on Left and Right; anything but
 Launcher, Agenda, Refresh screen, Confirm, Toggle frontlight, Open reader and
 None on Home; Toggle frontlight (17) on a board without a frontlight) is read
 as the default, and kept until another choice is saved. In the Calendar, Left and Right holds turn pages, whatever they are set to.
+
+Tags 9 and 10 are written together, and only when the Launcher differs
+from the default (every app shown, in id order); absent = the default. When
+read, ids above 11 and repeats are dropped, Settings (9) is always shown,
+and an app in neither list (one added by newer firmware, read by this one,
+or new in this firmware) is put after the shown apps, so it appears on the
+Launcher's last page. The Launcher shows the apps 12 to a page. An id
+this firmware doesn't know is dropped from either list, so an app that
+newer firmware hid is shown again by newer firmware after this firmware
+saves the Launcher: it reads as an app in neither list.
 
 **Area 5, weather** (specs `pim-weather`, `pim-home` "Weather source is a
 user setting"):

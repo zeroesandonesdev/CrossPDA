@@ -79,3 +79,25 @@ TEST(PimFrameLayout, BackRowIsATouchRowAtTheBottom) {
   EXPECT_EQ(inset.x, 10);
   EXPECT_EQ(backRow(FrameRect{0, 0, 480, 30}).height, 30);
 }
+
+// The Launcher has no Back: its four actions take all four slots, and
+// action 0 is slot 0 (design D40).
+TEST(PimFrameLayout, ActionBarWithoutBack) {
+  const ActionBarLayout launcher = actionBarLayout(false, 4);
+  EXPECT_EQ(launcher.slots, 4);
+  EXPECT_EQ(launcher.firstAction, 0);
+  EXPECT_EQ(launcher.actions, 4);
+  EXPECT_FALSE(launcher.overflow);
+  const ActionBarLayout list = actionBarLayout(true, 3);
+  EXPECT_EQ(list.slots, 4);
+  EXPECT_EQ(list.firstAction, 1);
+  EXPECT_EQ(list.actions, 3);
+  EXPECT_FALSE(list.overflow);
+  const ActionBarLayout tooMany = actionBarLayout(true, 4);
+  EXPECT_EQ(tooMany.slots, 4);
+  EXPECT_EQ(tooMany.actions, 3);
+  EXPECT_TRUE(tooMany.overflow);
+  const ActionBarLayout backOnly = actionBarLayout(true, 0);
+  EXPECT_EQ(backOnly.slots, 1);
+  EXPECT_FALSE(backOnly.overflow);
+}

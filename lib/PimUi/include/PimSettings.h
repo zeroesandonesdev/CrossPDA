@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "PimLauncher.h"
 #include "PimPin.h"
 
 namespace pim::ui {
@@ -158,6 +159,7 @@ struct NavigationSettings {
   uint8_t actions[kPimButtonCount][kPressCount] = {
       {kButtonDefault, kButtonDefault}, {kButtonDefault, kButtonDefault}, {kButtonDefault, kButtonDefault}};
   uint8_t homeDoubleTap = kButtonDefault;  // Home's double tap (design D40)
+  LauncherOrder launcher;                  // the Launcher's apps and their order (design D40)
   // Picked in the notebook picker, newest first.
   PVector<RecordId> recentNotebooks;
   PVector<RawField> unknown;
