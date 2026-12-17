@@ -196,7 +196,7 @@ void LauncherScreen::onTileEvent(const fui::ActionEvent& event, void* user) {
 void LauncherScreen::openTile(const LauncherApp tile) {
   switch (tile) {
     case LauncherApp::Books:
-      activityManager.goToBooks();
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenBooks);
       return;
     case LauncherApp::Settings:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSettings);

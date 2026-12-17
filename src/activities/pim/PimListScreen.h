@@ -28,6 +28,11 @@ class PimListScreen : public PimScreen {
   virtual pim::RecordId rowId(uint32_t index) const = 0;
   // Shown when there are no rows.
   virtual const char* emptyText() const = 0;
+  // A long press on a row, when usesLongPress() is true (loop task).
+  virtual void onRowLongPress(uint32_t /*index*/) {}
+  // Height kept free at the bottom of the content area for the screen's own
+  // controls (the Library's view row); the list fills the rest.
+  virtual int16_t reservedBottom() const { return 0; }
 
   // Call under RenderLock after replacing the rows: keeps the page in
   // range, and ignores row taps until the new rows are drawn. With

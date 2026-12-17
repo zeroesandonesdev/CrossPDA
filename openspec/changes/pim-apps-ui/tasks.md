@@ -200,11 +200,11 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 
 - [x] 26.1 Pages, Previous, Resume, Search and Next, the user's choice and order of apps, new apps appended; verify the `pim-home` "The Launcher's pages of apps" scenarios
 
-## 27. Books, Library, Bookmarks and Highlights (X4 Pro only; D40; planned, not approved to build)
+## 27. Books, Library, Bookmarks and Highlights (X4 Pro only; D40; approved 2026-12-17)
 
-- [ ] 27.1 Books screen; verify the "Resuming" scenario and that the X4 build is unchanged
-- [ ] 27.2 Library in the organiser layout (view row, Back, Sync, Search); verify the "By author" scenario
-- [ ] 27.3 Bookmarks screen (grouped, newest first, long press Delete); verify the "Deleting a bookmark" scenario
+- [x] 27.1 Books screen; verify the "Resuming" scenario and that the X4 build is unchanged
+- [x] 27.2 Library in the organiser layout (view row, Back, Sync, Search); verify the "By author" scenario
+- [x] 27.3 Bookmarks screen (grouped, newest first, long press Delete); verify the "Deleting a bookmark" scenario
 - [ ] 27.4 Highlights replacing clippings (list by book, own screen with Back and Delete, books still in the library), Highlights to Notebook setting, existing clippings converted once; replace or rename the clipping selection test along with the clippings; verify the `pim-books` and `reader-to-notes` highlight scenarios and that test
 - [ ] 27.5 The book's selection popup: Copy, Share, Highlight, Look Up; verify the "Selecting in a book" and "A task from a book" scenarios
 

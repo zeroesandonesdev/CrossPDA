@@ -2500,6 +2500,58 @@ settings. Sync is an app tile, shown disabled until a sync partner exists.
 - These are CrossPoint screens: each gets an organiser-layout version under
   `CROSSPDA_PIM`, chosen at the same seams D37 used for Settings, so
   CrossPoint's own stay untouched for X4/X3 and upstream merges.
+- **As built (27.1-27.3, 2026-12-17):** `CROSSPDA_PIM` is set only by the
+  X4 Pro envs, so it is the X4 Pro switch; no new flag. Three organiser
+  screens (`BooksScreen`, `LibraryScreen`, `BookmarksScreen`; history
+  kinds 31-33) read CrossPoint's own data: recent books (`RECENT_BOOKS`),
+  the library index (CLX1, `LibraryIndexFile`, refreshed with
+  `buildLibraryIndex` as CrossPoint's Library does), cover thumbnails (the
+  book's own cache, made at 180 px on first show, with a Loading popup; a
+  failed cover is recorded as none, as CrossPoint's home does), bookmark
+  files (`BookmarkFile`), File Transfer, the OPDS browser ("Get books") and
+  Plugins. The Launcher's Books tile opens Books, not CrossPoint's home,
+  and Resume with no book read opens this Library. Choices: "Sync" on the
+  Library is CrossPoint's Refresh Library (the header icon the owner asked
+  to replace), not book sync; "Read" is the books in CrossPoint's Read
+  folder (`/read/`, where finished books are moved); the view row holds
+  only the four views, and pages turn with the side buttons or Earlier and
+  "N more" rows, as the Agenda's do (owner, 2026-12-17); rows are one line
+  (the Author view shows the author at the right), and every book in the
+  index is named from the index (its title, else its file name), opened
+  books too, so a book reads the same in each view; Search matches every
+  word in the title or author (ASCII letters folded), works without the
+  organiser store, and its results replace the view until a view is
+  tapped. Bookmarks lists the books of the recent list and the index whose
+  bookmark file exists (a file name can't be turned back into a path), a
+  bold heading row per book with its count, then its bookmarks newest
+  first; "Pg. X" is the page in its chapter (CrossPoint keeps no page
+  number for the whole book), else the percentage. Dates: organiser builds
+  add the UTC second a bookmark is made to its file entry (`"t"`, read and
+  written only under `CROSSPDA_PIM`, out-of-range values read as undated;
+  older bookmarks, synced ones and those made without a clock show no
+  date; CrossPoint builds ignore and drop it). Books are ordered by their
+  newest dated bookmark, undated ones last by title. A long press asks to
+  delete a bookmark (by its place in the file); the save goes through
+  `BookmarkFile::save`, so CrossPoint Sync learns of it. A tap on a
+  bookmark opens the book there (owner, 2026-12-17):
+  `ActivityManager::goToReaderAt()` gives the reader a start position
+  (`ProgressChangeResult`, as the reader's own bookmark list builds it),
+  applied once the book is loaded; EPUB, TXT and MD only, XTC opens at its
+  saved page. 27.4's highlights reuse it. A tap on a book's heading opens
+  it where reading stopped. "A book's bookmarks only", from the reader's
+  book menu, is group 28. Highlights on Books is greyed until 27.4; Get
+  books and Plugins are greyed when CrossPoint's home would hide them (no
+  OPDS server; plugins off).
+- **Return after a book (owner, 2026-12-17):** a book, File Transfer, Get
+  books or Plugins opened from Books, the Library, Bookmarks, the Agenda's
+  reading log or Continue Reading returns, when left, to the organiser
+  screen it was opened from (the Library at the same view and page):
+  `PimNavigation::markReturn()` records the screen in front, and
+  `goHome()` makes that history entry again if the history still ends
+  there. Home pressed in the book or CrossPoint screen returns there too
+  (on an organiser screen nothing is marked, so Home is the Launcher);
+  opening any organiser screen forgets it. It is kept in RAM only, so a restart (sleep, a File Transfer reboot)
+  lands on Home.
 
 **Small items:** Calculator "Copy" copies to the clipboard (Copy to note
 goes) and keys get outlines; Clock screens are titled World clock, Timer,

@@ -13,7 +13,8 @@ namespace fui = freeink::ui;
 uint8_t PimListScreen::rowsPerPage() const {
   const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
                                                     static_cast<int16_t>(renderer.getScreenHeight()));
-  const uint8_t rows = pim::ui::listRowsPerPage(PIM_SERVICE.settings().appearance.density, frame.content.height);
+  const uint8_t rows = pim::ui::listRowsPerPage(PIM_SERVICE.settings().appearance.density,
+                                                static_cast<int16_t>(frame.content.height - reservedBottom()));
   return std::min(rows, kMaxRows);
 }
 
@@ -60,7 +61,8 @@ bool PimListScreen::onButtonAction(const pim::ui::ButtonAction action) {
   return true;
 }
 
-void PimListScreen::buildContent(UiScreen& screen, const fui::Rect content) {
+void PimListScreen::buildContent(UiScreen& screen, const fui::Rect area) {
+  const fui::Rect content{area.x, area.y, area.width, static_cast<int16_t>(area.height - reservedBottom())};
   const uint32_t count = listCount();
   if (count == 0) {
     fui::TextStyle style = screen.theme().bodyText;
@@ -82,13 +84,13 @@ void PimListScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   props.items = items;
   props.count = static_cast<uint16_t>(end - top);
   props.action = kRowAction;
-  props.inputMask = fui::InputTouch;
+  props.inputMask = static_cast<uint16_t>(usesLongPress() ? fui::InputTouch | fui::InputLongPress : fui::InputTouch);
   props.labelText = screen.theme().bodyText;
   props.rowHeight = pim::ui::listRowHeight(PIM_SERVICE.settings().appearance.density);
   props.rowGap = 0;
   props.separatorPaint = fui::Paint::solid(fui::Color::LightGray);
   props.scrollIndicator = false;
-  screen.list(props);
+  screen.list(props, reservedBottom() > 0 ? content.height : 0);
 }
 
 void PimListScreen::onRowEvent(const fui::ActionEvent& event, void* user) {
@@ -96,7 +98,12 @@ void PimListScreen::onRowEvent(const fui::ActionEvent& event, void* user) {
   const uint32_t count = self->listCount();
   if (!self->rowsDrawn || event.value < 0 || count == 0) return;
   const uint32_t index = std::min(self->listTop, count - 1) + static_cast<uint32_t>(event.value);  // as drawn
-  if (index < count) self->onRow(index);
+  if (index >= count) return;
+  if (event.longPress) {
+    self->onRowLongPress(index);
+  } else {
+    self->onRow(index);
+  }
 }
 
 #endif  // CROSSPDA_PIM

@@ -149,6 +149,9 @@ void ActivityManager::loop() {
       for (const auto& below : stackActivities) {
         if (below && below->blocksHome()) return;
       }
+      // Home from a book opened in the organiser returns to where it was
+      // opened (PimNavigation::markReturn()); on organiser screens nothing
+      // is marked, so it is Home.
 #endif
       goHome();
       return;
@@ -387,6 +390,19 @@ void ActivityManager::goToReader(std::string path, const bool allowFastInitialRe
   }
 }
 
+#if CROSSPDA_PIM
+void ActivityManager::goToReaderAt(std::string path, const ProgressChangeResult& start) {
+  if (path.empty() || FsHelpers::hasImageExtension(path)) {
+    goToReader(std::move(path));
+    return;
+  }
+  auto activity = ReaderActivity::create(renderer, mappedInput, std::move(path), false);
+  if (!activity) return;
+  activity->startAt(start);
+  replaceActivity(std::move(activity));
+}
+#endif
+
 void ActivityManager::goToSleep(bool fromTimeout) {
   replaceActivity(std::make_unique<SleepActivity>(renderer, mappedInput, fromTimeout));
   if (pendingAction == PendingAction::Replace) pendingAction = PendingAction::ReplaceForSleep;
@@ -402,7 +418,13 @@ void ActivityManager::goToFullScreenMessage(std::string message, EpdFontFamily::
 void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefresh) {
 #if CROSSPDA_PIM
   // Home is the organiser's home screen (design D3); CrossPoint's home is
-  // Books in the Launcher, still used when a caller names one of its items.
+  // still used when a caller names one of its items.
+  // Leaving a book or a CrossPoint screen opened from the organiser goes
+  // back to the screen it was opened from (PimNavigation::markReturn()).
+  if (auto opener = PimNavigation::returnScreen(renderer, mappedInput, cleanInitialRefresh)) {
+    replaceActivity(std::move(opener));
+    return;
+  }
   if (initialMenuItem == HomeMenuItem::NONE) {
     replaceActivity(PimNavigation::homeScreen(renderer, mappedInput, cleanInitialRefresh));
     return;
@@ -429,11 +451,7 @@ void ActivityManager::goHome(HomeMenuItem initialMenuItem, bool cleanInitialRefr
   if (BoardConfig::isEegoA4() && isReaderActivity()) cleanInitialRefresh = true;
   replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, initialMenuItem, cleanInitialRefresh));
 }
-#if CROSSPDA_PIM
-void ActivityManager::goToBooks() {
-  replaceActivity(std::make_unique<HomeActivity>(renderer, mappedInput, HomeMenuItem::NONE, false));
-}
-#endif
+
 void ActivityManager::goToCrashReport() { replaceActivity(std::make_unique<CrashActivity>(renderer, mappedInput)); }
 
 void ActivityManager::pushActivity(std::unique_ptr<Activity>&& activity) {

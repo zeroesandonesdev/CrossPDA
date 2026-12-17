@@ -48,6 +48,9 @@ class PimNavigation {
     kScreenCalendarSettings = 28,
     kScreenAgendaCategories = 29,
     kScreenLauncherSettings = 30,
+    kScreenBooks = 31,
+    kScreenLibrary = 32,  // anchor.time: LibraryScreen::libraryAnchor(), the view and page
+    kScreenBookmarks = 33,
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group
@@ -58,6 +61,14 @@ class PimNavigation {
   // ActivityManager::goHome(); `clean` makes its first draw a cleaning refresh.
   static std::unique_ptr<Activity> homeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                               bool clean = false);
+  // Before leaving the organiser for a book or a CrossPoint screen
+  // (Transfer, Get books, Plugins): leaving that through goHome() comes back
+  // to the screen in front now, if the history still ends there; Home in
+  // the reader too. Opening any organiser screen forgets it.
+  static void markReturn();
+  static void forgetReturn();
+  // The screen markReturn() recorded, or null (then goHome() shows Home).
+  static std::unique_ptr<Activity> returnScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, bool clean);
   // The Launcher action: the home screen.
   static void openLauncher(GfxRenderer& renderer, MappedInputManager& mappedInput);
   // App strip and app actions: the Agenda at today or an app's list, over

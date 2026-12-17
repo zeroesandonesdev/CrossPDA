@@ -60,4 +60,10 @@ class ScreenHistory {
   size_t count = 0;
 };
 
+// Leaving a book or a CrossPoint screen opened from the organiser, by any
+// way out (the reader's Home key included), returns to the screen kind
+// `marked` recorded when it was opened, if the history still ends there.
+// 0: nothing marked.
+bool returnsToMarked(uint8_t marked, const ScreenHistory& history);
+
 }  // namespace pim::ui

@@ -101,6 +101,7 @@ void PimScreen::onEnter() {
   // Read here: the history changes on the loop task, and only while the
   // screen is replaced.
   historyBehind = PIM_SERVICE.history().size() > 1;
+  PimNavigation::forgetReturn();  // the organiser is in front again
   resetUi();
   app.on(kActionFrame, &PimScreen::onFrameEvent, this);
   onEnterScreen();
@@ -357,8 +358,9 @@ uint8_t PimScreen::searchRoleOf(const AppSlot app) {
   }
 }
 
-void PimScreen::askSearchText(const pim::PString& start, std::function<void(const pim::PString&)> onQuery) {
-  if (!PIM_SERVICE.isOpen()) return;
+void PimScreen::askSearchText(const pim::PString& start, std::function<void(const pim::PString&)> onQuery,
+                              const bool needsStore) {
+  if (needsStore && !PIM_SERVICE.isOpen()) return;
   // The organiser's editor, for Paste (design D38); no typing aids in a search.
   auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_SEARCH),
                                                        std::string(start.c_str(), start.size()),
@@ -368,8 +370,8 @@ void PimScreen::askSearchText(const pim::PString& start, std::function<void(cons
     return;
   }
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [onQuery = std::move(onQuery)](const ActivityResult& result) {
-    if (result.isCancelled || !PIM_SERVICE.isOpen()) return;
+  startActivityForResult(std::move(keyboard), [onQuery = std::move(onQuery), needsStore](const ActivityResult& result) {
+    if (result.isCancelled || (needsStore && !PIM_SERVICE.isOpen())) return;
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     if (text.find_first_not_of(" \t") == std::string::npos) return;  // nothing typed
     onQuery(pim::PString(text.c_str(), text.size()));
@@ -763,9 +765,10 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       std::string path;
       std::string title;
       if (bookBeingRead(path, title)) {
+        PimNavigation::markReturn();
         activityManager.goToReader(path);
       } else {
-        activityManager.goToLibrary();
+        PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenLibrary);
       }
       return;
     }

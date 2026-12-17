@@ -117,3 +117,16 @@ TEST(PimHistory, ResetFromFull) {
   ASSERT_EQ(history.size(), 2u);
   EXPECT_EQ(history.top().app, AppSlot::Contacts);
 }
+
+// Leaving a book returns to the screen it was opened from, unless the
+// history moved on meanwhile (Settings from the reader resets it).
+TEST(PimHistory, ReturnAfterABook) {
+  ScreenHistory history;
+  const HistoryEntry list = entry(kList, AppSlot::Today);
+  history.resetTo(kHomeEntry, &list);
+  EXPECT_TRUE(returnsToMarked(kList, history));
+  EXPECT_FALSE(returnsToMarked(0, history));  // nothing marked: Home
+  history.push(entry(kItem, AppSlot::Today));
+  EXPECT_FALSE(returnsToMarked(kList, history));
+  EXPECT_FALSE(returnsToMarked(kList, ScreenHistory{}));
+}

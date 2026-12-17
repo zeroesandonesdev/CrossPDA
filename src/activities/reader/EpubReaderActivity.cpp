@@ -364,6 +364,12 @@ bool EpubReaderActivity::loadBook() {
   if (!CLIPPINGS.loadForBook(epub->getPath(), epub->getTitle(), epub->getAuthor(), "epub")) {
     LOG_ERR("CLIP", "Failed to load clippings for %s", epub->getPath().c_str());
   }
+#if CROSSPDA_PIM
+  if (pendingStart) {
+    applyProgressChange(*pendingStart);  // replaces the saved position loaded above
+    pendingStart.reset();
+  }
+#endif
   return true;
 }
 
@@ -3716,6 +3722,9 @@ void EpubReaderActivity::addBookmark() {
       entry.visibleTextOffset = *offset;
       entry.hasVisibleTextOffset = true;
     }
+#if CROSSPDA_PIM
+    entry.createdAt = PIM_SERVICE.nowMs() / 1000;  // 0 without a clock
+#endif
     cachedBookmarks.insert(cachedBookmarks.begin(), entry);
     bookmarkRemoved = false;
     currentPageBookmarked = true;

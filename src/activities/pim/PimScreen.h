@@ -154,8 +154,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // they replace the current results.
   void startSearch(uint8_t firstRole, bool again = false);
   // The search keyboard, starting with `start`; `onQuery` gets the text
-  // unless it is cancelled or blank.
-  void askSearchText(const pim::PString& start, std::function<void(const pim::PString&)> onQuery);
+  // unless it is cancelled or blank. With `needsStore` (organiser records),
+  // nothing happens while the store is closed.
+  void askSearchText(const pim::PString& start, std::function<void(const pim::PString&)> onQuery,
+                     bool needsStore = true);
   // The role whose group comes first when searching from `app`'s screens.
   static uint8_t searchRoleOf(pim::ui::AppSlot app);
   // New task: the keyboard, then the task in `notebook` (last subtask of

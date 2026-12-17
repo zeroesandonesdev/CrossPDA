@@ -56,6 +56,12 @@ bool BookmarkFile::load(const std::string& bookPath, std::vector<BookmarkEntry>&
       bookmark.hasVisibleTextOffset = true;
     }
     bookmark.synced = obj["sy"] | false;
+#if CROSSPDA_PIM
+    // A bad value (hand-edited, another build) reads as undated; the bound
+    // keeps createdAt * 1000 (milliseconds) in range.
+    const int64_t createdAt = obj["t"] | static_cast<int64_t>(0);
+    bookmark.createdAt = createdAt > 0 && createdAt < 4000000000LL ? createdAt : 0;
+#endif
   }
   if (state) readSyncState(doc, *state);
 
@@ -119,6 +125,11 @@ bool write(const std::string& bookPath, const std::vector<BookmarkEntry>& bookma
     if (bookmark.synced) {
       obj["sy"] = true;
     }
+#if CROSSPDA_PIM
+    if (bookmark.createdAt > 0) {
+      obj["t"] = bookmark.createdAt;
+    }
+#endif
   }
   if (!state.account.empty()) {
     doc["acct"] = state.account;

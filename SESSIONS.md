@@ -2,6 +2,32 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-17 (pim-apps-ui group 27 part 1: Books, Library, Bookmarks)
+
+- Owner: "do 27 now". Split into part 1 (27.1-27.3) and part 2 (27.4
+  Highlights, 27.5 book selection popup). Built by a forked agent.
+- Owner decisions: tapping a bookmark opens the book at it (pending
+  ProgressChangeResult through goToReaderAt); OPDS browsing and Plugins
+  become rows on Books (CrossPoint's home is no longer reached); leaving a
+  book returns to where it was opened from.
+- Review fixes: TXT covers as Home does, a failed cover recorded once,
+  Loading popup, delete by index with confirmation, clamp of the new "t"
+  time, pins dropped when recent rows fail, UTF-8-safe search title,
+  Library search without the store, pure libraryOrder with a test.
+- Emulator fixes: Library view labels were cut by page arrows (arrows
+  removed; Earlier / N more rows); Home in the reader went to the Launcher
+  (a forgetReturn call removed; pure returnsToMarked with a test); the
+  Library listed /CrossPDA word lists (skip list entry must be lower
+  case; new test target test/library_builder_pim).
+- Mistake: an mtime-based cleanup after an emulator run deleted two
+  existing .crosspoint/epub_* cache folders on the emulator SD card, losing
+  the reading positions of two test books. Caches regenerate. Since then
+  the whole .crosspoint is copied before runs and restored by exact diff.
+- Not checked in the emulator: bookmark Delete and open-at-bookmark (no
+  bookmarks on the test card) - device check for the owner.
+- 1,991 PC tests pass. default 5,454,749 B (symbols identical to
+  7eeace1e); x4pro 5,964,078 B (+22,344 B), RAM unchanged.
+
 ## 2026-12-17 (pim-apps-ui group 26: Launcher)
 
 - Owner: "ok lets do 26". Built by a forked agent: Launcher pages of 12,

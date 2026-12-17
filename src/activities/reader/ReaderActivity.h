@@ -9,6 +9,10 @@
 #include "ReaderSession.h"
 #include "activities/Activity.h"
 
+#if CROSSPDA_PIM
+struct ProgressChangeResult;
+#endif
+
 class ReaderActivity : public Activity {
   friend class ActivityManager;  // turns pages for a Bluetooth remote (ActivityManager::remoteTurn)
 
@@ -76,6 +80,13 @@ class ReaderActivity : public Activity {
 
   static std::unique_ptr<ReaderActivity> create(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                 std::string path, bool allowFastInitialRefresh);
+
+#if CROSSPDA_PIM
+  // Opens at `start` instead of the saved position (the organiser's
+  // Bookmarks). Call before the reader is shown; only EPUB, TXT and MD
+  // readers use it, others open at the saved position.
+  virtual void startAt(const ProgressChangeResult& /*start*/) {}
+#endif
 
   void onEnter() override;
   void onExit() override;

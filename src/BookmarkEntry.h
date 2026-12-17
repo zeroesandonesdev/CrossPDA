@@ -24,4 +24,9 @@ struct BookmarkEntry {
 
   // The sync server already holds this bookmark, so only its removal needs uploading.
   bool synced = false;
+#if CROSSPDA_PIM
+  // UTC seconds when it was added, for the organiser's Bookmarks screen; 0 if unknown
+  // (an older bookmark, one from the sync server, or no clock).
+  int64_t createdAt = 0;
+#endif
 };

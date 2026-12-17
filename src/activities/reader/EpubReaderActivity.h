@@ -39,6 +39,9 @@ class EpubReaderActivity final : public ReaderActivity {
   std::optional<uint32_t> cachedVisibleTextOffset;
   std::optional<uint32_t> currentPageVisibleOffset;
   std::optional<uint32_t> pendingOffsetJump;
+#if CROSSPDA_PIM
+  std::optional<ProgressChangeResult> pendingStart;  // startAt(): applied once the book is loaded
+#endif
   unsigned long lastPageTurnTime = 0UL;
   unsigned long pageTurnDuration = 0UL;
   int8_t pendingManualTurn = 0;
@@ -289,6 +292,9 @@ class EpubReaderActivity final : public ReaderActivity {
                               bool allowFastInitialRefresh)
       : ReaderActivity("EpubReader", renderer, mappedInput, std::move(bookPath), allowFastInitialRefresh) {}
   ~EpubReaderActivity() override;
+#if CROSSPDA_PIM
+  void startAt(const ProgressChangeResult& start) override { pendingStart = start; }
+#endif
 
   void loop() override;
   void prepareForSleep() override;

@@ -30,4 +30,8 @@ void ScreenHistory::setAnchor(const ScrollAnchor& anchor) {
   if (count > 0) entries[count - 1].anchor = anchor;
 }
 
+bool returnsToMarked(const uint8_t marked, const ScreenHistory& history) {
+  return marked != 0 && !history.empty() && history.top().screen == marked;
+}
+
 }  // namespace pim::ui

@@ -6,6 +6,8 @@
 #include <PimHistory.h>
 
 #include "AgendaScreen.h"
+#include "BookmarksScreen.h"
+#include "BooksScreen.h"
 #include "CalculatorScreen.h"
 #include "CalendarScreen.h"
 #include "ClockScreen.h"
@@ -14,6 +16,7 @@
 #include "EventViewScreen.h"
 #include "LauncherScreen.h"
 #include "LearnedWordsScreen.h"
+#include "LibraryScreen.h"
 #include "NoteViewScreen.h"
 #include "NotesListScreen.h"
 #include "PimService.h"
@@ -107,6 +110,12 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<ClockScreen>(renderer, mappedInput, static_cast<uint8_t>(entry.anchor.time));
     case PimNavigation::kScreenCalculator:
       return std::make_unique<CalculatorScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenBooks:
+      return std::make_unique<BooksScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenLibrary:
+      return std::make_unique<LibraryScreen>(renderer, mappedInput, entry.anchor.time);
+    case PimNavigation::kScreenBookmarks:
+      return std::make_unique<BookmarksScreen>(renderer, mappedInput);
     case PimNavigation::kScreenLearnedWords:
       return std::make_unique<LearnedWordsScreen>(renderer, mappedInput);
     case PimNavigation::kScreenNotes:
@@ -142,6 +151,30 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
 }
 
 }  // namespace
+
+namespace {
+// The screen kind markReturn() saw in front; 0: none. RAM only, so a
+// restart (sleep) forgets it.
+uint8_t returnKind = 0;
+}  // namespace
+
+void PimNavigation::markReturn() {
+  const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
+  returnKind = history.empty() ? 0 : history.top().screen;
+}
+
+void PimNavigation::forgetReturn() { returnKind = 0; }
+
+std::unique_ptr<Activity> PimNavigation::returnScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
+                                                      const bool clean) {
+  const uint8_t kind = returnKind;
+  returnKind = 0;
+  const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
+  if (!pim::ui::returnsToMarked(kind, history)) return nullptr;
+  std::unique_ptr<PimScreen> screen = makeScreen(history.top(), renderer, mappedInput);
+  if (clean) screen->cleanFirstDraw();
+  return screen;
+}
 
 std::unique_ptr<Activity> PimNavigation::homeScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
                                                     const bool clean) {

@@ -17,6 +17,9 @@
 
 class Activity;    // forward declaration
 class RenderLock;  // forward declaration
+#if CROSSPDA_PIM
+struct ProgressChangeResult;
+#endif
 
 enum class HomeMenuItem { NONE, FILE_BROWSER, LIBRARY, PLUGINS, OPDS_BROWSER, FILE_TRANSFER, SETTINGS_MENU };
 
@@ -96,14 +99,16 @@ class ActivityManager {
   void goToBrowser();
   void goToPlugins();
   void goToReader(std::string path, bool allowFastInitialRefresh = false);
+#if CROSSPDA_PIM
+  // A book opened at `start` (the organiser's Bookmarks); XTC opens at its saved page.
+  void goToReaderAt(std::string path, const ProgressChangeResult& start);
+#endif
   void goToSleep(bool fromTimeout = false);
   void goToBoot();
   void goToFullScreenMessage(std::string message, EpdFontFamily::Style style = EpdFontFamily::REGULAR);
   void goToCrashReport();
   void goHome(HomeMenuItem initialMenuItem = HomeMenuItem::NONE, bool cleanInitialRefresh = false);
 #if CROSSPDA_PIM
-  // CrossPoint's own home screen, Books in the organiser's Launcher.
-  void goToBooks();
   // An organiser screen is in front.
   bool isOrganiserShown() const;
 #endif

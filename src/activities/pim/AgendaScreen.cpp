@@ -624,6 +624,7 @@ void AgendaScreen::openRow(const Row& row) {
     if (row.index >= reading.size()) return;
     const std::string path(reading[row.index].path.c_str());
     app.clearTapFlash();
+    PimNavigation::markReturn();
     activityManager.goToReader(path);
     return;
   }
