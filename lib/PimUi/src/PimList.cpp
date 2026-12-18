@@ -1,5 +1,7 @@
 #include "PimList.h"
 
+#include <PimRecurrence.h>
+
 #include <algorithm>
 #include <unordered_map>
 #include <unordered_set>
@@ -111,7 +113,8 @@ struct TaskLister {
   const DueMap& due;
   const TreeOrder& notebooks;
   uint32_t today;  // 0 = unknown
-  IdSet placed;    // each task once, even if synced copies made a loop
+  TaskRange range;
+  IdSet placed;  // each task once, even if synced copies made a loop
   PVector<TaskRow> rows;
 
   // A repeating task is open while it has a missed or next date.
@@ -121,9 +124,23 @@ struct TaskLister {
     const auto at = due.find(task.id);
     return at != due.end() && (at->second.missed != 0 || at->second.next != 0);
   }
-  bool listed(const ItemSummary& task) const {
-    return task.has(kRoleTask) && (show == TaskShow::All || open(task)) && notebooks.count(store.notebookOf(task)) != 0;
+  bool inRange(const uint32_t date) const { return dueInRange(date, range, today); }
+  // At least one of its rows is in the range (see add()).
+  bool anyRowInRange(const ItemSummary& task) const {
+    if (!task.is(ItemSummary::kRepeats)) return inRange(task.dueDate);
+    if (today == 0) return true;  // one row with no date
+    const auto at = due.find(task.id);
+    const PimStore::TaskDue d = at != due.end() ? at->second : PimStore::TaskDue{};
+    if (d.missed == 0 && d.next == 0) return true;  // the rule has ended: no date
+    return (d.missed != 0 && inRange(d.missed)) || (d.next != 0 && inRange(d.next));
   }
+  bool shown(const ItemSummary& task) const {
+    if (!task.has(kRoleTask)) return false;
+    if (show == TaskShow::Open && !open(task)) return false;
+    if (show == TaskShow::Completed && open(task)) return false;
+    return anyRowInRange(task);
+  }
+  bool listed(const ItemSummary& task) const { return shown(task) && notebooks.count(store.notebookOf(task)) != 0; }
 
   void add(const ItemSummary& task, const uint8_t depth) {
     if (!placed.insert(task.id).second) return;
@@ -150,7 +167,8 @@ struct TaskLister {
       row.repeating = true;
       const auto at = due.find(task.id);
       const PimStore::TaskDue d = at != due.end() ? at->second : PimStore::TaskDue{};
-      if (d.missed != 0) {
+      // The missed row stays with a shown next row: the next waits on it.
+      if (d.missed != 0 && (inRange(d.missed) || (d.next != 0 && inRange(d.next)))) {
         TaskRow missed = row;
         missed.due = d.missed;
         missed.missed = true;
@@ -159,7 +177,7 @@ struct TaskLister {
       if (d.next != 0) {
         row.due = d.next;
         row.waitsMissed = d.missed != 0;
-        rows.push_back(row);
+        if (inRange(d.next)) rows.push_back(row);
       } else if (d.missed == 0) {
         row.done = true;  // the rule has ended
         rows.push_back(row);
@@ -172,7 +190,7 @@ struct TaskLister {
     if (depth >= kMaxTaskDepth) return;
     for (const ItemSummary* child : kids) {
       // Subtasks show under their parent whatever their own notebook.
-      if (child->has(kRoleTask) && (show == TaskShow::All || open(*child))) add(*child, depth + 1);
+      if (shown(*child)) add(*child, depth + 1);
     }
   }
 };
@@ -221,14 +239,26 @@ IdSet taggedItems(const PimStore& store, const CategoryFilter& category) {
 
 }  // namespace
 
+bool dueInRange(const uint32_t due, const TaskRange range, const uint32_t today) {
+  if (due == 0 || today == 0) return true;
+  switch (range) {
+    case TaskRange::Last30Days:
+      return due >= addDays(today, -kTaskRangeDays) && due <= today;
+    case TaskRange::Next30Days:
+      return due >= today && due <= addDays(today, kTaskRangeDays);
+    default:
+      return true;
+  }
+}
+
 PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, const TaskShow show, const TaskSort sort,
-                          const uint32_t today, const CategoryFilter& category) {
+                          const uint32_t today, const CategoryFilter& category, const TaskRange range) {
   TreeOrder notebooks;
   if (root != RecordId{}) notebooks.emplace(root, 0);
   addTree(store, root, notebooks);
   DueMap due;
   for (const PimStore::RepeatingTask& r : store.repeatingTasksDue(today)) due.emplace(r.task, r.due);
-  TaskLister lister{store, show, due, notebooks, today, {}, {}};
+  TaskLister lister{store, show, due, notebooks, today, range, {}, {}};
   lister.rows.reserve(store.itemCount());
 
   // Top level: listed tasks whose parent is not listed. A task under a
@@ -299,7 +329,7 @@ PVector<TaskRow> subtaskRows(const PimStore& store, const RecordId& parent, cons
     addDue(child);
     for (const RecordId& grandchild : store.subtasks(child)) addDue(grandchild);
   }
-  TaskLister lister{store, TaskShow::All, due, notebooks, today, {}, {}};
+  TaskLister lister{store, TaskShow::All, due, notebooks, today, TaskRange::Any, {}, {}};
   lister.placed.insert(parent);  // a loop back to the parent stops there
   for (const RecordId& id : store.subtasks(parent)) {
     const ItemSummary* child = store.summary(id);

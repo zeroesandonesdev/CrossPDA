@@ -43,10 +43,16 @@ class TasksListScreen final : public PimListScreen {
   void loadTasks(bool restorePage);
   void tick(uint32_t index);
   static void onBoxEvent(const freeink::ui::ActionEvent& event, void* user);
+  // Show: the status and due-date choices (owner 2026-12-18), each its own
+  // popup, and the sort swap.
+  void pickTaskShow();
+  void pickTaskRange();
+  void showChanged();
 
   // Read by the render task under RenderLock.
   pim::PVector<TaskRowView> rows;
-  bool showingOpen = true;
+  pim::ui::TaskShow shownStatus = pim::ui::TaskShow::Open;
+  pim::ui::TaskRange shownRange = pim::ui::TaskRange::Any;
 };
 
 #endif  // CROSSPDA_PIM

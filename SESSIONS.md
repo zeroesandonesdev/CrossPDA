@@ -2,6 +2,24 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-18 (Tasks Show filter, 21.8)
+
+- Owner request: Completed tasks, and Last 30 / Next 30 days as a date
+  filter. Answers: status and range are separate choices; undated tasks
+  always kept; matched by due date.
+- Built by a forked agent. Show is two-level ("Showing: Open tasks",
+  "Due: Any date", sort swap) because the option popup marks only one
+  current row, so one flat list could not show both choices.
+- Review: no bugs; with a range, a repeating task's next row could be shown
+  without the missed row it waits on (nothing tickable); the missed row is
+  now kept with it. Extra tests for Completed with a range and repeating.
+- Emulator: Completed list, Completed + Next 30 (undated only), All + Next
+  30 (18 Dec-17 Jan plus undated, subtask promoted). Card restored exactly
+  (the emulator reopening the last book rewrites reading.log).
+- 2,012 PC tests pass; default 5,454,749 B unchanged (no shared file
+  touched); x4pro 5,986,198 B (+1,600 B).
+- Owner: "move to group 29" — next, before the queued Agenda timeline.
+
 ## 2026-12-18 (pim-apps-ui group 28: reading bar and menu)
 
 - Owner: "yes do group 28 next". Built by a forked agent; verified by the

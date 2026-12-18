@@ -44,7 +44,15 @@ bool noteMoveTarget(const PVector<OrderedNote>& notes, size_t index, NoteMove mo
 // Tasks list (spec pim-item-screens "Tasks list shows priority, due date and
 // progress", "Repeating tasks show the latest missed and next"); subtasks
 // nest two levels as on the task's detail screen.
-enum class TaskShow : uint8_t { Open = 0, All = 1 };
+// Completed mirrors Open: open tasks are left out, and their done subtasks
+// move to the top level (owner 2026-12-18).
+enum class TaskShow : uint8_t { Open = 0, All = 1, Completed = 2 };
+// Due dates shown (owner 2026-12-18): Last30Days is today and the 30 days
+// before it, Next30Days today and the 30 days after it. Tasks with no due
+// date are always kept; with today unknown, every range acts as Any.
+enum class TaskRange : uint8_t { Any = 0, Last30Days = 1, Next30Days = 2 };
+constexpr int32_t kTaskRangeDays = 30;
+bool dueInRange(uint32_t due, TaskRange range, uint32_t today);
 enum class TaskSort : uint8_t { Priority = 0, DueDate = 1 };
 constexpr uint8_t kMaxTaskDepth = 2;  // subtasks and their subtasks
 
@@ -69,10 +77,11 @@ struct TaskRow {
 // A repeating task gives a row for its latest missed date before `today`
 // and one for its next date; with `today` 0 (unknown), one row with no date.
 // With Open, done tasks are left out; their open subtasks move to the top
-// level. `category` is matched against each task's topmost parent, so
-// subtasks are listed under their tree's category.
+// level (Completed the other way round). With a `range`, rows due outside
+// it are left out, and a task with no row left is not listed. `category` is matched against each task's topmost parent,
+// so subtasks are listed under their tree's category.
 PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, TaskShow show, TaskSort sort, uint32_t today,
-                          const CategoryFilter& category = CategoryFilter{});
+                          const CategoryFilter& category = CategoryFilter{}, TaskRange range = TaskRange::Any);
 
 // The subtasks of `parent` for its detail screen (spec "Subtasks are shown
 // two levels deep"): done ones included, in their order, each followed by

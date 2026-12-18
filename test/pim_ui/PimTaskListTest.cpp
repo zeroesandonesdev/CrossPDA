@@ -196,3 +196,132 @@ TEST(PimTaskList, DetailShowsTwoLevelsOfSubtasks) {
   waiting.waitsMissed = true;
   EXPECT_FALSE(taskTickable(waiting));
 }
+
+// Owner 2026-12-18: Completed mirrors Open, so a done subtask of an open
+// task is listed at the top level and an open subtask of a done task is not.
+TEST(PimTaskList, CompletedMirrorsOpen) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  const RecordId fence = task(s.store, "Fix fence");
+  const RecordId paint = task(s.store, "Paint", 1, 0, true);
+  const RecordId shed = task(s.store, "Shed", 2, 0, true);
+  const RecordId roof = task(s.store, "Roof", 2, 0, true);
+  const RecordId door = task(s.store, "Door", 2);
+  ASSERT_TRUE(s.store.addSubtask(fence, paint, RecordId{}));
+  ASSERT_TRUE(s.store.addSubtask(shed, roof, RecordId{}));
+  ASSERT_TRUE(s.store.addSubtask(shed, door, RecordId{}));
+
+  const PVector<TaskRow> rows = taskRows(s.store, RecordId{}, TaskShow::Completed, TaskSort::Priority, 20270101);
+  ASSERT_EQ(rows.size(), 3u);
+  EXPECT_STREQ(titleOf(s.store, rows[0]), "Paint");
+  EXPECT_EQ(rows[0].depth, 0);
+  EXPECT_STREQ(titleOf(s.store, rows[1]), "Shed");
+  EXPECT_STREQ(titleOf(s.store, rows[2]), "Roof");
+  EXPECT_EQ(rows[2].depth, 1);
+}
+
+TEST(PimTaskList, DueRangeBounds) {
+  EXPECT_TRUE(dueInRange(0, TaskRange::Last30Days, 20270115));  // no due date: always kept
+  EXPECT_TRUE(dueInRange(20261216, TaskRange::Last30Days, 20270115));
+  EXPECT_FALSE(dueInRange(20261215, TaskRange::Last30Days, 20270115));
+  EXPECT_TRUE(dueInRange(20270115, TaskRange::Last30Days, 20270115));
+  EXPECT_FALSE(dueInRange(20270116, TaskRange::Last30Days, 20270115));
+  EXPECT_TRUE(dueInRange(20270115, TaskRange::Next30Days, 20270115));
+  EXPECT_TRUE(dueInRange(20270214, TaskRange::Next30Days, 20270115));
+  EXPECT_FALSE(dueInRange(20270215, TaskRange::Next30Days, 20270115));
+  EXPECT_FALSE(dueInRange(20270114, TaskRange::Next30Days, 20270115));
+  EXPECT_TRUE(dueInRange(20200101, TaskRange::Next30Days, 0));  // today unknown: Any
+  EXPECT_TRUE(dueInRange(20200101, TaskRange::Any, 20270115));
+}
+
+// Owner 2026-12-18: rows due outside the range go, undated tasks stay, and
+// a subtask whose parent is left out moves to the top level.
+TEST(PimTaskList, DateRangeKeepsUndated) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  task(s.store, "Old", 1, 20261101);
+  task(s.store, "Last week", 1, 20270108);
+  task(s.store, "Soon", 1, 20270120);
+  task(s.store, "Undated", 2);
+  const RecordId later = task(s.store, "Later", 1, 20270401);
+  const RecordId part = task(s.store, "Part", 1, 20270118);
+  ASSERT_TRUE(s.store.addSubtask(later, part, RecordId{}));
+
+  PVector<TaskRow> rows = taskRows(s.store, RecordId{}, TaskShow::All, TaskSort::DueDate, 20270115, CategoryFilter{},
+                                   TaskRange::Next30Days);
+  ASSERT_EQ(rows.size(), 3u);
+  EXPECT_STREQ(titleOf(s.store, rows[0]), "Part");
+  EXPECT_EQ(rows[0].depth, 0);
+  EXPECT_STREQ(titleOf(s.store, rows[1]), "Soon");
+  EXPECT_STREQ(titleOf(s.store, rows[2]), "Undated");
+
+  rows = taskRows(s.store, RecordId{}, TaskShow::All, TaskSort::DueDate, 20270115, CategoryFilter{},
+                  TaskRange::Last30Days);
+  ASSERT_EQ(rows.size(), 2u);
+  EXPECT_STREQ(titleOf(s.store, rows[0]), "Last week");
+  EXPECT_STREQ(titleOf(s.store, rows[1]), "Undated");
+}
+
+// A repeating task keeps only the rows (missed, next) inside the range.
+TEST(PimTaskList, DateRangeOnRepeatingRows) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item bins = store_test::withRoles("Bins", kRoleTask);
+  bins.dueDate = 20261229;  // Tuesdays
+  bins.repeatRule = "FREQ=WEEKLY;BYDAY=TU";
+  ASSERT_TRUE(s.store.createItem(bins));
+
+  PVector<TaskRow> rows = taskRows(s.store, RecordId{}, TaskShow::Open, TaskSort::DueDate, 20270121, CategoryFilter{},
+                                   TaskRange::Last30Days);
+  ASSERT_EQ(rows.size(), 1u);
+  EXPECT_TRUE(rows[0].missed);
+  // The next row waits on the missed one, so both are shown.
+  rows = taskRows(s.store, RecordId{}, TaskShow::Open, TaskSort::DueDate, 20270121, CategoryFilter{},
+                  TaskRange::Next30Days);
+  ASSERT_EQ(rows.size(), 2u);
+  EXPECT_TRUE(rows[0].missed);
+  EXPECT_EQ(rows[0].due, 20270119u);
+  EXPECT_EQ(rows[1].due, 20270126u);
+  EXPECT_TRUE(rows[1].waitsMissed);
+}
+
+TEST(PimTaskList, CompletedWithRange) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  task(s.store, "Paint", 1, 20270108, true);
+  task(s.store, "Old paint", 1, 20261101, true);
+  task(s.store, "Tidy", 2, 0, true);
+  task(s.store, "Bins", 1, 20270110);
+
+  const PVector<TaskRow> rows = taskRows(s.store, RecordId{}, TaskShow::Completed, TaskSort::DueDate, 20270115,
+                                         CategoryFilter{}, TaskRange::Last30Days);
+  ASSERT_EQ(rows.size(), 2u);
+  EXPECT_STREQ(titleOf(s.store, rows[0]), "Paint");
+  EXPECT_STREQ(titleOf(s.store, rows[1]), "Tidy");
+}
+
+// A repeating task is completed only when its rule has ended; with today
+// unknown its dates can't be worked out, so it counts as open.
+TEST(PimTaskList, CompletedRepeatingTask) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item once = store_test::withRoles("Once", kRoleTask);
+  once.dueDate = 20261201;
+  once.repeatRule = "FREQ=DAILY;UNTIL=20261201";  // one day only
+  ASSERT_TRUE(s.store.createItem(once));
+  Item bins = store_test::withRoles("Bins", kRoleTask);
+  bins.dueDate = 20261229;
+  bins.repeatRule = "FREQ=WEEKLY;BYDAY=TU";
+  ASSERT_TRUE(s.store.createItem(bins));
+  ASSERT_TRUE(s.store.handleTaskOccurrence(once.id, 20261201, true));
+
+  PVector<TaskRow> rows = taskRows(s.store, RecordId{}, TaskShow::Completed, TaskSort::DueDate, 20270121);
+  ASSERT_EQ(rows.size(), 1u);
+  EXPECT_STREQ(titleOf(s.store, rows[0]), "Once");
+  EXPECT_TRUE(rows[0].done);
+  rows = taskRows(s.store, RecordId{}, TaskShow::Completed, TaskSort::DueDate, 20270121, CategoryFilter{},
+                  TaskRange::Next30Days);
+  ASSERT_EQ(rows.size(), 1u);  // an ended rule has no date: kept
+
+  EXPECT_TRUE(taskRows(s.store, RecordId{}, TaskShow::Completed, TaskSort::DueDate, 0).empty());
+}

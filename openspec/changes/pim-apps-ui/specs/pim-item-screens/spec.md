@@ -243,12 +243,17 @@ The Notes list SHALL show each note's first line in a manual order that the user
 - **THEN** it is listed first from then on
 
 ### Requirement: Tasks list shows priority, due date and progress
-The Tasks list SHALL show each task's done box, title, priority, due date, and done/total subtasks when it has subtasks. It SHALL offer showing open tasks only or all tasks, and sorting by priority or due date.
+The Tasks list SHALL show each task's done box, title, priority, due date, and done/total subtasks when it has subtasks. It SHALL offer showing open tasks, completed tasks or all tasks, and, set separately, tasks due on any date, in the last 30 days (up to today) or in the next 30 days (from today), and sorting by priority or due date (owner, 2026-12-18). Completed SHALL mirror open: a done subtask of an open task is listed at the top level. Tasks with no due date SHALL stay listed whatever the date range; a repeating task's missed and next rows are each kept only when inside the range, except that a missed row stays whenever the next row it holds back is shown.
 
 #### Scenario: Parent progress
 - **GIVEN** "Fix fence" has 3 subtasks, 1 done
 - **WHEN** the Tasks list is shown
 - **THEN** "Fix fence" shows 1/3
+
+#### Scenario: Completed in the last 30 days
+- **GIVEN** today is 15 January, "Paint" was due 8 January and is done, "Tidy" (no due date) is done, and "Bins" is open
+- **WHEN** Show, "Showing: Open tasks", Completed tasks is chosen, then Show, "Due: Any date", Last 30 days
+- **THEN** "Paint" and "Tidy" are listed, and "Bins" is not
 
 #### Scenario: Last subtask done
 - **WHEN** the last open subtask of a parent is ticked

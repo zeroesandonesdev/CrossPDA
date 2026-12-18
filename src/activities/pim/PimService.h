@@ -122,6 +122,7 @@ class PimService {
   // Loop task only.
   pim::ui::TaskShow taskShow = pim::ui::TaskShow::Open;
   pim::ui::TaskSort taskSort = pim::ui::TaskSort::Priority;
+  pim::ui::TaskRange taskRange = pim::ui::TaskRange::Any;
 
   // The status strip's marks (pim::ui::markBit). Any task; screens redraw the
   // strip within a second of a change.

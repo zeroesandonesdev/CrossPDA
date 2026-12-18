@@ -2061,6 +2061,16 @@ to note gives back a few labels.
   (opens it for editing; Back returns), Edit link (the link search, on the
   item's tab; the item chosen is linked in its place; owner 2026-12-18) and
   Remove link (the item is kept).
+- Tasks Show (owner 2026-12-18): a popup "Showing: <status>", "Due:
+  <range>" and the sort swap; the first two each open their own popup
+  (Open tasks / Completed tasks / All tasks; Any date / Last 30 days / Next
+  30 days) with the current one focused. Both are kept in RAM like the
+  status was (`PimService::taskShow`, `taskRange`). Completed mirrors Open
+  (`pim::ui::TaskShow::Completed`); the range (`pim::ui::TaskRange`,
+  `dueInRange`) keeps undated tasks, filters each row by its due date (a
+  repeating task's missed and next rows separately, but a missed row stays
+  whenever its next row is shown, as the next waits on it), and acts as Any
+  while today is unknown.
 - Views show labelled fields, and tapping a field opens its editor straight
   away. Task view: Title, Due (Next when repeating), Repeat, Category,
   Priority as 1 2 3 4 5 with the current marked, subtasks, linked items; no
