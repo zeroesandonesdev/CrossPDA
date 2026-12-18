@@ -45,7 +45,19 @@ class ReaderToolbarUi : public UiAppHost {
     // Button boards keep the theme's denser list row height (as every other
     // list does there); touch boards use FreeInkUI's finger-sized rows.
     bool denseRows = false;
+#if CROSSPDA_PIM
+    // The organiser's reading bar (spec pim-books "Reading bar"): Back,
+    // Bookmark, Font and Menu (Tool values 0-3) and the app strip (Tool
+    // values kAppToolValue + slot) in place of the tool row.
+    bool organiser = false;
+#endif
   };
+
+#if CROSSPDA_PIM
+  // The app holds only 6 action handlers, all taken, so the strip's slots
+  // arrive as Tool events from this value.
+  static constexpr int kAppToolValue = 10;
+#endif
 
   struct Routed {
     Event event = Event::None;

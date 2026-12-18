@@ -291,7 +291,14 @@ const char* TextSettingsActivity::confirmLabelText() const {
 }
 
 void TextSettingsActivity::drawChrome() {
-  GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_TEXT_SETTINGS));
+#if CROSSPDA_PIM
+  if (organiserLookShown()) {
+    // No "<": the organiser's Back row leaves (drawFooter()).
+    GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_TEXT_SETTINGS),
+                   nullptr, false);
+  } else
+#endif
+    GUI.drawHeader(renderer, UITheme::getInstance().getHeaderRect(renderer, true, false), tr(STR_TEXT_SETTINGS));
 
   const char* familyName = (currentFamilyIndex_ >= 0 && currentFamilyIndex_ < static_cast<int>(fonts_.size()))
                                ? fonts_[currentFamilyIndex_].name.c_str()
@@ -315,6 +322,9 @@ void TextSettingsActivity::drawChrome() {
 }
 
 void TextSettingsActivity::drawFooter() {
+#if CROSSPDA_PIM
+  if (drawOrganiserFooter()) return;
+#endif
   const auto labels = mappedInput.mapLabels(tr(STR_BACK), confirmLabelText(), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
 }

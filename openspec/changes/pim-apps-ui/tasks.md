@@ -209,10 +209,10 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 27.4 Highlights replacing clippings (list by book, own screen with Back and Delete, books still in the library), Highlights to Notebook setting, existing clippings converted once; replace or rename the clipping selection test along with the clippings; verify the `pim-books` and `reader-to-notes` highlight scenarios and that test
 - [x] 27.5 The book's selection popup: Copy, Share, Highlight, Look Up; verify the "Selecting in a book" and "A task from a book" scenarios
 
-## 28. Reading bar and menu (X4 Pro only; D40; planned, not approved to build)
+## 28. Reading bar and menu (X4 Pro only; D40; approved 2026-12-18)
 
-- [ ] 28.1 Middle tap shows the slider with Back, Bookmark, Font, Menu and the app strip; Font in the organiser layout; verify the "Quick bookmark" scenario
-- [ ] 28.2 Menu popup (Index first, then Bookmarks, Highlights, Night mode, Front light, Display, Pages); verify the "Chapter list" and "Auto turn" scenarios
+- [x] 28.1 Middle tap shows the slider with Back, Bookmark, Font, Menu and the app strip; Font in the organiser layout; verify the "Quick bookmark" scenario
+- [x] 28.2 Menu popup (Index first, then Bookmarks, Highlights, Night mode, Front light, Display, Pages); verify the "Chapter list" and "Auto turn" scenarios
 
 ## 29. Files (D40; planned, not approved to build)
 

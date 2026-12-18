@@ -25,6 +25,12 @@ class UiListActivity : public Activity, protected UiAppHost {
   void render(RenderLock&&) override;
 #if CROSSPDA_PIM
   void useOrganiserLook() override { organiserLook = true; }
+  // The organiser look with the app strip under the Back row (the reading
+  // bar's Font, spec pim-books).
+  void useOrganiserLookWithAppStrip() {
+    organiserLook = true;
+    organiserStrip = true;
+  }
 #endif
 
  protected:
@@ -78,6 +84,12 @@ class UiListActivity : public Activity, protected UiAppHost {
   virtual void drawChrome();
   // Button hints, drawn after the app renders. Default: Back/Select/Up/Down.
   virtual void drawFooter();
+#if CROSSPDA_PIM
+  // The organiser look's Back row and app strip; false when not shown.
+  bool drawOrganiserFooter();
+  // True in portrait on touch boards when opened from the organiser's Settings.
+  bool organiserLookShown() const;
+#endif
 
   // --- helpers ---------------------------------------------------------------
   // Measure visibleRows for the screen band, apply follow-on-build, clamp the
@@ -110,8 +122,8 @@ class UiListActivity : public Activity, protected UiAppHost {
 
   const bool wantsTouchLongPress;
 #if CROSSPDA_PIM
-  // True in portrait on touch boards when opened from the organiser's Settings.
-  bool organiserLookShown() const;
+  bool takeAppStripTap();
   bool organiserLook = false;
+  bool organiserStrip = false;
 #endif
 };

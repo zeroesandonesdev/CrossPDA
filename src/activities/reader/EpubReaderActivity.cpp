@@ -67,10 +67,15 @@
 #include "util/ScreenshotUtil.h"
 #if CROSSPDA_PIM
 #include <HalClock.h>
+#include <PimReadingMenu.h>
 
+#include <array>
+
+#include "activities/pim/PimNavigation.h"
 #include "activities/pim/PimReaderNotes.h"
 #include "activities/pim/PimService.h"
 #include "activities/pim/PimTextRender.h"  // CROSSPDA_NO_DISPLAY_WINDOW
+#include "util/SlideSwitch.h"
 #endif
 
 namespace {
@@ -2819,6 +2824,246 @@ void EpubReaderActivity::refreshPimBar() {
   // Each push counts as a page toward the reader's clean refresh.
   if (pagesUntilFullRefresh > 1) pagesUntilFullRefresh--;
 }
+
+void EpubReaderActivity::pimBarTool(const int tool) {
+  switch (tool) {
+    case 0:
+      closeOverlayToPage();
+      return;
+    case 1:
+      pimBookmark();
+      return;
+    case 2:
+      pimOpenFont();
+      return;
+    case 3:
+      pimShowMenu();
+      return;
+    default:
+      return;
+  }
+}
+
+// As closeOverlayToPage(), without drawing the page: what comes next does.
+void EpubReaderActivity::pimLeaveOverlay(const bool keepPage) {
+  mappedInput.resetHomeButtonInput();
+  overlay = Overlay::None;
+  RenderLock lock;  // screens and dialogs paint the framebuffer next
+  settleOverlayRefresh();
+  if (keepPage && overlayPageStored) {
+    renderer.restoreBwBuffer(/*resyncPanelBaseline=*/false);
+    overlayPageStored = false;
+  } else {
+    discardOverlayPage();
+  }
+  toolbarUi.reset();  // made again when the bar opens (openOverlay(), openReaderMenu())
+}
+
+// Spec "Quick bookmark": adds one at once; a page already marked keeps it.
+void EpubReaderActivity::pimBookmark() {
+  pimLeaveOverlay();
+  if (!currentPageBookmarked) addBookmark();
+  bookmarkRemoved = false;
+  showBookmarkMessage = true;
+  bookmarkMessageTime = millis();
+  requestUpdate();
+}
+
+// CrossPoint's font choices in the organiser's look, with Back and the app
+// strip; Back returns to the bar.
+void EpubReaderActivity::pimOpenFont() {
+  overlayPopup.dismiss();
+  pimLeaveOverlay();
+  auto font = std::make_unique<TextSettingsActivity>(renderer, mappedInput, &sdFontSystem.registry(),
+                                                     TextSettingsActivity::Tab::Family);
+  font->useOrganiserLookWithAppStrip();
+  startActivityForResult(std::move(font), [this](const ActivityResult&) {
+    applyReaderTextSettings();
+    overlay = Overlay::Toolbar;
+    if (!toolbarUi) toolbarUi = std::make_unique<ReaderToolbarUi>(renderer);
+    toolbarUi->begin();  // the font screen drew its own FUI screen
+    requestUpdate();     // the page and the bar
+  });
+}
+
+void EpubReaderActivity::pimShowPopup(const char* title, const char* const* options, const int count, const int current,
+                                      std::function<void(int)> onSelect, const bool nested) {
+  overlayPopup.show(title, options, count, current, std::move(onSelect));
+  if (nested) {
+    pimPopupFresh = true;  // the popup gate repaints once this choice returns
+  } else {
+    paintOverlayPopup();
+  }
+}
+
+void EpubReaderActivity::pimShowOnOff(const char* title, const bool on, std::function<void(bool)> onPicked) {
+  const char* options[] = {tr(STR_STATE_ON), tr(STR_STATE_OFF)};
+  pimShowPopup(title, options, 2, on ? 0 : 1, [onPicked = std::move(onPicked)](const int choice) {
+    if (choice == 0 || choice == 1) onPicked(choice == 0);
+  });
+}
+
+namespace {
+
+void setNightMode(const bool on) {
+  if ((SETTINGS.screenInverted != 0) == on) return;
+  SETTINGS.screenInverted = on ? 1 : 0;
+  SETTINGS.saveToFile();
+}
+
+void setFrontlight(const bool on) {
+  Frontlight.setOn(on);
+  SETTINGS.frontlightOn = on ? 1 : 0;
+  SETTINGS.saveToFile();
+}
+
+}  // namespace
+
+// Spec "Reading menu": Index first, then this book's Bookmarks and
+// Highlights, Night mode, Front light, Display and Pages.
+void EpubReaderActivity::pimShowMenu() {
+  using pim::ui::ReadingMenuItem;
+  ReadingMenuItem list[pim::ui::kReadingMenuMax];
+  const uint8_t count = pim::ui::readingMenuItems(!cachedBookmarks.empty(), CLIPPINGS.hasClippings(),
+                                                  Frontlight.present() && !slideSwitchOwnsLight(),
+                                                  !slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE), list);
+  std::array<ReadingMenuItem, pim::ui::kReadingMenuMax> items{};  // kept by the popup's callback
+  std::copy(list, list + count, items.begin());
+  const char* labels[pim::ui::kReadingMenuMax];
+  for (uint8_t i = 0; i < count; ++i) {
+    switch (items[i]) {
+      case ReadingMenuItem::Index:
+        labels[i] = tr(STR_PIM_INDEX);
+        break;
+      case ReadingMenuItem::Bookmarks:
+        labels[i] = tr(STR_BOOKMARKS);
+        break;
+      case ReadingMenuItem::Highlights:
+        labels[i] = tr(STR_PIM_HIGHLIGHTS);
+        break;
+      case ReadingMenuItem::NightMode:
+        labels[i] = tr(STR_PIM_NIGHT_MODE);
+        break;
+      case ReadingMenuItem::FrontLight:
+        labels[i] = tr(STR_PIM_FRONT_LIGHT);
+        break;
+      case ReadingMenuItem::Display:
+        labels[i] = tr(STR_CAT_DISPLAY);
+        break;
+      case ReadingMenuItem::Pages:
+        labels[i] = tr(STR_PIM_PAGES);
+        break;
+    }
+  }
+  using MA = EpubReaderMenuActivity::MenuAction;
+  pimShowPopup(
+      tr(STR_PIM_MENU), labels, count, 0,
+      [this, items, count](const int choice) {
+        if (choice < 0 || choice >= count) return;
+        switch (items[choice]) {
+          case ReadingMenuItem::Index:
+            pimLeaveOverlay();
+            onReaderMenuConfirm(MA::SELECT_CHAPTER);  // Back returns to the bar
+            return;
+          case ReadingMenuItem::Bookmarks:
+            pimLeaveOverlay();
+            onReaderMenuConfirm(MA::BOOKMARKS);  // this book's; Back returns to the bar
+            return;
+          case ReadingMenuItem::Highlights:
+            pimLeaveOverlay();
+            openClippings();  // this book's highlights
+            return;
+          case ReadingMenuItem::NightMode:
+            pimShowOnOff(tr(STR_PIM_NIGHT_MODE), SETTINGS.screenInverted != 0, [this](const bool on) {
+              setNightMode(on);
+              discardOverlayPage();
+              requestUpdate();  // the page in its new colours, the bar on it
+            });
+            return;
+          case ReadingMenuItem::FrontLight:
+            pimShowOnOff(tr(STR_PIM_FRONT_LIGHT), Frontlight.isOn(), [](const bool on) { setFrontlight(on); });
+            return;
+          case ReadingMenuItem::Display:
+            pimShowDisplay();
+            return;
+          case ReadingMenuItem::Pages:
+            pimShowPages();
+            return;
+        }
+      },
+      /*nested=*/false);
+}
+
+void EpubReaderActivity::pimShowDisplay() {
+  using pim::ui::ReadingDisplayItem;
+  ReadingDisplayItem list[pim::ui::kReadingDisplayMax];
+  const uint8_t count =
+      pim::ui::readingDisplayItems(Frontlight.present() && !slideSwitchOwnsLight(),
+                                   !slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE), list);
+  std::array<ReadingDisplayItem, pim::ui::kReadingDisplayMax> items{};
+  std::copy(list, list + count, items.begin());
+  const char* labels[pim::ui::kReadingDisplayMax];
+  for (uint8_t i = 0; i < count; ++i) {
+    labels[i] = items[i] == ReadingDisplayItem::Orientation  ? tr(STR_PIM_ORIENTATION)
+                : items[i] == ReadingDisplayItem::FrontLight ? tr(STR_FRONTLIGHT)
+                                                             : tr(STR_PIM_NIGHT_MODE);
+  }
+  pimShowPopup(tr(STR_CAT_DISPLAY), labels, count, 0, [this, items, count](const int choice) {
+    if (choice < 0 || choice >= count) return;
+    switch (items[choice]) {
+      case ReadingDisplayItem::Orientation: {
+        static constexpr StrId kOrientIds[] = {StrId::STR_PORTRAIT, StrId::STR_LANDSCAPE_CW,
+                                               StrId::STR_ORIENTATION_INVERTED, StrId::STR_LANDSCAPE_CCW};
+        static_assert(std::size(kOrientIds) == CrossPointSettings::ORIENTATION_COUNT, "orientation options");
+        const char* options[std::size(kOrientIds)];
+        for (size_t i = 0; i < std::size(kOrientIds); ++i) options[i] = I18N.get(kOrientIds[i]);
+        pimShowPopup(tr(STR_PIM_ORIENTATION), options, static_cast<int>(std::size(options)),
+                     SETTINGS.orientation % CrossPointSettings::ORIENTATION_COUNT, [this](const int idx) {
+                       if (idx < 0 || idx == SETTINGS.orientation) return;
+                       applyOrientation(static_cast<uint8_t>(idx));
+                       discardOverlayPage();  // laid out for the old orientation
+                       requestUpdate();
+                     });
+        return;
+      }
+      case ReadingDisplayItem::FrontLight:
+        pimShowOnOff(tr(STR_FRONTLIGHT), Frontlight.isOn(), [](const bool on) { setFrontlight(on); });
+        return;
+      case ReadingDisplayItem::NightMode:
+        pimShowOnOff(tr(STR_PIM_NIGHT_MODE), SETTINGS.screenInverted != 0, [this](const bool on) {
+          setNightMode(on);
+          discardOverlayPage();
+          requestUpdate();
+        });
+        return;
+    }
+  });
+}
+
+void EpubReaderActivity::pimShowPages() {
+  const char* options[] = {tr(STR_GO_TO_PERCENT), tr(STR_PIM_AUTO_TURN)};
+  pimShowPopup(tr(STR_PIM_PAGES), options, 2, 0, [this](const int choice) {
+    if (choice == 0) {
+      pimLeaveOverlay(/*keepPage=*/true);  // the percent dialog draws over the page
+      onReaderMenuConfirm(EpubReaderMenuActivity::MenuAction::GO_TO_PERCENT);
+      return;
+    }
+    if (choice != 1) return;
+    // Off, 1, 3, 6 or 12 pages a minute.
+    std::array<std::string, std::size(PAGE_TURN_RATES)> rates;
+    const char* labels[std::size(PAGE_TURN_RATES)];
+    rates[0] = tr(STR_STATE_OFF);
+    for (size_t i = 1; i < std::size(PAGE_TURN_RATES); ++i) rates[i] = std::to_string(PAGE_TURN_RATES[i]);
+    for (size_t i = 0; i < rates.size(); ++i) labels[i] = rates[i].c_str();
+    pimShowPopup(tr(STR_PIM_AUTO_TURN), labels, static_cast<int>(rates.size()), autoTurnOption, [this](const int idx) {
+      if (idx < 0 || idx >= static_cast<int>(std::size(PAGE_TURN_RATES))) return;
+      autoTurnOption = idx;
+      toggleAutoPageTurn(static_cast<uint8_t>(idx));
+      pimLeaveOverlay();  // back to the page, turning by itself
+      requestUpdate();
+    });
+  });
+}
 #endif
 
 // ---------------------------------------------------------------------------
@@ -2837,7 +3082,11 @@ static_assert(std::size(kAlignIds) == CrossPointSettings::PARAGRAPH_ALIGNMENT_CO
 bool EpubReaderActivity::usesToolbarMenu() const {
   // Both board classes drive the same chrome: touch through the FreeInkUI tap
   // targets, buttons through the focused-tool pill and the panel cursor.
+#if CROSSPDA_PIM
+  return true;  // the organiser's reading bar (spec pim-books); the style setting is hidden
+#else
   return SETTINGS.readerMenuStyle == CrossPointSettings::READER_MENU_TOOLBAR;
+#endif
 }
 
 std::string EpubReaderActivity::currentChapterTitle() const {
@@ -3076,6 +3325,9 @@ void EpubReaderActivity::renderOverlay() {
     model.chapterTitle = chapterTitle.c_str();
     model.pageInfo = pageInfo.c_str();
     model.progressPermille = static_cast<int>(bookProgress * 1000.0f + 0.5f);
+#if CROSSPDA_PIM
+    model.organiser = true;
+#endif
     toolbarUi->setModel(model);
     toolbarUi->render();
     return;
@@ -3130,6 +3382,25 @@ void EpubReaderActivity::handleOverlayInput() {
   // A modal option picker over the panel owns all input while open.
   if (overlayPopup.isActive()) {
     overlayPopup.handleInput(mappedInput, [this] {
+#if CROSSPDA_PIM
+      if (overlay == Overlay::None) return;  // a Menu choice left the bar
+      if (overlayPopup.isActive() && pimPopupFresh) {
+        // A Menu choice opened another popup: wipe the first one.
+        pimPopupFresh = false;
+        RenderLock lock;
+        settleOverlayRefresh();
+        if (overlayPageStored) {
+          renderer.restoreBwBuffer(/*resyncPanelBaseline=*/false);
+          overlayPageStored = renderer.storeBwBuffer();
+          renderOverlay();
+          overlayPopup.render(renderer);
+          pushOverlayRefresh();
+        } else {
+          requestUpdate();  // renderBook() draws the bar and the popup
+        }
+        return;
+      }
+#endif
       if (overlayPopup.isActive()) {
         paintOverlayPopup();  // highlight moved
         return;
@@ -3180,6 +3451,38 @@ void EpubReaderActivity::handleOverlayInput() {
 
   // --- Toolbar ---
   if (overlay == Overlay::Toolbar) {
+#if CROSSPDA_PIM
+    // The organiser's reading bar: Back, Bookmark, Font, Menu and the app strip.
+    if (routed.event == ReaderToolbarUi::Event::Tool && routed.value >= ReaderToolbarUi::kAppToolValue) {
+      const int slot = routed.value - ReaderToolbarUi::kAppToolValue;
+      if (slot >= pim::ui::kAppSlotCount) return;
+      {
+        RenderLock lock;
+        settleOverlayRefresh();
+      }
+      PimNavigation::openApp(renderer, mappedInput, static_cast<pim::ui::AppSlot>(slot));
+      return;
+    }
+    if (routed.event == ReaderToolbarUi::Event::Tool) {
+      focusedTool = routed.value;
+      pimBarTool(routed.value);
+      return;
+    }
+    if (!routed.routed) {
+      constexpr int kBarTools = 4;
+      const bool left = mappedInput.wasReleased(MappedInputManager::Button::Left);
+      if (left || mappedInput.wasReleased(MappedInputManager::Button::Right)) {
+        focusedTool = (focusedTool + (left ? kBarTools - 1 : 1)) % kBarTools;
+        panelCursorShown = true;
+        fastRedraw();
+        return;
+      }
+      if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+        pimBarTool(focusedTool);
+        return;
+      }
+    }
+#endif
     switch (routed.event) {
       case ReaderToolbarUi::Event::Dismiss:
         closeOverlayToPage();

@@ -155,6 +155,22 @@ class EpubReaderActivity final : public ReaderActivity {
   // Loop task: the bar's new minute, or its new position.
   void refreshPimBar();
   int statusBarTopShift() const { return pimBarTopShift; }
+  // The reading bar and its Menu (spec pim-books "Reading bar", "Reading
+  // menu"): the toolbar overlay with the organiser's bar. Loop task.
+  void pimBarTool(int tool);  // 0 Back, 1 Bookmark, 2 Font, 3 Menu
+  void pimBookmark();
+  void pimOpenFont();
+  void pimShowMenu();
+  void pimShowDisplay();
+  void pimShowPages();
+  void pimShowOnOff(const char* title, bool on, std::function<void(bool)> onPicked);
+  // `nested`: from another popup's choice; the popup gate then repaints.
+  void pimShowPopup(const char* title, const char* const* options, int count, int current,
+                    std::function<void(int)> onSelect, bool nested = true);
+  // Closes the bar for a screen or dialog; `keepPage` leaves the clean page
+  // in the framebuffer for a dialog drawn over it.
+  void pimLeaveOverlay(bool keepPage = false);
+  bool pimPopupFresh = false;  // a popup replaced another: repaint under it
 #else
   static constexpr int statusBarTopShift() { return 0; }
 #endif

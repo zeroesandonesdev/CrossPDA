@@ -34,6 +34,44 @@ FrameRect appSlot(const PimFrame& frame, AppSlot slot) {
   return equalSlot(frame.appStrip, kAppSlotCount, static_cast<uint8_t>(slot));
 }
 
+void fitSlots(const int16_t total, const int16_t* need, const uint8_t count, int16_t* widths) {
+  if (count == 0) return;
+  const auto equal = static_cast<int16_t>(total / count);
+  int missing = 0;  // what the slots that need more are missing
+  for (uint8_t i = 0; i < count; ++i) {
+    widths[i] = equal;
+    if (need[i] > equal) missing += need[i] - equal;
+  }
+  widths[count - 1] = static_cast<int16_t>(total - equal * (count - 1));  // leftover pixels
+  // Take one pixel at a time from the slot with the most spare.
+  while (missing > 0) {
+    int giver = -1;
+    int spare = 0;
+    for (uint8_t i = 0; i < count; ++i) {
+      if (widths[i] - need[i] > spare) {
+        spare = widths[i] - need[i];
+        giver = i;
+      }
+    }
+    int taker = -1;
+    for (uint8_t i = 0; i < count && taker < 0; ++i) {
+      if (need[i] > widths[i]) taker = i;
+    }
+    if (giver < 0 || taker < 0) break;
+    --widths[giver];
+    ++widths[taker];
+    --missing;
+  }
+}
+
+int appSlotAt(const PimFrame& frame, const int16_t x, const int16_t y) {
+  for (uint8_t i = 0; i < kAppSlotCount; ++i) {
+    const FrameRect slot = appSlot(frame, static_cast<AppSlot>(i));
+    if (x >= slot.x && x < slot.x + slot.width && y >= slot.y && y < slot.y + slot.height) return i;
+  }
+  return -1;
+}
+
 bool organiserLookApplies(const bool requested, const bool touch, const bool portrait) {
   return requested && touch && portrait;
 }

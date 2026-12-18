@@ -29,6 +29,7 @@
 #include "CrossPointSettings.h"
 #include "FrontlightToggle.h"
 #include "NotebookPickerScreen.h"
+#include "PimBarDraw.h"
 #include "PimDeviceTime.h"
 #include "PimEditorActivity.h"
 #include "PimNavigation.h"
@@ -62,22 +63,6 @@ constexpr uint8_t kRuleWidth = 2;
 constexpr unsigned long kStripCheckMs = 1000;
 
 fui::Rect toRect(const pim::ui::FrameRect& r) { return fui::Rect{r.x, r.y, r.width, r.height}; }
-
-const char* appSlotLabel(AppSlot slot) {
-  switch (slot) {
-    case AppSlot::Today:
-      return tr(STR_PIM_AGENDA);
-    case AppSlot::Calendar:
-      return tr(STR_PIM_CALENDAR);
-    case AppSlot::Contacts:
-      return tr(STR_PIM_CONTACTS);
-    case AppSlot::Tasks:
-      return tr(STR_PIM_TASKS);
-    case AppSlot::Notes:
-      return tr(STR_PIM_NOTES);
-  }
-  return "";
-}
 
 // A ruled line across the top edge of `rect`.
 void ruleAbove(fui::DrawTarget& target, const fui::Rect& rect) {
@@ -1102,7 +1087,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
   for (uint8_t i = 0; appStripLive() && i < pim::ui::kAppSlotCount; ++i) {
     const auto slot = static_cast<AppSlot>(i);
     fui::ButtonProps button;
-    button.label = appSlotLabel(slot);
+    button.label = pim_bar::appSlotLabel(slot);
     button.action = kActionFrame;
     button.value = static_cast<int16_t>(kValueFirstAppSlot + i);
     button.state = slot == currentApp && highlightsAppSlot() ? fui::StateSelected : fui::StateNormal;

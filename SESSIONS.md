@@ -2,6 +2,36 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-18 (pim-apps-ui group 28: reading bar and menu)
+
+- Owner: "yes do group 28 next". Built by a forked agent; verified by the
+  main agent.
+- Reading bar on a middle tap: slider, then Back / Bookmark / Font / Menu
+  and the app strip. Menu: Index, Bookmarks, Highlights, Night mode, Front
+  light, Display, Pages (Go to %, Auto turn). Details in HANDOVER.
+- Defaults taken (owner may change): Bookmark only adds; Bookmarks,
+  Highlights, Index and Go to % keep CrossPoint's look (only Font gets the
+  organiser look); entries hidden when they don't apply; Font opened from
+  organiser Settings now also has the organiser Back row.
+- Review: the top 12 px of the strip on the Font screen acted as Back
+  (HeaderBackTapTarget pads every side); fixed. Emulator found the bar's
+  strip dead (a 7th action handler silently refused by UiAppHost's limit
+  of 6) and "Bookmark", "Calendar", "Contacts" cut off (bar inset from the
+  edges); both fixed and re-checked.
+- The owner's emulator was open with new data; closed with their OK,
+  card backed up in full first and restored to an exact match after.
+- 2,006 PC tests pass; clipping test, i18n gate, openspec valid. default
+  5,454,749 B, symbols identical to ff96def3; x4pro 5,984,598 B
+  (+2,364 B), RAM unchanged.
+- Owner requests queued for after group 28:
+  - Tasks Show: status Open / Completed / All and a date range Any /
+    Last 30 days / Next 30 days, set independently; undated tasks always
+    kept; matched by due date.
+  - Agenda: one continuous paged timeline across days (no Earlier/More
+    rows), opening on the page holding now; buttons Back, left arrow, Now,
+    right arrow; a floating weather line on the now and future pages for
+    about 3 hours ahead, the offset a setting in Agenda view.
+
 ## 2026-12-18 (Modify link: Edit linked item and Edit link)
 
 - Owner request: editing a link should offer to edit the linked item or to

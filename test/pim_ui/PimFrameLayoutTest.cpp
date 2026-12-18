@@ -101,3 +101,38 @@ TEST(PimFrameLayout, ActionBarWithoutBack) {
   EXPECT_EQ(backOnly.slots, 1);
   EXPECT_FALSE(backOnly.overflow);
 }
+
+// The reading bar and the Font screen leave for the app tapped in the strip.
+TEST(PimFrameLayout, AppSlotAt) {
+  const PimFrame frame = pimFrame(480, 800);
+  EXPECT_EQ(appSlotAt(frame, 10, 770), 0);
+  EXPECT_EQ(appSlotAt(frame, 240, 770), 2);
+  EXPECT_EQ(appSlotAt(frame, 479, 799), 4);
+  EXPECT_EQ(appSlotAt(frame, 240, 735), -1);  // the action bar
+  EXPECT_EQ(appSlotAt(frame, 240, 800), -1);
+}
+
+// The reading bar: "Bookmark" needs more than a quarter of the bar.
+TEST(PimFrameLayout, FitSlotsGivesALongLabelRoom) {
+  const int16_t need[] = {60, 136, 60, 70};
+  int16_t widths[4];
+  fitSlots(480, need, 4, widths);
+  EXPECT_EQ(widths[1], 136);
+  EXPECT_EQ(widths[0] + widths[1] + widths[2] + widths[3], 480);
+  for (int i = 0; i < 4; ++i) EXPECT_GE(widths[i], need[i]);
+}
+
+TEST(PimFrameLayout, FitSlotsEqualWhenAllFit) {
+  const int16_t need[] = {60, 60, 60, 60};
+  int16_t widths[4];
+  fitSlots(482, need, 4, widths);
+  EXPECT_EQ(widths[0], 120);
+  EXPECT_EQ(widths[3], 122);
+}
+
+TEST(PimFrameLayout, FitSlotsTooLittleRoom) {
+  const int16_t need[] = {200, 200};
+  int16_t widths[2];
+  fitSlots(300, need, 2, widths);
+  EXPECT_EQ(widths[0] + widths[1], 300);
+}

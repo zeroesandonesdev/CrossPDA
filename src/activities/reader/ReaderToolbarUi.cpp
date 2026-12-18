@@ -11,6 +11,11 @@
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "components/icons/readerToolbarIcons.h"
+#if CROSSPDA_PIM
+#include <iterator>
+
+#include "activities/pim/PimBarDraw.h"
+#endif
 
 namespace fui = freeink::ui;
 
@@ -147,7 +152,26 @@ void ReaderToolbarUi::buildToolbar(UiScreen& screen) {
   sheetProps.grabberInset = static_cast<int16_t>(tokens.spaceLg + tokens.spaceMd);
   const int16_t grabberBand =
       static_cast<int16_t>(sheetProps.grabberMargin + sheetProps.grabberHeight + sheetProps.grabberInset);
-  screen.sheet(sheetProps, static_cast<int16_t>(contentH + grabberBand));
+#if CROSSPDA_PIM
+  if (model_.organiser) {
+    // The organiser's action bar and app strip where every organiser screen
+    // has them: full width at the bottom, past the sheet's side insets. The
+    // takes only reserve their height.
+    screen.sheet(sheetProps, static_cast<int16_t>(contentH - kToolRowH - tokens.spaceSm + pim::ui::kActionBarHeight +
+                                                  pim::ui::kAppStripHeight + grabberBand));
+    screen.take(fui::LayoutAnchor::Bottom, static_cast<int16_t>(pim::ui::kActionBarHeight + pim::ui::kAppStripHeight));
+    const fui::Rect full = screen.device().screen();
+    const pim::ui::PimFrame frame = pim::ui::pimFrame(full.width, full.height);
+    pim_bar::appStrip(screen,
+                      fui::Rect{frame.appStrip.x, frame.appStrip.y, frame.appStrip.width, frame.appStrip.height},
+                      ACTION_TOOL, static_cast<int16_t>(kAppToolValue));
+    const char* labels[] = {tr(STR_PIM_BACK), tr(STR_PIM_BOOKMARK), tr(STR_PIM_FONT), tr(STR_PIM_MENU)};
+    pim_bar::actionBar(screen,
+                       fui::Rect{frame.actionBar.x, frame.actionBar.y, frame.actionBar.width, frame.actionBar.height},
+                       labels, static_cast<uint8_t>(std::size(labels)), ACTION_TOOL, model_.activeTool);
+  } else
+#endif
+    screen.sheet(sheetProps, static_cast<int16_t>(contentH + grabberBand));
   screen.insetContent(fui::Insets{0, tokens.spaceLg, 0, tokens.spaceLg});
   screen.spacer(tokens.spaceMd);
 
@@ -208,6 +232,9 @@ void ReaderToolbarUi::buildToolbar(UiScreen& screen) {
     if (model_.pageInfo) screen.target().text(line, model_.pageInfo, infoStyle);
   }
 
+#if CROSSPDA_PIM
+  if (model_.organiser) return;
+#endif
   buildToolRow(screen, fui::LayoutAnchor::Top, 0);  // content band already spaceLg-inset
 }
 

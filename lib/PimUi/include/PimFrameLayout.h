@@ -47,6 +47,12 @@ struct ActionBarLayout {
 };
 ActionBarLayout actionBarLayout(bool back, uint8_t actionCount);
 FrameRect appSlot(const PimFrame& frame, AppSlot slot);
+// Widths for `count` slots across `total`: equal, unless a slot `need`s
+// more; the others then give up what they don't need, the widest first. A
+// need that can't be met gets what is left. The widths add up to `total`.
+void fitSlots(int16_t total, const int16_t* need, uint8_t count, int16_t* widths);
+// The app strip slot at (x, y), or -1 outside the strip.
+int appSlotAt(const PimFrame& frame, int16_t x, int16_t y);
 
 // CrossPoint list screens opened from organiser Settings (design D40) get a
 // Back row in place of the header "<", on portrait touch boards only.

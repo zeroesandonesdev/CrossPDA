@@ -2587,6 +2587,34 @@ settings. Sync is an app tile, shown disabled until a sync partner exists.
   tag 4, default Off) is the old Highlights to Notes row with Off added:
   when on, each new highlight also goes to the book's note (or a note of
   its own) as Send to Notes did.
+- **As built (28, 2026-12-18):** organiser builds always use CrossPoint's
+  toolbar overlay (`usesToolbarMenu()` is true; the Reader Menu Style row is
+  hidden by `isHiddenOnDevice`, still stored). Its sheet keeps the chapter
+  scrub row and the chapter/page line; under them `ReaderToolbarUi` draws
+  the organiser's action bar (Back, Bookmark, Font, Menu) and app strip
+  full width in the organiser frame's place, past the sheet's side insets
+  (`pim_bar` in `PimBarDraw.*`, shared with `PimScreen`). The toolbar's
+  app holds 6 action handlers, all taken, so the strip's slots arrive as
+  Tool values from `kAppToolValue`. "Bookmark" is wider than a quarter of
+  the bar in the body font, so the bar's slots are sized to their labels
+  (`pim::ui::fitSlots`: equal unless a label needs more). Back and a tap on the page close it; Up/Down step chapters;
+  Left/Right and Confirm drive the four tools on buttons. Bookmark adds a
+  bookmark for the page (a page already marked keeps it) and shows
+  CrossPoint's "Bookmark Added." note. Font opens `TextSettingsActivity`
+  (Font tab) in the organiser look with the app strip
+  (`UiListActivity::useOrganiserLookWithAppStrip()`); Back returns to the
+  bar, an app leaves the book. The app strip leaves the book for that app
+  (`PimNavigation::openApp`; progress is saved as on Home). Menu is an
+  option popup over the bar (`pim::ui::readingMenuItems`): Index (the
+  chapter list), Bookmarks and Highlights (this book's, CrossPoint's
+  screens; shown only when the book has some, as CrossPoint's menu does),
+  Night mode and Front light (On/Off), Display (Orientation, Frontlight,
+  Night mode) and Pages (Go to %, Auto turn Off/1/3/6/12). Front light
+  needs a frontlight not owned by the slide switch, Night mode a slide
+  switch that doesn't own it. Back from Index, Bookmarks or Go to %
+  returns to the bar; from Highlights to the page; choosing an auto-turn
+  rate closes the bar. Only the EPUB reader has the bar; XTC books keep
+  CrossPoint's chapter list on a middle tap (there is no TXT reader).
 
 **Small items:** Calculator "Copy" copies to the clipboard (Copy to note
 goes) and keys get outlines; Clock screens are titled World clock, Timer,

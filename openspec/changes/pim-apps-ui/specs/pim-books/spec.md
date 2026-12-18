@@ -65,7 +65,7 @@ Tapping the middle of a page SHALL show the position slider with an action bar o
 - **THEN** page 40 is in the book's bookmarks
 
 ### Requirement: Reading menu
-Menu SHALL open a popup with Index (the book's chapters), Bookmarks and Highlights (for this book), Night mode, Front light, Display (Orientation, Frontlight, Night mode) and Pages (Go to %, Auto turn Off, 1, 3, 6 or 12 pages a minute).
+Menu SHALL open a popup with Index (the book's chapters), Bookmarks and Highlights (for this book), Night mode, Front light, Display (Orientation, Frontlight, Night mode) and Pages (Go to %, Auto turn Off, 1, 3, 6 or 12 pages a minute). Bookmarks and Highlights SHALL show only when the book has some, Front light only on a device with a frontlight, and Night mode not while the slide switch controls it.
 
 #### Scenario: Chapter list
 - **WHEN** Menu is tapped

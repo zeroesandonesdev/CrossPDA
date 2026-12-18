@@ -336,6 +336,11 @@ inline bool isHiddenOnDevice(const SettingInfo& s) {
     // power click (other touch boards) cover these shortcuts.
     case StrId::STR_LONG_PRESS_MENU:
       return BoardConfig::hasTouch();
+#if CROSSPDA_PIM
+    // Organiser builds always use the reading bar (spec pim-books).
+    case StrId::STR_READER_MENU_STYLE:
+      return true;
+#endif
     default:
       return false;
   }
