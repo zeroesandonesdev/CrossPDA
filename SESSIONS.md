@@ -2,6 +2,24 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-18 (pim-apps-ui group 29: moving files)
+
+- Owner: "move to group 29". Built by a forked agent.
+- Move in the file manager's long-press popup, a folder chooser with Move
+  here, no overwrite on a name clash, files only. Book state follows the
+  file as with Rename. Details in HANDOVER.
+- Review fixes: library index marked dirty for the old or new path (a move
+  into /fonts left a stale entry); Bookmarks and Highlights rebuild a dirty
+  index (moved books vanished from them); sleep image cache cleared for the
+  old path too. Emulator found "Move here" not drawn grey when disabled
+  (list text takes solid inks only); now light grey.
+- Emulator (before the last fixes): moved Welcome.epub into a test folder
+  Archive; cache, progress and clippings followed; Move here did nothing in
+  the own folder; moved back. Card restored exactly. The grey row was not
+  re-checked: the owner had the emulator open again, so it was left alone.
+- 2,012 PC tests pass; default 5,454,749 B, symbols identical to 3f3cc0d4;
+  x4pro 5,988,806 B (+2,608 B).
+
 ## 2026-12-18 (Tasks Show filter, 21.8)
 
 - Owner request: Completed tasks, and Last 30 / Next 30 days as a date

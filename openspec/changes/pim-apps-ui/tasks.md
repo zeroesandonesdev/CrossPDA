@@ -215,9 +215,9 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 28.1 Middle tap shows the slider with Back, Bookmark, Font, Menu and the app strip; Font in the organiser layout; verify the "Quick bookmark" scenario
 - [x] 28.2 Menu popup (Index first, then Bookmarks, Highlights, Night mode, Front light, Display, Pages); verify the "Chapter list" and "Auto turn" scenarios
 
-## 29. Files (D40; planned, not approved to build)
+## 29. Files (D40; approved 2026-12-18)
 
-- [ ] 29.1 Move a file to another folder in the file manager (X4 Pro, `CROSSPDA_PIM`; `pim-navigation` "Moving files"); verify the "Into a folder" scenario in the emulator and that the X4 build doesn't change
+- [x] 29.1 Move a file to another folder in the file manager (X4 Pro, `CROSSPDA_PIM`; `pim-navigation` "Moving files"); verify the "Into a folder" scenario in the emulator and that the X4 build doesn't change
 
 ## 15. Offline and integration
 

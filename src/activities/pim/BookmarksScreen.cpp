@@ -14,6 +14,7 @@
 #include <cstring>
 #include <vector>
 
+#include "LibraryScreen.h"
 #include "PimDeviceTime.h"
 #include "PimNavigation.h"
 #include "PimService.h"
@@ -99,7 +100,8 @@ void BookmarksScreen::loadBookmarks() {
   if (!names.empty()) {
     // A few hundred bytes for the open index, freed when this returns.
     auto index = makeUniqueNoThrow<library::LibraryIndexFile>();
-    if (index && index->open(library::libraryIndexPath())) {
+    // Rebuilt first when dirty, so a moved book is found at its new path.
+    if (index && LibraryScreen::openFreshIndex(renderer, *index, false)) {
       std::string path;
       std::string title;
       for (uint16_t ordinal = 0; ordinal < index->bookCount(); ++ordinal) {

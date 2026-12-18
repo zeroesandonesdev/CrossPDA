@@ -160,8 +160,13 @@ A New note action, offered for the Left and Right buttons' tap and hold, SHALL o
 - **THEN** a note with that text is in 01 INBOX
 
 ### Requirement: Moving files
-On X4 Pro builds the file manager SHALL be able to move a file to another folder.
+On X4 Pro builds the file manager SHALL be able to move a file to another folder, chosen by browsing folders, keeping the book's reading position, bookmarks and highlights. A file SHALL never overwrite one of the same name in the target.
 
 #### Scenario: Into a folder
-- **WHEN** "notes.txt" is moved to the folder "Archive"
-- **THEN** it is in "Archive" and no longer where it was
+- **WHEN** "Welcome.epub" is long-pressed, Move is chosen, the folder "Archive" is opened and Move here is tapped
+- **THEN** it is in "Archive", no longer where it was, and opens at the page it was left at
+
+#### Scenario: Name already taken
+- **GIVEN** "Archive" already holds a file "Welcome.epub"
+- **WHEN** another "Welcome.epub" is moved to "Archive"
+- **THEN** a message says the name is taken, and both files stay where they were

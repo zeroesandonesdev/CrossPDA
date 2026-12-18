@@ -24,6 +24,12 @@ class LibraryScreen final : public PimListScreen {
 
   void onExit() override;
 
+  // Opens the library index into `index`, rebuilding it first (with a
+  // "Rebuilding" popup) when `refresh`, or when it is missing, marked dirty
+  // (a book was moved or added) or built with the other metadata setting.
+  // Loop task only. False if it still can't be opened.
+  static bool openFreshIndex(GfxRenderer& renderer, library::LibraryIndexFile& index, bool refresh);
+
  protected:
   const char* title() const override;
   bool filtersByNotebook() const override { return false; }

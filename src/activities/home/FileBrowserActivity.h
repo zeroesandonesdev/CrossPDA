@@ -10,7 +10,14 @@
 class FileBrowserActivity final : public UiListActivity {
  public:
   // Books = standard reader browser; PickFirmware = filter to .bin only and return path via ActivityResult.
-  enum class Mode { Books, PickFirmware };
+  // PickFolder (organiser builds): folders only, with a "Move here" row that returns the folder.
+  enum class Mode {
+    Books,
+    PickFirmware,
+#if CROSSPDA_PIM
+    PickFolder,
+#endif
+  };
 
  private:
   // File actions
@@ -20,6 +27,15 @@ class FileBrowserActivity final : public UiListActivity {
   void renameSelectedFile(const std::string& oldPath, const std::string& oldEntry, const std::string& newStem,
                           const std::string& extension);
   void deleteSelected();
+#if CROSSPDA_PIM
+  // Move (spec pim-navigation "Moving files"): a PickFolder browser chooses
+  // the folder, then the book and its state move as in a rename.
+  void startMove();
+  void moveSelectedFile(const std::string& oldPath, const std::string& oldEntry, const std::string& folder);
+  bool isMoveHereRow(int index) const;
+  bool moveHereEnabled() const { return basepath != moveSource; }
+  std::string moveSource;  // PickFolder: the file's own folder, which can't be chosen
+#endif
 
   Mode mode = Mode::Books;
 
@@ -61,6 +77,9 @@ class FileBrowserActivity final : public UiListActivity {
   // root), and Confirm activates on release while a hold opens file actions.
   bool handleCustomInput() override;
   bool handleButtons() override;
+#if CROSSPDA_PIM
+  void navigateButtons() override;
+#endif
   // Header shows the current folder name (battery indicator via GUI.drawHeader);
   // footer labels depend on path depth and picker mode.
   void drawChrome() override;
@@ -77,4 +96,8 @@ class FileBrowserActivity final : public UiListActivity {
   void onEnter() override;
   void onExit() override;
   void render(RenderLock&& lock) override;
+#if CROSSPDA_PIM
+  // PickFolder: the folder the moved file is in now.
+  void setMoveSource(std::string folder) { moveSource = std::move(folder); }
+#endif
 };

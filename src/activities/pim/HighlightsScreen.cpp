@@ -16,6 +16,7 @@
 #include <cstring>
 
 #include "ClippingStore.h"
+#include "LibraryScreen.h"
 #include "PimDeviceTime.h"
 #include "PimNavigation.h"
 #include "PimService.h"
@@ -58,7 +59,7 @@ uint64_t pathKey(const std::string& path) { return std::hash<std::string>{}(path
 // library index with a clipping store in `keys` (once per path), until it
 // returns false.
 template <typename Found>
-void forEachBookWithStore(const pim::PVector<uint64_t>& keys, Found found) {
+void forEachBookWithStore(GfxRenderer& renderer, const pim::PVector<uint64_t>& keys, Found found) {
   if (keys.empty()) return;
   pim::PVector<pim::PString> seen;
   const auto offer = [&](const std::string& path, const std::string& title) {
@@ -74,7 +75,8 @@ void forEachBookWithStore(const pim::PVector<uint64_t>& keys, Found found) {
   }
   // A few hundred bytes for the open index, freed when this returns.
   auto index = makeUniqueNoThrow<library::LibraryIndexFile>();
-  if (!index || !index->open(library::libraryIndexPath())) return;
+  // Rebuilt first when dirty, so a moved book is found at its new path.
+  if (!index || !LibraryScreen::openFreshIndex(renderer, *index, false)) return;
   std::string path;
   std::string title;
   for (uint16_t ordinal = 0; ordinal < index->bookCount(); ++ordinal) {
@@ -133,7 +135,7 @@ uint32_t HighlightsScreen::listCount() const {
 void HighlightsScreen::loadBooks() {
   pim::PVector<Book> loadedBooks;
   pim::PVector<pim::ui::BookmarkBook> loadedGroups;
-  forEachBookWithStore(storeKeys(), [&](const std::string& path, const std::string& title) {
+  forEachBookWithStore(renderer, storeKeys(), [&](const std::string& path, const std::string& title) {
     const StoreLoaded store(path);
     if (!store.ok || CLIPPINGS.clippingCount() == 0) return true;
     Book entry;
@@ -165,7 +167,7 @@ void HighlightsScreen::loadHighlights() {
   std::string path(bookPath.c_str());  // found once: a return from a highlight keeps it
   std::string title(bookTitle.c_str());
   if (path.empty()) {
-    forEachBookWithStore(storeKeys(), [&](const std::string& found, const std::string& foundTitle) {
+    forEachBookWithStore(renderer, storeKeys(), [&](const std::string& found, const std::string& foundTitle) {
       if (bookKey(found) != book) return true;
       path = found;
       title = foundTitle;
@@ -299,7 +301,7 @@ bool HighlightViewScreen::readHighlight(std::string& path, std::string& title, p
   uint16_t index = 0;
   uint32_t textOffset = 0;
   if (!pim::ui::readHighlightRef(ref, key, index, textOffset)) return false;
-  forEachBookWithStore(storeKeys(), [&](const std::string& found, const std::string& foundTitle) {
+  forEachBookWithStore(renderer, storeKeys(), [&](const std::string& found, const std::string& foundTitle) {
     if (pathKey(found) != key) return true;
     path = found;
     title = foundTitle;

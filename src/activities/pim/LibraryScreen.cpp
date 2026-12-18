@@ -74,23 +74,27 @@ void LibraryScreen::openIndex(const bool refresh) {
   // SD fonts read the card while drawing, and the walk needs it to itself.
   index.close();
   if (RECENT_BOOKS.pruneMissing()) RECENT_BOOKS.saveToFile();
-  const bool readMetadata = SETTINGS.libraryUseMetadata != 0;
-  bool opened = !refresh && !library::isLibraryIndexDirty() && index.open(library::libraryIndexPath()) &&
-                index.header().metadataEnabled == readMetadata;
-  if (!opened) {
-    index.close();
-    RenderLock lock;
-    GUI.drawPopup(renderer, tr(STR_LIBRARY_REBUILDING));
-    library::BuildStats stats;
-    if (!library::buildLibraryIndex("/", stats, readMetadata)) LOG_ERR("PIM", "Library refresh failed");
-    opened = index.open(library::libraryIndexPath());
-  }
+  const bool opened = openFreshIndex(renderer, index, refresh);
   {
     RenderLock lock;
     indexFailed = !opened;
   }
   if (!opened) LOG_ERR("PIM", "Library index not opened");
   show(view, entering);
+}
+
+bool LibraryScreen::openFreshIndex(GfxRenderer& renderer, library::LibraryIndexFile& index, const bool refresh) {
+  const bool readMetadata = SETTINGS.libraryUseMetadata != 0;
+  if (!refresh && !library::isLibraryIndexDirty() && index.open(library::libraryIndexPath()) &&
+      index.header().metadataEnabled == readMetadata) {
+    return true;
+  }
+  index.close();
+  RenderLock lock;
+  GUI.drawPopup(renderer, tr(STR_LIBRARY_REBUILDING));
+  library::BuildStats stats;
+  if (!library::buildLibraryIndex("/", stats, readMetadata)) LOG_ERR("PIM", "Library refresh failed");
+  return index.open(library::libraryIndexPath());
 }
 
 library::SortOrder LibraryScreen::sortOrder() const {

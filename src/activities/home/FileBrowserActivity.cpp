@@ -22,6 +22,10 @@
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 #include "util/BookmarkUtil.h"
+#if CROSSPDA_PIM
+#include <LibraryBuilder.h>
+#include <strings.h>
+#endif
 
 namespace fui = freeink::ui;
 
@@ -58,6 +62,75 @@ void rollBackStatePath(const std::string& oldPath, const std::string& newPath, c
     LOG_ERR("FileBrowser", "Failed to roll back rename state: %s -> %s", newPath.c_str(), oldPath.c_str());
   }
 }
+
+#if CROSSPDA_PIM
+// Move: the same steps as renameSelectedFile (book cache, bookmarks,
+// clippings, recent books, the open-book path, sleep image), kept apart so
+// CrossPoint's rename stays unchanged; keep the two in step. False (all
+// rolled back) if anything fails.
+bool relocateBook(const std::string& oldPath, const std::string& newPath) {
+  const std::string oldCachePath = getBookCachePath(oldPath);
+  const std::string newCachePath = getBookCachePath(newPath);
+  const bool hasBookmarks = FsHelpers::hasReflowableBookExtension(oldPath);
+  const std::string oldBookmarkPath = hasBookmarks ? BookmarkUtil::getBookmarkPath(oldPath) : "";
+  const std::string newBookmarkPath = hasBookmarks ? BookmarkUtil::getBookmarkPath(newPath) : "";
+  bool cacheMoved = false;
+  bool bookmarksMoved = false;
+  if (!moveStatePath(oldCachePath, newCachePath, cacheMoved)) return false;
+  if (!moveStatePath(oldBookmarkPath, newBookmarkPath, bookmarksMoved)) {
+    rollBackStatePath(oldCachePath, newCachePath, cacheMoved);
+    return false;
+  }
+  if (!ClippingStore::moveBook(oldPath, newPath)) {
+    LOG_ERR("FileBrowser", "Failed to move file: %s -> %s", oldPath.c_str(), newPath.c_str());
+    rollBackStatePath(oldBookmarkPath, newBookmarkPath, bookmarksMoved);
+    rollBackStatePath(oldCachePath, newCachePath, cacheMoved);
+    return false;
+  }
+
+  sleepImageChanged(oldPath.c_str());  // moved out of /sleep, or not
+  sleepImageChanged(newPath.c_str());
+  RECENT_BOOKS.updatePath(oldPath, newPath, oldCachePath, newCachePath);
+  if (APP_STATE.openEpubPath == oldPath) {
+    APP_STATE.openEpubPath = newPath;
+    if (!APP_STATE.saveToFile()) LOG_ERR("FileBrowser", "Failed to save moved open-book path");
+  }
+  return true;
+}
+
+// Marks the "Move here" row in a PickFolder list; no real entry starts with \x01.
+constexpr char kMoveHereEntry[] = "\x01";
+
+// Folders the chooser leaves out at the root: the organiser's own data.
+bool isSystemFolder(const char* name) { return strcasecmp(name, "CrossPDA") == 0; }
+
+// The theme's row styles (as Screen::list() would expand them) with
+// disabled rows in grey. The SDK's default disabled ink is a dither, which
+// list text can't take (textStyleWithForeground keeps only solid inks), so
+// a disabled row would otherwise draw black.
+void greyDisabledRows(const fui::ThemeTokens& theme, fui::ListProps& props) {
+  fui::StyleSet styles = theme.listRow.unset() ? fui::defaultListRowStyles() : theme.listRow;
+  switch (theme.listSelectionStyle) {
+    case fui::SelectionStyle::LightPill:
+      styles.selected.background = fui::Paint::dither(fui::Color::LightGray);
+      styles.selected.foreground = fui::Paint::solid(fui::Color::Black);
+      styles.active = styles.selected;
+      break;
+    case fui::SelectionStyle::Underline:
+    case fui::SelectionStyle::Triangle:
+      styles.selected = styles.normal;  // the marker shows the selection
+      props.selectionMarker = theme.listSelectionStyle == fui::SelectionStyle::Underline
+                                  ? fui::SelectionMarker::Underline
+                                  : fui::SelectionMarker::Triangle;
+      break;
+    case fui::SelectionStyle::InvertFill:
+    default:
+      break;
+  }
+  styles.disabled.foreground = fui::Paint::solid(fui::Color::LightGray);
+  props.rowStyles = styles;
+}
+#endif
 }  // namespace
 
 std::string getFileExtension(const std::string& filename);
@@ -121,6 +194,15 @@ void FileBrowserActivity::loadFiles() {
         strcmp(fileNameBuffer.get(), "System Volume Information") == 0) {
       continue;
     }
+#if CROSSPDA_PIM
+    if (mode == Mode::PickFolder) {
+      // Folders only; never hidden ones or the organiser's data.
+      if (isDirectory && fileNameBuffer[0] != '.' && !(basepath == "/" && isSystemFolder(fileNameBuffer.get()))) {
+        files.emplace_back(std::string(fileNameBuffer.get()) + "/");
+      }
+      continue;
+    }
+#endif
 
     if (isDirectory) {
       files.emplace_back(std::string(fileNameBuffer.get()) + "/");
@@ -139,6 +221,9 @@ void FileBrowserActivity::loadFiles() {
   }
   root.close();
   FsHelpers::sortFileList(files);
+#if CROSSPDA_PIM
+  if (mode == Mode::PickFolder) files.insert(files.begin(), kMoveHereEntry);
+#endif
 }
 
 // fui::ListProps::rowProvider — formats row `index` from files[index] into the
@@ -153,6 +238,15 @@ void FileBrowserActivity::provideRow(void* ctx, const uint16_t index, fui::ListI
   auto* self = static_cast<FileBrowserActivity*>(ctx);
   if (index >= self->files.size()) return;
   const std::string& entry = self->files[index];
+#if CROSSPDA_PIM
+  if (self->isMoveHereRow(index)) {
+    item.label = tr(STR_PIM_MOVE_HERE);
+    item.enabled = self->moveHereEnabled();
+    item.bold = item.enabled;
+    item.actionValue = static_cast<int16_t>(index);
+    return;
+  }
+#endif
   formatFileName(entry, self->rowNameBuf, sizeof(self->rowNameBuf));
   item.label = self->rowNameBuf;
   // With extensions hidden the row has no value column, so the name gets the full width. A name that is only an
@@ -349,6 +443,17 @@ void FileBrowserActivity::activateSelected() {
   const std::string& entry = files[nav.selected];
   bool isDirectory = (entry.back() == '/');
 
+#if CROSSPDA_PIM
+  if (mode == Mode::PickFolder && !isDirectory) {
+    if (!isMoveHereRow(nav.selected) || !moveHereEnabled()) return;
+    ActivityResult res{FilePathResult{basepath}};
+    res.isCancelled = false;
+    setResult(std::move(res));
+    finish();
+    return;
+  }
+#endif
+
   // Firmware picker: select file -> return path; navigate into directories normally.
   if (mode == Mode::PickFirmware && !isDirectory) {
     std::string cleanBasePath = basepath;
@@ -393,10 +498,16 @@ void FileBrowserActivity::showEntryActions() {
   snprintf(fileNameBuffer.get(), NAME_BUFFER_SIZE, "%.*s", nameLength, entry.c_str());
   utf8ComposeNfcInPlace(fileNameBuffer.get());
 
+#if CROSSPDA_PIM
+  const char* fileActionOptions[] = {tr(STR_OPEN), tr(STR_DELETE), tr(STR_RENAME), tr(STR_PIM_MOVE)};
+  const int fileActionCount = 4;
+#else
   const char* fileActionOptions[] = {tr(STR_OPEN), tr(STR_DELETE), tr(STR_RENAME)};
+  const int fileActionCount = 3;
+#endif
   RenderLock lock(*this);
-  optionPopup.show("", fileNameBuffer.get(), fileActionOptions, isDirectory ? 2 : 3, /*currentIndex=*/0,
-                   [this](const int index) {
+  optionPopup.show("", fileNameBuffer.get(), fileActionOptions, isDirectory ? 2 : fileActionCount,
+                   /*currentIndex=*/0, [this](const int index) {
                      if (index == 0) {
                        activateSelected();
                      } else if (index == 1) {
@@ -404,6 +515,11 @@ void FileBrowserActivity::showEntryActions() {
                      } else if (index == 2) {
                        startRename();
                      }
+#if CROSSPDA_PIM
+                     else if (index == 3) {
+                       startMove();
+                     }
+#endif
                    });
   lock.unlock();
   requestUpdate();
@@ -527,6 +643,69 @@ void FileBrowserActivity::renameSelectedFile(const std::string& oldPath, const s
   requestUpdate(true);
 }
 
+#if CROSSPDA_PIM
+bool FileBrowserActivity::isMoveHereRow(const int index) const {
+  return mode == Mode::PickFolder && index >= 0 && index < listCount() && files[index] == kMoveHereEntry;
+}
+
+void FileBrowserActivity::startMove() {
+  if (files.empty() || nav.selected < 0 || nav.selected >= listCount()) return;
+  const std::string oldEntry = files[nav.selected];
+  if (oldEntry.back() == '/') return;  // files only
+
+  std::string cleanBasePath = basepath;
+  if (cleanBasePath.back() != '/') cleanBasePath += "/";
+  const std::string oldPath = cleanBasePath + oldEntry;
+  auto chooser = makeUniqueNoThrow<FileBrowserActivity>(renderer, mappedInput, "/", Mode::PickFolder);
+  if (!chooser) {
+    LOG_ERR("FileBrowser", "OOM: folder chooser");
+    return;
+  }
+  chooser->setMoveSource(basepath);
+  startActivityForResult(std::move(chooser), [this, oldPath, oldEntry](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const auto* folder = std::get_if<FilePathResult>(&result.data);
+    if (folder) moveSelectedFile(oldPath, oldEntry, folder->path);
+  });
+}
+
+// Stays in the folder the file was moved from, with the list reloaded.
+void FileBrowserActivity::moveSelectedFile(const std::string& oldPath, const std::string& oldEntry,
+                                           const std::string& folder) {
+  const std::string newPath = (folder == "/" ? folder : folder + "/") + oldEntry;
+  if (newPath == oldPath) return;
+  if (Storage.exists(newPath.c_str())) {
+    // Never overwrite: say so and keep the file where it is.
+    snprintf(fileNameBuffer.get(), NAME_BUFFER_SIZE, "%s", utf8ComposeNfc(oldEntry).c_str());
+    const char* options[] = {tr(STR_OK_BUTTON)};
+    {
+      RenderLock lock(*this);
+      optionPopup.show(tr(STR_PIM_MOVE_NAME_TAKEN), fileNameBuffer.get(), options, 1, 0, [](int) {});
+    }
+    requestUpdate();
+    return;
+  }
+  if (!relocateBook(oldPath, newPath)) {
+    LOG_ERR("FileBrowser", "Move failed: %s -> %s", oldPath.c_str(), newPath.c_str());
+    return;
+  }
+  // Either end: moving a book out of the library (into /fonts, say) must drop it too.
+  if (library::isLibraryBookFile(oldPath) || library::isLibraryBookFile(newPath)) library::markLibraryIndexDirty();
+
+  {
+    RenderLock lock(*this);
+    loadFiles();
+    if (files.empty()) {
+      nav.selected = 0;
+    } else if (nav.selected >= listCount()) {
+      nav.selected = listCount() - 1;
+    }
+    nav.follow(listCount());
+  }
+  requestUpdate(true);
+}
+#endif
+
 bool FileBrowserActivity::handleCustomInput() {
   if (optionPopup.handleInput(mappedInput, [this] { requestUpdate(); })) return true;
 
@@ -584,7 +763,11 @@ bool FileBrowserActivity::handleButtons() {
         }
 
         requestUpdate();
-      } else if (mode == Mode::PickFirmware) {
+      } else if (mode == Mode::PickFirmware
+#if CROSSPDA_PIM
+                 || mode == Mode::PickFolder
+#endif
+      ) {
         // Firmware picker at root: cancel back to caller instead of going home.
         ActivityResult res;
         res.isCancelled = true;
@@ -599,6 +782,18 @@ bool FileBrowserActivity::handleButtons() {
 
   return false;
 }
+
+#if CROSSPDA_PIM
+void FileBrowserActivity::navigateButtons() {
+  const int before = nav.selected;
+  UiListActivity::navigateButtons();
+  // A greyed "Move here" takes no focus: Up from the first folder wraps to
+  // the last, and a wrap past the end lands on the first folder.
+  if (isMoveHereRow(nav.selected) && !moveHereEnabled() && listCount() > 1) {
+    nav.selected = before == 1 ? listCount() - 1 : 1;
+  }
+}
+#endif
 
 void FileBrowserActivity::render(RenderLock&& lock) {
   if (optionPopup.processRender(renderer, mappedInput)) return;
@@ -671,6 +866,13 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
   // The trailing value here is just the short extension: skip the balanced
   // 60%-band wrap cap and let both name lines run the full width before it.
   props.balanceWrappedLabelWithValue = false;
+#if CROSSPDA_PIM
+  if (mode == Mode::PickFolder) {
+    greyDisabledRows(screen.theme(), props);
+    // A greyed "Move here" takes no focus: start on the first folder.
+    if (nav.selected == 0 && !moveHereEnabled() && listCount() > 1) nav.selected = 1;
+  }
+#endif
   syncListViewport(screen, props);
   // Prewarm the window at the final viewport (syncListViewport just applied
   // follow/clamping to nav.top) before the list resolves rows through the
@@ -686,6 +888,12 @@ void FileBrowserActivity::drawChrome() {
   const auto pageWidth = renderer.getScreenWidth();
   const auto& metrics = UITheme::getInstance().getMetrics();
 
+#if CROSSPDA_PIM
+  if (mode == Mode::PickFolder && basepath == "/") {
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_PIM_MOVE_TO));
+    return;
+  }
+#endif
   std::string folderName =
       (mode == Mode::PickFirmware)
           ? std::string(tr(STR_SELECT_FIRMWARE_FILE))
@@ -696,12 +904,19 @@ void FileBrowserActivity::drawChrome() {
 }
 
 void FileBrowserActivity::drawFooter() {
-  const char* backLabel = (basepath == "/") ? (mode == Mode::PickFirmware ? tr(STR_BACK) : tr(STR_HOME)) : tr(STR_BACK);
+  bool picking = mode == Mode::PickFirmware;
+#if CROSSPDA_PIM
+  picking = picking || mode == Mode::PickFolder;
+#endif
+  const char* backLabel = (basepath == "/") ? (picking ? tr(STR_BACK) : tr(STR_HOME)) : tr(STR_BACK);
   // In PickFirmware mode, Confirm on a .bin returns the path to the caller (not "open"); show
   // STR_SELECT instead. Directories in the same picker still descend, so keep STR_OPEN there.
   const bool selectingFirmwareFile = mode == Mode::PickFirmware && !files.empty() && nav.selected >= 0 &&
                                      nav.selected < listCount() && files[nav.selected].back() != '/';
   const char* confirmLabel = files.empty() ? "" : (selectingFirmwareFile ? tr(STR_SELECT) : tr(STR_OPEN));
+#if CROSSPDA_PIM
+  if (isMoveHereRow(nav.selected)) confirmLabel = moveHereEnabled() ? tr(STR_PIM_MOVE_HERE) : "";
+#endif
   const auto labels = mappedInput.mapLabels(backLabel, confirmLabel, files.empty() ? "" : tr(STR_DIR_UP),
                                             files.empty() ? "" : tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);

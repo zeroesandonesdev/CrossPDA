@@ -2625,6 +2625,25 @@ settings. Sync is an app tile, shown disabled until a sync partner exists.
   returns to the bar; from Highlights to the page; choosing an auto-turn
   rate closes the bar. Only the EPUB reader has the bar; XTC books keep
   CrossPoint's chapter list on a middle tap (there is no TXT reader).
+- **As built (29, 2026-12-18):** a file's long-press actions in the file
+  manager gain Move (files only, not folders). Move opens the file manager
+  again in a folder-pick mode (`FileBrowserActivity::Mode::PickFolder`,
+  `CROSSPDA_PIM`): folders only, starting at the root, with a bold "Move
+  here" row on top, greyed and skipped by the buttons in the file's own
+  folder (explicit row styles: the SDK's dithered disabled ink can't colour
+  list text); dot-folders and
+  /CrossPDA are left out; Back goes up, and at the root cancels. The move
+  reuses the rename path (`relocateBook`: book cache, bookmarks,
+  clippings/highlights, recent books, the open-book path, sleep image)
+  and the sleep image check runs for both paths; the library index is
+  marked dirty when either path is a library book, and Library, Bookmarks
+  and Highlights rebuild a dirty index before reading it
+  (`LibraryScreen::openFreshIndex`), so a moved book's bookmarks and
+  highlights still show. A file of the same name in the target is never
+  overwritten: a popup says so and nothing moves. After a move the file
+  manager stays in the folder the file left, reloaded. Reading-log entries
+  in /CrossPDA/reading.log keep the old path (the Agenda opens nothing
+  for them).
 
 **Small items:** Calculator "Copy" copies to the clipboard (Copy to note
 goes) and keys get outlines; Clock screens are titled World clock, Timer,
