@@ -41,7 +41,7 @@ struct PageResult {
 };
 
 struct ClippingResult {
-  enum class Action : uint8_t { Clip, Lookup, Bookmark, Notes, Copy };  // Notes, Copy: organiser builds only
+  enum class Action : uint8_t { Clip, Lookup, Bookmark, Copy, Share };  // Copy, Share: organiser builds only
   Action action = Action::Clip;
   std::string text;
   uint16_t startPageOffset = 0;

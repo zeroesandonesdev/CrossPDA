@@ -282,7 +282,8 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
       return buffer;
     }
     case SettingRow::HighlightNotes:
-      return index == 0 ? tr(STR_PIM_ONE_PER_BOOK) : tr(STR_PIM_ONE_PER_HIGHLIGHT);
+      if (index == 0) return tr(STR_STATE_OFF);
+      return index == 1 ? tr(STR_PIM_ONE_PER_BOOK) : tr(STR_PIM_ONE_PER_HIGHLIGHT);
     case SettingRow::Density: {
       const char* sizes[] = {tr(STR_PIM_SMALL), tr(STR_PIM_MEDIUM), tr(STR_PIM_LARGE)};
       return sizes[index];
@@ -399,7 +400,7 @@ void PimSettingsScreen::onEnterScreen() {
   if (page == pim::ui::SettingsPage::AgendaCategories) loadCategoriesText();
 }
 
-void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content*/) {
+void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
   SettingRow rows[pim::ui::kMaxSettingRows];
   const size_t count = pim::ui::settingRows(page, settings, rows);
@@ -408,6 +409,7 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
   for (size_t i = 0; i < count; ++i) {
     items[i].label = labelOf(rows[i]);
     items[i].actionValue = static_cast<int16_t>(rows[i]);
+    items[i].enabled = pim::ui::settingRowEnabled(rows[i], settings);
     if (pim::ui::settingChoiceCount(rows[i]) > 0) {
       items[i].value = choiceText(rows[i], pim::ui::settingChoice(rows[i], settings), values[i]);
     } else if (rows[i] == SettingRow::HighlightNotebook) {
@@ -467,10 +469,16 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect /*content
   props.headerText = screen.theme().smallText;
   props.headerUnderline = false;
   screen.list(props);
+  // The SDK draws disabled labels black on this renderer: grey them here.
+  for (size_t i = 0; i < count; ++i) {
+    if (items[i].enabled) continue;
+    greyOut(fui::Rect{content.x, static_cast<int16_t>(content.y + kRowHeight * i), content.width, kRowHeight});
+  }
 }
 
 void PimSettingsScreen::openRow(const SettingRow row) {
   app.clearTapFlash();
+  if (!pim::ui::settingRowEnabled(row, PIM_SERVICE.settings())) return;
   if (openPage(renderer, mappedInput, row)) return;
   if (row == SettingRow::HighlightNotebook) {
     pickNotebook();

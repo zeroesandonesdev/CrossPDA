@@ -9,10 +9,12 @@ source = (ROOT / "src/activities/reader/ClipSelectionActivity.cpp").read_text()
 reader_source = (ROOT / "src/activities/reader/EpubReaderActivity.cpp").read_text()
 header = (ROOT / "src/activities/reader/ClipSelectionActivity.h").read_text()
 word_box = "struct WordBox {" + header.split("struct WordBox {", 1)[1].split("  };", 1)[0] + "};"
-# The action count block (#if CROSSPDA_PIM ... #endif), then the two helpers.
+# The action count block (#if CROSSPDA_PIM ... #endif), then the action helpers.
 action_count = "\n#if CROSSPDA_PIM" + header.split("#if CROSSPDA_PIM", 1)[1].split("#endif", 1)[0] + "#endif"
 action_helpers = action_count + "\n" + "\n".join(line for line in header.splitlines()
-                                                  if "int firstAction() const" in line or "int actionCount() const" in line)
+                                                  if any(f" {name}() const" in line for name in
+                                                         ("firstAction", "actionCount", "lookupSkip", "lookupGap",
+                                                          "lookupOnly")))
 clean_word = "const char* cleanWordStart" + source.split("const char* cleanWordStart", 1)[1].split(
     "}  // namespace", 1
 )[0]
@@ -377,6 +379,22 @@ void expect(const ClipSelectionActivity& activity, int first, int last, const ch
   assert(text == expected);
 }
 int main() {
+  {
+    // The popup's actions: CrossPoint's Look Up, Clip, Bookmark (Look Up skipped
+    // without a dictionary); organiser builds' Copy, Share, Highlight, Look Up
+    // (Look Up cut off without one, and alone for a definition's lookup).
+    ClipSelectionActivity actions;
+    assert(actions.firstAction() == 0 && actions.actionCount() == ClipSelectionActivity::kSelectionActionCount);
+    actions.lookupAvailable = false;
+#if CROSSPDA_PIM
+    assert(actions.firstAction() == 0 && actions.actionCount() == 3);
+#else
+    assert(actions.firstAction() == 1 && actions.actionCount() == 2);
+#endif
+    actions.lookupAvailable = true;
+    actions.mode = ClipSelectionActivity::Mode::DefinitionLookup;
+    assert(actions.actionCount() == 1 && actions.firstAction() == ClipSelectionActivity::kLookupAction);
+  }
   for (bool images : {false, true}) for (auto decoration : {EpdFontFamily::UNDERLINE, EpdFontFamily::STRIKETHROUGH})
     for (auto mode : {ClipSelectionActivity::Mode::Clip, ClipSelectionActivity::Mode::Lookup}) {
     ClipSelectionActivity pick;
@@ -660,6 +678,17 @@ with tempfile.TemporaryDirectory() as directory:
     subprocess.run(["cc", "-c", str(ROOT / "lib/MiniBidi/minibidi.c"), "-o", str(bidi_object)], check=True)
     subprocess.run([
         "c++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
+        "-I", str(ROOT / "src"), "-I", str(ROOT / "lib/Memory"),
+        "-I", str(ROOT / "test/minibidi_arabic/stubs"),
+        "-I", str(ROOT / "lib/MiniBidi"), "-I", str(ROOT / "lib/Utf8"),
+        "-I", str(ROOT / "lib/Epub"),
+        str(cpp), str(bidi_object), str(ROOT / "lib/MiniBidi/BidiUtils.cpp"),
+        str(ROOT / "lib/Utf8/Utf8.cpp"), "-o", str(executable),
+    ], check=True)
+    subprocess.run([str(executable)], check=True)
+    # Organiser builds: the same checks with their action list.
+    subprocess.run([
+        "c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-DCROSSPDA_PIM=1",
         "-I", str(ROOT / "src"), "-I", str(ROOT / "lib/Memory"),
         "-I", str(ROOT / "test/minibidi_arabic/stubs"),
         "-I", str(ROOT / "lib/MiniBidi"), "-I", str(ROOT / "lib/Utf8"),

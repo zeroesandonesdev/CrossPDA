@@ -151,6 +151,10 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   return count;
 }
 
+bool settingRowEnabled(const SettingRow row, const PimSettings& settings) {
+  return row != SettingRow::HighlightNotebook || settings.items.highlightsToNotebook;
+}
+
 uint8_t settingChoiceCount(const SettingRow row) {
   if (isButtonRow(row)) {
     ButtonAction choices[kMaxButtonChoices];
@@ -164,7 +168,6 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::ShowWeather:
     case SettingRow::WeatherSource:
     case SettingRow::WeatherTemperature:
-    case SettingRow::HighlightNotes:
     case SettingRow::ReadingBarPosition:
     case SettingRow::CalendarMonth:
       return 2;
@@ -172,6 +175,7 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::CalendarDayEnds:
       return kHourChoiceCount;
     case SettingRow::WeatherWind:
+    case SettingRow::HighlightNotes:
       return 3;
     case SettingRow::WeatherStale:
       return kWeatherStaleChoiceCount;
@@ -225,7 +229,8 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
     case SettingRow::DoubleSpaceStop:
       return settings.typing.doubleSpaceStop ? 0 : 1;
     case SettingRow::HighlightNotes:
-      return settings.items.highlightPerBook ? 0 : 1;
+      if (!settings.items.highlightsToNotebook) return 0;
+      return settings.items.highlightPerBook ? 1 : 2;
     case SettingRow::ReadingBarPosition:
       return appearance.readingBarTop ? 1 : 0;
     case SettingRow::CalendarDayStarts:
@@ -293,8 +298,9 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
     case SettingRow::DoubleSpaceStop:
       settings.typing.doubleSpaceStop = index == 0;
       return kAreaSecurity;
-    case SettingRow::HighlightNotes:
-      settings.items.highlightPerBook = index == 0;
+    case SettingRow::HighlightNotes:  // Off, One per book, One per highlight
+      settings.items.highlightsToNotebook = index != 0;
+      if (index != 0) settings.items.highlightPerBook = index == 1;
       return kAreaItems;
     // The end stays after the start: the other hour moves to make room.
     case SettingRow::CalendarDayStarts:

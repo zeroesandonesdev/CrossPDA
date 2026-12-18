@@ -481,6 +481,7 @@ templates, removed 2026-12-14):
 | 1 | *(retired)* | `id` | Was the templates notebook. Templates were removed (owner, 2026-12-14): firmware no longer writes this tag and drops it when read. Do not reuse tag 1. |
 | 2 | highlight notes | `u8` | 0 = one note per book, 1 = one note per highlight. Not written at 0; another value reads as 0. |
 | 3 | highlight notebook | `id` | absent = the default notebook; where new highlight notes go. Not written when none. A notebook that no longer exists means the default notebook. |
+| 4 | highlights to notebook | `u8` | 0 = off, 1 = on: each highlight made in a book also goes to a note (one per book or one per highlight, by tag 2). Not written at 0; another value reads as 0. |
 
 **Area 10, learned words** (spec `pim-text-entry` "The user's words are
 learned", `pim-apps-ui` design D12):

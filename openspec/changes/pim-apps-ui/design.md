@@ -2552,6 +2552,39 @@ settings. Sync is an app tile, shown disabled until a sync partner exists.
   (on an organiser screen nothing is marked, so Home is the Launcher);
   opening any organiser screen forgets it. It is kept in RAM only, so a restart (sleep, a File Transfer reboot)
   lands on Home.
+- **As built (27.4-27.5, 2026-12-17):** highlights *are* CrossPoint's
+  clippings: Highlights (`HighlightsScreen`, history kinds 34 books and 35
+  one book, its key the hash in the store's name) reads the clipping stores
+  (`/.crosspoint/clippings/epub_<hash>.bin`) through `ClippingStore`, loaded
+  only while reading. So the "convert once" is a reinterpretation: Highlights
+  writes no clipping file except on Delete (loading a store can still
+  restore its `.bak` backup by renaming it, as the reader's loading does),
+  CrossPoint Sync and "My Clippings.txt" keep working, and default builds
+  see no change. Books are found as Bookmarks finds them (recent books,
+  then the library index), leaving out books whose file is gone. A book's
+  list is in book order (chapter, then text offset); a tap opens the book
+  as the reader's clipping list does; a long press opens the highlight as a
+  screen of its own (`HighlightViewScreen`, history kind 36, its item
+  `highlightRef()`; Home and the app strip work as on any organiser screen,
+  so it is not opened over the list), wrapped with `wrapLines`, Previous and
+  Next only when it takes more than one page. Its Delete is
+  `removeClippingAt` (it journals the deletion for sync) after checking the
+  store still holds that clipping. The selection popup on organiser builds
+  is Copy, Share, Highlight, Look Up (Look Up last and left out without a
+  dictionary); Highlight is the old Clip, labelled and confirmed as a
+  highlight; Bookmark and Send to Notes leave the popup (Share, Note
+  replaces Send to Notes, D18). Share opens `ShareScreen` over the book,
+  so Back or a finished Share returns to the same page; a screen opened
+  over keeps the book's return mark. Share knows the book
+  (`ShareScreen::fromBook`): Note, New saves it as Send to Notes did
+  (`pim::ui::sendHighlight`: book source, the highlights notebook, one note
+  per book if set), and Note, Add to puts the line naming the book before
+  the quote unless the note is that book's (`appendHighlight`). In
+  organiser builds every clipping label reads as a highlight (the reader's
+  menu, button actions, sync settings and messages; `ClippingLabels.h`). "Highlights to Notebook" (area 9
+  tag 4, default Off) is the old Highlights to Notes row with Off added:
+  when on, each new highlight also goes to the book's note (or a note of
+  its own) as Send to Notes did.
 
 **Small items:** Calculator "Copy" copies to the clipboard (Copy to note
 goes) and keys get outlines; Clock screens are titled World clock, Timer,

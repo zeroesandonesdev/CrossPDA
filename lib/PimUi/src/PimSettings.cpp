@@ -50,6 +50,7 @@ constexpr uint16_t kTagShowTasks = 6;
 constexpr uint16_t kTagRetiredTemplates = 1;  // the old templates notebook; dropped when read
 constexpr uint16_t kTagHighlightNotes = 2;    // 0 one per book, 1 one per highlight
 constexpr uint16_t kTagHighlightNotebook = 3;
+constexpr uint16_t kTagHighlightsToNotebook = 4;  // 1: every highlight also goes to a note
 // Area 7, typing.
 constexpr uint16_t kTagWordList = 1;
 constexpr uint16_t kTagAutoCapitalise = 2;
@@ -634,6 +635,9 @@ ItemSettings decodeItems(const PVector<RawField>& fields) {
     } else if (field.tag == kTagHighlightNotebook) {
       RecordId id;
       if (readId(field, id)) settings.highlightNotebook = id;
+    } else if (field.tag == kTagHighlightsToNotebook) {
+      uint8_t on = 0;
+      if (readU8(field, 0, 1, on)) settings.highlightsToNotebook = on == 1;
     } else {
       settings.unknown.push_back(field);
     }
@@ -644,6 +648,7 @@ ItemSettings decodeItems(const PVector<RawField>& fields) {
 PVector<RawField> encodeItems(const ItemSettings& settings) {
   PVector<RawField> fields;
   if (!settings.highlightPerBook) addU8(fields, kTagHighlightNotes, 1);
+  if (settings.highlightsToNotebook) addU8(fields, kTagHighlightsToNotebook, 1);
   if (!isZeroId(settings.highlightNotebook)) {
     PVector<RecordId> ids;
     ids.push_back(settings.highlightNotebook);

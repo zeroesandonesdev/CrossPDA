@@ -12,10 +12,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <string>
 
 #include "I18n.h"
 #include "RecentBooksStore.h"
+#include "activities/reader/ClipSelectionActivity.h"
 #include "clippings/SelectionGeometry.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/UIScale.h"
@@ -1073,14 +1075,20 @@ void BaseTheme::drawSelectionActions(const GfxRenderer& renderer, const Rect rec
                                      const int firstAction) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const char* labels[] = {
+#if CROSSPDA_PIM
+      // Spec pim-books "Selecting text in a book"; Highlight saves a clipping.
+      tr(STR_PIM_COPY),
+      tr(STR_PIM_SHARE),
+      tr(STR_PIM_HIGHLIGHT),
+      tr(STR_LOOKUP),
+#else
       tr(STR_LOOKUP),
       tr(STR_CLIP),
       tr(STR_BOOKMARK_OPTION),
-#if CROSSPDA_PIM
-      tr(STR_PIM_NOTES),  // Send to Notes (spec reader-to-notes)
-      tr(STR_PIM_COPY),   // onto the organiser's clipboard (design D38)
 #endif
   };
+  static_assert(std::size(labels) == ClipSelectionActivity::kSelectionActionCount,
+                "a label for each of ClipSelectionActivity's actions, in its order");
   for (int i = 0; i < count; ++i) {
     const Rect button = selectionGeometry::button(rect, i, metrics.menuSpacing, count);
     renderer.fillRoundedRect(button.x, button.y, button.width, button.height, metrics.controlRadius, Color::White);

@@ -17,11 +17,15 @@
 
 class ClipSelectionActivity final : public Activity {
  public:
-  // Lookup, Clip, Bookmark, and on organiser builds Send to Notes and Copy.
+  // Lookup, Clip and Bookmark; on organiser builds Copy, Share, Highlight and
+  // Look Up (spec pim-books), Look Up last. Look Up is left out without a
+  // dictionary, and is the only action for a definition's lookup.
 #if CROSSPDA_PIM
-  static constexpr int kSelectionActionCount = 5;
+  static constexpr int kSelectionActionCount = 4;
+  static constexpr int kLookupAction = 3;
 #else
   static constexpr int kSelectionActionCount = 3;
+  static constexpr int kLookupAction = 0;
 #endif
   enum class Mode : uint8_t { Clip, Lookup, DefinitionLookup };
 
@@ -74,8 +78,12 @@ class ClipSelectionActivity final : public Activity {
   size_t pageCount() const { return borrowedPages.empty() ? pages.size() : borrowedPages.size(); }
   const Page& pageAt(size_t index) const { return *(borrowedPages.empty() ? pages[index] : borrowedPages[index]); }
   bool isLookup() const { return mode != Mode::Clip; }
-  int firstAction() const { return lookupAvailable ? 0 : 1; }
-  int actionCount() const { return mode == Mode::DefinitionLookup ? 1 : kSelectionActionCount - firstAction(); }
+  int firstAction() const { return lookupOnly() ? kLookupAction : lookupSkip(); }
+  int actionCount() const { return mode == Mode::DefinitionLookup ? 1 : kSelectionActionCount - lookupGap(); }
+  // Without a dictionary: Look Up first is skipped, Look Up last is cut off.
+  int lookupSkip() const { return lookupAvailable || kLookupAction != 0 ? 0 : 1; }
+  int lookupGap() const { return lookupAvailable ? 0 : 1; }
+  bool lookupOnly() const { return kLookupAction != 0 && mode == Mode::DefinitionLookup; }
   int actionAt(int x, int y) const;
   int closestInRow(uint16_t row, int centerX) const;
   int wordAt(int x, int y) const;

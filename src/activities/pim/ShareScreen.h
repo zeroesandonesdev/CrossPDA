@@ -2,6 +2,7 @@
 
 #if CROSSPDA_PIM
 
+#include <PimHighlights.h>
 #include <PimItem.h>
 
 #include "PimScreen.h"
@@ -23,6 +24,10 @@ class ShareScreen final : public PimScreen {
   // `isPrivate`: it is private, so new items are private too.
   ShareScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app, pim::PString text,
               const pim::RecordId& from, bool isPrivate);
+  // Shared from a book (spec reader-to-notes): Note, New saves it as a
+  // highlight (pim::ui::sendHighlight, in the highlights notebook, joining the
+  // book's note if the settings say so); Note, Add to names the book first.
+  void fromBook(pim::PString path, pim::PString book, pim::PString author, pim::PString chapter);
 
  protected:
   const char* title() const override;
@@ -33,6 +38,7 @@ class ShareScreen final : public PimScreen {
  private:
   static constexpr freeink::ui::ActionId kRowAction = kFirstScreenAction;
 
+  pim::ui::HighlightSource bookSource() const;
   void offer(uint8_t role);
   void createNew(uint8_t role);
   void createEvent(uint32_t date);
@@ -47,6 +53,11 @@ class ShareScreen final : public PimScreen {
   pim::PString preview;  // its start on one line; read by the render task
   pim::RecordId from{};
   bool isPrivate = false;
+  // From a book: its file (empty if not from one), title, author and chapter.
+  pim::PString bookPath;
+  pim::PString bookTitle;
+  pim::PString bookAuthor;
+  pim::PString bookChapter;
 };
 
 #endif  // CROSSPDA_PIM

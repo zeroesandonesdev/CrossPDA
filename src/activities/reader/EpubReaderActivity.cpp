@@ -30,6 +30,7 @@
 #include "BookmarkEntry.h"
 #include "ChapterBuildGate.h"
 #include "ClipSelectionActivity.h"
+#include "ClippingLabels.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
@@ -611,7 +612,7 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       if (clippingIndex >= 0) {
         const bool removed = CLIPPINGS.removeClippingAt(static_cast<size_t>(clippingIndex));
         if (!removed) LOG_ERR("CLIP", "Failed to delete highlighted clipping %d", clippingIndex);
-        clippingMessage = removed ? StrId::STR_CLIPPING_REMOVED : StrId::STR_CLIPPING_DELETE_FAILED;
+        clippingMessage = removed ? clippingLabels::kRemoved : clippingLabels::kDeleteFailed;
         showClippingMessage = true;
         clippingMessageTime = millis();
         requestUpdate();
@@ -725,19 +726,28 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
       return;
     }
 #if CROSSPDA_PIM
-    if (clipping.action == ClippingResult::Action::Notes) {
-      // Send to Notes (spec reader-to-notes): nothing is pushed, so the page stays.
+    // The selected text's chapter, as Look Up finds it.
+    const auto selectedChapter = [&]() {
       std::string chapter = chapterTitle;
       if (section && currentSpineIndex == spineIndex) {
         const int selectedTocIndex = section->getTocIndexForPage(startPage);
         if (selectedTocIndex >= 0) chapter = epub->getTocItem(selectedTocIndex).title;
       }
-      clippingMessage = pim_reader::sendHighlight(epub->getPath(), bookTitle, author, chapter, clipping.text)
-                            ? StrId::STR_PIM_COPIED_TO_NOTE
-                            : StrId::STR_PIM_NOT_SAVED;
-      showClippingMessage = true;
-      clippingMessageTime = millis();
-      requestUpdate();
+      return chapter;
+    };
+    if (clipping.action == ClippingResult::Action::Share) {
+      // Share (spec pim-text-entry): opened over the book, so Back returns to
+      // this page; a note made from it names the book (spec reader-to-notes).
+      auto share = pim_reader::makeShare(renderer, mappedInput, clipping.text, epub->getPath(), bookTitle, author,
+                                         selectedChapter());
+      if (!share) {
+        clippingMessage = StrId::STR_PIM_SHARE_FAILED;
+        showClippingMessage = true;
+        clippingMessageTime = millis();
+        requestUpdate();
+        return;
+      }
+      startActivityForResult(std::move(share), [this](const ActivityResult&) { requestUpdate(); });
       return;
     }
     if (clipping.action == ClippingResult::Action::Copy) {
@@ -759,10 +769,23 @@ void EpubReaderActivity::startClipSelection(const int initialX, const int initia
     if (addResult == ClippingStore::AddResult::Added) {
       exported = ClippingsManager::saveClipping(bookTitle, author, chapterTitle, startPage + 1, clipping.text);
     }
+#if CROSSPDA_PIM
+    // Highlight (spec pim-books): the clipping is the book's highlight; with
+    // Highlights to Notebook on it also goes to a note (spec reader-to-notes).
+    const bool added = addResult == ClippingStore::AddResult::Added;
+    const bool noted = !added || !pim_reader::highlightsToNotebook() ||
+                       pim_reader::sendHighlight(epub->getPath(), bookTitle, author, selectedChapter(), clipping.text);
+    clippingMessage = addResult == ClippingStore::AddResult::LimitReached ? StrId::STR_PIM_HIGHLIGHT_LIMIT
+                      : !added                                            ? StrId::STR_PIM_HIGHLIGHT_FAILED
+                      : !noted                                            ? StrId::STR_PIM_HIGHLIGHT_NOTE_FAILED
+                      : !exported                                         ? StrId::STR_PIM_HIGHLIGHT_EXPORT_FAILED
+                                                                          : StrId::STR_PIM_HIGHLIGHT_SAVED;
+#else
     clippingMessage = addResult == ClippingStore::AddResult::LimitReached ? StrId::STR_CLIPPING_LIMIT_REACHED
                       : exported                                          ? StrId::STR_CLIPPING_SAVED
                       : addResult == ClippingStore::AddResult::Added      ? StrId::STR_CLIPPING_EXPORT_FAILED
                                                                           : StrId::STR_CLIPPING_FAILED;
+#endif
     showClippingMessage = true;
     clippingMessageTime = millis();
     requestUpdate();

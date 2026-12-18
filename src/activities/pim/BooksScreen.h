@@ -11,8 +11,7 @@
 // title and author, then Continue Reading, Library, Bookmarks, Highlights,
 // Transfer, Get books (OPDS) and Plugins. Opened from the Launcher; Back
 // returns there, and leaving a book or a CrossPoint screen opened here
-// returns here. Highlights is greyed until highlights replace clippings
-// (task 27.4); Get books and Plugins are greyed as CrossPoint's home hides
+// returns here. Get books and Plugins are greyed as CrossPoint's home hides
 // them (no OPDS server; plugins turned off).
 class BooksScreen final : public PimScreen {
  public:

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 
+#include "ClippingLabels.h"
 #include "ClippingStore.h"
 #include "DictionaryDefinitionActivity.h"
 #include "MappedInputManager.h"
@@ -34,7 +35,9 @@ void EpubReaderClippingListActivity::onEnter() {
 
 int EpubReaderClippingListActivity::listCount() const { return static_cast<int>(CLIPPINGS.clippingCount()); }
 
-const char* EpubReaderClippingListActivity::headerTitle() const { return tr(STR_CLIPPINGS); }
+const char* EpubReaderClippingListActivity::headerTitle() const {
+  return I18n::getInstance().get(clippingLabels::kList);
+}
 
 void EpubReaderClippingListActivity::rebuildRows() {
   windowStart = -1;
@@ -59,7 +62,8 @@ void EpubReaderClippingListActivity::refreshRowWindow(const int start) {
     }
 
     fui::ListItem item;
-    item.label = clipping && clipping->chapterTitle[0] != '\0' ? clipping->chapterTitle : tr(STR_CLIPPINGS);
+    item.label = clipping && clipping->chapterTitle[0] != '\0' ? clipping->chapterTitle
+                                                               : I18n::getInstance().get(clippingLabels::kList);
     item.subtitle = previews[slot].data();
     item.icon = listIconFor(UIIcon::Bookmark, 32);
     item.actionValue = static_cast<int16_t>(clippingIndex);
@@ -74,7 +78,7 @@ void EpubReaderClippingListActivity::openSelected() {
   if (!clipping) return;
   static constexpr StrId OPTIONS[] = {StrId::STR_OPEN, StrId::STR_GO_TO_PASSAGE};
   const bool anchored = clipping->startOffset != UINT32_MAX && clipping->endOffset != UINT32_MAX;
-  confirmPopup.show(StrId::STR_CLIPPINGS, OPTIONS, anchored ? 2 : 1, 0, [this](const int index) {
+  confirmPopup.show(clippingLabels::kList, OPTIONS, anchored ? 2 : 1, 0, [this](const int index) {
     if (index == 0) {
       readSelected();
       return;
@@ -97,7 +101,8 @@ void EpubReaderClippingListActivity::readSelected() {
   const Clipping* clipping = CLIPPINGS.clippingAt(static_cast<size_t>(nav.selected));
   std::string text;
   if (!clipping || !CLIPPINGS.readClippingText(static_cast<size_t>(nav.selected), text)) return;
-  const std::string title = clipping->chapterTitle[0] != '\0' ? clipping->chapterTitle : tr(STR_CLIPPINGS);
+  const std::string title =
+      clipping->chapterTitle[0] != '\0' ? clipping->chapterTitle : I18n::getInstance().get(clippingLabels::kList);
   auto detail = makeUniqueNoThrow<DictionaryDefinitionActivity>(renderer, mappedInput, title, std::move(text));
   if (!detail) {
     LOG_ERR("CLIP", "Failed to allocate clipping detail activity");
@@ -124,7 +129,7 @@ void EpubReaderClippingListActivity::showDeleteConfirmation() {
   if (listCount() == 0 || confirmPopup.isActive()) return;
   confirmingDelete = true;
   const char* options[] = {tr(STR_CANCEL), tr(STR_DELETE)};
-  confirmPopup.show(tr(STR_DELETE_CLIPPING_CONFIRM), options, 2, 0, [this](const int index) {
+  confirmPopup.show(I18n::getInstance().get(clippingLabels::kDeleteConfirm), options, 2, 0, [this](const int index) {
     confirmingDelete = false;
     if (index == 1) deleteSelected();
     requestUpdate();
@@ -182,7 +187,7 @@ void EpubReaderClippingListActivity::buildScreen(UiScreen& screen) {
       static_cast<int16_t>(renderer.getScreenHeight() - (safe.y + safe.height)), static_cast<int16_t>(safe.x)});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
   if (listCount() == 0) {
-    screen.centeredText(tr(STR_NO_CLIPPINGS), screen.theme().bodyText);
+    screen.centeredText(I18n::getInstance().get(clippingLabels::kNone), screen.theme().bodyText);
     return;
   }
 

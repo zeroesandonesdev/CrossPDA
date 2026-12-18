@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "ClippingLabels.h"
 #include "KOReaderAuthActivity.h"
 #include "KOReaderCredentialStore.h"
 #include "MappedInputManager.h"
@@ -34,7 +35,7 @@ constexpr int IDX_AUTHENTICATE = 12;
 constexpr StrId menuNames[KOReaderSettingsActivity::MENU_ITEMS] = {
     StrId::STR_USERNAME,        StrId::STR_PASSWORD,        StrId::STR_SYNC_SERVER_URL,   StrId::STR_SERVER_TYPE,
     StrId::STR_CUSTOM_HEADER_1, StrId::STR_CUSTOM_HEADER_2, StrId::STR_DOCUMENT_MATCHING, StrId::STR_SEND_METADATA,
-    StrId::STR_SYNC_BEHAVIOR,   StrId::STR_SYNC_CLIPPINGS,  StrId::STR_SYNC_ON_SLEEP,     StrId::STR_SIGN_UP,
+    StrId::STR_SYNC_BEHAVIOR,   clippingLabels::kSync,      StrId::STR_SYNC_ON_SLEEP,     StrId::STR_SIGN_UP,
     StrId::STR_AUTHENTICATE};
 
 constexpr int SERVER_TYPE_ITEMS = 3;

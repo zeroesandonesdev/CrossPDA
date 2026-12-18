@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cassert>
 
+#include "ClippingLabels.h"
 #include "Epub/Section.h"
 #include "EpubReaderUtils.h"
 #include "KOReaderCredentialStore.h"
@@ -147,7 +148,8 @@ void KOReaderSyncActivity::performSync() {
   // One status line covers the whole exchange: rendering is locked on C3 while it runs.
   {
     RenderLock lock(*this);
-    statusMessage = KOREADER_STORE.getSyncClippings() ? tr(STR_SYNCING_CLIPPINGS) : tr(STR_FETCH_PROGRESS);
+    statusMessage =
+        KOREADER_STORE.getSyncClippings() ? I18n::getInstance().get(clippingLabels::kSyncing) : tr(STR_FETCH_PROGRESS);
   }
   requestUpdateAndWait();
 
@@ -164,7 +166,7 @@ void KOReaderSyncActivity::performSync() {
     {
       RenderLock lock(*this);
       state = SYNC_FAILED;
-      statusMessage = documentHash.empty() ? tr(STR_HASH_FAILED) : tr(STR_CLIPPING_SYNC_FAILED);
+      statusMessage = documentHash.empty() ? tr(STR_HASH_FAILED) : I18n::getInstance().get(clippingLabels::kSyncFailed);
     }
     requestUpdate(true);
     return;

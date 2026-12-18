@@ -2,6 +2,29 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-18 (pim-apps-ui group 27 part 2: Highlights, book popup)
+
+- Built by a forked agent. Highlights read the existing clipping files in
+  place rather than converting them: the clippings already are highlights,
+  so there is no migration and no risk to the owner's data.
+- Owner decisions: Highlights to Notebook defaults to Off; rename
+  Clipping(s) to Highlight(s) now in organiser builds (labels via
+  src/ClippingLabels.h; default build keeps CrossPoint's).
+- Review fixes: Share > Note from a book lost the book as the note's
+  source (spec requires it; now ShareScreen::fromBook + appendHighlight
+  with tests); highlights without an offset opened at the book's start;
+  clearer save/export messages; previews read through one open file;
+  removed books skipped; static_assert keeps popup labels and actions in
+  step.
+- Emulator: list, open-at-highlight (shaded) and return, popup Copy /
+  Share / Highlight, new highlight listed, Delete with confirmation. Found:
+  Home dead and strip blank on the single-highlight view (it was opened
+  over the list); now an ordinary screen with its own history entry.
+- SD card backed up in full before each run and restored by exact diff.
+- 1,998 PC tests pass; clipping selection test passes in both builds.
+  default 5,454,749 B (symbols identical to 73460e63); x4pro 5,981,778 B
+  (+17,700 B), RAM unchanged.
+
 ## 2026-12-17 (pim-apps-ui group 27 part 1: Books, Library, Bookmarks)
 
 - Owner: "do 27 now". Split into part 1 (27.1-27.3) and part 2 (27.4

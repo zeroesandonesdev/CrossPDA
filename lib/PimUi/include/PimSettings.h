@@ -194,7 +194,9 @@ bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b);
 
 // Area 9.
 struct ItemSettings {
-  // Highlights sent from the reader (spec reader-to-notes).
+  // Highlights to Notebook (spec reader-to-notes): each highlight made in a
+  // book also goes to a note, as well as the book's Highlights.
+  bool highlightsToNotebook = false;
   bool highlightPerBook = true;  // false: a note per highlight
   RecordId highlightNotebook{};  // zero: the default notebook
   PVector<RawField> unknown;

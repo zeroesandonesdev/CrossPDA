@@ -49,6 +49,22 @@ ShareScreen::ShareScreen(GfxRenderer& renderer, MappedInputManager& mappedInput,
   openOver();  // over the editor, the strip would close it unsaved
 }
 
+void ShareScreen::fromBook(pim::PString path, pim::PString book, pim::PString author, pim::PString chapter) {
+  bookPath = std::move(path);
+  bookTitle = std::move(book);
+  bookAuthor = std::move(author);
+  bookChapter = std::move(chapter);
+}
+
+pim::ui::HighlightSource ShareScreen::bookSource() const {
+  pim::ui::HighlightSource source;
+  source.path = bookPath.c_str();
+  source.book = bookTitle.c_str();
+  source.author = bookAuthor.c_str();
+  source.chapter = bookChapter.c_str();
+  return source;
+}
+
 const char* ShareScreen::title() const { return tr(STR_PIM_SHARE); }
 
 void ShareScreen::onEnterScreen() { app.on(kRowAction, &ShareScreen::onRowEvent, this); }
@@ -98,8 +114,8 @@ void ShareScreen::offer(const uint8_t role) {
     if (choice != 1) return;
     // Any item of the kind but the one shared from; its linked items too.
     auto chosen = std::make_shared<pim::RecordId>();
-    auto search = makeUniqueNoThrow<LinkSearchScreen>(renderer, mappedInput, appSlot(), tr(STR_PIM_ADD_TO), from,
-                                                      role, chosen, false);
+    auto search = makeUniqueNoThrow<LinkSearchScreen>(renderer, mappedInput, appSlot(), tr(STR_PIM_ADD_TO), from, role,
+                                                      chosen, false);
     if (!search) {
       LOG_ERR("PIM", "OOM: share search");
       return;
@@ -113,6 +129,17 @@ void ShareScreen::offer(const uint8_t role) {
 
 void ShareScreen::createNew(const uint8_t role) {
   pim::PimStore& store = PIM_SERVICE.store();
+  if (role == pim::kRoleNote && !bookPath.empty()) {
+    const pim::ui::ItemSettings& items = PIM_SERVICE.settings().items;
+    if (!pim::ui::sendHighlight(store, text.data(), text.size(), bookSource(), items.highlightPerBook,
+                                items.highlightNotebook)) {
+      LOG_ERR("PIM", "Shared highlight not saved: %u", static_cast<unsigned>(store.lastError()));
+      showMessage(tr(STR_PIM_SHARE), tr(STR_PIM_NOT_SAVED));
+      return;
+    }
+    done(role);
+    return;
+  }
   pim::Item item;
   item.notebook = pim::ui::newItemNotebook(pim::RecordId{}, store);
   item.isPrivate = isPrivate;
@@ -180,7 +207,11 @@ void ShareScreen::addTo(const uint8_t role, const pim::RecordId& id) {
     showMessage(tr(STR_PIM_SHARE), tr(STR_PIM_NOT_SAVED));
     return;
   }
-  if (!pim::ui::appendShared(item.body, text.data(), text.size(), pim::ui::kStyledBodyMax)) {
+  const bool added =
+      role == pim::kRoleNote && !bookPath.empty()
+          ? pim::ui::appendHighlight(item, text.data(), text.size(), bookSource(), pim::ui::kStyledBodyMax)
+          : pim::ui::appendShared(item.body, text.data(), text.size(), pim::ui::kStyledBodyMax);
+  if (!added) {
     LOG_ERR("PIM", "Add to: no text, or the body is full");
     showMessage(tr(STR_PIM_SHARE), tr(STR_PIM_NOT_SAVED));
     return;

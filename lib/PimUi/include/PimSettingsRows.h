@@ -70,9 +70,10 @@ enum class SettingRow : uint8_t {
   WakeLock,        // Off, every wake, then kLockMinuteChoices; only with a PIN
   OwnerInfo,       // the keyboard; shown on the sleep screen
   SdNote,          // says the SD card isn't encrypted; a note row that takes no taps
-  // Highlights sent from the reader (spec reader-to-notes, area 9).
-  HighlightNotes,     // One per book, One per highlight
-  HighlightNotebook,  // opens the notebook picker; None = the default notebook
+  // Highlights to Notebook (spec reader-to-notes, area 9): highlights made
+  // in a book also go to notes; Share, Note, New from a book uses them too.
+  HighlightNotes,     // Off, One per book, One per highlight
+  HighlightNotebook,  // opens the notebook picker; None = the default notebook; greyed while Off
   // The reader's status bar position (spec pim-appearance, area 2 tag 7), in
   // Settings' Reader section.
   ReadingBarPosition,  // Bottom, Top
@@ -181,6 +182,9 @@ constexpr uint8_t kWakeLockChoiceCount = 2 + kLockMinuteChoiceCount;
 
 // The page's rows, in order; returns how many were written (at most kMaxSettingRows).
 size_t settingRows(SettingsPage page, const PimSettings& settings, SettingRow (&out)[kMaxSettingRows]);
+// False for a row shown greyed, taking no taps: the highlights notebook
+// while Highlights to Notebook is Off.
+bool settingRowEnabled(SettingRow row, const PimSettings& settings);
 // How many choices a row offers; 0 for rows that open another screen. A
 // button row's choices are its buttonChoices() list (PimButtons.h).
 uint8_t settingChoiceCount(SettingRow row);

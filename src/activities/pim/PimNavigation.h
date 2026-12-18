@@ -51,6 +51,9 @@ class PimNavigation {
     kScreenBooks = 31,
     kScreenLibrary = 32,  // anchor.time: LibraryScreen::libraryAnchor(), the view and page
     kScreenBookmarks = 33,
+    kScreenHighlights = 34,      // the books with highlights
+    kScreenBookHighlights = 35,  // anchor.time: HighlightsScreen::bookKey(), the book
+    kScreenHighlight = 36,       // item: pim::ui::highlightRef(), the highlight
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group

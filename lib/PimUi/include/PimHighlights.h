@@ -42,5 +42,10 @@ void highlightNote(const char* quote, size_t length, const HighlightSource& sour
 // Returns false if nothing could be saved.
 bool sendHighlight(PimStore& store, const char* quote, size_t length, const HighlightSource& source, bool perBook,
                    const RecordId& notebook);
+// Share, Note, Add to from a book: appends the entry to `note`'s body, after
+// the line naming the book unless `note` is this book's (its source
+// reference is the book file). False if there is no text or the body would
+// pass `maxBody` bytes; the body is then unchanged.
+bool appendHighlight(Item& note, const char* quote, size_t length, const HighlightSource& source, size_t maxBody);
 
 }  // namespace pim::ui

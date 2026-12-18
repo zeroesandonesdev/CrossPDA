@@ -131,8 +131,7 @@ TEST(PimHighlights, SecondHighlightFromTheSameBook) {
   store_test::Device::Session s(device);
   ASSERT_TRUE(send(s.store, "one"));
   ASSERT_TRUE(send(s.store, "two"));  // the same chapter: named again
-  EXPECT_EQ(onlyNote(s.store).body,
-            PString(kKimHeader) + "\n\n> one\n\n*Chapter 3*\n\n> two\n\n*Chapter 3*");
+  EXPECT_EQ(onlyNote(s.store).body, PString(kKimHeader) + "\n\n> one\n\n*Chapter 3*\n\n> two\n\n*Chapter 3*");
 }
 
 TEST(PimHighlights, EmptyAuthor) {
@@ -286,4 +285,34 @@ TEST(PimHighlights, BookNotesTeachNoWords) {
   EXPECT_FALSE(learnFromItem(words, nullptr, note));
   note.sourceKind = static_cast<uint8_t>(SourceKind::SharedText);
   EXPECT_TRUE(learnFromItem(words, nullptr, note));
+}
+
+// Share, Note, Add to from a book (spec reader-to-notes "Send a highlight to
+// Notes"): the book named before the quote unless the note is this book's.
+TEST(PimHighlights, AppendHighlightNamesTheBook) {
+  HighlightSource source;
+  source.path = "/books/kim.epub";
+  source.book = "Kim";
+  source.author = "Kipling";
+  source.chapter = "One";
+  Item note;
+  note.body = "Shopping";
+  ASSERT_TRUE(appendHighlight(note, "the gun", 7, source, 1000));
+  EXPECT_EQ(note.body, "Shopping\n\n*Kim* \xE2\x80\x94 Kipling\n\n> the gun\n\n*One*");
+  Item book;
+  book.sourceReference = "/books/kim.epub";
+  book.body = "*Kim*";
+  ASSERT_TRUE(appendHighlight(book, "more", 4, source, 1000));
+  EXPECT_EQ(book.body, "*Kim*\n\n> more\n\n*One*");
+}
+
+TEST(PimHighlights, AppendHighlightKeepsAFullBody) {
+  HighlightSource source;
+  source.path = "/books/kim.epub";
+  Item note;
+  note.body = "Notes";
+  EXPECT_FALSE(appendHighlight(note, "the gun", 7, source, 12));
+  EXPECT_EQ(note.body, "Notes");
+  EXPECT_FALSE(appendHighlight(note, "  ", 2, source, 1000));  // no text
+  EXPECT_EQ(note.body, "Notes");
 }

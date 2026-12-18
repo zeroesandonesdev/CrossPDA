@@ -311,6 +311,22 @@ TEST(PimSettings, HighlightSettingsRoundTrip) {
   EXPECT_TRUE(decodeItems(bad).highlightPerBook);
 }
 
+// Area 9 tag 4, Highlights to Notebook: off by default and not written then.
+TEST(PimSettings, HighlightsToNotebookRoundTrip) {
+  ItemSettings items;
+  EXPECT_FALSE(items.highlightsToNotebook);
+  EXPECT_TRUE(encodeItems(items).empty());
+  items.highlightsToNotebook = true;
+  const PVector<RawField> fields = encodeItems(items);
+  ASSERT_EQ(fields.size(), 1u);
+  EXPECT_EQ(fields[0].tag, 4);
+  EXPECT_TRUE(decodeItems(fields).highlightsToNotebook);
+  PVector<RawField> bad(1);
+  bad[0].tag = 4;
+  bad[0].value.assign(1, 7);  // out of range: off
+  EXPECT_FALSE(decodeItems(bad).highlightsToNotebook);
+}
+
 TEST(PimSettings, TypingRoundTripsAndChecksTheListName) {
   const TypingSettings defaults;
   EXPECT_EQ(defaults.wordList, "en-GB");

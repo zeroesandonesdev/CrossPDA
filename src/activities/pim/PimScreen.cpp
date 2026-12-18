@@ -101,7 +101,9 @@ void PimScreen::onEnter() {
   // Read here: the history changes on the loop task, and only while the
   // screen is replaced.
   historyBehind = PIM_SERVICE.history().size() > 1;
-  PimNavigation::forgetReturn();  // the organiser is in front again
+  // The organiser is in front again; a screen opened over a book (Share) keeps
+  // the book's way back.
+  if (!openedOver) PimNavigation::forgetReturn();
   resetUi();
   app.on(kActionFrame, &PimScreen::onFrameEvent, this);
   onEnterScreen();

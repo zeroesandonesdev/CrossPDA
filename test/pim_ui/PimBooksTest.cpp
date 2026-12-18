@@ -145,3 +145,68 @@ TEST(PimBooks, BookmarkPlace) {
   bookmarkPlace(31, 30, 1.5f, "Pg. %u", out, sizeof(out));
   EXPECT_STREQ(out, "100%");
 }
+
+// Highlights list books as Bookmarks does: newest first, undated last by title.
+TEST(PimBooks, HighlightBooksNewestFirst) {
+  PVector<BookmarkBook> books(3);
+  books[0].title = "Emma";
+  books[0].count = 2;
+  books[1].title = "Persuasion";
+  books[1].count = 3;
+  books[1].newest = 200;
+  books[2].title = "Gone";
+  books[2].count = 0;  // no highlights left: not listed
+  const PVector<uint16_t> order = booksNewestFirst(books);
+  ASSERT_EQ(order.size(), 2u);
+  EXPECT_EQ(order[0], 1);
+  EXPECT_EQ(order[1], 0);
+}
+
+// A book's highlights are in its clipping store, "epub_<hash of path>.bin".
+TEST(PimBooks, HighlightStoreKey) {
+  uint64_t key = 0;
+  EXPECT_TRUE(highlightStoreKey("epub_1205587546.bin", key));
+  EXPECT_EQ(key, 1205587546u);
+  EXPECT_TRUE(highlightStoreKey("epub_18446744073709551615.bin", key));  // a 64-bit hash on the PC
+  EXPECT_EQ(key, UINT64_MAX);
+  EXPECT_FALSE(highlightStoreKey("epub_18446744073709551616.bin", key));  // too large
+  EXPECT_FALSE(highlightStoreKey("epub_12.bin.tmp", key));
+  EXPECT_FALSE(highlightStoreKey("epub_12.bin.bak", key));
+  EXPECT_FALSE(highlightStoreKey("epub_12.del", key));
+  EXPECT_FALSE(highlightStoreKey("epub_.bin", key));
+  EXPECT_FALSE(highlightStoreKey("txt_12.bin", key));
+  EXPECT_FALSE(highlightStoreKey(nullptr, key));
+}
+
+// Highlights are listed in book order: chapter, then place in the chapter.
+TEST(PimBooks, HighlightOrder) {
+  PVector<HighlightPlace> places(4);
+  places[0].spine = 2;
+  places[0].offset = 50;
+  places[1].spine = 1;
+  places[1].page = 3;  // not anchored: by page
+  places[2].spine = 2;
+  places[2].offset = 10;
+  places[3].spine = 1;
+  places[3].page = 1;
+  const PVector<uint16_t> order = highlightOrder(places);
+  ASSERT_EQ(order.size(), 4u);
+  EXPECT_EQ(order[0], 3);
+  EXPECT_EQ(order[1], 1);
+  EXPECT_EQ(order[2], 2);
+  EXPECT_EQ(order[3], 0);
+}
+
+// The highlight view's history item: the book, the store place and the text offset.
+TEST(PimBooks, HighlightRefRoundTrip) {
+  const pim::RecordId ref = highlightRef(UINT64_MAX - 5, 513, 0x01020304);
+  EXPECT_NE(ref, pim::RecordId{});
+  uint64_t key = 0;
+  uint16_t index = 0;
+  uint32_t offset = 0;
+  ASSERT_TRUE(readHighlightRef(ref, key, index, offset));
+  EXPECT_EQ(key, UINT64_MAX - 5);
+  EXPECT_EQ(index, 513);
+  EXPECT_EQ(offset, 0x01020304u);
+  EXPECT_FALSE(readHighlightRef(pim::RecordId{}, key, index, offset));
+}

@@ -63,13 +63,39 @@ struct BookmarkRow {
   bool heading = false;
 };
 
-// Books in order, newest bookmark first (books with no dated bookmark last,
-// by title), each a heading row then its bookmarks. Books with no
-// bookmarks are left out.
+// The books' indexes, newest first (books with nothing dated last, by
+// title); books with a count of 0 are left out. Bookmarks and Highlights.
+PVector<uint16_t> booksNewestFirst(const PVector<BookmarkBook>& books);
+// Books in order, newest bookmark first (booksNewestFirst()), each a
+// heading row then its bookmarks.
 PVector<BookmarkRow> bookmarkRows(const PVector<BookmarkBook>& books);
 // "Pg. 12" for the page in its chapter when known, else "43%". `pageFormat`
 // is the label with one %u; `out` has room for `size`.
 void bookmarkPlace(uint16_t chapterPage, uint16_t chapterPages, float percentage, const char* pageFormat, char* out,
                    size_t size);
+
+// Highlights (spec pim-books "Highlights replace clippings"): a book's
+// highlights are its CrossPoint clippings, read where CrossPoint keeps them.
+// `key`: the number in a clipping store's file name, "epub_<key>.bin" (the
+// hash of the book's path). False for any other name.
+bool highlightStoreKey(const char* name, uint64_t& key);
+
+// A highlight as a history entry's item (not a record): its book's store
+// key, its place in the store and its text's offset there (to check the
+// store still holds it at that place). Never the zero id.
+RecordId highlightRef(uint64_t key, uint16_t index, uint32_t textOffset);
+// False if `ref` isn't a highlightRef().
+bool readHighlightRef(const RecordId& ref, uint64_t& key, uint16_t& index, uint32_t& textOffset);
+
+// Where a highlight is in its book. `offset` is UINT32_MAX when the
+// highlight isn't anchored to the text (then `page` places it).
+struct HighlightPlace {
+  uint16_t spine = 0;
+  uint16_t page = 0;
+  uint32_t offset = UINT32_MAX;
+};
+// The highlights' indexes in book order: by chapter, then by text offset
+// (or page when either isn't anchored), then as stored.
+PVector<uint16_t> highlightOrder(const PVector<HighlightPlace>& places);
 
 }  // namespace pim::ui

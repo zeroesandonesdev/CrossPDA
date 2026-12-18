@@ -121,8 +121,6 @@ bool BooksScreen::rowEnabled(const Row row) const {
   switch (row) {
     case kContinue:
       return !bookPath.empty();
-    case kHighlights:
-      return false;  // until highlights replace clippings (27.4)
     case kGetBooks:
       return hasOpds;
     case kPlugins:
@@ -209,6 +207,9 @@ void BooksScreen::openRow(const Row row) {
       return;
     case kBookmarks:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenBookmarks);
+      return;
+    case kHighlights:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenHighlights);
       return;
     default:
       break;

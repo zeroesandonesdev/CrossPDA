@@ -215,7 +215,8 @@ bool PimService::setCalendar(const pim::ui::CalendarSettings& calendar) {
 }
 
 bool PimService::setItems(const pim::ui::ItemSettings& items) {
-  if (items.highlightPerBook == currentSettings.items.highlightPerBook &&
+  if (items.highlightsToNotebook == currentSettings.items.highlightsToNotebook &&
+      items.highlightPerBook == currentSettings.items.highlightPerBook &&
       items.highlightNotebook == currentSettings.items.highlightNotebook) {
     return true;  // unchanged
   }

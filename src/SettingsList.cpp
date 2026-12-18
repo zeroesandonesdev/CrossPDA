@@ -3,6 +3,8 @@
 #include <array>
 #include <utility>
 
+#include "ClippingLabels.h"
+
 void forEachBaseSetting(SettingVisitor visit, void* context) {
   // Load and save walk this list, so every condition here must be fixed before
   // settings load. Runtime probes belong in isHiddenOnDevice().
@@ -328,7 +330,7 @@ void forEachBaseSetting(SettingVisitor visit, void* context) {
       },
       "koSyncBehavior", StrId::STR_KOREADER_SYNC));
   emit(SettingInfo::DynamicEnum(
-      StrId::STR_SYNC_CLIPPINGS, {StrId::STR_STATE_OFF, StrId::STR_STATE_ON},
+      clippingLabels::kSync, {StrId::STR_STATE_OFF, StrId::STR_STATE_ON},
       [] { return static_cast<uint8_t>(KOREADER_STORE.getSyncClippings()); },
       [](uint8_t v) {
         if (KOREADER_STORE.getSyncClippings() == (v != 0)) return;

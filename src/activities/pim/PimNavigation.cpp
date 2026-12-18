@@ -14,6 +14,7 @@
 #include "ContactViewScreen.h"
 #include "ContactsListScreen.h"
 #include "EventViewScreen.h"
+#include "HighlightsScreen.h"
 #include "LauncherScreen.h"
 #include "LearnedWordsScreen.h"
 #include "LibraryScreen.h"
@@ -116,6 +117,12 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<LibraryScreen>(renderer, mappedInput, entry.anchor.time);
     case PimNavigation::kScreenBookmarks:
       return std::make_unique<BookmarksScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenHighlights:
+      return std::make_unique<HighlightsScreen>(renderer, mappedInput, 0);
+    case PimNavigation::kScreenBookHighlights:
+      return std::make_unique<HighlightsScreen>(renderer, mappedInput, entry.anchor.time);
+    case PimNavigation::kScreenHighlight:
+      return std::make_unique<HighlightViewScreen>(renderer, mappedInput, entry.item);
     case PimNavigation::kScreenLearnedWords:
       return std::make_unique<LearnedWordsScreen>(renderer, mappedInput);
     case PimNavigation::kScreenNotes:

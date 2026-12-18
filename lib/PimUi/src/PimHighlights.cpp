@@ -215,4 +215,25 @@ bool sendHighlight(PimStore& store, const char* quote, const size_t length, cons
   return store.createItem(note);
 }
 
+bool appendHighlight(Item& note, const char* quote, const size_t length, const HighlightSource& source,
+                     const size_t maxBody) {
+  PString entry;
+  highlightEntry(quote, length, source.chapter, entry);
+  if (entry.compare(0, 2, "> ") != 0) return false;  // no text, only the chapter
+  const char* path = source.path ? source.path : "";
+  PString body = note.body;
+  if (path[0] == '\0' || note.sourceReference != path) {
+    PString header;
+    bookNoteHeader(bookName(source).c_str(), source.author, header);
+    appendEntry(body, header);
+    body += "\n\n";
+    body += entry;
+  } else {
+    appendEntry(body, entry);
+  }
+  if (body.size() > maxBody) return false;
+  note.body.swap(body);
+  return true;
+}
+
 }  // namespace pim::ui

@@ -90,7 +90,7 @@ bool libraryMatches(const char* title, const char* author, const char* query) {
   return true;
 }
 
-PVector<BookmarkRow> bookmarkRows(const PVector<BookmarkBook>& books) {
+PVector<uint16_t> booksNewestFirst(const PVector<BookmarkBook>& books) {
   PVector<uint16_t> order;
   order.reserve(books.size());
   for (size_t i = 0; i < books.size(); ++i) {
@@ -104,8 +104,12 @@ PVector<BookmarkRow> bookmarkRows(const PVector<BookmarkBook>& books) {
     if (left.title != right.title) return left.title < right.title;
     return a < b;
   });
+  return order;
+}
+
+PVector<BookmarkRow> bookmarkRows(const PVector<BookmarkBook>& books) {
   PVector<BookmarkRow> rows;
-  for (const uint16_t book : order) {
+  for (const uint16_t book : booksNewestFirst(books)) {
     BookmarkRow heading;
     heading.book = book;
     heading.heading = true;
@@ -129,6 +133,61 @@ void bookmarkPlace(const uint16_t chapterPage, const uint16_t chapterPages, cons
   }
   const float clamped = std::clamp(percentage, 0.0f, 1.0f);
   snprintf(out, size, "%d%%", static_cast<int>(clamped * 100.0f + 0.5f));
+}
+
+bool highlightStoreKey(const char* name, uint64_t& key) {
+  static constexpr char kPrefix[] = "epub_";
+  static constexpr char kSuffix[] = ".bin";
+  if (name == nullptr || strncmp(name, kPrefix, sizeof(kPrefix) - 1) != 0) return false;
+  const char* digit = name + sizeof(kPrefix) - 1;
+  uint64_t value = 0;
+  const char* at = digit;
+  for (; *at >= '0' && *at <= '9'; ++at) {
+    const auto d = static_cast<uint64_t>(*at - '0');
+    if (value > (UINT64_MAX - d) / 10) return false;
+    value = value * 10 + d;
+  }
+  if (at == digit || strcmp(at, kSuffix) != 0) return false;
+  key = value;
+  return true;
+}
+
+namespace {
+constexpr uint8_t kHighlightRefMark = 0xB3;
+}  // namespace
+
+RecordId highlightRef(const uint64_t key, const uint16_t index, const uint32_t textOffset) {
+  RecordId ref{};
+  for (int i = 0; i < 8; ++i) ref[i] = static_cast<uint8_t>(key >> (8 * i));
+  ref[8] = static_cast<uint8_t>(index);
+  ref[9] = static_cast<uint8_t>(index >> 8);
+  for (int i = 0; i < 4; ++i) ref[10 + i] = static_cast<uint8_t>(textOffset >> (8 * i));
+  ref[15] = kHighlightRefMark;
+  return ref;
+}
+
+bool readHighlightRef(const RecordId& ref, uint64_t& key, uint16_t& index, uint32_t& textOffset) {
+  if (ref[14] != 0 || ref[15] != kHighlightRefMark) return false;
+  key = 0;
+  for (int i = 7; i >= 0; --i) key = key << 8 | ref[i];
+  index = static_cast<uint16_t>(ref[8] | ref[9] << 8);
+  textOffset = 0;
+  for (int i = 3; i >= 0; --i) textOffset = textOffset << 8 | ref[10 + i];
+  return true;
+}
+
+PVector<uint16_t> highlightOrder(const PVector<HighlightPlace>& places) {
+  PVector<uint16_t> order;
+  order.reserve(places.size());
+  for (size_t i = 0; i < places.size() && i <= UINT16_MAX; ++i) order.push_back(static_cast<uint16_t>(i));
+  std::stable_sort(order.begin(), order.end(), [&places](const uint16_t a, const uint16_t b) {
+    const HighlightPlace& left = places[a];
+    const HighlightPlace& right = places[b];
+    if (left.spine != right.spine) return left.spine < right.spine;
+    if (left.offset != UINT32_MAX && right.offset != UINT32_MAX) return left.offset < right.offset;
+    return left.page < right.page;
+  });
+  return order;
 }
 
 }  // namespace pim::ui

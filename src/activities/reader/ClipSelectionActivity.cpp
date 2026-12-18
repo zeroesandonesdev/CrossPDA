@@ -31,14 +31,20 @@ constexpr int TOUCH_DRAG_MOVEMENT_PX = 4;
 constexpr unsigned long TOUCH_PAGE_ADVANCE_HOLD_MS = 1000;
 constexpr int TOUCH_PAGE_END_DWELL_SLOP_PX = 8;
 constexpr ClippingResult::Action SELECTION_ACTIONS[] = {
+#if CROSSPDA_PIM
+    // Copy, Share, Highlight (a clipping, shown as the book's highlight), Look Up.
+    ClippingResult::Action::Copy,
+    ClippingResult::Action::Share,
+    ClippingResult::Action::Clip,
+    ClippingResult::Action::Lookup,
+#else
     ClippingResult::Action::Lookup,
     ClippingResult::Action::Clip,
     ClippingResult::Action::Bookmark,
-#if CROSSPDA_PIM
-    ClippingResult::Action::Notes,
-    ClippingResult::Action::Copy,
 #endif
 };
+static_assert(SELECTION_ACTIONS[ClipSelectionActivity::kLookupAction] == ClippingResult::Action::Lookup,
+              "Look Up where the popup expects it");
 static_assert(sizeof(SELECTION_ACTIONS) / sizeof(SELECTION_ACTIONS[0]) == ClipSelectionActivity::kSelectionActionCount,
               "an action per button");
 
@@ -705,12 +711,15 @@ Rect ClipSelectionActivity::actionRect() const {
   safe.height = bottomEdge - safe.y;
   const int font = uiScaleSpec().smallFontId;
   const int labelWidth = std::max({
+#if CROSSPDA_PIM
+      renderer.getTextWidth(font, tr(STR_PIM_COPY)),
+      renderer.getTextWidth(font, tr(STR_PIM_SHARE)),
+      renderer.getTextWidth(font, tr(STR_PIM_HIGHLIGHT)),
+      renderer.getTextWidth(font, tr(STR_LOOKUP)),
+#else
       renderer.getTextWidth(font, tr(STR_LOOKUP)),
       renderer.getTextWidth(font, tr(STR_CLIP)),
       renderer.getTextWidth(font, tr(STR_BOOKMARK_OPTION)),
-#if CROSSPDA_PIM
-      renderer.getTextWidth(font, tr(STR_PIM_NOTES)),
-      renderer.getTextWidth(font, tr(STR_PIM_COPY)),
 #endif
   });
   const int padding = metrics.menuSpacing;

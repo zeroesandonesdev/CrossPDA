@@ -246,15 +246,28 @@ TEST(PimSettingsRows, WakeLockRow) {
   EXPECT_EQ(settings.typing.lockMinutes, 50);  // kept for the next time
 }
 
-// Spec reader-to-notes "One note per book, or one per highlight": one per book by default.
+// Spec reader-to-notes "Highlights to Notebook": Off by default, then one
+// note per book or one per highlight.
 TEST(PimSettingsRows, HighlightNotes) {
   PimSettings settings;
-  EXPECT_EQ(settingChoiceCount(SettingRow::HighlightNotes), 2);
+  EXPECT_EQ(settingChoiceCount(SettingRow::HighlightNotes), 3);
   EXPECT_EQ(settingChoiceCount(SettingRow::HighlightNotebook), 0);
   EXPECT_EQ(settingChoice(SettingRow::HighlightNotes, settings), 0);
+  EXPECT_FALSE(settings.items.highlightsToNotebook);
+  EXPECT_FALSE(settingRowEnabled(SettingRow::HighlightNotebook, settings));  // greyed while Off
+  EXPECT_TRUE(settingRowEnabled(SettingRow::HighlightNotes, settings));
   EXPECT_EQ(applySettingChoice(SettingRow::HighlightNotes, 1, settings), kAreaItems);
-  EXPECT_FALSE(settings.items.highlightPerBook);
+  EXPECT_TRUE(settingRowEnabled(SettingRow::HighlightNotebook, settings));
+  EXPECT_TRUE(settings.items.highlightsToNotebook);
+  EXPECT_TRUE(settings.items.highlightPerBook);
   EXPECT_EQ(settingChoice(SettingRow::HighlightNotes, settings), 1);
+  EXPECT_EQ(applySettingChoice(SettingRow::HighlightNotes, 2, settings), kAreaItems);
+  EXPECT_FALSE(settings.items.highlightPerBook);
+  EXPECT_EQ(settingChoice(SettingRow::HighlightNotes, settings), 2);
+  EXPECT_EQ(applySettingChoice(SettingRow::HighlightNotes, 0, settings), kAreaItems);
+  EXPECT_FALSE(settings.items.highlightsToNotebook);
+  EXPECT_FALSE(settings.items.highlightPerBook);  // kept for when it is turned on again
+  EXPECT_EQ(settingChoice(SettingRow::HighlightNotes, settings), 0);
 }
 
 // The reader's status bar position (spec pim-appearance "One status bar while reading").
