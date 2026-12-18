@@ -1060,7 +1060,8 @@ void PimScreen::buildFrame(UiScreen& screen) {
     const bool isBack = i < bar.firstAction;
     const auto index = static_cast<uint8_t>(i - bar.firstAction);
     fui::ButtonProps button;
-    button.label = isBack ? tr(STR_PIM_BACK) : actionLabel(index);
+    const int8_t arrow = isBack ? 0 : actionArrow(index);
+    button.label = isBack ? tr(STR_PIM_BACK) : arrow != 0 ? "" : actionLabel(index);
     button.enabled = isBack ? backEnabled() : actionEnabled(index);
     button.styles = actionStyles;
     button.action = kActionFrame;
@@ -1074,6 +1075,16 @@ void PimScreen::buildFrame(UiScreen& screen) {
                   fui::Rect{static_cast<int16_t>(slot.x + kActionInset), static_cast<int16_t>(slot.y + kActionInset),
                             static_cast<int16_t>(slot.width - 2 * kActionInset),
                             static_cast<int16_t>(slot.height - 2 * kActionInset)});
+    if (arrow != 0) {  // a filled triangle pointing left or right; solid grey when off
+      constexpr int16_t kHalf = 12;
+      const auto cx = static_cast<int16_t>(slot.x + slot.width / 2);
+      const auto cy = static_cast<int16_t>(slot.y + slot.height / 2);
+      const auto tip = static_cast<int16_t>(cx + arrow * kHalf);
+      const auto base = static_cast<int16_t>(cx - arrow * kHalf);
+      target.triangle(fui::Point{tip, cy}, fui::Point{base, static_cast<int16_t>(cy - kHalf)},
+                      fui::Point{base, static_cast<int16_t>(cy + kHalf)},
+                      fui::Paint::solid(button.enabled ? fui::Color::Black : fui::Color::LightGray));
+    }
     if (!button.enabled) greyOut(slot);
   }
 

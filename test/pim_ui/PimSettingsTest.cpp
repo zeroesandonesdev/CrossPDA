@@ -359,11 +359,13 @@ TEST(PimSettings, TimelineRoundTrips) {
   EXPECT_TRUE(sameTimelineSettings(decodeHome({}).timeline, TimelineSettings{}));
   EXPECT_EQ(decodeHome({}).timeline.daysBack, 7);
   EXPECT_EQ(decodeHome({}).timeline.daysAhead, 7);
+  EXPECT_EQ(decodeHome({}).timeline.weatherAheadHours, 3);  // absent: 3 hours
 
   home.timeline.notes = false;
   home.timeline.birthdays = false;
   home.timeline.daysBack = 0;
   home.timeline.daysAhead = 5;
+  home.timeline.weatherAheadHours = 6;
   pim::RecordId a{};
   a[0] = 1;
   pim::RecordId b{};
@@ -376,12 +378,19 @@ TEST(PimSettings, TimelineRoundTrips) {
   ASSERT_EQ(ahead->value.size(), 2u);
   EXPECT_EQ(ahead->value[0], 5);  // little-endian
   EXPECT_EQ(ahead->value[1], 0);
+  const RawField* weather = findTag(fields, 20);
+  ASSERT_NE(weather, nullptr);
+  EXPECT_EQ(weather->value[0], 6);
+  EXPECT_EQ(decodeHome({field(20, {99})}).timeline.weatherAheadHours, 3);  // out of range: kept
   const HomeSettings back = decodeHome(fields);
   EXPECT_TRUE(sameTimelineSettings(back.timeline, home.timeline));
   EXPECT_TRUE(back.unknown.empty());
 
   TimelineSettings other = home.timeline;
   other.dueTasks = false;
+  EXPECT_FALSE(sameTimelineSettings(other, home.timeline));
+  other = home.timeline;
+  other.weatherAheadHours = 1;
   EXPECT_FALSE(sameTimelineSettings(other, home.timeline));
 
   // A bool of the wrong size keeps its default; timeline tags among unknown ones round-trip.

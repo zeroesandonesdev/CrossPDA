@@ -80,8 +80,8 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     return count;
   }
   if (page == SettingsPage::AgendaView) {
-    for (uint8_t row = static_cast<uint8_t>(SettingRow::DaysBack); row <= static_cast<uint8_t>(SettingRow::ShowWeather);
-         ++row) {
+    for (uint8_t row = static_cast<uint8_t>(SettingRow::DaysBack);
+         row <= static_cast<uint8_t>(SettingRow::WeatherAhead); ++row) {
       out[count++] = static_cast<SettingRow>(row);
       if (row == static_cast<uint8_t>(SettingRow::TimelineNotebooks)) out[count++] = SettingRow::AgendaCategories;
     }
@@ -179,6 +179,8 @@ uint8_t settingChoiceCount(const SettingRow row) {
       return 3;
     case SettingRow::WeatherStale:
       return kWeatherStaleChoiceCount;
+    case SettingRow::WeatherAhead:
+      return kWeatherAheadChoiceCount;
     case SettingRow::WeatherWarn:
     case SettingRow::WeatherWet:
       return kWeatherPercentChoiceCount;
@@ -243,6 +245,8 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return settings.weather.source == WeatherSource::Off ? 1 : 0;
     case SettingRow::WeatherStale:
       return nearestChoice(kWeatherStaleChoices, settings.weather.staleHours);
+    case SettingRow::WeatherAhead:
+      return nearestChoice(kWeatherAheadChoices, settings.home.timeline.weatherAheadHours);
     case SettingRow::WeatherWarn:
       return nearestChoice(kWeatherPercentChoices, settings.weather.warnThreshold);
     case SettingRow::WeatherWet:
@@ -287,6 +291,9 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
       return kAreaHome;
     case SettingRow::DaysAhead:
       settings.home.timeline.daysAhead = kTimelineDayChoices[index];
+      return kAreaHome;
+    case SettingRow::WeatherAhead:
+      settings.home.timeline.weatherAheadHours = kWeatherAheadChoices[index];
       return kAreaHome;
     case SettingRow::AgendaTasks:
       settings.home.timeline.completedTasks = index != 2;

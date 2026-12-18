@@ -191,6 +191,7 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 24.2 Agenda day builder in `lib/PimUi` (entry kinds, floating tasks at the current time, events made for later days only on their day, reach 1-7); verify PC tests for every `pim-timeline` scenario
 - [x] 24.3 Agenda screen (date, weather, entries with a vertical line, Earlier/Later, no battery) and the strip slot renamed Agenda; verify the "Today at 11:30", "Later" and "Earlier" scenarios in the emulator with the dummy weather
 - [x] 24.4 Agenda by category (D41; owner, 2026-12-16): Settings, Agenda view, Categories, with All or ticked categories (None included) for Tasks, Events, Notes and Contacts, birthdays following Contacts; verify PC tests for the "Tasks by Home and Work", "Contacts by Work only", "Birthday of a filtered-out contact" and "None shows uncategorised" and "Ticked category deleted" scenarios and the settings round trip, then the emulator
+- [x] 24.5 Agenda as one timeline (owner 2026-12-18): the reach's days run on as pages cut around the current time (no Earlier or More lines; each day starts with its date, repeated at the top of a page that starts inside it), action bar Back / left arrow / Now / right arrow, and a weather line at the top of the now and later pages for Weather ahead (Settings, Agenda view; default 3 hours, area 3 tag 20); verify PC tests for the pager and the settings round trip, and the "Today at 11:30", "Before now" and "Busy day" scenarios in the emulator
 
 ## 25. Settings and button gestures (D40; approved 2026-12-15)
 

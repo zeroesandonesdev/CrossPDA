@@ -28,11 +28,12 @@ using pim_time::DeviceLocalTime;
 
 namespace {
 
-constexpr unsigned long kDayCheckMs = 5000;
+constexpr unsigned long kClockCheckMs = 5000;
 constexpr int16_t kPad = 8;
 constexpr int16_t kIconSlot = 24;  // the widest icon (the book)
 constexpr int16_t kLineWidth = 2;
 constexpr int16_t kDotSize = 8;
+constexpr int16_t kNowDotSize = 14;
 constexpr uint8_t kClockAlarmsView = 3;  // ClockScreen::View::Alarms
 
 const fui::BitmapRef kAlarmIcon = fui::bitmapFromIcon(icon_pim_alarm_20);
@@ -93,38 +94,26 @@ bool AgendaScreen::localNow(uint32_t& date, uint16_t& minute) {
 
 void AgendaScreen::onEnterScreen() {
   app.on(kContentAction, &AgendaScreen::onContentEvent, this);
-  localNow(today, nowMinute);
-  // A page kept in the history, if it is still within the reach.
-  uint32_t kept = 0;
-  uint8_t keptPart = 0;
-  pim::ui::agendaPlace(startAnchor.time, kept, keptPart);
-  filter = pim::ui::agendaFilter(PIM_SERVICE.settings().home.timeline);
-  if (today != 0 && kept >= pim::ui::firstAgendaDay(today, filter) && kept <= pim::ui::lastAgendaDay(today, filter)) {
-    show(kept, keptPart);
-  } else {
-    showToday();
-  }
+  // The page kept in the history, if it was kept today.
+  uint32_t keptDay = 0;
+  int keptPage = 0;
+  pim::ui::agendaPlace(startAnchor.time, keptDay, keptPage);
+  restart();
+  show(keptDay != 0 && keptDay == today ? keptPage : 0);
 }
 
 void AgendaScreen::loop() {
-  // A new day moves today's page on. Checked before the frame's input,
-  // which may leave the screen: the history's top would then be another's.
-  if (millis() - lastDayCheck >= kDayCheckMs) {
-    lastDayCheck = millis();
+  // On the now page, a new day or an entry passing the current time starts
+  // again at now; another page stays until the reader comes back to page 0.
+  // Checked before the frame's input, which may leave the screen: the
+  // history's top would then be another's.
+  if (millis() - lastClockCheck >= kClockCheckMs) {
+    lastClockCheck = millis();
     uint32_t now = 0;
     uint16_t minute = 0;
     localNow(now, minute);
-    if (now != today) {
-      const bool wasToday = date == today;
-      today = now;
-      nowMinute = minute;
-      readingLoaded = false;  // the reach moved
-      reading.clear();
-      if (wasToday || today == 0) {
-        showToday();
-      } else {
-        show(date, part);
-      }
+    if (page == 0 && (now != today || (minute != nowMinute && timeline.entryPassed(nowMinute, minute)))) {
+      showNow();
     }
   }
   PimScreen::loop();
@@ -142,175 +131,137 @@ void AgendaScreen::loadReading() {
   }
 }
 
-void AgendaScreen::show(uint32_t day, uint8_t wanted) {
-  const unsigned long start = millis();
-  // Each page is built for now: today's tasks sit at the current minute.
+void AgendaScreen::restart() {
   uint32_t now = 0;
-  localNow(now, nowMinute);
+  uint16_t minute = 0;
+  localNow(now, minute);
   if (now != today) {
-    if (day == today) day = now;  // today's page stays today's
-    today = now;
     readingLoaded = false;  // the reach moved
     reading.clear();
   }
+  today = now;
+  nowMinute = minute;
   filter = pim::ui::agendaFilter(PIM_SERVICE.settings().home.timeline);
-  if (today == 0) day = 0;
-  if (day != 0) {
-    day = std::max(day, pim::ui::firstAgendaDay(today, filter));
-    day = std::min(day, pim::ui::lastAgendaDay(today, filter));
-  }
   loadReading();
   loadWeather();
   const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
                                                     static_cast<int16_t>(renderer.getScreenHeight()));
   const int16_t height = pim::ui::listRowHeight(PIM_SERVICE.settings().appearance.density);
   rowsPerPage = static_cast<uint8_t>(std::clamp<int>(frame.content.height / std::max<int16_t>(height, 1), 4, kMaxRows));
+  Row weather;
+  const size_t futureRows = rowsPerPage - (weatherRow(weather) ? 1 : 0);
+  timeline.reset(today, nowMinute, today != 0 ? pim::ui::firstAgendaDay(today, filter) : 0,
+                 today != 0 ? pim::ui::lastAgendaDay(today, filter) : 0, futureRows, rowsPerPage,
+                 [this](const uint32_t date, pim::PVector<AgendaEntry>& out) {
+                   out.clear();
+                   if (!PIM_SERVICE.isOpen()) return;
+                   const unsigned long start = millis();
+                   const DeviceLocalTime time;
+                   const pim::ui::EventTimes times(time, &pim_time::tableRule);
+                   pim::ui::AgendaDay in;
+                   in.date = date;
+                   in.today = today;
+                   in.nowMinute = nowMinute;
+                   in.alarms = &PIM_SERVICE.settings().clock.alarms;
+                   in.reading = &reading;
+                   pim::ui::buildAgendaDay(PIM_SERVICE.store(), times, filter, in, out);
+                   LOG_DBG("PIM", "Agenda %lu: %u entries in %lu ms", static_cast<unsigned long>(date),
+                           static_cast<unsigned>(out.size()), millis() - start);
+                 });
+}
 
+void AgendaScreen::show(const int wanted) {
+  pim::PVector<pim::ui::AgendaLine> lines;
+  const int shown = timeline.show(wanted, lines);
   pim::PVector<Row> made;
-  pim::PVector<AgendaEntry> entries;
-  if (day != 0 && PIM_SERVICE.isOpen()) {
-    const DeviceLocalTime time;
-    const pim::ui::EventTimes times(time, &pim_time::tableRule);
-    pim::ui::AgendaDay in;
-    in.date = day;
-    in.today = today;
-    in.nowMinute = nowMinute;
-    in.alarms = &PIM_SERVICE.settings().clock.alarms;
-    in.reading = &reading;
-    pim::ui::buildAgendaDay(PIM_SERVICE.store(), times, filter, in, entries);
-  }
-  addHeaderRows(day, made);
-  // At least three lines are left for the entries (see agendaPart()).
-  const size_t entryRows = rowsPerPage > made.size() + 3 ? rowsPerPage - made.size() : 3;
-  uint8_t shownPart = wanted;
-  if (wanted == kNowPart) {
-    shownPart = day == today
-                    ? static_cast<uint8_t>(std::min<size_t>(
-                          pim::ui::agendaPartOf(entries.size(), entryRows, pim::ui::agendaNowIndex(entries, nowMinute)),
-                          UINT8_MAX - 1))
-                    : 0;
-  }
-  shownPart = static_cast<uint8_t>(
-      std::min<size_t>({shownPart, pim::ui::agendaPartCount(entries.size(), entryRows) - 1, pim::ui::kMaxAgendaPart}));
-  const pim::ui::AgendaPart at = pim::ui::agendaPart(entries.size(), entryRows, shownPart);
-  if (at.earlier) {
+  if (today == 0) {
     Row row;
-    row.kind = Row::Kind::Earlier;
-    row.label = tr(STR_PIM_EARLIER);
+    row.kind = Row::Kind::Message;
+    row.label = tr(STR_PIM_UPDATE_CLOCK_NOT_SET);
     made.push_back(std::move(row));
+  } else {
+    Row weather;
+    if (shown >= 0 && weatherRow(weather)) made.push_back(std::move(weather));
+    for (const pim::ui::AgendaLine& line : lines) {
+      switch (line.kind) {
+        case pim::ui::AgendaLine::Kind::Day:
+          made.push_back(dateRow(line.date));
+          break;
+        case pim::ui::AgendaLine::Kind::Now: {
+          Row row;
+          row.kind = Row::Kind::Now;
+          row.label = tr(STR_PIM_NOW);
+          made.push_back(std::move(row));
+          break;
+        }
+        case pim::ui::AgendaLine::Kind::Entry:
+          made.push_back(entryRow(line.entry, line.date));
+          break;
+      }
+    }
   }
-  for (size_t i = at.first; i < at.first + at.count; ++i) made.push_back(entryRow(entries[i], day));
-  if (at.more > 0) {
-    Row row;
-    row.kind = Row::Kind::More;
-    char more[24];
-    std::snprintf(more, sizeof(more), tr(STR_PIM_MORE_FORMAT), static_cast<unsigned>(at.more));
-    row.label = more;
-    made.push_back(std::move(row));
-  }
-  LOG_DBG("PIM", "Agenda %lu: %u entries in %lu ms", static_cast<unsigned long>(day),
-          static_cast<unsigned>(entries.size()), millis() - start);
+  const bool earlier = today != 0 && timeline.hasPage(shown - 1);
+  const bool later = today != 0 && timeline.hasPage(shown + 1);
   {
     RenderLock lock;
     rows.swap(made);
-    date = day;
-    part = shownPart;
-    onToday = day == today;
-    canEarlier = day != 0 && day > pim::ui::firstAgendaDay(today, filter);
-    canLater = day != 0 && day < pim::ui::lastAgendaDay(today, filter);
+    page = shown;
+    canEarlier = earlier;
+    canLater = later;
     laidOut = false;
   }
   if (!PIM_SERVICE.history().empty()) {
     pim::ui::ScrollAnchor anchor;
-    // Today opened at now keeps 0, so Back after midnight shows the new today.
-    anchor.time = wanted == kNowPart ? 0 : pim::ui::agendaAnchor(day, shownPart);
+    // The now page keeps 0, so Back after midnight shows the new day's.
+    anchor.time = pim::ui::agendaAnchor(today, shown);
     PIM_SERVICE.history().setAnchor(anchor);
   }
   app.clearTapFlash();
   requestUpdate();
 }
 
-void AgendaScreen::addHeaderRows(const uint32_t day, pim::PVector<Row>& out) const {
-  Row dateRow;
-  dateRow.kind = Row::Kind::Date;
-  if (day != 0) {
-    char text[pim::ui::kDateTextSize];
-    pim::ui::formatDate(text, sizeof(text), day, pim::ui::DateStyle::Long, PIM_SERVICE.settings().appearance.dateOrder,
-                        pim::ui::kEnglishDateNames);
-    dateRow.label = text;
-    if (day == today) {
-      dateRow.value = tr(STR_PIM_TODAY);
-    } else if (day == pim::addDays(today, 1)) {
-      dateRow.value = tr(STR_PIM_TOMORROW);
-    } else if (day == pim::addDays(today, -1)) {
-      dateRow.value = tr(STR_PIM_YESTERDAY);
-    }
-    dateRow.screen = PimNavigation::kScreenCalendar;  // the Calendar's day
-    dateRow.date = day;
-  } else {
-    dateRow.label = tr(STR_PIM_UPDATE_CLOCK_NOT_SET);
+AgendaScreen::Row AgendaScreen::dateRow(const uint32_t day) const {
+  Row row;
+  row.kind = Row::Kind::Date;
+  char text[pim::ui::kDateTextSize];
+  pim::ui::formatDate(text, sizeof(text), day, pim::ui::DateStyle::Long, PIM_SERVICE.settings().appearance.dateOrder,
+                      pim::ui::kEnglishDateNames);
+  row.label = text;
+  if (day == today) {
+    row.value = tr(STR_PIM_TODAY);
+  } else if (day == pim::addDays(today, 1)) {
+    row.value = tr(STR_PIM_TOMORROW);
+  } else if (day == pim::addDays(today, -1)) {
+    row.value = tr(STR_PIM_YESTERDAY);
   }
-  out.push_back(std::move(dateRow));
+  row.screen = PimNavigation::kScreenCalendar;  // the Calendar's day
+  row.date = day;
+  return row;
+}
 
-  // The day's weather (spec pim-weather), if turned on and forecast.
+bool AgendaScreen::weatherRow(Row& row) const {
   const pim::ui::WeatherSettings& weather = PIM_SERVICE.settings().weather;
-  const bool weatherOn = PIM_SERVICE.settings().home.timeline.weatherHeaders &&
-                         weather.source != pim::ui::WeatherSource::Off && hasForecast && day != 0;
-  // The header leaves at least three lines for the entries.
-  const size_t maxHeader = rowsPerPage > 3 ? rowsPerPage - 3u : 1u;
-  const pim::ui::WeatherDay* forecastDay = weatherOn ? pim::ui::weatherDay(forecast, day) : nullptr;
-  if (forecastDay != nullptr && out.size() < maxHeader) {
-    Row row;
-    row.kind = Row::Kind::Weather;
-    row.screen = PimNavigation::kScreenWeather;
-    char summary[32];
-    pim::ui::formatDaySummary(*forecastDay, weather.temperature, summary, sizeof(summary));
-    row.label = summary;
-    row.symbol = pim::ui::weatherSymbol(forecastDay->code);
-    if (day == today) {
-      // Now: the nearest hour's symbol and temperature, and the rain answer.
-      const int hour = pim::ui::nearestHour(forecast, PIM_SERVICE.nowMs());
-      if (hour >= 0) {
-        row.symbol = pim::ui::weatherSymbol(forecast.hours[hour].code, forecast.hours[hour].isDay);
-        char temperature[16];
-        pim::ui::formatTemperature(forecast.hours[hour].temperature, weather.temperature, true, temperature,
-                                   sizeof(temperature));
-        row.value = temperature;
-      }
-      if (!rainLine.empty()) {
-        row.label += "  ";
-        row.label += rainLine;
-      }
-    }
-    out.push_back(std::move(row));
+  const pim::ui::TimelineSettings& shown = PIM_SERVICE.settings().home.timeline;
+  if (!shown.weatherHeaders || weather.source == pim::ui::WeatherSource::Off || !hasForecast || today == 0) {
+    return false;
   }
-
-  // Today: rain warnings for outdoor events on later days (today's are on
-  // their entries).
-  if (day != today || !weatherOn) return;
-  uint8_t shown = 0;
-  for (const pim::ui::RainWarning& warning : warnings) {
-    if (warning.date == today) continue;
-    if (shown++ == kMaxWarningRows || out.size() >= maxHeader) break;
-    Row row;
-    row.kind = Row::Kind::Warning;
-    row.mark = Mark::Rain;
-    row.label = titleOf(warning.item);
-    char when[pim::ui::kDateTextSize];
-    pim::ui::formatDate(when, sizeof(when), warning.date, pim::ui::DateStyle::Short,
-                        PIM_SERVICE.settings().appearance.dateOrder, pim::ui::kEnglishDateNames);
-    char value[64];
-    if (warning.startTime == pim::ItemSummary::kNoTime) {
-      std::snprintf(value, sizeof(value), "%u%% %s", warning.chance, when);
-    } else {
-      std::snprintf(value, sizeof(value), "%u%% %s %s", warning.chance, when, timeText(warning.startTime).c_str());
-    }
-    row.value = value;
-    row.screen = PimNavigation::kScreenEventView;
-    row.item = warning.item;
-    row.date = warning.occurrence;
-    out.push_back(std::move(row));
-  }
+  constexpr int64_t kHourMs = 3600000;
+  const int hour = pim::ui::nearestHour(forecast, PIM_SERVICE.nowMs() + shown.weatherAheadHours * kHourMs);
+  if (hour < 0) return false;
+  const pim::ui::WeatherHour& at = forecast.hours[hour];
+  row = Row{};
+  row.kind = Row::Kind::Weather;
+  row.screen = PimNavigation::kScreenWeather;
+  row.symbol = pim::ui::weatherSymbol(at.code, at.isDay);
+  uint32_t date = 0;
+  uint16_t minute = 0;
+  DeviceLocalTime().split(pim::ui::hourTime(forecast, hour), date, minute);
+  row.time = timeText(minute);
+  char temperature[16];
+  pim::ui::formatTemperature(at.temperature, weather.temperature, true, temperature, sizeof(temperature));
+  row.value = temperature;
+  row.label = rainLine.empty() ? pim::PString(tr(STR_PIM_WEATHER)) : rainLine;
+  return true;
 }
 
 AgendaScreen::Row AgendaScreen::entryRow(const AgendaEntry& entry, const uint32_t day) const {
@@ -396,17 +347,21 @@ AgendaScreen::Row AgendaScreen::entryRow(const AgendaEntry& entry, const uint32_
   return row;
 }
 
-void AgendaScreen::turnDay(const int direction) {
+void AgendaScreen::turnPage(const int direction) {
   if (direction < 0 ? !canEarlier : !canLater) return;
-  show(pim::addDays(date, direction), 0);
+  if (page + direction == 0) {
+    showNow();  // the Now line and floating tasks move on while away
+    return;
+  }
+  show(page + direction);
 }
 
 const char* AgendaScreen::actionLabel(const uint8_t index) const {
   switch (index) {
     case 0:
-      return tr(STR_PIM_EARLIER);
+      return tr(STR_PIM_EARLIER);  // drawn as an arrow
     case 1:
-      return tr(STR_PIM_TODAY);
+      return tr(STR_PIM_NOW);
     default:
       return tr(STR_PIM_LATER);
   }
@@ -417,18 +372,23 @@ bool AgendaScreen::actionEnabled(const uint8_t index) const {
     case 0:
       return canEarlier;
     case 1:
-      return !onToday;
+      return page != 0;
     default:
       return canLater;
   }
 }
 
+int8_t AgendaScreen::actionArrow(const uint8_t index) const {
+  if (index == 0) return -1;
+  return index == 2 ? 1 : 0;
+}
+
 void AgendaScreen::onAction(const uint8_t index) {
   if (index == 1) {
-    showToday();
+    showNow();
     return;
   }
-  turnDay(index == 2 ? 1 : -1);
+  turnPage(index == 2 ? 1 : -1);
 }
 
 bool AgendaScreen::onButtonAction(const pim::ui::ButtonAction action) {
@@ -436,11 +396,11 @@ bool AgendaScreen::onButtonAction(const pim::ui::ButtonAction action) {
   switch (action) {
     case ButtonAction::Previous:
     case ButtonAction::Next:
-      turnDay(action == ButtonAction::Next ? 1 : -1);
+      turnPage(action == ButtonAction::Next ? 1 : -1);
       return true;
     case ButtonAction::Today:
-      // Already here: back to today's page.
-      showToday();
+      // Already here: back to the now page.
+      showNow();
       return true;
     default:
       return false;
@@ -467,32 +427,26 @@ void AgendaScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const auto lineX = static_cast<int16_t>(left + timeWidth + kPad + kDotSize / 2);
   const auto textX = static_cast<int16_t>(lineX + kDotSize / 2 + kPad);
 
-  // The timeline's rows: from the first entry (or Earlier) line to the last.
-  int firstLine = -1;
-  int lastLine = -1;
-  for (size_t i = 0; i < rows.size() && i < kMaxRows; ++i) {
-    const Row::Kind kind = rows[i].kind;
-    if (kind == Row::Kind::Entry || kind == Row::Kind::Earlier || kind == Row::Kind::More) {
-      if (firstLine < 0) firstLine = static_cast<int>(i);
-      lastLine = static_cast<int>(i);
+  // The thin vertical line through each run of entry and Now lines; it
+  // runs on past the page's edges where the timeline goes on there.
+  const auto onLine = [this](const size_t i) {
+    return i < rows.size() && (rows[i].kind == Row::Kind::Entry || rows[i].kind == Row::Kind::Now);
+  };
+  const size_t shownRows = std::min<size_t>(rows.size(), kMaxRows);
+  for (size_t i = 0; i < shownRows;) {
+    if (!onLine(i)) {
+      ++i;
+      continue;
     }
-  }
-  if (firstLine < 0) {
-    // Only the header: say the day is empty below it.
-    const auto y = static_cast<int16_t>(content.y + static_cast<int16_t>(rows.size()) * rowHeight);
-    body.align = fui::TextAlign::Center;
-    target.text(fui::Rect{content.x, y, content.width, rowHeight}, tr(STR_PIM_NOTHING_ON_DAY), body);
-    body.align = fui::TextAlign::Left;
-  } else {
-    // The thin vertical line through the entries' dots; it runs on past a
-    // part's ends, where the day goes on.
-    const auto top = static_cast<int16_t>(content.y + firstLine * rowHeight +
-                                          (rows[firstLine].kind == Row::Kind::Earlier ? 0 : rowHeight / 2));
-    const auto bottom = static_cast<int16_t>(content.y + lastLine * rowHeight +
-                                             (rows[lastLine].kind == Row::Kind::More ? rowHeight : rowHeight / 2));
+    size_t last = i;
+    while (last + 1 < shownRows && onLine(last + 1)) ++last;
+    const auto top = static_cast<int16_t>(content.y + static_cast<int16_t>(i) * rowHeight + rowHeight / 2);
+    const auto bottom = static_cast<int16_t>(content.y + static_cast<int16_t>(last) * rowHeight +
+                                             (last + 1 == shownRows && canLater ? rowHeight : rowHeight / 2));
     target.fill(fui::Rect{static_cast<int16_t>(lineX - kLineWidth / 2), top, kLineWidth,
                           static_cast<int16_t>(std::max(bottom - top, 1))},
                 ink);
+    i = last + 1;
   }
 
   for (size_t i = 0; i < rows.size() && i < kMaxRows; ++i) {
@@ -507,9 +461,14 @@ void AgendaScreen::buildContent(UiScreen& screen, const fui::Rect content) {
       target.text(fui::Rect{left, rect.y, static_cast<int16_t>(right - left), rowHeight}, row.value.c_str(), value);
     }
     switch (row.kind) {
+      case Row::Kind::Message: {
+        fui::TextStyle style = body;
+        style.align = fui::TextAlign::Center;
+        target.text(fui::Rect{left, rect.y, static_cast<int16_t>(right - left), rowHeight}, row.label.c_str(), style);
+        break;
+      }
       case Row::Kind::Date:
-      case Row::Kind::Weather:
-      case Row::Kind::Warning: {
+      case Row::Kind::Weather: {
         fui::TextStyle style = body;
         style.bold = row.kind == Row::Kind::Date;
         fui::BitmapRef icon{};
@@ -518,15 +477,36 @@ void AgendaScreen::buildContent(UiScreen& screen, const fui::Rect content) {
         } else if (row.mark == Mark::Rain) {
           icon = pim_weather::markIcon(pim_weather::WeatherMark::Umbrella);
         }
-        pim_rows::drawIconText(target,
-                               fui::Rect{left, rect.y, static_cast<int16_t>(right - left - valueWidth), rowHeight},
-                               icon, row.label.c_str(), style, kPad);
+        int16_t textLeft = left;
+        if (row.kind == Row::Kind::Weather && !row.time.empty()) {
+          // The forecast's hour, in the time column.
+          fui::TextStyle time = small;
+          time.align = fui::TextAlign::Right;
+          target.text(fui::Rect{left, rect.y, timeWidth, rowHeight}, row.time.c_str(), time);
+          textLeft = static_cast<int16_t>(textX - kPad);
+        }
+        if (row.kind == Row::Kind::Date && i > 0) {  // a rule between days
+          target.fill(fui::Rect{left, rect.y, static_cast<int16_t>(right - left), 1},
+                      fui::Paint::solid(fui::Color::LightGray));
+        }
+        pim_rows::drawIconText(
+            target, fui::Rect{textLeft, rect.y, static_cast<int16_t>(right - textLeft - valueWidth), rowHeight}, icon,
+            row.label.c_str(), style, kPad);
         break;
       }
-      case Row::Kind::Earlier:
-      case Row::Kind::More: {
-        fui::TextStyle style = small;
-        target.text(fui::Rect{textX, rect.y, static_cast<int16_t>(right - textX), rowHeight}, row.label.c_str(), style);
+      case Row::Kind::Now: {
+        // A larger dot on the line, "Now" in bold and a rule to the right.
+        const auto centreY = static_cast<int16_t>(rect.y + rowHeight / 2);
+        target.fill(fui::Rect{static_cast<int16_t>(lineX - kNowDotSize / 2),
+                              static_cast<int16_t>(centreY - kNowDotSize / 2), kNowDotSize, kNowDotSize},
+                    ink, kNowDotSize / 2);
+        fui::TextStyle style = body;
+        style.bold = true;
+        const int16_t labelWidth = target.measureText(style.font, row.label.c_str(), style).width;
+        target.text(fui::Rect{textX, rect.y, labelWidth, rowHeight}, row.label.c_str(), style);
+        const auto ruleX = static_cast<int16_t>(textX + labelWidth + kPad);
+        if (ruleX < right)
+          target.fill(fui::Rect{ruleX, static_cast<int16_t>(centreY - 1), static_cast<int16_t>(right - ruleX), 2}, ink);
         break;
       }
       case Row::Kind::Entry: {
@@ -585,11 +565,6 @@ void AgendaScreen::buildContent(UiScreen& screen, const fui::Rect content) {
         break;
       }
     }
-    // A rule under the header, above the timeline.
-    if (static_cast<int>(i) + 1 == firstLine) {
-      target.fill(fui::Rect{left, static_cast<int16_t>(rect.bottom() - 1), static_cast<int16_t>(right - left), 1},
-                  fui::Paint::solid(fui::Color::LightGray));
-    }
   }
 }
 
@@ -610,16 +585,6 @@ void AgendaScreen::onContentEvent(const fui::ActionEvent&, void* user) {
 }
 
 void AgendaScreen::openRow(const Row& row) {
-  switch (row.kind) {
-    case Row::Kind::Earlier:
-      if (part > 0) show(date, static_cast<uint8_t>(part - 1));
-      return;
-    case Row::Kind::More:
-      if (part < pim::ui::kMaxAgendaPart) show(date, static_cast<uint8_t>(part + 1));
-      return;
-    default:
-      break;
-  }
   if (row.reading) {
     if (row.index >= reading.size()) return;
     const std::string path(reading[row.index].path.c_str());

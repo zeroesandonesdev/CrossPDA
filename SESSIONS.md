@@ -2,6 +2,28 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-18 (Agenda timeline, 24.5)
+
+- Owner request: no "more" rows; a timeline around now with past before and
+  future after; weather floating at the top of current and future pages;
+  arrows instead of Earlier/Later. Answers: one continuous timeline across
+  days; arrows with Now; weather for about 3 h ahead, the offset a setting.
+- Built by a forked agent. Defaults taken: the Now line shows no time; an
+  empty day shows only its date line; today's all-day entries sit on the
+  now page; separate rain-warning rows under today are gone (each warned
+  event keeps its umbrella and chance).
+- Review fixes: an entry at exactly the now minute never moved above Now
+  (boundary); page 0 could lose the Now line to all-day entries; midnight
+  jumped away from another page (now only on page 0); page 0 went stale
+  after paging away and back; dead helpers removed.
+- Emulator: now page, arrow bar, past page across 15-18 Dec seen; ◀ at the
+  start of the reach looked enabled (now drawn grey). The weather line was
+  not seen: after loading the sample forecast the owner's remote session
+  disconnected and screenshots froze, so the grey arrows, weather line and
+  all-day case are left for the owner. Card restored exactly.
+- 2,021 PC tests pass; default 5,454,749 B unchanged (no non-PIM code);
+  x4pro 5,992,058 B (+3,252 B).
+
 ## 2026-12-18 (pim-apps-ui group 29: moving files)
 
 - Owner: "move to group 29". Built by a forked agent.

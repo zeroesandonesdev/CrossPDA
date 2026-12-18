@@ -60,6 +60,7 @@ constexpr size_t kMaxRecentNotebooks = 3;
 constexpr size_t kMaxTimelineNotebooks = 16;
 // The Agenda's reach (design D40); larger stored values read as 7.
 constexpr uint16_t kMaxTimelineDays = 7;
+constexpr uint8_t kMaxWeatherAheadHours = 24;  // the Agenda's weather line
 
 // The kinds of item the Agenda filters by category (owner, 2026-12-16).
 // Birthdays and anniversaries follow Contacts. Never renumber: area 3
@@ -98,7 +99,8 @@ struct TimelineSettings {
   PVector<RecordId> notebooks;
   uint16_t daysBack = 7;                      // 0-7
   uint16_t daysAhead = 7;                     // 0-7
-  bool weatherHeaders = true;                 // the next 7 days' headers show the default place's weather
+  bool weatherHeaders = true;                 // the Agenda shows the default place's weather
+  uint8_t weatherAheadHours = 3;              // its weather line: the forecast this many hours from now (0-24)
   AgendaCategories categories[kAgendaKinds];  // by AgendaKind
 };
 

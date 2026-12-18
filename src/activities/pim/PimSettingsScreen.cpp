@@ -86,6 +86,8 @@ const char* labelOf(const SettingRow row) {
     case SettingRow::ShowWeather:
     case SettingRow::WeatherSource:
       return tr(STR_PIM_WEATHER);
+    case SettingRow::WeatherAhead:
+      return tr(STR_PIM_WEATHER_AHEAD);
     case SettingRow::Pin:
       return tr(STR_PIM_PIN);
     case SettingRow::PrivateRecords:
@@ -248,6 +250,10 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
       return index == 0 ? tr(STR_PIM_MARKS) : tr(STR_PIM_TITLES);
     case SettingRow::WeatherStale:
       std::snprintf(buffer, sizeof(buffer), "%u h", static_cast<unsigned>(pim::ui::kWeatherStaleChoices[index]));
+      return buffer;
+    case SettingRow::WeatherAhead:
+      if (pim::ui::kWeatherAheadChoices[index] == 0) return tr(STR_PIM_NOW);
+      std::snprintf(buffer, sizeof(buffer), "+%u h", static_cast<unsigned>(pim::ui::kWeatherAheadChoices[index]));
       return buffer;
     case SettingRow::WeatherWarn:
     case SettingRow::WeatherWet:

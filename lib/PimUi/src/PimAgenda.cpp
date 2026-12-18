@@ -288,9 +288,6 @@ class DayBuilder {
   }
 };
 
-constexpr int kPartBits = 6;
-static_assert(kMaxAgendaPart == (1 << kPartBits) - 1, "a part fits its bits");
-
 }  // namespace
 
 AgendaCategories liveAgendaCategories(const PimStore& store, const AgendaCategories& stored) {
@@ -335,19 +332,6 @@ void buildAgendaDay(const PimStore& store, const EventTimes& times, const Agenda
   DayBuilder(store, times, filter, day, out, counts).build();
 }
 
-size_t agendaNowIndex(const PVector<AgendaEntry>& entries, const uint16_t nowMinute) {
-  for (size_t i = 0; i < entries.size(); ++i) {
-    if (entries[i].minute >= static_cast<int16_t>(nowMinute)) return i;
-  }
-  return entries.empty() ? 0 : entries.size() - 1;
-}
-
-size_t agendaPartCount(const size_t total, const size_t rows) {
-  size_t last = 0;
-  while (agendaPart(total, rows, last).more > 0) ++last;
-  return last + 1;
-}
-
 AgendaPart agendaPart(const size_t total, size_t rows, const size_t part) {
   rows = std::max<size_t>(rows, 3);
   AgendaPart at;
@@ -360,28 +344,6 @@ AgendaPart agendaPart(const size_t total, size_t rows, const size_t part) {
     if (p == part || at.more == 0) return at;
     at.first += at.count;
   }
-}
-
-size_t agendaPartOf(const size_t total, const size_t rows, const size_t index) {
-  for (size_t p = 0;; ++p) {
-    const AgendaPart at = agendaPart(total, rows, p);
-    if (index < at.first + at.count || at.more == 0) return p;
-  }
-}
-
-int64_t agendaAnchor(const uint32_t date, const uint8_t part) {
-  if (date == 0) return 0;
-  return (static_cast<int64_t>(date) << kPartBits) | std::min(part, kMaxAgendaPart);
-}
-
-void agendaPlace(const int64_t anchor, uint32_t& date, uint8_t& part) {
-  if (anchor <= 0) {
-    date = 0;
-    part = 0;
-    return;
-  }
-  date = static_cast<uint32_t>(anchor >> kPartBits);
-  part = static_cast<uint8_t>(anchor & ((1 << kPartBits) - 1));
 }
 
 }  // namespace pim::ui

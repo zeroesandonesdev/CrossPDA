@@ -84,6 +84,8 @@ class PimScreen : public Activity, protected UiAppHost {
   virtual const char* actionLabel(uint8_t index) const { return ""; }
   // A disabled action is greyed and ignores taps.
   virtual bool actionEnabled(uint8_t /*index*/) const { return true; }
+  // -1 or 1: the action is drawn as a left or right arrow, not its label.
+  virtual int8_t actionArrow(uint8_t /*index*/) const { return 0; }
   virtual void onAction(uint8_t index) {}  // clear the tap flash first if it leaves the screen
   // Whether the title row shows the notebook picker (spec pim-navigation),
   // and what it says: the notebook, or All. Tasks puts its category filter

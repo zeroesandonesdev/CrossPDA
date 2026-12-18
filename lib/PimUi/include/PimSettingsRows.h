@@ -55,7 +55,8 @@ enum class SettingRow : uint8_t {
   ShowNotes,          // On, Off
   ShowBirthdays,      // On, Off
   TimelineNotebooks,  // opens the notebook picker
-  ShowWeather,        // On, Off: the day's weather under its date
+  ShowWeather,        // On, Off: the weather line at the top of the now and later pages
+  WeatherAhead,       // kWeatherAheadChoices: the line's forecast, hours from now
   // The Weather page (spec pim-weather, area 5).
   WeatherPlaces,       // opens the saved places; shows the default place
   WeatherSource,       // On (this device; the hub's sources are kept), Off
@@ -171,6 +172,9 @@ constexpr uint8_t kRefreshEveryChoiceCount = sizeof(kRefreshEveryChoices);
 constexpr uint16_t kTimelineDayChoices[] = {0, 1, 2, 3, 4, 5, 6, 7};
 constexpr uint8_t kTimelineDayChoiceCount = sizeof(kTimelineDayChoices) / sizeof(kTimelineDayChoices[0]);
 // Choices for how old a forecast may get (hours) and for the rain thresholds (%).
+// The Agenda's weather line: the forecast this many hours from now.
+constexpr uint8_t kWeatherAheadChoices[] = {0, 1, 2, 3, 6, 12};
+constexpr uint8_t kWeatherAheadChoiceCount = sizeof(kWeatherAheadChoices);
 constexpr uint8_t kWeatherStaleChoices[] = {1, 2, 3, 6, 12, 24, 48};
 constexpr uint8_t kWeatherStaleChoiceCount = sizeof(kWeatherStaleChoices);
 constexpr uint8_t kWeatherPercentChoices[] = {20, 30, 40, 50, 60, 70, 80, 90};

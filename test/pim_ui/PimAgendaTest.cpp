@@ -184,9 +184,6 @@ TEST(PimAgenda, TodayAtHalfPastEleven) {
   EXPECT_EQ(today[7].item, lunch);
   EXPECT_EQ(today[8].item, film);
   EXPECT_EQ(countOf(today, later), 0u);
-  // Today's page opens at the floating tasks, the first entry from now on.
-  PVector<AgendaEntry> entries(today.begin(), today.end());
-  EXPECT_EQ(agendaNowIndex(entries, kNow), 5u);
 }
 
 // Spec "Later": tomorrow's alarm, timed task and events in time order.
@@ -453,10 +450,7 @@ TEST(PimAgenda, Parts) {
   EXPECT_EQ(part.count, 5u);
   EXPECT_FALSE(part.earlier);
   EXPECT_EQ(part.more, 0u);
-  EXPECT_EQ(agendaPartCount(5, 6), 1u);
-  EXPECT_EQ(agendaPartCount(0, 6), 1u);
   // 14 entries in 6 lines: 5 + More; Earlier + 4 + More; Earlier + 5.
-  EXPECT_EQ(agendaPartCount(14, 6), 3u);
   part = agendaPart(14, 6, 0);
   EXPECT_EQ(part.count, 5u);
   EXPECT_EQ(part.more, 9u);
@@ -470,26 +464,8 @@ TEST(PimAgenda, Parts) {
   EXPECT_EQ(part.count, 5u);
   EXPECT_EQ(part.more, 0u);
   EXPECT_EQ(agendaPart(14, 6, 9).first, 9u);  // past the last: the last
-  EXPECT_EQ(agendaPartOf(14, 6, 4), 0u);
-  EXPECT_EQ(agendaPartOf(14, 6, 5), 1u);
-  EXPECT_EQ(agendaPartOf(14, 6, 13), 2u);
   // Fewer than 3 lines count as 3.
   EXPECT_EQ(agendaPart(4, 1, 0).count, 2u);
-}
-
-TEST(PimAgenda, AnchorRoundTrip) {
-  uint32_t date = 1;
-  uint8_t part = 1;
-  agendaPlace(0, date, part);
-  EXPECT_EQ(date, 0u);
-  EXPECT_EQ(part, 0u);
-  EXPECT_EQ(agendaAnchor(0, 3), 0);
-  agendaPlace(agendaAnchor(kTomorrow, 2), date, part);
-  EXPECT_EQ(date, kTomorrow);
-  EXPECT_EQ(part, 2u);
-  agendaPlace(agendaAnchor(kTomorrow, 200), date, part);  // kept as the last part the bits hold
-  EXPECT_EQ(date, kTomorrow);
-  EXPECT_EQ(part, kMaxAgendaPart);
 }
 
 // Calendar parity: a carried floating task is on today only, not on the

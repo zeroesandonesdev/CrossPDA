@@ -1,10 +1,10 @@
 #pragma once
 
-// The Agenda (spec pim-timeline, design D40): one day per page, the day's
-// entries in time order, not grouped by kind. A page is built when shown,
-// from that day alone: its event occurrences, the time index for that day,
-// one pass over the items for due tasks and birthdays, the alarms and the
-// reading log. What each day lists:
+// The Agenda's days (spec pim-timeline, design D40): a day's entries in time
+// order, not grouped by kind (PimAgendaPages.h runs them into pages). A day
+// is built when a page reaches it, from that day alone: its event
+// occurrences, the time index for that day, one pass over the items for due
+// tasks and birthdays, the alarms and the reading log. What each day lists:
 // - alarms that are on, today and later: a repeating one on each of its
 //   weekdays, a one-time one on the day it will ring (nextAlarmTime);
 // - events: a timed one at its start on its first day, at the top of the
@@ -63,7 +63,7 @@ AgendaCategories liveAgendaCategories(const PimStore& store, const AgendaCategor
 // The stored settings, with the days capped at 7 (the Today timeline's
 // 30 and 90 day defaults read as 7).
 AgendaFilter agendaFilter(const TimelineSettings& settings);
-// The first and last days Earlier and Later reach from `today`.
+// The first and last days the Agenda reaches from `today`.
 uint32_t firstAgendaDay(uint32_t today, const AgendaFilter& filter);
 uint32_t lastAgendaDay(uint32_t today, const AgendaFilter& filter);
 
@@ -99,10 +99,6 @@ struct AgendaStats {
 void buildAgendaDay(const PimStore& store, const EventTimes& times, const AgendaFilter& filter, const AgendaDay& day,
                     PVector<AgendaEntry>& out, AgendaStats* stats = nullptr);
 
-// The first entry at or after `nowMinute` (floating tasks are at it), or
-// the last entry: where today's page opens.
-size_t agendaNowIndex(const PVector<AgendaEntry>& entries, uint16_t nowMinute);
-
 // A day with more entries than `rows` lines is shown in parts: a part after
 // the first starts with an Earlier line, and a part with entries left after
 // it ends with a More line. `rows` counts both lines; at least 3.
@@ -112,16 +108,6 @@ struct AgendaPart {
   bool earlier = false;  // an Earlier line comes first
   size_t more = 0;       // entries after the part; a More line if not 0
 };
-size_t agendaPartCount(size_t total, size_t rows);
 // Part `part` (past the last: the last).
 AgendaPart agendaPart(size_t total, size_t rows, size_t part);
-// The part holding entry `index`.
-size_t agendaPartOf(size_t total, size_t rows, size_t index);
-
-// The history's anchor for a page: 0 is today's page, opened at the current
-// time (so after midnight it is the new today). Parts above 63 are kept as 63.
-constexpr uint8_t kMaxAgendaPart = 63;
-int64_t agendaAnchor(uint32_t date, uint8_t part);
-void agendaPlace(int64_t anchor, uint32_t& date, uint8_t& part);
-
 }  // namespace pim::ui

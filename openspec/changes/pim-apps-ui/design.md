@@ -2644,6 +2644,35 @@ settings. Sync is an app tile, shown disabled until a sync partner exists.
   manager stays in the folder the file left, reloaded. Reading-log entries
   in /CrossPDA/reading.log keep the old path (the Agenda opens nothing
   for them).
+- **Agenda as one timeline (24.5, owner 2026-12-18):** the Agenda is no
+  longer a day per page with Earlier and More lines. `lib/PimUi`
+  `PimAgendaPages` (`AgendaTimeline`) runs the reach's days into lines -
+  each day's date line, then its entries - and cuts pages around the
+  current time: today's lines are its date, the timed entries before now,
+  then (the "now" point) its all-day entries, a Now line and the rest
+  (floating tasks, being at the current minute, follow Now). Page 0 starts
+  at that point; later pages are cut forward from it and earlier pages
+  backward, so the now page always opens on what is next. A page that
+  starts inside a day repeats the day's date at its top, and a date line
+  never ends a page when its day goes on. Days are read only when a page
+  reaches them (today, plus about one more per page turned), so moving a
+  page costs one day's build at most; the lines (about 56 B each) are kept
+  in PSRAM until the screen starts again at now. Starting again happens on
+  entering, on Now (the action, the Agenda slot, the Agenda button action),
+  at midnight, and on the now page when a timed entry passes the current
+  time (checked every 5 s; nothing is redrawn otherwise, so the Now line
+  has no clock of its own). The action bar is Back, a left arrow, Now and
+  a right arrow (`PimScreen::actionArrow()`). The now page and later
+  pages have a weather line at the top: the forecast hour nearest now plus
+  Weather ahead (Settings, Agenda view: Now, +1, +2, +3, +6 or +12 hours;
+  default 3; area 3 tag 20, 0-24), with its symbol, hour, the rain answer
+  (or "Weather") and the temperature; earlier pages have none, so they
+  hold one line more. The rain-warning lines under today's date are gone:
+  each warned event carries its umbrella and chance on its own line. The
+  history anchor is the day and page (`agendaAnchor`); 0, or a page kept on
+  another day, opens at now. Defaults taken: the Now line has no time; an
+  empty day shows only its date line; today's all-day entries (and
+  birthdays) are on the now page, not before it.
 
 **Small items:** Calculator "Copy" copies to the clipboard (Copy to note
 goes) and keys get outlines; Clock screens are titled World clock, Timer,

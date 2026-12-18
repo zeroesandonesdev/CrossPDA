@@ -32,6 +32,7 @@ constexpr uint16_t kTagScheduleDays = 13;
 constexpr uint16_t kTagDueTasksShown = 14;
 constexpr uint16_t kTagWeatherHeaders = 15;
 constexpr uint16_t kTagFirstAgendaCategories = 16;  // 16-19: AgendaKind order
+constexpr uint16_t kTagWeatherAheadHours = 20;
 // Area 4, buttons: tags 1-6 are Home tap, Home hold, Left tap, Left hold,
 // Right tap, Right hold.
 constexpr uint16_t kTagFirstButton = 1;
@@ -303,6 +304,8 @@ HomeSettings decodeHome(const PVector<RawField>& fields) {
       readU16(field, kMaxTimelineDays, timeline.daysAhead);
     } else if (field.tag == kTagWeatherHeaders) {
       readBool(field, timeline.weatherHeaders);
+    } else if (field.tag == kTagWeatherAheadHours) {
+      readU8(field, 0, kMaxWeatherAheadHours, timeline.weatherAheadHours);
     } else if (field.tag >= kTagFirstAgendaCategories && field.tag < kTagFirstAgendaCategories + kAgendaKinds) {
       decodeAgendaCategories(field, timeline.categories[field.tag - kTagFirstAgendaCategories]);
     } else if (field.tag == kTagWidgetRow) {
@@ -334,6 +337,7 @@ PVector<RawField> encodeHome(const HomeSettings& settings) {
   addU16(fields, kTagDaysBack, timeline.daysBack);
   addU16(fields, kTagDaysAhead, timeline.daysAhead);
   addU8(fields, kTagWeatherHeaders, timeline.weatherHeaders ? 1 : 0);
+  addU8(fields, kTagWeatherAheadHours, timeline.weatherAheadHours);
   for (uint8_t kind = 0; kind < kAgendaKinds; ++kind) {
     const AgendaCategories& shown = timeline.categories[kind];
     if (shown.all()) continue;  // absent: every category
@@ -566,7 +570,8 @@ bool sameTimelineSettings(const TimelineSettings& a, const TimelineSettings& b) 
   return a.pastEvents == b.pastEvents && a.completedTasks == b.completedTasks && a.notes == b.notes &&
          a.futureEvents == b.futureEvents && a.dueTasks == b.dueTasks && a.birthdays == b.birthdays &&
          a.notebooks == b.notebooks && a.daysBack == b.daysBack && a.daysAhead == b.daysAhead &&
-         a.weatherHeaders == b.weatherHeaders && std::equal(a.categories, a.categories + kAgendaKinds, b.categories);
+         a.weatherHeaders == b.weatherHeaders && a.weatherAheadHours == b.weatherAheadHours &&
+         std::equal(a.categories, a.categories + kAgendaKinds, b.categories);
 }
 
 bool sameCalendarSettings(const CalendarSettings& a, const CalendarSettings& b) {

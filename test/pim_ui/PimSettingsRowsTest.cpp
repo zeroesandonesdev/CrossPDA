@@ -33,7 +33,7 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   EXPECT_EQ(rows[0], SettingRow::WordList);
   EXPECT_EQ(rows[3], SettingRow::LearnedWords);
   // The Agenda view: D40's fixed list, then Categories after Notebooks (D41).
-  ASSERT_EQ(settingRows(SettingsPage::AgendaView, settings, rows), 8u);
+  ASSERT_EQ(settingRows(SettingsPage::AgendaView, settings, rows), 9u);
   EXPECT_EQ(rows[0], SettingRow::DaysBack);
   EXPECT_EQ(rows[1], SettingRow::DaysAhead);
   EXPECT_EQ(rows[2], SettingRow::AgendaTasks);
@@ -42,11 +42,12 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   EXPECT_EQ(rows[5], SettingRow::TimelineNotebooks);
   EXPECT_EQ(rows[6], SettingRow::AgendaCategories);
   EXPECT_EQ(rows[7], SettingRow::ShowWeather);
+  EXPECT_EQ(rows[8], SettingRow::WeatherAhead);
   // Fixed: turning a row off moves nothing.
   settings.home.timeline.birthdays = false;
   SettingRow again[kMaxSettingRows];
-  ASSERT_EQ(settingRows(SettingsPage::AgendaView, settings, again), 8u);
-  EXPECT_TRUE(std::equal(rows, rows + 8, again));
+  ASSERT_EQ(settingRows(SettingsPage::AgendaView, settings, again), 9u);
+  EXPECT_TRUE(std::equal(rows, rows + 9, again));
   settings.home.timeline.birthdays = true;
   EXPECT_EQ(settingChoiceCount(SettingRow::AgendaCategories), 0u);  // opens the Categories page
   ASSERT_EQ(settingRows(SettingsPage::AgendaCategories, settings, rows), 4u);
@@ -80,6 +81,12 @@ TEST(PimSettingsRows, WeatherRows) {
   EXPECT_EQ(settingChoice(SettingRow::ShowWeather, settings), 0);
   EXPECT_EQ(applySettingChoice(SettingRow::ShowWeather, 1, settings), kAreaHome);
   EXPECT_FALSE(settings.home.timeline.weatherHeaders);
+  // The Agenda's weather line: 3 hours ahead unless chosen (owner 2026-12-18).
+  EXPECT_EQ(settings.home.timeline.weatherAheadHours, 3);
+  EXPECT_EQ(settingChoiceCount(SettingRow::WeatherAhead), kWeatherAheadChoiceCount);
+  EXPECT_EQ(kWeatherAheadChoices[settingChoice(SettingRow::WeatherAhead, settings)], 3);
+  EXPECT_EQ(applySettingChoice(SettingRow::WeatherAhead, 0, settings), kAreaHome);
+  EXPECT_EQ(settings.home.timeline.weatherAheadHours, 0);
   EXPECT_EQ(settingChoiceCount(SettingRow::WeatherPlaces), 0);
   // Source: On (this device) or Off; On keeps a hub source.
   EXPECT_EQ(settingChoice(SettingRow::WeatherSource, settings), 0);
