@@ -169,6 +169,7 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 21.4 Tasks: New opens a task at once; Details per D40 (Week today, Priority 1-5, Every X day, date picker for Other date); labelled task view with Priority 1-5 and no Done/Skip; tapping a field edits it; verify PC tests for the due-date and repeat choices and the task scenarios in the emulator; the view pages with Previous and Next when its content runs over (from 19.5)
 - [x] 21.5 Events: Details per D40, Event time popup (date through the date picker, start and end), labelled view, tapping an event edits it; verify the "Event view layout" scenarios, including moving an event to another day; the view pages with Previous and Next when its content runs over (from 19.5)
 - [x] 21.6 Contacts: Details field list, labelled view, the letter-group index with #0; verify PC tests for grouping and the "Choosing a group" scenario
+- [x] 21.7 Modify link offers Edit linked item, Edit link and Remove link; Edit link opens the link search on the old item's tab and links the chosen item in its place (owner 2026-12-18); verify the "Editing a linked item" and "Changing a link" scenarios in the emulator
 
 ## 22. Selection, word-strip actions, Share and Look Up (D40; replaces group 18; approved 2026-12-15)
 

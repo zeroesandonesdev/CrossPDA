@@ -2,6 +2,26 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-18 (Modify link: Edit linked item and Edit link)
+
+- Owner request: editing a link should offer to edit the linked item or to
+  change the link itself, through the same search as choosing a link.
+- Modify link now has Edit linked item (opens the item, the old "Edit
+  link"), Edit link (link search on the old item's tab; the chosen item is
+  linked in place of the old one) and Remove link, the removing choice
+  last. New link is made before the old one is removed, so a failure keeps
+  a link. Added as task 21.7 with a "Changing a link" scenario.
+- Built by the main agent (small change); read-only review found no bugs.
+- Emulator on "Fix fence": note link replaced, task link search opened on
+  Tasks, Back kept the link, Edit linked item opened the item. SD card
+  backed up in full (the owner's store had grown since the last backup)
+  and restored to an exact match.
+- 1,998 PC tests pass; i18n gate OK; default 5,454,749 B (unchanged);
+  x4pro 5,982,234 B (+456 B).
+- clang-format -g also rewraps older unformatted lines in
+  PimRecordScreen.{h,cpp}; those hunks were left out to keep the diff to
+  the change.
+
 ## 2026-12-18 (pim-apps-ui group 27 part 2: Highlights, book popup)
 
 - Built by a forked agent. Highlights read the existing clipping files in

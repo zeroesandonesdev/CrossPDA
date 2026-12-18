@@ -359,26 +359,39 @@ void PimRecordScreen::linkHere(const pim::RecordId& chosen) {
   reload();
 }
 
-// Spec "Removing a link", "Editing a linked item".
+// Spec "Removing a link", "Editing a linked item", "Changing a link".
 void PimRecordScreen::modifyLink(const pim::RecordId& id, const uint8_t role) {
-  const char* options[] = {tr(STR_PIM_REMOVE_LINK), tr(STR_PIM_EDIT_LINK)};
-  showOptions(tr(STR_PIM_MODIFY_LINK), options, 2, 0, [this, id, role](const int choice) {
+  const char* options[] = {tr(STR_PIM_EDIT_LINKED_ITEM), tr(STR_PIM_EDIT_LINK), tr(STR_PIM_REMOVE_LINK)};
+  showOptions(tr(STR_PIM_MODIFY_LINK), options, 3, 0, [this, id, role](const int choice) {
     if (choice == 0) {
+      openLinked(id, role);  // its view edits each field with a tap
+    } else if (choice == 1) {
+      chooseItem(tr(STR_PIM_EDIT_LINK), 0, [this, id](const pim::RecordId& chosen) { replaceLink(id, chosen); }, role);
+    } else if (choice == 2) {
       if (!PIM_SERVICE.isOpen() || !pim::ui::unlinkItems(PIM_SERVICE.store(), item, id)) {
         LOG_ERR("PIM", "Link not removed");
       }
       reload();
-    } else if (choice == 1) {
-      openLinked(id, role);  // its view edits each field with a tap
     }
   });
 }
 
+// Linked first, so a failure keeps the old link.
+void PimRecordScreen::replaceLink(const pim::RecordId& old, const pim::RecordId& chosen) {
+  if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().attach(item, chosen)) {
+    LOG_ERR("PIM", "Not linked");
+  } else if (!pim::ui::unlinkItems(PIM_SERVICE.store(), item, old)) {
+    LOG_ERR("PIM", "Link not removed");
+  }
+  reload();
+}
+
 void PimRecordScreen::chooseItem(const char* title, const uint8_t roles,
-                                 std::function<void(const pim::RecordId&)> onChosen) {
+                                 std::function<void(const pim::RecordId&)> onChosen, const uint8_t startRole) {
   if (!PIM_SERVICE.isOpen()) return;
   auto chosen = std::make_shared<pim::RecordId>();
-  auto search = makeUniqueNoThrow<LinkSearchScreen>(renderer, mappedInput, appSlot(), title, item, roles, chosen);
+  auto search = makeUniqueNoThrow<LinkSearchScreen>(renderer, mappedInput, appSlot(), title, item, roles, chosen, true,
+                                                    startRole);
   if (!search) {
     LOG_ERR("PIM", "OOM: link search");
     return;

@@ -2057,8 +2057,10 @@ to note gives back a few labels.
 - Link: New (New note, New task, New event) creates the item linked to the
   open one, in its notebook, and opens it; Existing opens the link search
   with all four tabs. D32's role-suited actions and Add note go.
-- A long press on a linked item opens "Modify link": Remove link (the item
-  is kept) and Edit link (opens the linked item for editing; Back returns).
+- A long press on a linked item opens "Modify link": Edit linked item
+  (opens it for editing; Back returns), Edit link (the link search, on the
+  item's tab; the item chosen is linked in its place; owner 2026-12-18) and
+  Remove link (the item is kept).
 - Views show labelled fields, and tapping a field opens its editor straight
   away. Task view: Title, Due (Next when repeating), Repeat, Category,
   Priority as 1 2 3 4 5 with the current marked, subtasks, linked items; no

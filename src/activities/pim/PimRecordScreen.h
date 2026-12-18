@@ -309,13 +309,18 @@ class PimRecordScreen : public PimScreen {
   // Link, New: New note, New task or New event, made in the record's
   // notebook, linked to it and opened.
   void newLinked();
-  // Modify link: Remove link (both items kept) or Edit link (opens it).
+  // Modify link: Edit linked item (opens it), Edit link (links another item
+  // in its place) or Remove link (both items kept).
   void modifyLink(const pim::RecordId& id, uint8_t role);
+  // Links `chosen` to this record, then removes the link to `old`.
+  void replaceLink(const pim::RecordId& old, const pim::RecordId& chosen);
   // Links `chosen` to this record and shows it.
   void linkHere(const pim::RecordId& chosen);
   // The link search screen (D36) for items with one of `roles` (0: any,
   // with tabs) that can be linked; `onChosen` runs with the item tapped.
-  void chooseItem(const char* title, uint8_t roles, std::function<void(const pim::RecordId&)> onChosen);
+  // `startRole`: with tabs, the tab shown first.
+  void chooseItem(const char* title, uint8_t roles, std::function<void(const pim::RecordId&)> onChosen,
+                  uint8_t startRole = 0);
   static void onLinkedEvent(const freeink::ui::ActionEvent& event, void* user);
   // The ticked days, re-shown after each tick until Done.
   // `focus`: the line focused first (the day just ticked, when shown again).

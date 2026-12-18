@@ -36,13 +36,20 @@ const char* tabLabel(const uint8_t role) {
 
 LinkSearchScreen::LinkSearchScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, const pim::ui::AppSlot app,
                                    const char* heading, const pim::RecordId& record, const uint8_t roles,
-                                   std::shared_ptr<pim::RecordId> choice, const bool leaveOutLinked)
+                                   std::shared_ptr<pim::RecordId> choice, const bool leaveOutLinked,
+                                   const uint8_t startRole)
     : PimScreen("PimLinkSearch", renderer, mappedInput, app),
       record(record),
       roles(roles),
       leaveOutLinked(leaveOutLinked),
       choice(std::move(choice)) {
   snprintf(this->heading, sizeof(this->heading), "%s", heading);
+  for (size_t i = 0; roles == 0 && i < std::size(kTabRoles); ++i) {
+    if (startRole & kTabRoles[i]) {
+      tab = static_cast<uint8_t>(i);
+      break;
+    }
+  }
 }
 
 uint8_t LinkSearchScreen::tabRole() const { return roles != 0 ? roles : kTabRoles[tab]; }

@@ -16,9 +16,10 @@ class LinkSearchScreen final : public PimScreen {
  public:
   // `roles` 0: all four tabs, starting on Notes; one role: only its tab.
   // `leaveOutLinked` false: only `record` itself is left out (Share, Add to).
+  // `startRole`: with all four tabs, the tab shown first (0: Notes).
   LinkSearchScreen(GfxRenderer& renderer, MappedInputManager& mappedInput, pim::ui::AppSlot app, const char* heading,
                    const pim::RecordId& record, uint8_t roles, std::shared_ptr<pim::RecordId> choice,
-                   bool leaveOutLinked = true);
+                   bool leaveOutLinked = true, uint8_t startRole = 0);
 
  protected:
   const char* title() const override { return heading; }

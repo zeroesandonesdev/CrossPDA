@@ -59,7 +59,7 @@ A Details action SHALL open a menu of the item's settings, saving each choice at
 - **THEN** Sam's view shows "Work:" with that number
 
 ### Requirement: Linked items are on the view, never in a menu
-A record's view SHALL list every item linked to it in either direction, each marked with its main role and opening with one tap. When there are more than three, the view SHALL show the first two and a row "N more linked items" that opens a list of all of them. A long press on a linked item SHALL open a Modify link popup with Remove link and Edit link.
+A record's view SHALL list every item linked to it in either direction, each marked with its main role and opening with one tap. When there are more than three, the view SHALL show the first two and a row "N more linked items" that opens a list of all of them. A long press on a linked item SHALL open a Modify link popup with Edit linked item, Edit link and Remove link. Edit link SHALL open the link search on the linked item's tab, and the item chosen SHALL be linked in place of the old one (owner, 2026-12-18).
 
 #### Scenario: Seen from the note
 - **GIVEN** "Fencing ideas" is attached to "Fix fence"
@@ -73,8 +73,13 @@ A record's view SHALL list every item linked to it in either direction, each mar
 
 #### Scenario: Editing a linked item
 - **GIVEN** task "Fix fence" lists event "Buy posts"
-- **WHEN** "Buy posts" is long-pressed and Edit link is chosen
+- **WHEN** "Buy posts" is long-pressed and Edit linked item is chosen
 - **THEN** "Buy posts" opens for editing, and Back returns to the task
+
+#### Scenario: Changing a link
+- **GIVEN** task "Fix fence" lists event "Buy posts", and event "Buy paint" exists
+- **WHEN** "Buy posts" is long-pressed, Edit link is chosen and "Buy paint" is tapped in the search
+- **THEN** the task lists "Buy paint" instead of "Buy posts", and both events still exist
 
 ### Requirement: Record action bar
 Every record view SHALL show an always-visible action bar with Back, New, Delete and Details. New SHALL create a new item in the app the record was opened from and in the record's notebook, except that New on a task opened from Tasks SHALL create a subtask of it. Delete SHALL ask for confirmation first (see "Deleting asks for confirmation and names the effect"). Link SHALL be in Details. While text is selected in the view (see pim-text-entry "Selecting text"), the bar SHALL show Back, Copy, Share and Look Up instead, and a tap on the view's content SHALL only end the selection, without acting on what was tapped (owner, 2026-12-15).
