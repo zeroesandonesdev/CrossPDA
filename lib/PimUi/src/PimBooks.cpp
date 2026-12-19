@@ -198,4 +198,13 @@ bool numberedFileName(const char* entry, const unsigned n, char* out, const size
   return written > 0 && static_cast<size_t>(written) < size;
 }
 
+CoverGrid coverGrid(const int16_t width, const int16_t height) {
+  CoverGrid grid;
+  grid.columns = static_cast<uint8_t>(std::max(1, std::min(8, width / kCoverCellMinWidth)));
+  grid.rows = static_cast<uint8_t>(std::max(1, std::min(8, height / kCoverCellMinHeight)));
+  // Pages need room for Earlier, a book and "N more" (pim::ui::agendaPart).
+  if (grid.columns * grid.rows < kMinCoverCells) grid.columns = static_cast<uint8_t>(kMinCoverCells / grid.rows);
+  return grid;
+}
+
 }  // namespace pim::ui

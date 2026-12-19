@@ -2,16 +2,24 @@
 
 #include "LibraryScreen.h"
 
+#include <Bitmap.h>
+#include <Epub.h>
+#include <FsHelpers.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <LibraryBuilder.h>
 #include <LibraryFormat.h>
 #include <Logging.h>
+#include <Memory.h>
 #include <PimAgenda.h>
+#include <Txt.h>
 #include <Utf8.h>
+#include <Xtc.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <functional>
+#include <string_view>
 
 #include "CrossPointSettings.h"
 #include "PimNavigation.h"
@@ -28,6 +36,24 @@ namespace {
 
 enum LibraryAction : uint8_t { kSync, kSearch };
 constexpr uint8_t kRuleWidth = 2;
+// Covers view. One thumbnail height, so each book's cover is made once and
+// drawn at its size (rescaling a dithered thumbnail aliases badly).
+constexpr int16_t kThumbHeight = 200;
+constexpr int16_t kCellPad = 6;
+constexpr int16_t kTitleLines = 2;
+constexpr uint8_t kMaxFailed = 64;
+
+// Books whose cover could not be made, by path hash, until restart: making
+// one can take a second or more, so a book without one isn't tried on every
+// visit. PSRAM; at most kMaxFailed entries (512 B).
+pim::PVector<size_t>& failedCovers() {
+  static pim::PVector<size_t> failed;
+  return failed;
+}
+
+size_t pathHash(const pim::PString& path) {
+  return std::hash<std::string_view>{}(std::string_view(path.c_str(), path.size()));
+}
 
 LibraryView viewOf(const int64_t anchor) {
   const auto view = static_cast<uint8_t>(anchor & 0xFF);
@@ -55,10 +81,130 @@ const char* LibraryScreen::actionLabel(const uint8_t index) const {
   return index == kSync ? tr(STR_PIM_SYNC) : tr(STR_SEARCH);
 }
 
+const char* LibraryScreen::pickerLabel() const { return covers ? tr(STR_PIM_VIEW_COVERS) : tr(STR_PIM_VIEW_LIST); }
+
+// One tap switches, keeping the first book shown on screen. A failed save
+// still switches; the next switch tries again.
+void LibraryScreen::onNotebookPicker() {
+  app.clearTapFlash();
+  {
+    RenderLock lock;
+    covers = !covers;
+  }
+  pim::ui::ItemSettings items = PIM_SERVICE.settings().items;
+  items.libraryCovers = covers;
+  if (!PIM_SERVICE.setItems(items)) LOG_ERR("PIM", "Library view not saved");
+  const uint8_t size = perPage();
+  uint16_t wanted = 0;
+  for (;;) {
+    const pim::ui::AgendaPart at = pim::ui::agendaPart(rows.size(), size, wanted);
+    if (pageFirst < at.first + at.count || at.more == 0) break;
+    ++wanted;
+  }
+  showPart(wanted);
+}
+
+uint8_t LibraryScreen::perPage() const {
+  if (!covers) return rowsPerPage();
+  const pim::ui::CoverGrid cells = grid();
+  return static_cast<uint8_t>(cells.columns * cells.rows);
+}
+
+pim::ui::CoverGrid LibraryScreen::grid() const {
+  const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
+                                                    static_cast<int16_t>(renderer.getScreenHeight()));
+  return pim::ui::coverGrid(frame.content.width, static_cast<int16_t>(frame.content.height - reservedBottom()));
+}
+
 void LibraryScreen::onEnterScreen() {
   PimListScreen::onEnterScreen();
+  {
+    RenderLock lock;
+    covers = PIM_SERVICE.settings().items.libraryCovers;  // before the first page is read
+  }
   app.on(kViewAction, &LibraryScreen::onViewEvent, this);
   openIndex(false);
+}
+
+void LibraryScreen::loop() {
+  PimListScreen::loop();
+  // Not while leaving or over a popup: making a cover holds the screen a
+  // second or more, which would delay the change or eat a short press.
+  if (activityManager.hasPendingChange() || popupShown()) return;
+  makeNextCover();
+}
+
+void LibraryScreen::findCover(PageRow& row) {
+  // As CrossPoint's home (HomeActivity::loadGridCover): the book object only
+  // derives its cache path here, one at a time on the heap (EPUB and XTC
+  // objects exceed the task stack), freed before returning.
+  row.cover = Cover::None;
+  if (row.path.empty()) return;
+  const std::string path(row.path.c_str(), row.path.size());
+  std::string thumb;
+  if (FsHelpers::hasReflowableBookExtension(path)) {
+    // A text book has a cover only from an image beside it; looked for when made.
+    auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
+    if (!epub) return;
+    thumb = epub->getThumbBmpPath(kThumbHeight);
+  } else if (FsHelpers::hasXtcExtension(path)) {
+    auto xtc = makeUniqueNoThrow<Xtc>(path, "/.crosspoint");
+    if (!xtc) return;
+    thumb = xtc->getThumbBmpPath(kThumbHeight);
+  } else {
+    return;  // no cover in this format
+  }
+  row.thumb = thumb.c_str();
+  if (Storage.exists(thumb.c_str())) {
+    row.cover = Cover::Ready;  // an empty file marks "no cover": drawn as the title box
+    return;
+  }
+  const pim::PVector<size_t>& failed = failedCovers();
+  if (std::find(failed.begin(), failed.end(), pathHash(row.path)) != failed.end()) return;
+  row.cover = Cover::Unknown;
+}
+
+void LibraryScreen::makeNextCover() {
+  if (!covers || !rowsReady()) return;
+  size_t at = 0;
+  while (at < page.size() && page[at].cover != Cover::Unknown) ++at;
+  if (at == page.size()) return;
+  const std::string path(page[at].path.c_str(), page[at].path.size());
+  bool made = false;
+  {
+    // The card to itself while the cover is made, as the library walk: the
+    // render task's SD fonts read it while drawing. A second or so.
+    RenderLock lock;
+    if (FsHelpers::hasReflowableBookExtension(path)) {
+      auto epub = makeUniqueNoThrow<Epub>(path, "/.crosspoint");
+      if (!epub) {
+        LOG_ERR("PIM", "OOM: Library cover");
+      } else if (Txt::isTxtOrMd(path)) {
+        const std::string companion = Txt::findCompanionCoverImage(path);
+        if (!companion.empty()) {
+          epub->setupCacheDir();
+          made = Txt::convertCoverImageToBmp(companion, epub->getThumbBmpPath(kThumbHeight), kThumbHeight);
+        }
+      } else {
+        made = epub->generateThumbBmpFromSource(kThumbHeight);
+      }
+    } else if (FsHelpers::hasXtcExtension(path)) {
+      auto xtc = makeUniqueNoThrow<Xtc>(path, "/.crosspoint");
+      if (!xtc) {
+        LOG_ERR("PIM", "OOM: Library cover");
+      } else if (xtc->load()) {
+        made = xtc->generateThumbBmp(kThumbHeight);
+      }
+    }
+    made = made && Storage.exists(page[at].thumb.c_str());
+    page[at].cover = made ? Cover::Ready : Cover::None;
+  }
+  if (!made) {
+    pim::PVector<size_t>& failed = failedCovers();
+    if (failed.size() >= kMaxFailed) failed.erase(failed.begin());
+    failed.push_back(pathHash(page[at].path));
+  }
+  requestUpdate();
 }
 
 void LibraryScreen::onExit() {
@@ -194,7 +340,7 @@ void LibraryScreen::setRows(pim::PVector<LibraryRow>&& loaded, const uint16_t wa
 }
 
 void LibraryScreen::showPart(const uint16_t wanted) {
-  const uint8_t perPage = rowsPerPage();
+  const uint8_t perPage = this->perPage();
   pim::ui::AgendaPart at = pim::ui::agendaPart(rows.size(), perPage, wanted);
   // agendaPart() stops at the last page; count which one that is.
   uint16_t shown = 0;
@@ -205,12 +351,14 @@ void LibraryScreen::showPart(const uint16_t wanted) {
   for (size_t i = at.first; i < at.first + at.count; ++i) {
     PageRow row;
     if (!readRow(rows[i], row, text)) LOG_ERR("PIM", "Library row %u not read", static_cast<unsigned>(i));
+    if (covers) findCover(row);
     loaded.push_back(std::move(row));
   }
   {
     RenderLock lock;
     page.swap(loaded);
     part = shown;
+    pageFirst = at.first;
     earlier = at.earlier;
     moreText[0] = '\0';
     if (at.more > 0) snprintf(moreText, sizeof(moreText), tr(STR_PIM_MORE_FORMAT), static_cast<unsigned>(at.more));
@@ -332,7 +480,12 @@ void LibraryScreen::onAction(const uint8_t action) {
 }
 
 void LibraryScreen::buildContent(UiScreen& screen, const fui::Rect content) {
-  PimListScreen::buildContent(screen, content);
+  if (covers && listCount() > 0) {
+    buildCovers(screen, fui::Rect{content.x, content.y, content.width,
+                                  static_cast<int16_t>(content.height - reservedBottom())});
+  } else {
+    PimListScreen::buildContent(screen, content);
+  }
   // The view row: the four views across the full width.
   const fui::Rect row{content.x, static_cast<int16_t>(content.bottom() - pim::ui::kMinTouchSize), content.width,
                       pim::ui::kMinTouchSize};
@@ -361,6 +514,93 @@ void LibraryScreen::buildContent(UiScreen& screen, const fui::Rect content) {
                                     static_cast<int16_t>(row.height - kRuleWidth)});
   }
   screen.target().fill(fui::Rect{row.x, row.y, row.width, kRuleWidth}, fui::Paint::solid(fui::Color::Black));
+}
+
+void LibraryScreen::buildCovers(UiScreen& screen, const fui::Rect area) {
+  const fui::ThemeTokens& theme = screen.theme();
+  fui::DrawTarget& target = screen.target();
+  const pim::ui::CoverGrid cells = grid();
+  fui::StyleSet styles;  // as the Launcher's tiles: grey while pressed, drawn over below
+  styles.explicitlySet = true;
+  styles.normal.foreground = fui::Paint::solid(fui::Color::Black);
+  styles.active.background = fui::Paint::solid(fui::Color::LightGray);
+  styles.active.foreground = styles.normal.foreground;
+  fui::TextStyle titleStyle = theme.smallText;
+  titleStyle.align = fui::TextAlign::Center;
+  titleStyle.maxLines = kTitleLines;
+  const int16_t titleHeight = static_cast<int16_t>(target.lineHeight(titleStyle.font) * kTitleLines);
+  fui::TextStyle boxStyle = theme.bodyText;
+  boxStyle.align = fui::TextAlign::Center;
+  boxStyle.maxLines = 6;
+  const int16_t bodyLine = target.lineHeight(boxStyle.font);
+  const uint32_t count = std::min<uint32_t>(listCount(), static_cast<uint32_t>(cells.columns) * cells.rows);
+  for (uint32_t i = 0; i < count; ++i) {
+    const auto column = static_cast<int16_t>(i % cells.columns);
+    const auto line = static_cast<int16_t>(i / cells.columns);
+    const auto x = static_cast<int16_t>(area.x + area.width * column / cells.columns);
+    const auto right = static_cast<int16_t>(area.x + area.width * (column + 1) / cells.columns);
+    const auto y = static_cast<int16_t>(area.y + area.height * line / cells.rows);
+    const auto bottom = static_cast<int16_t>(area.y + area.height * (line + 1) / cells.rows);
+    const fui::Rect cell{x, y, static_cast<int16_t>(right - x), static_cast<int16_t>(bottom - y)};
+    fui::ButtonProps button;  // the cell's tap; a book cell's value is its row, as the list's
+    button.action = kRowAction;
+    button.value = static_cast<int16_t>(i);
+    button.styles = styles;
+    button.borderEdges = fui::EdgesNone;
+    button.minTouchSize = pim::ui::kMinTouchSize;
+    screen.button(button, cell);
+    const fui::Rect inner{static_cast<int16_t>(cell.x + kCellPad), static_cast<int16_t>(cell.y + kCellPad),
+                          static_cast<int16_t>(cell.width - kCellPad * 2),
+                          static_cast<int16_t>(cell.height - kCellPad * 2)};
+    const fui::Rect middle{inner.x, static_cast<int16_t>(inner.y + (inner.height - bodyLine) / 2), inner.width,
+                           bodyLine};
+    // Earlier and "N more" turn the page, as the list's rows do.
+    uint32_t book = i;
+    if (earlier) {
+      if (i == 0) {
+        target.text(middle, tr(STR_PIM_EARLIER), boxStyle);
+        continue;
+      }
+      book = i - 1;
+    }
+    if (book >= page.size()) {
+      target.text(middle, moreText, boxStyle);
+      continue;
+    }
+    const PageRow& row = page[book];
+    const char* title = row.title.empty() ? tr(STR_LIBRARY_UNKNOWN_TITLE) : row.title.c_str();
+    const fui::Rect coverBox{inner.x, inner.y, inner.width, static_cast<int16_t>(inner.height - titleHeight - 4)};
+    bool drawn = false;
+    if (row.cover == Cover::Ready) {
+      HalFile file;
+      if (Storage.openFileForRead("PIM", row.thumb.c_str(), file)) {
+        Bitmap bitmap(file);
+        if (bitmap.parseHeaders() == BmpReaderError::Ok && bitmap.getWidth() > 0 && bitmap.getHeight() > 0) {
+          // As drawBitmap fits it: scaled down by the smaller ratio, never up,
+          // so the frame and the centring match the drawn image.
+          const float scale = std::min({1.0f, static_cast<float>(coverBox.width) / bitmap.getWidth(),
+                                        static_cast<float>(coverBox.height) / bitmap.getHeight()});
+          const int width = std::max(1, static_cast<int>(bitmap.getWidth() * scale));
+          const int height = std::max(1, static_cast<int>(bitmap.getHeight() * scale));
+          const int left = coverBox.x + (coverBox.width - width) / 2;
+          renderer.drawBitmap(bitmap, left, coverBox.y, width, height);
+          renderer.drawRect(left, coverBox.y, width, height);
+          drawn = true;
+        }
+      }
+    }
+    if (drawn) {
+      target.text(fui::Rect{inner.x, static_cast<int16_t>(inner.bottom() - titleHeight), inner.width, titleHeight},
+                  title, titleStyle);
+      continue;
+    }
+    // No cover (yet): a box with the title, the cell's full height.
+    renderer.drawRect(inner.x, inner.y, inner.width, inner.height);
+    const auto textTop = static_cast<int16_t>(inner.y + inner.height / 3);
+    target.text(fui::Rect{static_cast<int16_t>(inner.x + 4), textTop, static_cast<int16_t>(inner.width - 8),
+                          static_cast<int16_t>(inner.bottom() - 4 - textTop)},
+                title, boxStyle);
+  }
 }
 
 void LibraryScreen::onViewEvent(const fui::ActionEvent& event, void* user) {

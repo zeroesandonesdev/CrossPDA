@@ -104,4 +104,17 @@ PVector<uint16_t> highlightOrder(const PVector<HighlightPlace>& places);
 // `size` bytes with its terminator.
 bool numberedFileName(const char* entry, unsigned n, char* out, size_t size);
 
+// The Library's Covers view (pim-apps-ui 30.5): as many columns and rows as
+// fit cells of at least kCoverCellMinWidth x kCoverCellMinHeight px in a
+// `width` x `height` area, at least one of each, and at least kMinCoverCells
+// cells (narrower columns then).
+constexpr int16_t kCoverCellMinWidth = 150;
+constexpr int16_t kCoverCellMinHeight = 250;
+constexpr uint8_t kMinCoverCells = 3;
+struct CoverGrid {
+  uint8_t columns = 1;
+  uint8_t rows = 1;
+};
+CoverGrid coverGrid(int16_t width, int16_t height);
+
 }  // namespace pim::ui

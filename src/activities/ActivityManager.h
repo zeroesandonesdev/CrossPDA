@@ -111,6 +111,10 @@ class ActivityManager {
 #if CROSSPDA_PIM
   // An organiser screen is in front.
   bool isOrganiserShown() const;
+#if CROSSPDA_PIM
+  // An activity change is queued for the next loop (loop task).
+  bool hasPendingChange() const { return pendingAction != PendingAction::None; }
+#endif
 #endif
 
   // This will move current activity to stack instead of deleting it

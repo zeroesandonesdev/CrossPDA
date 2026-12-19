@@ -2,6 +2,26 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-19 (Group 30: Library Covers, 30.5; group 30 complete)
+
+- Owner request: a List / Covers view chip at the top right of Library. Owner answer: covers for unopened books are made for the page shown and cached.
+- Built by a forked agent:
+  - The chip is saved in area 9 tag 5.
+  - A 3x2 grid uses CrossPoint's `thumb_200.bmp`, made one per loop pass.
+  - A box with the title shows until a cover is ready.
+- The read-only review found no blockers. Fixed:
+  - no cover making while leaving or with a popup open;
+  - a tight frame on scaled covers;
+  - at least 3 cells, so "N more" stays reachable.
+- Emulator, seen working:
+  - the chip toggles;
+  - title boxes;
+  - a test EPUB's cover is made and shown;
+  - a tap opens the book and Back returns to Covers.
+- SD card restored exactly (test book and its cache removed).
+- Checks: 2,029 PC tests, the i18n gate and openspec validate pass. X4 build unchanged; x4pro 5,999,414 B.
+- Open: landscape and square-cover look on the device.
+
 ## 2026-12-19 (Group 30: one note screen, 30.6)
 
 - Owner request: a new note opens one screen where the title and body are both editable, with background guide labels. Owner answer: the same screen for existing notes.

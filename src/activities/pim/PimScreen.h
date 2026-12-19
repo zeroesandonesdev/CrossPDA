@@ -141,6 +141,8 @@ class PimScreen : public Activity, protected UiAppHost {
   // The choice popup itself, for code that drives an OptionPopup (CrossPoint's
   // settings rows). Create it before the screen is shown.
   OptionPopup& choicePopup();
+  // Whether a choice popup is open over this screen (loop task).
+  bool popupShown() const { return popup && popup->isActive(); }
   // A Cancel (or `cancelLabel`) / `confirmLabel` popup with a wrapped
   // message of up to six lines; `onConfirm` runs on the loop task.
   void confirmAction(const char* title, const char* message, const char* confirmLabel, std::function<void()> onConfirm,

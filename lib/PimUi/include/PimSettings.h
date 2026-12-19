@@ -201,6 +201,7 @@ struct ItemSettings {
   bool highlightsToNotebook = false;
   bool highlightPerBook = true;  // false: a note per highlight
   RecordId highlightNotebook{};  // zero: the default notebook
+  bool libraryCovers = false;    // the Library shows covers, not a list (tag 5)
   PVector<RawField> unknown;
 };
 

@@ -32,6 +32,15 @@ The Library SHALL use the organiser's status strip, a view row of Recent, Title,
 - **WHEN** Author is tapped in the Library's view row
 - **THEN** the books are listed by author
 
+### Requirement: Library covers view
+The Library's title row SHALL have a chip at the right, like the category chip in other apps, reading List or Covers. One tap SHALL switch between the list and a grid of covers, and the choice SHALL be kept. The grid SHALL show each book's cover with its title under it. A book without a cover yet SHALL show a box with its title. Covers missing from the cache SHALL be made one at a time after the page is shown, and cached as the reader's covers are. The view row, the action bar and paging SHALL work the same in both views.
+
+#### Scenario: Covers view
+- **WHEN** the user taps List in the Library's title row
+- **THEN** the chip reads Covers and the page shows a grid of covers with titles, three across in portrait
+- **AND** a book never opened shows a box with its title until its cover is made, then its cover
+- **AND** the Library opens in Covers the next time
+
 ### Requirement: Bookmarks screen
 Bookmarks SHALL list bookmarks grouped by book title, newest first, each with its page ("Pg. 12") and date, with Back, Previous and Next and the app strip. A long press on a bookmark SHALL offer Delete. From a book's menu, it SHALL list that book's bookmarks only.
 

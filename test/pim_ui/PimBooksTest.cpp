@@ -224,3 +224,17 @@ TEST(PimBooks, NumberedFileName) {
   EXPECT_STREQ(out, ".epub (2)");
   EXPECT_FALSE(numberedFileName("a long name.epub", 10, out, 12));
 }
+
+// pim-apps-ui 30.5: 3 x 2 covers in the portrait content area (480 x 536),
+// at least three cells however small the area.
+TEST(PimBooks, CoverGridFitsTheArea) {
+  CoverGrid portrait = coverGrid(480, 536);
+  EXPECT_EQ(portrait.columns, 3);
+  EXPECT_EQ(portrait.rows, 2);
+  CoverGrid landscape = coverGrid(800, 216);
+  EXPECT_EQ(landscape.columns, 5);
+  EXPECT_EQ(landscape.rows, 1);
+  CoverGrid tiny = coverGrid(10, 10);  // three cells: Earlier, a book, "N more"
+  EXPECT_EQ(tiny.columns, 3);
+  EXPECT_EQ(tiny.rows, 1);
+}

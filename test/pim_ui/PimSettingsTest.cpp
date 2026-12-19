@@ -327,6 +327,22 @@ TEST(PimSettings, HighlightsToNotebookRoundTrip) {
   EXPECT_FALSE(decodeItems(bad).highlightsToNotebook);
 }
 
+// Area 9 tag 5, the Library's view (pim-apps-ui 30.5): List by default, not written then.
+TEST(PimSettings, LibraryCoversRoundTrip) {
+  ItemSettings items;
+  EXPECT_FALSE(items.libraryCovers);
+  items.libraryCovers = true;
+  const PVector<RawField> fields = encodeItems(items);
+  ASSERT_EQ(fields.size(), 1u);
+  EXPECT_EQ(fields[0].tag, 5);
+  EXPECT_TRUE(decodeItems(fields).libraryCovers);
+  EXPECT_TRUE(decodeItems(fields).unknown.empty());
+  PVector<RawField> bad(1);
+  bad[0].tag = 5;
+  bad[0].value.assign(1, 2);  // out of range: List
+  EXPECT_FALSE(decodeItems(bad).libraryCovers);
+}
+
 TEST(PimSettings, TypingRoundTripsAndChecksTheListName) {
   const TypingSettings defaults;
   EXPECT_EQ(defaults.wordList, "en-GB");
