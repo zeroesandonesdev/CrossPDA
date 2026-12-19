@@ -70,6 +70,24 @@ While editing, a formatting row SHALL be shown above the word suggestions, with 
 - **WHEN** Underline is tapped
 - **THEN** it is no longer underlined and the `<u>` tags are removed
 
+### Requirement: One note screen for title and body
+New and existing notes SHALL be typed on one screen with a Title line above a Body area, divided by a line, with the keyboard below (owner, 2026-12-18; design D42). While empty, each field SHALL show a grey guide, "Title" and "Body". Tapping a field SHALL put the caret there, and typing SHALL go into it. Enter in the title SHALL move to the body. OK SHALL save the title and the body; Back SHALL leave the note as it was. A new note's title SHALL NOT be taken from its first line. A note with neither a title nor body text SHALL NOT be made; a note with a body and no title SHALL be saved untitled.
+
+#### Scenario: New note
+- **WHEN** New is tapped in Notes
+- **THEN** the note screen opens with the caret in the empty Title line, showing the grey guides "Title" and "Body"
+- **WHEN** "Shopping" is typed, the Body guide is tapped and "milk" is typed, then OK
+- **THEN** a note titled "Shopping" with the body "milk" is made
+
+#### Scenario: Editing a note's title from its view
+- **GIVEN** a note titled "Fencing plan" is open in its view
+- **WHEN** its title is tapped
+- **THEN** the note screen opens with the caret in the title and the body below it
+
+#### Scenario: Nothing typed
+- **WHEN** a new note is opened and OK is tapped without typing
+- **THEN** no note is made
+
 ### Requirement: Selecting text
 In the editor and in item views, a long press on a word SHALL highlight it with a handle at each end, and dragging either handle SHALL extend the selection. The selection and its handles SHALL look as they do in a book: a light grey band that keeps the text black, and a drop-shaped handle under each end. In an item view a long press on another word of the same block SHALL also extend the selection to it; a selection SHALL stay within one block: the title, one labelled value, or the notes. With a Bluetooth keyboard, Shift with the arrow keys SHALL select, and Ctrl+B, Ctrl+I and Ctrl+U SHALL apply Bold, Italic and Underline.
 

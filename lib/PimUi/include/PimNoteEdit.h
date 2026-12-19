@@ -18,6 +18,10 @@ constexpr size_t kTitleEditMax = 120;
 // the title was cut, the body keeps the whole text. Nothing typed gives an
 // empty title.
 void noteFromEditor(const char* text, size_t length, PString& title, PString& body);
+// The note screen's result (design D42): the title, a newline, then the
+// body. The title is trimmed; the body is kept as typed. False if neither
+// has any text, so no note is made.
+bool noteFromScreen(const char* text, size_t length, PString& title, PString& body);
 // A title typed in Edit > Title, trimmed; false (and `title` unchanged) if
 // nothing is left, so a note keeps its title.
 bool titleFromTyping(const char* text, size_t length, PString& title);

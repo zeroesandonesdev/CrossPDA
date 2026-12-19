@@ -39,11 +39,15 @@
 // number pad (digits, "+", space); a date field gets a number pad whose
 // digits fill the date order's pattern, returned as typed ("24/03/1980");
 // with offerNoYear(), its "No year" key drops the year ("24/03", "03-24").
+// - Note (design D42): a note's Title line above its Body area, on one
+//   screen. Each shows a grey guide while empty; a tap types in that field,
+//   Enter in the title goes to the body. OK returns the title, a newline,
+//   then the body (pim::ui::noteFromScreen splits them).
 // Tapping the text moves the caret; Left/Right and Up/Down move it too. OK
 // returns the text as a KeyboardResult; Back cancels.
 class PimEditorActivity final : public Activity {
  public:
-  enum class Mode : uint8_t { Title, Body };
+  enum class Mode : uint8_t { Title, Body, Note };
   enum class Field : uint8_t { Text, Email, Phone, Date };  // Title mode only
   PimEditorActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string header, std::string text,
                     Mode mode, size_t maxLength = 0,  // maxLength: Title mode only
@@ -63,7 +67,13 @@ class PimEditorActivity final : public Activity {
     sourceItem = id;
     privateItem = isPrivate;
   }
-  // Body mode: the caret starts at source byte `offset` (a tap on the note
+  // Note mode: the note's title (the constructor's text is the body), and
+  // whether the caret starts in it. Call before starting the activity.
+  void noteTitle(std::string title, const bool caretInTitle) {
+    titleStart = std::move(title);
+    inTitle = caretInTitle;
+  }
+  // Body and Note modes: the caret starts at source byte `offset` (a tap on the note
   // view), with `emptyLines` added after the text when the tap was below it.
   // Call before starting the activity.
   void startAt(const uint32_t offset, const int emptyLines) {
@@ -142,13 +152,26 @@ class PimEditorActivity final : public Activity {
   // Long presses in the text, and in Body mode handle drags. True if it used the touch.
   bool touchText(bool pressedDown, int downX, int downY, bool inContact, int heldX, int heldY);
 
+  // Typing goes to the one-line text (Title mode, or a Note's title).
+  bool onTitle() const { return mode == Mode::Title || (mode == Mode::Note && inTitle); }
+  bool hasDoc() const { return mode != Mode::Title; }  // Body and Note: the styled body
+  pim::ui::TextFont plainFont() const {
+    return mode == Mode::Note ? pim::ui::TextFont::Heading2 : pim::ui::TextFont::Body;
+  }
+  // Under the render lock: Note mode, typing moves to the title or the body.
+  void setFocus(bool title);
+  void drawNoteTitle() const;
+  void drawGuide(int fontId, int x, int y, const char* label) const;
+
   // Under the render lock.
   void buildNumberPad();
   void rewrap();  // Title mode
   void scrollToCursor();
   void refreshArea();  // Body mode: lays out, and marks the band that changed
   void markChanged(int y);
-  Area textArea() const;
+  Area textArea() const;   // the body in Note mode
+  Area titleArea() const;  // Note mode: the title line
+  Area plainArea() const { return mode == Mode::Note ? titleArea() : textArea(); }
   int formatRowTop() const;
   int suggestTop() const;
   freeink::ui::Rect keyboardRect() const;
@@ -190,8 +213,12 @@ class PimEditorActivity final : public Activity {
   size_t cursor = 0;
   pim::PVector<pim::ui::WrappedLine> lines;
   uint32_t firstLine = 0;  // first line shown
-  // Body mode.
+  // Body and Note modes.
   StyledTextArea area;
+  // Note mode: the title until onEnter() moves it to `text`, and whether typing goes to it.
+  std::string titleStart;
+  bool inTitle = false;
+  bool pressTitle = false;  // the touch went down on the title
   // Read by render() under the render lock: the clipboard has text, and a
   // long press asked for the actions bar (until the next change).
   bool canPaste = false;

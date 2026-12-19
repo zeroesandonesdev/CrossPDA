@@ -300,13 +300,14 @@ OptionPopup& PimScreen::choicePopup() {
 
 void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo) {
   if (!PIM_SERVICE.isOpen()) return;
-  // The note editor; its first line becomes the title.
+  // The note screen: Title and Body together, the caret in the title (design D42).
   auto editor = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_NOTE), "",
-                                                     PimEditorActivity::Mode::Body);
+                                                     PimEditorActivity::Mode::Note);
   if (!editor) {
     LOG_ERR("PIM", "OOM: new note editor");
     return;
   }
+  editor->noteTitle("", true);
   editor->editsItem(pim::RecordId{}, false);
   app.clearTapFlash();
   const AppSlot slot = pim::isZeroId(attachTo) ? AppSlot::Notes : appSlot();
@@ -316,8 +317,7 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
     pim::Item note;
     note.roles = pim::kRoleNote;
     note.notebook = notebook;
-    pim::ui::noteFromEditor(text.c_str(), text.size(), note.title, note.body);
-    if (note.title.empty()) return;  // nothing typed
+    if (!pim::ui::noteFromScreen(text.c_str(), text.size(), note.title, note.body)) return;  // nothing typed
     pim::PimStore& store = PIM_SERVICE.store();
     if (!store.createItem(note)) {
       LOG_ERR("PIM", "Note not created: %u", static_cast<unsigned>(store.lastError()));

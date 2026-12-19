@@ -50,7 +50,7 @@ class NoteViewScreen final : public PimRecordScreen {
   void editBody();
   // The body editor, opened where the routed tap was.
   void editAtTap();
-  void saveEdit(EditPart part, const std::string& text);
+  void saveEdit(const std::string& text);
   void turnPage(uint32_t to);
   void drawLine(const pim::ui::LaidLine& line, int16_t left, int16_t top);
   static void onBoxEvent(const freeink::ui::ActionEvent& event, void* user);

@@ -6,6 +6,7 @@
 #include <Memory.h>
 #include <PimClipboard.h>
 #include <PimEmailSuggest.h>
+#include <PimNoteEdit.h>
 #include <PimShare.h>
 
 #include <algorithm>
@@ -50,6 +51,7 @@ constexpr unsigned long kSuggestPauseMs = 250;
 constexpr unsigned long kLongPressMs = 500;
 constexpr int kTouchSlop = 16;  // a touch moving further is not a long press
 constexpr int kDragLift = 24;   // a dragged end sits above the finger, so it stays visible
+constexpr int kTitleGap = 8;    // Note mode: from the title line to the divider, and on to the body
 
 // The number pads (design D40), constant tables in flash, four keys to a
 // row; the Date pad has blanks where the Phone pad has "+" and Space.
@@ -115,7 +117,7 @@ void PimEditorActivity::onEnter() {
     buildLayer();
     canPaste = PIM_SERVICE.hasClipboard();
     hasDictionary = SETTINGS.dictionaryName[0] != '\0';
-    if (mode == Mode::Body) {
+    if (hasDoc()) {
       // The body moves to PSRAM; the copy it came in is freed.
       const bool opened = area.doc().open(text.data(), text.size());
       std::string().swap(text);
@@ -131,6 +133,14 @@ void PimEditorActivity::onEnter() {
         area.doc().setCaret(area.doc().posAtSource(startOffset));
       } else {
         area.doc().setCaret(pim::ui::DocPos{area.doc().lineCount() - 1, UINT32_MAX});
+      }
+      if (mode == Mode::Note) {
+        text = std::move(titleStart);
+        maxLength = std::max(pim::ui::kTitleEditMax, text.size());
+        text.reserve(maxLength);
+        cursor = text.size();
+        rewrap();
+        area.showCaret(!inTitle);
       }
       refreshArea();
       if (startEmptyLines > 0) addEmptyLines(startEmptyLines);
@@ -224,11 +234,36 @@ PimEditorActivity::Area PimEditorActivity::textArea() const {
   Area a;
   a.left = content.x + kSide;
   a.width = content.width - 2 * kSide;
-  a.top = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
-  a.bottom = (mode == Mode::Body ? formatRowTop() : suggestTop()) - metrics.verticalSpacing;
+  a.top = mode == Mode::Note ? titleArea().bottom + 2 * kTitleGap
+                             : metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+  a.bottom = (hasDoc() ? formatRowTop() : suggestTop()) - metrics.verticalSpacing;
   a.lineHeight = std::max(1, measure.lineHeight(TextFont::Body));
   a.lines = std::max(1, (a.bottom - a.top) / a.lineHeight);
   return a;
+}
+
+PimEditorActivity::Area PimEditorActivity::titleArea() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect content = UITheme::getContentArea(renderer);
+  const pim_text::RendererMeasure measure(renderer);
+  Area a;
+  a.left = content.x + kSide;
+  a.width = content.width - 2 * kSide;
+  a.top = metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing;
+  a.lineHeight = std::max(1, measure.lineHeight(TextFont::Heading2));
+  a.bottom = a.top + a.lineHeight;
+  a.lines = 1;  // a long title shows the line with the caret
+  return a;
+}
+
+void PimEditorActivity::setFocus(const bool title) {
+  if (mode != Mode::Note || inTitle == title) return;
+  inTitle = title;
+  pim::ui::StyledDoc& doc = area.doc();
+  if (doc.hasSelection()) doc.setCaret(doc.selectionEnd());
+  area.showCaret(!title);
+  markChanged(titleArea().top);  // both carets change
+  refreshArea();
 }
 
 void PimEditorActivity::markChanged(const int y) {
@@ -245,12 +280,13 @@ void PimEditorActivity::refreshArea() {
 
 void PimEditorActivity::rewrap() {
   const pim_text::RendererMeasure measure(renderer);
-  pim::ui::wrapPlainText(text.data(), text.size(), textArea().width, measure, TextFont::Body, lines);
+  pim::ui::wrapPlainText(text.data(), text.size(), plainArea().width, measure, plainFont(), lines);
   scrollToCursor();
 }
 
 void PimEditorActivity::scrollToCursor() {
-  const Area a = textArea();
+  const Area a = plainArea();
+  if (mode == Mode::Note) markChanged(a.top);
   const auto line = static_cast<uint32_t>(pim::ui::lineOfCursor(lines, cursor));
   if (line < firstLine) firstLine = line;
   if (line >= firstLine + static_cast<uint32_t>(a.lines)) firstLine = line - a.lines + 1;
@@ -263,7 +299,7 @@ bool PimEditorActivity::insert(const char* out) {
   const size_t n = strlen(out);
   if (n == 0) return false;
   RenderLock lock;
-  if (mode == Mode::Body) {
+  if (!onTitle()) {
     if (!area.doc().type(out, n)) return false;
     refreshArea();
     return true;
@@ -277,7 +313,7 @@ bool PimEditorActivity::insert(const char* out) {
 
 bool PimEditorActivity::backspace() {
   RenderLock lock;
-  if (mode == Mode::Body) {
+  if (!onTitle()) {
     if (!area.doc().backspace()) return false;
     refreshArea();
     return true;
@@ -299,8 +335,12 @@ bool PimEditorActivity::backspace() {
 }
 
 bool PimEditorActivity::enter() {
-  if (mode != Mode::Body) return false;
+  if (mode == Mode::Title) return false;
   RenderLock lock;
+  if (onTitle()) {  // a title is one line: Enter goes on to the body
+    setFocus(false);
+    return true;
+  }
   if (!area.doc().enter()) return false;
   refreshArea();
   return true;
@@ -309,7 +349,7 @@ bool PimEditorActivity::enter() {
 bool PimEditorActivity::moveCursor(const bool right) {
   if (field == Field::Date) return false;  // digits go in at the end only
   RenderLock lock;
-  if (mode == Mode::Body) {
+  if (!onTitle()) {
     if (!(right ? area.doc().moveRight() : area.doc().moveLeft())) return false;
     refreshArea();
     return true;
@@ -326,26 +366,34 @@ bool PimEditorActivity::moveLine(const int delta) {
   if (field == Field::Date) return false;
   const pim_text::RendererMeasure measure(renderer);
   RenderLock lock;
-  if (mode == Mode::Body) {
-    if (!area.moveRow(delta)) return false;
+  if (!onTitle()) {
+    if (!area.moveRow(delta)) {
+      if (mode != Mode::Note || delta > 0) return false;
+      setFocus(true);  // up from the body's first row: the title
+      return true;
+    }
     refreshArea();
     return true;
   }
   const size_t line = pim::ui::lineOfCursor(lines, cursor);
   const long target = static_cast<long>(line) + delta;
+  if (mode == Mode::Note && target >= static_cast<long>(lines.size())) {  // down from the title: the body
+    setFocus(false);
+    return true;
+  }
   if (target < 0 || target >= static_cast<long>(lines.size())) return false;
-  const int x = pim::ui::cursorX(text.data(), lines[line], cursor, measure, TextFont::Body);
-  cursor = pim::ui::cursorAtX(text.data(), text.size(), lines[target], x, measure, TextFont::Body);
+  const int x = pim::ui::cursorX(text.data(), lines[line], cursor, measure, plainFont());
+  cursor = pim::ui::cursorAtX(text.data(), text.size(), lines[target], x, measure, plainFont());
   scrollToCursor();
   return true;
 }
 
 void PimEditorActivity::placeCursor(const int x, const int y) {
   if (field == Field::Date) return;
-  const Area a = textArea();
+  const Area a = plainArea();
   const pim_text::RendererMeasure measure(renderer);
   RenderLock lock;
-  if (mode == Mode::Body) {
+  if (!onTitle()) {
     // An empty ruled line below the text: empty lines down to it.
     const int below = area.emptyRowsBelow(y);
     if (below > 0 && addEmptyLines(below)) return;
@@ -354,9 +402,9 @@ void PimEditorActivity::placeCursor(const int x, const int y) {
     return;
   }
   // The gap under the last whole ruled line counts as that line.
-  const int row = std::min((y - a.top) / a.lineHeight, a.lines - 1);
+  const int row = std::clamp((y - a.top) / a.lineHeight, 0, a.lines - 1);
   const size_t line = std::min<size_t>(firstLine + static_cast<size_t>(row), lines.size() - 1);
-  cursor = pim::ui::cursorAtX(text.data(), text.size(), lines[line], x - a.left, measure, TextFont::Body);
+  cursor = pim::ui::cursorAtX(text.data(), text.size(), lines[line], x - a.left, measure, plainFont());
   scrollToCursor();
 }
 
@@ -401,6 +449,7 @@ bool PimEditorActivity::toggleNoYear() {
 
 bool PimEditorActivity::format(const Format button) {
   RenderLock lock;
+  setFocus(false);  // a Note's title: the buttons style the body
   pim::ui::StyledDoc& doc = area.doc();
   bool changed = false;
   switch (button) {
@@ -429,12 +478,10 @@ bool PimEditorActivity::format(const Format button) {
   return changed;
 }
 
-bool PimEditorActivity::clipBarShown() const {
-  return clipMenu || (mode == Mode::Body && area.doc().hasSelection());
-}
+bool PimEditorActivity::clipBarShown() const { return clipMenu || (!onTitle() && area.doc().hasSelection()); }
 
 bool PimEditorActivity::addEmptyLines(const int count) {
-  if (mode != Mode::Body || count <= 0) return false;
+  if (mode == Mode::Title || count <= 0) return false;
   constexpr int kMaxAdded = 40;  // more than any screen holds
   char breaks[kMaxAdded];
   const int n = std::min(count, kMaxAdded);
@@ -448,7 +495,7 @@ bool PimEditorActivity::addEmptyLines(const int count) {
 
 bool PimEditorActivity::actionText(pim::PString& out, const size_t max) const {
   out.clear();
-  if (mode == Mode::Body) {
+  if (!onTitle()) {
     if (!area.doc().hasSelection()) return false;
     area.doc().selectedText(out, max);
   } else {
@@ -462,7 +509,7 @@ bool PimEditorActivity::wordAtCaret(size_t& start, size_t& end) const {
 }
 
 bool PimEditorActivity::slotOn(const ClipSlot slot) const {
-  const bool hasText = mode == Mode::Body ? area.doc().hasSelection() : !text.empty();
+  const bool hasText = !onTitle() ? area.doc().hasSelection() : !text.empty();
   switch (slot) {
     case kCutSlot:
     case kCopySlot:
@@ -482,7 +529,7 @@ bool PimEditorActivity::slotOn(const ClipSlot slot) const {
       if (!hasDictionary || !hasText || numberPad()) return false;
       size_t start = 0;
       size_t end = 0;
-      return mode == Mode::Body || wordAtCaret(start, end);  // a one-line field: the word at the press
+      return !onTitle() || wordAtCaret(start, end);  // a one-line field: the word at the press
     }
   }
   return false;
@@ -540,7 +587,7 @@ bool PimEditorActivity::clipAction(const ClipSlot slot) {
   }
   if (slot == kShareSlot || slot == kLookUpSlot) {
     pim::PString taken;
-    if (slot == kLookUpSlot && mode == Mode::Title) {
+    if (slot == kLookUpSlot && onTitle()) {
       size_t start = 0;
       size_t end = 0;
       if (!wordAtCaret(start, end)) return false;
@@ -551,7 +598,7 @@ bool PimEditorActivity::clipAction(const ClipSlot slot) {
     if (slot == kShareSlot) return share(std::move(taken));  // slotOn() checked it has plain text
     return lookUp(taken.data(), taken.size());
   }
-  if (mode == Mode::Title) {
+  if (onTitle()) {
     if (slot == kCopySlot || slot == kCutSlot) {  // the whole field
       PIM_SERVICE.setClipboard(text.data(), text.size());
       RenderLock lock;
@@ -633,7 +680,7 @@ bool PimEditorActivity::formatOn(const Format button) const {
 }
 
 void PimEditorActivity::beforeCaret(pim::PString& out) const {
-  if (mode == Mode::Body) {
+  if (!onTitle()) {
     area.doc().visibleBeforeCaret(out);
   } else {
     out.assign(text.data(), cursor);
@@ -641,7 +688,7 @@ void PimEditorActivity::beforeCaret(pim::PString& out) const {
 }
 
 bool PimEditorActivity::caretInWord() const {
-  if (mode == Mode::Body) return area.doc().caretInWord();
+  if (!onTitle()) return area.doc().caretInWord();
   return cursor < text.size() && (pim::ui::isWordChar(text[cursor]) || text[cursor] == '\'');
 }
 
@@ -697,7 +744,7 @@ bool PimEditorActivity::acceptSuggestion(const size_t index) {
   {
     RenderLock lock;
     const pim::PString& word = suggestions[index];
-    if (mode == Mode::Body) {
+    if (!onTitle()) {
       if (!area.doc().acceptSuggestion(word.data(), word.size())) return false;
       refreshArea();
     } else if (field == Field::Email) {
@@ -726,7 +773,7 @@ bool PimEditorActivity::acceptSuggestion(const size_t index) {
 
 bool PimEditorActivity::fullStop() {
   if (!typingAids || field != Field::Text || !PIM_SERVICE.settings().typing.doubleSpaceStop) return false;
-  if (mode == Mode::Body && area.doc().hasSelection()) return false;  // the space replaces the selection
+  if (!onTitle() && area.doc().hasSelection()) return false;  // the space replaces the selection
   pim::PString before;
   beforeCaret(before);
   if (!pim::ui::wantsFullStop(before.data(), before.size()) || !backspace()) return false;
@@ -750,11 +797,8 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
         shifted = false;
         buildLayer();
         // The keyboard's height, and so the lines shown, can change.
-        if (mode == Mode::Body) {
-          refreshArea();
-        } else {
-          scrollToCursor();
-        }
+        if (hasDoc()) refreshArea();
+        if (onTitle()) scrollToCursor();
       }
       updateTypingAids();  // back to letters at a sentence start: shift again
       return true;
@@ -767,18 +811,21 @@ bool PimEditorActivity::activate(const int16_t value, const bool longPress) {
         layoutId = nextId;
         shifted = false;
         buildLayer();
-        if (mode == Mode::Body) {
-          refreshArea();
-        } else {
-          scrollToCursor();
-        }
+        if (hasDoc()) refreshArea();
+        if (onTitle()) scrollToCursor();
       }
       updateTypingAids();
       return true;
     }
     case fui::QWERTY_KEY_ENTER:  // OK
       if (field == Field::Date && !pim::ui::dateDigitsComplete(dateOrder, dateCount, noYear)) return false;
-      if (mode == Mode::Body) {
+      if (mode == Mode::Note) {
+        const pim::PString& body = area.doc().text();
+        std::string out;
+        out.reserve(text.size() + 1 + body.size());
+        out.append(text).append(1, '\n').append(body.data(), body.size());
+        setResult(KeyboardResult{std::move(out)});
+      } else if (mode == Mode::Body) {
         const pim::PString& body = area.doc().text();
         setResult(KeyboardResult{std::string(body.data(), body.size())});
       } else {
@@ -822,14 +869,16 @@ bool PimEditorActivity::touchText(const bool pressedDown, const int downX, const
                                   const int heldX, const int heldY) {
   const Area a = textArea();
   if (pressedDown) {
-    touchDown = downY >= a.top && downY < a.bottom;
+    const Area t = titleArea();
+    pressTitle = mode == Mode::Note && downY >= t.top - kTitleGap && downY < a.top;
+    touchDown = pressTitle || (downY >= a.top && downY < a.bottom);
     touchX = downX;
     touchY = downY;
     touchAt = millis();
     longPressed = false;
     bool start = false;
     RenderLock lock;
-    if (mode == Mode::Body && area.handleAt(downX, downY, start)) {
+    if (hasDoc() && !pressTitle && !onTitle() && area.handleAt(downX, downY, start)) {
       dragging = true;
       dragStart = start;
       return true;
@@ -866,13 +915,18 @@ bool PimEditorActivity::touchText(const bool pressedDown, const int downX, const
     return false;
   }
   if (millis() - touchAt < kLongPressMs) return false;
-  if (mode == Mode::Title) {
+  if (mode == Mode::Title || pressTitle) {
     // The caret goes there, then the actions bar (Cut and Copy take the whole field).
+    {
+      RenderLock lock;
+      setFocus(true);
+    }
     placeCursor(touchX, touchY);
     RenderLock lock;
     clipMenu = canPaste || !text.empty();
   } else {
     RenderLock lock;
+    setFocus(false);
     area.doc().selectWord(area.posAt(touchX, touchY));
     refreshArea();
     clipMenu = canPaste;  // no word there: Paste alone
@@ -913,7 +967,23 @@ void PimEditorActivity::loop() {
   if (touchText(pressEdge, pressX, pressY, inContact, heldX, heldY)) return;
 
   const Area a = textArea();
+  const Area t = titleArea();
+  if (mode == Mode::Note && tapped && tapY >= t.top - kTitleGap && tapY < a.top) {
+    {
+      RenderLock lock;
+      setFocus(true);
+    }
+    placeCursor(tapX, tapY);
+    updateTypingAids();
+    touchRouter.reset();
+    requestUpdate();
+    return;
+  }
   if (tapped && tapY >= a.top && tapY < a.bottom) {
+    {
+      RenderLock lock;
+      setFocus(false);
+    }
     placeCursor(tapX, tapY);
     updateTypingAids();
     touchRouter.reset();
@@ -953,7 +1023,7 @@ void PimEditorActivity::loop() {
     return;
   }
   const int formatTop = formatRowTop();
-  if (mode == Mode::Body && tapped && tapY >= formatTop && tapY < formatTop + kFormatHeight) {
+  if (hasDoc() && tapped && tapY >= formatTop && tapY < formatTop + kFormatHeight) {
     const Rect content = UITheme::getContentArea(renderer);
     const int count = static_cast<int>(Format::Count);
     const int index = std::clamp((tapX - content.x) * count / std::max(1, content.width), 0, count - 1);
@@ -1120,6 +1190,47 @@ void PimEditorActivity::drawClipBar() const {
   }
 }
 
+void PimEditorActivity::drawGuide(const int fontId, const int x, const int y, const char* label) const {
+  // Grey: every other pixel of the text cleared, as the date pattern's letters.
+  renderer.drawText(fontId, x, y, label);
+  const int right = x + renderer.getTextWidth(fontId, label);
+  const int bottom = y + renderer.getLineHeight(fontId);
+  for (int py = y; py < bottom; ++py) {
+    for (int px = x + (py & 1); px < right; px += 2) renderer.drawPixel(px, py, false);
+  }
+}
+
+void PimEditorActivity::drawNoteTitle() const {
+  const Area t = titleArea();
+  const Area b = textArea();
+  const pim_text::RendererMeasure measure(renderer);
+  const int titleFont = pim_text::fontFor(TextFont::Heading2);
+  const int caretX = 4;  // the guides start past the caret
+  if (text.empty()) {
+    drawGuide(titleFont, t.left + caretX, t.top, tr(STR_PIM_TITLE));
+  } else if (firstLine < lines.size()) {
+    const WrappedLine& line = lines[firstLine];
+    char shown[256];
+    const size_t n = pim_text::wholeChars(text.data() + line.start, line.end - line.start, sizeof(shown) - 1);
+    std::copy(text.data() + line.start, text.data() + line.start + n, shown);
+    shown[n] = '\0';
+    renderer.drawText(titleFont, t.left, t.top, shown);
+  }
+  if (inTitle) {
+    const int x = text.empty() || firstLine >= lines.size()
+                      ? t.left
+                      : t.left + std::min(t.width - 2, pim::ui::cursorX(text.data(), lines[firstLine], cursor, measure,
+                                                                        TextFont::Heading2));
+    renderer.fillRect(x, t.top + 2, 2, t.lineHeight - 4, true);
+  }
+  // The divider between the two fields.
+  const int dividerY = t.bottom + kTitleGap;
+  renderer.fillRect(t.left, dividerY, t.width, 2, true);
+  if (area.doc().text().empty()) {
+    drawGuide(pim_text::fontFor(TextFont::Body), b.left + caretX, b.top, tr(STR_PIM_BODY));
+  }
+}
+
 void PimEditorActivity::render(RenderLock&&) {
   renderer.clearScreen();
   const auto& metrics = UITheme::getInstance().getMetrics();
@@ -1131,7 +1242,8 @@ void PimEditorActivity::render(RenderLock&&) {
   } else {
     drawSuggestions();
   }
-  if (mode == Mode::Body) {
+  if (hasDoc()) {
+    if (mode == Mode::Note) drawNoteTitle();
     area.draw();
     drawFormatRow();
   } else {

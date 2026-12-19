@@ -347,7 +347,7 @@ void StyledTextArea::draw() const {
   int y = 0;
   int h = 0;
   if (!text.hasSelection()) {
-    if (placeOf(text.caret(), x, y, h)) renderer.fillRect(x, y + 2, 2, h - 4, true);
+    if (caretShown && placeOf(text.caret(), x, y, h)) renderer.fillRect(x, y + 2, 2, h - 4, true);
     return;
   }
   // Handles under the selection's ends, for dragging.

@@ -2,6 +2,26 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-19 (Group 30: one note screen, 30.6)
+
+- Owner request: a new note opens one screen where the title and body are both editable, with background guide labels. Owner answer: the same screen for existing notes.
+- Built by a forked agent as `PimEditorActivity::Mode::Note`:
+  - Title line, divider and Body, with grey "Title" / "Body" guides.
+  - The result is "title\nbody", split by `pim::ui::noteFromScreen`.
+  - The first-line-is-the-title rule is dropped for new and edited notes.
+- A read-only review found no defects. Accepted as limits:
+  - a note too big to open as a body can't be renamed;
+  - clearing both fields of an existing note keeps it as an empty untitled note;
+  - a stored title holding a newline would split wrongly (nothing writes one).
+- Emulator, seen working:
+  - guides;
+  - typing in both fields;
+  - save and the view;
+  - a title tap opens "Edit note" with the caret in the title;
+  - an empty new note isn't made.
+- SD card restored exactly.
+- Checks: 2,027 PC tests pass. X4 build unchanged; x4pro 5,995,122 B.
+
 ## 2026-12-19 (Group 30: Files bottom and Copy, 30.7-30.8)
 
 - Owner request: Files gets the same bottom as the other apps (a Back row replacing the header "<"), and the long-press menu gets Copy.

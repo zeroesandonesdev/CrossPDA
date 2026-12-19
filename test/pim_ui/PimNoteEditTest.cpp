@@ -73,3 +73,36 @@ TEST(PimNoteEdit, TitleFromAListOrCode) {
   EXPECT_EQ(title, "ls -l");
   EXPECT_EQ(body, code.c_str());  // whole, so the block stays closed
 }
+
+// Spec pim-text-entry "New note" (design D42): title and body from one screen.
+TEST(PimNoteEdit, ScreenSplitsTitleAndBody) {
+  PString title, body;
+  const std::string text = "  Shopping \n- milk\n- bread";
+  EXPECT_TRUE(noteFromScreen(text.c_str(), text.size(), title, body));
+  EXPECT_EQ(std::string(title.c_str()), "Shopping");
+  EXPECT_EQ(std::string(body.c_str()), "- milk\n- bread");
+}
+
+TEST(PimNoteEdit, ScreenBodyWithoutTitleIsUntitled) {
+  PString title, body;
+  const std::string text = "\nJust a body";
+  EXPECT_TRUE(noteFromScreen(text.c_str(), text.size(), title, body));
+  EXPECT_TRUE(title.empty());
+  EXPECT_EQ(std::string(body.c_str()), "Just a body");
+}
+
+TEST(PimNoteEdit, ScreenTitleOnly) {
+  PString title, body;
+  const std::string text = "Idea\n";
+  EXPECT_TRUE(noteFromScreen(text.c_str(), text.size(), title, body));
+  EXPECT_EQ(std::string(title.c_str()), "Idea");
+  EXPECT_TRUE(body.empty());
+}
+
+TEST(PimNoteEdit, ScreenNothingTypedMakesNoNote) {
+  PString title, body;
+  const std::string text = "   \n \n\t";
+  EXPECT_FALSE(noteFromScreen(text.c_str(), text.size(), title, body));
+  const std::string none;
+  EXPECT_FALSE(noteFromScreen(none.c_str(), none.size(), title, body));
+}

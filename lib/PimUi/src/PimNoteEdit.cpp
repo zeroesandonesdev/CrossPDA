@@ -66,6 +66,24 @@ void noteFromEditor(const char* text, const size_t length, PString& title, PStri
   }
 }
 
+bool noteFromScreen(const char* text, const size_t length, PString& title, PString& body) {
+  const char* newline = static_cast<const char*>(std::memchr(text, '\n', length));
+  size_t titleLength = newline ? static_cast<size_t>(newline - text) : length;
+  const char* titleText = text;
+  trim(titleText, titleLength);
+  title.assign(titleText, titleLength);
+  body.clear();
+  if (newline) body.assign(newline + 1, length - static_cast<size_t>(newline + 1 - text));
+  bool bodyHasText = false;
+  for (const char c : body) {
+    if (c != ' ' && c != '\t' && c != '\n' && c != '\r') {
+      bodyHasText = true;
+      break;
+    }
+  }
+  return !title.empty() || bodyHasText;
+}
+
 bool titleFromTyping(const char* text, size_t length, PString& title) {
   trim(text, length);
   if (length == 0) return false;

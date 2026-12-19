@@ -29,6 +29,8 @@ class StyledTextArea {
   static constexpr int kNothing = INT32_MAX;
   int refresh();
   void draw() const;
+  // Hides the caret (a note's title has it); call refresh() after.
+  void showCaret(const bool shown) { caretShown = shown; }
 
   // The text position at a screen point; points outside take the nearest row.
   pim::ui::DocPos posAt(int x, int y) const;
@@ -71,6 +73,7 @@ class StyledTextArea {
   int lastCaretY = -1;  // -1 before the first layout
   int lastCaretX = 0;
   bool hadSelection = false;
+  bool caretShown = true;
 };
 
 #endif  // CROSSPDA_PIM

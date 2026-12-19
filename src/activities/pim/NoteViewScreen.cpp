@@ -138,49 +138,33 @@ void NoteViewScreen::editAtTap() {
 }
 
 void NoteViewScreen::edit(const EditPart part, const uint32_t offset, const int emptyLines) {
-  // The body editor is headed by the note's title, so it is clear which note is open.
-  const char* label = part == EditPart::Title ? tr(STR_PIM_TITLE)
-                      : noteTitle.empty()     ? tr(STR_PIM_UNTITLED)
-                                              : noteTitle.c_str();
-  std::string start;
-  if (part == EditPart::Title) {
-    start.assign(noteTitle.c_str(), noteTitle.size());
-  } else {
-    start.assign(body.c_str(), body.size());
-  }
-  // The title is one line of plain text; the body is edited formatted.
-  const auto editorMode = part == EditPart::Title ? PimEditorActivity::Mode::Title : PimEditorActivity::Mode::Body;
-  const size_t limit = part == EditPart::Title ? std::max(pim::ui::kTitleEditMax, start.size()) : 0;
+  // The note screen (design D42): Title and Body together, the caret in the part tapped.
   auto created =
-      makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, label, std::move(start), editorMode, limit);
+      makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_EDIT_NOTE),
+                                           std::string(body.c_str(), body.size()), PimEditorActivity::Mode::Note);
   if (!created) {
     LOG_ERR("PIM", "OOM: note editor");
     return;
   }
+  created->noteTitle(std::string(noteTitle.c_str(), noteTitle.size()), part == EditPart::Title);
   if (part == EditPart::Body && offset != UINT32_MAX) created->startAt(offset, emptyLines);
   created->editsItem(item, recordPrivate());
   std::unique_ptr<Activity> editor = std::move(created);
   app.clearTapFlash();
-  startActivityForResult(std::move(editor), [this, part](const ActivityResult& result) {
-    if (!result.isCancelled) saveEdit(part, std::get<KeyboardResult>(result.data).text);
+  startActivityForResult(std::move(editor), [this](const ActivityResult& result) {
+    if (!result.isCancelled) saveEdit(std::get<KeyboardResult>(result.data).text);
   });
 }
 
-void NoteViewScreen::saveEdit(const EditPart part, const std::string& text) {
+void NoteViewScreen::saveEdit(const std::string& text) {
   pim::Item note;
   pim::PimStore& store = PIM_SERVICE.store();
   if (!store.getItem(item, note) || note.trashedAt) {
     load();
     return;
   }
-  switch (part) {
-    case EditPart::Title:
-      if (!pim::ui::titleFromTyping(text.c_str(), text.size(), note.title)) return;  // emptied: keep the title
-      break;
-    case EditPart::Body:
-      note.body.assign(text.c_str(), text.size());
-      break;
-  }
+  // An emptied title leaves the note untitled; it keeps its body.
+  pim::ui::noteFromScreen(text.c_str(), text.size(), note.title, note.body);
   if (!store.saveItem(note)) {
     LOG_ERR("PIM", "Note not saved: %u", static_cast<unsigned>(store.lastError()));
     return;
