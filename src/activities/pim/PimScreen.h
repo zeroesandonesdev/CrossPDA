@@ -141,6 +141,7 @@ class PimScreen : public Activity, protected UiAppHost {
   // The choice popup itself, for code that drives an OptionPopup (CrossPoint's
   // settings rows). Create it before the screen is shown.
   OptionPopup& choicePopup();
+  void ensurePopup();  // creates the popup, kept inside the content band
   // Whether a choice popup is open over this screen (loop task).
   bool popupShown() const { return popup && popup->isActive(); }
   // A Cancel (or `cancelLabel`) / `confirmLabel` popup with a wrapped

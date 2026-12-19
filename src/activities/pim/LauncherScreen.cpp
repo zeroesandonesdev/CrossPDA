@@ -5,6 +5,8 @@
 #include <FreeInkUIIcon.h>
 #include <I18n.h>
 
+#include <algorithm>
+
 #include "PimLauncherIcons.h"
 #include "PimNavigation.h"
 #include "PimService.h"
@@ -131,7 +133,10 @@ void LauncherScreen::buildContent(UiScreen& screen, const fui::Rect content) {
         fui::Rect{static_cast<int16_t>(rect.x + 4), static_cast<int16_t>(rect.bottom() - kLabelHeight - 8),
                   static_cast<int16_t>(rect.width - 8), kLabelHeight},
         I18n::getInstance().get(kTiles[id].label), label);
-    if (!enabled) greyOut(rect);  // icon and label
+    if (!enabled) {  // icon and label; never the action bar's rule below the content
+      const auto bottom = std::min<int16_t>(rect.bottom(), content.bottom());
+      greyOut(fui::Rect{rect.x, rect.y, rect.width, static_cast<int16_t>(bottom - rect.y)});
+    }
   }
 }
 

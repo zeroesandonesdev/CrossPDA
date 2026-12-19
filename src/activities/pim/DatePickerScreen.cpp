@@ -56,7 +56,13 @@ void DatePickerScreen::show(const int newYear, const int newMonth) {
 }
 
 void DatePickerScreen::buildContent(UiScreen& screen, const fui::Rect content) {
-  laidOut = pim::ui::layoutDatePicker(pim::ui::FrameRect{content.x, content.y, content.width, content.height}, layout);
+  // Side margins, and a gap under the title row so a chosen year doesn't join the title tab.
+  constexpr int16_t kSide = 8;
+  constexpr int16_t kTop = 8;
+  laidOut = pim::ui::layoutDatePicker(
+      pim::ui::FrameRect{static_cast<int16_t>(content.x + kSide), static_cast<int16_t>(content.y + kTop),
+                         static_cast<int16_t>(content.width - 2 * kSide), static_cast<int16_t>(content.height - kTop)},
+      layout);
   if (!laidOut) {
     LOG_ERR("PIM", "Date picker: no room");
     return;

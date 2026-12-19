@@ -470,7 +470,10 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect content) 
   props.valueText = screen.theme().bodyText;
   props.rowHeight = kRowHeight;
   props.rowGap = 0;
-  props.separatorPaint = fui::Paint::solid(fui::Color::LightGray);
+  // No separators: the SDK showed them only under label-only rows (Calendar's
+  // Views), so the pages looked mixed. White, as none takes the theme's.
+  props.separatorPaint = fui::Paint::solid(fui::Color::White);
+  props.textGap = 20;  // a long label ends in "..." well clear of its value
   props.scrollIndicator = false;
   props.headerText = screen.theme().smallText;
   props.headerUnderline = false;

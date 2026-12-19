@@ -16,7 +16,11 @@ All PIM screens SHALL work in portrait. Week view, month view and text entry wit
 - **THEN** it is shown in portrait
 
 ### Requirement: App strip on every PIM screen
-Every PIM screen, including the Agenda and the Launcher, SHALL show a strip with five slots: Agenda, Calendar, Contacts, Tasks and Notes (owner, 2026-12-14: Today renamed Agenda). Agenda SHALL open today's Agenda page; the others SHALL open that app's list. Home is the device's Home button, not a strip slot.
+Every PIM screen, including the Agenda and the Launcher, SHALL show a strip with five slots: Agenda, Calendar, Contacts, Tasks and Notes (owner, 2026-12-14: Today renamed Agenda). Agenda SHALL open today's Agenda page; the others SHALL open that app's list. Home is the device's Home button, not a strip slot. The five labels SHALL be equally spaced across the strip on every screen that shows it, each centred in its own tap area, at the same height everywhere (owner, 2026-12-19); if the labels are too long for that, the slots SHALL be equal.
+
+#### Scenario: Labels equally spaced
+- **WHEN** any screen with the app strip is shown (organiser apps, the reading bar, Files, Font)
+- **THEN** the gaps between neighbouring labels are the same width, each label's tap area and current-app highlight are centred on it, and the labels sit at the same height on every screen
 
 #### Scenario: Agenda from the strip
 - **GIVEN** a note is open

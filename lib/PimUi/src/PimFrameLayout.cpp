@@ -26,8 +26,29 @@ PimFrame pimFrame(int16_t width, int16_t height) {
   return frame;
 }
 
-FrameRect appSlot(const PimFrame& frame, AppSlot slot) {
-  return equalSlot(frame.appStrip, kAppSlotCount, static_cast<uint8_t>(slot));
+void appStripSlots(const FrameRect& strip, const int16_t* textWidths, FrameRect* slots) {
+  int text = 0;
+  for (uint8_t i = 0; i < kAppSlotCount; ++i) text += textWidths[i] > 0 ? textWidths[i] : 0;
+  const int spare = strip.width - text;
+  const int extra = spare > 0 ? spare / kAppSlotCount : 0;
+  bool fits = spare >= 0;
+  for (uint8_t i = 0; fits && i < kAppSlotCount; ++i) fits = textWidths[i] + extra >= kMinTouchSize;
+  if (!fits) {
+    for (uint8_t i = 0; i < kAppSlotCount; ++i) slots[i] = equalSlot(strip, kAppSlotCount, i);
+    return;
+  }
+  int left = spare - extra * kAppSlotCount;  // leftover pixels, one each from the first slot
+  int16_t x = strip.x;
+  for (uint8_t i = 0; i < kAppSlotCount; ++i) {
+    int width = (textWidths[i] > 0 ? textWidths[i] : 0) + extra;
+    if (left > 0) {
+      ++width;
+      --left;
+    }
+    if (i + 1 == kAppSlotCount) width = strip.x + strip.width - x;
+    slots[i] = {x, strip.y, static_cast<int16_t>(width), strip.height};
+    x = static_cast<int16_t>(x + width);
+  }
 }
 
 void fitSlots(const int16_t total, const int16_t* need, const uint8_t count, int16_t* widths) {
@@ -60,9 +81,9 @@ void fitSlots(const int16_t total, const int16_t* need, const uint8_t count, int
   }
 }
 
-int appSlotAt(const PimFrame& frame, const int16_t x, const int16_t y) {
+int appSlotAt(const FrameRect* slots, const int16_t x, const int16_t y) {
   for (uint8_t i = 0; i < kAppSlotCount; ++i) {
-    const FrameRect slot = appSlot(frame, static_cast<AppSlot>(i));
+    const FrameRect& slot = slots[i];
     if (x >= slot.x && x < slot.x + slot.width && y >= slot.y && y < slot.y + slot.height) return i;
   }
   return -1;

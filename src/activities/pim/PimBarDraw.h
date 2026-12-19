@@ -21,6 +21,12 @@ const char* appSlotLabel(pim::ui::AppSlot slot);
 // are equal unless a label needs more: then the others give up their spare.
 void actionBar(UiAppHost::UiScreen& screen, freeink::ui::Rect bar, const char* const* labels, uint8_t count,
                freeink::ui::ActionId action, int focused);
+// The app strip's slots, sized by their labels in `font` so the labels are
+// equally spaced (pim::ui::appStripSlots()).
+void appStripSlots(const freeink::ui::DrawTarget& target, freeink::ui::FontId font, const pim::ui::FrameRect& strip,
+                   pim::ui::FrameRect* slots);
+// The same for the strip at the bottom of `renderer`'s screen in the small UI font.
+void appStripSlots(const GfxRenderer& renderer, pim::ui::FrameRect* slots);
 // The five app slots across `strip`, tapped as `action` with value
 // `firstValue` + slot.
 void appStrip(UiAppHost::UiScreen& screen, freeink::ui::Rect strip, freeink::ui::ActionId action, int16_t firstValue);
@@ -34,8 +40,9 @@ void drawActionBar(const GfxRenderer& renderer, const pim::ui::FrameRect& bar, b
 int actionBarSlotAt(const GfxRenderer& renderer, const pim::ui::FrameRect& bar, bool back, const char* const* labels,
                     uint8_t count, int x, int y);
 // The app strip at the bottom of the screen, drawn straight to `renderer`
-// (CrossPoint list screens); taps are read with pim::ui::appSlotAt().
-void drawAppStrip(const GfxRenderer& renderer, int fontId);
+// (CrossPoint list screens), looking as appStrip(); taps are read with
+// pim::ui::appSlotAt() over appStripSlots(renderer).
+void drawAppStrip(const GfxRenderer& renderer);
 
 }  // namespace pim_bar
 

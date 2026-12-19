@@ -17,6 +17,7 @@ using pim::ui::PickerRowKind;
 namespace {
 
 constexpr int16_t kRowHeight = pim::ui::kMinTouchSize;
+constexpr int16_t kHeadingGap = 14;
 // One tap area per row; with the frame, strip and action bar this stays
 // within UiAppHost's 24 tap areas.
 constexpr uint8_t kMaxRowsPerPage = 12;
@@ -140,8 +141,10 @@ void NotebookPickerScreen::buildContent(UiScreen& screen, const fui::Rect /*cont
   props.labelText = screen.theme().bodyText;
   props.rowHeight = kRowHeight;
   props.rowGap = 0;
-  props.headerRowHeight = kRowHeight;  // every row the same height, so pages fit
-  props.sectionGap = 0;
+  // A heading takes one row's height, its label kHeadingGap down so it
+  // clears the row above; pages still fit.
+  props.headerRowHeight = static_cast<int16_t>(kRowHeight - kHeadingGap);
+  props.sectionGap = kHeadingGap;
   props.separatorPaint = fui::Paint::solid(fui::Color::LightGray);
   props.scrollIndicator = false;
   screen.list(props);

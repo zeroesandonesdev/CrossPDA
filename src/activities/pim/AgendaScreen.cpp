@@ -440,9 +440,14 @@ void AgendaScreen::buildContent(UiScreen& screen, const fui::Rect content) {
     }
     size_t last = i;
     while (last + 1 < shownRows && onLine(last + 1)) ++last;
-    const auto top = static_cast<int16_t>(content.y + static_cast<int16_t>(i) * rowHeight + rowHeight / 2);
-    const auto bottom = static_cast<int16_t>(content.y + static_cast<int16_t>(last) * rowHeight +
-                                             (last + 1 == shownRows && canLater ? rowHeight : rowHeight / 2));
+    // A quarter row short of the run's ends, so even one entry shows a piece
+    // of line and none reaches a day's separator; to the edge where the
+    // timeline goes on past the page.
+    const auto inset = static_cast<int16_t>(rowHeight / 4);
+    const auto top =
+        static_cast<int16_t>(content.y + static_cast<int16_t>(i) * rowHeight + (i == 0 && canEarlier ? 0 : inset));
+    const auto bottom = static_cast<int16_t>(content.y + static_cast<int16_t>(last + 1) * rowHeight -
+                                             (last + 1 == shownRows && canLater ? 0 : inset));
     target.fill(fui::Rect{static_cast<int16_t>(lineX - kLineWidth / 2), top, kLineWidth,
                           static_cast<int16_t>(std::max(bottom - top, 1))},
                 ink);

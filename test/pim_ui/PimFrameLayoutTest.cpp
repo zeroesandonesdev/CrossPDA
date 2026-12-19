@@ -58,13 +58,45 @@ TEST(PimFrameLayout, LastSlotTakesLeftoverPixels) {
   EXPECT_EQ(actionBarSlot(f, layout, 2).width, 161);
 }
 
-TEST(PimFrameLayout, FiveAppSlots) {
+// Owner 2026-12-19: the strip's labels are equally spaced, each centred in its slot.
+TEST(PimFrameLayout, AppStripLabelsEquallySpaced) {
   const PimFrame f = pimFrame(480, 800);
-  EXPECT_EQ(appSlot(f, AppSlot::Today).x, 0);
-  EXPECT_EQ(appSlot(f, AppSlot::Notes).x, 384);
-  EXPECT_EQ(appSlot(f, AppSlot::Notes).width, 96);
-  EXPECT_EQ(appSlot(f, AppSlot::Calendar).y, 736);
-  EXPECT_GE(appSlot(f, AppSlot::Tasks).height, kMinTouchSize);
+  const int16_t widths[kAppSlotCount] = {70, 85, 87, 52, 56};  // 350, so 26 px spare per slot
+  FrameRect slots[kAppSlotCount];
+  appStripSlots(f.appStrip, widths, slots);
+  EXPECT_EQ(slots[0].x, 0);
+  EXPECT_EQ(slots[4].x + slots[4].width, 480);
+  for (uint8_t i = 0; i < kAppSlotCount; ++i) {
+    EXPECT_EQ(slots[i].y, 736);
+    EXPECT_EQ(slots[i].height, kAppStripHeight);
+    EXPECT_EQ(slots[i].width, widths[i] + 26);
+    if (i > 0) {
+      EXPECT_EQ(slots[i].x, slots[i - 1].x + slots[i - 1].width);
+    }
+  }
+}
+
+TEST(PimFrameLayout, AppStripLeftoverPixelsGoFirst) {
+  const PimFrame f = pimFrame(480, 800);
+  const int16_t widths[kAppSlotCount] = {70, 85, 87, 52, 54};  // 348: 26 each, 2 left over
+  FrameRect slots[kAppSlotCount];
+  appStripSlots(f.appStrip, widths, slots);
+  EXPECT_EQ(slots[0].width, 97);
+  EXPECT_EQ(slots[1].width, 112);
+  EXPECT_EQ(slots[2].width, 113);
+  EXPECT_EQ(slots[4].x + slots[4].width, 480);
+}
+
+TEST(PimFrameLayout, AppStripEqualWhenLabelsDontFit) {
+  const PimFrame f = pimFrame(480, 800);
+  FrameRect slots[kAppSlotCount];
+  const int16_t tooLong[kAppSlotCount] = {200, 100, 100, 50, 50};
+  appStripSlots(f.appStrip, tooLong, slots);
+  EXPECT_EQ(slots[4].x, 384);
+  EXPECT_EQ(slots[4].width, 96);
+  const int16_t tiny[kAppSlotCount] = {300, 100, 20, 20, 20};  // 20 + 4 < kMinTouchSize
+  appStripSlots(f.appStrip, tiny, slots);
+  EXPECT_EQ(slots[2].width, 96);
 }
 
 TEST(PimFrameLayout, OrganiserLookOnlyOnPortraitTouch) {
@@ -135,11 +167,16 @@ TEST(PimFrameLayout, BackOnTheLeft) {
 // The reading bar and the Font screen leave for the app tapped in the strip.
 TEST(PimFrameLayout, AppSlotAt) {
   const PimFrame frame = pimFrame(480, 800);
-  EXPECT_EQ(appSlotAt(frame, 10, 770), 0);
-  EXPECT_EQ(appSlotAt(frame, 240, 770), 2);
-  EXPECT_EQ(appSlotAt(frame, 479, 799), 4);
-  EXPECT_EQ(appSlotAt(frame, 240, 735), -1);  // the action bar
-  EXPECT_EQ(appSlotAt(frame, 240, 800), -1);
+  const int16_t widths[kAppSlotCount] = {70, 85, 87, 52, 56};
+  FrameRect slots[kAppSlotCount];
+  appStripSlots(frame.appStrip, widths, slots);
+  EXPECT_EQ(appSlotAt(slots, 10, 770), 0);
+  EXPECT_EQ(appSlotAt(slots, 95, 770), 0);
+  EXPECT_EQ(appSlotAt(slots, 96, 770), 1);
+  EXPECT_EQ(appSlotAt(slots, 240, 770), 2);
+  EXPECT_EQ(appSlotAt(slots, 479, 799), 4);
+  EXPECT_EQ(appSlotAt(slots, 240, 735), -1);  // the action bar
+  EXPECT_EQ(appSlotAt(slots, 240, 800), -1);
 }
 
 // The reading bar: "Bookmark" needs more than a quarter of the bar.

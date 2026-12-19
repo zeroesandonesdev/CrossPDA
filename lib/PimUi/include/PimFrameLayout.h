@@ -50,13 +50,17 @@ FrameRect actionBarSlot(const PimFrame& frame, const ActionBarLayout& layout, ui
 FrameRect actionBarSlot(const FrameRect& bar, const ActionBarLayout& layout, uint8_t index);
 // The left quarter of `bar`, where Back goes.
 FrameRect backQuarter(const FrameRect& bar);
-FrameRect appSlot(const PimFrame& frame, AppSlot slot);
+// The app strip's slots for labels `textWidths` px wide (owner, 2026-12-19):
+// each slot is its label plus the same padding on both sides, so the gaps
+// between labels are equal and each label is centred in its slot. Equal
+// slots when the labels don't fit or a slot would be under kMinTouchSize.
+void appStripSlots(const FrameRect& strip, const int16_t* textWidths, FrameRect* slots);
 // Widths for `count` slots across `total`: equal, unless a slot `need`s
 // more; the others then give up what they don't need, the widest first. A
 // need that can't be met gets what is left. The widths add up to `total`.
 void fitSlots(int16_t total, const int16_t* need, uint8_t count, int16_t* widths);
-// The app strip slot at (x, y), or -1 outside the strip.
-int appSlotAt(const PimFrame& frame, int16_t x, int16_t y);
+// The slot of appStripSlots() at (x, y), or -1 outside the strip.
+int appSlotAt(const FrameRect* slots, int16_t x, int16_t y);
 
 // CrossPoint list screens opened from organiser Settings (design D40) get a
 // Back row in place of the header "<", on portrait touch boards only.

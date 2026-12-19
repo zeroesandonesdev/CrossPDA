@@ -34,6 +34,23 @@ using pim::ui::LibraryView;
 
 namespace {
 
+// Whether every word of `text` fits `width` in `style` (so wrapping never
+// breaks one).
+bool wordsFit(fui::DrawTarget& target, const fui::TextStyle& style, const char* text, const int16_t width) {
+  char word[64];
+  size_t length = 0;
+  for (const char* p = text;; ++p) {
+    if (*p == ' ' || *p == '\0') {
+      word[length] = '\0';
+      if (length > 0 && target.measureText(style.font, word, style).width > width) return false;
+      length = 0;
+      if (*p == '\0') return true;
+    } else if (length + 1 < sizeof(word)) {
+      word[length++] = *p;
+    }
+  }
+}
+
 enum LibraryAction : uint8_t { kSync, kSearch };
 constexpr uint8_t kRuleWidth = 2;
 // Covers view. One thumbnail height, so each book's cover is made once and
@@ -590,16 +607,26 @@ void LibraryScreen::buildCovers(UiScreen& screen, const fui::Rect area) {
       }
     }
     if (drawn) {
+      fui::TextStyle under = titleStyle;
+      if (!wordsFit(target, under, title, inner.width)) under.maxLines = 1;  // never broken mid-word
       target.text(fui::Rect{inner.x, static_cast<int16_t>(inner.bottom() - titleHeight), inner.width, titleHeight},
-                  title, titleStyle);
+                  title, under);
       continue;
     }
-    // No cover (yet): a box with the title, the cell's full height.
+    // No cover (yet): a box with the title, the cell's full height. A word
+    // too wide for it tries the small font, then ends in "..." on one line,
+    // rather than being broken.
     renderer.drawRect(inner.x, inner.y, inner.width, inner.height);
     const auto textTop = static_cast<int16_t>(inner.y + inner.height / 3);
-    target.text(fui::Rect{static_cast<int16_t>(inner.x + 4), textTop, static_cast<int16_t>(inner.width - 8),
+    const auto textWidth = static_cast<int16_t>(inner.width - 8);
+    fui::TextStyle box = boxStyle;
+    if (!wordsFit(target, box, title, textWidth)) {
+      box.font = theme.smallText.font;
+      if (!wordsFit(target, box, title, textWidth)) box.maxLines = 1;
+    }
+    target.text(fui::Rect{static_cast<int16_t>(inner.x + 4), textTop, textWidth,
                           static_cast<int16_t>(inner.bottom() - 4 - textTop)},
-                title, boxStyle);
+                title, box);
   }
 }
 

@@ -2,6 +2,44 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-19 (15.2 layout sweep and fixes)
+
+- Owner picked 15.2 next, then "Fix all" for the findings.
+- A forked agent swept every organiser screen at Small, Medium and Large row sizes in the emulator.
+  - Portrait only: outside the reader the UI is always portrait, and the Calendar's landscape layouts can't be reached on the device.
+  - Weather screens with data weren't reachable, because the card has no dummy forecast.
+- Findings, 2 medium and about 14 low:
+  - the bar's top rule was greyed above disabled actions;
+  - the 9-entry task Details popup ran over the bar;
+  - Calendar task rows and the Day event box touched the edges;
+  - the Agenda line was missing on later pages;
+  - link rows were misaligned;
+  - the contact name picker was titled "Contacts";
+  - Notebooks spacing was tight;
+  - Covers titles broke mid-word;
+  - the selection handle touched the edge;
+  - the Files Back row sat lower than in other apps;
+  - the date picker touched the edges;
+  - settings labels could run into their values.
+- Fixed by a forked agent.
+  - Organiser popups are now kept inside the content band and scroll (`OptionPopup::limitTo`, PIM only; `PimScreen::ensurePopup`).
+  - The Week-grid "Te..." event is only partly fixed: one full line now fits.
+- Seen in the emulator:
+  - the fixed bar rule;
+  - the 9-entry Details popup above the bar, scrolled to Copy by buttons and chosen by tap;
+  - Calendar, Agenda, Notebooks, date picker and Files.
+- Touch scrolling of popups can't be driven in the emulator.
+- A read-only review found no defects. Left as they were: the Files and Font screens' own popups still centre on the full screen (cosmetic, as before).
+- Owner decision: the Contacts letter index keeps 13 cells (about 45 px each, under the 48 px minimum); 12 cells would have reached 48, but the owner judged 13 fine.
+- Checks: 2,029 PC tests pass. X4 build unchanged (5,454,749 B); x4pro 6,000,162 B. SD card restored exactly.
+- Owner follow-up (15.4): the only layout change the owner wanted was the bottom app strip. Its words should be equally spaced and aligned on every screen.
+  - Before: each word was centred in an equal 96 px slot, so "Calendar" and "Contacts" nearly touched while "Tasks" and "Notes" had wide gaps. The Files/Font strip also sat 2 px lower.
+  - Now: each slot is its word plus the same padding (`pim::ui::appStripSlots`), so the gaps are equal and each word is centred in its tap area and highlight. If the words don't fit, or a slot would be under 48 px, the slots are equal.
+  - One layout serves `PimScreen`, the reading bar and the Files/Font strip, including the tap test. The Files/Font strip now draws through the UI target, at the same height as the others.
+  - Seen in the emulator on the Agenda, Files, Books, Library and the reading bar. Taps at the new positions open the right app from Files, from organiser screens and from the reader.
+  - Checks: 2,031 PC tests pass. X4 build unchanged (5,454,749 B); x4pro 6,000,570 B (+408 B). SD card restored exactly.
+- The scratchpad was cleared by a WSL restart. The emulator scripts were rebuilt from the session log, and the capture script now restores the minimised window before a screenshot.
+
 ## 2026-12-19 (Group 30: Library Covers, 30.5; group 30 complete)
 
 - Owner request: a List / Covers view chip at the top right of Library. Owner answer: covers for unopened books are made for the page shown and cached.

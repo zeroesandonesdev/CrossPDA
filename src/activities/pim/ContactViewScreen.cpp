@@ -110,7 +110,7 @@ void ContactViewScreen::editLine(const int16_t line) {
   if (line == kNameLine) {
     const char* options[] = {contactPartLabel(ContactPart::FirstName), contactPartLabel(ContactPart::LastName),
                              contactPartLabel(ContactPart::Company), contactPartLabel(ContactPart::JobTitle)};
-    showOptions(tr(STR_PIM_CONTACTS), options, 4, 0, [this](const int choice) {
+    showOptions(tr(STR_PIM_NAME), options, 4, 0, [this](const int choice) {
       if (choice >= 0 && choice < 4) editContactPart(static_cast<ContactPart>(choice));
     });
     return;

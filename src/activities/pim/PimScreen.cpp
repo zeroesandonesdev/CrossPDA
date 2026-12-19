@@ -287,15 +287,24 @@ void PimScreen::showOptions(const char* title, const char* const* labels, const 
   app.clearTapFlash();
   {
     RenderLock lock;  // render() reads the popup's strings
-    if (!popup) popup = std::make_unique<OptionPopup>();
+    ensurePopup();
     popup->show(title, labels, count, current, std::move(onSelect));
   }
   requestUpdate();
 }
 
 OptionPopup& PimScreen::choicePopup() {
-  if (!popup) popup = std::make_unique<OptionPopup>();
+  ensurePopup();
   return *popup;
+}
+
+void PimScreen::ensurePopup() {
+  if (popup) return;
+  popup = std::make_unique<OptionPopup>();
+  // Inside the content band, so a long list scrolls instead of covering the bar.
+  const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
+                                                    static_cast<int16_t>(renderer.getScreenHeight()));
+  popup->limitTo(toRect(frame.content));
 }
 
 void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo) {
@@ -603,7 +612,7 @@ void PimScreen::showMessage(const char* title, const char* message, std::functio
   const char* options[] = {tr(STR_OK_BUTTON)};
   {
     RenderLock lock;  // render() reads the popup's strings
-    if (!popup) popup = std::make_unique<OptionPopup>();
+    ensurePopup();
     popup->showMessage(title, message, options, 1, 0, [onOk = std::move(onOk)](int) {
       if (onOk) onOk();
     });
@@ -617,7 +626,7 @@ void PimScreen::confirmAction(const char* title, const char* message, const char
   const char* options[] = {cancelLabel ? cancelLabel : tr(STR_CANCEL), confirmLabel};
   {
     RenderLock lock;  // render() reads the popup's strings
-    if (!popup) popup = std::make_unique<OptionPopup>();
+    ensurePopup();
     popup->showMessage(title, message, options, 2, 0, [onConfirm = std::move(onConfirm)](const int choice) {
       if (choice == 1) onConfirm();
     });
@@ -1085,7 +1094,10 @@ void PimScreen::buildFrame(UiScreen& screen) {
                       fui::Point{base, static_cast<int16_t>(cy + kHalf)},
                       fui::Paint::solid(button.enabled ? fui::Color::Black : fui::Color::LightGray));
     }
-    if (!button.enabled) greyOut(slot);
+    if (!button.enabled) {  // below the bar's top rule, which stays solid
+      greyOut(fui::Rect{slot.x, static_cast<int16_t>(slot.y + kRuleWidth), slot.width,
+                        static_cast<int16_t>(slot.height - kRuleWidth)});
+    }
   }
 
   // App strip: the current app is shown inverted.
@@ -1095,6 +1107,8 @@ void PimScreen::buildFrame(UiScreen& screen) {
   slotStyles.selected.background = fui::Paint::solid(fui::Color::Black);
   slotStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
   slotStyles.active = slotStyles.selected;  // pressed
+  pim::ui::FrameRect stripSlots[pim::ui::kAppSlotCount];
+  pim_bar::appStripSlots(target, theme.fontSmall, frame.appStrip, stripSlots);
   for (uint8_t i = 0; appStripLive() && i < pim::ui::kAppSlotCount; ++i) {
     const auto slot = static_cast<AppSlot>(i);
     fui::ButtonProps button;
@@ -1105,9 +1119,9 @@ void PimScreen::buildFrame(UiScreen& screen) {
     button.styles = slotStyles;
     button.borderEdges = fui::EdgesNone;
     button.minTouchSize = pim::ui::kMinTouchSize;
-    button.text.font = theme.fontSmall;  // 96 px slots: longer translations end in "..."
+    button.text.font = theme.fontSmall;  // equal slots when too long: then labels end in "..."
     button.text.align = fui::TextAlign::Center;
-    const fui::Rect rect = toRect(pim::ui::appSlot(frame, slot));
+    const fui::Rect rect = toRect(stripSlots[i]);
     screen.button(button, fui::Rect{rect.x, static_cast<int16_t>(rect.y + kRuleWidth), rect.width,
                                     static_cast<int16_t>(rect.height - kRuleWidth)});
   }

@@ -39,6 +39,7 @@ constexpr uint32_t kNoClockDate = 20260101;  // shown until the clock is set
 constexpr int16_t kPad = 4;
 constexpr int16_t kMarkSize = 6;
 constexpr uint8_t kRuleWidth = 2;
+constexpr int16_t kRowSide = 12;   // side margin of a full list row, and the gap before its date
 constexpr int16_t kWideRow = 120;  // narrower rows and blocks are in a week column
 constexpr int16_t kLabelWidth = pim::ui::CalendarLayoutInput{}.labelWidth;
 
@@ -540,9 +541,15 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
       if (entry == nullptr) return;
       const char* name = title && !title->empty() ? title->c_str() : tr(STR_PIM_UNTITLED);
       if (box.kind == CalendarBox::Kind::EventBlock) {
-        target.fill(rect, fui::Paint::solid(fui::Color::White));
-        target.stroke(rect, ink, box.cut ? 1 : 2);
-        const fui::Rect inner = rect.inset(fui::Insets{kPad, kPad, kPad, kPad});
+        // Off the panel's right edge, so the border shows.
+        fui::Rect block = rect;
+        if (block.right() >= renderer.getScreenWidth()) block.width = static_cast<int16_t>(block.width - kPad);
+        target.fill(block, fui::Paint::solid(fui::Color::White));
+        target.stroke(block, ink, box.cut ? 1 : 2);
+        // A short block (one cut at the view's end) keeps one whole line.
+        const auto vPad = static_cast<int16_t>(
+            block.height - 2 * kPad >= smallHeight ? kPad : std::max(1, (block.height - smallHeight) / 2));
+        const fui::Rect inner = block.inset(fui::Insets{vPad, kPad, vPad, kPad});
         // The time and title, wrapped to the block; a narrow block (a week
         // column) has no room for the time. "+N" counts the events the lanes
         // couldn't hold.
@@ -558,11 +565,13 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
         target.text(inner, line, small);
         return;
       }
-      int16_t x = static_cast<int16_t>(rect.x + kPad);
-      int16_t right = static_cast<int16_t>(rect.right() - kPad);
       const bool isLine = box.kind == CalendarBox::Kind::Line;
       // Lines, and rows in a narrow week column, have only the tick box and title.
       const bool compact = isLine || rect.width < kWideRow;
+      // Full rows keep the lists' side margins; compact ones have no room.
+      const int16_t side = compact ? kPad : kRowSide;
+      int16_t x = static_cast<int16_t>(rect.x + side);
+      int16_t right = static_cast<int16_t>(rect.right() - side);
       const fui::TextStyle& style = compact ? small : body;
       const int16_t lineHeight = target.lineHeight(style.font);
       const auto textY = static_cast<int16_t>(rect.y + (rect.height - lineHeight) / 2);
@@ -582,7 +591,7 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
           if (right - width > x) {
             right = static_cast<int16_t>(right - width);
             target.text(fui::Rect{right, smallY, width, smallHeight}, text, small);
-            right = static_cast<int16_t>(right - kPad * 2);
+            right = static_cast<int16_t>(right - kRowSide);
           }
         }
         if (entry->marked) {

@@ -234,7 +234,8 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 ## 15. Offline and integration
 
 - [ ] 15.1 Show an offline state on every network feature (weather, place search, sync, update checks, clock correction) and the offline status mark; verify the `pim-offline` scenarios in the emulator, which is always offline
-- [ ] 15.2 Run every PIM screen at all three densities and both orientations where offered, looking for clipped or overlapping text; verify in the emulator and record the results in `HANDOVER.md`
+- [x] 15.2 Run every PIM screen at all three densities and both orientations where offered, looking for clipped or overlapping text; verify in the emulator and record the results in `HANDOVER.md`
+- [x] 15.4 App strip labels equally spaced on every screen (owner, 2026-12-19): each slot is its label plus equal padding (`pim::ui::appStripSlots`), shared by `PimScreen`, the reading bar and the Files/Font strip, which now also sits at the same height; verify PC tests and the emulator on the Agenda, Files, Books, Library and the reading bar
 - [ ] 15.3 **(device)** Check refresh quality (`displayWindow` against the fallback), wake-to-Today time, and PSRAM and internal heap with 10,000 items; record the figures in `HANDOVER.md`
 
 ## Workflow follow-up

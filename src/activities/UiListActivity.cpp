@@ -221,13 +221,18 @@ void UiListActivity::navigateButtons() {
 
 #if CROSSPDA_PIM
 namespace {
-// The organiser look's Back row: the bottom 48 px of the content area, above
-// the app strip when there is one.
+// The organiser look's Back row: the bottom 48 px of the content area, or the
+// 64 px action bar above the app strip when there is one.
 Rect organiserBackRow(const GfxRenderer& renderer, const bool appStrip) {
   const Rect area = UITheme::getContentArea(renderer);
   const int height = appStrip ? renderer.getScreenHeight() - pim::ui::kAppStripHeight - area.y : area.height;
   const auto row = pim::ui::backRow(pim::ui::FrameRect{static_cast<int16_t>(area.x), static_cast<int16_t>(area.y),
                                                        static_cast<int16_t>(area.width), static_cast<int16_t>(height)});
+  if (appStrip) {
+    // With the strip, the organiser's 64 px action bar, so Back sits where it does in every app.
+    const int bottom = row.y + row.height;
+    return Rect{row.x, bottom - pim::ui::kActionBarHeight, row.width, pim::ui::kActionBarHeight};
+  }
   return Rect{row.x, row.y, row.width, row.height};
 }
 }  // namespace
@@ -281,6 +286,7 @@ bool UiListActivity::drawOrganiserFooter() {
   // tap on it as Back.
   const Rect row = organiserBackRow(renderer, organiserStrip);
   renderer.drawLine(row.x, row.y, row.x + row.width - 1, row.y);
+  if (organiserStrip) renderer.drawLine(row.x, row.y + 1, row.x + row.width - 1, row.y + 1);  // the bar's 2 px rule
   // Back in the left quarter, as in the organiser's action bar (owner, 2026-12-18).
   const auto quarter =
       pim::ui::backQuarter(pim::ui::FrameRect{static_cast<int16_t>(row.x), static_cast<int16_t>(row.y),
@@ -297,7 +303,7 @@ bool UiListActivity::drawOrganiserFooter() {
   const int bottomPadding = organiserStrip ? kTapPadding : 0;
   HeaderBackTapTarget::set(quarter.x, row.y + kTapPadding, std::max(1, quarter.width - kTapPadding),
                            std::max(1, row.height - kTapPadding - bottomPadding));
-  if (organiserStrip) pim_bar::drawAppStrip(renderer, uiScaleSpec().smallFontId);
+  if (organiserStrip) pim_bar::drawAppStrip(renderer);
   return true;
 }
 
@@ -307,9 +313,9 @@ bool UiListActivity::takeAppStripTap() {
   int x = 0;
   int y = 0;
   if (!mappedInput.wasScreenTapped(x, y)) return false;
-  const int slot = pim::ui::appSlotAt(pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
-                                                        static_cast<int16_t>(renderer.getScreenHeight())),
-                                      static_cast<int16_t>(x), static_cast<int16_t>(y));
+  pim::ui::FrameRect slots[pim::ui::kAppSlotCount];
+  pim_bar::appStripSlots(renderer, slots);
+  const int slot = pim::ui::appSlotAt(slots, static_cast<int16_t>(x), static_cast<int16_t>(y));
   if (slot < 0) return false;
   app.clearTapFlash();
   return PimNavigation::openApp(renderer, mappedInput, static_cast<pim::ui::AppSlot>(slot));

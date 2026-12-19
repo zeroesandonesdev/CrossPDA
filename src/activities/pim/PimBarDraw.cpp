@@ -78,6 +78,18 @@ void actionBar(UiAppHost::UiScreen& screen, const fui::Rect bar, const char* con
   }
 }
 
+void appStripSlots(const fui::DrawTarget& target, const fui::FontId font, const pim::ui::FrameRect& strip,
+                   pim::ui::FrameRect* slots) {
+  fui::TextStyle style;
+  style.font = font;
+  int16_t widths[pim::ui::kAppSlotCount] = {};
+  for (uint8_t i = 0; i < pim::ui::kAppSlotCount; ++i) {
+    widths[i] = static_cast<int16_t>(target.measureText(font, appSlotLabel(static_cast<AppSlot>(i)), style).width +
+                                     2 * kLabelPadding);
+  }
+  pim::ui::appStripSlots(strip, widths, slots);
+}
+
 void appStrip(UiAppHost::UiScreen& screen, const fui::Rect strip, const fui::ActionId action,
               const int16_t firstValue) {
   ruleAbove(screen.target(), strip);
@@ -86,13 +98,12 @@ void appStrip(UiAppHost::UiScreen& screen, const fui::Rect strip, const fui::Act
   slotStyles.selected.background = fui::Paint::solid(fui::Color::Black);
   slotStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
   slotStyles.active = slotStyles.selected;  // pressed
-  const auto width = static_cast<int16_t>(strip.width / pim::ui::kAppSlotCount);
+  pim::ui::FrameRect slots[pim::ui::kAppSlotCount];
+  appStripSlots(screen.target(), screen.theme().fontSmall, pim::ui::FrameRect{strip.x, strip.y, strip.width, strip.height},
+                slots);
   for (uint8_t i = 0; i < pim::ui::kAppSlotCount; ++i) {
-    const auto slot = static_cast<AppSlot>(i);
-    const auto x = static_cast<int16_t>(strip.x + width * i);
-    const auto slotWidth = static_cast<int16_t>(i + 1 == pim::ui::kAppSlotCount ? strip.x + strip.width - x : width);
     fui::ButtonProps button;
-    button.label = appSlotLabel(slot);
+    button.label = appSlotLabel(static_cast<AppSlot>(i));
     button.action = action;
     button.value = static_cast<int16_t>(firstValue + i);
     button.styles = slotStyles;
@@ -100,8 +111,8 @@ void appStrip(UiAppHost::UiScreen& screen, const fui::Rect strip, const fui::Act
     button.minTouchSize = pim::ui::kMinTouchSize;
     button.text.font = screen.theme().fontSmall;
     button.text.align = fui::TextAlign::Center;
-    screen.button(button, fui::Rect{x, static_cast<int16_t>(strip.y + kRuleWidth), slotWidth,
-                                    static_cast<int16_t>(strip.height - kRuleWidth)});
+    screen.button(button, fui::Rect{slots[i].x, static_cast<int16_t>(slots[i].y + kRuleWidth), slots[i].width,
+                                    static_cast<int16_t>(slots[i].height - kRuleWidth)});
   }
 }
 
@@ -171,18 +182,30 @@ int actionBarSlotAt(const GfxRenderer& renderer, const pim::ui::FrameRect& bar, 
   return -1;
 }
 
-void drawAppStrip(const GfxRenderer& renderer, const int fontId) {
+void appStripSlots(const GfxRenderer& renderer, pim::ui::FrameRect* slots) {
+  const fui::GfxRendererTarget target = makeUiTarget(renderer);
   const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
                                                     static_cast<int16_t>(renderer.getScreenHeight()));
-  renderer.fillRect(frame.appStrip.x, frame.appStrip.y, frame.appStrip.width, kRuleWidth);
-  const int textHeight = renderer.getTextHeight(fontId);
+  appStripSlots(target, uiThemeTokens(target).fontSmall, frame.appStrip, slots);
+}
+
+void drawAppStrip(const GfxRenderer& renderer) {
+  // As appStrip()'s buttons: the label centred in the slot below the rule,
+  // inside the button padding.
+  fui::GfxRendererTarget target = makeUiTarget(renderer);
+  const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
+                                                    static_cast<int16_t>(renderer.getScreenHeight()));
+  ruleAbove(target, fui::Rect{frame.appStrip.x, frame.appStrip.y, frame.appStrip.width, frame.appStrip.height});
+  fui::TextStyle style;
+  style.font = uiThemeTokens(target).fontSmall;
+  style.align = fui::TextAlign::Center;
+  const fui::Insets padding = fui::ButtonProps{}.padding;
+  pim::ui::FrameRect slots[pim::ui::kAppSlotCount];
+  appStripSlots(target, style.font, frame.appStrip, slots);
   for (uint8_t i = 0; i < pim::ui::kAppSlotCount; ++i) {
-    const auto slot = static_cast<AppSlot>(i);
-    const pim::ui::FrameRect rect = pim::ui::appSlot(frame, slot);
-    const char* label = appSlotLabel(slot);
-    const int width = std::min(renderer.getTextWidth(fontId, label), static_cast<int>(rect.width));
-    renderer.drawText(fontId, rect.x + (rect.width - width) / 2, rect.y + std::max(1, (rect.height - textHeight) / 2),
-                      label);
+    const fui::Rect slot{slots[i].x, static_cast<int16_t>(slots[i].y + kRuleWidth), slots[i].width,
+                         static_cast<int16_t>(slots[i].height - kRuleWidth)};
+    target.text(slot.inset(padding), appSlotLabel(static_cast<AppSlot>(i)), style);
   }
 }
 

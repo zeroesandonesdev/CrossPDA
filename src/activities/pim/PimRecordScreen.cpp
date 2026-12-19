@@ -225,7 +225,8 @@ void PimRecordScreen::drawLinked(UiScreen& screen, const fui::Rect area) {
     target.bitmap(fui::Rect{left, static_cast<int16_t>(rect.y + iconY), static_cast<int16_t>(kLinkMark.width),
                             static_cast<int16_t>(kLinkMark.height)},
                   kLinkMark, fui::BitmapMode::Center);
-    const auto titleX = static_cast<int16_t>(moreRow ? textX : textX + kRoleWidth);
+    // The title in the labelled rows' value column (drawLabelled).
+    const auto titleX = static_cast<int16_t>(moreRow ? textX : left + kLabelWidth);
     const auto titleWidth = static_cast<int16_t>(area.x + area.width - kSide - titleX);
     char text[48];
     const char* shown = text;

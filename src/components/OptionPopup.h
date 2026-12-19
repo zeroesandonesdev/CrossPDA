@@ -244,8 +244,14 @@ class OptionPopup {
     // Fixed fraction of the screen, clamped by the theme's side margins; the
     // old max-text-width sizing is gone, long labels wrap inside the buttons.
     const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+#if CROSSPDA_PIM
+    const fui::Rect screen = limited ? limitArea
+                                     : fui::Rect{fui::clampI16(safe.x), fui::clampI16(safe.y),
+                                                 fui::clampI16(safe.width), fui::clampI16(safe.height)};
+#else
     const fui::Rect screen{fui::clampI16(safe.x), fui::clampI16(safe.y), fui::clampI16(safe.width),
                            fui::clampI16(safe.height)};
+#endif
     const int16_t width =
         fui::clampI16(std::min<int>(screen.width * 3 / 4, screen.width - metrics.optionPopupDialogSideMargin * 2));
     const int singleOptionHeight = fui::optionDialogHeight(target, props, width);
@@ -294,6 +300,14 @@ class OptionPopup {
   }
 
   bool isActive() const { return active; }
+#if CROSSPDA_PIM
+  // Keep the dialog inside this area (the organiser's content band, so a
+  // long list never covers the action bar); longer lists scroll.
+  void limitTo(const freeink::ui::Rect area) {
+    limitArea = area;
+    limited = true;
+  }
+#endif
   const char* optionLabel(int index) const { return ownedStrings[index].c_str(); }
 
   // Close without firing the callback (the surface under the popup is going
@@ -346,4 +360,8 @@ class OptionPopup {
   // uiReady closes the rebuild window exactly like UiListActivity::uiReady.
   mutable freeink::ui::InteractionBuffer<INTERACTION_CAPACITY> interactions;
   mutable std::atomic<bool> uiReady{false};
+#if CROSSPDA_PIM
+  freeink::ui::Rect limitArea{};
+  bool limited = false;
+#endif
 };

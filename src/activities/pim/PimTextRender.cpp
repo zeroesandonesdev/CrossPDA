@@ -120,9 +120,12 @@ int handleSize() { return std::max(24, UITheme::getInstance().getMetrics().verti
 namespace {
 Rect handleRect(const int x, const int lineY, const int lineHeight, const bool start, const Rect& area) {
   const int size = handleSize();
-  const int right = std::max(area.x, area.x + area.width - size);
+  // A few pixels in from the area's sides, so a handle never touches the panel edge.
+  constexpr int kEdge = 4;
+  const int leftmost = area.x + kEdge;
+  const int right = std::max(leftmost, area.x + area.width - kEdge - size);
   const int bottom = std::max(area.y, area.y + area.height - size);
-  return Rect{std::clamp(start ? x - size : x, area.x, right), std::clamp(lineY + lineHeight, area.y, bottom), size,
+  return Rect{std::clamp(start ? x - size : x, leftmost, right), std::clamp(lineY + lineHeight, area.y, bottom), size,
               size};
 }
 }  // namespace
