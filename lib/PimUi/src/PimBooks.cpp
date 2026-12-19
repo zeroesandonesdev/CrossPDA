@@ -190,4 +190,12 @@ PVector<uint16_t> highlightOrder(const PVector<HighlightPlace>& places) {
   return order;
 }
 
+bool numberedFileName(const char* entry, const unsigned n, char* out, const size_t size) {
+  const char* dot = strrchr(entry, '.');
+  if (dot == entry) dot = nullptr;
+  const int stem = static_cast<int>(dot ? dot - entry : strlen(entry));
+  const int written = snprintf(out, size, "%.*s (%u)%s", stem, entry, n, dot ? dot : "");
+  return written > 0 && static_cast<size_t>(written) < size;
+}
+
 }  // namespace pim::ui

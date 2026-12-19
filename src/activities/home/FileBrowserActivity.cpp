@@ -24,7 +24,10 @@
 #include "util/BookmarkUtil.h"
 #if CROSSPDA_PIM
 #include <LibraryBuilder.h>
+#include <PimBooks.h>
 #include <strings.h>
+
+#include "util/TaskWatchdog.h"
 #endif
 
 namespace fui = freeink::ui;
@@ -240,7 +243,7 @@ void FileBrowserActivity::provideRow(void* ctx, const uint16_t index, fui::ListI
   const std::string& entry = self->files[index];
 #if CROSSPDA_PIM
   if (self->isMoveHereRow(index)) {
-    item.label = tr(STR_PIM_MOVE_HERE);
+    item.label = self->copying ? tr(STR_PIM_COPY_HERE) : tr(STR_PIM_MOVE_HERE);
     item.enabled = self->moveHereEnabled();
     item.bold = item.enabled;
     item.actionValue = static_cast<int16_t>(index);
@@ -499,8 +502,8 @@ void FileBrowserActivity::showEntryActions() {
   utf8ComposeNfcInPlace(fileNameBuffer.get());
 
 #if CROSSPDA_PIM
-  const char* fileActionOptions[] = {tr(STR_OPEN), tr(STR_DELETE), tr(STR_RENAME), tr(STR_PIM_MOVE)};
-  const int fileActionCount = 4;
+  const char* fileActionOptions[] = {tr(STR_OPEN), tr(STR_DELETE), tr(STR_RENAME), tr(STR_PIM_MOVE), tr(STR_PIM_COPY)};
+  const int fileActionCount = 5;
 #else
   const char* fileActionOptions[] = {tr(STR_OPEN), tr(STR_DELETE), tr(STR_RENAME)};
   const int fileActionCount = 3;
@@ -518,6 +521,8 @@ void FileBrowserActivity::showEntryActions() {
 #if CROSSPDA_PIM
                      else if (index == 3) {
                        startMove();
+                     } else if (index == 4) {
+                       startCopy();
                      }
 #endif
                    });
@@ -648,7 +653,7 @@ bool FileBrowserActivity::isMoveHereRow(const int index) const {
   return mode == Mode::PickFolder && index >= 0 && index < listCount() && files[index] == kMoveHereEntry;
 }
 
-void FileBrowserActivity::startMove() {
+void FileBrowserActivity::chooseFolderFor(const bool copy) {
   if (files.empty() || nav.selected < 0 || nav.selected >= listCount()) return;
   const std::string oldEntry = files[nav.selected];
   if (oldEntry.back() == '/') return;  // files only
@@ -661,12 +666,28 @@ void FileBrowserActivity::startMove() {
     LOG_ERR("FileBrowser", "OOM: folder chooser");
     return;
   }
-  chooser->setMoveSource(basepath);
-  startActivityForResult(std::move(chooser), [this, oldPath, oldEntry](const ActivityResult& result) {
+  chooser->setMoveSource(basepath, copy);
+  if (organiserLookShown()) chooser->useOrganiserLookWithAppStrip();
+  startActivityForResult(std::move(chooser), [this, oldPath, oldEntry, copy](const ActivityResult& result) {
     if (result.isCancelled) return;
     const auto* folder = std::get_if<FilePathResult>(&result.data);
-    if (folder) moveSelectedFile(oldPath, oldEntry, folder->path);
+    if (!folder) return;
+    if (copy) {
+      copySelectedFile(oldPath, oldEntry, folder->path);
+    } else {
+      moveSelectedFile(oldPath, oldEntry, folder->path);
+    }
   });
+}
+
+void FileBrowserActivity::showFilePopup(const StrId title, const std::string& entry) {
+  snprintf(fileNameBuffer.get(), NAME_BUFFER_SIZE, "%s", utf8ComposeNfc(entry).c_str());
+  const char* options[] = {tr(STR_OK_BUTTON)};
+  {
+    RenderLock lock(*this);
+    optionPopup.show(I18N.get(title), fileNameBuffer.get(), options, 1, 0, [](int) {});
+  }
+  requestUpdate();
 }
 
 // Stays in the folder the file was moved from, with the list reloaded.
@@ -676,13 +697,7 @@ void FileBrowserActivity::moveSelectedFile(const std::string& oldPath, const std
   if (newPath == oldPath) return;
   if (Storage.exists(newPath.c_str())) {
     // Never overwrite: say so and keep the file where it is.
-    snprintf(fileNameBuffer.get(), NAME_BUFFER_SIZE, "%s", utf8ComposeNfc(oldEntry).c_str());
-    const char* options[] = {tr(STR_OK_BUTTON)};
-    {
-      RenderLock lock(*this);
-      optionPopup.show(tr(STR_PIM_MOVE_NAME_TAKEN), fileNameBuffer.get(), options, 1, 0, [](int) {});
-    }
-    requestUpdate();
+    showFilePopup(StrId::STR_PIM_MOVE_NAME_TAKEN, oldEntry);
     return;
   }
   if (!relocateBook(oldPath, newPath)) {
@@ -700,6 +715,71 @@ void FileBrowserActivity::moveSelectedFile(const std::string& oldPath, const std
     } else if (nav.selected >= listCount()) {
       nav.selected = listCount() - 1;
     }
+    nav.follow(listCount());
+  }
+  requestUpdate(true);
+}
+
+// Copies the file alone (no cache, bookmarks or highlights: the copy is a
+// new book) and stays in the folder it was copied from.
+void FileBrowserActivity::copySelectedFile(const std::string& oldPath, const std::string& oldEntry,
+                                           const std::string& folder) {
+  const std::string dir = folder == "/" ? folder : folder + "/";
+  std::string newPath = dir + oldEntry;
+  // Never overwrite: "name (2).ext", "(3)"... as in a copy into the same folder.
+  for (unsigned n = 2; Storage.exists(newPath.c_str()); ++n) {
+    if (n > 99 || !pim::ui::numberedFileName(oldEntry.c_str(), n, fileNameBuffer.get(), NAME_BUFFER_SIZE)) {
+      showFilePopup(StrId::STR_PIM_COPY_FAILED, oldEntry);
+      return;
+    }
+    newPath = dir + fileNameBuffer.get();
+  }
+
+  // A short-lived 4 KB block, freed on return. Allocations up to 4 KB come
+  // from internal RAM (CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL); a bigger
+  // buffer wouldn't make the SD card faster.
+  constexpr size_t kCopyBufferSize = 4096;
+  auto buffer = makeUniqueNoThrow<uint8_t[]>(kCopyBufferSize);
+  HalFile in;
+  HalFile out;
+  if (!buffer) {
+    LOG_ERR("FileBrowser", "OOM: copy buffer");
+    showFilePopup(StrId::STR_PIM_COPY_FAILED, oldEntry);
+    return;
+  }
+  {
+    RenderLock lock(*this);
+    GUI.drawPopup(renderer, tr(STR_PIM_COPYING));
+  }
+  bool ok =
+      Storage.openFileForRead("FileBrowser", oldPath, in) && Storage.openFileForWrite("FileBrowser", newPath, out);
+  while (ok) {
+    const int got = in.read(buffer.get(), kCopyBufferSize);
+    if (got < 0) ok = false;
+    if (got <= 0) break;
+    ok = out.write(buffer.get(), static_cast<size_t>(got)) == static_cast<size_t>(got);
+    resetTaskWatchdogIfSubscribed();  // a large book takes seconds
+  }
+  if (in.isOpen()) in.close();  // close() asserts on a file never opened
+  const bool opened = out.isOpen();
+  if (opened && !out.close()) ok = false;
+  if (!ok) {
+    LOG_ERR("FileBrowser", "Copy failed: %s -> %s", oldPath.c_str(), newPath.c_str());
+    // No half copy left behind.
+    if (opened && !Storage.remove(newPath.c_str()))
+      LOG_ERR("FileBrowser", "Partial copy not removed: %s", newPath.c_str());
+    showFilePopup(StrId::STR_PIM_COPY_FAILED, oldEntry);
+    return;
+  }
+  if (library::isLibraryBookFile(newPath)) library::markLibraryIndexDirty();
+  sleepImageChanged(newPath.c_str());
+
+  {
+    RenderLock lock(*this);
+    const std::string selected = nav.selected >= 0 && nav.selected < listCount() ? files[nav.selected] : "";
+    loadFiles();
+    // A copy into this folder shows its new row; keep the copied file selected.
+    nav.selected = static_cast<int>(findEntry(selected));
     nav.follow(listCount());
   }
   requestUpdate(true);
@@ -810,9 +890,14 @@ std::string getFileExtension(const std::string& filename) {
 
 void FileBrowserActivity::buildScreen(UiScreen& screen) {
   const auto& metrics = UITheme::getInstance().getMetrics();
-  // Content below the GUI.drawHeader band, above the button hints.
-  screen.setContentMarginFromScreen(fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0,
-                                                static_cast<int16_t>(metrics.buttonHintsHeight), 0});
+  // Content below the GUI.drawHeader band, above the button hints (or the
+  // organiser look's Back row and app strip, spec pim-navigation).
+  int bottom = metrics.buttonHintsHeight;
+#if CROSSPDA_PIM
+  if (organiserLookShown()) bottom = renderer.getScreenHeight() - organiserFooterTop();
+#endif
+  screen.setContentMarginFromScreen(
+      fui::Insets{static_cast<int16_t>(metrics.topPadding + metrics.headerHeight), 0, static_cast<int16_t>(bottom), 0});
   screen.spacer(static_cast<int16_t>(metrics.verticalSpacing));
 
   // Full path band at the bottom: separator on top, left-truncated so the
@@ -889,10 +974,15 @@ void FileBrowserActivity::drawChrome() {
   const auto& metrics = UITheme::getInstance().getMetrics();
 
 #if CROSSPDA_PIM
+  // The organiser look has no "<": its Back row leaves (drawFooter()).
+  const bool backButton = !organiserLookShown();
   if (mode == Mode::PickFolder && basepath == "/") {
-    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, tr(STR_PIM_MOVE_TO));
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight},
+                   copying ? tr(STR_PIM_COPY_TO) : tr(STR_PIM_MOVE_TO), nullptr, backButton);
     return;
   }
+#else
+  constexpr bool backButton = true;
 #endif
   std::string folderName =
       (mode == Mode::PickFirmware)
@@ -900,10 +990,14 @@ void FileBrowserActivity::drawChrome() {
           : ((basepath == "/") ? std::string(tr(STR_SD_CARD)) : basepath.substr(basepath.rfind('/') + 1));
   // Header via GUI.drawHeader (already FreeInkUI-themed) for the battery
   // indicator; the rest of the screen renders through the app.
-  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, folderName.c_str());
+  GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, folderName.c_str(), nullptr,
+                 backButton);
 }
 
 void FileBrowserActivity::drawFooter() {
+#if CROSSPDA_PIM
+  if (drawOrganiserFooter()) return;
+#endif
   bool picking = mode == Mode::PickFirmware;
 #if CROSSPDA_PIM
   picking = picking || mode == Mode::PickFolder;
@@ -915,7 +1009,9 @@ void FileBrowserActivity::drawFooter() {
                                      nav.selected < listCount() && files[nav.selected].back() != '/';
   const char* confirmLabel = files.empty() ? "" : (selectingFirmwareFile ? tr(STR_SELECT) : tr(STR_OPEN));
 #if CROSSPDA_PIM
-  if (isMoveHereRow(nav.selected)) confirmLabel = moveHereEnabled() ? tr(STR_PIM_MOVE_HERE) : "";
+  if (isMoveHereRow(nav.selected)) {
+    confirmLabel = moveHereEnabled() ? (copying ? tr(STR_PIM_COPY_HERE) : tr(STR_PIM_MOVE_HERE)) : "";
+  }
 #endif
   const auto labels = mappedInput.mapLabels(backLabel, confirmLabel, files.empty() ? "" : tr(STR_DIR_UP),
                                             files.empty() ? "" : tr(STR_DIR_DOWN));

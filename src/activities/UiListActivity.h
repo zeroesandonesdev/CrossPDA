@@ -89,6 +89,9 @@ class UiListActivity : public Activity, protected UiAppHost {
   bool drawOrganiserFooter();
   // True in portrait on touch boards when opened from the organiser's Settings.
   bool organiserLookShown() const;
+  // The organiser look's Back row top: screens that reserve their own
+  // bottom band keep it above this.
+  int organiserFooterTop() const;
 #endif
 
   // --- helpers ---------------------------------------------------------------

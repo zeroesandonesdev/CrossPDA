@@ -342,7 +342,14 @@ void ActivityManager::goToSettings(const SettingsSection openSection) {
 }
 
 void ActivityManager::goToFileBrowser(std::string path) {
+#if CROSSPDA_PIM
+  // The organiser's Files: its Back row and app strip (spec pim-navigation).
+  auto browser = std::make_unique<FileBrowserActivity>(renderer, mappedInput, std::move(path));
+  browser->useOrganiserLookWithAppStrip();
+  replaceActivity(std::move(browser));
+#else
   replaceActivity(std::make_unique<FileBrowserActivity>(renderer, mappedInput, std::move(path)));
+#endif
 }
 
 void ActivityManager::goToLibrary() {

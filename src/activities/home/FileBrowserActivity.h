@@ -28,13 +28,20 @@ class FileBrowserActivity final : public UiListActivity {
                           const std::string& extension);
   void deleteSelected();
 #if CROSSPDA_PIM
-  // Move (spec pim-navigation "Moving files"): a PickFolder browser chooses
-  // the folder, then the book and its state move as in a rename.
-  void startMove();
+  // Move and Copy (spec pim-navigation "Moving files", "Copying a file"): a
+  // PickFolder browser chooses the folder, then the book and its state move
+  // as in a rename, or the file alone is copied there.
+  void startMove() { chooseFolderFor(false); }
+  void startCopy() { chooseFolderFor(true); }
+  void chooseFolderFor(bool copy);
   void moveSelectedFile(const std::string& oldPath, const std::string& oldEntry, const std::string& folder);
+  void copySelectedFile(const std::string& oldPath, const std::string& oldEntry, const std::string& folder);
+  void showFilePopup(StrId title, const std::string& entry);
   bool isMoveHereRow(int index) const;
-  bool moveHereEnabled() const { return basepath != moveSource; }
-  std::string moveSource;  // PickFolder: the file's own folder, which can't be chosen
+  // A copy may go into the file's own folder (it gets a numbered name).
+  bool moveHereEnabled() const { return copying || basepath != moveSource; }
+  std::string moveSource;  // PickFolder: the file's own folder, which can't be chosen for Move
+  bool copying = false;    // PickFolder: choosing for Copy
 #endif
 
   Mode mode = Mode::Books;
@@ -97,7 +104,10 @@ class FileBrowserActivity final : public UiListActivity {
   void onExit() override;
   void render(RenderLock&& lock) override;
 #if CROSSPDA_PIM
-  // PickFolder: the folder the moved file is in now.
-  void setMoveSource(std::string folder) { moveSource = std::move(folder); }
+  // PickFolder: the folder the file is in now, and whether it is for Copy.
+  void setMoveSource(std::string folder, const bool copy = false) {
+    moveSource = std::move(folder);
+    copying = copy;
+  }
 #endif
 };

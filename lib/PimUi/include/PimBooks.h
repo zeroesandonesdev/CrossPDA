@@ -98,4 +98,10 @@ struct HighlightPlace {
 // (or page when either isn't anchored), then as stored.
 PVector<uint16_t> highlightOrder(const PVector<HighlightPlace>& places);
 
+// A copied file's name in a folder that already has `entry` (spec
+// pim-navigation "Copying a file"): "name (n).ext", the extension after the
+// last dot (a leading dot is part of the name). False if it doesn't fit in
+// `size` bytes with its terminator.
+bool numberedFileName(const char* entry, unsigned n, char* out, size_t size);
+
 }  // namespace pim::ui

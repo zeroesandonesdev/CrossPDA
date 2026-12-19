@@ -2,6 +2,22 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-19 (Group 30: Files bottom and Copy, 30.7-30.8)
+
+- Owner request: Files gets the same bottom as the other apps (a Back row replacing the header "<"), and the long-press menu gets Copy.
+- Built by a forked agent.
+  - Files always opens in the organiser look with the strip.
+  - Copy opens the Move chooser with "Copy to" / "Copy here"; a taken name becomes " (2)".
+  - It copies the file only, not the cache, bookmarks or highlights.
+- A read-only review found no bugs. Small fixes:
+  - the buffer comment (internal RAM, not PSRAM);
+  - "could not be copied" when numbering fails;
+  - the task watchdog fed during the copy;
+  - a log line when removing a partial copy fails.
+- Emulator: the bottom, Back up a folder and home at the root, the strip tap to Notes, and Copy here making `Welcome (2).epub` of equal size. SD card restored exactly.
+- Checks: 2,023 PC tests pass. X4 build unchanged; x4pro 5,993,342 B.
+- Open: a 50 MB+ copy on the device.
+
 ## 2026-12-19 (Group 30 part 1: Back on the left, Books, book selection bar, handles)
 
 - Owner request 2026-12-18 (design D42, tasks group 30):

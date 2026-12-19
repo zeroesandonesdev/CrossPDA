@@ -210,3 +210,17 @@ TEST(PimBooks, HighlightRefRoundTrip) {
   EXPECT_EQ(offset, 0x01020304u);
   EXPECT_FALSE(readHighlightRef(pim::RecordId{}, key, index, offset));
 }
+
+// Spec pim-navigation "Copying a file": the number goes before the extension.
+TEST(PimBooks, NumberedFileName) {
+  char out[32];
+  ASSERT_TRUE(numberedFileName("Moby Dick.epub", 2, out, sizeof(out)));
+  EXPECT_STREQ(out, "Moby Dick (2).epub");
+  ASSERT_TRUE(numberedFileName("a.b.txt", 3, out, sizeof(out)));
+  EXPECT_STREQ(out, "a.b (3).txt");
+  ASSERT_TRUE(numberedFileName("README", 2, out, sizeof(out)));
+  EXPECT_STREQ(out, "README (2)");
+  ASSERT_TRUE(numberedFileName(".epub", 2, out, sizeof(out)));
+  EXPECT_STREQ(out, ".epub (2)");
+  EXPECT_FALSE(numberedFileName("a long name.epub", 10, out, 12));
+}

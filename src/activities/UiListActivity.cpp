@@ -315,6 +315,8 @@ bool UiListActivity::takeAppStripTap() {
   return PimNavigation::openApp(renderer, mappedInput, static_cast<pim::ui::AppSlot>(slot));
 }
 
+int UiListActivity::organiserFooterTop() const { return organiserBackRow(renderer, organiserStrip).y; }
+
 bool UiListActivity::organiserLookShown() const {
   return pim::ui::organiserLookApplies(organiserLook, mappedInput.hasTouch(),
                                        renderer.getOrientation() == GfxRenderer::Orientation::Portrait);

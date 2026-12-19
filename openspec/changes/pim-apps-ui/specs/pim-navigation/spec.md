@@ -175,3 +175,21 @@ On X4 Pro builds the file manager SHALL be able to move a file to another folder
 - **GIVEN** "Archive" already holds a file "Welcome.epub"
 - **WHEN** another "Welcome.epub" is moved to "Archive"
 - **THEN** a message says the name is taken, and both files stay where they were
+
+### Requirement: Copying files
+On X4 Pro builds the file manager's long-press menu SHALL offer Copy for a file. Copy SHALL choose a folder as Move does, with a Copy here row that is also allowed in the file's own folder, and copy the file alone there: the copy is a new book with no reading position, bookmarks or highlights. A copy SHALL never overwrite: when the name is taken, the copy SHALL be named "name (2).ext", then "(3)" and so on. A failed copy SHALL leave no partial file and say so.
+
+#### Scenario: Copying a file
+- **WHEN** "Welcome.epub" is long-pressed, Copy is chosen, the folder "Archive" is opened and Copy here is tapped
+- **THEN** "Archive" holds "Welcome.epub" and the original is still where it was
+
+#### Scenario: Copy into the same folder
+- **WHEN** "Welcome.epub" is copied into its own folder
+- **THEN** the folder holds "Welcome.epub" and "Welcome (2).epub"
+
+### Requirement: Files in the organiser look
+On X4 Pro builds the file manager, and the folder chooser for Move and Copy, SHALL have the organiser's bottom: a Back row with Back in its left quarter, above the app strip, and no back button in the header. Back SHALL go up one folder, and at the top folder leave the file manager (the chooser: cancel). Tapping an app in the strip SHALL open that app.
+
+#### Scenario: Files bottom
+- **WHEN** Files is opened from the Launcher
+- **THEN** the header has no back button, a Back row is at the bottom left above the app strip, and Back in a folder goes up to its parent
