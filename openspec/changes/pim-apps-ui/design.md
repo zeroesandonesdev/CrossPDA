@@ -2751,3 +2751,32 @@ Work only.
   everything.
 - The Timeline page now has 11 rows, so the most rows on a settings page
   goes from 10 to 11 (88 + 11 x 48 = 616 px, above the action bar).
+
+### D42. Books, selection, Back and the note screen (owner, 2026-12-18)
+
+The owner asked for these changes to the X4 Pro organiser:
+
+- **Back on the left.** Back always sits in the left quarter of the action
+  bar, including when it is the only button. The other actions share the
+  remaining three quarters equally. Before this change, a lone Back filled
+  the whole bar and was drawn in the middle.
+- **Books.** The box at the top showed the last book's cover and title.
+  With the sample book this read "Welcome to Crosspoint", which looked like
+  a greeting, so the box goes and the rows move up. The last book's title
+  now appears under Continue reading, in a smaller regular font.
+- **The book's selection.** The handles stay. The floating popup by the
+  words goes, and the actions move to the action bar, as in note views:
+  Back, Copy, Share, Highlight. The bar has only four slots, so when
+  exactly one word is selected, Share becomes Look Up (owner's choice).
+- **One selection look.** The book's handles and selection marking are used
+  in the note editor and in the item views too.
+- **Library views.** A List / Covers chip at the top right, like the
+  category chip in other apps. Covers shows a grid. A cover exists only for
+  a book that has been opened, so covers for the books on screen are made
+  as the page is shown, then cached (owner's choice). Until a cover is
+  ready, a box with the title stands in for it. The first visit to a page
+  is slow; later visits are fast.
+- **The note screen.** New and existing notes use one screen with a Title
+  line and a Body area. Each shows a grey guide ("Title", "Body") while it
+  is empty. Tapping a field types in it. The old rule that a new note's
+  first line becomes its title is dropped.

@@ -234,6 +234,7 @@ class PimRecordScreen : public PimScreen {
   void onTouchRouted() override { clearWordSelection(); }
   bool onBack() override;
   bool backEnabled() const override;
+  Rect contentArea() const;
   void renderOverlay() override;
   // Opened over Share (PimScreen::openOver()), a deleted item closes the
   // view; otherwise the history goes back.

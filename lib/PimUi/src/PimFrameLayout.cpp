@@ -26,10 +26,6 @@ PimFrame pimFrame(int16_t width, int16_t height) {
   return frame;
 }
 
-FrameRect actionSlot(const PimFrame& frame, uint8_t count, uint8_t index) {
-  return equalSlot(frame.actionBar, count > kMaxActions ? kMaxActions : count, index);
-}
-
 FrameRect appSlot(const PimFrame& frame, AppSlot slot) {
   return equalSlot(frame.appStrip, kAppSlotCount, static_cast<uint8_t>(slot));
 }
@@ -89,6 +85,24 @@ ActionBarLayout actionBarLayout(const bool back, const uint8_t actionCount) {
   layout.overflow = actionCount > room;
   layout.slots = static_cast<uint8_t>(layout.firstAction + layout.actions);
   return layout;
+}
+
+FrameRect backQuarter(const FrameRect& bar) {
+  return FrameRect{bar.x, bar.y, static_cast<int16_t>(bar.width / kMaxActions), bar.height};
+}
+
+FrameRect actionBarSlot(const FrameRect& bar, const ActionBarLayout& layout, const uint8_t index) {
+  if (index >= layout.slots) return {};
+  if (layout.firstAction == 0) return equalSlot(bar, layout.slots, index);
+  const FrameRect back = backQuarter(bar);
+  if (index == 0) return back;
+  const FrameRect rest{static_cast<int16_t>(back.x + back.width), back.y, static_cast<int16_t>(bar.width - back.width),
+                       back.height};
+  return equalSlot(rest, layout.actions, static_cast<uint8_t>(index - 1));
+}
+
+FrameRect actionBarSlot(const PimFrame& frame, const ActionBarLayout& layout, const uint8_t index) {
+  return actionBarSlot(frame.actionBar, layout, index);
 }
 
 }  // namespace pim::ui

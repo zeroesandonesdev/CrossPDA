@@ -6,10 +6,12 @@
 #include <I18n.h>
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
+#include "components/UITheme.h"
+#include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 namespace pim_text {
@@ -113,13 +115,34 @@ void drawMarker(const GfxRenderer& renderer, const pim::ui::MarkdownBlock& block
   }
 }
 
-void drawSelectionHandle(const GfxRenderer& renderer, const int x, const int lineY, const int lineHeight) {
-  renderer.fillRect(x - kHandle / 2, lineY + lineHeight, kHandle, kHandle / 2, true);
+int handleSize() { return std::max(24, UITheme::getInstance().getMetrics().verticalSpacing * 2); }
+
+namespace {
+Rect handleRect(const int x, const int lineY, const int lineHeight, const bool start, const Rect& area) {
+  const int size = handleSize();
+  const int right = std::max(area.x, area.x + area.width - size);
+  const int bottom = std::max(area.y, area.y + area.height - size);
+  return Rect{std::clamp(start ? x - size : x, area.x, right), std::clamp(lineY + lineHeight, area.y, bottom), size,
+              size};
+}
+}  // namespace
+
+void drawSelectionHandle(const GfxRenderer& renderer, const int x, const int lineY, const int lineHeight,
+                         const bool start, const Rect& area) {
+  BaseTheme::drawSelectionHandle(renderer, handleRect(x, lineY, lineHeight, start, area), start);
 }
 
-bool onSelectionHandle(const int x, const int lineY, const int lineHeight, const int touchX, const int touchY) {
-  const int cy = lineY + lineHeight + kHandle / 2;
-  return std::abs(touchX - x) <= kHandleReach && std::abs(touchY - cy) <= kHandleReach;
+bool onSelectionHandle(const int x, const int lineY, const int lineHeight, const bool start, const Rect& area,
+                       const int touchX, const int touchY) {
+  if (touchX < area.x || touchX >= area.x + area.width || touchY < area.y || touchY >= area.y + area.height)
+    return false;  // taps below, on the format row or the keys, stay theirs
+  const Rect r = handleRect(x, lineY, lineHeight, start, area);
+  return touchX >= r.x - kHandlePad && touchX < r.x + r.width + kHandlePad && touchY >= r.y - kHandlePad &&
+         touchY < r.y + r.height + kHandlePad;
+}
+
+void markSelection(const GfxRenderer& renderer, const int x, const int y, const int width, const int height) {
+  renderer.fillRectDither(x, y, width, height, Color::LightGray, GfxRenderer::DitherMode::PreserveInk);
 }
 
 void drawRule(const GfxRenderer& renderer, const int left, const int width, const int y) {

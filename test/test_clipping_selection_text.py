@@ -330,6 +330,7 @@ struct ClipSelectionActivity {
   int textXOffset() const { return testOffsetX; }
   Rect handleRect(int, bool) const { return {}; }
   Rect actionRect() const { return {}; }
+  bool organiserBar() const { return false; }  // the popup path is the one checked here
 };
 """ + build_text + extract_words + gap_draw + incremental_draw + selection_draw + r"""
 struct EpubReaderActivity {

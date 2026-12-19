@@ -281,17 +281,21 @@ bool UiListActivity::drawOrganiserFooter() {
   // tap on it as Back.
   const Rect row = organiserBackRow(renderer, organiserStrip);
   renderer.drawLine(row.x, row.y, row.x + row.width - 1, row.y);
+  // Back in the left quarter, as in the organiser's action bar (owner, 2026-12-18).
+  const auto quarter =
+      pim::ui::backQuarter(pim::ui::FrameRect{static_cast<int16_t>(row.x), static_cast<int16_t>(row.y),
+                                              static_cast<int16_t>(row.width), static_cast<int16_t>(row.height)});
   const char* label = tr(STR_PIM_BACK);
   const int fontId = uiScaleSpec().bodyFontId;
   const int textWidth = renderer.getTextWidth(fontId, label);
-  renderer.drawText(fontId, row.x + (row.width - textWidth) / 2,
+  renderer.drawText(fontId, quarter.x + (quarter.width - textWidth) / 2,
                     row.y + std::max(1, (row.height - renderer.getTextHeight(fontId)) / 2), label);
   // contains() pads by 12 px; start the rect lower so the padding stays
   // inside the row instead of reaching the last list row, and end it higher
   // over the app strip, whose taps are the apps'.
   constexpr int kTapPadding = 12;
   const int bottomPadding = organiserStrip ? kTapPadding : 0;
-  HeaderBackTapTarget::set(row.x, row.y + kTapPadding, row.width,
+  HeaderBackTapTarget::set(quarter.x, row.y + kTapPadding, std::max(1, quarter.width - kTapPadding),
                            std::max(1, row.height - kTapPadding - bottomPadding));
   if (organiserStrip) pim_bar::drawAppStrip(renderer, uiScaleSpec().smallFontId);
   return true;

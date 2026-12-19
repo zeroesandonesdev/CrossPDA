@@ -12,8 +12,6 @@ using pim::ui::StyledRow;
 
 namespace {
 
-using pim_text::kHandle;
-
 bool isSpace(const char c) { return c == ' ' || c == '\t'; }
 
 }  // namespace
@@ -246,13 +244,14 @@ bool StyledTextArea::moveRow(const int delta) {
 
 bool StyledTextArea::handleAt(const int px, const int py, bool& startEnd) const {
   // Not below the handles' own height, so a tap on the format row stays a tap.
-  if (!text.hasSelection() || py >= top + height + kHandle) return false;
+  if (!text.hasSelection()) return false;
+  const Rect box{left, top, width, height};
   for (const bool start : {true, false}) {
     int x = 0;
     int y = 0;
     int h = 0;
     if (!placeOf(start ? text.selectionStart() : text.selectionEnd(), x, y, h)) continue;
-    if (pim_text::onSelectionHandle(x, y, h, px, py)) {
+    if (pim_text::onSelectionHandle(x, y, h, start, box, px, py)) {
       startEnd = start;
       return true;
     }
@@ -290,8 +289,8 @@ void StyledTextArea::drawRow(const Shown& s, const uint32_t row, const int y) co
       pim_text::formatPlaceholder(buffer, sizeof(buffer), p.kind, name, p.nameEnd - p.nameStart);
       const int w = measure.placeholderWidth(s.look.font, style, p.kind, name, p.nameEnd - p.nameStart);
       const bool selected = a >= selFrom && a < selTo;
-      if (selected) renderer.fillRect(x, y, w, s.rowHeight, true);
-      renderer.drawText(fontId, x, y, buffer, !selected, pim_text::fontStyle(style));
+      if (selected) pim_text::markSelection(renderer, x, y, w, s.rowHeight);
+      renderer.drawText(fontId, x, y, buffer, true, pim_text::fontStyle(style));
       x += w;
       continue;
     }
@@ -308,21 +307,21 @@ void StyledTextArea::drawRow(const Shown& s, const uint32_t row, const int y) co
       } else {
         w = measure.textWidth(s.look.font, style, line.text.data() + i, j - i);
       }
-      if (selected) renderer.fillRect(x, y, w, s.rowHeight, true);
+      if (selected) pim_text::markSelection(renderer, x, y, w, s.rowHeight);
       if (!spaces) {
         const size_t n = pim_text::wholeChars(line.text.data() + i, j - i, sizeof(buffer) - 1);
         std::copy(line.text.data() + i, line.text.data() + i + n, buffer);
         buffer[n] = '\0';
-        renderer.drawText(fontId, x, y, buffer, !selected, pim_text::fontStyle(style));
+        renderer.drawText(fontId, x, y, buffer, true, pim_text::fontStyle(style));
       }
-      if (style & pim::ui::kStyleUnderline) renderer.drawLine(x, underlineY, x + w, underlineY, !selected);
+      if (style & pim::ui::kStyleUnderline) renderer.drawLine(x, underlineY, x + w, underlineY, true);
       x += w;
       i = j;
     }
   }
   // A selection running on past the row's end.
   if (selTo > r.end && selFrom <= r.end && row + 1 == s.rows.size()) {
-    renderer.fillRect(x, y, std::max(4, space), s.rowHeight, true);
+    pim_text::markSelection(renderer, x, y, std::max(4, space), s.rowHeight);
   }
 }
 
@@ -352,8 +351,9 @@ void StyledTextArea::draw() const {
     return;
   }
   // Handles under the selection's ends, for dragging.
-  if (placeOf(text.selectionStart(), x, y, h)) pim_text::drawSelectionHandle(renderer, x, y, h);
-  if (placeOf(text.selectionEnd(), x, y, h)) pim_text::drawSelectionHandle(renderer, x, y, h);
+  const Rect box{left, top, width, height};
+  if (placeOf(text.selectionStart(), x, y, h)) pim_text::drawSelectionHandle(renderer, x, y, h, true, box);
+  if (placeOf(text.selectionEnd(), x, y, h)) pim_text::drawSelectionHandle(renderer, x, y, h, false, box);
 }
 
 #endif  // CROSSPDA_PIM

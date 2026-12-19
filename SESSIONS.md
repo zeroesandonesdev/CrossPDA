@@ -2,6 +2,41 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-19 (Group 30 part 1: Back on the left, Books, book selection bar, handles)
+
+- Owner request 2026-12-18 (design D42, tasks group 30):
+  - Books: drop the "welcome" box and show the last book under Continue reading.
+  - The book's long-press menu goes to the bottom bar, as in notes: Back, Copy, Share, Highlight.
+  - The book's handles are used in every app.
+  - Back always sits on the left.
+  - Library List/Covers views.
+  - One Title + Body note screen.
+  - Later the same day: the Files app gets the organiser bottom bar and the file long-press menu gets Copy (30.7, 30.8).
+- Owner answers:
+  - Back in the left quarter, the rest spread over the other three quarters.
+  - Look Up replaces Share when one word is selected.
+  - Covers are made for the books on the page shown and cached.
+  - The Title + Body screen is used for new and existing notes.
+- Finding: the "Welcome to CrossPoint" text was the title of `Welcome.epub`, shown in the Books top box, not a firmware string.
+- Built 30.1-30.4 with a forked agent. A read-only review found:
+  - a bar tap over a hidden handle started a drag (fixed: the bar wins and handles are kept above it);
+  - the reading bar's Back was sized by label (fixed);
+  - editor handles could take taps outside the text (fixed);
+  - dead `actionSlot` (removed).
+- Emulator, fixed during the run:
+  - the book bar first drew boxed buttons; it is now plain like notes;
+  - "Highlight" was cut off; the three right-hand slots are now sized to their labels.
+- Emulator, seen working:
+  - Books rows and the title line;
+  - Back on the left;
+  - Copy, Highlight and Back on the book bar;
+  - the drop handles and grey band in the note view and editor.
+- Checks: 2,022 PC tests, the clipping test, the i18n gate and openspec validate pass. X4 build unchanged at 5,454,749 B; x4pro 5,991,618 B. SD card restored exactly.
+- Open:
+  - a selected word on the last lines is hidden under the bar;
+  - the hardware Back clears the range while the bar's Back leaves;
+  - next are 30.7/30.8 (Files), then 30.6 and 30.5.
+
 ## 2026-12-18 (Agenda timeline, 24.5)
 
 - Owner request: no "more" rows; a timeline around now with past before and

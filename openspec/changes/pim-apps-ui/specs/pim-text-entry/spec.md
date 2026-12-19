@@ -71,12 +71,16 @@ While editing, a formatting row SHALL be shown above the word suggestions, with 
 - **THEN** it is no longer underlined and the `<u>` tags are removed
 
 ### Requirement: Selecting text
-In the editor and in item views, a long press on a word SHALL highlight it with a handle at each end, and dragging either handle SHALL extend the selection. In an item view a long press on another word of the same block SHALL also extend the selection to it; a selection SHALL stay within one block: the title, one labelled value, or the notes. With a Bluetooth keyboard, Shift with the arrow keys SHALL select, and Ctrl+B, Ctrl+I and Ctrl+U SHALL apply Bold, Italic and Underline.
+In the editor and in item views, a long press on a word SHALL highlight it with a handle at each end, and dragging either handle SHALL extend the selection. The selection and its handles SHALL look as they do in a book: a light grey band that keeps the text black, and a drop-shaped handle under each end. In an item view a long press on another word of the same block SHALL also extend the selection to it; a selection SHALL stay within one block: the title, one labelled value, or the notes. With a Bluetooth keyboard, Shift with the arrow keys SHALL select, and Ctrl+B, Ctrl+I and Ctrl+U SHALL apply Bold, Italic and Underline.
 
 #### Scenario: Extending a selection
 - **GIVEN** the word "fence" is selected in the editor
 - **WHEN** the right handle is dragged to the end of the line
 - **THEN** the text from "fence" to the end of the line is selected
+
+#### Scenario: Same selection look as a book
+- **WHEN** a word is long-pressed in a note's view
+- **THEN** the word is marked grey with black text and has the book's handles under its ends
 
 #### Scenario: Extending a selection in a view with long presses
 - **GIVEN** a note's view shows "Call **Sam** today"

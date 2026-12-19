@@ -220,6 +220,17 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 
 - [x] 29.1 Move a file to another folder in the file manager (X4 Pro, `CROSSPDA_PIM`; `pim-navigation` "Moving files"); verify the "Into a folder" scenario in the emulator and that the X4 build doesn't change
 
+## 30. Books, selection, Back and the note screen (owner 2026-12-18; D42)
+
+- [x] 30.1 Action bar: Back always in the left quarter, the other actions sharing the other three quarters equally (also when Back is alone); verify PC tests for the slot layout and the "Back on the left" scenario in the emulator
+- [x] 30.2 Books screen (X4 Pro): no book box at the top, the rows moved up, the last book's title under Continue reading in a smaller regular font; verify the "Resuming" scenario
+- [x] 30.3 The book's selection (X4 Pro): handles kept, no floating popup, action bar Back, Copy, Share (Look Up when one word is selected), Highlight; verify the "Selecting in a book" scenario and that the X4 build doesn't change
+- [x] 30.4 The book's handle look and selection marking in the note editor and the item views; verify in the emulator
+- [ ] 30.5 Library List / Covers chip at the top right (setting kept); Covers is a grid made for the books shown, a box with the title while a cover is made, covers cached; verify the "Covers view" scenario in the emulator
+- [ ] 30.6 One note screen with a Title line and a Body area for new and existing notes, grey "Title" and "Body" guides when empty, tapping a field types in it; the first-line-is-the-title rule is dropped; verify PC tests and the "New note" scenario in the emulator
+- [ ] 30.7 Files from the launcher (X4 Pro) in the organiser look: the Back row (Back in the left quarter) and the app strip at the bottom, no "<" in the header; verify in the emulator and that the X4 build doesn't change
+- [ ] 30.8 Copy in the file's long-press menu: choose a folder as Move does and copy the file there, a " (2)" name if it clashes; verify the "Copying a file" scenario in the emulator
+
 ## 15. Offline and integration
 
 - [ ] 15.1 Show an offline state on every network feature (weather, place search, sync, update checks, clock correction) and the offline status mark; verify the `pim-offline` scenarios in the emulator, which is always offline

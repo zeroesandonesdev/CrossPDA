@@ -22,6 +22,22 @@
 #include "components/UITheme.h"
 #include "util/DictionaryRegistry.h"
 #include "util/WordSelectionInput.h"
+#if CROSSPDA_PIM
+#include <PimFrameLayout.h>
+
+#include "activities/pim/PimBarDraw.h"
+
+namespace {
+// The organiser's action bar of the book's selection, at the screen's bottom.
+pim::ui::FrameRect organiserBarRect(const GfxRenderer& renderer) {
+  const auto width = static_cast<int16_t>(renderer.getScreenWidth());
+  const auto height = static_cast<int16_t>(renderer.getScreenHeight());
+  return pim::ui::FrameRect{0, static_cast<int16_t>(height - pim::ui::kActionBarHeight), width,
+                            pim::ui::kActionBarHeight};
+}
+constexpr uint8_t kOrganiserBarSlots = 4;  // Back, Copy, Share or Look Up, Highlight
+}  // namespace
+#endif
 
 using Input = WordSelectionInput;
 
@@ -511,10 +527,17 @@ void ClipSelectionActivity::loop() {
   }
   if (!touchDragSelecting && mappedInput.wasScreenTapped(touchX, touchY)) {
     if (rangeStart >= 0) {
-      const int action = actionAt(touchX, touchY);
-      if (action >= 0) {
-        confirmSelection(SELECTION_ACTIONS[firstAction() + action]);
-        return;
+#if CROSSPDA_PIM
+      if (organiserBar()) {
+        if (tapOrganiserBar(touchX, touchY)) return;
+      } else
+#endif
+      {
+        const int action = actionAt(touchX, touchY);
+        if (action >= 0) {
+          confirmSelection(SELECTION_ACTIONS[firstAction() + action]);
+          return;
+        }
       }
       const int first = std::min(rangeStart, selected);
       const int last = std::max(rangeStart, selected);
@@ -571,6 +594,10 @@ void ClipSelectionActivity::loop() {
     return;
   } else if (mappedInput.wasScreenTouchPressed(touchX, touchY)) {
     if (rangeStart >= 0) {
+#if CROSSPDA_PIM
+      // The bar wins over anything under it; its tap is taken on release.
+      if (organiserBar() && touchY >= organiserBarRect(renderer).y) return;  // the bar spans the width
+#endif
       const int first = std::min(rangeStart, selected);
       const int last = std::max(rangeStart, selected);
       for (int endpoint = 0; endpoint < 2; ++endpoint) {
@@ -591,7 +618,9 @@ void ClipSelectionActivity::loop() {
         touchDragPageEndIndex = -1;
         return;
       }
-      if (actionAt(touchX, touchY) >= 0) return;
+#if !CROSSPDA_PIM
+      if (actionAt(touchX, touchY) >= 0) return;  // no-op, kept so the X4 build stays the same
+#endif
       return;
     }
     const int hit = wordAt(touchX, touchY);
@@ -668,8 +697,15 @@ Rect ClipSelectionActivity::handleRect(const int index, const bool start) const 
   const int size = std::max(24, UITheme::getInstance().getMetrics().verticalSpacing * 2);
   const bool left = start != word.isRtl;
   const int edge = left ? word.x : word.x + word.width;
+#if CROSSPDA_PIM
+  int bottom = safe.y + safe.height;
+  if (organiserBar()) bottom = std::min(bottom, static_cast<int>(organiserBarRect(renderer).y));  // kept above the bar
+  return Rect{std::clamp(edge - (left ? size : 0), safe.x, safe.x + safe.width - size),
+              std::clamp(word.y + textOffset() + word.height, safe.y, bottom - size), size, size};
+#else
   return Rect{std::clamp(edge - (left ? size : 0), safe.x, safe.x + safe.width - size),
               std::clamp(word.y + textOffset() + word.height, safe.y, safe.y + safe.height - size), size, size};
+#endif
 }
 
 int ClipSelectionActivity::selectionTop() const {
@@ -853,7 +889,10 @@ void ClipSelectionActivity::drawSelection() const {
       GUI.drawSelectionHandle(renderer, handleRect(first, true), !words[first].isRtl);
     if (words[last].pageOffset == currentPageOffset)
       GUI.drawSelectionHandle(renderer, handleRect(last, false), words[last].isRtl);
-    if (!touchDragSelecting) GUI.drawSelectionActions(renderer, actionRect(), actionCount(), firstAction());
+#if CROSSPDA_PIM
+    if (!organiserBar())  // drawn by render() past the page clip
+#endif
+      if (!touchDragSelecting) GUI.drawSelectionActions(renderer, actionRect(), actionCount(), firstAction());
   } else {
     const WordBox& cursor = words[selected];
     renderer.drawRect(cursor.x + offsetX, cursor.y + offset, cursor.width, cursor.height, true);
@@ -883,11 +922,16 @@ void ClipSelectionActivity::render(RenderLock&&) {
   pageAt(currentPageOffset).render(renderer, fontId, marginLeft + offsetX, marginTop + offset);
   if (wordCount != 0) drawSelection();
   renderer.setClipRect(clip[0], clip[1], clip[2], clip[3]);
-
-  const auto labels = mappedInput.mapLabels(
-      tr(STR_BACK), rangeStart < 0 ? tr(STR_SELECT) : (isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE)), tr(STR_DIR_LEFT),
-      tr(STR_DIR_RIGHT));
-  GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+#if CROSSPDA_PIM
+  if (organiserBar() && wordCount != 0 && rangeStart >= 0 && !touchDragSelecting) drawOrganiserBar();  // unclipped
+  if (!organiserBar())
+#endif
+  {
+    const auto labels = mappedInput.mapLabels(
+        tr(STR_BACK), rangeStart < 0 ? tr(STR_SELECT) : (isLookup() ? tr(STR_LOOKUP) : tr(STR_DONE)), tr(STR_DIR_LEFT),
+        tr(STR_DIR_RIGHT));
+    GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+  }
   renderer.displayBuffer();
 
   lastRenderedPageOffset = currentPageOffset;
@@ -896,3 +940,43 @@ void ClipSelectionActivity::render(RenderLock&&) {
   lastRenderedRangeStart = rangeStart;
   lastRenderedSelected = selected;
 }
+
+#if CROSSPDA_PIM
+bool ClipSelectionActivity::organiserBar() const { return mode == Mode::Clip && mappedInput.hasTouch(); }
+
+bool ClipSelectionActivity::barLooksUp() const { return lookupAvailable && rangeStart == selected; }
+
+void ClipSelectionActivity::organiserBarLabels(const char* labels[]) const {
+  labels[0] = tr(STR_PIM_BACK);
+  labels[1] = tr(STR_PIM_COPY);
+  labels[2] = barLooksUp() ? tr(STR_LOOKUP) : tr(STR_PIM_SHARE);
+  labels[3] = tr(STR_PIM_HIGHLIGHT);
+}
+
+void ClipSelectionActivity::drawOrganiserBar() const {
+  const char* labels[kOrganiserBarSlots];
+  organiserBarLabels(labels);
+  pim_bar::drawActionBar(renderer, organiserBarRect(renderer), true, labels, kOrganiserBarSlots);
+}
+
+bool ClipSelectionActivity::tapOrganiserBar(const int x, const int y) {
+  const char* labels[kOrganiserBarSlots];
+  organiserBarLabels(labels);
+  switch (pim_bar::actionBarSlotAt(renderer, organiserBarRect(renderer), true, labels, kOrganiserBarSlots, x, y)) {
+    case 0:
+      cancel();
+      return true;
+    case 1:
+      confirmSelection(ClippingResult::Action::Copy);
+      return true;
+    case 2:
+      confirmSelection(barLooksUp() ? ClippingResult::Action::Lookup : ClippingResult::Action::Share);
+      return true;
+    case 3:
+      confirmSelection(ClippingResult::Action::Clip);
+      return true;
+    default:
+      return false;
+  }
+}
+#endif

@@ -85,6 +85,17 @@ class ClipSelectionActivity final : public Activity {
   int lookupGap() const { return lookupAvailable ? 0 : 1; }
   bool lookupOnly() const { return kLookupAction != 0 && mode == Mode::DefinitionLookup; }
   int actionAt(int x, int y) const;
+#if CROSSPDA_PIM
+  // Organiser builds, touch, Clip mode (owner, 2026-12-18): no popup by the
+  // words; the organiser's action bar at the bottom: Back, Copy, Share (Look
+  // Up when one word is selected and there is a dictionary), Highlight.
+  bool organiserBar() const;
+  bool barLooksUp() const;
+  void organiserBarLabels(const char* labels[]) const;  // kOrganiserBarSlots of them
+  void drawOrganiserBar() const;
+  // A tap on the bar: true if it was on a slot (handled).
+  bool tapOrganiserBar(int x, int y);
+#endif
   int closestInRow(uint16_t row, int centerX) const;
   int wordAt(int x, int y) const;
   int dragWordAt(int x, int y) const;

@@ -1050,7 +1050,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
                                        static_cast<int16_t>(frame.title.height - kRuleWidth)});
   }
 
-  // Action bar: Back (unless showsBack() is false), then the screen's actions, equal widths.
+  // Action bar: Back in the left quarter (unless showsBack() is false), then the screen's actions.
   ruleAbove(target, toRect(frame.actionBar));
   const pim::ui::ActionBarLayout bar = pim::ui::actionBarLayout(showsBack(), actionCount());
   if (bar.overflow) LOG_ERR("PIM", "%s: too many actions", title());
@@ -1070,7 +1070,7 @@ void PimScreen::buildFrame(UiScreen& screen) {
     button.radius = 6;
     button.text.font = theme.fontBody;
     button.text.align = fui::TextAlign::Center;
-    const fui::Rect slot = toRect(pim::ui::actionSlot(frame, bar.slots, i));
+    const fui::Rect slot = toRect(pim::ui::actionBarSlot(frame, bar, i));
     screen.button(button,
                   fui::Rect{static_cast<int16_t>(slot.x + kActionInset), static_cast<int16_t>(slot.y + kActionInset),
                             static_cast<int16_t>(slot.width - 2 * kActionInset),

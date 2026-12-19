@@ -33,9 +33,6 @@ struct PimFrame {
 };
 
 PimFrame pimFrame(int16_t width, int16_t height);
-// Slot `index` of `count` equal slots across the action bar; count is capped
-// at kMaxActions. The last slot takes any leftover pixels.
-FrameRect actionSlot(const PimFrame& frame, uint8_t count, uint8_t index);
 // The action bar's slots: Back first when `back`, then up to the rest of
 // kMaxActions of the screen's `actionCount` actions. `firstAction` is the
 // slot of action 0; `overflow` is set when some actions don't fit.
@@ -46,6 +43,13 @@ struct ActionBarLayout {
   bool overflow = false;
 };
 ActionBarLayout actionBarLayout(bool back, uint8_t actionCount);
+// Slot `index` of `layout` across the action bar (owner, 2026-12-18): Back
+// always takes the left quarter, alone or not, and the actions share the
+// other three quarters equally. Without Back the actions share the bar.
+FrameRect actionBarSlot(const PimFrame& frame, const ActionBarLayout& layout, uint8_t index);
+FrameRect actionBarSlot(const FrameRect& bar, const ActionBarLayout& layout, uint8_t index);
+// The left quarter of `bar`, where Back goes.
+FrameRect backQuarter(const FrameRect& bar);
 FrameRect appSlot(const PimFrame& frame, AppSlot slot);
 // Widths for `count` slots across `total`: equal, unless a slot `need`s
 // more; the others then give up what they don't need, the widest first. A

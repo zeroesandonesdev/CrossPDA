@@ -885,8 +885,8 @@ bool PimRecordScreen::takeTouch(const fui::InputSnapshot& snap) {
       RenderLock lock;
       for (int end = 0; end < 2; ++end) {
         const HandlePlace& place = handles[end];
-        if (place.shown &&
-            pim_text::onSelectionHandle(place.x, place.y, place.height, snap.touchX, snap.touchY)) {
+        if (place.shown && pim_text::onSelectionHandle(place.x, place.y, place.height, end == 0, contentArea(),
+                                                       snap.touchX, snap.touchY)) {
           dragging = true;
           dragStart = end == 0;
           return true;
@@ -922,9 +922,16 @@ bool PimRecordScreen::onBack() {
 
 bool PimRecordScreen::backEnabled() const { return selection.active || PimScreen::backEnabled(); }
 
-// The selection white on black, as the editor shows one: each line's
-// selected characters drawn again over a black band, inside what the line
-// shows; then a handle at each end.
+// The content band, where the handles stay.
+Rect PimRecordScreen::contentArea() const {
+  const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
+                                                    static_cast<int16_t>(renderer.getScreenHeight()));
+  return Rect{frame.content.x, frame.content.y, frame.content.width, frame.content.height};
+}
+
+// The selection marked as in a book (owner, 2026-12-18): a light grey band
+// over each line's selected characters, keeping their ink; then a handle at
+// each end.
 void PimRecordScreen::renderOverlay() {
   if (!spansOpen) {  // nothing was drawn to pick from
     spans.clear();
@@ -953,7 +960,7 @@ void PimRecordScreen::renderOverlay() {
     });
     return left < right;
   };
-  // One black band a line, from its first selected character to its last,
+  // One grey band a line, from its first selected character to its last,
   // the spaces between pieces included.
   for (size_t i = 0; i < spans.size();) {
     const int16_t lineY = spans[i].y;
@@ -974,32 +981,13 @@ void PimRecordScreen::renderOverlay() {
       if (!handles[0].shown) handles[0] = HandlePlace{static_cast<int16_t>(left), lineY, spans[next].height, true};
       handles[1] = HandlePlace{static_cast<int16_t>(right), lineY, spans[next].height, true};
     }
-    if (bandLeft < bandRight) renderer.fillRect(bandLeft, lineY, bandRight - bandLeft, bandHeight, true);
+    if (bandLeft < bandRight) pim_text::markSelection(renderer, bandLeft, lineY, bandRight - bandLeft, bandHeight);
     i = next;
   }
-  // The selected characters again, white on the bands.
-  for (size_t i = 0; i < spans.size(); ++i) {
-    uint16_t from = 0;
-    size_t to = 0;
-    int left = 0;
-    int right = 0;
-    if (!shownPart(i, from, to, left, right)) continue;
-    const pim::ui::SelectSpan& span = spans[i];
-    const SpanDraw& draw = spanDraws[i];
-    char part[kSpanMax + 1];
-    std::copy(spanText.data() + span.offset + from, spanText.data() + span.offset + to, part);
-    part[to - from] = '\0';
-    if (draw.ui) {
-      fui::TextStyle style = draw.uiStyle;
-      style.color = fui::Color::White;
-      target.text(fui::Rect{static_cast<int16_t>(left), span.y, static_cast<int16_t>(right - left + 8), span.height},
-                  part, style);
-    } else {
-      renderer.drawText(draw.fontId, left, span.y, part, false, static_cast<EpdFontFamily::Style>(draw.style));
-    }
-  }
   for (const HandlePlace& place : handles) {
-    if (place.shown) pim_text::drawSelectionHandle(renderer, place.x, place.y, place.height);
+    if (place.shown) {
+      pim_text::drawSelectionHandle(renderer, place.x, place.y, place.height, &place == &handles[0], contentArea());
+    }
   }
 }
 

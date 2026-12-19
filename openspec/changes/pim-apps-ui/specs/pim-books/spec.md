@@ -16,10 +16,12 @@ Builds without the organiser (X4, X3) SHALL keep CrossPoint's own Books, Library
 - **THEN** its reader screens are CrossPoint's, and it carries none of this capability's code
 
 ### Requirement: Books screen
-Books SHALL be an organiser screen with the last book's cover and the rows Continue Reading, Library, Bookmarks, Highlights and Transfer, Back in the action bar and the app strip below. Continue Reading SHALL resume the last book.
+Books SHALL be an organiser screen with the rows Continue Reading, Library, Bookmarks, Highlights and Transfer, Back in the action bar and the app strip below, with no cover or title box above the rows. Continue Reading SHALL show the last book's title under it in a smaller, regular font, and SHALL resume that book.
 
 #### Scenario: Resuming
 - **GIVEN** "Persuasion" was last read at 43%
+- **WHEN** Books is opened
+- **THEN** the first row is Continue Reading with "Persuasion" under it
 - **WHEN** Continue Reading is tapped
 - **THEN** "Persuasion" opens where reading stopped
 
@@ -51,11 +53,18 @@ Highlights SHALL replace CrossPoint's clippings. The Highlights screen SHALL lis
 - **THEN** that book is not listed
 
 ### Requirement: Selecting text in a book
-A long press on a word in a book SHALL select it with handles to extend the selection, and show a popup with Copy, Share, Highlight and Look Up (see `pim-text-entry`). Highlight SHALL save the selection as a highlight of the book.
+A long press on a word in a book SHALL select it with handles to extend the selection. On touch boards the actions SHALL be in the organiser's action bar at the bottom of the screen, not in a popup by the words: Back, Copy, Share and Highlight (see `pim-text-entry`). When exactly one word is selected and a dictionary is installed, Share SHALL be replaced by Look Up. Back SHALL end the selection and return to the page. Highlight SHALL save the selection as a highlight of the book.
 
 #### Scenario: Highlighting a passage
 - **WHEN** a word is long-pressed, the selection is extended to the end of the sentence and Highlight is chosen
 - **THEN** the sentence is saved in the book's Highlights and the page stays
+
+#### Scenario: Selecting in a book
+- **GIVEN** a dictionary is installed
+- **WHEN** a word is long-pressed in a book
+- **THEN** the word is selected with a handle at each end and the action bar shows Back, Copy, Look Up and Highlight
+- **WHEN** the end handle is dragged over the next word
+- **THEN** the action bar shows Back, Copy, Share and Highlight
 
 ### Requirement: Reading bar
 Tapping the middle of a page SHALL show the position slider with an action bar of Back, Bookmark, Font and Menu, and the app strip below. Bookmark SHALL add a bookmark for the page at once. Font SHALL open the font choices in the organiser's layout with Back and the app strip.

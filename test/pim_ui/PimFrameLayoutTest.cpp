@@ -25,31 +25,37 @@ TEST(PimFrameLayout, ContentNeverNegative) { EXPECT_EQ(pimFrame(480, 100).conten
 
 TEST(PimFrameLayout, ActionSlotsShareTheBar) {
   const PimFrame f = pimFrame(480, 800);
-  for (uint8_t count = 1; count <= kMaxActions; ++count) {
-    int16_t x = 0;
-    for (uint8_t i = 0; i < count; ++i) {
-      const FrameRect slot = actionSlot(f, count, i);
-      EXPECT_EQ(slot.x, x);
-      EXPECT_EQ(slot.y, f.actionBar.y);
-      EXPECT_GE(slot.width, kMinTouchSize);
-      EXPECT_GE(slot.height, kMinTouchSize);
-      x = static_cast<int16_t>(slot.x + slot.width);
+  for (const bool back : {false, true}) {
+    for (uint8_t actions = back ? 0 : 1; actions <= kMaxActions - (back ? 1 : 0); ++actions) {
+      const ActionBarLayout layout = actionBarLayout(back, actions);
+      int16_t x = 0;
+      for (uint8_t i = 0; i < layout.slots; ++i) {
+        const FrameRect slot = actionBarSlot(f, layout, i);
+        EXPECT_EQ(slot.x, x);
+        EXPECT_EQ(slot.y, f.actionBar.y);
+        EXPECT_GE(slot.width, kMinTouchSize);
+        EXPECT_GE(slot.height, kMinTouchSize);
+        x = static_cast<int16_t>(slot.x + slot.width);
+      }
+      EXPECT_EQ(x, layout.slots == 1 && back ? 120 : 480);  // a lone Back keeps its quarter
     }
-    EXPECT_EQ(x, 480);  // no gap at the right edge
   }
 }
 
 TEST(PimFrameLayout, AtMostFourActions) {
   const PimFrame f = pimFrame(480, 800);
-  EXPECT_EQ(actionSlot(f, 6, 0).width, 120);
-  EXPECT_EQ(actionSlot(f, 6, 4).width, 0);
-  EXPECT_EQ(actionSlot(f, 0, 0).width, 0);
+  const ActionBarLayout layout = actionBarLayout(false, 6);
+  EXPECT_EQ(layout.slots, 4);
+  EXPECT_EQ(actionBarSlot(f, layout, 0).width, 120);
+  EXPECT_EQ(actionBarSlot(f, layout, 4).width, 0);
+  EXPECT_EQ(actionBarSlot(f, actionBarLayout(false, 0), 0).width, 0);
 }
 
 TEST(PimFrameLayout, LastSlotTakesLeftoverPixels) {
   const PimFrame f = pimFrame(481, 800);
-  EXPECT_EQ(actionSlot(f, 3, 0).width, 160);
-  EXPECT_EQ(actionSlot(f, 3, 2).width, 161);
+  const ActionBarLayout layout = actionBarLayout(false, 3);
+  EXPECT_EQ(actionBarSlot(f, layout, 0).width, 160);
+  EXPECT_EQ(actionBarSlot(f, layout, 2).width, 161);
 }
 
 TEST(PimFrameLayout, FiveAppSlots) {
@@ -100,6 +106,30 @@ TEST(PimFrameLayout, ActionBarWithoutBack) {
   const ActionBarLayout backOnly = actionBarLayout(true, 0);
   EXPECT_EQ(backOnly.slots, 1);
   EXPECT_FALSE(backOnly.overflow);
+}
+
+// Back is always the left quarter; the actions share the rest (owner, 2026-12-18).
+TEST(PimFrameLayout, BackOnTheLeft) {
+  const PimFrame f = pimFrame(480, 800);
+  const ActionBarLayout backOnly = actionBarLayout(true, 0);
+  EXPECT_EQ(actionBarSlot(f, backOnly, 0).x, 0);
+  EXPECT_EQ(actionBarSlot(f, backOnly, 0).width, 120);
+  EXPECT_EQ(actionBarSlot(f, backOnly, 1).width, 0);
+  const ActionBarLayout two = actionBarLayout(true, 2);
+  EXPECT_EQ(actionBarSlot(f, two, 0).width, 120);
+  EXPECT_EQ(actionBarSlot(f, two, 1).x, 120);
+  EXPECT_EQ(actionBarSlot(f, two, 1).width, 180);
+  EXPECT_EQ(actionBarSlot(f, two, 2).x, 300);
+  EXPECT_EQ(actionBarSlot(f, two, 2).width, 180);
+  const ActionBarLayout full = actionBarLayout(true, 3);
+  for (uint8_t i = 0; i < 4; ++i) {
+    EXPECT_EQ(actionBarSlot(f, full, i).x, 120 * i);
+    EXPECT_EQ(actionBarSlot(f, full, i).width, 120);
+  }
+  const ActionBarLayout launcher = actionBarLayout(false, 2);
+  EXPECT_EQ(actionBarSlot(f, launcher, 0).width, 240);
+  EXPECT_EQ(actionBarSlot(f, launcher, 1).x, 240);
+  EXPECT_EQ(backQuarter(f.actionBar).width, 120);
 }
 
 // The reading bar and the Font screen leave for the app tapped in the strip.

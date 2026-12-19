@@ -29,7 +29,12 @@ Every PIM screen, including the Agenda and the Launcher, SHALL show a strip with
 - **THEN** the Tasks list opens
 
 ### Requirement: Back on every screen
-Every PIM screen except the Launcher SHALL have Back as the first action in its action bar. Back SHALL return to the previous screen in the history, at the same position. The Launcher is the root of the history: it has no Back action, and a Back gesture or button there does nothing.
+Every PIM screen except the Launcher SHALL have Back as the first action in its action bar, always in the left quarter of the bar, also when it is the only action; the other actions SHALL share the remaining three quarters equally. The Back row at the bottom of settings screens SHALL also put Back in its left quarter. Back SHALL return to the previous screen in the history, at the same position. The Launcher is the root of the history: it has no Back action, and a Back gesture or button there does nothing.
+
+#### Scenario: Back on the left
+- **GIVEN** a screen whose action bar has only Back
+- **WHEN** it is shown
+- **THEN** Back is in the left quarter of the action bar, where it is on every other screen
 
 #### Scenario: Back from a note to its list
 - **GIVEN** the Notes list is shown and a note is opened from it
