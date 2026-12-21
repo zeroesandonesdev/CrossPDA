@@ -39,9 +39,10 @@ void highlightNote(const char* quote, size_t length, const HighlightSource& sour
 // default notebook). A hidden private note is never written to: a new one is
 // made. New notes have source kind Book, from "Title — Author" (shown as
 // "From the book %s") and the book file as their reference.
-// Returns false if nothing could be saved.
+// Returns false if nothing could be saved. `saved`, if given, is set to the
+// note written.
 bool sendHighlight(PimStore& store, const char* quote, size_t length, const HighlightSource& source, bool perBook,
-                   const RecordId& notebook);
+                   const RecordId& notebook, RecordId* saved = nullptr);
 // Share, Note, Add to from a book: appends the entry to `note`'s body, after
 // the line naming the book unless `note` is this book's (its source
 // reference is the book file). False if there is no text or the body would

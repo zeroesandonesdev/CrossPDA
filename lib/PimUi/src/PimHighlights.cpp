@@ -179,7 +179,7 @@ void highlightNote(const char* quote, const size_t length, const HighlightSource
 }
 
 bool sendHighlight(PimStore& store, const char* quote, const size_t length, const HighlightSource& source,
-                   const bool perBook, const RecordId& notebook) {
+                   const bool perBook, const RecordId& notebook, RecordId* saved) {
   if (!store.writable()) return false;
   PString entry;
   highlightEntry(quote, length, source.chapter, entry);
@@ -190,7 +190,9 @@ bool sendHighlight(PimStore& store, const char* quote, const size_t length, cons
     Item note;
     if (findBookNote(store, name, path, note)) {
       appendEntry(note.body, entry);
-      return store.saveItem(note);
+      if (!store.saveItem(note)) return false;
+      if (saved) *saved = note.id;
+      return true;
     }
   }
   Item note;
@@ -212,7 +214,9 @@ bool sendHighlight(PimStore& store, const char* quote, const size_t length, cons
   } else {
     highlightNote(quote, length, source, note.title, note.body);
   }
-  return store.createItem(note);
+  if (!store.createItem(note)) return false;
+  if (saved) *saved = note.id;
+  return true;
 }
 
 bool appendHighlight(Item& note, const char* quote, const size_t length, const HighlightSource& source,

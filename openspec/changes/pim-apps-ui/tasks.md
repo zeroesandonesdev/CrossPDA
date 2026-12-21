@@ -233,9 +233,10 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 
 ## 15. Offline and integration
 
-- [ ] 15.1 Show an offline state on every network feature (weather, place search, sync, update checks, clock correction) and the offline status mark; verify the `pim-offline` scenarios in the emulator, which is always offline
+- [x] 15.1 Show an offline state on every network feature (weather, place search, sync, update checks, clock correction) and the offline status mark; verify the `pim-offline` scenarios in the emulator, which is always offline. As built (2026-12-21): weather, place search and the Offline mark; update checks and clock sync already say so through CrossPoint's Wi-Fi screens (left unchanged, shared with the X4 build); the Sync scenario waits for hub sync, which isn't built
 - [x] 15.2 Run every PIM screen at all three densities and both orientations where offered, looking for clipped or overlapping text; verify in the emulator and record the results in `HANDOVER.md`
 - [x] 15.4 App strip labels equally spaced on every screen (owner, 2026-12-19): each slot is its label plus equal padding (`pim::ui::appStripSlots`), shared by `PimScreen`, the reading bar and the Files/Font strip, which now also sits at the same height; verify PC tests and the emulator on the Agenda, Files, Books, Library and the reading bar
+- [x] 15.5 Share from a book opens the item (owner, 2026-12-19): every New and Add to opens it for editing instead of "Done" (a note in the note screen, the caret after a blank line below the text; a task, event or contact in its view), and leaving it returns to the book; verify PC tests and the emulator (Note New, OK and Back; Task New and Back)
 - [ ] 15.3 **(device)** Check refresh quality (`displayWindow` against the fallback), wake-to-Today time, and PSRAM and internal heap with 10,000 items; record the figures in `HANDOVER.md`
 
 ## Workflow follow-up

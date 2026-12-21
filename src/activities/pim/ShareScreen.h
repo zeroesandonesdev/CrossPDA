@@ -16,6 +16,9 @@
 //   to add a date or a number; Back from it closes both.
 // - Add to: the link search for that kind; the text goes on a new line at
 //   the end of the item's note or notes.
+// From a book (owner, 2026-12-19), every New and Add to opens the item for
+// editing instead of "Done": a note in the note screen, the others in their
+// view. Back from it, or OK in the note screen, goes back to the book.
 // It is opened over (PimScreen::openOver()): Back closes it, and the screens
 // it opens are opened over too.
 class ShareScreen final : public PimScreen {
@@ -45,8 +48,11 @@ class ShareScreen final : public PimScreen {
   void addTo(uint8_t role, const pim::RecordId& id);
   // Saved: "Done", then Share closes.
   void done(uint8_t role);
-  // The new event or contact's view, over this screen; Back from it closes Share too.
+  // The item's view (a note: the note screen), over this screen; leaving it closes Share too.
   void openNew(uint8_t role, const pim::RecordId& id, uint32_t date);
+  // Saved: from a book, open the item; otherwise "Done".
+  void saved(uint8_t role, const pim::RecordId& id);
+  void editNote(const pim::RecordId& id);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
 
   pim::PString text;     // the shared text, whole

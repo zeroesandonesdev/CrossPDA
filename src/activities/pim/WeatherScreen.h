@@ -13,7 +13,8 @@
 // with the quick answers, the hours (the next 48, or a day's), the 7 days
 // and an hour's details. The view row at the bottom switches views; the
 // title row's chip switches places or opens the saved places. Update
-// fetches stale forecasts, as Update on the saved places screen does.
+// fetches stale forecasts, as Update on the saved places screen does; a
+// failed update is shown on Now with the forecast's age, not in a popup.
 class WeatherScreen final : public PimScreen {
  public:
   WeatherScreen(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -59,6 +60,7 @@ class WeatherScreen final : public PimScreen {
   void show(View view, uint32_t day = 0, int hour = -1);
   void turn(int direction);
   void startUpdate();
+  static const char* problemText(pim_weather::JobState state);
   void openPlaces();
   void tapRow(int value);
   // The hour `hour` and its details (with its day's sunrise and sunset);
@@ -88,6 +90,8 @@ class WeatherScreen final : public PimScreen {
   int pageFirst = 0;   // the first row shown, from rangeFirst
   uint8_t perPage = 1;
   bool updating = false;
+  // The last update's end: shows why it failed (problemText).
+  pim_weather::JobState lastUpdate = pim_weather::JobState::Idle;
   // Row taps are ignored until the new rows are drawn.
   std::atomic<bool> rowsDrawn{false};
 };

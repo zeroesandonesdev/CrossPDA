@@ -115,6 +115,34 @@ TEST(PimWeatherView, ForecastAge) {
   EXPECT_EQ(age(fetched, at(20261211, 3)), "0 min");  // the clock went back
 }
 
+TEST(PimWeatherView, OfflineAgeLine) {
+  const int64_t fetched = at(20261211, 4);
+  char text[48];
+  formatForecastAge(fetched, at(20261211, 9), "%s old", nullptr, text, sizeof(text));
+  EXPECT_STREQ(text, "5 h old");
+  formatForecastAge(fetched, at(20261211, 9), "%s old", "Offline", text, sizeof(text));
+  EXPECT_STREQ(text, "5 h old \xC2\xB7 Offline");
+  formatForecastAge(fetched, at(20261214, 5), "%s old", "", text, sizeof(text));
+  EXPECT_STREQ(text, "3 d old");
+  char small[8];
+  formatForecastAge(fetched, at(20261211, 9), "%s old", "Offline", small, sizeof(small));
+  EXPECT_STREQ(small, "5 h old");  // cut to fit
+  char nine[10];
+  formatForecastAge(fetched, at(20261211, 9), "%s old", "Offline", nine, sizeof(nine));
+  EXPECT_STREQ(nine, "5 h old ");  // never half of the dot
+  formatForecastAge(0, at(20261211, 9), "%s old", "Offline", text, sizeof(text));
+  EXPECT_STREQ(text, "Offline");  // fetched with the clock unset: no age
+  formatForecastAge(0, at(20261211, 9), "%s old", nullptr, text, sizeof(text));
+  EXPECT_STREQ(text, "");
+  joinWithDot(
+      "4\xC2\xB0"
+      "C",
+      "", text, sizeof(text));
+  EXPECT_STREQ(text,
+               "4\xC2\xB0"
+               "C");
+}
+
 TEST(PimWeatherView, DaySummaryForHeaders) {
   WeatherDay day;
   day.high = 140;

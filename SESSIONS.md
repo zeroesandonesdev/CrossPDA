@@ -2,6 +2,37 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-21 (Offline states, 15.1)
+
+- Owner: "ok do 15 and 12 next" — 15.1 offline states first, then group 12 import/export. This did not approve committing 15.5 (still uncommitted, waiting for the owner).
+- A read-only survey found: weather and place search showed popups or inline "Wi-Fi not connected"; the Agenda weather row had no age (spec pim-home asks for it); `StatusMark::Offline` existed with its icon but nothing set it; hub sync doesn't exist; OTA and clock sync go through CrossPoint's Wi-Fi picker, which already says "No networks found".
+- Built (PIM code only):
+  - Weather: no failure popup; the age line reads "5 h old · Offline" (or Loading, or the failure text); "Weather needs Wi-Fi" with no forecast.
+  - Agenda row and saved places: "12°C · 5 h old".
+  - Place search offline: "Place search needs Wi-Fi". A failed places Update shows inline.
+  - Offline mark: on when a weather job finds no network; off when a job gets past the join, weather is turned Off, or Wi-Fi is connected by any path (checked each second with the strip).
+  - New strings: `STR_PIM_OFFLINE`, `STR_PIM_AGE_OLD_FORMAT`, `STR_PIM_WEATHER_NEEDS_WIFI`, `STR_PIM_PLACE_SEARCH_NEEDS_WIFI`.
+- Left out, and why: the Sync scenario (no hub sync yet); OTA and clock sync (shared CrossPoint code, already say so; changing them would grow the X4 build).
+- Review: no crash or race bugs. Fixed after it: the mark stayed on after Wi-Fi came back; a forecast fetched with the clock unset showed about 20,000 days; byte cuts could split a UTF-8 character (`joinWithDot` uses `utf8Cut`); `problemText(Running)`.
+- Emulator (always offline), with a seeded place and a 5 h old cache, on a copy of the owner's card (restored exactly afterwards): Agenda "5°C · 5 h old"; Weather Update "5 h old · Offline" with the offline mark; places "Default · 6°C · 5 h old"; search "Place search needs Wi-Fi"; places Update inline "Weather needs Wi-Fi". Mark clearing on Wi-Fi can't be seen in the emulator (no Wi-Fi).
+- Checks: 2,033 PC tests pass (before 12.1's tests). X4 build unchanged (5,454,749 B); x4pro 6,004,650 B (+1,676 B over 15.5's 6,002,974).
+- Note: the emulator build compiles every source file, so a half-written library file breaks it; emulator checks wait until parallel work has finished.
+
+## 2026-12-19 (Share from a book opens the item, 15.5)
+
+- Owner request: sharing from a book to a new note, or anything else, should open it for editing, and Back should return to the book.
+- Before: New note and New task saved the item, showed "Done" and went back to the book. Add to did the same. Only New event and New contact opened their views.
+- Now, from a book only (shares from notes and item views keep "Done"):
+  - every New and Add to opens the item;
+  - a note opens in the note screen (`ShareScreen::editNote`), with the caret on a new line after the shared text. Back keeps the note as saved; OK saves the edit. Both return to the book;
+  - a task opens in its view, and Back returns to the book. Events and contacts open their views as before.
+- `pim::ui::sendHighlight` reports the note it wrote (the book's own note when highlights join one per book).
+- The first try put the caret at the end of the italic chapter line, so typing joined that line. The caret now starts after a blank line (`startAt(size, 2)`), so typed text is its own Markdown paragraph. If OK is pressed without typing, the unused empty lines are dropped and nothing is saved (checked: the record log didn't grow).
+- A review found no bugs, only formatting. Formatting had silently not run since the WSL restart (clang-format is only on the path inside `.venv`), so one line of the strip commit (`PimBarDraw.cpp:102`) was also reformatted here.
+- Seen in the emulator: Note New with Back, Note New with typing and OK, Note New with OK and no typing, and Task New with Back.
+- Mistake: the SD card had changed since my last restore, because the owner had been using the emulator (they were on the Share screen). The rebuild closed their emulator without asking first. Their card state was kept as the new baseline (`$S/sdbackup/full-1219c`) and restored exactly after testing.
+- Checks: 2,032 PC tests pass. X4 build unchanged (5,454,749 B); x4pro 6,002,974 B (+2,404 B over 6,000,570).
+
 ## 2026-12-19 (15.2 layout sweep and fixes)
 
 - Owner picked 15.2 next, then "Fix all" for the findings.

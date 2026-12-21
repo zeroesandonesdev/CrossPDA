@@ -5,6 +5,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <PimFrameLayout.h>
+#include <PimWeatherView.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -29,6 +30,46 @@ const char* WeatherPlacesScreen::title() const { return tr(STR_PIM_WEATHER); }
 void WeatherPlacesScreen::onEnterScreen() {
   app.on(kRowAction, &WeatherPlacesScreen::onRowEvent, this);
   app.on(kSearchAction, &WeatherPlacesScreen::onSearchEvent, this);
+  loadPlaceInfo();
+}
+
+// Each saved place's last forecast, read from the card: "12°C · 5 h old",
+// after Default on the default place (spec pim-offline "Place search
+// offline": saved places still show their last forecasts).
+void WeatherPlacesScreen::loadPlaceInfo() {
+  const pim::ui::WeatherSettings& weather = PIM_SERVICE.settings().weather;
+  const int64_t now = PIM_SERVICE.nowMs();
+  pim::PVector<pim::PString> info;
+  info.reserve(weather.places.size());
+  for (size_t i = 0; i < weather.places.size(); ++i) {
+    char text[64] = "";
+    pim::ui::Forecast forecast;
+    if (weather.source != pim::ui::WeatherSource::Off &&
+        pim_weather::readCachedForecast(weather.places[i].latitude, weather.places[i].longitude, forecast)) {
+      const int hour = pim::ui::nearestHour(forecast, now);
+      char temperature[16] = "";
+      if (hour >= 0) {
+        pim::ui::formatTemperature(forecast.hours[hour].temperature, weather.temperature, true, temperature,
+                                   sizeof(temperature));
+      }
+      // Without a reading for now, the age alone.
+      char age[48];
+      pim::ui::formatForecastAge(forecast.fetchedAt, now, tr(STR_PIM_AGE_OLD_FORMAT), nullptr, age, sizeof(age));
+      pim::ui::joinWithDot(temperature, age, text, sizeof(text));
+    }
+    pim::PString line;
+    if (i == weather.defaultPlace) {
+      line = tr(STR_DEFAULT_VALUE);
+      if (text[0] != '\0') line.append(" \xC2\xB7 ");
+    }
+    line.append(text);
+    info.push_back(std::move(line));
+  }
+  {
+    RenderLock lock;
+    placeInfo.swap(info);
+    rowsDrawn = false;
+  }
 }
 
 void WeatherPlacesScreen::loop() {
@@ -67,10 +108,11 @@ void WeatherPlacesScreen::onAction(uint8_t /*index*/) {
   started(pim_weather::startRefresh(), Waiting::Fetch);
 }
 
-// Existing strings only (flash budget): low battery and other failures
-// read Connection Failed.
+// Low battery and other failures read Connection Failed.
 const char* WeatherPlacesScreen::failureText(const pim_weather::JobState state, const bool search) {
-  if (state == pim_weather::JobState::NoWifi) return tr(STR_CLOCK_SYNC_NO_WIFI);
+  if (state == pim_weather::JobState::NoWifi) {
+    return search ? tr(STR_PIM_PLACE_SEARCH_NEEDS_WIFI) : tr(STR_PIM_WEATHER_NEEDS_WIFI);
+  }
   if (state == pim_weather::JobState::NoMemory && search) return tr(STR_LIBRARY_SEARCH_UNAVAILABLE);
   return tr(STR_CONNECTION_FAILED);
 }
@@ -81,12 +123,14 @@ void WeatherPlacesScreen::started(const pim_weather::JobState state, const Waiti
     RenderLock lock;
     waiting = kind;
     if (kind == Waiting::Search) note = tr(STR_LOADING);
+    if (kind == Waiting::Fetch) lastFetch = JobState::Running;
   } else if (kind == Waiting::Search) {
     RenderLock lock;
     note = state == JobState::Busy ? tr(STR_LOADING) : failureText(state, true);
     searchQueued = state == JobState::Busy;
-  } else if (state != JobState::Done && state != JobState::Busy) {
-    showMessage(tr(STR_PIM_WEATHER), failureText(state, false));
+  } else if (state != JobState::Busy) {
+    RenderLock lock;
+    lastFetch = state;
   }
   redraw();
 }
@@ -101,10 +145,9 @@ void WeatherPlacesScreen::finishJob(const pim_weather::JobState state) {
     {
       RenderLock lock;
       waiting = Waiting::None;
+      lastFetch = state;
     }
-    if (state != JobState::Done && state != JobState::Idle) {
-      showMessage(tr(STR_PIM_WEATHER), failureText(state, false));
-    }
+    loadPlaceInfo();  // the new ages
     redraw();
     return;
   }
@@ -137,6 +180,15 @@ void WeatherPlacesScreen::finishJob(const pim_weather::JobState state) {
   redraw();
 }
 
+// Update's end on the places list: none when it worked.
+const char* WeatherPlacesScreen::fetchText(const pim_weather::JobState state) {
+  using pim_weather::JobState;
+  if (state == JobState::Idle || state == JobState::Done || state == JobState::Running || state == JobState::Busy) {
+    return nullptr;
+  }
+  return failureText(state, false);
+}
+
 void WeatherPlacesScreen::redraw() {
   app.clearTapFlash();
   requestUpdate();
@@ -167,6 +219,13 @@ void WeatherPlacesScreen::buildContent(UiScreen& screen, const fui::Rect content
   size_t count = 0;
   if (query.empty()) {
     count = weather.places.size();
+    // Update's progress or why it failed, under the search row (spec pim-offline).
+    const char* status = lastFetch == pim_weather::JobState::Running ? tr(STR_LOADING) : fetchText(lastFetch);
+    if (status != nullptr && count > 0) {
+      fui::TextStyle style = theme.bodyText;
+      style.align = fui::TextAlign::Center;
+      screen.target().text(screen.takeTop(kRowHeight), status, style);
+    }
   } else if (note != nullptr) {
     empty = note;
   } else {
@@ -186,7 +245,11 @@ void WeatherPlacesScreen::buildContent(UiScreen& screen, const fui::Rect content
     item.actionValue = static_cast<int16_t>(i);
     if (query.empty()) {
       item.label = weather.places[i].name.c_str();
-      if (i == weather.defaultPlace) item.value = tr(STR_DEFAULT_VALUE);
+      if (i < placeInfo.size() && !placeInfo[i].empty()) {
+        item.value = placeInfo[i].c_str();
+      } else if (i == weather.defaultPlace) {
+        item.value = tr(STR_DEFAULT_VALUE);
+      }
     } else {
       item.label = resultLabels[i].c_str();
     }
@@ -258,10 +321,7 @@ bool WeatherPlacesScreen::onBack() {
 
 void WeatherPlacesScreen::saveWeather(const pim::ui::WeatherSettings& changed) {
   if (!PIM_SERVICE.setWeather(changed)) LOG_ERR("PIM", "Weather settings not saved");
-  {
-    RenderLock lock;
-    rowsDrawn = false;
-  }
+  loadPlaceInfo();
   redraw();
 }
 
@@ -278,6 +338,7 @@ void WeatherPlacesScreen::savePlace(const size_t index) {
       return;
     }
     if (!PIM_SERVICE.setWeather(changed)) LOG_ERR("PIM", "Weather settings not saved");
+    loadPlaceInfo();
     if (pim::ui::fetchesOnDevice(changed)) started(pim_weather::startPlaceFetch(latitude, longitude), Waiting::Fetch);
   }
   showPlaces();

@@ -259,7 +259,13 @@ bool AgendaScreen::weatherRow(Row& row) const {
   row.time = timeText(minute);
   char temperature[16];
   pim::ui::formatTemperature(at.temperature, weather.temperature, true, temperature, sizeof(temperature));
-  row.value = temperature;
+  // With the forecast's age (spec pim-home): "12°C · 5 h old".
+  char age[48];
+  pim::ui::formatForecastAge(forecast.fetchedAt, PIM_SERVICE.nowMs(), tr(STR_PIM_AGE_OLD_FORMAT), nullptr, age,
+                             sizeof(age));
+  char value[72];
+  pim::ui::joinWithDot(temperature, age, value, sizeof(value));
+  row.value = value;
   row.label = rainLine.empty() ? pim::PString(tr(STR_PIM_WEATHER)) : rainLine;
   return true;
 }

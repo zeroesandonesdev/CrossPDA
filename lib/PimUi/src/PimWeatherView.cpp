@@ -127,6 +127,39 @@ void formatAge(const int64_t fetchedAtMs, const int64_t nowMs, char* out, const 
   }
 }
 
+void joinWithDot(const char* first, const char* second, char* out, const size_t size) {
+  if (size == 0) return;
+  const bool hasFirst = first != nullptr && first[0] != '\0';
+  const bool hasSecond = second != nullptr && second[0] != '\0';
+  size_t used = 0;
+  out[0] = '\0';
+  const auto append = [&](const char* text) {
+    const size_t length = utf8Cut(text, std::strlen(text), size - 1 - used);
+    std::memcpy(out + used, text, length);
+    used += length;
+    out[used] = '\0';
+    return length == std::strlen(text);
+  };
+  if (hasFirst && !append(first)) return;
+  if (hasFirst && hasSecond && !append(" \xC2\xB7 ")) return;
+  if (hasSecond) append(second);
+}
+
+void formatForecastAge(const int64_t fetchedAtMs, const int64_t nowMs, const char* oldFormat, const char* status,
+                       char* out, const size_t size) {
+  if (size == 0) return;
+  // A forecast fetched while the clock was unset has no age.
+  char line[48] = "";
+  if (fetchedAtMs > 0) {
+    char age[16];
+    formatAge(fetchedAtMs, nowMs, age, sizeof(age));
+    char formatted[64];
+    std::snprintf(formatted, sizeof(formatted), oldFormat, age);
+    std::memcpy(line, formatted, utf8Cut(formatted, std::strlen(formatted), sizeof(line) - 1));
+  }
+  joinWithDot(line, status, out, size);
+}
+
 void formatDaySummary(const WeatherDay& day, const TemperatureUnit unit, char* out, const size_t size) {
   char temps[24];
   formatHighLow(day.high, day.low, unit, temps, sizeof(temps));

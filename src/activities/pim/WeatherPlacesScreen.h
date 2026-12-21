@@ -11,19 +11,21 @@
 
 // Saved weather places (spec pim-weather "Saved places"), from Settings >
 // Organiser > Weather. A search row on top: empty, the saved places, the
-// default marked; with a typed name, Open-Meteo's matches, and a tap saves
-// one. A saved place's tap offers Default, Up, Down, Rename and Delete.
-// Update fetches every place's forecast now, and a newly saved place is
-// fetched at once. Searches and fetches run as a weather job on a worker
-// (PimWeatherFetch.h), so the screen keeps taking input; leaving the screen
-// cancels the job.
+// default marked, each with its last forecast's temperature and age; with
+// a typed name, Open-Meteo's matches, and a tap saves one. A saved place's
+// tap offers Default, Up, Down, Rename and Delete. Update fetches every
+// place's forecast now, and a newly saved place is fetched at once.
+// Searches and fetches run as a weather job on a worker (PimWeatherFetch.h),
+// so the screen keeps taking input; leaving the screen cancels the job.
+// Failures show in the screen, not in popups.
 class WeatherPlacesScreen final : public PimScreen {
  public:
   WeatherPlacesScreen(GfxRenderer& renderer, MappedInputManager& mappedInput);
 
   void loop() override;
   void onExit() override;
-  // A failed job's message, from existing strings (flash budget).
+  // A failed job's message: no network reads "Place search needs Wi-Fi" or
+  // "Weather needs Wi-Fi".
   static const char* failureText(pim_weather::JobState state, bool search);
   // How long leaving a screen waits for a cancelled job.
   static constexpr unsigned long kStopWaitMs = 2000;
@@ -52,6 +54,9 @@ class WeatherPlacesScreen final : public PimScreen {
   void started(pim_weather::JobState state, Waiting kind);
   void finishJob(pim_weather::JobState state);
   void showPlaces();
+  // Loop task (reads the card): fills placeInfo.
+  void loadPlaceInfo();
+  static const char* fetchText(pim_weather::JobState state);
   void choosePlaceAction(size_t index);
   void renamePlace(size_t index);
   void savePlace(size_t index);
@@ -68,6 +73,10 @@ class WeatherPlacesScreen final : public PimScreen {
   const char* note = nullptr;  // instead of search results: Loading, a failure, Nothing found
   pim::PVector<pim::ui::PlaceResult> results;
   pim::PVector<pim::PString> resultLabels;  // "Name, region"
+  // Per saved place: "Default · 12°C · 5 h old".
+  pim::PVector<pim::PString> placeInfo;
+  // Update's progress or end.
+  pim_weather::JobState lastFetch = pim_weather::JobState::Idle;
   std::atomic<bool> rowsDrawn{false};
 };
 

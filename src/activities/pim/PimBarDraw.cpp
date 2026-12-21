@@ -99,8 +99,8 @@ void appStrip(UiAppHost::UiScreen& screen, const fui::Rect strip, const fui::Act
   slotStyles.selected.foreground = fui::Paint::solid(fui::Color::White);
   slotStyles.active = slotStyles.selected;  // pressed
   pim::ui::FrameRect slots[pim::ui::kAppSlotCount];
-  appStripSlots(screen.target(), screen.theme().fontSmall, pim::ui::FrameRect{strip.x, strip.y, strip.width, strip.height},
-                slots);
+  appStripSlots(screen.target(), screen.theme().fontSmall,
+                pim::ui::FrameRect{strip.x, strip.y, strip.width, strip.height}, slots);
   for (uint8_t i = 0; i < pim::ui::kAppSlotCount; ++i) {
     fui::ButtonProps button;
     button.label = appSlotLabel(static_cast<AppSlot>(i));

@@ -207,6 +207,17 @@ bool devForecast(const int32_t latitude, const int32_t longitude, Forecast& out)
 }
 #endif
 
+// The Offline status mark (spec pim-appearance): on when a request found no
+// network, off once a request joined one (Failed is past the join) or Wi-Fi
+// is up (clearOfflineIfOnline). RAM only, so a wake from deep sleep starts
+// without it. Any task.
+void markNetwork(const JobState end) {
+  if (end == JobState::NoWifi) PIM_SERVICE.setStatusMark(pim::ui::StatusMark::Offline, true);
+  if (end == JobState::Done || end == JobState::Failed) {
+    PIM_SERVICE.setStatusMark(pim::ui::StatusMark::Offline, false);
+  }
+}
+
 // The places of `job` to fetch, by index: all, or with staleHours set, those
 // whose cached forecast is missing or stale.
 size_t placesToFetch(const Job& job, size_t* out) {
@@ -280,6 +291,7 @@ void worker(void* param) {
     pim::PVector<PlaceResult>().swap(found);
     end = JobState::Idle;
   }
+  markNetwork(end);
   LOG_INF("WTH", "Job done in %lu ms: lowest heap %u; stack %u bytes unused", millis() - jobStart,
           static_cast<unsigned>(ESP.getMinFreeHeap()), static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
   job.reset();
@@ -307,6 +319,7 @@ JobState start(std::unique_ptr<Job> job) {
     WIFI_STORE.loadFromFile();
     if (WIFI_STORE.getCredentialCount() == 0) {
       LOG_INF("WTH", "No saved Wi-Fi network; no request");
+      markNetwork(JobState::NoWifi);
       return JobState::NoWifi;
     }
   }
@@ -433,6 +446,13 @@ void clearJob() {
   if (running.load()) return;
   pim::PVector<PlaceResult>().swap(found);
   setState(JobState::Idle);
+}
+
+void clearOfflineIfOnline() {
+  const uint8_t offline = pim::ui::markBit(pim::ui::StatusMark::Offline);
+  if ((PIM_SERVICE.statusMarks() & offline) != 0 && WiFi.status() == WL_CONNECTED) {
+    PIM_SERVICE.setStatusMark(pim::ui::StatusMark::Offline, false);
+  }
 }
 
 bool readCachedForecast(const int32_t latitude, const int32_t longitude, Forecast& out) {

@@ -316,3 +316,22 @@ TEST(PimHighlights, AppendHighlightKeepsAFullBody) {
   EXPECT_FALSE(appendHighlight(note, "  ", 2, source, 1000));  // no text
   EXPECT_EQ(note.body, "Notes");
 }
+
+// Share from a book opens the note written (owner, 2026-12-19).
+TEST(PimHighlights, SavedNoteIsReported) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  const HighlightSource source = kim();
+  RecordId first{};
+  ASSERT_TRUE(sendHighlight(s.store, "one", 3, source, true, RecordId{}, &first));
+  EXPECT_EQ(first, onlyNote(s.store).id);
+  RecordId joined{};
+  ASSERT_TRUE(sendHighlight(s.store, "two", 3, source, true, RecordId{}, &joined));
+  EXPECT_EQ(joined, first);  // the book's note
+  RecordId own{};
+  ASSERT_TRUE(sendHighlight(s.store, "three", 5, source, false, RecordId{}, &own));
+  EXPECT_NE(own, first);
+  Item note;
+  ASSERT_TRUE(s.store.getItem(own, note));
+  EXPECT_EQ(note.title, PString("three"));
+}

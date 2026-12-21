@@ -52,6 +52,14 @@ const char* compassPoint(uint16_t degrees);
 // How old a forecast is: "40 min" below an hour, "5 h" below two days,
 // then "3 d". A clock set back reads "0 min".
 void formatAge(int64_t fetchedAtMs, int64_t nowMs, char* out, size_t size);
+// "first · second", or whichever is not empty; cut to fit without splitting
+// a UTF-8 character.
+void joinWithDot(const char* first, const char* second, char* out, size_t size);
+// The age line for offline states (spec pim-offline): `oldFormat` ("%s old")
+// around formatAge's text, then " · " and `status` ("Offline") if given. No
+// age when `fetchedAtMs` is 0 (fetched with the clock unset).
+void formatForecastAge(int64_t fetchedAtMs, int64_t nowMs, const char* oldFormat, const char* status, char* out,
+                       size_t size);
 // A day's line for headers: "14°/6°", then " 60%" if it may rain.
 void formatDaySummary(const WeatherDay& day, TemperatureUnit unit, char* out, size_t size);
 

@@ -13,7 +13,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <cstring>
 #include <initializer_list>
 #include <utility>
 
@@ -98,11 +97,11 @@ void WeatherScreen::loop() {
     {
       RenderLock lock;
       updating = false;
-    }
-    if (state != pim_weather::JobState::Done && state != pim_weather::JobState::Idle) {
-      showMessage(tr(STR_PIM_WEATHER), WeatherPlacesScreen::failureText(state, false));
+      lastUpdate = state;
     }
     load(place);  // the new forecast, if one came
+    // Why it failed shows on Now.
+    if (problemText(state) != nullptr && view != View::Now) show(View::Now);
   }
   PimScreen::loop();
 }
@@ -260,16 +259,34 @@ bool WeatherScreen::onBack() {
 void WeatherScreen::startUpdate() {
   if (updating || pim_weather::busy()) return;
   const pim_weather::JobState state = pim_weather::startRefresh();
-  if (state == pim_weather::JobState::Running) {
+  if (state == pim_weather::JobState::Busy) return;
+  {
     RenderLock lock;
-    updating = true;
-  } else if (state == pim_weather::JobState::Done) {
+    updating = state == pim_weather::JobState::Running;
+    lastUpdate = state;
+  }
+  if (state == pim_weather::JobState::Done) {
     load(place);
     return;
-  } else if (state != pim_weather::JobState::Busy) {
-    showMessage(tr(STR_PIM_WEATHER), WeatherPlacesScreen::failureText(state, false));
   }
+  if (!updating && view != View::Now) {
+    show(View::Now);  // why it failed shows on Now
+    return;
+  }
+  app.clearTapFlash();
   requestUpdate();
+}
+
+// A failed update, shown with the forecast instead of a popup (spec
+// pim-offline): Offline, or the places screen's failure text; none for a
+// good one.
+const char* WeatherScreen::problemText(const pim_weather::JobState state) {
+  using pim_weather::JobState;
+  if (state == JobState::Done || state == JobState::Idle || state == JobState::Busy || state == JobState::Running) {
+    return nullptr;
+  }
+  if (state == JobState::NoWifi) return tr(STR_PIM_OFFLINE);
+  return WeatherPlacesScreen::failureText(state, false);
 }
 
 void WeatherScreen::openPlaces() {
@@ -445,7 +462,15 @@ void WeatherScreen::drawNow(UiScreen& screen, const fui::Rect area) const {
                             static_cast<int16_t>(none.width), static_cast<int16_t>(none.height)},
                   none, fui::BitmapMode::Center, ink);
     y = static_cast<int16_t>(y + none.height + kGap);
-    target.text(fui::Rect{area.x, y, area.width, bodyHeight}, tr(STR_NONE_OPT), centred);
+    const char* why = tr(STR_NONE_OPT);
+    if (updating) {
+      why = tr(STR_LOADING);
+    } else if (lastUpdate == pim_weather::JobState::NoWifi) {
+      why = tr(STR_PIM_WEATHER_NEEDS_WIFI);
+    } else if (problemText(lastUpdate) != nullptr) {
+      why = problemText(lastUpdate);
+    }
+    target.text(fui::Rect{area.x, y, area.width, bodyHeight}, why, centred);
     return;
   }
 
@@ -506,13 +531,11 @@ void WeatherScreen::drawNow(UiScreen& screen, const fui::Rect area) const {
     std::snprintf(text, sizeof(text), "%s %s", value, pim::ui::compassPoint(at.windDirection));
     line(icon(WeatherMark::Wind), text);
   }
-  // The forecast's age (spec "Forecasts work offline from the last fetch").
-  pim::ui::formatAge(forecast.fetchedAt, nowMs, text, sizeof(text));
-  if (updating) {
-    std::snprintf(value, sizeof(value), "  %s", tr(STR_LOADING));
-    std::strncat(text, value, sizeof(text) - std::strlen(text) - 1);
-  }
-  line(icon(WeatherMark::Age), text);
+  // The forecast's age (spec "Forecasts work offline from the last fetch"),
+  // with Loading or why the last update failed (spec pim-offline).
+  pim::ui::formatForecastAge(forecast.fetchedAt, nowMs, tr(STR_PIM_AGE_OLD_FORMAT),
+                             updating ? tr(STR_LOADING) : problemText(lastUpdate), text, sizeof(text));
+  if (text[0] != '\0') line(icon(WeatherMark::Age), text);
 }
 
 // Hours, the 7 days, or an hour's details, a page at a time.

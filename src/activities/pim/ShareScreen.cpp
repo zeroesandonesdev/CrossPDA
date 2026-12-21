@@ -7,6 +7,7 @@
 #include <Memory.h>
 #include <PimEventEdit.h>
 #include <PimFrameLayout.h>
+#include <PimNoteEdit.h>
 #include <PimNotebookPicker.h>
 #include <PimShare.h>
 #include <PimStyledDoc.h>
@@ -17,7 +18,9 @@
 #include "ContactViewScreen.h"
 #include "EventViewScreen.h"
 #include "LinkSearchScreen.h"
+#include "PimEditorActivity.h"
 #include "PimService.h"
+#include "TaskViewScreen.h"
 
 namespace fui = freeink::ui;
 
@@ -131,13 +134,14 @@ void ShareScreen::createNew(const uint8_t role) {
   pim::PimStore& store = PIM_SERVICE.store();
   if (role == pim::kRoleNote && !bookPath.empty()) {
     const pim::ui::ItemSettings& items = PIM_SERVICE.settings().items;
+    pim::RecordId note{};
     if (!pim::ui::sendHighlight(store, text.data(), text.size(), bookSource(), items.highlightPerBook,
-                                items.highlightNotebook)) {
+                                items.highlightNotebook, &note)) {
       LOG_ERR("PIM", "Shared highlight not saved: %u", static_cast<unsigned>(store.lastError()));
       showMessage(tr(STR_PIM_SHARE), tr(STR_PIM_NOT_SAVED));
       return;
     }
-    done(role);
+    saved(role, note);
     return;
   }
   pim::Item item;
@@ -176,7 +180,7 @@ void ShareScreen::createNew(const uint8_t role) {
   if (role == pim::kRoleContact) {
     openNew(role, item.id, 0);
   } else {
-    done(role);
+    saved(role, item.id);
   }
 }
 
@@ -221,7 +225,15 @@ void ShareScreen::addTo(const uint8_t role, const pim::RecordId& id) {
     showMessage(tr(STR_PIM_SHARE), tr(STR_PIM_NOT_SAVED));
     return;
   }
-  done(role);
+  saved(role, id);
+}
+
+void ShareScreen::saved(const uint8_t role, const pim::RecordId& id) {
+  if (bookPath.empty()) {
+    done(role);
+  } else {
+    openNew(role, id, 0);
+  }
 }
 
 void ShareScreen::done(const uint8_t role) {
@@ -229,9 +241,15 @@ void ShareScreen::done(const uint8_t role) {
 }
 
 void ShareScreen::openNew(const uint8_t role, const pim::RecordId& id, const uint32_t date) {
+  if (role == pim::kRoleNote) {
+    editNote(id);
+    return;
+  }
   std::unique_ptr<PimScreen> view;
   if (role == pim::kRoleEvent) {
     view = makeUniqueNoThrow<EventViewScreen>(renderer, mappedInput, id, pim::ui::AppSlot::Calendar, date);
+  } else if (role == pim::kRoleTask) {
+    view = makeUniqueNoThrow<TaskViewScreen>(renderer, mappedInput, id, pim::ui::AppSlot::Tasks);
   } else {
     view = makeUniqueNoThrow<ContactViewScreen>(renderer, mappedInput, id, pim::ui::AppSlot::Contacts);
   }
@@ -242,6 +260,51 @@ void ShareScreen::openNew(const uint8_t role, const pim::RecordId& id, const uin
   }
   app.clearTapFlash();  // opened over, as this screen is (PimScreen::startActivityForResult)
   startActivityForResult(std::move(view), [this](const ActivityResult&) { finish(); });
+}
+
+// The note screen, as NoteViewScreen::edit(), the caret on a new line after
+// the shared text. Back keeps the note as saved; OK saves the edit, if any.
+void ShareScreen::editNote(const pim::RecordId& id) {
+  pim::Item note;
+  if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(id, note) || note.trashedAt) {
+    done(pim::kRoleNote);
+    return;
+  }
+  auto created = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_EDIT_NOTE),
+                                                      std::string(note.body.c_str(), note.body.size()),
+                                                      PimEditorActivity::Mode::Note);
+  if (!created) {  // saved all the same
+    LOG_ERR("PIM", "OOM: shared note editor");
+    done(pim::kRoleNote);
+    return;
+  }
+  created->noteTitle(std::string(note.title.c_str(), note.title.size()), false);
+  // After a blank line, so what is typed is its own paragraph, not part of the entry.
+  created->startAt(static_cast<uint32_t>(note.body.size()), 2);
+  created->editsItem(id, note.isPrivate);
+  std::unique_ptr<Activity> editor = std::move(created);
+  app.clearTapFlash();
+  startActivityForResult(std::move(editor), [this, id](const ActivityResult& result) {
+    if (!result.isCancelled && PIM_SERVICE.isOpen()) {
+      pim::Item edited;
+      pim::PimStore& store = PIM_SERVICE.store();
+      if (store.getItem(id, edited) && !edited.trashedAt) {
+        const std::string& out = std::get<KeyboardResult>(result.data).text;
+        pim::PString title;
+        pim::PString body;
+        pim::ui::noteFromScreen(out.c_str(), out.size(), title, body);
+        while (!body.empty() && body.back() == '\n') body.pop_back();  // the caret's empty lines, if unused
+        if (title != edited.title || body != edited.body) {
+          edited.title = std::move(title);
+          edited.body = std::move(body);
+          if (!store.saveItem(edited)) {
+            LOG_ERR("PIM", "Shared note edit not saved: %u", static_cast<unsigned>(store.lastError()));
+          }
+        }
+      }
+    }
+    finish();
+  });
 }
 
 #endif  // CROSSPDA_PIM

@@ -229,8 +229,12 @@ bool PimService::setItems(const pim::ui::ItemSettings& items) {
 
 bool PimService::setWeather(const pim::ui::WeatherSettings& weather) {
   if (!opened || !pim::ui::saveWeather(pimStore, weather)) return false;
-  RenderLock lock;
-  currentSettings.weather = weather;
+  {
+    RenderLock lock;
+    currentSettings.weather = weather;
+  }
+  // Weather off waits for no network.
+  if (weather.source == pim::ui::WeatherSource::Off) setStatusMark(pim::ui::StatusMark::Offline, false);
   return true;
 }
 

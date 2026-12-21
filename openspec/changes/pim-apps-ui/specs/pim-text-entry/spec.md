@@ -258,12 +258,17 @@ While text is selected in the editor, and after a long press in a single-line fi
 - **THEN** a popup at the word offers Copy, Share, Highlight and Look Up, and no Clip or Bookmark
 
 ### Requirement: Share
-Share SHALL offer Note, Task, Event and Contact, then New or Add to. New SHALL make that kind of item from the selected text; Add to SHALL add the text to an existing item chosen with the link search, which SHALL offer any item of that kind but the one the text came from, even when that one is private. Share SHALL be offered only where item text is edited or shown: note bodies and titles, task, event and contact fields, and item views; not in search boxes, names of notebooks, categories or places, alarm labels or owner info. A new note or task SHALL be saved without leaving the screen; a new event or contact SHALL open in its view, where each line is edited with a tap, and Back SHALL return to the same place, in a book the same page.
+Share SHALL offer Note, Task, Event and Contact, then New or Add to. New SHALL make that kind of item from the selected text; Add to SHALL add the text to an existing item chosen with the link search, which SHALL offer any item of that kind but the one the text came from, even when that one is private. Share SHALL be offered only where item text is edited or shown: note bodies and titles, task, event and contact fields, and item views; not in search boxes, names of notebooks, categories or places, alarm labels or owner info. A new note or task SHALL be saved without leaving the screen; a new event or contact SHALL open in its view, where each line is edited with a tap, and Back SHALL return to the same place, in a book the same page. From a book, every New and Add to SHALL open the item for editing (owner, 2026-12-19): a note in the note screen with the caret after a blank line below the shared text, a task, event or contact in its view; Back from it (and OK in the note screen) SHALL return to the same page of the book.
 
 #### Scenario: A task from a book
 - **GIVEN** a sentence is selected in a book
 - **WHEN** the user chooses Share, Task, New
-- **THEN** a new task is created with the sentence as its title, and the book stays open
+- **THEN** a new task is created with the sentence as its title and opens in its view, and Back returns to the same page of the book
+
+#### Scenario: A note from a book
+- **GIVEN** a sentence is selected in a book
+- **WHEN** the user chooses Share, Note, New (or Add to and a note)
+- **THEN** the note screen opens on the note holding the sentence, with the caret after a blank line below it, and Back or OK returns to the same page of the book
 
 #### Scenario: An event from a book
 - **GIVEN** "Book club" is selected in a book

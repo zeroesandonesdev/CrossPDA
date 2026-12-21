@@ -56,6 +56,10 @@ void takeSearchResults(pim::PVector<pim::ui::PlaceResult>& out);
 // Back to Idle, dropping any results. Nothing while a job runs.
 void clearJob();
 
+// Clears the Offline status mark once Wi-Fi is up, however it was joined.
+// Loop task; cheap enough to call every second.
+void clearOfflineIfOnline();
+
 // A place's cached forecast; false if there is none or it is damaged. Reads
 // the card: not on the render task. In CROSSPDA_DEV_WEATHER builds (the
 // emulator) a /CrossPDA/dev/forecast.json on the card stands in for every

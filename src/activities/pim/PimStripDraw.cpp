@@ -18,6 +18,7 @@
 #include "CrossPointSettings.h"
 #include "PimService.h"
 #include "PimStatusIcons.h"
+#include "PimWeatherFetch.h"
 
 namespace fui = freeink::ui;
 
@@ -111,6 +112,7 @@ uint32_t draw(fui::DrawTarget& target, const fui::DeviceContext& device, const f
 }
 
 uint32_t currentKey() {
+  pim_weather::clearOfflineIfOnline();
   uint32_t date = 0;
   uint32_t seconds = 0;
   const uint8_t marks = PIM_SERVICE.statusMarks();
@@ -120,7 +122,7 @@ uint32_t currentKey() {
 
 bool dateAndTime(char* out, const size_t size, const char* time) {
   // halClock, like the clock text, so the two never disagree.
-  struct tm local {};
+  struct tm local{};
   if (!halClock.localTime(local)) return false;
   const auto date = static_cast<uint32_t>((local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday);
   char dateText[pim::ui::kDateTextSize];
