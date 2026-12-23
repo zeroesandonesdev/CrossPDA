@@ -147,6 +147,8 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   out[count++] = SettingRow::AgendaView;
   out[count++] = SettingRow::Calendar;
   out[count++] = SettingRow::Launcher;
+  out[count++] = SettingRow::Import;
+  out[count++] = SettingRow::Export;
   assert(count <= kMaxSettingRows);
   return count;
 }

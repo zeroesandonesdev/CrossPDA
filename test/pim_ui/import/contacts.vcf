@@ -1,0 +1,48 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:card-bob
+N:Smith;Bob;James;Dr;Jr
+FN:Dr Bob James Smith Jr
+NICKNAME:Bobby
+ORG:Acme Ltd;Sales
+TITLE:Coach
+TEL;TYPE=CELL:+44 7700 900123
+TEL;TYPE=WORK,VOICE:01632 960001
+TEL;TYPE=WORK,FAX:01632 960002
+EMAIL;TYPE=INTERNET,HOME:bob@example.com
+EMAIL;TYPE=WORK:bob@acme.example
+ADR;TYPE=HOME:;Flat 2;1 High Street;Loughborough;Leics;LE11 1AA;United Kingdom
+ADR;TYPE=WORK:;;2 Mill Lane;Leicester;;LE1 1AA;
+BDAY:1980-01-15
+ANNIVERSARY:20050611
+CATEGORIES:Football,Parents
+NOTE:Likes early sessions\, not late.\nCall after 6.
+URL:https://example.com/bob
+X-ABUID:12345
+PHOTO;ENCODING=b;TYPE=JPEG:AAAA
+END:VCARD
+BEGIN:VCARD
+VERSION:4.0
+UID:urn:uuid:card-ann
+FN:Ann Jones
+BDAY:--0302
+TEL;VALUE=uri;TYPE="voice,home":tel:+44-115-496-0000
+NOTE:A very long note that is folded over
+  two lines.
+END:VCARD
+BEGIN:VCARD
+VERSION:2.1
+N;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller;J=C3=B6rg
+TEL;CELL:07700 900456
+NOTE;ENCODING=QUOTED-PRINTABLE:First line=0D=0Aand =
+the second
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+ORG:Village Hall
+TEL:0115 496 0999
+END:VCARD
+BEGIN:VCARD
+VERSION:3.0
+X-ABUID:empty
+END:VCARD

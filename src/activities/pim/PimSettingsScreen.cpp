@@ -21,6 +21,8 @@
 #include "PimNavigation.h"
 #include "PimRowText.h"
 #include "PimService.h"
+#include "PimTransfer.h"
+#include "activities/home/FileBrowserActivity.h"
 
 namespace fui = freeink::ui;
 using pim::ui::SettingRow;
@@ -163,6 +165,10 @@ const char* labelOf(const SettingRow row) {
     case SettingRow::LauncherSync:
     case SettingRow::LauncherFiles:
       return LauncherScreen::appName(pim::ui::appOfRow(row));
+    case SettingRow::Import:
+      return tr(STR_PIM_IMPORT);
+    case SettingRow::Export:
+      return tr(STR_PIM_EXPORT);
   }
   return "";
 }
@@ -525,6 +531,14 @@ void PimSettingsScreen::openRow(const SettingRow row) {
     editOwnerInfo();
     return;
   }
+  if (row == SettingRow::Import) {
+    chooseImport();
+    return;
+  }
+  if (row == SettingRow::Export) {
+    chooseExport();
+    return;
+  }
   showChoices(*this, row, [this, row](const int index) {
     saveChoice(row, index);
     requestUpdate();
@@ -699,6 +713,57 @@ void PimSettingsScreen::editOwnerInfo() {
     if (!PIM_SERVICE.setTyping(typing)) showMessage(tr(STR_PIM_OWNER_INFO), tr(STR_PIM_NOT_SAVED));
     requestUpdate();
   });
+}
+
+// Import (spec pim-import): CrossPoint's file browser chooses a .vcf or
+// .ics file, or a folder holding a Joplin export; the import runs behind
+// its progress popup, then a summary.
+void PimSettingsScreen::chooseImport() {
+  if (!PIM_SERVICE.isOpen()) return;
+  auto chooser =
+      makeUniqueNoThrow<FileBrowserActivity>(renderer, mappedInput, "/", FileBrowserActivity::Mode::PickImport);
+  if (!chooser) return;
+  chooser->useOrganiserLook();  // no app strip: leaving goes back here
+  startActivityForResult(std::move(chooser), [this](const ActivityResult& result) {
+    if (result.isCancelled) return;
+    const auto* chosen = std::get_if<FilePathResult>(&result.data);
+    if (!chosen) return;
+    char summary[160];
+    pim_transfer::runImport(renderer, chosen->path, summary, sizeof(summary));
+    if (summary[0] != '\0') showMessage(tr(STR_PIM_IMPORT), summary);
+  });
+}
+
+// Export (spec pim-export): all notes, or a notebook chosen in the notebook
+// picker; then the format.
+void PimSettingsScreen::chooseExport() {
+  if (!PIM_SERVICE.isOpen()) return;
+  const char* labels[] = {tr(STR_PIM_EXPORT_ALL), tr(STR_PIM_EXPORT_NOTEBOOK)};
+  showOptions(tr(STR_PIM_EXPORT), labels, 2, 0, [this](const int choice) {
+    if (choice == 0) {
+      chooseExportFormat(pim_transfer::ExportScope::All, pim::RecordId{});
+      return;
+    }
+    if (choice != 1) return;
+    // Zero until a notebook is picked: closing the picker exports nothing.
+    auto picked = std::make_shared<pim::RecordId>();
+    startActivityForResult(
+        std::make_unique<NotebookPickerScreen>(renderer, mappedInput, appSlot(), picked, pim::RecordId{}),
+        [this, picked](const ActivityResult&) {
+          if (!pim::isZeroId(*picked)) chooseExportFormat(pim_transfer::ExportScope::Notebook, *picked);
+        });
+  });
+}
+
+void PimSettingsScreen::chooseExportFormat(const pim_transfer::ExportScope scope, const pim::RecordId& id) {
+  showOptions(tr(STR_PIM_EXPORT), pim_transfer::kFormatLabels, pim_transfer::kFormatCount, 0,
+              [this, scope, id](const int choice) {
+                if (choice < 0 || choice >= pim_transfer::kFormatCount) return;
+                char report[200];
+                pim_transfer::runExport(renderer, scope, id, static_cast<pim::ui::ExportFormat>(choice), report,
+                                        sizeof(report));
+                if (report[0] != '\0') showMessage(tr(STR_PIM_EXPORT), report);
+              });
 }
 
 void PimSettingsScreen::pickNotebook() {

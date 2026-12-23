@@ -192,6 +192,7 @@ source*:
 | 33 | source from | `text` | Who it was from or written by. |
 | 34 | source date | `timestamp` | The original date. |
 | 35 | source reference | `text` | E.g. an email message ID or a web address. |
+| 36 | source hash | 8 bytes | Import (source kind 5) only: a 64-bit FNV-1a hash of the item as last read from its file, little-endian (pim-apps-ui 12.1). A re-import that reads the same hash leaves the item alone, so edits made on the device stay; a different hash updates it from the file. The store keeps it as an unknown field. |
 
 A note of highlights sent from the reader (spec `reader-to-notes`) has source
 kind 4 (book); source from is the book's name and, when known, " — " and the

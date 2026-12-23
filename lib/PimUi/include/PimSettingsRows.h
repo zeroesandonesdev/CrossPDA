@@ -113,6 +113,10 @@ enum class SettingRow : uint8_t {
   LauncherSettings,
   LauncherSync,
   LauncherFiles,
+  // Organiser page: notes, contacts and calendars from files, and notes as
+  // files (specs pim-import, pim-export). Each opens its screens.
+  Import,
+  Export,
 };
 
 constexpr size_t kMaxSettingRows = 12;

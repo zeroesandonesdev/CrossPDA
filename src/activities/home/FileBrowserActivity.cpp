@@ -198,10 +198,16 @@ void FileBrowserActivity::loadFiles() {
       continue;
     }
 #if CROSSPDA_PIM
-    if (mode == Mode::PickFolder) {
-      // Folders only; never hidden ones or the organiser's data.
+    if (picksFolder()) {
+      // Folders only (and files to import); never hidden ones or the organiser's data.
       if (isDirectory && fileNameBuffer[0] != '.' && !(basepath == "/" && isSystemFolder(fileNameBuffer.get()))) {
         files.emplace_back(std::string(fileNameBuffer.get()) + "/");
+      } else if (!isDirectory && mode == Mode::PickImport) {
+        const std::string_view filename{fileNameBuffer.get()};
+        if (FsHelpers::checkFileExtension(filename, ".vcf") || FsHelpers::checkFileExtension(filename, ".vcard") ||
+            FsHelpers::checkFileExtension(filename, ".ics")) {
+          files.emplace_back(filename);
+        }
       }
       continue;
     }
@@ -225,7 +231,7 @@ void FileBrowserActivity::loadFiles() {
   root.close();
   FsHelpers::sortFileList(files);
 #if CROSSPDA_PIM
-  if (mode == Mode::PickFolder) files.insert(files.begin(), kMoveHereEntry);
+  if (picksFolder()) files.insert(files.begin(), kMoveHereEntry);
 #endif
 }
 
@@ -243,7 +249,7 @@ void FileBrowserActivity::provideRow(void* ctx, const uint16_t index, fui::ListI
   const std::string& entry = self->files[index];
 #if CROSSPDA_PIM
   if (self->isMoveHereRow(index)) {
-    item.label = self->copying ? tr(STR_PIM_COPY_HERE) : tr(STR_PIM_MOVE_HERE);
+    item.label = self->moveHereLabel();
     item.enabled = self->moveHereEnabled();
     item.bold = item.enabled;
     item.actionValue = static_cast<int16_t>(index);
@@ -447,7 +453,14 @@ void FileBrowserActivity::activateSelected() {
   bool isDirectory = (entry.back() == '/');
 
 #if CROSSPDA_PIM
-  if (mode == Mode::PickFolder && !isDirectory) {
+  if (mode == Mode::PickImport && !isDirectory && !isMoveHereRow(nav.selected)) {
+    ActivityResult res{FilePathResult{(basepath.back() == '/' ? basepath : basepath + "/") + entry}};
+    res.isCancelled = false;
+    setResult(std::move(res));
+    finish();
+    return;
+  }
+  if (picksFolder() && !isDirectory) {
     if (!isMoveHereRow(nav.selected) || !moveHereEnabled()) return;
     ActivityResult res{FilePathResult{basepath}};
     res.isCancelled = false;
@@ -649,8 +662,13 @@ void FileBrowserActivity::renameSelectedFile(const std::string& oldPath, const s
 }
 
 #if CROSSPDA_PIM
+const char* FileBrowserActivity::moveHereLabel() const {
+  if (mode == Mode::PickImport) return tr(STR_PIM_IMPORT_FOLDER);
+  return copying ? tr(STR_PIM_COPY_HERE) : tr(STR_PIM_MOVE_HERE);
+}
+
 bool FileBrowserActivity::isMoveHereRow(const int index) const {
-  return mode == Mode::PickFolder && index >= 0 && index < listCount() && files[index] == kMoveHereEntry;
+  return picksFolder() && index >= 0 && index < listCount() && files[index] == kMoveHereEntry;
 }
 
 void FileBrowserActivity::chooseFolderFor(const bool copy) {
@@ -845,7 +863,7 @@ bool FileBrowserActivity::handleButtons() {
         requestUpdate();
       } else if (mode == Mode::PickFirmware
 #if CROSSPDA_PIM
-                 || mode == Mode::PickFolder
+                 || picksFolder()
 #endif
       ) {
         // Firmware picker at root: cancel back to caller instead of going home.
@@ -952,7 +970,7 @@ void FileBrowserActivity::buildScreen(UiScreen& screen) {
   // 60%-band wrap cap and let both name lines run the full width before it.
   props.balanceWrappedLabelWithValue = false;
 #if CROSSPDA_PIM
-  if (mode == Mode::PickFolder) {
+  if (picksFolder()) {
     greyDisabledRows(screen.theme(), props);
     // A greyed "Move here" takes no focus: start on the first folder.
     if (nav.selected == 0 && !moveHereEnabled() && listCount() > 1) nav.selected = 1;
@@ -976,9 +994,11 @@ void FileBrowserActivity::drawChrome() {
 #if CROSSPDA_PIM
   // The organiser look has no "<": its Back row leaves (drawFooter()).
   const bool backButton = !organiserLookShown();
-  if (mode == Mode::PickFolder && basepath == "/") {
-    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight},
-                   copying ? tr(STR_PIM_COPY_TO) : tr(STR_PIM_MOVE_TO), nullptr, backButton);
+  if (picksFolder() && basepath == "/") {
+    const char* title = mode == Mode::PickImport ? tr(STR_PIM_IMPORT)
+                        : copying                ? tr(STR_PIM_COPY_TO)
+                                                 : tr(STR_PIM_MOVE_TO);
+    GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, title, nullptr, backButton);
     return;
   }
 #else
@@ -1000,17 +1020,21 @@ void FileBrowserActivity::drawFooter() {
 #endif
   bool picking = mode == Mode::PickFirmware;
 #if CROSSPDA_PIM
-  picking = picking || mode == Mode::PickFolder;
+  picking = picking || picksFolder();
 #endif
   const char* backLabel = (basepath == "/") ? (picking ? tr(STR_BACK) : tr(STR_HOME)) : tr(STR_BACK);
   // In PickFirmware mode, Confirm on a .bin returns the path to the caller (not "open"); show
   // STR_SELECT instead. Directories in the same picker still descend, so keep STR_OPEN there.
-  const bool selectingFirmwareFile = mode == Mode::PickFirmware && !files.empty() && nav.selected >= 0 &&
-                                     nav.selected < listCount() && files[nav.selected].back() != '/';
+  bool pickingFile = mode == Mode::PickFirmware;
+#if CROSSPDA_PIM
+  pickingFile = pickingFile || mode == Mode::PickImport;
+#endif
+  const bool selectingFirmwareFile = pickingFile && !files.empty() && nav.selected >= 0 && nav.selected < listCount() &&
+                                     files[nav.selected].back() != '/';
   const char* confirmLabel = files.empty() ? "" : (selectingFirmwareFile ? tr(STR_SELECT) : tr(STR_OPEN));
 #if CROSSPDA_PIM
   if (isMoveHereRow(nav.selected)) {
-    confirmLabel = moveHereEnabled() ? (copying ? tr(STR_PIM_COPY_HERE) : tr(STR_PIM_MOVE_HERE)) : "";
+    confirmLabel = moveHereEnabled() ? moveHereLabel() : "";
   }
 #endif
   const auto labels = mappedInput.mapLabels(backLabel, confirmLabel, files.empty() ? "" : tr(STR_DIR_UP),

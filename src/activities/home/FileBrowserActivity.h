@@ -11,11 +11,14 @@ class FileBrowserActivity final : public UiListActivity {
  public:
   // Books = standard reader browser; PickFirmware = filter to .bin only and return path via ActivityResult.
   // PickFolder (organiser builds): folders only, with a "Move here" row that returns the folder.
+  // PickImport (organiser builds): folders and .vcf/.ics files; a file returns its path, and an
+  // "Import this folder" row returns the folder (a Joplin export).
   enum class Mode {
     Books,
     PickFirmware,
 #if CROSSPDA_PIM
     PickFolder,
+    PickImport,
 #endif
   };
 
@@ -38,8 +41,12 @@ class FileBrowserActivity final : public UiListActivity {
   void copySelectedFile(const std::string& oldPath, const std::string& oldEntry, const std::string& folder);
   void showFilePopup(StrId title, const std::string& entry);
   bool isMoveHereRow(int index) const;
-  // A copy may go into the file's own folder (it gets a numbered name).
-  bool moveHereEnabled() const { return copying || basepath != moveSource; }
+  // A copy may go into the file's own folder (it gets a numbered name); the card's root is no export.
+  bool moveHereEnabled() const {
+    return mode == Mode::PickImport ? basepath != "/" : copying || basepath != moveSource;
+  }
+  bool picksFolder() const { return mode == Mode::PickFolder || mode == Mode::PickImport; }
+  const char* moveHereLabel() const;
   std::string moveSource;  // PickFolder: the file's own folder, which can't be chosen for Move
   bool copying = false;    // PickFolder: choosing for Copy
 #endif

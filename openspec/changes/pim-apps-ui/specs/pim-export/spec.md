@@ -9,7 +9,7 @@ USB Drive mode and Wi-Fi File Transfer can reach them.
 ## ADDED Requirements
 
 ### Requirement: Export one note, a notebook or all notes
-The user SHALL be able to export a single note (from its view), a notebook including its sub-notebooks (from the notebook picker), or all notes (from Settings), choosing `.txt` or `.md`. Exports SHALL be written under `/CrossPDA/export/`, in a new folder named with the date and time, and the device SHALL report how many notes were written and where.
+The user SHALL be able to export a single note (from its view), a notebook including its sub-notebooks (Settings, Export, A notebook, then the notebook picker), or all notes (from Settings), choosing `.txt` or `.md`. Exports SHALL be written under `/CrossPDA/export/`, in a new folder named with the date and time (with " (2)" added if a folder of that name exists), and the device SHALL report how many notes were written and where.
 
 #### Scenario: Export a notebook
 - **WHEN** the notebook "Football Coaching" is exported as `.md` on 6 December 2026 at 14:32

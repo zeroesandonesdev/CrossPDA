@@ -2,6 +2,21 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-21 (Import and export, group 12; device checklist)
+
+- 15.5 and 15.1 committed together and pushed as 743be7c8 (owner chose "One commit, push").
+- Owner decisions (asked with options): re-imports keep device edits (update only when the item changed in the file); after group 12, write all device checks as one checklist in HANDOVER.
+- 12.1 importers (`lib/PimUi` `PimImport.h`, one parser per format): vCard 2.1/3/4, iCalendar VEVENT/VTODO, Joplin "Markdown + Front Matter". Source kind Import; reference = UID, else full SD path plus name (`#2` for a repeated name), Joplin = export-relative path. A 64-bit FNV-1a hash of the file-side item goes in new source field tag 36 (kept through device edits by the store's unknown-field round trip), so unchanged items are not written.
+  - Review found: UTC UNTIL/EXDATE cut to the UTC day (now converted to the event's zone), a UTF-8 BOM dropping the first record, unbounded line/body growth (now capped: 64 KB line, 256 KB Joplin body; over a cap the item is skipped, pictures excepted), position-based keys for UID-less cards shifting when a card is inserted, re-imports reverting device edits, `failed` mixed into `skipped`, X- fields dropped. All fixed, with tests.
+  - Not imported: RECURRENCE-ID overrides, to-do alarms, original created/changed times. The store's index has no source fields and no batch API, so the reference map reads each candidate item once and saves are one by one (D17 as-built).
+- 12.2 import screen: Settings → Organiser → Import → the Files browser in an import mode (under `CROSSPDA_PIM`); a file imports at once, "Import this folder" imports a Joplin export. Runs on the loop task under the render lock with a progress popup (`PimTransfer`), 4 KB PSRAM read buffer.
+- 12.3 export: a note's Details → Export; Settings → Organiser → Export → All notes / A notebook; `.md` or `.txt`; `/CrossPDA/export/<date time>/` with notebook folders. The spec said "from the notebook picker"; as built it is Settings → Export → A notebook → picker (the picker's long press is already pin/unpin), and the spec text now says so.
+- Found in the emulator: two exports in the same minute shared one folder, giving "02 LIFE (2)" inside it. Now the export folder itself gets " (2)" (test added).
+- Review of 12.2/12.3: no bugs. Fixed: the task watchdog is reset on every progress step; notebooks/folders deeper than 16 levels now count as failed or unread instead of vanishing; Windows device names (CON, NUL, COM1...) and a leading "." are prefixed with "_"; report sentences are added whole so a cut never splits a character. Left: a folder named like "x.ics" is taken for a file; `freeName` checks the card once per number tried (slow only with hundreds of same-titled notes; device check).
+- Emulator, on a copy of the owner's card (restored exactly each time): contacts.vcf "4 added, 0 updated, 0 unchanged, 1 skipped"; again "0 added, 0 updated, 4 unchanged, 1 skipped"; calendar.ics "7 added, 0 updated, 0 unchanged, 2 skipped"; the Joplin sample folder "4 added"; Export → A notebook → "All in 02 LIFE" → .md "3 notes written to /CrossPDA/export/2026-12-21 2307/02 LIFE" with the notebook folders; All notes → .txt, 24 notes, checkboxes as "[ ] Milk".
+- Device checklist: new HANDOVER section "Device checklist (X4 Pro, for the owner)", 21 checks in order: hardware basics (core-data-model 1.1-1.3, 2.3, 8.1-8.3), organiser device tasks (7.5, 9.4, 10.4, 15.3), and look-and-feel confirmations from recent work, including the real Joplin import.
+- Checks: 2,062 PC tests pass; i18n gate and clipping test pass; clang-format clean on all new and changed lines. X4 build unchanged (5,454,749 B); x4pro 6,043,246 B (+38,596 B over 743be7c8's 6,004,650, almost all the importers now linked).
+
 ## 2026-12-21 (Offline states, 15.1)
 
 - Owner: "ok do 15 and 12 next" — 15.1 offline states first, then group 12 import/export. This did not approve committing 15.5 (still uncommitted, waiting for the owner).

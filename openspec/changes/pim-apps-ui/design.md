@@ -868,6 +868,32 @@ of `pim-recurrence`, Joplin front matter) and write to the store in batches.
 The progress screen stays in front while it runs, so nothing else changes the
 store during an import.
 
+- **As built (12.1, 2026-12-21):** `lib/PimUi` `PimImport.h` (`Importer`:
+  `beginFile`, `feed` chunks or `line`, `endFile`, `counts`), with one parser
+  per format. Source kind Import; the reference is the UID, else the full SD
+  path plus the name (`#2` only for a repeated name in one file), or the
+  export-relative path for Joplin. A 64-bit hash of the file-side item is kept
+  in source field tag 36 (`docs/pim-record-format.md`), so a re-import of an
+  unchanged item writes nothing and device edits stay; a changed item is
+  updated from the file. The store's in-memory index has no source fields, so
+  the reference map is built by reading each candidate item once at the start,
+  and items are saved one at a time (the store has no batch API). Lines are
+  capped at 64 KB and Joplin bodies at 256 KB; over a cap the item is skipped
+  (pictures excepted). UTC UNTIL/EXDATE are converted to the event's zone.
+  Not imported: RECURRENCE-ID overrides (skipped), to-do alarms, original
+  created/changed times; Windows zone names stay floating.
+- **As built (12.2, 2026-12-21):** Settings, Organiser, Import opens the Files
+  browser in an import mode (folders plus `.vcf`/`.vcard`/`.ics`; hidden
+  folders and `/CrossPDA` left out). A file imports at once; "Import this
+  folder" imports the folder as a Joplin export (`.md` below it, `_resources`
+  skipped, 16 levels at most; deeper folders report unread files).
+  `src/activities/pim/PimTransfer` runs it on the loop task under the render
+  lock with a GUI popup ("Importing: N", redrawn at most once a second;
+  the task watchdog is reset on each step), streaming 4 KB pieces through one
+  PSRAM buffer (`lib/PimUi` `PimImportFiles`). The summary popup lists added,
+  updated, unchanged and skipped, plus failed saves and unread files. Word
+  learning stays on during imports (each save is learnt as usual).
+
 ### D18. Highlights to Notes
 
 > **Superseded in part by D40 (owner, 2026-12-14):** "Send to Notes" becomes Share, Note in the book's selection popup; the one-note-per-book mode returns as the Organiser setting "Highlights to Notebook" (undoing D39's removal); clippings are replaced by Highlights.
@@ -1267,6 +1293,17 @@ decide whether exports are allowed. A progress screen runs it, like imports
 - **Why plain Markdown:** the owner chose files that open cleanly in any editor
   over Joplin-style front matter. The trade-off is that re-importing an export
   creates new notes rather than updating the originals.
+- **As built (12.3, 2026-12-21):** `lib/PimUi` `PimExport` (`Exporter`), run
+  by `PimTransfer` like imports. Entry points: a note's Details, Export;
+  Settings, Organiser, Export, then All notes or A notebook (the notebook
+  picker in choice mode; its long press stays pin/unpin). Then `.md` or
+  `.txt`. The clock must be set (the folder is named by it); a second export
+  in the same minute gets "<date time> (2)". Names: forbidden and control
+  characters become "_", trailing spaces and dots dropped, 80 bytes at a
+  character boundary, a leading "." and Windows device names (CON, NUL,
+  COM1...) prefixed with "_", " (2)" on clashes (case-insensitive on the
+  card). Notebooks deeper than 16 levels are not written and count as
+  failures. `.md` has no trailing line break added.
 
 ### D24. Build order
 

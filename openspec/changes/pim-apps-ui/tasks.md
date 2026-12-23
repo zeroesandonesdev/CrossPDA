@@ -116,9 +116,9 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 
 ## 12. Import and export
 
-- [ ] 12.1 Write the vCard, iCalendar and Joplin Markdown importers (D17) in `lib/PimUi`, with matching by source reference so re-imports update; verify PC tests for every `pim-import` scenario using sample files under `test/pim_ui/`
-- [ ] 12.2 Build the import screen (choose files on the SD card, progress screen in front); verify in the emulator with the sample files
-- [ ] 12.3 Write export (D23): `.md` (title plus stored body) and `.txt` (from the parsed runs), notebook folders, FAT-safe names with " (2)" on clashes, private notes only when shown; verify PC tests for every `pim-export` scenario and an emulator export of a notebook
+- [x] 12.1 Write the vCard, iCalendar and Joplin Markdown importers (D17) in `lib/PimUi`, with matching by source reference so re-imports update; verify PC tests for every `pim-import` scenario using sample files under `test/pim_ui/`
+- [x] 12.2 Build the import screen (choose files on the SD card, progress screen in front); verify in the emulator with the sample files
+- [x] 12.3 Write export (D23): `.md` (title plus stored body) and `.txt` (from the parsed runs), notebook folders, FAT-safe names with " (2)" on clashes, private notes only when shown; verify PC tests for every `pim-export` scenario and an emulator export of a notebook
 
 ## 13. Reader
 

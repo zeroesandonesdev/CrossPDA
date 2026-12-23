@@ -26,6 +26,7 @@
 #include "PimRecordScreen.h"
 #include "PimRowText.h"
 #include "PimService.h"
+#include "PimTransfer.h"
 
 namespace {
 
@@ -49,8 +50,8 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   const pim::ItemSummary* self = store.summary(item);
   if (!self) return;
   // Room for the fixed lines added below: Move, Category, Link, up to three
-  // other roles' settings, Private and Copy.
-  constexpr size_t kFixedLines = 8;
+  // other roles' settings, Private, Copy and Export.
+  constexpr size_t kFixedLines = 9;
   count = std::min(count, kMaxDetails - kFixedLines);
   const char* options[kMaxDetails];
   uint8_t parts[kMaxDetails];
@@ -79,6 +80,7 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
            tr(STR_PIM_PRIVATE));
   add(privateLabel, kPrivatePart);
   add(tr(STR_PIM_COPY), kCopyPart);
+  if (view == pim::kRoleNote) add(tr(STR_PIM_EXPORT), kExportPart);
   std::vector<uint8_t> chosen(parts, parts + shown);
   showOptions(tr(STR_DETAILS), options, static_cast<int>(shown), 0,
               [this, view, chosen = std::move(chosen)](const int choice) {
@@ -163,7 +165,21 @@ void PimRecordScreen::runPart(const uint8_t view, const uint8_t part) {
     togglePrivateItem();
   } else if (part == kCopyPart) {
     copyText(view);
+  } else if (part == kExportPart) {
+    exportNote();
   }
+}
+
+// Only from an open note view, which shows the note, so a private one is
+// exported only while it is shown.
+void PimRecordScreen::exportNote() {
+  showOptions(tr(STR_PIM_EXPORT), pim_transfer::kFormatLabels, pim_transfer::kFormatCount, 0, [this](const int choice) {
+    if (choice < 0 || choice >= pim_transfer::kFormatCount) return;
+    char report[200];
+    pim_transfer::runExport(renderer, pim_transfer::ExportScope::Note, item, static_cast<pim::ui::ExportFormat>(choice),
+                            report, sizeof(report));
+    if (report[0] != '\0') showMessage(tr(STR_PIM_EXPORT), report);
+  });
 }
 
 // Only from an open view, which shows the item, so a private one is copied

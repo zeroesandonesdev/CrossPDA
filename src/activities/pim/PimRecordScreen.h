@@ -255,6 +255,7 @@ class PimRecordScreen : public PimScreen {
     kContactSettings,
     kPrivatePart,
     kCopyPart,
+    kExportPart,  // notes only (spec pim-export)
   };
   static_assert(kEventPart + static_cast<uint8_t>(EventPart::Category) < kContactPart, "event parts overlap");
   static_assert(kContactPart + static_cast<uint8_t>(ContactPart::Custom) < kLinkPart, "contact parts overlap");
@@ -262,6 +263,8 @@ class PimRecordScreen : public PimScreen {
   void togglePrivateItem();
   // Copy (design D38): the item's text on the clipboard, as `view` shows it.
   void copyText(uint8_t view);
+  // Export (spec pim-export): the note as a .md or .txt file.
+  void exportNote();
   void showRoleSettings(uint8_t role);
   // Move: Move to notebook or New notebook.
   void showMove();

@@ -7,6 +7,7 @@
 #include <functional>
 
 #include "PimScreen.h"
+#include "PimTransfer.h"
 
 // The organiser's own settings pages (Settings > Organiser, Organiser
 // buttons, Typing, Agenda view, Weather, Security, Calendar, Launcher), saved in the
@@ -40,6 +41,10 @@ class PimSettingsScreen final : public PimScreen {
 
   void openRow(pim::ui::SettingRow row);
   void editOwnerInfo();
+  // Import and Export (specs pim-import, pim-export; PimTransfer).
+  void chooseImport();
+  void chooseExport();
+  void chooseExportFormat(pim_transfer::ExportScope scope, const pim::RecordId& id);
   // Notebook for highlights: the notebook picker with None ("Default");
   // the choice is saved on return.
   void pickNotebook();
