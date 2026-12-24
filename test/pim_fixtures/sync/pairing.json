@@ -1,0 +1,43 @@
+{
+ "about": "One pairing worked through docs/pim-sync-protocol.md. Every value is computed by a pure-Python reference and by the cryptography package, and they agree. Private keys are fixed test values: real pairings make new random ones.",
+ "device": {
+  "copyId": "1122334455667788",
+  "name": "X4 Pro",
+  "privateKey": "2e8dca2eecb8674eb7c60b7ec47819a1ab0a613a656bd2103b3de02d4f70c4e8",
+  "publicKey": "38a0cfbff51e1743cdfa57a01b699674da64620d89ce28ec9c54a06b1354581e",
+  "nonce": "5427a89cad0a30fd0dd6984b9e78d088"
+ },
+ "hub": {
+  "copyId": "99aabbccddeeff00",
+  "name": "Desktop",
+  "privateKey": "8c18141fd196708f4dbc8e2bf98b621bc2f91678be7e9c8da2580787c772381e",
+  "publicKey": "4bf1a6abdbc36bb171c7f35e303405e8898d88727ff98929de6e4afe2d68311d",
+  "nonce": "67baf2552c5906eff3a508173ba1c151"
+ },
+ "commitment": "31a2bced714414b436359bf8d2a18cf7ab13cc8299b828cd31da6b72c57efd9e",
+ "transcript": "43726f73735044412070616972207631112233445566778899aabbccddeeff000658342050726f074465736b746f7038a0cfbff51e1743cdfa57a01b699674da64620d89ce28ec9c54a06b1354581e4bf1a6abdbc36bb171c7f35e303405e8898d88727ff98929de6e4afe2d68311d5427a89cad0a30fd0dd6984b9e78d08867baf2552c5906eff3a508173ba1c151",
+ "shared": "671452c980058c8b5222059714a10c1dfd82c98938936691ad9585ffa9f97b43",
+ "salt": "5131ba4ad532e5866d607a51a1ae83b5e011a3614ad8940f698722b38df4b3fa",
+ "code": "755099",
+ "pairingKey": "3b3316215e980e6e2d02926c435540430c2ba2f2260c135385240bc8f0c46d27",
+ "pairingId": "0d746b0897f2fdfc3a10196f9f4afb8f",
+ "pskIdentity": "0d746b0897f2fdfc3a10196f9f4afb8f",
+ "pskKey": "e5391613a2338fcfa5a7158d93fdae0fa917b8fa31e329243b50739d06cd84ba",
+ "discoveryKey": "ef2bf2d86606cf34714564f4d848b8a2acf6a9e5dd1aae17402088b90234c898",
+ "confirmKey": "3295c853f87ae507bd2a2dd35978ad097410405a931783f77e4aaf3bf92d8c42",
+ "deviceConfirm": "46410128b38a79120e98dbcdb8cef1a8dd6cfa0e7c5d394a5b2e96d4db4d2c3d",
+ "hubConfirm": "08bd84c128f8366d95aa74b6fbfb2d5a1afb2b23d3475acaeb67ecfa7957f8a1",
+ "discovery": {
+  "nonce": "ca30c4fe5c7e9ed9fbf13fa4f424be98",
+  "request": "435044530101ca30c4fe5c7e9ed9fbf13fa4f424be98",
+  "tag": "e390afdc08fa56fa",
+  "reply": "435044530101d9b801e390afdc08fa56fa"
+ },
+ "zeroShared": {
+  "about": "The other side sends an all-zero public key: the shared secret is all zero, so pairing ends with PairCancel reason 3. (The cryptography package refuses the exchange itself.)",
+  "otherPublicKey": "0000000000000000000000000000000000000000000000000000000000000000",
+  "shared": "0000000000000000000000000000000000000000000000000000000000000000",
+  "cryptographyRefuses": true,
+  "pairCancelReason": 3
+ }
+}

@@ -125,8 +125,11 @@ This is safe because a copy's own versions only grow, records are sent in
 ascending version order per origin, and the receiver raises its vector only
 after a batch is safely written. So "I hold up to v from O" means "for every
 record O wrote up to v, I hold that version or a newer one for the same ID"
-(the prefix rule). A received version at or below what the receiver already
-holds for that ID is ignored (the vector is still raised). Records relayed from
+(the prefix rule). On the **device**, a received version at or below what it
+already holds for that ID is ignored (the vector is still raised); the
+**hub** merges item and settings entries instead (D6). Vectors sent on the
+wire add the sender's own copy ID at its clock, which the stored vector
+leaves out. Records relayed from
 a third copy keep their origin and version, so they travel on correctly.
 
 The device computes what to send from the index (`LogSlot` has version and
@@ -197,18 +200,26 @@ written last. Value:
   and saves. If older firmware edits a record, its stamps no longer match:
   stamped-for ≠ the entry's version, and the stamps are then treated as absent.
 - **Records without valid stamps** (all records written before this change)
-  count as every field stamped at the record's version: the merge falls back
-  to whole-record newest-wins for them, and differing bodies from different
-  origins always produce a conflict note (nothing is lost).
+  count as every field stamped at the record's version, then merge by the
+  normal field rules (so they usually take or lose all fields together), and
+  bodies with different texts from different origins always produce a
+  conflict note (nothing is lost).
 - Notebooks, tags and links carry no stamps: they have few fields and stay
   whole-record newest-wins.
+- **Stamps carry no origin.** Two copies can issue the same hybrid version,
+  so an equal stamp does not prove an equal value: when stamps are equal and
+  values differ, the value from the record with the higher origin wins (the
+  record format's tie rule), decided 2026-12-24 (main agent default, owner may
+  change); see D6. The tie goes by the merged records' origins, which may be
+  hub re-issues, so with several hubs the surviving value can depend on
+  merge order; copies still converge (Risks).
 
 **Body conflicts need more than a time.** Two different body stamps don't say
 whether one edit saw the other. So the body entry also carries what it was
 based on: on a local body edit, the new entry's based-on is the previous body
 stamp, unless that stamp is this copy's own (consecutive local edits keep the
-same based-on). Two bodies conflict when their stamps differ, their origins
-differ, and neither is based on the other's stamp.
+same based-on). Two bodies conflict when their texts differ, their stamps
+differ, their origins differ, and neither is based on the other's stamp.
 
 **What every writer must do:** when saving an item or settings record, compare
 each field with the stored version and update the stamps of changed fields.
@@ -234,17 +245,39 @@ origin on every field (8 more bytes per field for a rare tie).
 
 For an incoming record the hub holds a different version of:
 
-- if its version is at or below the hub's for that ID, it is ignored;
-- otherwise each field takes the value with the newer stamp; equal stamps mean
-  the same value; unknown fields are fields by tag; role removal follows the
+- **the hub never ignores an entry by its version** (decided 2026-12-24, main
+  agent default, owner may change). Versions from different copies don't show
+  which edit saw which: the device may change the due date at D60 while the
+  desktop changes the priority at H70, and ignoring D60 as "older" would lose
+  the due date. So the hub merges every entry it doesn't already hold byte for
+  byte (same origin and version). The stamp merge is idempotent, and an
+  incoming entry the hub's record already covers merges to "no change", so
+  this is safe and never ping-pongs. Only the **device** keeps record-level
+  newest-wins: it receives merge results, which already contain everything;
+- each field takes the value with the newer stamp; **equal stamps with
+  different values** (two copies issued the same hybrid version) take the
+  value from the record with the higher origin, as the record format breaks
+  whole-record ties; equal stamps with equal values are the same value;
+  unknown fields are fields by tag; role removal follows the
   listed removed tags; excluded dates (repeated) take the value with the newer
-  stamp like any field;
+  stamp like any field; **after the field merge, a role the result doesn't
+  have removes every field in its tag range, and the repeat rule goes with the
+  last of task and event**, even where the other side's field stamp is newer
+  (the record format's role rule; the removal keeps the newer of the two
+  stamps). Found while writing the fixtures (task 1.4), 2026-12-24;
 - bodies follow D5's conflict rule; a conflict keeps the body with the newer
   stamp on the item and saves the other as a conflict note (D7);
-- if the result equals the incoming record, it is written as is (keeping
-  origin and version); if it equals the hub's record, nothing is written;
-  otherwise the result is a new hub version with merged stamps, which goes
-  back to the device in step 3.
+- if the result equals the incoming record **and the incoming entry wins by
+  version over the hub's**, it is written as is (keeping origin and version);
+  if it equals the hub's record **and the hub's entry wins by version**,
+  nothing is written; otherwise the result is a new hub version with merged
+  stamps, which goes back to the device in step 3 (tightened 2026-12-24 after
+  review: a kept entry that loses by version would leave the other one
+  showing);
+- the hub's clock has already moved above the incoming batch (D17), so a new
+  hub version is above both inputs;
+- notebooks, tags and links (no stamps) stay whole-record newest-wins on the
+  hub too.
 
 Merging is idempotent: a record merged once and sent again changes nothing. So
 an interruption anywhere leaves only complete, merged records, and the next
@@ -257,17 +290,58 @@ The other body becomes a new note in a "Conflicts" notebook (fixed ID, so every
 copy makes the same one), titled "<title> (conflict, <date>)", with source kind
 "other", **the item's private flag**, and an `attached` link to the item. Its
 ID is the first 16 bytes of `SHA-256(item ID ‖ both body stamps)`, so two hubs
-or a replayed merge make the same note, not two.
+or a replayed merge make the same note, not two. *Decided while writing the
+fixtures (task 1.4), 2026-12-24, main agent default:* the notebook's fixed ID
+is the first 16 bytes of `SHA-256("CrossPDA Conflicts")`; the body stamps go
+in ascending order, each as `u64` version then 8-byte origin; the date in the
+title is the hub's local date as `YYYY-MM-DD`; created and changed are the
+merge time; the link's ID is the first 16 bytes of
+`SHA-256("CrossPDA conflict link" ‖ note ID)`. If the incoming record already
+equals the merge result (its body is the newer one), it is still written as
+is (D6) and only the note and link are new hub versions. A conflict is
+counted only when the note is new, so a replayed merge counts nothing.
 
 ### D8. Deletions and their markers
 
 - A deletion marker wins over a record whose stamps are all at or below the
   marker's version. If the other side changed the record later, the record is
   kept and re-issued as a new hub version, and the result counts it restored.
-  **Keeping it also brings back what the deletion took with it:** the hub
-  re-issues the links and changed occurrences of that item that it still holds
-  and whose markers came from the same deletion (same origin, versions from the
-  same `deleteItem`).
+  **Keeping it also brings back what the deletion took with it**, through
+  **labelled markers** (decided 2026-12-24 after a second review, main agent
+  decision, a small extension of the owner-approved field-stamp change; it
+  replaces an earlier "consecutive versions" rule, which broke when a user
+  unlinked something just before deleting, or when the hub had never held a
+  link live):
+  - every deletion marker `deleteItem` writes for a **link** or a **changed
+    occurrence** carries tag 65521 **"deleted with"** = the ID of the item
+    whose deletion took it (an occurrence's own links name the occurrence);
+  - every marker the hub's **orphan sweep** writes carries tag 65522 **"swept
+    for"** = the ID of the deleted item;
+  - both kinds also keep **the deleted record's last fields**, so whoever keeps
+    the item can bring the record back from the marker alone, even if it never
+    held the record live (a link made and deleted between two syncs);
+  - the item's own marker, and any marker a user's own unlink or delete
+    writes, carries no label, so a deliberate unlink is never brought back.
+
+  Bringing back item X re-issues, as new hub versions, exactly the records
+  whose **current entry is a marker labelled with X** (either tag, written by
+  any copy), from the fields the marker keeps, every field stamped at the new
+  version; items first, then links, and a brought-back occurrence brings back
+  its own labelled links in turn. No version arithmetic and no walk through
+  the log. Format details: `docs/pim-record-format.md`, *Labelled deletion
+  markers*.
+- **Both directions:** the same happens when the hub holds the deletion (its
+  own, or one it received earlier) and an incoming edit with newer stamps
+  brings the item back.
+- **Idempotent:** if the hub's entry already wins by version over an incoming
+  marker, the item is not re-issued (it already wins everywhere); only
+  records whose current entry is still a labelled marker come back. A
+  replayed marker therefore changes nothing, and "restored" counts only
+  writes.
+- **Labels and compaction:** compaction copies entries unchanged, so labels
+  stay as long as the marker; when D8's marker rule drops a marker (30 days,
+  every peer covered) its label goes with it, and that record can no longer
+  come back.
 - Links whose item is deleted are deleted by the hub in the same merge (the
   orphan sweep), so devices never keep hidden links forever.
 - Compaction (device and hub) drops a marker only when the copy has **at least
@@ -277,10 +351,16 @@ or a replayed merge make the same note, not two.
   pairing was removed pairs again and syncs with normal vectors (nothing is
   resent wholesale, so nothing deleted comes back).
 - **A copy offline past marker removal** would keep records the others have
-  deleted. When a paired copy's last session is older than the hub's oldest
-  marker removal, the hub ends the session with its ID list (16 B per record),
-  and the copy deletes, without markers, every record the hub's vector covers
-  but the list lacks.
+  deleted. A marker is removed only when every paired copy's vector covers it,
+  so a copy that stays paired can't miss a removal; the case arises only for a
+  new pairing (a copy whose old pairing was removed, or one meeting this hub
+  for the first time). So on **the first session of a pairing, whenever the
+  hub has ever removed a marker**, the hub ends the session with its ID list
+  (16 B per record), and the copy deletes, without markers, every record the
+  hub's vector covers but the list lacks (decided 2026-12-24, main agent
+  default, owner may change; `docs/pim-sync-protocol.md`). Only records the
+  protocol syncs are considered (items, notebooks, tags, links, settings of
+  shared areas); device-only settings are never listed and never deleted.
 
 ### D9. Pairing and encryption
 
@@ -294,7 +374,9 @@ each confirms with an HMAC over the transcript; only then both store the
 pairing: a random 16-byte **pairing ID**, the pairing key
 `HKDF-SHA256(shared secret, transcript)` (32 bytes), the other's copy ID and
 name. The commitment stops a man in the middle from trying keys until codes
-match.
+match. (The exact derivation is in `docs/pim-sync-protocol.md`: the pairing ID
+is derived too, and the TLS PSK, the discovery key and the confirm key are
+separate HKDF sub-keys of the pairing key.)
 
 **Sessions:** TLS 1.2 with `TLS-ECDHE-PSK-WITH-AES-128-CBC-SHA256` and
 encrypt-then-MAC: PSK identity = the pairing ID (random, not the copy ID),
@@ -319,8 +401,9 @@ and the pairings** (D16).
 
 A pairing is found by its pairing ID, not by copy ID. If an authenticated
 Hello carries a different copy ID than the pairing stored (that copy was moved
-or took a new ID, D16), the other side resets its stored vector for that peer
-to empty, stores the new copy ID, and the session continues; records already
+or took a new ID, D16), the other side resets that pairing's **peer vector**
+(sync file tag 4) to empty and its peer's own highest (tag 8) to 0, leaving
+the knowledge vector alone, stores the new copy ID, and the session continues; records already
 held are skipped by the version rule, so nothing duplicates.
 
 ### D11. Discovery and the device's sync files
@@ -328,20 +411,22 @@ held are skipped by the version rule, so nothing duplicates.
 **Discovery:** the device first tries each paired desktop's remembered address;
 otherwise it broadcasts one UDP packet to port 47320 with a random nonce and no
 identity. Each hub answers with its TCP port (47321) and, per pairing it holds,
-`HMAC(pairing key, nonce)` truncated to 8 bytes; the device recognises its hub
+`HMAC(discovery key, nonce)` truncated to 8 bytes (a sub-key of the pairing
+key); the device recognises its hub
 without either side revealing a fixed ID. In Pair mode the hub answers with its
 name instead. A typed address covers networks that block broadcasts. *Not
 mDNS:* tens of KB of flash.
 
 **Sync file:** per pairing, the pairing ID, pairing key, the other copy's
-copy ID and name, its last vector, the remembered address and the last session
-time go in `sync-peers.log` in the store folder (`/CrossPDA/` on the device,
+copy ID and name, its last vector, **its last settings-area list** (so a newly
+synced area is sent once, D13; added 2026-12-24, task 1.3), the remembered
+address and the last session time go in the sync file `sync-peers-<N>.log` in the store folder (`/CrossPDA/` on the device,
 the store folder on the desktop): an append-only file of small entries, each
 with a length and a CRC32, the latest entry per pairing ID winning; a removed
 pairing is an entry with a removal flag. When it grows past 16 KB it is
-rewritten the way the store compacts: written in full to a new file, which
-then replaces the old one only after it is complete (a cut leaves the old file
-in use). The layout is added to `docs/pim-record-format.md` (task 1.3). It is
+rewritten the way the store compacts: written in full to the next numbered
+generation, which replaces the old one only once it has its "complete"
+entry (as the log's rule) (a cut leaves the old file in use; no rename, as store files never are). The layout is added to `docs/pim-record-format.md` (task 1.3). It is
 not synced and not part of store backups. The desktop keeps it in its store
 folder rather than elsewhere so both implementations share one layout and one
 behaviour, and a desktop store folder is complete on its own.
@@ -358,24 +443,33 @@ after it, and the hub's compaction waits for the session.
 ### D13. Settings areas and the PIN
 
 - **Synced areas:** area 1 (store: default notebook, custom field labels) and
-  the new area 12 (below), both ways. Other areas stay on each copy; the hub
+  the new area 13 (below), both ways. Other areas stay on each copy; the hub
   never sends them and ignores them when received. Hello lists the synced
   areas; when a copy's list gains an area, the other side sends that area's
   record once regardless of vectors, so adding areas later works.
-- **The PIN becomes its own synced record:** new settings area 12, "shared
-  security", tag 1 = the PIN in area 7's existing 52-byte PBKDF2 form. Firmware
-  reads area 12 first and falls back to area 7 tag 4 (stores written before
-  this change); setting or removing the PIN writes area 12 and drops area 7's
-  copy. Both copies can change it; newest stamp wins.
+- **The PIN becomes its own synced record:** new settings area 13, "shared
+  security" (area 12 is already the calculator, kept on the device; corrected
+  2026-12-24 while writing the record format), tag 1 = the PIN in area 7's existing 52-byte PBKDF2 form. Firmware
+  reads area 13 first and falls back to area 7 tag 4 (stores written before
+  this change); setting or removing the PIN writes area 13 and drops area 7's
+  copy. Both copies can change it; newest stamp wins. **An existing PIN moves**
+  (2026-12-24 after review): the device, opening a store with area 7 tag 4 and
+  no area 13 record, writes area 13 with it and drops tag 4, so it reaches the
+  desktop. The hub writes area 13 only when its user sets or removes the PIN;
+  a default record would mean "no PIN" and could remove the device's.
 - **A PIN changed on the desktop** reaches the device at the next sync; until
-  then the device still uses its old PIN. When a received area 12 changes the
+  then the device still uses its old PIN. When a received area 13 changes the
   PIN, the device hides private items again (as at a lock) so the new PIN is
   needed. The desktop does the same when a sync brings a new PIN.
 - **The default notebook (owner confirmed, 2026-12-24):** on the first session
-  of a new pairing, the desktop adopts the device's Inbox and default
-  notebook: the hub moves the items of its own default notebook into the
+  of a new pairing, **if the two default notebooks have different IDs** (after
+  a re-pairing they already share one), the desktop adopts the device's Inbox
+  and default notebook: the hub moves the items of its own default notebook into the
   device's, deletes its own, and takes the device's area 1 default, so one
-  "Inbox" remains.
+  "Inbox" remains. **The device's area 1 values win for the whole area** on
+  that first session (custom field labels too), consistent with the Inbox
+  adoption (decided 2026-12-24, main agent default, owner may change); later
+  sessions merge area 1 normally.
 
 ### D14. Testing
 
@@ -403,16 +497,38 @@ after it, and the hub's compaction waits for the session.
 Both copies offer both modes (owner); neither is a byte copy any more, and
 neither changes the copy ID.
 
+- **Stamps, both modes** (2026-12-24 after review): every restored field is
+  stamped at the new version. The body entry is written **like a local edit
+  of the current body** (writer rule: origin this copy, based-on kept from the
+  current body when that body is this copy's own) **unless the current body
+  came from another copy**: then it is based as if the backup's text were
+  typed again on top of the backup's body (the backup body's stamp if another
+  copy wrote it, else that body's based-on). Result:
+  - text another copy typed since the backup **and not edited here** conflicts
+    at the hub and is kept as a conflict note, even if it had synced here;
+  - text this copy edited since the backup is replaced, **including an edit
+    of text that came from another copy**: once edited here it counts as this
+    copy's text (owner confirmed, 2026-12-24); the restored body is based on
+    what that edit was based on, so the hub sees no conflict whether or not
+    the edit had reached it.
+
+  (Basing it always on the current body would hide unedited text from other
+  copies once synced; making the note on the device instead would put merging
+  on the device, against D5.)
 - **Restore from backup** (the backup wins): every record in the backup is
-  written into the live log as a new version under this copy's identity, with
-  all field stamps set to that version and the body based on the current body
-  stamp; records in the store but not in the backup get deletion markers. The
+  written into the live log as a new version under this copy's identity; records in the store but not in the backup get deletion markers. The
   next sync spreads this to every paired copy. Short fields edited elsewhere
-  since are overwritten by the backup's values; only note text edited since is
-  kept, as conflict notes (D5) (owner confirmed, 2026-12-24).
+  since are overwritten by the backup's values; only note text typed on other
+  copies since, and not edited on the restoring copy, is kept, as conflict
+  notes (D5) (owner confirmed, 2026-12-24). **Note text edited on the
+  restoring copy since the backup is replaced**, a true rollback there, even
+  an edit of text that came from another copy (owner confirmed, 2026-12-24).
 - **Restore latest** (bring back what was lost): records that are in the
   backup but deleted (marker) or missing in the store are written back as new
   versions; everything else is left alone.
+- **Settings records**, the device-only areas included, are restored like any
+  other record in both modes (decided 2026-12-24, main agent default, owner may
+  change).
 
 Both stream the backup entry by entry (no second copy of the store in RAM),
 run with sync and compaction held, and end with a normal compaction. The
@@ -449,9 +565,28 @@ the copy ID to the machine is no longer possible, so:
 
 The hub's Hello carries its UTC time; the device sets its trusted time from it
 when its own is unknown or more than 2 minutes off (it already trusts NTP the
-same way). No copy raises its version clock above its own now + 24 hours
-because of a received version; such a record is still stored, and the result
-warns that the other copy's clock is wrong.
+same way). **A receiver refuses entries whose version's time part is more
+than 24 hours ahead of its trusted time** (decided 2026-12-24, main agent
+default, owner may change): the session ends with Abort "clock ahead",
+nothing from that batch is written, and both screens tell the user to fix the
+named copy's clock. A device without trusted time first sets it from the hub's
+Hello, then applies the rule. The store's open rule (the clock starts above
+the highest version in the log) is unchanged, so no clock is ever capped.
+
+**Received versions move the clock** (both sides; 2026-12-24 after review):
+once a batch passes the check, the receiver moves its version clock above
+every version in it before writing. Otherwise a device clock 90 s ahead
+(allowed) sends D(t+90 s), the hub's merge result H(t+5 s) loses to it by
+version, and the hub's part of the merge disappears. So a merge result is
+above both inputs. Today `VersionClock::observe`
+(`lib/PimStore/include/PimIds.h:37-45`) is called only at the log scan; task
+2.5 calls it for received entries.
+
+*Known consequence, accepted for milestone 1* (2026-12-24 after review, main
+agent default, owner may change; Risks): a copy that has already issued
+versions far ahead (its clock was wrong when it wrote them) keeps a clock
+that far ahead, because the open rule starts above them, so its syncs are
+refused until real time catches up.
 
 ### D18. Later milestones
 
@@ -471,12 +606,34 @@ own task group and design notes when it starts.
   device.
 - [mbedTLS/BouncyCastle PSK interop] → task 1.1 first; fallback in D9.
 - [Stale stamps after an older firmware edits] → detected by stamped-for and
-  treated as no stamps (whole-record newest-wins, bodies kept as conflicts).
+  treated as no stamps (every field at the entry's version, then the normal
+  field merge; differing bodies kept as conflicts).
 - [Extra card read per save on the device] → one record read, milliseconds;
   measured in task 2.3.
 - [Pairing keys and copy ID on the card (owner's choice): a cloned card shares
   them] → D16's detection and "Reset sync identity", plus the documented rule
   to restore from backups instead of copying store folders.
+- [Labelled deletion markers keep the deleted link's or changed occurrence's
+  fields until the marker is dropped (D8)] → links are about 60 B; a changed
+  occurrence is usually small; dropped with the marker after 30 days.
+- [The PSK identity (the pairing ID) is sent in clear in every TLS handshake,
+  so a watcher on the network can tell that the same pairing syncs again] →
+  accepted for milestone 1 (decided 2026-12-24, main agent default, owner may
+  change); a later protocol version can derive a per-session identity from
+  the pairing key and a nonce.
+- [A copy that once issued versions more than a day ahead is refused (Abort 9)
+  until real time catches up, even after its clock is fixed (D17)] → accepted
+  for milestone 1 (2026-12-24 after review, main agent default, owner may
+  change); it needs a clock wrong by over a day while editing. Later: re-issue
+  the far-future records at the corrected time, or cap the open rule.
+- [Discovery tags are linkable: anyone can send kind 1 requests with a fixed
+  nonce and get the same tags each time, so they can tell the same hub and
+  pairings are present over time] → accepted for milestone 1; nothing else is
+  revealed. A later version can add a hub-side nonce to the reply.
+- [Equal-stamp ties go by the merged records' origins, so with several hubs
+  the surviving value can depend on merge order] → copies still converge;
+  accepted, as it needs two copies issuing the same millisecond and counter
+  for one field.
 - [Broadcasts blocked; Windows firewall prompt] → remembered and typed
   addresses; first-run explanation.
 - [Two hubs merging the same conflict] → deterministic merge and conflict-note
@@ -485,7 +642,7 @@ own task group and design notes when it starts.
 ## Migration Plan
 
 Existing device stores need nothing: records without stamps merge
-whole-record, and stamps appear as records are edited. The PIN moves to area 12
+whole-record, and stamps appear as records are edited. The PIN moves to area 13
 on its next change and is read from area 7 until then. The first sync with a
 new hub sends everything. Device changes ship under `CROSSPDA_PIM`; older and
 newer copies refuse each other by protocol version.

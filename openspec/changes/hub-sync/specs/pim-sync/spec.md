@@ -12,12 +12,16 @@ same items, notebooks, tags and links without losing anyone's edits.
 Two copies SHALL sync only after the user has paired them once, by confirming a short code shown on both. A copy SHALL refuse sync from any copy it is not paired with, and the user SHALL be able to remove a pairing.
 
 #### Scenario: First pairing
-- **WHEN** the user starts pairing on the desktop and the device shows a 6-digit code
-- **THEN** after the same code is confirmed on the desktop, the two copies are paired
+- **WHEN** the user starts pairing on the desktop and on the device, and both show the same 6-digit code
+- **THEN** after the code is confirmed on both, the two copies are paired
 
-#### Scenario: Unpaired copy
-- **WHEN** an unpaired copy on the same network tries to sync with the device
-- **THEN** the device refuses and no data is sent
+#### Scenario: Unpaired desktop
+- **WHEN** the device starts a sync and the computer that answers is not a desktop it is paired with
+- **THEN** the device refuses the connection and sends no data
+
+#### Scenario: Unpaired device
+- **WHEN** a device the desktop is not paired with tries to sync with it
+- **THEN** the desktop refuses and no data is sent
 
 ### Requirement: Sync traffic is private
 Sync traffic SHALL be encrypted and authenticated using the pairing, so that others on the same network can neither read nor change it.
@@ -44,7 +48,7 @@ While a sync runs, the device SHALL show the Sync screen and allow no other scre
 - **THEN** the device returns to the screen it came from after the current batch, and the next sync completes the exchange
 
 ### Requirement: Only changes since the last sync are exchanged
-Each copy SHALL remember, per paired copy, how far it has synced, and SHALL send only records changed since then, including deletion markers and links.
+Each copy SHALL keep one record of how far it holds each origin's changes (its knowledge vector), exchanged at the start of every session, plus per paired copy that copy's last reported position, and SHALL send only records the other copy doesn't yet hold, including deletion markers and links.
 
 #### Scenario: One edit
 - **GIVEN** the two copies were in sync and one note was edited on the device
@@ -59,7 +63,7 @@ A record changed on only one side since the last sync SHALL be copied to the oth
 - **THEN** the device has a task with the same ID, title, fields and links
 
 ### Requirement: Conflicting short fields: the newest version wins
-When the same record was changed on both sides, every field other than the body SHALL take the value from the newer version, field by field where both changes can be told apart.
+When the same record was changed on both sides, every field other than the body SHALL take the value from the newer version, field by field where both changes can be told apart. One exception: when the merged record no longer has a role, every field of that role SHALL be removed, even one the other side changed later (the record format's role rule).
 
 #### Scenario: Different fields
 - **GIVEN** a task's priority was changed on the device and its due date on the desktop
@@ -75,7 +79,7 @@ When an item's body was changed on both sides, one version SHALL stay on the ite
 - **THEN** the item keeps one text, a linked note in "Conflicts" holds the other, and the sync result reports 1 conflict
 
 ### Requirement: Deletion wins over an unchanged record
-A deletion on one side SHALL delete the record on the other side, unless the other side changed it after the deletion. In that case the record SHALL be kept and the user told.
+A deletion on one side SHALL delete the record on the other side, unless the other side changed it after the deletion. In that case the record SHALL be kept and the user told, and the links and changed occurrences that the same deletion removed SHALL come back with it; links a user removed on purpose SHALL stay removed.
 
 #### Scenario: Deleted on device, untouched on desktop
 - **WHEN** a note deleted on the device is synced
@@ -85,6 +89,11 @@ A deletion on one side SHALL delete the record on the other side, unless the oth
 - **GIVEN** a note deleted on the device and edited later on the desktop
 - **WHEN** they sync
 - **THEN** the note is kept on both and the sync result says it was restored
+
+#### Scenario: Kept item brings back its links
+- **GIVEN** a task with two attached notes deleted on the device after one attachment was removed on purpose, and the task edited later on the desktop
+- **WHEN** they sync
+- **THEN** the task is kept on both with the attachment the deletion removed, and the one removed on purpose stays removed
 
 ### Requirement: Deletion markers are removed once every copy has them
 A deletion marker SHALL be removed only after every copy paired with this one has synced past it.

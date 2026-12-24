@@ -50,7 +50,7 @@ written when the step starts.
 ### Modified Capabilities
 
 - `pim-store` (from `core-data-model`, not yet archived): records gain field
-  stamps (tag 65520), the PIN moves to a synced settings area 12, the sync file
+  stamps (tag 65520), the PIN moves to a synced settings area 13, the sync file
   (pairing IDs and keys, peer vectors) is added to the store folder on the
   card, and restore offers "Restore from
   backup" and "Restore latest" instead of a byte copy. Described in design.md

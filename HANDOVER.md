@@ -1414,6 +1414,15 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
    emulator 2026-12-24); left are the owner's device checks (checklist
    items 22-24) and 4.2-4.3, which wait for the battery measurement
    (5.1-5.2 are optional/later). Then archive the change.
+3b. `hub-sync` (step 3, desktop app and sync): planned 2026-12-24
+   (`openspec/changes/hub-sync/design.md`, `tasks.md`, 49 tasks). Done: 1.2
+   protocol (`docs/pim-sync-protocol.md`), 1.3 record-format changes (field
+   stamps tag 65520, labelled deletion markers 65521/65522, settings area 13
+   for the synced PIN, `sync-peers-<N>.log`, two restore modes) and 1.4 shared
+   fixtures (`test/pim_fixtures/sync/`, regenerate with
+   `python3 -I test/pim_fixtures/sync/make_sync_fixtures.py` and
+   `make_pairing.py`). Next: 1.1 TLS-PSK spike (device), group 2 (device store,
+   C++) and groups 3-4 (Kotlin in `hub/`, needs a JDK 17).
 4. Release process built (2026-12-24, see "Releases"); not yet run. Left:
    the owner publishes the first release (`crosspda-v0.1.0`), checks the
    Actions run attaches the files, flashes one and tries Check for updates

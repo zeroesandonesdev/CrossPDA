@@ -3,7 +3,10 @@
 This is the byte-level format of the CrossPDA organiser store: the log files in
 `/CrossPDA/` on the SD card. The firmware (`lib/PimStore/`) and the later desktop
 and Android apps must all follow it. The design reasons are in
-`openspec/changes/core-data-model/design.md` (D1–D3, D6–D9, D13, D14).
+`openspec/changes/core-data-model/design.md` (D1–D3, D6–D9, D13, D14); the
+additions for sync (field stamps, settings area 13, the sync file, the restore
+modes) in `openspec/changes/hub-sync/design.md` (D3, D5, D11, D13, D15, D16).
+How copies exchange these records is in `docs/pim-sync-protocol.md`.
 
 **Format version: 1.**
 
@@ -23,7 +26,8 @@ Rules that never change:
 | `/CrossPDA/records-<N>.log` | The log. `N` is the generation, a decimal number from 1 with no leading zeros. New entries go to the highest complete generation (design D2). A reader loads that one and every higher-numbered one (left by a compaction cut short); the latest version of each record wins. Lower ones are ignored. |
 | `/CrossPDA/damaged-<N>-<k>.log` | A copy of generation `N`, kept before a damaged file is changed or deleted; `k` counts from 1. Not read by the store. |
 | `/CrossPDA/backups/YYYY-MM-DD-HHMMSS.log`, `…-HHMMSS-update.log` | A backup: a compacted log in the same format, header generation 0, ending with a "compaction complete" entry (design D14). Named from the device's local date and time (no zone) when written. A file without that last entry is a partial backup and is ignored, then deleted; the newest four complete regular ones are kept. A backup written before a firmware install is named `YYYY-MM-DD-HHMMSS-update.log` and counted separately: the newest two are kept, so repeated install attempts can't push out regular backups. Firmware older than this rule ignores `-update.log` files. |
-| `/CrossPDA/restore.pending` | Present only while a backup is being copied in as a new generation: 4 bytes, that generation number (u32, little-endian). At open, if the named generation has no header or no matching "compaction complete" entry (a partial copy), it is not loaded and is deleted; then this file is deleted. If that delete fails, or the generation can't be read, this file stays, the generation is not loaded, and the check runs again at the next open; while it can't be read, saves are refused. |
+| `/CrossPDA/sync-peers-<N>.log` | The sync file: pairings, their keys and the knowledge vector (see *Sync file* below). Not part of the log, not synced, not in backups. |
+| `/CrossPDA/restore.pending` | Written only by firmware before `hub-sync` (restore was then a byte copy; see *Restore* below); still honoured at open. Present only while a backup is being copied in as a new generation: 4 bytes, that generation number (u32, little-endian). At open, if the named generation has no header or no matching "compaction complete" entry (a partial copy), it is not loaded and is deleted; then this file is deleted. If that delete fails, or the generation can't be read, this file stays, the generation is not loaded, and the check runs again at the next open; while it can't be read, saves are refused. |
 
 A log is a sequence of entries. It starts with a log header entry. A log made by
 compaction (generation 2 and later) then holds the compacted records followed by
@@ -39,11 +43,12 @@ version in the log, which starts this copy's clock above it (design D7).
 
 **Store copy ID.** Each store copy (a device or an app) has its own copy ID. It
 is the origin of the live log's header. A backup's header carries the copy ID of
-the copy that wrote it. Restoring copies the backup byte for byte as a new
-generation, so the restored store takes the backup's copy ID. That is right for
-a device restoring its own backup. Restoring another copy's backup would give
-two copies one ID; the sync change must handle this before the apps write
-backups (open point in `HANDOVER.md`).
+the copy that wrote it. Restoring never changes the copy ID (see *Restore*
+below), and "Reset sync identity" is the only way to take a new one (see
+*Copied stores* below). The copy ID lives on the card with the store, so
+copying the store folder or cloning the card gives two machines one copy ID:
+**restore from a backup instead of copying the store folder or cloning the
+card.**
 
 ## Entry layout
 
@@ -71,7 +76,10 @@ backups (open point in `HANDOVER.md`).
 - **Damaged fields.** If the CRC is correct but the fields do not exactly fill
   the space between the header and the CRC, the entry counts as damaged too.
 - **Deletion marker:** flags bit 0 set, the record's own type and ID, the copy ID
-  of the copy doing the deletion as origin, a new version, and no fields.
+  of the copy doing the deletion as origin, a new version, and no fields,
+  except a **labelled marker** (`hub-sync`; see *Labelled deletion markers*).
+  Flags bit 0 alone makes an entry a deletion; readers ignore a marker's
+  fields except where that section says.
 
 ### Field layout
 
@@ -96,6 +104,12 @@ Each field is:
 - **A known tag with a value of the wrong size** is ignored and reported as
   damage, and is dropped when the record is next saved; the rest of the record
   still loads.
+- **Tag 65520 (`0xFFF0`) is reserved in every record type for field stamps**
+  (see *Field stamps* below). Items and settings records use it; in any other
+  record type it is kept as an unknown field and not used. Tags 65521
+  (`0xFFF1`, "deleted with") and 65522 (`0xFFF2`, "swept for") are reserved
+  for labelled deletion markers and appear only there. Fields go in ascending
+  tag order, so these come last.
 
 ### IDs, copy IDs and versions
 
@@ -108,6 +122,10 @@ Each field is:
   higher than every version that copy has issued, even if the clock goes back
   (design D7). If the counter would pass 65535, the time part is moved on by
   1 ms and the counter restarts at 0. Versions compare as unsigned numbers.
+- **Received versions move the clock** (`hub-sync` design D17): a copy that
+  receives entries in a sync moves its clock above each received version
+  before writing it, so anything it writes afterwards wins over what it
+  received.
 
 ## Value types
 
@@ -346,7 +364,9 @@ settings (`pim-apps-ui` design D13).
 | 9 | New items (below) |
 | 10 | Learned words (below) |
 | 11 | Clock state, kept on this device (below) |
-| 12–15 | Reserved. |
+| 12 | Calculator, kept on this device (below) |
+| 13 | Shared security: the PIN, synced (below) |
+| 14–15 | Reserved. |
 
 Settings that may need to stay on one device (buttons, security) have areas
 of their own, so sync can leave those areas out. A missing field, or a value
@@ -453,8 +473,8 @@ phone") is delivered by the hub and is not stored here.
 | 1 | word list | `text` | `en-GB`; the common-words file used, `/CrossPDA/words/<name>.txt`. 1–32 of `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `_`; anything else means the default. |
 | 2 | auto-capitalise | `bool` | true |
 | 3 | double-space full stop | `bool` | true |
-| 4 | PIN | `bytes` | absent = no PIN. 52 bytes: `u32` PBKDF2-HMAC-SHA256 iterations (1–100,000; 10,000 when set by this firmware), a 16-byte random salt, then the 32-byte hash of the PIN's ASCII digits (4–8 of them). The digits are never stored. A field of another length or count is kept unchanged and read as a PIN no entry matches, so private records stay hidden; a new PIN or Remove replaces it. |
-| 5 | lock on wake | `u8` | 0 = off, 1 = every wake, 2 = after more than tag 6's minutes asleep. Used only with a readable PIN (tag 4). |
+| 4 | PIN | `bytes` | **Read only when area 13 does not exist** (stores written before `hub-sync`); setting or removing the PIN writes area 13 and drops this tag. absent = no PIN. 52 bytes: `u32` PBKDF2-HMAC-SHA256 iterations (1–100,000; 10,000 when set by this firmware), a 16-byte random salt, then the 32-byte hash of the PIN's ASCII digits (4–8 of them). The digits are never stored. A field of another length or count is kept unchanged and read as a PIN no entry matches, so private records stay hidden; a new PIN or Remove replaces it. |
+| 5 | lock on wake | `u8` | 0 = off, 1 = every wake, 2 = after more than tag 6's minutes asleep. Used only with a readable PIN (area 13 tag 1, or tag 4 above when area 13 does not exist). |
 | 6 | lock minutes | `u16` | 15, 1–1,440; the minutes asleep for tag 5's value 2. The Security page offers 1, 5, 15, 30, 60 and 240. |
 | 7 | owner information | `text` | absent = none. Up to 64 bytes of UTF-8 (longer is cut on a character), drawn on every sleep screen, e.g. "If found please call 07700 900000". |
 
@@ -516,6 +536,270 @@ changes and when the Calculator closes. Both fields are always written.
 | --- | --- | --- | --- |
 | 1 | memory | 8 bytes | IEEE 754 double, little-endian. Not finite, magnitude 1e100 and over, or a field that isn't 8 bytes reads as 0; below 1e-99 reads as 0. |
 | 2 | number shown | 8 bytes | The same; shown again with no sum pending. 0 after an error. |
+
+**Area 13, shared security** (spec `pim-security`; `hub-sync` design D13),
+**synced** between paired copies in both directions:
+
+| Tag | Field | Type | Values |
+| --- | --- | --- | --- |
+| 1 | PIN | `bytes` | absent = no PIN. The same 52-byte form as area 7 tag 4 (PBKDF2-HMAC-SHA256 iterations, salt, hash), with the same rule for a field of another length. |
+
+- **Which PIN counts:** if an area 13 record exists (any version), its tag 1
+  is the PIN, and absent means no PIN; only if there is no area 13 record does
+  area 7 tag 4 count (stores written before this change). Setting or removing
+  the PIN writes area 13 (tag 1 present or absent) and drops area 7 tag 4.
+- **Moving an existing PIN** (decided 2026-12-24 after review, main agent
+  default): when the device opens a store that has area 7 tag 4 and no area 13
+  record, it writes area 13 with that PIN and drops area 7 tag 4, so a PIN set
+  before `hub-sync` reaches paired copies. The hub writes area 13 **only when
+  its user sets or removes the PIN**: an area 13 record written by default
+  would mean "no PIN" and, being newer, could remove the device's PIN.
+- Both copies can change it; the field with the newer stamp wins (*Field
+  stamps*, below). A PIN changed on another copy arrives at the next sync;
+  until then this copy keeps using its old one.
+- **Hide again:** when a received area 13 record changes the PIN, the copy
+  hides private items again, as at a lock, so the new PIN is needed to see
+  them.
+
+## Field stamps
+
+Items (`0x10`) and settings records (`0x14`) carry, in tag 65520, the version
+at which each of their fields last changed. This lets any copy merge two
+versions of a record **field by field** without keeping old versions
+(`hub-sync` design D5; owner approved the encoding on 2026-12-24). Notebooks,
+tags and links carry no stamps: they have few fields and stay whole-record
+newest-wins. Meta entries carry none either.
+
+**Value of tag 65520:**
+
+| Size | Field | Notes |
+| --- | --- | --- |
+| 8 | stamped-for | `u64`: the entry version these stamps were written with. |
+| 8 | base | `u64`: the stamp of every field not listed below. |
+| 10 × n, or 34 | entries | One per listed field, in ascending tag order, each tag at most once (see below). |
+
+Each entry is one of:
+
+| Size | Entry | Contents |
+| --- | --- | --- |
+| 10 | any field but the body | `u16` tag, `u64` version of its last change |
+| 34 | the body (tag 2) | `u16` 2, `u64` version of its last change, 8-byte copy ID of the copy that made that change, `u64` based-on version, 8-byte based-on copy ID |
+
+- **A field is a tag.** A repeated field (such as excluded dates, item tag 10)
+  is one field: all its values together carry one stamp. Unknown fields are
+  fields by their tag too.
+- **A listed tag with no field in the record** means the field was removed at
+  that version. Removing a role lists every tag of that role it removed.
+- **The body's origin and based-on:** if the body has no entry, its stamp is
+  the base, its origin is the entry's origin, and it is based on nothing
+  (version 0, all-zero copy ID). A writer must add the body entry whenever
+  those implied values would no longer be right (for example when another copy
+  saves the record and so changes the entry's origin).
+- **A new record** writes stamped-for = base = its version and no entries
+  (16 bytes).
+- **Valid stamps:** the value is valid only if its length is exactly 16 plus
+  its entries, the tags ascend, and stamped-for equals the entry's version.
+  Otherwise the stamps are **absent**. A value of the wrong size counts as
+  damage (as any known tag) and is replaced on the next save.
+- **Absent stamps** (every record written before this change, and records
+  edited by firmware that doesn't know stamps): every field counts as stamped
+  at the entry's version; the body's origin is the entry's origin and it is
+  based on nothing. Such a record then merges by the normal field rules
+  below; as all its fields carry one stamp, it usually takes or loses every
+  field together. Bodies with different texts from different origins always
+  produce a conflict note, so nothing typed is lost.
+- **No format version bump.** Firmware that predates stamps keeps tag 65520 as
+  an unknown field and writes it back unchanged, so it still opens and saves
+  the store. If it edits the record, stamped-for no longer matches the entry's
+  version and the stamps count as absent.
+
+**What a writer does on every save** of an item or settings record:
+
+1. Read the stored version of the record (its winning entry) and its stamps
+   (absent stamps as above).
+2. For each field (by tag, known or unknown), compare the new value with the
+   stored one. A field that changed, appeared or disappeared gets the new
+   version as its stamp; every other field keeps its stamp.
+3. **The body** keeps its entry if unchanged. If it changed: version = the new
+   version, origin = this copy, and based-on = the previous body stamp (version
+   and origin), unless the previous body stamp's origin is this copy, in which
+   case based-on stays as it was (consecutive edits on one copy keep the same
+   based-on).
+4. Write base unchanged (from the stored stamps, or the stored entry's version
+   if they were absent), list every field whose stamp differs from base, and
+   set stamped-for to the new version.
+
+**Received records** (from sync) are written with their stamps exactly as
+received; a copy never re-stamps a record it didn't edit. Restoring a backup
+is an edit: it stamps every restored field at the new version (*Restore*).
+
+**Merging two versions** (the hub does this, design D6; the device never
+merges):
+
+- Each field takes the value with the newer stamp.
+- **Equal stamps with different values** (two copies issued the same hybrid
+  version; stamps carry no copy ID) take the value from the record with the
+  higher origin, as whole-record ties are broken (owner approved, 2026-12-24).
+- **Bodies conflict** when their texts differ, their stamps differ, their
+  origins differ, and neither is based on the other's stamp (version and
+  origin). A conflict keeps
+  the body with the newer stamp on the item and saves the other as a conflict
+  note (design D7).
+
+**Cost:** 16 bytes per item or settings record, 10 more per field changed since
+it was created, and 34 once the body has been edited; nothing in the
+in-memory index.
+
+## Labelled deletion markers
+
+`hub-sync` design D8, decided 2026-12-24. When a record is deleted because an
+item is deleted, its marker says so, so the hub can bring it back exactly if
+the item is kept:
+
+| Tag | Name | Value | Written by |
+| --- | --- | --- | --- |
+| 65521 | deleted with | `id` (16 bytes) | `deleteItem` on every marker of a link or changed occurrence it deletes: the ID of the item whose deletion took it. A changed occurrence's own links name the occurrence. |
+| 65522 | swept for | `id` (16 bytes) | The hub's orphan sweep on every link marker it writes: the ID of the deleted item. |
+
+- A labelled marker also keeps **the deleted record's last fields**, unchanged
+  and in their usual order (an item's tag 65520 included), before the label.
+  Its type and ID are the record's as for any marker.
+- The item's own marker, and markers from a user's own unlink or delete, carry
+  no label and no fields.
+- **Reading:** the entry is a deletion marker in every way (flags bit 0); the
+  record is gone. Only the hub's merge reads the label and the kept fields
+  (design D8). A label whose value isn't 16 bytes is ignored; the marker still
+  deletes. Readers that predate this change already ignore marker fields (the
+  firmware's index checks only the flags, `lib/PimStore/src/PimStore.cpp`)
+  and compaction copies entries byte for byte
+  (`lib/PimStore/src/PimLog.cpp`, `Log::writeSnapshot`), so labels survive
+  older firmware and last as long as the marker. No format version bump.
+- **Bringing back** item X: every record whose winning entry is a marker
+  labelled X (either tag) is written again as a new version from the kept
+  fields, every field stamped at that version (a new tag 65520 replaces the
+  kept one).
+
+## Sync file
+
+`/CrossPDA/sync-peers-<N>.log` (on the desktop, the same name in its store
+folder) holds this copy's pairings and its knowledge vector (`hub-sync` design
+D3, D9, D11). It uses **the log's entry layout** (magic, length, type, flags,
+ID, origin, version, fields, CRC32; *Entry layout* above), so a torn or
+damaged entry is found the same way, and the same codec reads it. It is not a
+store log: its record types below are its own, and the store never loads it.
+
+- **Generations:** `N` counts from 1, as for the log. The copy reads the
+  highest generation that is complete; generation 1 is complete as soon as it
+  has its header, a higher one only once it has its "complete" entry (as for
+  the log: entries appended after it don't make it incomplete).
+  Higher, incomplete generations (a cut rewrite) are ignored and deleted at
+  open; numbers are never reused. Files are never renamed (store rule).
+- **Appends:** new entries go at the end of the generation in use. The latest
+  entry (by version) for an ID wins.
+- **Rewrite:** when the file passes 16 KB, the copy writes the winning entries
+  into generation `N + 1`, then a "complete" entry; only then is the old
+  generation deleted (at the next open).
+- **Not synced, not in backups.** A backup holds only the log.
+- **Keys on the card (owner, 2026-12-24):** the pairing keys are stored in
+  clear here. Anyone holding the card holds them, as they already hold every
+  record; a cloned card carries the pairings (see *Copied stores*).
+
+**Entry types:**
+
+| Type | Entry | ID |
+| --- | --- | --- |
+| `0x01` | Header: tag 1 format version (`u16`, 1), tag 2 generation (`u32`) | all zeros |
+| `0x02` | Complete: tag 1 entry count (`u32`), tag 2 CRC32 of every byte before it (`u32`), as the log's | all zeros |
+| `0x30` | Pairing | the pairing ID |
+| `0x31` | Knowledge vector | all zeros |
+
+Origin is this copy's copy ID and version a new version from this copy's
+clock, so later entries win.
+
+**Pairing (`0x30`).** A deletion marker (flags bit 0, no fields) removes the
+pairing.
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 1 | pairing key | 32 bytes | `HKDF-SHA256` output from pairing (`docs/pim-sync-protocol.md`); the PSK, discovery and confirm keys are derived from it when needed. |
+| 2 | peer copy ID | 8 bytes | The other copy's copy ID; replaced when an authenticated session shows a new one (design D10). |
+| 3 | peer name | `text` | Up to 64 bytes. |
+| 4 | peer vector | `bytes` | The other copy's vector from its last Done, in the protocol's vector encoding; absent = empty. Used only to decide when deletion markers may be removed (design D8). |
+| 5 | peer areas | `bytes` | The other copy's settings-area list from its last Done, one byte per area, ascending; absent = none yet. |
+| 6 | address | `text` | Device only: the hub's last address, e.g. `192.168.1.20:47321`. |
+| 7 | last session | `timestamp` | When the last complete session with this pairing ended; absent = never. |
+| 8 | peer's own highest | `u64` | The highest version received from the peer's own copy ID; used to detect copied stores (design D16). Raised after each durable batch from that peer; reset to 0 with tag 4 when the peer's copy ID changes. Absent = 0. |
+
+**Knowledge vector (`0x31`).** Tag 1: the vector, in the protocol's encoding,
+holding every origin **except this copy's own**. A new entry is appended after
+each batch received in a sync is durable, and at the end of each direction
+(`docs/pim-sync-protocol.md`), before the batch is acknowledged; it is only
+ever raised.
+
+**This copy's own vector entry is not stored:** it is this copy's clock, the
+highest version in the log at open (or any version issued since). That is at
+least every version this copy has issued, even after compaction drops some,
+because a compaction's own header and "complete" entry carry new versions.
+
+## Restore
+
+Since `hub-sync`, restoring a backup is no longer a byte copy, and **the copy
+ID never changes**. Both modes read the backup entry by entry and write into
+the live log as new versions from this copy (origin = this copy, new versions
+from its clock), with sync and compaction held, then run a normal compaction
+(design D15). Backups keep their format, so older backups restore in both
+modes. Meta entries are not copied.
+
+- **Stamps in both modes:** a restored record is written with every field
+  stamped at its new version (base = the new version), and its body entry is
+  written like a local edit of the current body (origin this copy; based-on
+  kept from the current body when that is this copy's own), unless the
+  current body came from another copy: then it is made as if the backup's
+  text had been typed again on top of the backup's own body (based-on the
+  backup body's stamp if that came from another copy, otherwise the backup
+  body's based-on). Decided 2026-12-24 after review. So text typed on
+  **another copy** since the backup and not edited here is kept by the hub as
+  a conflict note, even if it had synced here; text this copy edited since
+  the backup is replaced, even an edit of text that came from another copy
+  (owner confirmed, 2026-12-24: once edited here it counts as this copy's). A
+  hub restoring its own store runs the same check against its current record
+  and makes the conflict note itself.
+- **Restore from backup** (the backup wins): every record in the backup is
+  written as a new version; every record in the store but not in the backup
+  gets a deletion marker. The next sync spreads this to
+  every paired copy: short fields edited elsewhere since the backup are
+  overwritten by the backup's values; note text typed elsewhere since, and
+  not edited on this copy, is kept as a conflict note (owner confirmed,
+  2026-12-24). Note text edited on this copy since the backup is replaced, a
+  true rollback here, even where the edit was of text from another copy
+  (owner confirmed, 2026-12-24).
+- **Restore latest** (bring back what was lost): only records that are in the
+  backup but deleted (a deletion marker) or missing in the store are written
+  back as new versions; everything else is left alone.
+- **Settings records**, the device-only areas included, are restored like any
+  other record in both modes.
+
+## Copied stores and "Reset sync identity"
+
+The copy ID and the pairings live on the card (*Sync file*). Copying the store
+folder to another card, or cloning the card, therefore gives two machines one
+copy ID and the same pairings, and their records then mix under one origin
+(design D16).
+
+- **Detected:** the hub refuses a session when the device's vector claims less
+  for its own copy ID than the hub has already received from it (sync file tag
+  8), or when a received record has the same origin and version as one the hub
+  holds but different bytes. The device shows "This device's data looks
+  copied from another device or an old card".
+- **Reset sync identity** (device Sync screen): a compaction into a new
+  generation whose header carries a new random copy ID, and all pairings
+  removed (a new sync-file generation with no pairing entries and an empty
+  knowledge vector). Records keep their origins and versions. The user then
+  pairs again; the first sync skips what the hub already holds.
+- **Not detectable:** a clone whose new versions all stay above what the hub
+  has seen and never collide with the original's. An edit can then be lost.
+  So: **restore from a backup instead of copying the store folder or cloning
+  the card.** Restoring (above) never changes the copy ID and is always safe.
 
 ## Weather cache
 
@@ -591,13 +875,16 @@ Every field the specs require has a tag above:
   notebook; tag 1, the old templates notebook, is retired).
 - **`pim-text-entry`:** settings area 7 (word list, auto-capitalise,
   double-space full stop) and area 10 (the user's learned words).
+- **`pim-sync`, `hub-app`** (`hub-sync`): field stamps (tag 65520), the synced
+  PIN (settings area 13), the sync file (pairings, keys, vectors), the two
+  restore modes, and Reset sync identity.
 
 ## Open points
 
-- **Settings and sync.** One record per area means that, once sync exists,
-  changes to two settings of the same area on two copies conflict, and one is
-  lost. Areas are kept small for this reason, and the button and security
-  areas (4 and 7) are separate so sync can leave them on the device. Which
-  areas sync is decided with sync (`hub-sync`, step 3).
+- **Settings and sync.** Settings records carry field stamps, so two copies
+  changing different settings of one area no longer lose either change. Which
+  areas sync: 1 (store) and 13 (shared security) in milestone 1 (`hub-sync`
+  design D13); the others stay on each copy until added to the protocol's
+  area list.
 - **Joplin import** (step 4) decides whether Joplin's own 32-character IDs
   become record IDs, and how due times map, since tag 512 holds a date only.

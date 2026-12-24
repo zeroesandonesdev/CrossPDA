@@ -2,6 +2,16 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-24 (hub-sync 1.2-1.4: protocol, record format, fixtures)
+
+- Owner chose (asked with options) to start hub-sync 1.2-1.4.
+- 1.2 `docs/pim-sync-protocol.md`: discovery, pairing, TLS-PSK session, framing and message layouts with a worked example, session steps, knowledge vectors, clocks, interruption.
+- 1.3 `docs/pim-record-format.md`: field stamps (tag 65520; owner approved the encoding as proposed), labelled deletion markers (65521 "deleted with", 65522 "swept for", keeping the record's last fields), synced PIN in settings area 13 (12 is the calculator) with migration from area 7, the sync file `sync-peers-<N>.log` (keys on the card, owner), the two restore modes, Reset sync identity and the copied-store limit.
+- 1.4 `test/pim_fixtures/sync/`: 38 JSON files (merge, export, clock, ID list, pairing) from two Python reference generators (pairing values checked against `cryptography`); stable across runs.
+- Three read-only reviews found real flaws, all fixed: the hub ignored concurrent edits by version (now always merges; device keeps newest-wins), field ties (higher origin wins), clocks not moved above received versions, the ID list deleting device-only settings, unsafe "nothing to write" shortcuts, restore vs stamps, the PIN never reaching the desktop, sync-file generations, Inbox re-adoption, replay idempotence, and fragile "consecutive version" deletion groups (now explicit labels).
+- Owner decisions: Restore from backup replaces text typed on the restoring copy, including its edits of text from other copies; other copies' unedited text is kept as conflict notes. Main-agent defaults (owner may change): code confirmed on both sides, device's area 1 wins on the first session, receivers refuse entries more than 24 h ahead ("clock ahead"; a copy that edited with its clock over a day ahead stays refused until real time catches up, an accepted limit).
+- No C++ or Kotlin yet. Checks: `openspec validate hub-sync` OK, generators stable, ctest 2,155/2,155 unchanged.
+
 ## 2026-12-24 (hub-sync planned: desktop app and sync)
 
 - Release process committed and pushed as 2093ae95 (owner approved).

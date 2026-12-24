@@ -39,7 +39,7 @@ The desktop app SHALL export the whole store to a single backup file and restore
 - **THEN** a single file containing every record, including deletion markers and private items, is saved where the user chooses
 
 ### Requirement: Restore from backup makes the backup win
-"Restore from backup" SHALL replace the current data with the backup's and spread it to every paired copy on the next sync; note text typed elsewhere since SHALL be kept as conflict notes.
+"Restore from backup" SHALL replace the current data with the backup's and spread it to every paired copy on the next sync; note text typed on other copies since, and not edited on the restoring copy, SHALL be kept as conflict notes; note text edited on the restoring copy since the backup SHALL be replaced, even where that edit was of text from another copy.
 
 #### Scenario: Restore from backup
 - **GIVEN** a backup file from last week, and a task's due date changed on the device since
@@ -50,6 +50,11 @@ The desktop app SHALL export the whole store to a single backup file and restore
 - **GIVEN** a backup file from last week, and a note's text edited on the device since
 - **WHEN** Restore from backup is chosen on the desktop and the copies sync
 - **THEN** the note has the backup's text and the device's text is kept as a conflict note
+
+#### Scenario: Restore from backup rolls back text edited here
+- **GIVEN** a backup file from last week, a note's text edited on the device since, and that text then edited again on the desktop
+- **WHEN** Restore from backup is chosen on the desktop and the copies sync
+- **THEN** the note has the backup's text and no conflict note is made
 
 ### Requirement: Restore latest brings back only what was lost
 "Restore latest" SHALL bring back only records that are in the backup but were deleted or are missing since, and SHALL leave every other record as it is.

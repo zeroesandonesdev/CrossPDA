@@ -49,3 +49,91 @@ parsed rule must give the same text.
 The expected dates come from `make_rrule_cases.py`, a day-by-day calendar walk
 in Python written separately from the C++ engine. Add cases there and run
 `python3 test/pim_fixtures/make_rrule_cases.py`.
+
+## `sync/`
+
+Shared cases for hub-sync (`openspec/changes/hub-sync/`, design D5-D8 and D17;
+`docs/pim-sync-protocol.md`). The firmware's sync tests (tasks 2.x) and the
+desktop app's tests (tasks 4.x) both check them. Every record is a complete
+log entry as hex (`hex`), exactly the bytes a store writes, with a readable
+`summary` that is not part of the comparison. The summaries name copies `D`
+(device, `1122334455667788`), `H` (hub, `99aabbccddeeff00`, the higher
+origin) and `P` (a third copy), and give versions as seconds after
+2026-12-24T12:00:00Z and a counter.
+
+- `merge/<case>.json`: the hub's merge (D6-D8). `hub` is what the hub holds,
+  oldest first; `batches` arrive in order (a replay case sends the same batch
+  twice). `expect.written` lists every entry the hub writes, in order: an
+  incoming entry kept as it is, or a new hub version. **Hub versions follow
+  the clock rules:** the hub's wall clock stands at `hubWallClock` (also the
+  conflict notes' created and changed times); its version clock starts above
+  the highest version in `hub` and, before each batch is written, moves above
+  every version in that batch (D17); each new version is the larger of
+  `hubWallClock` (counter 0) and the last version plus one. `localDate` is
+  for conflict-note titles. `conflicts` and `restored` are the Done counts.
+  `expect.abort` instead means the session ends with that Abort code and
+  nothing is written. Deletion markers written by `deleteItem` and by the
+  hub's orphan sweep are labelled (tags 65521 "deleted with" and 65522 "swept
+  for") and keep the deleted record's fields; summaries show them as
+  `DELETED with <item>` or `DELETED swept for <item>`.
+- `export/<case>.json`: what a copy sends (protocol "What to send"):
+  `expectSend` from `store`, the receiver's vector, the shared settings areas
+  and the areas shared at the last session, in sending order.
+- `clock/cases.json`: the clock-ahead rule (D17): batches checked against
+  `receiverTrustedTime`; a batch with an entry more than 24 h ahead gives
+  Abort 9 and writes nothing.
+- `idlist/cases.json`: the ID list on the first session of a pairing (D8):
+  `expectDeleted` are the records the copy deletes without markers. Only
+  synced records count: settings of areas outside `sharedAreas` are kept.
+- `pairing.json`: one pairing with every derived value (keys, commitment,
+  transcript, code, pairing key and ID, the PSK, discovery and confirm
+  sub-keys, confirm values, discovery request,
+  tag and reply), plus the all-zero shared-secret case.
+
+| Merge case | Shows |
+| --- | --- |
+| `one-side-change` | Only the device changed: its entry is written as it is |
+| `different-fields` | Hub changed priority, device the due date: both kept in a hub version |
+| `concurrent-lower-version-newer-field` | The device's entry has the lower version but the newer due date: not ignored |
+| `same-field` | Both changed the title: the newer stamp wins |
+| `equal-stamps-higher-origin` | Same stamp, different values: the higher origin's value wins |
+| `body-conflict` | Text changed on both: the newer stays, the other becomes a conflict note |
+| `consecutive-own-edits` | Two text edits on one copy: no conflict |
+| `based-on-the-other` | An older text the hub's text was based on: no change |
+| `private-conflict-note` | The conflict note of a private item is private |
+| `deletion-vs-unchanged` | A deletion wins; the hub's own link to the item is swept |
+| `deletion-vs-later-edit` | The hub edited a series after the device deleted it: kept, with its occurrence and links |
+| `replay-deletion-vs-later-edit` | The same batch twice: the second changes nothing |
+| `unlink-then-delete-stays-unlinked` | A link removed just before the deletion (no label) stays removed |
+| `new-link-then-delete-vs-later-edit` | A link the hub never held live comes back from its labelled marker |
+| `unlink-after-hub-deletion-stays-unlinked` | After a hub deletion, a link the user removed on purpose stays removed |
+| `hub-deletion-vs-later-device-edit` | The hub deleted, the device edited later: the item, its links and a swept link come back |
+| `device-clock-ahead` | The device's entry is above the hub's wall clock: the merge result is still above it |
+| `incoming-equal-result-loses-by-version` | The result equals the incoming entry, which loses by version: a new hub version |
+| `hub-equal-result-loses-by-version` | The result equals the hub's entry, which loses by version: a new hub version |
+| `restore-latest-after-hub-deletion` | Restore latest of a note the hub deleted: it and its link come back |
+| `restore-from-backup-keeps-other-text` | Restore from backup: text typed on the desktop since becomes a conflict note |
+| `restore-from-backup-replaces-own-text` | Restore from backup: the device's own later text is replaced, no note |
+| `restore-from-backup-rolls-back-edited-other-text` | Restore from backup: desktop text the device then edited is rolled back, no note |
+| `restore-from-backup-rolls-back-edited-other-text-unsynced` | The same when the device's edit never reached the hub |
+| `replay-body-conflict` | A conflict replayed: no second note, no second count |
+| `role-removal` | A removed role takes its fields, even a newer one from the hub |
+| `unknown-fields` | A field this version doesn't know merges by tag |
+| `link-to-deleted-item` | A new link to an item the hub deleted is deleted |
+| `stale-stamps` | Stamps written back by older firmware count as absent |
+| `no-stamps` | A record from before field stamps |
+| `settings-fields` | Settings merge field by field; tag 2 is not a body there |
+| `resent-same-entry` | An entry held byte for byte is ignored |
+| `same-version-different-bytes` | Same origin and version, other bytes: Abort 4 (looks copied) |
+
+The records and expected results come from `sync/make_sync_fixtures.py`, a
+reference merge in Python written from the documents, separately from the C++
+and Kotlin code. `pairing.json` comes from `sync/make_pairing.py`, which
+computes everything twice, with a pure-Python X25519, HMAC and HKDF and with
+the `cryptography` package, and stops if they differ. After changing a case
+or the protocol, run both with `python3 -I` and review the diff:
+
+```
+python3 -I test/pim_fixtures/sync/make_sync_fixtures.py
+python3 -I test/pim_fixtures/sync/make_pairing.py
+```
