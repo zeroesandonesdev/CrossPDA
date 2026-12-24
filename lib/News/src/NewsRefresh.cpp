@@ -47,6 +47,15 @@ const Str& resultName(const FeedEntry& feed) { return feed.name.empty() ? feed.u
 
 bool expired(Host& host, uint32_t deadlineMs) { return host.cancelled() || host.elapsedMs() >= deadlineMs; }
 
+// The name in `dir` that `path` names (case-folded, as FAT compares), or
+// empty when it's elsewhere.
+std::string_view sparedFile(const std::string_view path, const std::string_view dir) {
+  if (path.size() <= dir.size() + 1 || path[dir.size()] != '/') return {};
+  if (fold(path.substr(0, dir.size())) != fold(dir)) return {};
+  const std::string_view name = path.substr(dir.size() + 1);
+  return name.find('/') == std::string_view::npos ? name : std::string_view();
+}
+
 // The readable text of the item's page, when fullText asks for it; `body`
 // keeps the feed's text otherwise (plugin.js: "summary kept").
 void fullText(const FeedItem& item, const FeedEntry& feed, Net& net, Host& host, Buffers& buffers, uint32_t deadlineMs,
@@ -223,7 +232,7 @@ FeedResult processFeed(const FeedEntry& feed, uint16_t keep, std::string_view by
   }
   if (!stopped) {
     Vec<Str> remove;
-    index.applyKeeping(keep, remove);
+    index.applyKeeping(keep, remove, sparedFile(host.sparedPath(), view(dir)));
     for (const Str& file : remove) removeArticle(file);
     result.removed = static_cast<uint16_t>(remove.size());
     index.prune(parsed.items);
@@ -237,8 +246,17 @@ FeedResult processFeed(const FeedEntry& feed, uint16_t keep, std::string_view by
     if (result.error == FeedError::None || result.error == FeedError::Write) {
       result.error = index.overflowed() ? FeedError::NoMemory : FeedError::Write;
     }
-  } else if (full && result.error == FeedError::None) {
-    result.error = FeedError::IndexFull;
+  } else {
+    if (full && result.error == FeedError::None) result.error = FeedError::IndexFull;
+    // plugin.js notes the latest titles of a feed that didn't fail.
+    const FeedError e = result.error;
+    if (e == FeedError::None || e == FeedError::IndexFull || e == FeedError::TimeLimit || e == FeedError::Cancelled) {
+      Vec<Str> titles;
+      index.latestTitles(titles);
+      if (titles.size() > kLatestTitles) titles.resize(kLatestTitles);
+      result.latest.swap(titles);
+      result.hasLatest = true;
+    }
   }
   return result;
 }
@@ -329,6 +347,17 @@ void runRefresh(Fs& fs, Net& net, Host& host, std::string_view token, Buffers& b
     out.added += r.added;
     out.feeds.push_back(std::move(r));
   }
+  // plugin.js saveStatus(): the status page with this run's time and titles.
+  Vec<FeedTitles> fresh;
+  for (size_t i = 0; i < out.feeds.size() && i < feeds.feeds.size(); i++) {
+    if (!out.feeds[i].hasLatest) continue;
+    fresh.push_back({feeds.feeds[i].url, std::move(out.feeds[i].latest)});
+    out.feeds[i].latest.clear();
+  }
+  // A cancelled run that read no feed leaves the last refresh's time.
+  const Str when = lastRunText(host.nowMs() + host.localOffsetMs());
+  const bool counts = !fresh.empty() || !host.cancelled();
+  saveStatusPage(fs, pluginDir, feeds, counts ? &when : nullptr, fresh);
   releaseLock(fs, pluginDir);
   if (host.cancelled()) out.error = RunError::Cancelled;
 }

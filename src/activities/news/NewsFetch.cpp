@@ -23,6 +23,7 @@
 #include <cstdio>
 #include <string>
 
+#include "CrossPointState.h"
 #include "WifiCredentialStore.h"
 #include "activities/pim/PimService.h"
 #include "activities/pim/PimWeatherFetch.h"
@@ -68,6 +69,13 @@ unsigned long sleepStart = 0;  // set by sleepRefreshDue()
 // Set before the worker starts.
 unsigned long jobStart = 0;
 bool wasConnected = false;
+int64_t zoneOffsetMs = 0;  // the device zone's offset, for the status page
+// The book the reader reopens (APP_STATE's last open book): keeping spares
+// it. A function's static, copied on the loop task before the worker starts.
+std::string& sparedBook() {
+  static std::string path;
+  return path;
+}
 // Written by the worker before `running` clears; read on the loop task
 // after. A function's static, so builds that never refresh carry none of it.
 news::RunResult& result() {
@@ -227,7 +235,36 @@ class CardHost final : public news::Host {
     feedNow.store(static_cast<uint16_t>(index));
     feedCount.store(static_cast<uint16_t>(count));
   }
+  int64_t localOffsetMs() override { return zoneOffsetMs; }
+  std::string_view sparedPath() override { return sparedBook(); }
 };
+
+// Loop task: the device zone's offset from UTC. With the clock unset (it is
+// set by the worker's Wi-Fi join) the offset at a fixed date is used, which
+// may be an hour off across a daylight-saving change.
+int64_t zoneOffsetNow() {
+  const int64_t now = PIM_SERVICE.nowMs();
+  const int64_t at = now >= news::kEarliestClockMs ? now : news::kEarliestClockMs;
+  uint32_t date = 0;
+  uint32_t seconds = 0;
+  PimService::localTime(at, date, seconds);
+  return news::zoneOffsetMs(at, date, seconds);
+}
+
+// The token our refresh writes into refresh.lock, made on the loop task
+// before the worker starts.
+char lockToken[24] = {};
+
+// Loop task: the worker didn't stop in time and may write nothing more
+// (CardFs refuses), so its lock is removed here, else the plugin would
+// refuse to refresh for 10 minutes.
+void abandonWorker() {
+  abandoned.store(true);
+  news::Fs& fs = news_fetch::loopFs();
+  if (news::releaseOwnLock(fs, news::findPluginDir(fs), lockToken)) {
+    LOG_INF("NEWS", "Removed the stopped refresh's lock");
+  }
+}
 
 // app.json's last refresh, for Refresh at sleep. Only the worker writes it
 // while a refresh runs (the app refuses the setting then).
@@ -276,10 +313,7 @@ void worker(void*) {
     CardNet net;
     CardHost host;
     news::Buffers buffers;  // freed at the end of this block
-    char token[24];
-    std::snprintf(token, sizeof(token), "app%08lx%08lx", static_cast<unsigned long>(esp_random()),
-                  static_cast<unsigned long>(esp_random()));
-    news::runRefresh(fs, net, host, token, buffers, run);
+    news::runRefresh(fs, net, host, lockToken, buffers, run);
     // A refresh that reached the feeds and ended, or at sleep ran to its
     // limit (else a long list would retry at every sleep).
     // At sleep, only a run that finished a feed counts; one that ran out of
@@ -341,6 +375,10 @@ State begin(const bool atSleep) {
     return State::NoMemory;
   }
   result() = news::RunResult();
+  zoneOffsetMs = zoneOffsetNow();
+  sparedBook() = APP_STATE.openEpubPath;
+  std::snprintf(lockToken, sizeof(lockToken), "app%08lx%08lx", static_cast<unsigned long>(esp_random()),
+                static_cast<unsigned long>(esp_random()));
   cancelFlag.store(false);
   abandoned.store(false);
   sleepRun.store(atSleep);
@@ -394,7 +432,7 @@ void refreshAtSleep() {
   if (running.load()) {
     // Sleep is never held past the limit; the radio goes down under it.
     cancelFlag.store(true);
-    abandoned.store(true);
+    abandonWorker();
     LOG_ERR("NEWS", "Sleep refresh still running at %lu ms; sleeping anyway", kSleepLimitMs);
     return;
   }
@@ -411,7 +449,7 @@ bool stop(const unsigned long waitMs) {
   const unsigned long waitStart = millis();
   while (running.load() && millis() - waitStart < waitMs) delay(20);
   if (!running.load()) return true;
-  abandoned.store(true);
+  abandonWorker();
   LOG_ERR("NEWS", "Refresh still running after %lu ms", waitMs);
   return false;
 }

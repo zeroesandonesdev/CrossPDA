@@ -52,6 +52,11 @@ class Host {
   virtual bool cancelled() = 0;
   // Before each feed.
   virtual void onFeed(size_t /*index*/, size_t /*count*/) {}
+  // The device's zone offset from UTC, for the status page's time.
+  virtual int64_t localOffsetMs() { return 0; }
+  // An article keeping must not delete this run (the book the reader
+  // reopens on wake), as a full path; empty for none.
+  virtual std::string_view sparedPath() { return {}; }
 };
 
 enum class FeedError : uint8_t {
@@ -75,6 +80,10 @@ struct FeedResult {
   uint16_t removed = 0;
   FeedError error = FeedError::None;
   int status = 0;  // the HTTP status, for Fetch
+  // The newest titles on the card after the feed, for the status page; set
+  // when plugin.js would set them (the index was read and saved).
+  bool hasLatest = false;
+  Vec<Str> latest;
 };
 
 enum class RunError : uint8_t {

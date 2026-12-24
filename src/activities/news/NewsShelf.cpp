@@ -90,7 +90,12 @@ Status loadFeedsFile(news::FeedsFile& feeds, Str& dir) {
 }
 
 Status saveFeedsFile(const news::FeedsFile& feeds, Str& dir) {
-  return news::saveFeeds(news_fetch::loopFs(), dir, feeds) ? Status::Ok : Status::WriteFailed;
+  news::Fs& fs = news_fetch::loopFs();
+  if (!news::saveFeeds(fs, dir, feeds)) return Status::WriteFailed;
+  // The plugin's status page lists the feeds, as plugin.js rewrites it after
+  // a feed change; it is a convenience, so a failed write is only logged.
+  if (!news::saveStatusPage(fs, dir, feeds, nullptr, {})) LOG_ERR("NEWS", "Status page not written");
+  return Status::Ok;
 }
 
 bool hasUrl(const news::FeedsFile& feeds, const Str& normal, const news::FeedEntry* except) {
@@ -201,6 +206,12 @@ void markOpened(const ArticleRef& article) {
 }
 
 void savePendingMarks() { applyPending(); }
+
+bool stopRefresh(const unsigned long waitMs) {
+  if (!news_fetch::stop(waitMs)) return false;
+  applyPending();
+  return true;
+}
 
 Status setKept(const ArticleRef& article, const bool kept) {
   if (const Status running = refreshStatus(); running != Status::Ok) return running;

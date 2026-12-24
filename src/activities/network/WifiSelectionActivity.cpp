@@ -17,6 +17,10 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/PluginEvents.h"
+#if CROSSPDA_NEWS
+#include "activities/news/NewsFetch.h"
+#include "activities/news/NewsShelf.h"
+#endif
 
 namespace fui = freeink::ui;
 
@@ -89,6 +93,16 @@ void WifiSelectionActivity::onPromptEvent(const fui::ActionEvent& event, void* u
 
 void WifiSelectionActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_NEWS
+  // This screen takes the radio: a News refresh stops first.
+  if (news_fetch::busy()) {
+    {
+      RenderLock lock(*this);
+      GUI.drawPopup(renderer, tr(STR_NEWS_STOPPING));
+    }
+    news_shelf::stopRefresh(news_shelf::kStopWaitMs);
+  }
+#endif
 
   // Load saved WiFi credentials - SD card operations need lock as we use SPI
   // for both

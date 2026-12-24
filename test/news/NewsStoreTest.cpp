@@ -156,9 +156,17 @@ class FakeHost : public news::Host {
   int64_t now = 1798113600000LL;  // 2026-12-24T12:00:00.000Z
   uint32_t elapsed = 0;
   bool cancel = false;
+  int64_t offset = 0;
+  std::string spared;
   int64_t nowMs() override { return now; }
   uint32_t elapsedMs() override { return elapsed; }
   bool cancelled() override { return cancel; }
+  bool cancelAtStatus = false;  // cancel just after the last feed
+  int64_t localOffsetMs() override {
+    if (cancelAtStatus) cancel = true;
+    return offset;
+  }
+  std::string_view sparedPath() override { return spared; }
 };
 
 struct Item {
@@ -1015,4 +1023,210 @@ TEST(NewsStoreTest, AppStateKeepsUnknownFieldsAndRefusesUnsafeSaves) {
   EXPECT_EQ(news::loadAppState(fs, dir, state), news::Load::Installing);
   EXPECT_FALSE(news::saveAppState(fs, dir, state));
   EXPECT_EQ(fs.files.count(path), 0u);
+}
+
+// --- the status page (README.md) ----------------------------------------------------
+
+TEST(NewsStoreTest, StatusPageMatchesThePlugin) {
+  const JsonDocument golden = loadStoreGolden();
+  size_t n = 0;
+  for (JsonObjectConst c : golden["readme"].as<JsonArrayConst>()) {
+    news::FeedsFile feeds;
+    ASSERT_EQ(feeds.parse(sv(c["feeds"])), news::Load::Ok) << n;
+    Str out;
+    ASSERT_TRUE(news::statusReadme(feeds, c["lastRun"], c["latest"], out)) << n;
+    if (c["summary"].is<JsonObjectConst>()) {
+      const JsonObjectConst want = c["summary"];
+      EXPECT_EQ(out.size(), want["bytes"].as<size_t>()) << n;
+      EXPECT_EQ(news::crc32(view(out)), want["crc32"].as<uint32_t>()) << n;
+      const std::string_view tail = sv(want["tail"]);
+      ASSERT_GE(out.size(), tail.size()) << n;
+      EXPECT_EQ(view(out).substr(out.size() - tail.size()), tail) << n;
+    } else {
+      EXPECT_EQ(str(out), sv(c["out"])) << n;
+    }
+    n++;
+  }
+  EXPECT_EQ(n, 6u);
+}
+
+TEST(NewsStoreTest, StatusPageKeepsTheLastRunAndDropsRemovedFeeds) {
+  MemFs fs;
+  fs.dirs.insert("/plugins/news");
+  const Str dir("/plugins/news");
+  fs.files["/plugins/news/status.json"] =
+      "{\"latest\":{\"https://a.example/\":[\"A1\"],\"https://gone.example/\":[\"G\"]},\"lastRun\":\"Monday\",\"x\":1}";
+  news::FeedsFile feeds;
+  ASSERT_EQ(feeds.parse("{\"format\":1,\"keep\":50,\"feeds\":[{\"name\":\"A\",\"url\":\"https://a.example/\","
+                        "\"folder\":\"A\"},{\"name\":\"B\",\"url\":\"https://b.example/\",\"folder\":\"B\"}]}"),
+            news::Load::Ok);
+  // A feed edit: no new time or titles.
+  ASSERT_TRUE(news::saveStatusPage(fs, dir, feeds, nullptr, {}));
+  EXPECT_EQ(fs.files["/plugins/news/status.json"],
+            "{\"lastRun\":\"Monday\",\"latest\":{\"https://a.example/\":[\"A1\"]},\"x\":1}");
+  const std::string& readme = fs.files["/plugins/news/README.md"];
+  EXPECT_NE(readme.find("Last refresh: Monday\n\n## A\n- A1\n\n## B\n(no articles yet)\n"), std::string::npos)
+      << readme;
+
+  // A refresh: its time, and B's titles replace none.
+  news::Vec<news::FeedTitles> fresh;
+  fresh.push_back({Str("https://b.example/"), {}});
+  fresh.back().titles.emplace_back("B2");
+  fresh.back().titles.emplace_back("B1");
+  const Str when = news::lastRunText(1798113600000LL + 3600000);  // 13:00 in UTC+1
+  EXPECT_EQ(str(when), "2026-12-24 13:00");
+  ASSERT_TRUE(news::saveStatusPage(fs, dir, feeds, &when, fresh));
+  EXPECT_EQ(fs.files["/plugins/news/status.json"],
+            "{\"lastRun\":\"2026-12-24 13:00\",\"latest\":{\"https://a.example/\":[\"A1\"],"
+            "\"https://b.example/\":[\"B2\",\"B1\"]},\"x\":1}");
+
+  // An unreadable status.json gives the defaults, as plugin.js reads it.
+  fs.files["/plugins/news/status.json"] = "{not json";
+  ASSERT_TRUE(news::saveStatusPage(fs, dir, feeds, nullptr, {}));
+  EXPECT_EQ(fs.files["/plugins/news/status.json"], "{\"lastRun\":\"\",\"latest\":{}}");
+
+  // A folder being installed is left alone.
+  fs.files["/plugins/news/.installing"] = "";
+  fs.files.erase("/plugins/news/README.md");
+  EXPECT_FALSE(news::saveStatusPage(fs, dir, feeds, nullptr, {}));
+  EXPECT_EQ(fs.files.count("/plugins/news/README.md"), 0u);
+}
+
+TEST(NewsStoreTest, RefreshWritesTheStatusPage) {
+  Card c(50);
+  c.host.offset = -5 * 3600000LL;  // UTC-5: 07:00
+  c.serve(numbered(1, 12));
+  news::RunResult r;
+  run(c.fs, c.net, c.host, r);
+  ASSERT_EQ(r.error, news::RunError::None);
+  const std::string& status = c.fs.files["/plugins/news/status.json"];
+  EXPECT_EQ(
+      status.rfind("{\"lastRun\":\"2026-12-24 07:00\",\"latest\":{\"https://feed.example/rss\":[\"Title i12\",", 0), 0u)
+      << status;
+  const std::string& readme = c.fs.files["/plugins/news/README.md"];
+  EXPECT_NE(readme.find("Last refresh: 2026-12-24 07:00\n\n## Feed\n- Title i12\n"), std::string::npos) << readme;
+  EXPECT_NE(readme.find("- Title i3\n"), std::string::npos);  // ten titles
+  EXPECT_EQ(readme.find("- Title i2\n"), std::string::npos);
+
+  // A feed that fails keeps its earlier titles.
+  c.net.responses.clear();
+  c.host.now += 3600000;
+  run(c.fs, c.net, c.host, r);
+  EXPECT_NE(c.fs.files["/plugins/news/README.md"].find("Last refresh: 2026-12-24 08:00\n\n## Feed\n- Title i12\n"),
+            std::string::npos);
+}
+
+TEST(NewsStoreTest, KeepingSparesTheArticleTheReaderReopens) {
+  Card c(10);  // a Keep choice
+  c.serve(numbered(1, 10));
+  news::RunResult r;
+  run(c.fs, c.net, c.host, r);
+  ASSERT_EQ(c.fs.epubs(kDir).size(), 10u);
+  // The oldest is open in the reader (any case, as FAT compares names).
+  c.host.spared = "/news/FEED/2026-12-20 title I1.epub";
+  c.serve(numbered(1, 12));
+  run(c.fs, c.net, c.host, r);
+  EXPECT_EQ(r.added, 2u);
+  EXPECT_EQ(r.feeds[0].removed, 1u);  // i2 goes; i1 stays this time
+  EXPECT_TRUE(c.fs.files.count("/News/Feed/2026-12-20 Title i1.epub"));
+  EXPECT_FALSE(c.fs.files.count("/News/Feed/2026-12-20 Title i2.epub"));
+  news::FeedIndex index;
+  loadIndex(c.fs, index);
+  EXPECT_TRUE(entryHas(index, "i1", "file"));
+  EXPECT_FALSE(entryHas(index, "i1", "kept"));  // not marked: only spared
+
+  // Closed again: the next refresh keeps the newest ten as usual.
+  c.host.spared.clear();
+  run(c.fs, c.net, c.host, r);
+  EXPECT_EQ(r.feeds[0].removed, 1u);
+  EXPECT_FALSE(c.fs.files.count("/News/Feed/2026-12-20 Title i1.epub"));
+
+  // A path in another folder spares nothing.
+  c.host.spared = "/News/Other/2026-12-20 Title i3.epub";
+  c.serve(numbered(1, 13));
+  run(c.fs, c.net, c.host, r);
+  EXPECT_FALSE(c.fs.files.count("/News/Feed/2026-12-20 Title i3.epub"));
+}
+
+TEST(NewsStoreTest, SparingNeedsAFileDirectlyInTheFeedsFolder) {
+  for (const char* spared : {"/News/Feed/", "/News/Feed/sub/2026-12-20 Title i1.epub", "/News/Feed"}) {
+    Card c(10);
+    c.serve(numbered(1, 10));
+    news::RunResult r;
+    run(c.fs, c.net, c.host, r);
+    c.host.spared = spared;
+    c.serve(numbered(1, 11));
+    run(c.fs, c.net, c.host, r);
+    EXPECT_EQ(r.feeds[0].removed, 1u) << spared;
+    EXPECT_FALSE(c.fs.files.count("/News/Feed/2026-12-20 Title i1.epub")) << spared;
+  }
+}
+
+TEST(NewsStoreTest, StoppedRunsKeepTheLastRunAndTitles) {
+  Card c(50);
+  c.serve(numbered(1, 3));
+  news::RunResult r;
+  run(c.fs, c.net, c.host, r);
+  ASSERT_TRUE(r.feeds[0].hasLatest);
+  const std::string before = c.fs.files["/plugins/news/status.json"];
+  ASSERT_NE(before.find("\"lastRun\":\"2026-12-24 12:00\""), std::string::npos) << before;
+
+  // Cancelled before the feed: no titles, and the time stays.
+  c.host.now += 3600000;
+  c.host.cancel = true;
+  run(c.fs, c.net, c.host, r);
+  ASSERT_EQ(r.feeds.size(), 1u);
+  EXPECT_EQ(r.feeds[0].error, news::FeedError::Cancelled);
+  EXPECT_FALSE(r.feeds[0].hasLatest);
+  EXPECT_EQ(c.fs.files["/plugins/news/status.json"], before);
+
+  // Cancelled after the feed was read, nothing new: titles and time update.
+  c.host.cancel = false;
+  c.host.cancelAtStatus = true;
+  run(c.fs, c.net, c.host, r);
+  EXPECT_EQ(r.added, 0u);
+  EXPECT_TRUE(r.feeds[0].hasLatest);
+  EXPECT_NE(c.fs.files["/plugins/news/status.json"].find("\"lastRun\":\"2026-12-24 13:00\""), std::string::npos)
+      << c.fs.files["/plugins/news/status.json"];
+  c.host.cancelAtStatus = false;
+
+  // Out of time before the feed is read: no titles either.
+  c.host.cancel = false;
+  news::FeedsFile feeds;
+  ASSERT_EQ(feeds.parse(feedsJson(50)), news::Load::Ok);
+  news::Buffers buffers;
+  const std::string body = rss(numbered(1, 4));
+  c.host.elapsed = 10;
+  const news::FeedResult late =
+      news::processFeed(feeds.feeds[0], 50, body, "application/rss+xml", c.fs, c.net, c.host, buffers, 5);
+  EXPECT_EQ(late.error, news::FeedError::TimeLimit);
+  EXPECT_FALSE(late.hasLatest);
+}
+
+TEST(NewsStoreTest, ZoneOffsetComesFromOneInstant) {
+  constexpr int64_t noon = 1798113600000LL;  // 2026-12-24T12:00:00.000Z
+  EXPECT_EQ(news::zoneOffsetMs(noon, 20261224, 13 * 3600), 3600000);
+  EXPECT_EQ(news::zoneOffsetMs(noon + 999, 20261224, 13 * 3600), 3600000);
+  EXPECT_EQ(news::zoneOffsetMs(noon, 20261224, 7 * 3600), -5 * 3600000LL);
+  EXPECT_EQ(news::zoneOffsetMs(noon, 20261225, 1800), 12 * 3600000LL + 1800000);  // UTC+12:30
+  EXPECT_EQ(news::zoneOffsetMs(noon, 20261224, 1 * 3600 + 30 * 60), -(10 * 3600000LL + 1800000));
+  EXPECT_EQ(news::zoneOffsetMs(news::kEarliestClockMs, 20250101, 5 * 3600 + 1800), 5 * 3600000LL + 1800000);
+  EXPECT_EQ(news::zoneOffsetMs(noon, 20240229, 12 * 3600), -(1029LL * 86400000));  // a leap day
+}
+
+TEST(NewsStoreTest, OnlyOurOwnLockIsRemovedForAStoppedRefresh) {
+  MemFs fs;
+  fs.dirs.insert("/plugins/news");
+  const Str dir("/plugins/news");
+  const std::string path = "/plugins/news/refresh.lock";
+  EXPECT_FALSE(news::releaseOwnLock(fs, dir, "app1"));  // none
+  fs.files[path] = std::string(news::lockText(1798113600000LL, "plugin9").c_str());
+  EXPECT_FALSE(news::releaseOwnLock(fs, dir, "app1"));
+  EXPECT_TRUE(fs.files.count(path));
+  fs.files[path] = std::string(news::lockText(1798113600000LL, "app1").c_str());
+  EXPECT_FALSE(news::releaseOwnLock(fs, dir, ""));
+  EXPECT_TRUE(news::releaseOwnLock(fs, dir, "app1"));
+  EXPECT_FALSE(fs.files.count(path));
+  fs.files[path] = "not json";
+  EXPECT_FALSE(news::releaseOwnLock(fs, dir, "app1"));
 }

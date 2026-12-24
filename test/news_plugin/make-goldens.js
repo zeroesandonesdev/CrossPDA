@@ -496,7 +496,29 @@ const opmlCases = [
     '<outline text="Folder"><outline text="" xmlUrl="https://c.example/"/></outline><outline text="none"/></body></opml>',
   '\ufeff<opml><body><x:outline xmlUrl="https://d.example/"/></body></opml>', '', 'not xml',
 ];
+// The status page (README.md) for feed lists, last-run texts and titles.
+const readmeFeeds = (list) => JSON.stringify({ format: 1, keep: 50, feeds: list.map(([name, url], i) => ({
+  name, url, user: '', password: '', fullText: false, folder: 'F' + i })) });
+const manyTitles = Array.from({ length: 14 }, (_, i) => 'Title ' + i);
+const longTitle = 'Ü'.repeat(31) + 'x';  // 63 bytes: the cut lands inside a character
+const readmeCases = [
+  { feeds: readmeFeeds([]), lastRun: '', latest: {} },
+  { feeds: readmeFeeds([]), lastRun: '24/12/2026, 13:00:00', latest: {} },
+  { feeds: readmeFeeds([['World', 'https://a.example/rss'], ['', 'https://b.example/atom']]),
+    lastRun: '2026-12-24 12:00', latest: { 'https://a.example/rss': manyTitles, 'https://b.example/atom': [] } },
+  { feeds: readmeFeeds([['Tech', 'https://c.example/']]), lastRun: 0,
+    latest: { 'https://c.example/': ['', 'Caf\u00e9 \u2014 news'], 'https://gone.example/': ['Old'] } },
+  { feeds: readmeFeeds([['Num', 'https://d.example/']]), lastRun: 42, latest: { 'https://d.example/': [7, null] } },
+  { feeds: readmeFeeds(Array.from({ length: 32 }, (_, i) => ['Feed ' + i, 'https://e.example/' + i])),
+    lastRun: 'later', latest: Object.fromEntries(Array.from({ length: 32 }, (_, i) =>
+      ['https://e.example/' + i, Array.from({ length: 10 }, () => longTitle)])) },
+].map((c) => {
+  const text = core.statusReadme(core.parseFeedsFile(c.feeds), c.lastRun, c.latest);
+  return Object.assign(c, Buffer.byteLength(text) > 4096 ? { summary: summary(text) } : { out: text });
+});
+
 write('store.json', {
+  readme: readmeCases,
   feedsFiles: feedsFiles.map((text) => ({ text, result: parsedFeeds(text) })),
   freeFolder: { name: longName, folders },
   addFeed: adds,

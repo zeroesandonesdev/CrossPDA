@@ -554,13 +554,16 @@ bool FeedIndex::recordSkipped(const FeedItem& item, std::string_view key, std::s
   return !doc.overflowed();
 }
 
-void FeedIndex::applyKeeping(uint16_t keep, Vec<Str>& remove) {
+void FeedIndex::applyKeeping(uint16_t keep, Vec<Str>& remove, const std::string_view spare) {
   remove.clear();
   if (keep == 0) return;
+  const Str spared = fold(spare);
   Vec<Dated> onCard;
   for (JsonPair kv : items()) {
     const JsonVariantConst v = kv.value();
-    if (jsTruthy(v["file"]) && !jsTruthy(v["kept"])) onCard.push_back({jsonView(kv.key()), dateOf(v)});
+    if (!jsTruthy(v["file"]) || jsTruthy(v["kept"])) continue;
+    if (!spared.empty() && v["file"].is<JsonString>() && fold(jsonView(v["file"])) == spared) continue;
+    onCard.push_back({jsonView(kv.key()), dateOf(v)});
   }
   sortNewestFirst(onCard);
   Vec<Str> goneFiles;  // copied: removing the member frees it
@@ -790,6 +793,163 @@ bool saveAppState(Fs& fs, const Str& dir, const AppState& state) {
   if (dir.empty() || !state.writable() || installing(fs, dir)) return false;
   Str text;
   return state.serialize(text) && writeWhole(fs, join(dir, kAppStateName), view(text));
+}
+
+namespace {
+
+constexpr size_t kReadmeMaxBytes = 15 * 1024;
+
+// The README's lines, put through `put` (counted first, then written).
+template <typename Put>
+void readmeText(const FeedsFile& feeds, JsonVariantConst lastRun, JsonVariantConst latest, Put put) {
+  put("# News\n\nArticles are in the Library, folder /News, one folder per feed.\n"
+      "Refresh and feed editing: open the device's web page (File transfer), then Plugins > News.\n");
+  if (jsTruthy(lastRun)) {
+    put("\nLast refresh: ");
+    if (lastRun.is<JsonString>()) {
+      put(jsonView(lastRun));
+    } else {
+      const Str s = jsString(lastRun);
+      put(view(s));
+    }
+    put("\n");
+  }
+  if (feeds.feeds.empty()) put("\nNo feeds yet. Add them on the web page.");
+  for (const FeedEntry& f : feeds.feeds) {
+    put("\n## ");
+    put(view(f.name));
+    const JsonArrayConst titles = latest[view(f.url)].as<JsonArrayConst>();
+    if (titles.size() == 0) put("\n(no articles yet)");
+    size_t n = 0;
+    for (JsonVariantConst t : titles) {
+      if (n++ == kLatestTitles) break;
+      put("\n- ");
+      if (t.is<JsonString>()) {
+        put(jsonView(t));
+      } else {
+        const Str s = jsString(t);
+        put(view(s));
+      }
+    }
+    put("\n");
+  }
+}
+
+}  // namespace
+
+bool statusReadme(const FeedsFile& feeds, JsonVariantConst lastRun, JsonVariantConst latest, Str& out) {
+  // lines.join('\n'): a trailing empty line adds no newline after it, so the
+  // text is built with each line's newline before it (the header's last
+  // line is the blank one).
+  size_t size = 0;
+  readmeText(feeds, lastRun, latest, [&](std::string_view s) { size += s.size(); });
+  out.clear();
+  if (!tryReserve(out, size)) return false;
+  readmeText(feeds, lastRun, latest, [&](std::string_view s) { out.append(s.data(), s.size()); });
+  if (out.size() > kReadmeMaxBytes) {
+    Str cut = utf8Cut(view(out), kReadmeMaxBytes);
+    out.swap(cut);
+    if (!tryReserve(out, out.size() + 4)) return false;
+    out.append("\n...");
+  }
+  return true;
+}
+
+bool saveStatusPage(Fs& fs, const Str& pluginDir, const FeedsFile& feeds, const Str* lastRun,
+                    const Vec<FeedTitles>& fresh) {
+  if (pluginDir.empty() || installing(fs, pluginDir)) return false;
+  JsonDocument old(jsonAllocator());
+  // As plugin.js reads it: anything but a JSON object gives the defaults.
+  const Load load =
+      readRecovered(fs, join(pluginDir, kStatusName), kStatusCap, {".bak", ".part"}, [&](std::string_view text) {
+        old.clear();
+        text = withoutBom(text);
+        if (clean(text).empty()) return Load::Ok;
+        if (!strictJson(text)) return Load::Bad;
+        const DeserializationError err =
+            deserializeJson(old, text.data(), text.size(), DeserializationOption::NestingLimit(kJsonNesting));
+        if (err == DeserializationError::NoMemory) return Load::NoMemory;
+        if (err || !old.is<JsonObject>()) {
+          old.clear();
+          return Load::Bad;
+        }
+        return Load::Ok;
+      });
+  if (load == Load::NoMemory) return false;
+  // Object.assign({lastRun: '', latest: {}}, file), latest reset unless an
+  // object: those two first, then the file's other members in order.
+  const JsonObjectConst from = old.as<JsonObjectConst>();
+  JsonDocument doc(jsonAllocator());
+  if (lastRun != nullptr) {
+    doc["lastRun"].set(view(*lastRun));
+  } else if (from["lastRun"].isUnbound()) {
+    doc["lastRun"].set("");
+  } else {
+    doc["lastRun"].set(from["lastRun"]);
+  }
+  JsonObject latest = doc["latest"].to<JsonObject>();
+  if (from["latest"].is<JsonObjectConst>()) latest.set(from["latest"].as<JsonObjectConst>());
+  for (JsonPairConst kv : from) {
+    const std::string_view key = jsonView(kv.key());
+    if (key != "lastRun" && key != "latest") doc[key].set(kv.value());
+  }
+  for (const FeedTitles& f : fresh) {
+    JsonArray titles = latest[view(f.url)].to<JsonArray>();
+    for (const Str& t : f.titles) titles.add(view(t));
+  }
+  // Titles of feeds no longer listed go (keys copied: removing frees them).
+  Vec<Str> gone;
+  for (JsonPair kv : latest) {
+    const std::string_view url = jsonView(kv.key());
+    const bool listed =
+        std::any_of(feeds.feeds.begin(), feeds.feeds.end(), [&](const FeedEntry& e) { return view(e.url) == url; });
+    if (!listed) gone.emplace_back(url.data(), url.size());
+  }
+  for (const Str& url : gone) latest.remove(view(url));
+  if (doc.overflowed()) return false;
+  Str text;
+  if (!writeJson(text, false, [&](JsonWriter& w) { w.value(doc.as<JsonVariantConst>(), 0); })) return false;
+  bool ok = writeWhole(fs, join(pluginDir, kStatusName), view(text));
+  const JsonVariantConst root = doc.as<JsonVariantConst>();
+  if (!statusReadme(feeds, root["lastRun"], root["latest"], text)) return false;
+  return writeWhole(fs, join(pluginDir, kReadmeName), view(text)) && ok;
+}
+
+int64_t zoneOffsetMs(const int64_t utcMs, const uint32_t localDate, const uint32_t localSeconds) {
+  // Days since 1970 of the local date (Howard Hinnant's days_from_civil).
+  int64_t y = localDate / 10000;
+  const int64_t m = localDate / 100 % 100;
+  const int64_t d = localDate % 100;
+  y -= m <= 2;
+  const int64_t era = (y >= 0 ? y : y - 399) / 400;
+  const int64_t yoe = y - era * 400;
+  const int64_t doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  const int64_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+  const int64_t days = era * 146097 + doe - 719468;
+  const int64_t localMs = days * 86400000LL + static_cast<int64_t>(localSeconds) * 1000;
+  const int64_t wholeSecond = utcMs - ((utcMs % 1000) + 1000) % 1000;
+  return localMs - wholeSecond;
+}
+
+bool releaseOwnLock(Fs& fs, const Str& pluginDir, const std::string_view token) {
+  if (pluginDir.empty() || token.empty()) return false;
+  const Str path = join(pluginDir, kLockName);
+  Str text;
+  if (fs.read(path.c_str(), 4096, text) != Result::Ok) return false;
+  JsonDocument doc(jsonAllocator());
+  if (!strictJson(view(text)) || deserializeJson(doc, text.data(), text.size())) return false;
+  const JsonVariantConst held = doc["token"];
+  if (!held.is<JsonString>() || jsonView(held) != token) return false;
+  return fs.remove(path.c_str());
+}
+
+Str lastRunText(const int64_t localMs) {
+  // isoFromMs(): "YYYY-MM-DDTHH:MM:SS.sssZ".
+  Str iso = isoFromMs(localMs);
+  if (iso.size() < 16) return iso;
+  iso[10] = ' ';
+  iso.resize(16);
+  return iso;
 }
 
 }  // namespace news

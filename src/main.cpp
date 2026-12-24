@@ -643,10 +643,9 @@ void enterDeepSleep(bool fromTimeout = false) {
   // A weather job from the places screen is cancelled first. If it does not
   // end in time, this sleep makes no requests alongside it.
 #if CROSSPDA_NEWS
-  // A News refresh too: it stops at its next check (reads time out in 10 s).
-  const bool newsStopped = news_fetch::stop(12000);
-  // Read marks of articles opened during a refresh.
-  if (newsStopped) news_shelf::savePendingMarks();
+  // A News refresh too: it stops at its next check (reads time out in 10 s),
+  // then the read marks of articles opened during it are saved.
+  const bool newsStopped = news_shelf::stopRefresh(news_shelf::kStopWaitMs);
 #else
   const bool newsStopped = true;
 #endif

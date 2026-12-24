@@ -20,6 +20,10 @@
 #include "util/PluginEvents.h"
 #include "util/QrUtils.h"
 #include "util/TaskWatchdog.h"
+#if CROSSPDA_NEWS
+#include "activities/news/NewsFetch.h"
+#include "activities/news/NewsShelf.h"
+#endif
 
 namespace {
 // AP Mode configuration
@@ -65,6 +69,16 @@ int barsForRssi(int rssi, int currentBars) {
 
 void CrossPointWebServerActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_NEWS
+  // The web server takes the radio and edits the card: a News refresh stops first.
+  if (news_fetch::busy()) {
+    {
+      RenderLock lock;
+      GUI.drawPopup(renderer, tr(STR_NEWS_STOPPING));
+    }
+    news_shelf::stopRefresh(news_shelf::kStopWaitMs);
+  }
+#endif
 
   LOG_DBG("WEBACT", "Free heap at onEnter: %d bytes", ESP.getFreeHeap());
 

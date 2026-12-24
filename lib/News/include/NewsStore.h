@@ -186,8 +186,9 @@ class FeedIndex {
   size_t makeRoom(size_t needed);
   // takenNames(): appends every file the index names to `names`.
   void takenNames(Vec<Str>& names) const;
-  // applyKeeping(): files to delete (plain article names only).
-  void applyKeeping(uint16_t keep, Vec<Str>& remove);
+  // applyKeeping(): files to delete (plain article names only). The entry
+  // whose file is `spare` (case-folded) counts as kept this time.
+  void applyKeeping(uint16_t keep, Vec<Str>& remove, std::string_view spare = {});
   // pruneIndex(): `items` is everything the feed lists now.
   void prune(const Vec<FeedItem>& items);
   // Titles of the articles on the card, newest first.
@@ -254,5 +255,37 @@ class AppState {
 Load loadAppState(Fs& fs, const Str& dir, AppState& out);
 // Refuses an empty `dir`, a folder being installed and a newer file.
 bool saveAppState(Fs& fs, const Str& dir, const AppState& state);
+
+// The status page (FORMAT.md "Status page"): status.json holds the last
+// refresh's time and each feed's latest titles; README.md, made from it, is
+// what stock firmware shows under Home > Plugins > News.
+constexpr const char* kStatusName = "status.json";
+constexpr const char* kReadmeName = "README.md";
+constexpr size_t kStatusCap = 256 * 1024;
+constexpr size_t kLatestTitles = 10;  // per feed, as plugin.js keeps them
+// news-core.js statusReadme(): `lastRun` and `latest` are status.json's
+// members (`latest` maps feed URLs to title arrays). False when PSRAM runs
+// out.
+bool statusReadme(const FeedsFile& feeds, JsonVariantConst lastRun, JsonVariantConst latest, Str& out);
+// A feed's titles after a refresh.
+struct FeedTitles {
+  Str url;
+  Vec<Str> titles;
+};
+// plugin.js saveStatus(): status.json with `lastRun` (when given) and the
+// `fresh` titles replacing the old, titles of feeds no longer listed
+// dropped, then README.md from it. Unknown members are kept. False when a
+// file wasn't written (the page is a convenience: callers go on).
+bool saveStatusPage(Fs& fs, const Str& pluginDir, const FeedsFile& feeds, const Str* lastRun,
+                    const Vec<FeedTitles>& fresh);
+// The last refresh's time as the status page shows it: "YYYY-MM-DD HH:MM"
+// of `localMs` (wall-clock ms in the device's zone).
+Str lastRunText(int64_t localMs);
+// A zone's offset from UTC (ms) from one instant: `utcMs` and the local
+// date (YYYYMMDD) and seconds of the day it shows there.
+int64_t zoneOffsetMs(int64_t utcMs, uint32_t localDate, uint32_t localSeconds);
+// Removes refresh.lock if `token` holds it (an abandoned refresh's own
+// lock, which its worker can no longer remove); true if removed.
+bool releaseOwnLock(Fs& fs, const Str& pluginDir, std::string_view token);
 
 }  // namespace news

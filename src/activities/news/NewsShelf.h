@@ -80,6 +80,13 @@ Status setRead(const ArticleRef& article, bool read);
 void markOpened(const ArticleRef& article);
 // Saves the marks still waiting, unless a refresh runs. Before sleep.
 void savePendingMarks();
+// Loop task: stops our refresh before something else takes the radio and
+// the card (sleep, the web server, the Wi-Fi screens), then saves the marks
+// it held back. False if it still runs after `waitMs` (it then writes
+// nothing more and leaves Wi-Fi to its new owner).
+bool stopRefresh(unsigned long waitMs);
+// How long stopRefresh() waits: a read waiting at the moment ends in 10 s.
+constexpr unsigned long kStopWaitMs = 12000;
 Status setKept(const ArticleRef& article, bool kept);
 // Removes the file and marks the entry removed, so it isn't fetched again.
 Status deleteArticle(const ArticleRef& article);

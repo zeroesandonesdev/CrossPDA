@@ -273,6 +273,10 @@ deleted only when the name is a single path component ending in `.epub`
 entry still names the same file (case-folded); each file is deleted once.
 Kept articles are never removed and don't count. A refresh fetches at most
 `keep` new articles, the newest; the older new ones are noted as `removed`.
+The firmware app also treats the book the reader reopens on wake as kept
+for that refresh only (it isn't marked), so it is removed by a later one.
+It is the last book open when the refresh started: one opened from the
+Library during a refresh isn't spared.
 
 ## Refresh lock
 
@@ -293,13 +297,24 @@ The app finds feeds.json in the first plugin root (`/.crosspoint/plugins`,
 reads nor writes it until the marker is gone. The firmware's Plugins setting
 doesn't stop the app: its feeds work with plugins turned off.
 
+## Status page
+
+In the plugin folder, written by both the plugin and the firmware app after
+each refresh or feed change (`statusReadme()` in news-core.js; the app's
+README must match it byte for byte):
+- `status.json`: `{"lastRun": "...", "latest": {"<feed url>": ["title",
+  ...]}}`. `lastRun` is display text (the plugin writes the browser's local
+  time, the app `YYYY-MM-DD HH:MM` in the device's zone); `latest` holds
+  each feed's newest 10 titles on the card, replaced only by a refresh that
+  reached the feed; titles of feeds no longer listed are dropped. Anything
+  but a JSON object reads as `{"lastRun": "", "latest": {}}`; other members
+  are kept.
+- `README.md`: the feeds and their latest titles, made from `status.json`;
+  stock firmware shows it under Home > Plugins > News. Cut at 15 KB.
+
 ## Plugin-only files
 
 In the plugin folder, not read by the firmware app:
-- `README.md`: rewritten after each refresh or feed change with the feeds
-  and their latest titles; stock firmware shows it under Home > Plugins >
-  News.
-- `status.json`: the last refresh time and latest titles behind it.
 - `fetch-*.tmp`: downloads in progress, removed after use and at the next
   refresh.
 

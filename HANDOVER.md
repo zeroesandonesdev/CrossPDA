@@ -1247,8 +1247,8 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   doesn't follow redirects; `/api/fetch` returns no headers, so a page's
   charset must come from the file itself.
 
-- **Built-in News app (groups 1.2-4.1, built 2026-12-24, not yet
-  committed 2026-12-24).** Flag `CROSSPDA_NEWS=1`
+- **Built-in News app (groups 1.2-4.1, committed as f4247f27 on
+  2026-12-24).** Flag `CROSSPDA_NEWS=1`
   is in `[crosspda]` in `platformio.ini` (all x4pro envs); the emulator
   needs it added beside `CROSSPDA_PIM=1` in its own CMakeLists (done
   locally in the builder folder, not committed there).
@@ -1280,13 +1280,33 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
     before sleep; Sync stays greyed on Launcher page one and News is alone
     on page two (owner); Sync is left off Settings > Launcher (12 rows, the
     organiser's lists don't scroll) and moves there skip it; Keep is one
-    value for all feeds (feeds.json has one `keep`; owner confirmed). The News Launcher icon
-    was rasterised by hand in the gen_icons format; regenerate with
-    `gen_icons.py` (manifest entry `pim-news = newspaper`).
-  - Open: the plugin README isn't rewritten after app edits; the web
-    server and Wi-Fi screens don't stop a running refresh; a sleep refresh
-    can remove the article the reader reopens on wake; the sleep-setting
-    note is cut off with "…" on the popup.
+    value for all feeds (feeds.json has one `keep`; owner confirmed).
+  - Status page: after its own refreshes and feed changes the app rewrites
+    the plugin's `status.json` and `README.md` as plugin.js does
+    (`news::saveStatusPage`, FORMAT.md "Status page"; README golden-tested
+    against `statusReadme()`). The app's "Last refresh" is
+    `YYYY-MM-DD HH:MM` in the device's zone; the zone offset is taken on the
+    loop task when the refresh starts, at a fixed 2025 date if the clock
+    isn't set yet (so it can be an hour off across daylight saving). A
+    cancelled run that read no feed leaves the old time.
+  - The web server and Wi-Fi selection screens stop a running refresh on
+    entry (`news_shelf::stopRefresh`, up to 12 s, as sleep does), showing
+    "Stopping News refresh..." first. If the worker doesn't stop in time it
+    is abandoned (it writes nothing more) and the loop task removes its
+    refresh.lock when the token is ours (`news::releaseOwnLock`), so the
+    plugin isn't locked out for 10 minutes; at sleep too.
+  - Keeping spares the book the reader reopens (`APP_STATE.openEpubPath`)
+    for that refresh, so a sleep refresh can't delete the article woken
+    into; a later refresh removes it as usual. **Limit:** the path is a copy
+    taken when the refresh starts (no string shared across tasks), so a book
+    opened from the Library during a refresh isn't spared and may be deleted
+    by keeping.
+  - Launcher icons: `gen_icons.py` needs `rsvg-convert` and Pillow, which
+    this WSL host lacks (no sudo). A shim works: `pip install --target
+    <dir> pillow cairosvg` with `.venv`'s pip, and a `rsvg-convert` script
+    on `PATH` that calls `cairosvg.svg2png(url=..., output_width=...,
+    output_height=...)`; it reproduces the 12 older launcher icons byte for
+    byte.
 
 ## Next steps
 
@@ -1364,6 +1384,12 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
 
 ## Gotchas
 
+- **News keeping may delete a book opened during a refresh** (2026-12-24):
+  a refresh spares only the book that was open when it started (a copy of
+  `APP_STATE.openEpubPath` taken on the loop task; sharing the live string
+  with the worker would be a data race). A News article opened from the
+  Library while a refresh runs can lose its file to keeping. The News app
+  itself won't open articles during a refresh.
 - **Share from a book opens the note at the shared quote** (2026-12-24): the
   editor's text area is only ~3 rows with the keyboard up, so
   `StyledTextArea::showFrom()` holds the quote at the top (set from
