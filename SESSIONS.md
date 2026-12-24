@@ -2,6 +2,15 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-24 (News reader started: the News plugin, group 0)
+
+- 10.4 and the sample-data commands committed and pushed as 2a799557 (owner approved).
+- Owner: start the news reader, and it must also work on stock CrossPoint. Stock firmware has no on-device app system, only SD-card plugins (`docs/sd-plugins.md`). Owner chose "Both" (asked with options): a News plugin for any CrossPoint firmware, built first, plus the built-in CrossPDA app, sharing one set of files. Plan revised with the owner's confirmation: proposal, design D3 (feeds in the plugin folder; passwords plain text, as other plugins do, since the browser can't use the device key), D8 (hub can trigger the plugin via the job queue), new D12 (the plugin) and D13 (shared contract), new spec `news-plugin`, `news-feeds` password line changed, new task group 0.
+- Found: stock `device.json` lists and item Details are JSON-only (`PluginCatalogActivity.cpp:760`, Details ~1717), so RSS (XML) can't have one live list per feed. Owner chose one News page (the plugin's README, rewritten after each refresh with every feed's latest titles) over one plugin entry per feed.
+- Built `plugins/news/`: `FORMAT.md` (contract for the plugin and the future C++ app), `news-core.js` (feed parsing RSS 2.0/RDF/Atom, readability-style extraction, XHTML cleaning, names, index, keeping, OPML, EPUB file list, charset), `plugin.js` (feed editor, OPML import, Refresh, job-queue action), `manifest.json`, `README.md`. 27 Node tests in `test/news_plugin/`.
+  - Reviews found, all fixed: Basic auth sent to article hosts and over https→http redirects; first refresh on a fresh card failing (`/api/files` answers `[]` for a missing folder, so `/mkdir` never ran); index over plugin-fs's 256 KB cap with Keep = All; index lost when a feed failed mid-way; job-queue runs longer than the 10-minute lease; backlog fetched then deleted; tampered index able to delete outside the feed folder; quadratic work and deep recursion on hostile input; caps checked only after download; feeds sharing a folder; unknown fields dropped; relative links; charsets. A verification review then found lock overlap past the lease, a lock dated in the future never going stale, the non-atomic `/upload` overwrite, bad index entries throwing, a queued refresh running with an unreadable feed file, and nested-paragraph slowdowns: all fixed (runs now end within 8 minutes, lock with a token).
+- Checks: Node tests 27/27 with timing bounds; `node --check` clean; sample EPUBs open in the emulator's reader (title, source line, body). Not run live: the emulator has no web server or Wi-Fi, so the browser flow is the owner's device check (HANDOVER checklist item 22). No firmware change, so builds are unaffected.
+
 ## 2026-12-23 (Firmware side of device tasks 10.4, 15.3, 8.1; 9.4 steps)
 
 - Group 12 and the device checklist committed and pushed as e74c2f19 (owner approved).

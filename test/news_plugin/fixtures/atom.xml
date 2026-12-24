@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Atom Blog</title>
+  <entry>
+    <title type="html">Release 2.0 &lt;b&gt;out&lt;/b&gt;</title>
+    <link rel="alternate" href="https://blog.example.org/2026/release"/>
+    <link rel="replies" href="https://blog.example.org/2026/release#comments"/>
+    <id>tag:blog.example.org,2026:release</id>
+    <updated>2026-12-20T12:00:00Z</updated>
+    <published>2026-12-19T09:00:00Z</published>
+    <author><name>Ana</name></author>
+    <content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>We shipped it.</p><ul><li>Faster</li><li>Smaller</li></ul></div></content>
+  </entry>
+  <entry>
+    <title>Text only</title>
+    <link href="https://blog.example.org/2026/text"/>
+    <id>tag:blog.example.org,2026:text</id>
+    <updated>2026-12-21T12:00:00Z</updated>
+    <summary>Plain &lt;not a tag&gt; summary.</summary>
+  </entry>
+</feed>

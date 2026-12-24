@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0"><head><title>My feeds</title></head><body>
+<outline text="News">
+  <outline type="rss" text="Example News" title="Example News" xmlUrl="https://example.com/feed.xml" htmlUrl="https://example.com/"/>
+  <outline type="rss" text="Atom Blog" xmlUrl="https://blog.example.org/atom.xml"/>
+</outline>
+<outline type="rss" title="Dup with other case" xmlUrl="HTTPS://EXAMPLE.COM/feed.xml"/>
+<outline text="Folder without feed"/>
+</body></opml>

@@ -1194,6 +1194,43 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
 21. Export a notebook as `.md` and all notes as `.txt` (Settings → Organiser →
     Export), then open the files on a PC over USB (12.3).
 
+**D. News plugin (`news-reader` group 0; works on stock CrossPoint too)**
+22. Copy `plugins/news/` from this repo to `/plugins/news/` on the card;
+    Settings → Connectivity → Plugins on. Open the device's web page on a
+    phone or computer → Plugins → News: add two feeds (one summary-only
+    with Full text on), press Refresh. Expect EPUBs in `/News/<feed>/`
+    that open in the reader, a failed-feed list for any bad URL, and Home →
+    Plugins → News showing the feeds with their latest titles. Refresh
+    again: nothing saved twice. Try an OPML import. Repeat once on stock
+    CrossPoint if convenient (the emulator has no web server or Wi-Fi, so
+    none of this has run live).
+
+## News reader (`news-reader`, started 2026-12-24)
+
+- Owner, 2026-12-24: news must also work if they go back to stock
+  CrossPoint, so it comes in two parts sharing one set of files (design
+  D12-D13): the **News plugin** (`plugins/news/`, files only, any CrossPoint
+  firmware) built first, then the built-in CrossPDA News app (groups 1-4,
+  under `CROSSPDA_NEWS`).
+- Plugin: `plugin.js` (browser page: feeds, OPML import, Refresh, job-queue
+  action `refresh`), `news-core.js` (all logic, also loaded by the Node
+  tests), `FORMAT.md` (the shared contract the C++ app must follow exactly:
+  `feeds.json` in the plugin folder, `/News/<folder>/<yyyy-mm-dd> <title>.epub`,
+  `news-index.json` per feed), `README.md` (rewritten after each refresh as
+  the on-device status page; owner chose one page over one entry per feed,
+  since stock per-feed lists are JSON-only).
+- Tests: `node --test test/news_plugin/news-core.test.js` (27 tests,
+  including timing bounds on hostile input). Sample EPUBs:
+  `node test/news_plugin/make-sample-epubs.js <out dir>`; they open in the
+  emulator's reader.
+- Gotchas: passwords are stored as plain text (the browser can't use the
+  device key) and sent only to the feed's own origin; `/download` refuses
+  dot-files, so the index isn't `.index.json`; `/api/files` answers `[]`
+  for a missing folder, so always `/mkdir`; plugin-fs caps files at 256 KB,
+  so the index goes through `/upload`; the relay caps bodies at 64 KB and
+  doesn't follow redirects; `/api/fetch` returns no headers, so a page's
+  charset must come from the file itself.
+
 ## Next steps
 
 1. `core-data-model` is done on the PC. Left: groups 1 and 8 and the
@@ -1260,6 +1297,10 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
      specs don't settle). Ask before group 7.
 3. When the device arrives: work through "Device checklist (X4 Pro, for the
    owner)" above.
+3a. `news-reader`: group 0 (the plugin) is built, pending the owner's live
+   check (checklist item 22); next is 1.2 (the `CROSSPDA_NEWS` flag, ported
+   parser and extractor) for the built-in app, which must follow
+   `plugins/news/FORMAT.md`.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
    `CROSSPDA_RELEASES_URL` to the fork's `releases/latest` API URL so
    over-the-air updates come from the owner's GitHub (tag format and asset name

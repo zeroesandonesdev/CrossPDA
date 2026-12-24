@@ -1,0 +1,15 @@
+{
+  "name": "news",
+  "title": "News",
+  "mount": "settings",
+  "description": "Your RSS and Atom feeds, saved as books in /News.",
+  "author": "CrossPDA",
+  "version": "0.1.0",
+  "files": [
+    "manifest.json",
+    "plugin.js",
+    "news-core.js",
+    "README.md",
+    "FORMAT.md"
+  ]
+}

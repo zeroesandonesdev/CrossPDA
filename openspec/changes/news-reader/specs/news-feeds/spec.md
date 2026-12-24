@@ -2,13 +2,13 @@
 
 ## Purpose
 
-Defines the user's news feeds on the X4 Pro: how they are added and stored,
+Defines the user's news feeds on the X4 Pro (the built-in app; the shared files are in `news-plugin`): how they are added and stored,
 how articles are fetched and saved as files, and how many are kept.
 
 ## ADDED Requirements
 
 ### Requirement: Feed list
-The user SHALL be able to add, rename and remove feeds by URL, with an optional user name and password, on the device, from the web UI, and by importing an OPML file from the SD card. Passwords SHALL NOT be stored in plain text.
+The user SHALL be able to add, rename and remove feeds by URL, with an optional user name and password, on the device, from the News plugin's web page, and by importing an OPML file. The list SHALL be one file shared with the News plugin, and the feed editors SHALL say that passwords are stored unencrypted on the SD card.
 
 #### Scenario: Importing an OPML file
 - **GIVEN** an OPML file with five feeds is on the SD card

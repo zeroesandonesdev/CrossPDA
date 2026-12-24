@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<rss version="2.0"><channel><title>Summaries</title>
+<item><title>Only a teaser</title><link>https://news.example.net/story/42</link><description>Read more on the site.</description><pubDate>Mon, 21 Dec 2026 07:00:00 GMT</pubDate></item>
+<item><title>Only a teaser</title><link>https://news.example.net/story/42</link><description>Duplicate item.</description></item>
+</channel></rss>

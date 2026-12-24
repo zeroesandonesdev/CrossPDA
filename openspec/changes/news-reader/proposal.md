@@ -16,15 +16,30 @@ list and feed/article screens. It sits 640 commits behind current CrossPoint,
 so this change ports its parser and extractor and rebuilds the rest in
 CrossPDA's own style; it is not a merge.
 
+The owner added on 2026-12-24 that news must stay available if they go back
+to stock CrossPoint firmware. Stock CrossPoint has no on-device app system,
+only SD-card plugins (`docs/sd-plugins.md`), so news comes in two parts that
+share their files: a plugin that works on any CrossPoint firmware, and the
+built-in CrossPDA app (owner chose "Both").
+
 ## What Changes
 
+- **News plugin for any CrossPoint firmware** (stock or CrossPDA), built
+  first: in the browser (the device's web page, on a phone or computer) the
+  user adds feeds, imports OPML and presses Refresh, which fetches the feeds,
+  builds article EPUBs and writes them to `/News/<feed>/`; on the device,
+  Home > Plugins > News lists the feeds and their latest articles with a short
+  preview. Articles are read as books on any firmware.
+- **Shared files:** the plugin and the built-in app use one feed file, the
+  same article EPUB layout and the same read/kept index, so either can fetch
+  without duplicates and read marks carry across.
 - **News app on the X4 Pro** (Launcher entry): the user's feeds, each feed's
   articles with read marks, Refresh, and articles opened in the normal reader.
 - **Articles as small EPUB files** on the SD card (`/News/<feed>/`), written on
   the device, so they get everything books get and stay readable offline. The
   same files can later be delivered by the desktop or Android hub.
-- **Feeds** added on the device, from the web UI, or by importing an OPML file;
-  optional user name and password per feed.
+- **Feeds** added on the device, from the plugin's web page, or by importing
+  an OPML file; optional user name and password per feed.
 - **Fetching on demand** over Wi-Fi, with time, size and memory limits.
 - **Background refresh in two steps:** first on the way into sleep, over the
   Wi-Fi connection the book sync and weather already use; then an optional
@@ -40,6 +55,8 @@ CrossPDA's own style; it is not a merge.
 ## Capabilities
 
 ### New Capabilities
+- `news-plugin`: the News SD-card plugin for any CrossPoint firmware, and the
+  file contract it shares with the built-in app.
 - `news-feeds`: the feed list, how feeds are added and stored, fetching, the
   article files, and how many are kept.
 - `news-reading`: the News app's screens, read marks, and reading articles.
@@ -52,6 +69,8 @@ start.
 
 ## Impact
 
+- The plugin is files only (`plugins/news/` in this repo, copied to the SD
+  card): no firmware change, so it costs nothing in any build.
 - New code under a `CROSSPDA_NEWS` build flag, on in the x4pro environment
   only. X4/X3 builds carry no news code.
 - **Strings:** about 15 new labels. Under the X4/X3 flash rule every label
@@ -60,7 +79,8 @@ start.
   nothing on X4/X3 (see design D10).
 - Ported libraries: `RssParser` (uses the Expat already in `lib/expat`) and
   `HtmlArticleExtractor`, with their PC tests.
-- Small hooks: the Launcher, the sleep path (after book sync and weather), the
-  web UI's settings, and RTC wake routing for the timed wake.
+- Small hooks: the Launcher, the sleep path (after book sync and weather), and
+  RTC wake routing for the timed wake. Feed editing in the browser is the
+  plugin's page, not a firmware web UI change.
 - Network: TLS requests from the X4 Pro; the weather fetch's job and limits
   are the model.
