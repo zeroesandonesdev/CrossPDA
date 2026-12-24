@@ -2,6 +2,15 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-24 (CrossPDA release process)
+
+- 0.4/1.3 docs committed and pushed as 19385562 (owner approved). Owner chose (asked with options) the release process next: tags `crosspda-vX.Y.Z` (own number line from 0.1.0, so they can't clash with upstream tags), X4 Pro only, and replace the inherited release workflows.
+- `[crosspda] version = 0.1.0` in `platformio.ini`; only `x4pro-gh_release` and `_rc` take it as `CROSSPOINT_VERSION` and set `CROSSPDA_RELEASES_URL` to the fork's `releases/latest` API URL (dev builds stay without updates: their version is CrossPoint's `2.1.0-dev-...`).
+- Updater: the old code ran `sscanf("%d.%d.%d")` on the raw tag, so a `crosspda-v` tag left its numbers uninitialised. New header-only `lib/JsonParser/ReleaseVersion.h` strips `crosspda-v`/`v`, refuses anything without three numbers, keeps the rc rule, and names the asset `crosspda-<X.Y.Z>-x4pro.bin`; 6 host tests.
+- `.github/workflows/release.yml` rewritten: on a published release, checks the tag (`crosspda-v<version>`, or `crosspda-v<version>-rc<n>` for a pre-release, built from `_rc`), builds only the X4 Pro, attaches the app image, the factory image and LICENSE. `release_candidate.yml` and `release-fonts.yml` removed. HANDOVER gains "Releases (owner's steps)".
+- Review (read-only): no bugs; docs fixed for the pre-release env, recovering from a failed run, not promoting a pre-release, and the dev-build version. Left as is: the update screen shows the raw tag; an over-long tag ends as "no update".
+- Checks: ctest 2,155/2,155 (usual skip); workflow parses as YAML (actionlint not installed); `build_release_license.py --env x4pro-gh_release` works (883 KB). Builds: **default 5,454,925 (+128 B, shared OtaUpdater code)**, x4pro 6,190,418 (+160), x4pro-gh_release 6,139,434 (+2,420, 93.7%; the update download code is now linked since the URL is set). The release binary holds the URL and "0.1.0". Not run: the Actions workflow itself and a real update, which need the owner to publish releases.
+
 ## 2026-12-24 (News 0.4 and 1.3 closed in the emulator)
 
 - News follow-ups committed and pushed as 842b75c2 (owner approved). Owner chose (asked with options) to close News 0.4 and 1.3 next.

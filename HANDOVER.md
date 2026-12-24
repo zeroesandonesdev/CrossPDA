@@ -100,6 +100,41 @@ ctest --test-dir build/test -j8    # whole suite: 1,588 tests, all passing (2026
   installer at crosspointreader.com ("Custom .bin") or
   `esptool.py --chip esp32s3 --port /dev/ttyACM0 --baud 921600 write_flash 0x10000 firmware.bin`.
 
+## Releases (owner's steps)
+
+CrossPDA releases are X4 Pro only, built by `.github/workflows/release.yml`
+when a GitHub release is published (the inherited CrossPoint release,
+release-candidate and font workflows were replaced or removed, owner
+2026-12-24). Nothing is published until the owner does it.
+
+1. Set `version` in the `[crosspda]` section of `platformio.ini` (starts at
+   `0.1.0`; own number line, not CrossPoint's), commit and push `crosspda`.
+2. On GitHub: Releases -> Draft a new release, tag `crosspda-v<version>`
+   (e.g. `crosspda-v0.1.0`) on branch `crosspda`, then Publish. For a test
+   build tick "pre-release" and tag `crosspda-v<version>-rc<n>`; it is built
+   from `x4pro-gh_release_rc` and never offered as an update (the updater reads
+   `releases/latest`, which skips pre-releases).
+3. The workflow refuses any other tag, builds `x4pro-gh_release` (or `_rc` for
+   a pre-release), and attaches
+   `crosspda-<version>-x4pro.bin` (app image, what updates download),
+   `crosspda-<version>-x4pro-factory.bin` (full image from 0x0) and `LICENSE`.
+   Watch it under Actions; a failed run attaches nothing. Devices see the new
+   release at once but find no file until the run finishes (harmless). If it
+   fails (for example the 95% flash budget check), re-run the job after a fix,
+   or delete the release and its tag, fix, and publish again. Don't turn a
+   pre-release into a full release: that doesn't rebuild, and the rc build
+   would be offered as an update; publish a new tag instead.
+4. First flash: `esptool.py --chip esp32s3 write_flash 0x10000
+   crosspda-<version>-x4pro.bin` keeps saved settings (if an earlier update
+   left the device running from the second slot, use the factory image once).
+   The factory image (`write_flash 0x0 ...-factory.bin`) wipes NVS (see
+   Gotchas); the SD card is untouched either way.
+5. After that: Settings -> Check for updates. Only the release builds carry
+   the URL and the CrossPDA version (`x4pro` dev builds have no URL, so they
+   never update themselves; they still show CrossPoint's `2.1.0-dev-<branch>-<sha>`
+   from `scripts/git_branch.py`, while releases show `0.1.0`). The update
+   screen shows the raw tag ("crosspda-v0.1.0").
+
 ## Status
 
 - Version: unmodified upstream CrossPoint at `68d2bc00` on branch `crosspda`.
@@ -1379,10 +1414,10 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
    emulator 2026-12-24); left are the owner's device checks (checklist
    items 22-24) and 4.2-4.3, which wait for the battery measurement
    (5.1-5.2 are optional/later). Then archive the change.
-4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
-   `CROSSPDA_RELEASES_URL` to the fork's `releases/latest` API URL so
-   over-the-air updates come from the owner's GitHub (tag format and asset name
-   `crosspoint-<tag>-x4pro.bin` in Gotchas).
+4. Release process built (2026-12-24, see "Releases"); not yet run. Left:
+   the owner publishes the first release (`crosspda-v0.1.0`), checks the
+   Actions run attaches the files, flashes one and tries Check for updates
+   after a second release.
 
 ## Gotchas
 
@@ -1431,9 +1466,12 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   `build_flags` as a **quoted C string** pointing at the GitHub **API** JSON
   endpoint (not the releases web page):
   `-DCROSSPDA_RELEASES_URL=\"https://api.github.com/repos/zeroesandonesdev/CrossPDA/releases/latest\"`.
-  Before enabling, a release process must exist: the updater compares the
-  release tag with `CROSSPOINT_VERSION` and downloads the asset named
-  `crosspoint-<tag>-<board>.bin` (`x4pro` here).
+  Since 2026-12-24 only `x4pro-gh_release` and `x4pro-gh_release_rc` set it.
+  Tags and versions are read by `lib/JsonParser/ReleaseVersion.h`: a
+  `crosspda-vX.Y.Z` tag is compared by its X.Y.Z with `CROSSPOINT_VERSION`
+  (`${crosspda.version}` in those envs; a version or tag without three
+  numbers is never newer) and downloads `crosspda-X.Y.Z-x4pro.bin`; other tags
+  keep the inherited `crosspoint-<tag>-<board>.bin`.
 - **Deferred from task 2.3's reviews:** README.md still describes stock
   CrossPoint's GitHub-release updates (inherited text, for a later README
   pass); `OtaUpdateActivity::skipLoopDelay()` returns true in every state, so
