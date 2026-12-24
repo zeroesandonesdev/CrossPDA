@@ -1205,7 +1205,8 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
     Plugins → News showing the feeds with their latest titles. Refresh
     again: nothing saved twice. Try an OPML import. Repeat once on stock
     CrossPoint if convenient (the emulator has no web server or Wi-Fi, so
-    none of this has run live).
+    none of this has run live). On CrossPDA the device page is Books →
+    Plugins → News (checked in the emulator, with the app-written page).
 23. **News app (built in, `news-reader` groups 1-4.1).** With a saved Wi-Fi
     network: Launcher → News → Refresh. Expect the status line to count the
     feeds and end with "N new"; new articles appear unread (dot) and open
@@ -1374,9 +1375,10 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
      specs don't settle). Ask before group 7.
 3. When the device arrives: work through "Device checklist (X4 Pro, for the
    owner)" above.
-3a. `news-reader`: plugin (group 0) and built-in app (1.2-4.1) built;
-   left are the owner's device checks (checklist items 22-24) and 4.2-4.3,
-   which wait for the battery measurement. Then archive the change.
+3a. `news-reader`: groups 0-4.1 done and ticked (0.4 and 1.3 closed in the
+   emulator 2026-12-24); left are the owner's device checks (checklist
+   items 22-24) and 4.2-4.3, which wait for the battery measurement
+   (5.1-5.2 are optional/later). Then archive the change.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
    `CROSSPDA_RELEASES_URL` to the fork's `releases/latest` API URL so
    over-the-air updates come from the owner's GitHub (tag format and asset name

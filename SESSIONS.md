@@ -2,6 +2,13 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-24 (News 0.4 and 1.3 closed in the emulator)
+
+- News follow-ups committed and pushed as 842b75c2 (owner approved). Owner chose (asked with options) to close News 0.4 and 1.3 next.
+- 1.3: the EPUB written by the C++ writer (`build/test/news/news-cpp-sample.epub`, from CTest `NewsSampleEpubWrite`) copied to `/News/Test/` opens in the emulator's reader with title, byline, date, link and bold text.
+- 0.4: the emulator's web server and Wi-Fi are offline stubs, so the browser page can't run; that stays HANDOVER item 22 for the device. Checked instead: plugin folder on the card, Plugins on, Books > Plugins lists News and shows its README, and after adding a feed in the app the page shows the app-written status page. The shipped `plugins/news/README.md` was hard-wrapped, which showed as broken lines on the device page; its paragraphs are now one line each.
+- Both tasks ticked; news-reader now waits only for device checks and 4.2-4.3 (5.x optional). No firmware code changed. Card restored to the owner's baseline (CARD_SAME).
+
 ## 2026-12-24 (News follow-ups)
 
 - Share fix committed and pushed as 77ef5589 (owner approved). Owner choices (asked with options): do the News follow-ups next; the plugin's README page is enough for "Feeds on the device" (the spec already said so; task 0.3 note updated); tick the News tasks finished on the PC/emulator now (0.1-0.3, 1.2, 2.1, 2.2, 3.1, 3.2, 4.1), leave 0.4 and 1.3 open.
