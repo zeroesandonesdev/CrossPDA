@@ -1,0 +1,284 @@
+{
+ "sanitize": [
+  [
+   "<div>loose <b>text</b><br>more</div><a href=\"javascript:x\">bad</a>",
+   "<p>loose <b>text</b><br/>more<a>bad</a></p>"
+  ],
+  [
+   "<p>a &amp; b &lt; c &#x263A;</p>",
+   "<p>a &amp; b &lt; c ☺</p>"
+  ],
+  [
+   "<html><head><title>T</title></head><body><h2>H</h2><ul><li>one<li>two</ul><p>p</p></body></html>",
+   "<h2>H</h2>\n<ul><li>one</li><li>two</li></ul>\n<p>p</p>"
+  ],
+  [
+   "<li>top li</li><li></li>text after<hr>tail",
+   "<p>top li</p>\n<p></p>\n<p>text after</p>\n<hr/>\n<p>tail</p>"
+  ],
+  [
+   "<p><a href=\"  HTTPS://ok.example/x  \">ok</a> <a href=\"ftp://x\">ftp</a> <a href=\"/rel\">rel</a> <a>none</a></p>",
+   "<p><a href=\"HTTPS://ok.example/x\">ok</a> <a>ftp</a> <a>rel</a> <a>none</a></p>"
+  ],
+  [
+   "<table><tr><td>a<td>b</table><figure><img src=x><figcaption>cap</figcaption></figure><figcaption>c2</figcaption>",
+   "<table><tr><td>a<td>b</td></td></tr></table>\n<figcaption>c2</figcaption>"
+  ],
+  [
+   "<span> </span><em> </em><b>x</b>",
+   "<p> <em> </em><b>x</b></p>"
+  ],
+  [
+   "<pre>  code\n  kept  </pre><blockquote>q</blockquote><dl><dt>t<dd>d</dl>",
+   "<pre>  code\n  kept  </pre>\n<blockquote>q</blockquote>\n<dl><dt>t<dd>d</dd></dt></dl>"
+  ],
+  [
+   "<p class=\"x\" id=\"y\" style=\"z\">attrs gone</p><form><input value=v>gone</form><nav>gone</nav>",
+   "<p>attrs gone</p>"
+  ],
+  [
+   "<body>first</body><body>second</body>",
+   "<p>first</p>"
+  ],
+  [
+   "plain text only",
+   "<p>plain text only</p>"
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "<p>\u0001ctl\u000b</p>",
+   "<p>ctl</p>"
+  ],
+  [
+   "<h1>a</h1><h7>b</h7><u>u</u><s>s</s><small>sm</small><sub>1</sub><sup>2</sup><code>c</code><i>i</i><strong>s</strong>",
+   "<h1>a</h1>\n<p>b<u>u</u><s>s</s><small>sm</small><sub>1</sub><sup>2</sup><code>c</code><i>i</i><strong>s</strong></p>"
+  ],
+  [
+   "<svg><text>no</text></svg><noscript>no</noscript><template>no</template><canvas>no</canvas><p>yes</p>",
+   "<p>yes</p>"
+  ]
+ ],
+ "sanitizeLimits": [
+  {
+   "runs": [
+    [
+     "<p>a &amp; b</p>",
+     60000
+    ]
+   ],
+   "out": {
+    "bytes": 524288,
+    "crc32": 3509567005,
+    "head": "<p>a &amp; b</p>\n<p>a &amp; b</p>\n<p>a &amp; b</p>\n<p>a &amp; b</p>\n<p>a &amp; b</p>\n<p>a &amp; b</p>\n<p>a &amp; b</p>\n<",
+    "tail": "ba &amp; ba &amp; ba &amp; ba &amp; ba &amp; ba &amp; ba &amp; ba &amp; ba &amp; ba &amp; ba &amp; ba &amp; ba &amp;</p>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<p>",
+     1
+    ],
+    [
+     "<b>&amp;é</b>",
+     60000
+    ],
+    [
+     "</p>",
+     1
+    ]
+   ],
+   "out": {
+    "bytes": 524286,
+    "crc32": 1347495975,
+    "head": "<p><b>&amp;é</b><b>&amp;é</b><b>&amp;é</b><b>&amp;é</b><b>&amp;é</b><b>&amp;é</b><b>&amp;é</b><b>&amp;é</b><b>&a",
+    "tail": "p;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é&amp;é</p>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "x<br>",
+     200000
+    ]
+   ],
+   "out": {
+    "bytes": 353602,
+    "crc32": 2084556930,
+    "head": "<p>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<br/>x<b",
+    "tail": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</p>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<li>i</li>",
+     100000
+    ]
+   ],
+   "out": {
+    "bytes": 345767,
+    "crc32": 2589198667,
+    "head": "<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>i</p>\n<p>",
+    "tail": "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii</p>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<div>",
+     100
+    ],
+    [
+     "<p>",
+     1
+    ],
+    [
+     "w ",
+     300000
+    ],
+    [
+     "</p>",
+     1
+    ]
+   ],
+   "out": {
+    "bytes": 524288,
+    "crc32": 3462616320,
+    "head": "<p>w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w",
+    "tail": " w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w w</p>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<ul>",
+     1
+    ],
+    [
+     "<li><a href=\"https://e.example/&amp;\">l</a></li>",
+     20000
+    ],
+    [
+     "</ul>",
+     1
+    ]
+   ],
+   "out": {
+    "bytes": 524274,
+    "crc32": 2160699133,
+    "head": "<ul><li><a href=\"https://e.example/&amp;\">l</a></li><li><a href=\"https://e.example/&amp;\">l</a></li><li><a href=\"https:/",
+    "tail": "l</a></li><li><a href=\"https://e.example/&amp;\">l</a></li><li><a href=\"https://e.example/&amp;\">l</a></li><li></li></ul>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "é",
+     300000
+    ]
+   ],
+   "out": {
+    "bytes": 524287,
+    "crc32": 2780820489,
+    "head": "<p>éééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+    "tail": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééé</p>"
+   }
+  }
+ ],
+ "extract": [
+  {
+   "name": "article.html",
+   "html": "<!DOCTYPE html>\n<html><head><title>Story 42 | News Site</title><meta property=\"og:title\" content=\"Story 42: the full text\">\n<style>body{color:red}</style><script>var x = \"<p>not text</p>\";</script></head>\n<body>\n<header><nav><a href=\"/\">Home</a> <a href=\"/world\">World</a> <a href=\"/sport\">Sport</a></nav></header>\n<div class=\"layout\">\n  <aside class=\"sidebar\"><p>Most read: a long list of other headlines that are not this article at all.</p></aside>\n  <article class=\"story\">\n    <h1>Story 42</h1>\n    <p>The first paragraph of the real article explains what happened in some detail, with enough words to count.\n    <p>The second paragraph continues the story, adding quotes and background so the block scores well above the rest.</p>\n    <figure><img src=\"pic.jpg\"><figcaption>A picture</figcaption></figure>\n    <p>A third paragraph closes the article with a conclusion and a <a href=\"https://news.example.net/more\">link</a>.</p>\n    <div class=\"share-buttons\"><p>Share this on social media platforms right now please</p></div>\n  </article>\n  <div class=\"comments\"><p>Comment one is long enough to be a paragraph that might otherwise be counted.</p></div>\n</div>\n<footer><p>Copyright notice and other footer text that should never be chosen.</p></footer>\n</body></html>\n",
+   "result": {
+    "title": "Story 42: the full text",
+    "html": "<h1>Story 42</h1>\n<p>The first paragraph of the real article explains what happened in some detail, with enough words to count.\n    </p>\n<p>The second paragraph continues the story, adding quotes and background so the block scores well above the rest.</p>\n<p>A third paragraph closes the article with a conclusion and a <a href=\"https://news.example.net/more\">link</a>.</p>"
+   }
+  },
+  {
+   "name": "og title",
+   "html": "<html><head><meta property=\"og:title\" content=\" OG  Title \"><title>Page</title></head><body><article><p>One filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Two filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Three filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Four filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></article></body></html>",
+   "result": {
+    "title": "OG Title",
+    "html": "<p>One filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Two filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Three filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Four filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>"
+   }
+  },
+  {
+   "name": "twitter title",
+   "html": "<html><head><meta name=\"twitter:title\" content=\"TW\"><title>Page</title></head><body><main><p>One filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Two filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Three filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Four filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Five filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></main></body></html>",
+   "result": {
+    "title": "TW",
+    "html": "<p>One filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Two filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Three filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Four filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Five filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>"
+   }
+  },
+  {
+   "name": "too short",
+   "html": "<html><head><title>Short</title></head><body><p>Not much here.</p></body></html>",
+   "result": null
+  },
+  {
+   "name": "junk pruned",
+   "html": "<html><body><div class=\"share-bar\"><p>Share filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Share filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Share filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Share filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Share filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Share filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div><div class=\"story\"><p>Story filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Story filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Story filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>Story filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div><div id=\"comments\"><p>C filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>C filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>C filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>C filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>C filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>C filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>C filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div><div class=\"Related_Links\"><p>R filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>R filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>R filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>R filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>R filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>R filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>R filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div></body></html>",
+   "result": {
+    "title": "",
+    "html": "<p>Story filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Story filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Story filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>Story filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>"
+   }
+  },
+  {
+   "name": "links heavy",
+   "html": "<html><body><div id=\"a\"><p><a href=\"https://x.example/\">link text that is quite long indeed and more</a> tail words here</p><p><a href=\"https://x.example/\">link text that is quite long indeed and more</a> tail words here</p><p><a href=\"https://x.example/\">link text that is quite long indeed and more</a> tail words here</p><p><a href=\"https://x.example/\">link text that is quite long indeed and more</a> tail words here</p><p><a href=\"https://x.example/\">link text that is quite long indeed and more</a> tail words here</p><p><a href=\"https://x.example/\">link text that is quite long indeed and more</a> tail words here</p><p><a href=\"https://x.example/\">link text that is quite long indeed and more</a> tail words here</p><p><a href=\"https://x.example/\">link text that is quite long indeed and more</a> tail words here</p></div><div id=\"b\"><p>B filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>B filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>B filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div></body></html>",
+   "result": {
+    "title": "",
+    "html": "<p>B filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>B filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>B filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>"
+   }
+  },
+  {
+   "name": "ties",
+   "html": "<html><body><div><p>X filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>X filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div><div><p>X filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>X filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div></body></html>",
+   "result": {
+    "title": "",
+    "html": "<p>X filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>X filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>"
+   }
+  },
+  {
+   "name": "role main",
+   "html": "<html><body><div role=\"main\"><p>M filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>M filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>M filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div><div><p>N filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>N filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>N filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>N filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div></body></html>",
+   "result": {
+    "title": "",
+    "html": "<p>N filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>N filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>N filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>N filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>"
+   }
+  },
+  {
+   "name": "nested",
+   "html": "<html><body><section><div><div><p>D filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>D filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><blockquote>quoted text long enough to count here. quoted text long enough to count here. quoted text long enough to count here. quoted text long enough to count here. </blockquote><pre>pre text long enough to count here too. pre text long enough to count here too. pre text long enough to count here too. pre text long enough to count here too. </pre></div><p>S filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div></section></body></html>",
+   "result": {
+    "title": "",
+    "html": "<p>D filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>D filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<blockquote>quoted text long enough to count here. quoted text long enough to count here. quoted text long enough to count here. quoted text long enough to count here. </blockquote>\n<pre>pre text long enough to count here too. pre text long enough to count here too. pre text long enough to count here too. pre text long enough to count here too. </pre>"
+   }
+  },
+  {
+   "name": "scripts",
+   "html": "<html><body><div><script>var x = \"not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text not text \";</script><p>A filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>A filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>A filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>A filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><style>p{}</style></div></body></html>",
+   "result": {
+    "title": "",
+    "html": "<p>A filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>A filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>A filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>A filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>"
+   }
+  },
+  {
+   "name": "empty",
+   "html": "",
+   "result": null
+  },
+  {
+   "name": "entities",
+   "html": "<html><head><title>A &amp; B &mdash; C</title></head><body><div><p>&eacute;t&eacute; &#x1F600; café filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>more filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>more filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p><p>more filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p></div></body></html>",
+   "result": {
+    "title": "A & B — C",
+    "html": "<p>été 😀 café filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>more filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>more filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>\n<p>more filler words to pass the length bar. filler words to pass the length bar. filler words to pass the length bar. </p>"
+   }
+  }
+ ]
+}

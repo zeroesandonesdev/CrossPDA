@@ -1068,6 +1068,8 @@ the X4 Pro's organiser code is held to its own budget
 | 17.1 copy and paste (3 strings) | +160 B | none | Copy, Cut, Paste |
 | **Left** | **250 B** | **~236 B** | |
 
+**Character sets per build gate (owner, 2026-12-24):** `gen_i18n.py` built `CHARACTER_SETS` from every string, gated or not, so organiser and News text changed X4 bytes. It now emits one set per gate (`#if CROSSPDA_NEWS` / `#elif CROSSPDA_PIM` / `#else`). Default build 5,454,749 → **5,454,797 B** (+48 B, RAM 67,920 unchanged): the owner chose this over dropping the unused array (nothing reads it since upstream 82bd44e4), which would have saved 4,544 B. Gated strings no longer change the X4 build.
+
 **Label gate (news-reader 1.1, 2026-12-14):** `STR_PIM_*` labels are no longer built on X4/X3, so the default build fell by 26,112 B to 5,454,749 B (RAM unchanged), and organiser labels now cost X4/X3 nothing. The label part of the 3,846 B above is gone; the code part stays. **Owner decision 2026-12-14: the fixed 4 KB budget is dropped.** Every change to the X4/X3 `default` build is still measured and reported (flash, static RAM, heap) with its reason, and organiser code stays under its flags; the table above is history.
 
 ## Merge-conflict watch list
@@ -1204,6 +1206,20 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
     again: nothing saved twice. Try an OPML import. Repeat once on stock
     CrossPoint if convenient (the emulator has no web server or Wi-Fi, so
     none of this has run live).
+23. **News app (built in, `news-reader` groups 1-4.1).** With a saved Wi-Fi
+    network: Launcher → News → Refresh. Expect the status line to count the
+    feeds and end with "N new"; new articles appear unread (dot) and open
+    in the reader; Back from the reader marks them read. Try New → Add feed
+    (password field is masked), Edit, Remove (both options), Keep per feed,
+    Import OPML. Refresh during reading is refused with a message. Check
+    the plugin and app agree: refresh in one, then open the other.
+24. **News at sleep (4.1).** Long-press a feed → Refresh at sleep → Every
+    hour. Sleep with a saved network in range for more than an hour (or
+    edit `lastRefresh` in `/plugins/news/app.json` to an old value). On
+    wake expect new articles and a serial line `Sleep refresh in N ms ...`
+    under 60 s; no `.part` files or `refresh.lock` left in `/News` or the
+    plugin folder. Out of range: only one Wi-Fi try per hour. Measure how
+    long sleep takes with it on; watch worker stack and heap in the log.
 
 ## News reader (`news-reader`, started 2026-12-24)
 
@@ -1230,6 +1246,47 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   so the index goes through `/upload`; the relay caps bodies at 64 KB and
   doesn't follow redirects; `/api/fetch` returns no headers, so a page's
   charset must come from the file itself.
+
+- **Built-in News app (groups 1.2-4.1, built 2026-12-24, not yet
+  committed 2026-12-24).** Flag `CROSSPDA_NEWS=1`
+  is in `[crosspda]` in `platformio.ini` (all x4pro envs); the emulator
+  needs it added beside `CROSSPDA_PIM=1` in its own CMakeLists (done
+  locally in the builder folder, not committed there).
+  - `lib/News/`: feed parsing (`NewsFeed`), markup/text (`NewsMarkup`,
+    `NewsText`), article extraction (`NewsArticle`), EPUB writer
+    (`NewsEpub`), dates (`NewsDate`, one grammar, zoneless = UTC), URLs and
+    punycode (`NewsUrl`), the shared files (`NewsStore`: feeds.json,
+    news-index.json, refresh.lock, app.json), the refresh pipeline
+    (`NewsRefresh`, host-tested), feed/article edits (`NewsLibrary`).
+    It must produce the same files as the plugin: golden tests
+    (`test/news/golden/`, from `node test/news_plugin/make-goldens.js`)
+    compare both, under three time zones.
+  - `src/activities/news/`: `NewsFetch` (worker task pinned to the loop
+    core; `start/cancel/stop/state`, plus `refreshAtSleep`), `NewsShelf`
+    (loop-task edits, queued read marks), `NewsFeedsScreen`,
+    `NewsArticlesScreen`, `NewsListScreen`, `NewsStatus`.
+  - Limits: 200 items per feed, 2,500 index entries, 512 KB capped
+    writers, 8-minute run, 3 minutes per feed, 10 s read timeout; the All
+    list shows the newest 500.
+  - Sleep refresh (4.1): setting in the feed long-press menu, stored in the
+    app-only `/plugins/news/app.json` (`sleepRefreshHours`, `lastRefresh`,
+    `lastAttempt`). Runs after weather in `enterDeepSleep()`, 60 s cap for
+    the news step only, battery ≥20%, needs a feed, waits an hour after
+    any try. An abandoned worker refuses further SD writes.
+  - Gotchas: articles are opened only when no refresh (ours or the
+    plugin's) is running, because keeping may delete files; deletes go
+    through `removeBookFile()` so reader caches and clippings go too; read
+    marks made during a refresh are queued (256) and saved when it ends or
+    before sleep; Sync stays greyed on Launcher page one and News is alone
+    on page two (owner); Sync is left off Settings > Launcher (12 rows, the
+    organiser's lists don't scroll) and moves there skip it; Keep is one
+    value for all feeds (feeds.json has one `keep`; owner confirmed). The News Launcher icon
+    was rasterised by hand in the gen_icons format; regenerate with
+    `gen_icons.py` (manifest entry `pim-news = newspaper`).
+  - Open: the plugin README isn't rewritten after app edits; the web
+    server and Wi-Fi screens don't stop a running refresh; a sleep refresh
+    can remove the article the reader reopens on wake; the sleep-setting
+    note is cut off with "…" on the popup.
 
 ## Next steps
 
@@ -1297,10 +1354,9 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
      specs don't settle). Ask before group 7.
 3. When the device arrives: work through "Device checklist (X4 Pro, for the
    owner)" above.
-3a. `news-reader`: group 0 (the plugin) is built, pending the owner's live
-   check (checklist item 22); next is 1.2 (the `CROSSPDA_NEWS` flag, ported
-   parser and extractor) for the built-in app, which must follow
-   `plugins/news/FORMAT.md`.
+3a. `news-reader`: plugin (group 0) and built-in app (1.2-4.1) built;
+   left are the owner's device checks (checklist items 22-24) and 4.2-4.3,
+   which wait for the battery measurement. Then archive the change.
 4. **Later (owner wants this):** a CrossPDA release process on GitHub, then set
    `CROSSPDA_RELEASES_URL` to the fork's `releases/latest` API URL so
    over-the-air updates come from the owner's GitHub (tag format and asset name

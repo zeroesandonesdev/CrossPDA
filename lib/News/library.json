@@ -1,0 +1,21 @@
+{
+  "name": "News",
+  "version": "0.1.0",
+  "description": "CrossPDA News: feed parsing, readable-article extraction, article EPUB writing, the shared feed and index files, and the refresh, with no display or Arduino code (openspec/changes/news-reader, D1, D2, D13). Matches plugins/news/news-core.js; compiled only into CROSSPDA_NEWS builds and the PC tests.",
+  "dependencies": [
+    {
+      "name": "PimStore"
+    },
+    {
+      "owner": "bblanchon",
+      "name": "ArduinoJson",
+      "version": "7.4.2"
+    }
+  ],
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include"
+  },
+  "frameworks": "*",
+  "platforms": "*"
+}

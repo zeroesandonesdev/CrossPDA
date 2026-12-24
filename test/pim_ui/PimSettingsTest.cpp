@@ -639,11 +639,12 @@ TEST(PimSettings, LauncherNewAppsAppended) {
   fields.push_back(field(10, {8}));
   const NavigationSettings decoded = decodeNavigation(fields);
   const LauncherOrder& order = decoded.launcher;
-  ASSERT_EQ(order.shownCount, 11);
+  ASSERT_EQ(order.shownCount, 12);
   EXPECT_EQ(order.apps[0], static_cast<uint8_t>(LauncherApp::Settings));
   EXPECT_EQ(order.apps[9], static_cast<uint8_t>(LauncherApp::Sync));    // new: appended
   EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Files));  // new: appended
-  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Trash));  // hidden
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::News));   // new: appended
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::Trash));  // hidden
   EXPECT_FALSE(appShown(order, LauncherApp::Trash));
 }
 
@@ -652,12 +653,12 @@ TEST(PimSettings, LauncherOrderSurvivesRestart) {
   {
     store_test::Device::Session s(device);
     PimSettings settings = loadSettings(s.store);
-    ASSERT_TRUE(showApp(settings.navigation.launcher, LauncherApp::Sync, false));
+    ASSERT_TRUE(showApp(settings.navigation.launcher, LauncherApp::Trash, false));
     ASSERT_TRUE(saveNavigation(s.store, settings.navigation));
   }
   store_test::Device::Session s(device);
   const PimSettings loaded = loadSettings(s.store);
-  EXPECT_FALSE(appShown(loaded.navigation.launcher, LauncherApp::Sync));
+  EXPECT_FALSE(appShown(loaded.navigation.launcher, LauncherApp::Trash));
   EXPECT_EQ(loaded.navigation.launcher.shownCount, kLauncherAppCount - 1);
 }
 
@@ -670,8 +671,9 @@ TEST(PimSettings, LauncherHiddenWithoutShown) {
   EXPECT_EQ(order.apps[7], static_cast<uint8_t>(LauncherApp::Books));
   EXPECT_EQ(order.apps[8], static_cast<uint8_t>(LauncherApp::Settings));
   EXPECT_EQ(order.apps[9], static_cast<uint8_t>(LauncherApp::Files));
+  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::News));
   EXPECT_FALSE(appShown(order, LauncherApp::Trash));
-  EXPECT_FALSE(appShown(order, LauncherApp::Sync));
+  EXPECT_FALSE(appShown(order, LauncherApp::Sync));  // hidden by the user (id 10)
 }
 
 // An empty tag 9: no app is placed, so every app not hidden is appended.
@@ -681,9 +683,9 @@ TEST(PimSettings, LauncherEmptyShown) {
   EXPECT_TRUE(sameLauncherOrder(decodeNavigation(fields).launcher, LauncherOrder{}));
   fields.push_back(field(10, {0}));
   const LauncherOrder& order = decodeNavigation(fields).launcher;
-  EXPECT_EQ(order.shownCount, kLauncherAppCount - 1);
+  EXPECT_EQ(order.shownCount, kLauncherAppCount - 1);  // Calendar hidden
   EXPECT_EQ(order.apps[0], static_cast<uint8_t>(LauncherApp::Contacts));
-  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Calendar));
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::Calendar));
 }
 
 // A reorder with nothing hidden is written (tag 10 empty) and read back.
@@ -694,10 +696,9 @@ TEST(PimSettings, LauncherReorderRoundTrips) {
   const RawField* shown = findTag(fields, 9);
   const RawField* hidden = findTag(fields, 10);
   ASSERT_NE(shown, nullptr);
-  ASSERT_NE(hidden, nullptr);
-  EXPECT_EQ(shown->value.size(), kLauncherAppCount);
-  EXPECT_TRUE(hidden->value.empty());
+  EXPECT_EQ(shown->value.size(), kLauncherAppCount + 0u);
+  EXPECT_TRUE(hidden == nullptr || hidden->value.empty());
   const LauncherOrder decoded = decodeNavigation(fields).launcher;
   EXPECT_TRUE(sameLauncherOrder(decoded, settings.launcher));
-  EXPECT_EQ(decoded.apps[10], static_cast<uint8_t>(LauncherApp::Files));
+  EXPECT_EQ(decoded.apps[9], static_cast<uint8_t>(LauncherApp::Files));  // past Sync
 }

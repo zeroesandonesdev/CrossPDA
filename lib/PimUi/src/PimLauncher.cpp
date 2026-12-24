@@ -5,7 +5,7 @@
 namespace pim::ui {
 
 FrameRect launcherTile(const FrameRect& content, const uint8_t index) {
-  constexpr uint8_t kRows = (kLauncherAppCount + kLauncherColumns - 1) / kLauncherColumns;
+  constexpr uint8_t kRows = (kLauncherPageSize + kLauncherColumns - 1) / kLauncherColumns;
   const uint8_t column = index % kLauncherColumns;
   const uint8_t row = index / kLauncherColumns;
   const int16_t width = static_cast<int16_t>(content.width / kLauncherColumns);
@@ -45,7 +45,9 @@ bool showApp(LauncherOrder& order, const LauncherApp app, const bool shown) {
 bool moveApp(LauncherOrder& order, const LauncherApp app, const int direction) {
   for (uint8_t i = 0; i < order.shownCount; ++i) {
     if (order.apps[i] != static_cast<uint8_t>(app)) continue;
-    const int to = i + (direction < 0 ? -1 : 1);
+    const int step = direction < 0 ? -1 : 1;
+    int to = i + step;
+    while (to >= 0 && to < order.shownCount && !launcherAppListed(static_cast<LauncherApp>(order.apps[to]))) to += step;
     if (to < 0 || to >= order.shownCount) return false;
     std::swap(order.apps[i], order.apps[to]);
     return true;

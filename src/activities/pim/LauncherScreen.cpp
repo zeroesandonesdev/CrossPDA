@@ -28,12 +28,24 @@ struct TileInfo {
 
 // In LauncherApp order.
 const TileInfo kTiles[] = {
-    {StrId::STR_PIM_CALENDAR, &icon_pim_calendar_40},     {StrId::STR_PIM_CONTACTS, &icon_pim_contacts_40},
-    {StrId::STR_PIM_TASKS, &icon_pim_tasks_40},           {StrId::STR_PIM_NOTES, &icon_pim_notes_40},
-    {StrId::STR_PIM_WEATHER, &icon_pim_weather_40},       {StrId::STR_CLOCK, &icon_pim_clock_40},
-    {StrId::STR_PIM_CALCULATOR, &icon_pim_calculator_40}, {StrId::STR_PIM_BOOKS, &icon_pim_books_40},
-    {StrId::STR_PIM_TRASH, &icon_pim_trash_40},           {StrId::STR_SETTINGS_TITLE, &icon_pim_settings_40},
-    {StrId::STR_PIM_SYNC, &icon_pim_sync_app_40},         {StrId::STR_PIM_FILES, &icon_pim_files_40},
+    {StrId::STR_PIM_CALENDAR, &icon_pim_calendar_40},
+    {StrId::STR_PIM_CONTACTS, &icon_pim_contacts_40},
+    {StrId::STR_PIM_TASKS, &icon_pim_tasks_40},
+    {StrId::STR_PIM_NOTES, &icon_pim_notes_40},
+    {StrId::STR_PIM_WEATHER, &icon_pim_weather_40},
+    {StrId::STR_CLOCK, &icon_pim_clock_40},
+    {StrId::STR_PIM_CALCULATOR, &icon_pim_calculator_40},
+    {StrId::STR_PIM_BOOKS, &icon_pim_books_40},
+    {StrId::STR_PIM_TRASH, &icon_pim_trash_40},
+    {StrId::STR_SETTINGS_TITLE, &icon_pim_settings_40},
+    {StrId::STR_PIM_SYNC, &icon_pim_sync_app_40},
+    {StrId::STR_PIM_FILES, &icon_pim_files_40},
+#if CROSSPDA_NEWS
+    {StrId::STR_NEWS_APP, &icon_pim_news_40},
+#else
+    // A build without News (no env has one) keeps the slot, greyed.
+    {StrId::STR_PIM_SYNC, &icon_pim_sync_app_40},
+#endif
 };
 static_assert(sizeof(kTiles) / sizeof(kTiles[0]) == pim::ui::kLauncherAppCount, "one tile per launcher app");
 
@@ -65,6 +77,10 @@ bool LauncherScreen::tileEnabled(const LauncherApp tile) {
     case LauncherApp::Clock:
     case LauncherApp::Calculator:
       return true;
+#if CROSSPDA_NEWS
+    case LauncherApp::News:
+      return true;
+#endif
     default:  // Sync: no partner yet
       return false;
   }
@@ -221,6 +237,11 @@ void LauncherScreen::openTile(const LauncherApp tile) {
     case LauncherApp::Files:
       activityManager.goToFileBrowser();
       return;
+#if CROSSPDA_NEWS
+    case LauncherApp::News:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenNews);
+      return;
+#endif
     case LauncherApp::Calendar:
       PimNavigation::openApp(renderer, mappedInput, AppSlot::Calendar);
       return;

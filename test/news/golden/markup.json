@@ -1,0 +1,312 @@
+{
+ "html": [
+  [
+   "<p>one<p>two<div>three</div>",
+   "<p>one</p><p>two</p><div>three</div>"
+  ],
+  [
+   "<ul><li>a<li>b</ul><li>c",
+   "<ul><li>a</li><li>b</li></ul><li>c</li>"
+  ],
+  [
+   "<a href=\"x\" HREF='y' data-x=1 disabled>t</a>",
+   "<a href=\"y\" data-x=\"1\" disabled=\"\">t</a>"
+  ],
+  [
+   "<x 2=\"b\" 1=\"a\" z=\"c\" 10=\"d\" 01=\"e\">",
+   "<x 1=\"a\" 2=\"b\" 10=\"d\" z=\"c\" 01=\"e\"></x>"
+  ],
+  [
+   "<img src=a.jpg alt=\"a > b\"><br/><hr>",
+   "<img src=\"a.jpg\" alt=\"a &gt; b\"></img><br></br><hr></hr>"
+  ],
+  [
+   "<script>if (a < b) { \"</p>\" }</script><style>p{}</STYLE ><title>A &amp; B</title><textarea>&lt;x&gt;</textarea>",
+   "<script>if (a &lt; b) { &quot;&lt;/p&gt;&quot; }</script><style>p{}</style><title>A &amp; B</title><textarea>&lt;x&gt;</textarea>"
+  ],
+  [
+   "<!-- c --><![CDATA[<b>raw</b>]]><!DOCTYPE html><?pi x?>after",
+   "&lt;b&gt;raw&lt;/b&gt;after"
+  ],
+  [
+   "a < b <3 <> </> <",
+   "a &lt; b &lt;3 &lt;&gt;  &lt;"
+  ],
+  [
+   "<b><i>x</b>y</i>z",
+   "<b><i>x</i></b>yz"
+  ],
+  [
+   "<div class=\"a\"><span>t</span></DIV>",
+   "<div class=\"a\"><span>t</span></div>"
+  ],
+  [
+   "<p a=\"&amp;&quot;\" b='&#65;' c=&lt; d e=>x",
+   "<p a=\"&amp;&quot;\" b=\"A\" c=\"&lt;\" d=\"\" e=\"\">x</p>"
+  ],
+  [
+   "<p a=\"unterminated>text",
+   "<p a=\"&quot;unterminated\" >text=\"\"></p>"
+  ],
+  [
+   "<tést x=\"1\">u</tést>",
+   "<tést x=\"1\">u</tést>"
+  ],
+  [
+   "<a b=\"1\">nbsp</a>",
+   "<a b=\"1\">nbsp</a>"
+  ],
+  [
+   "<div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>deep</div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>",
+   "<div>div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;deep</div>"
+  ]
+ ],
+ "xml": [
+  [
+   "<p>one<p>two<div>three</div>",
+   "<p>one<p>two<div>three</div></p></p>"
+  ],
+  [
+   "<ul><li>a<li>b</ul><li>c",
+   "<ul><li>a<li>b</li></li></ul><li>c</li>"
+  ],
+  [
+   "<a href=\"x\" HREF='y' data-x=1 disabled>t</a>",
+   "<a href=\"y\" data-x=\"1\" disabled=\"\">t</a>"
+  ],
+  [
+   "<x 2=\"b\" 1=\"a\" z=\"c\" 10=\"d\" 01=\"e\">",
+   "<x 1=\"a\" 2=\"b\" 10=\"d\" z=\"c\" 01=\"e\"></x>"
+  ],
+  [
+   "<img src=a.jpg alt=\"a > b\"><br/><hr>",
+   "<img src=\"a.jpg\" alt=\"a &gt; b\"><br></br><hr></hr></img>"
+  ],
+  [
+   "<script>if (a < b) { \"</p>\" }</script><style>p{}</STYLE ><title>A &amp; B</title><textarea>&lt;x&gt;</textarea>",
+   "<script>if (a &lt; b) { &quot;&quot; }</script><style>p{}</style><title>A &amp; B</title><textarea>&lt;x&gt;</textarea>"
+  ],
+  [
+   "<!-- c --><![CDATA[<b>raw</b>]]><!DOCTYPE html><?pi x?>after",
+   "&lt;b&gt;raw&lt;/b&gt;after"
+  ],
+  [
+   "a < b <3 <> </> <",
+   "a &lt; b &lt;3 &lt;&gt;  &lt;"
+  ],
+  [
+   "<b><i>x</b>y</i>z",
+   "<b><i>x</i></b>yz"
+  ],
+  [
+   "<div class=\"a\"><span>t</span></DIV>",
+   "<div class=\"a\"><span>t</span></div>"
+  ],
+  [
+   "<p a=\"&amp;&quot;\" b='&#65;' c=&lt; d e=>x",
+   "<p a=\"&amp;&quot;\" b=\"A\" c=\"&lt;\" d=\"\" e=\"\">x</p>"
+  ],
+  [
+   "<p a=\"unterminated>text",
+   "<p a=\"&quot;unterminated\" >text=\"\"></p>"
+  ],
+  [
+   "<tést x=\"1\">u</tést>",
+   "<tést x=\"1\">u</tést>"
+  ],
+  [
+   "<a b=\"1\">nbsp</a>",
+   "<a b=\"1\">nbsp</a>"
+  ],
+  [
+   "<div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>div>deep</div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>",
+   "<div>div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;div&gt;deep</div>"
+  ]
+ ],
+ "limits": [
+  {
+   "runs": [
+    [
+     "<b>",
+     70000
+    ]
+   ],
+   "html": true,
+   "cap": 524288,
+   "truncated": true,
+   "out": {
+    "bytes": 430073,
+    "crc32": 1436348223,
+    "head": "<b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b><b>",
+    "tail": "</b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b></b>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<i a=1 b=2>x</i>",
+     30000
+    ]
+   ],
+   "html": false,
+   "cap": 524288,
+   "truncated": false,
+   "out": {
+    "bytes": 524280,
+    "crc32": 2879231304,
+    "head": "<i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i>",
+    "tail": "<i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i><i a=\"1\" b=\"2\">x</i>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<p",
+     1
+    ],
+    [
+     " a=1",
+     70
+    ],
+    [
+     ">",
+     1
+    ],
+    [
+     "<q a=1>",
+     1100
+    ]
+   ],
+   "html": true,
+   "cap": 524288,
+   "truncated": false,
+   "out": {
+    "bytes": 14313,
+    "crc32": 680667372,
+    "head": "<p a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q a=\"1\"><q ",
+    "tail": "</q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></q></p>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<x",
+     1
+    ],
+    [
+     " k=v",
+     64
+    ],
+    [
+     ">t</x>",
+     1
+    ],
+    [
+     "<y",
+     1100
+    ],
+    [
+     " z=\"&amp;\"",
+     64
+    ],
+    [
+     "/>",
+     1100
+    ]
+   ],
+   "html": false,
+   "cap": 524288,
+   "truncated": false,
+   "out": {
+    "bytes": 9922,
+    "crc32": 3922378995,
+    "head": "<x k=\"v\">t</x><y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y<y",
+    "tail": "/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;/&gt;"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<p>a &amp; b</p>",
+     2000
+    ]
+   ],
+   "html": true,
+   "cap": 1000,
+   "truncated": false,
+   "out": {
+    "bytes": 1000,
+    "crc32": 833124588,
+    "head": "<p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a &am",
+    "tail": "<p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a &amp; b</p><p>a</p>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<p><b>é€",
+     3
+    ],
+    [
+     "</b></p>",
+     3
+    ]
+   ],
+   "html": true,
+   "cap": 23,
+   "truncated": false,
+   "out": {
+    "bytes": 19,
+    "crc32": 1865761043,
+    "head": "<p><b>é€</b></p>",
+    "tail": "<p><b>é€</b></p>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<div>",
+     300
+    ],
+    [
+     "&lt;",
+     200000
+    ],
+    [
+     "</div>",
+     300
+    ]
+   ],
+   "html": true,
+   "cap": 524288,
+   "truncated": false,
+   "out": {
+    "bytes": 524288,
+    "crc32": 3358402604,
+    "head": "<div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div><div>",
+    "tail": "</div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>"
+   }
+  },
+  {
+   "runs": [
+    [
+     "<a>",
+     256
+    ],
+    [
+     "</zz>",
+     200000
+    ]
+   ],
+   "html": true,
+   "cap": 524288,
+   "truncated": false,
+   "out": {
+    "bytes": 1792,
+    "crc32": 3202627031,
+    "head": "<a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a><a>",
+    "tail": "</a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a></a>"
+   }
+  }
+ ]
+}

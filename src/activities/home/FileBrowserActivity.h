@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "activities/UiListActivity.h"
@@ -13,12 +14,16 @@ class FileBrowserActivity final : public UiListActivity {
   // PickFolder (organiser builds): folders only, with a "Move here" row that returns the folder.
   // PickImport (organiser builds): folders and .vcf/.ics files; a file returns its path, and an
   // "Import this folder" row returns the folder (a Joplin export).
+  // PickOpml (news builds): folders and .opml/.xml files; a file returns its path.
   enum class Mode {
     Books,
     PickFirmware,
 #if CROSSPDA_PIM
     PickFolder,
     PickImport,
+#endif
+#if CROSSPDA_NEWS
+    PickOpml,
 #endif
   };
 
@@ -45,7 +50,22 @@ class FileBrowserActivity final : public UiListActivity {
   bool moveHereEnabled() const {
     return mode == Mode::PickImport ? basepath != "/" : copying || basepath != moveSource;
   }
-  bool picksFolder() const { return mode == Mode::PickFolder || mode == Mode::PickImport; }
+  bool picksFolder() const { return mode == Mode::PickFolder || picksFile(); }
+  // The first row chooses the folder shown (Move, Copy, Export to here).
+  bool showsMoveHere() const {
+#if CROSSPDA_NEWS
+    if (mode == Mode::PickOpml) return false;  // an OPML file, never a folder
+#endif
+    return picksFolder();
+  }
+  // A file to import: a tap on one returns its path.
+  bool picksFile() const {
+#if CROSSPDA_NEWS
+    if (mode == Mode::PickOpml) return true;
+#endif
+    return mode == Mode::PickImport;
+  }
+  bool importable(std::string_view filename) const;
   const char* moveHereLabel() const;
   std::string moveSource;  // PickFolder: the file's own folder, which can't be chosen for Move
   bool copying = false;    // PickFolder: choosing for Copy

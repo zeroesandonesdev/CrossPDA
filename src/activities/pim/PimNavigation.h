@@ -54,6 +54,8 @@ class PimNavigation {
     kScreenHighlights = 34,      // the books with highlights
     kScreenBookHighlights = 35,  // anchor.time: HighlightsScreen::bookKey(), the book
     kScreenHighlight = 36,       // item: pim::ui::highlightRef(), the highlight
+    kScreenNews = 37,            // the feeds (news builds)
+    kScreenNewsArticles = 38,    // anchor.time: NewsArticlesScreen::feedAnchor(), the feed or All
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group

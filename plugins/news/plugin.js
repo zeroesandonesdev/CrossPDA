@@ -210,12 +210,15 @@ CrossPoint.registerPlugin(async (container, api) => {
     const parsed = core.parseFeed(await getFeed(feed), feed.url);
     const dir = await ensureDir(await ensureDir('/', NEWS_ROOT.slice(1)), feed.folder);
     const index = await readIndex(dir, feed.url);
-    const fresh = core.newItems(index, parsed.items);
+    const unseen = core.newItems(index, parsed.items);
+    // The index holds at most MAX_INDEX_ENTRIES; what doesn't fit waits.
+    const fresh = unseen.slice(0, core.makeRoom(index, unseen.length));
+    const full = fresh.length < unseen.length;
     const now = new Date().toISOString();
     // Never more new ones than the feed keeps; the rest are noted, not fetched.
     const take = feeds.keep ? fresh.slice(0, feeds.keep) : fresh;
     for (const item of feeds.keep ? fresh.slice(feeds.keep) : []) core.recordSkipped(index, item, now);
-    const taken = new Set((await listDir(dir)).map((f) => f.name));
+    const taken = new Set(core.takenNames(index, (await listDir(dir)).map((f) => f.name)));
     let added = 0;
     let removed = 0;
     try {
@@ -251,7 +254,7 @@ CrossPoint.registerPlugin(async (container, api) => {
       // Whatever happened, the articles already saved are in the index.
       await writeIndex(dir, index);
     }
-    return { added, removed, latest: core.latestTitles(index).slice(0, 10) };
+    return { added, removed, full, latest: core.latestTitles(index).slice(0, 10) };
   }
 
   // One refresh at a time across pages: a lock file with its start time and
@@ -295,6 +298,10 @@ CrossPoint.registerPlugin(async (container, api) => {
             summary.added += r.added;
             status.latest[feed.url] = r.latest;
             report(feed.name + ': ' + r.added + ' new' + (r.removed ? ', ' + r.removed + ' old removed' : ''));
+            if (r.full) {
+              summary.failed.push(feed.name + ': index full');
+              report(feed.name + ': index full (' + core.MAX_INDEX_ENTRIES + ' entries); keep fewer articles');
+            }
           } catch (e) {
             summary.failed.push(feed.name + ': ' + (e.message || e));
             report(feed.name + ': failed (' + (e.message || e) + ')');
@@ -367,7 +374,8 @@ CrossPoint.registerPlugin(async (container, api) => {
     saveBtn.textContent = 'Add feed';
   }
   const saveBtn = el('button', { type: 'button', text: 'Add feed', on: { click: async () => {
-    const feed = { name: form.name.value.trim(), url: form.url.value.trim(), user: form.user.value,
+    // FORMAT.md: ASCII whitespace only, as every reader of feeds.json collapses it.
+    const feed = { name: core.clean(form.name.value), url: core.clean(form.url.value), user: form.user.value,
       password: form.password.value, fullText: form.fullText.checked };
     if (!/^https?:\/\//i.test(feed.url)) { alert('The feed address must start with http:// or https://'); return; }
     if (editing >= 0) {

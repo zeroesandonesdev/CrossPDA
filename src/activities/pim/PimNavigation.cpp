@@ -31,6 +31,10 @@
 #include "WeatherPlacesScreen.h"
 #include "WeatherScreen.h"
 #include "activities/ActivityManager.h"
+#if CROSSPDA_NEWS
+#include "activities/news/NewsArticlesScreen.h"
+#include "activities/news/NewsFeedsScreen.h"
+#endif
 
 namespace {
 
@@ -146,6 +150,12 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<CalendarScreen>(renderer, mappedInput, static_cast<uint32_t>(entry.anchor.time));
     case PimNavigation::kScreenSearch:
       return std::make_unique<SearchResultsScreen>(renderer, mappedInput, entry.app);
+#if CROSSPDA_NEWS
+    case PimNavigation::kScreenNews:
+      return std::make_unique<NewsFeedsScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenNewsArticles:
+      return std::make_unique<NewsArticlesScreen>(renderer, mappedInput, entry.anchor.time);
+#endif
     case PimNavigation::kScreenLauncher:
       return std::make_unique<LauncherScreen>(
           renderer, mappedInput,

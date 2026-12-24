@@ -113,6 +113,7 @@ enum class SettingRow : uint8_t {
   LauncherSettings,
   LauncherSync,
   LauncherFiles,
+  LauncherNews,
   // Organiser page: notes, contacts and calendars from files, and notes as
   // files (specs pim-import, pim-export). Each opens its screens.
   Import,
@@ -155,14 +156,13 @@ inline AgendaKind kindOfRow(const SettingRow row) {
 inline SettingRow rowOfKind(const AgendaKind kind) {
   return static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::CategoriesTasks) + static_cast<uint8_t>(kind));
 }
-static_assert(static_cast<uint8_t>(SettingRow::LauncherFiles) - static_cast<uint8_t>(SettingRow::LauncherCalendar) +
-                      1 ==
+static_assert(static_cast<uint8_t>(SettingRow::LauncherNews) - static_cast<uint8_t>(SettingRow::LauncherCalendar) + 1 ==
                   kLauncherAppCount,
               "a Launcher row per app");
-static_assert(kLauncherAppCount <= kMaxSettingRows, "the Launcher page lists every app");
+static_assert(kLauncherAppCount - 1 <= kMaxSettingRows, "the Launcher page lists every app but Sync");
 // A Launcher row's app, and back.
 inline bool isLauncherAppRow(const SettingRow row) {
-  return row >= SettingRow::LauncherCalendar && row <= SettingRow::LauncherFiles;
+  return row >= SettingRow::LauncherCalendar && row <= SettingRow::LauncherNews;
 }
 inline LauncherApp appOfRow(const SettingRow row) {
   return static_cast<LauncherApp>(static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::LauncherCalendar));

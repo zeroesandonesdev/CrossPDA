@@ -65,6 +65,10 @@
 #include "activities/pim/PimService.h"
 #include "activities/pim/PimWakeBoot.h"
 #include "activities/pim/PimWeatherFetch.h"
+#if CROSSPDA_NEWS
+#include "activities/news/NewsFetch.h"
+#include "activities/news/NewsShelf.h"
+#endif
 #endif
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -638,7 +642,15 @@ void enterDeepSleep(bool fromTimeout = false) {
 #if CROSSPDA_PIM
   // A weather job from the places screen is cancelled first. If it does not
   // end in time, this sleep makes no requests alongside it.
-  const bool allowNetwork = pim_weather::stopJob(5000) && bluetoothStopped;
+#if CROSSPDA_NEWS
+  // A News refresh too: it stops at its next check (reads time out in 10 s).
+  const bool newsStopped = news_fetch::stop(12000);
+  // Read marks of articles opened during a refresh.
+  if (newsStopped) news_shelf::savePendingMarks();
+#else
+  const bool newsStopped = true;
+#endif
+  const bool allowNetwork = pim_weather::stopJob(5000) && newsStopped && bluetoothStopped;
 #else
   const bool allowNetwork = bluetoothStopped;
 #endif
@@ -685,6 +697,16 @@ void enterDeepSleep(bool fromTimeout = false) {
   if (allowNetwork && pim_weather::sleepFetchDue() && joinWifiForSleep(false, &pim_weather::jobExpired)) {
     pim_weather::fetchAtSleep();
   }
+#if CROSSPDA_NEWS
+  // Feeds, when Refresh at sleep is due, within 60 seconds, joining included.
+  if (allowNetwork && news_fetch::sleepRefreshDue()) {
+    if (joinWifiForSleep(false, &news_fetch::sleepExpired)) {
+      news_fetch::refreshAtSleep();
+    } else {
+      LOG_INF("SLP", "News refresh at sleep skipped: no Wi-Fi");
+    }
+  }
+#endif
 #endif
 
   // Tear down WiFi so the modem power domain isn't held alive across deep sleep.

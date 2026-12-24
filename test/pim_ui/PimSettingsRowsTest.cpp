@@ -362,16 +362,17 @@ TEST(PimSettingsRows, CalendarHours) {
 }
 
 // Organiser > Launcher lists every app in the Launcher's order, the hidden
-// ones last (design D40).
+// ones last (design D40); Sync, with no partner yet, not at all.
 TEST(PimSettingsRows, LauncherRowsFollowTheOrder) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
-  ASSERT_EQ(settingRows(SettingsPage::Launcher, settings, rows), kLauncherAppCount);
+  ASSERT_EQ(settingRows(SettingsPage::Launcher, settings, rows), kLauncherAppCount - 1u);
   EXPECT_EQ(rows[0], SettingRow::LauncherCalendar);
-  EXPECT_EQ(rows[11], SettingRow::LauncherFiles);
+  EXPECT_EQ(rows[10], SettingRow::LauncherFiles);
+  EXPECT_EQ(rows[11], SettingRow::LauncherNews);
   ASSERT_TRUE(showApp(settings.navigation.launcher, LauncherApp::Calendar, false));
   ASSERT_TRUE(moveApp(settings.navigation.launcher, LauncherApp::Notes, -1));
-  ASSERT_EQ(settingRows(SettingsPage::Launcher, settings, rows), kLauncherAppCount);
+  ASSERT_EQ(settingRows(SettingsPage::Launcher, settings, rows), kLauncherAppCount - 1u);
   EXPECT_EQ(rows[0], SettingRow::LauncherContacts);
   EXPECT_EQ(rows[1], SettingRow::LauncherNotes);
   EXPECT_EQ(rows[2], SettingRow::LauncherTasks);

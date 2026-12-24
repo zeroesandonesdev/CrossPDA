@@ -166,6 +166,7 @@ const char* labelOf(const SettingRow row) {
     case SettingRow::LauncherSettings:
     case SettingRow::LauncherSync:
     case SettingRow::LauncherFiles:
+    case SettingRow::LauncherNews:
       return LauncherScreen::appName(pim::ui::appOfRow(row));
     case SettingRow::Import:
       return tr(STR_PIM_IMPORT);

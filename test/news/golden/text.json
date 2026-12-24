@@ -1,0 +1,918 @@
+{
+ "clean": [
+  [
+   "",
+   ""
+  ],
+  [
+   " ",
+   ""
+  ],
+  [
+   "a",
+   "a"
+  ],
+  [
+   " a  \t\nb ",
+   "a  b"
+  ],
+  [
+   "\f\rx\u000by  z ",
+   "x\u000by z "
+  ],
+  [
+   "one  two\t\tthree",
+   "one two three"
+  ],
+  [
+   "ÉA",
+   "ÉA"
+  ],
+  [
+   "ABC def",
+   "ABC def"
+  ],
+  [
+   "Café € 😀",
+   "Café € 😀"
+  ],
+  [
+   "a & b < c > d \" e ' f",
+   "a & b < c > d \" e ' f"
+  ],
+  [
+   "ctl\u0001\b\u000b\f\u000e\u001f\t\n\rend",
+   "ctl\u0001\b\u000b \u000e\u001f end"
+  ],
+  [
+   "bad ￾ and ￿",
+   "bad ￾ and ￿"
+  ],
+  [
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;",
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;"
+  ],
+  [
+   "&AMP; &Eacute; &euro; &unknown; &x;",
+   "&AMP; &Eacute; &euro; &unknown; &x;"
+  ],
+  [
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456789; &#1234567890;",
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456789; &#1234567890;"
+  ],
+  [
+   "&#x; &#; & amp; &amp",
+   "&#x; &#; & amp; &amp"
+  ],
+  [
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;",
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;"
+  ],
+  [
+   "&#x0000041; &#x123456789;",
+   "&#x0000041; &#x123456789;"
+  ],
+  [
+   "　trim ",
+   "　trim "
+  ],
+  [
+   "﻿ x ﻿",
+   "﻿ x ﻿"
+  ],
+  [
+   "con",
+   "con"
+  ],
+  [
+   "COM1.txt",
+   "COM1.txt"
+  ],
+  [
+   "lpt9",
+   "lpt9"
+  ],
+  [
+   "com0",
+   "com0"
+  ],
+  [
+   "aux.tar.gz",
+   "aux.tar.gz"
+  ],
+  [
+   "Console",
+   "Console"
+  ],
+  [
+   " .. hidden . ",
+   ".. hidden ."
+  ],
+  [
+   "a/b\\c:d*e?f\"g<h>i|j",
+   "a/b\\c:d*e?f\"g<h>i|j"
+  ],
+  [
+   "...",
+   "..."
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  [
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé"
+  ],
+  [
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd",
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd"
+  ]
+ ],
+ "fold": [
+  [
+   "",
+   ""
+  ],
+  [
+   " ",
+   " "
+  ],
+  [
+   "a",
+   "a"
+  ],
+  [
+   " a  \t\nb ",
+   " a  \t\nb "
+  ],
+  [
+   "\f\rx\u000by  z ",
+   "\f\rx\u000by  z "
+  ],
+  [
+   "one  two\t\tthree",
+   "one  two\t\tthree"
+  ],
+  [
+   "ÉA",
+   "Éa"
+  ],
+  [
+   "ABC def",
+   "abc def"
+  ],
+  [
+   "Café € 😀",
+   "café € 😀"
+  ],
+  [
+   "a & b < c > d \" e ' f",
+   "a & b < c > d \" e ' f"
+  ],
+  [
+   "ctl\u0001\b\u000b\f\u000e\u001f\t\n\rend",
+   "ctl\u0001\b\u000b\f\u000e\u001f\t\n\rend"
+  ],
+  [
+   "bad ￾ and ￿",
+   "bad ￾ and ￿"
+  ],
+  [
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;",
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;"
+  ],
+  [
+   "&AMP; &Eacute; &euro; &unknown; &x;",
+   "&amp; &eacute; &euro; &unknown; &x;"
+  ],
+  [
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456789; &#1234567890;",
+   "&#65; &#x41; &#x41; &#0; &#x110000; &#xd800; &#1114111; &#123456789; &#1234567890;"
+  ],
+  [
+   "&#x; &#; & amp; &amp",
+   "&#x; &#; & amp; &amp"
+  ],
+  [
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;",
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;"
+  ],
+  [
+   "&#x0000041; &#x123456789;",
+   "&#x0000041; &#x123456789;"
+  ],
+  [
+   "　trim ",
+   "　trim "
+  ],
+  [
+   "﻿ x ﻿",
+   "﻿ x ﻿"
+  ],
+  [
+   "con",
+   "con"
+  ],
+  [
+   "COM1.txt",
+   "com1.txt"
+  ],
+  [
+   "lpt9",
+   "lpt9"
+  ],
+  [
+   "com0",
+   "com0"
+  ],
+  [
+   "aux.tar.gz",
+   "aux.tar.gz"
+  ],
+  [
+   "Console",
+   "console"
+  ],
+  [
+   " .. hidden . ",
+   " .. hidden . "
+  ],
+  [
+   "a/b\\c:d*e?f\"g<h>i|j",
+   "a/b\\c:d*e?f\"g<h>i|j"
+  ],
+  [
+   "...",
+   "..."
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  [
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé"
+  ],
+  [
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd",
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd"
+  ]
+ ],
+ "escapeXml": [
+  [
+   "",
+   ""
+  ],
+  [
+   " ",
+   " "
+  ],
+  [
+   "a",
+   "a"
+  ],
+  [
+   " a  \t\nb ",
+   " a  \t\nb "
+  ],
+  [
+   "\f\rx\u000by  z ",
+   "\rxy  z "
+  ],
+  [
+   "one  two\t\tthree",
+   "one  two\t\tthree"
+  ],
+  [
+   "ÉA",
+   "ÉA"
+  ],
+  [
+   "ABC def",
+   "ABC def"
+  ],
+  [
+   "Café € 😀",
+   "Café € 😀"
+  ],
+  [
+   "a & b < c > d \" e ' f",
+   "a &amp; b &lt; c &gt; d &quot; e &apos; f"
+  ],
+  [
+   "ctl\u0001\b\u000b\f\u000e\u001f\t\n\rend",
+   "ctl\t\n\rend"
+  ],
+  [
+   "bad ￾ and ￿",
+   "bad  and "
+  ],
+  [
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;",
+   "&amp;amp;&amp;lt;&amp;gt;&amp;quot;&amp;apos;&amp;nbsp;&amp;hellip;&amp;mdash;&amp;ndash;"
+  ],
+  [
+   "&AMP; &Eacute; &euro; &unknown; &x;",
+   "&amp;AMP; &amp;Eacute; &amp;euro; &amp;unknown; &amp;x;"
+  ],
+  [
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456789; &#1234567890;",
+   "&amp;#65; &amp;#x41; &amp;#X41; &amp;#0; &amp;#x110000; &amp;#xD800; &amp;#1114111; &amp;#123456789; &amp;#1234567890;"
+  ],
+  [
+   "&#x; &#; & amp; &amp",
+   "&amp;#x; &amp;#; &amp; amp; &amp;amp"
+  ],
+  [
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;",
+   "&amp;a1234567890123456789012345678901; &amp;a12345678901234567890123456789012;"
+  ],
+  [
+   "&#x0000041; &#x123456789;",
+   "&amp;#x0000041; &amp;#x123456789;"
+  ],
+  [
+   "　trim ",
+   "　trim "
+  ],
+  [
+   "﻿ x ﻿",
+   "﻿ x ﻿"
+  ],
+  [
+   "con",
+   "con"
+  ],
+  [
+   "COM1.txt",
+   "COM1.txt"
+  ],
+  [
+   "lpt9",
+   "lpt9"
+  ],
+  [
+   "com0",
+   "com0"
+  ],
+  [
+   "aux.tar.gz",
+   "aux.tar.gz"
+  ],
+  [
+   "Console",
+   "Console"
+  ],
+  [
+   " .. hidden . ",
+   " .. hidden . "
+  ],
+  [
+   "a/b\\c:d*e?f\"g<h>i|j",
+   "a/b\\c:d*e?f&quot;g&lt;h&gt;i|j"
+  ],
+  [
+   "...",
+   "..."
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  [
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé"
+  ],
+  [
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd",
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd"
+  ]
+ ],
+ "decodeEntities": [
+  [
+   "",
+   ""
+  ],
+  [
+   " ",
+   " "
+  ],
+  [
+   "a",
+   "a"
+  ],
+  [
+   " a  \t\nb ",
+   " a  \t\nb "
+  ],
+  [
+   "\f\rx\u000by  z ",
+   "\f\rx\u000by  z "
+  ],
+  [
+   "one  two\t\tthree",
+   "one  two\t\tthree"
+  ],
+  [
+   "ÉA",
+   "ÉA"
+  ],
+  [
+   "ABC def",
+   "ABC def"
+  ],
+  [
+   "Café € 😀",
+   "Café € 😀"
+  ],
+  [
+   "a & b < c > d \" e ' f",
+   "a & b < c > d \" e ' f"
+  ],
+  [
+   "ctl\u0001\b\u000b\f\u000e\u001f\t\n\rend",
+   "ctl\u0001\b\u000b\f\u000e\u001f\t\n\rend"
+  ],
+  [
+   "bad ￾ and ￿",
+   "bad ￾ and ￿"
+  ],
+  [
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;",
+   "&<>\"' …—–"
+  ],
+  [
+   "&AMP; &Eacute; &euro; &unknown; &x;",
+   "& é € &unknown; &x;"
+  ],
+  [
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456789; &#1234567890;",
+   "A A A � � � 􏿿 � &#1234567890;"
+  ],
+  [
+   "&#x; &#; & amp; &amp",
+   "&#x; &#; & amp; &amp"
+  ],
+  [
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;",
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;"
+  ],
+  [
+   "&#x0000041; &#x123456789;",
+   "A &#x123456789;"
+  ],
+  [
+   "　trim ",
+   "　trim "
+  ],
+  [
+   "﻿ x ﻿",
+   "﻿ x ﻿"
+  ],
+  [
+   "con",
+   "con"
+  ],
+  [
+   "COM1.txt",
+   "COM1.txt"
+  ],
+  [
+   "lpt9",
+   "lpt9"
+  ],
+  [
+   "com0",
+   "com0"
+  ],
+  [
+   "aux.tar.gz",
+   "aux.tar.gz"
+  ],
+  [
+   "Console",
+   "Console"
+  ],
+  [
+   " .. hidden . ",
+   " .. hidden . "
+  ],
+  [
+   "a/b\\c:d*e?f\"g<h>i|j",
+   "a/b\\c:d*e?f\"g<h>i|j"
+  ],
+  [
+   "...",
+   "..."
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  [
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé"
+  ],
+  [
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd",
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd"
+  ]
+ ],
+ "safeName": [
+  [
+   "",
+   "Untitled",
+   "Untitled"
+  ],
+  [
+   " ",
+   "Untitled",
+   "Untitled"
+  ],
+  [
+   "a",
+   "a",
+   "a"
+  ],
+  [
+   " a  \t\nb ",
+   "a  b",
+   "a  b"
+  ],
+  [
+   "\f\rx\u000by  z ",
+   "x y z ",
+   "x y z "
+  ],
+  [
+   "one  two\t\tthree",
+   "one two three",
+   "one two three"
+  ],
+  [
+   "ÉA",
+   "ÉA",
+   "ÉA"
+  ],
+  [
+   "ABC def",
+   "ABC def",
+   "ABC def"
+  ],
+  [
+   "Café € 😀",
+   "Café € 😀",
+   "Café € 😀"
+  ],
+  [
+   "a & b < c > d \" e ' f",
+   "a & b c d e ' f",
+   "a & b c d e ' f"
+  ],
+  [
+   "ctl\u0001\b\u000b\f\u000e\u001f\t\n\rend",
+   "ctl end",
+   "ctl end"
+  ],
+  [
+   "bad ￾ and ￿",
+   "bad ￾ and ￿",
+   "bad ￾ and ￿"
+  ],
+  [
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;",
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;",
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;"
+  ],
+  [
+   "&AMP; &Eacute; &euro; &unknown; &x;",
+   "&AMP; &Eacute; &euro; &unknown; &x;",
+   "&AMP; &Eacute; &euro; &unknown; &x;"
+  ],
+  [
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456789; &#1234567890;",
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456789; &#123456789",
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456"
+  ],
+  [
+   "&#x; &#; & amp; &amp",
+   "&#x; &#; & amp; &amp",
+   "&#x; &#; & amp; &amp"
+  ],
+  [
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;",
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;",
+   "&a1234567890123456789012345678901; &a123456789012345678901234567"
+  ],
+  [
+   "&#x0000041; &#x123456789;",
+   "&#x0000041; &#x123456789;",
+   "&#x0000041; &#x123456789;"
+  ],
+  [
+   "　trim ",
+   "　trim ",
+   "　trim "
+  ],
+  [
+   "﻿ x ﻿",
+   "﻿ x ﻿",
+   "﻿ x ﻿"
+  ],
+  [
+   "con",
+   "_con",
+   "_con"
+  ],
+  [
+   "COM1.txt",
+   "_COM1.txt",
+   "_COM1.txt"
+  ],
+  [
+   "lpt9",
+   "_lpt9",
+   "_lpt9"
+  ],
+  [
+   "com0",
+   "com0",
+   "com0"
+  ],
+  [
+   "aux.tar.gz",
+   "_aux.tar.gz",
+   "_aux.tar.gz"
+  ],
+  [
+   "Console",
+   "Console",
+   "Console"
+  ],
+  [
+   " .. hidden . ",
+   "hidden",
+   "hidden"
+  ],
+  [
+   "a/b\\c:d*e?f\"g<h>i|j",
+   "a b c d e f g h i j",
+   "a b c d e f g h i j"
+  ],
+  [
+   "...",
+   "Untitled",
+   "Untitled"
+  ],
+  [
+   "",
+   "Untitled",
+   "Untitled"
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  [
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "éééééééééééééééééééééééééééééééééééééééé",
+   "éééééééééééééééééééééééééééééééé"
+  ],
+  [
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd",
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd",
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd"
+  ]
+ ],
+ "utf8Cut": [
+  [
+   "",
+   "",
+   ""
+  ],
+  [
+   " ",
+   " ",
+   " "
+  ],
+  [
+   "a",
+   "a",
+   "a"
+  ],
+  [
+   " a  \t\nb ",
+   " a  ",
+   " a  \t\nb "
+  ],
+  [
+   "\f\rx\u000by  z ",
+   "\f\rx\u000by",
+   "\f\rx\u000by  z "
+  ],
+  [
+   "one  two\t\tthree",
+   "one  ",
+   "one  two\t\tthree"
+  ],
+  [
+   "ÉA",
+   "ÉA",
+   "ÉA"
+  ],
+  [
+   "ABC def",
+   "ABC d",
+   "ABC def"
+  ],
+  [
+   "Café € 😀",
+   "Café",
+   "Café € 😀"
+  ],
+  [
+   "a & b < c > d \" e ' f",
+   "a & b",
+   "a & b < c > d \" e ' f"
+  ],
+  [
+   "ctl\u0001\b\u000b\f\u000e\u001f\t\n\rend",
+   "ctl\u0001\b",
+   "ctl\u0001\b\u000b\f\u000e\u001f\t\n\rend"
+  ],
+  [
+   "bad ￾ and ￿",
+   "bad ",
+   "bad ￾ and ￿"
+  ],
+  [
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;",
+   "&amp;",
+   "&amp;&lt;&gt;&quot;&apos;&nbsp;&hellip;&mdash;&ndash;"
+  ],
+  [
+   "&AMP; &Eacute; &euro; &unknown; &x;",
+   "&AMP;",
+   "&AMP; &Eacute; &euro; &unknown; &x;"
+  ],
+  [
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456789; &#1234567890;",
+   "&#65;",
+   "&#65; &#x41; &#X41; &#0; &#x110000; &#xD800; &#1114111; &#123456"
+  ],
+  [
+   "&#x; &#; & amp; &amp",
+   "&#x; ",
+   "&#x; &#; & amp; &amp"
+  ],
+  [
+   "&a1234567890123456789012345678901; &a12345678901234567890123456789012;",
+   "&a123",
+   "&a1234567890123456789012345678901; &a123456789012345678901234567"
+  ],
+  [
+   "&#x0000041; &#x123456789;",
+   "&#x00",
+   "&#x0000041; &#x123456789;"
+  ],
+  [
+   "　trim ",
+   "　tr",
+   "　trim "
+  ],
+  [
+   "﻿ x ﻿",
+   "﻿ x",
+   "﻿ x ﻿"
+  ],
+  [
+   "con",
+   "con",
+   "con"
+  ],
+  [
+   "COM1.txt",
+   "COM1.",
+   "COM1.txt"
+  ],
+  [
+   "lpt9",
+   "lpt9",
+   "lpt9"
+  ],
+  [
+   "com0",
+   "com0",
+   "com0"
+  ],
+  [
+   "aux.tar.gz",
+   "aux.t",
+   "aux.tar.gz"
+  ],
+  [
+   "Console",
+   "Conso",
+   "Console"
+  ],
+  [
+   " .. hidden . ",
+   " .. h",
+   " .. hidden . "
+  ],
+  [
+   "a/b\\c:d*e?f\"g<h>i|j",
+   "a/b\\c",
+   "a/b\\c:d*e?f\"g<h>i|j"
+  ],
+  [
+   "...",
+   "...",
+   "..."
+  ],
+  [
+   "",
+   "",
+   ""
+  ],
+  [
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "xxxxx",
+   "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  ],
+  [
+   "éééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "éé",
+   "éééééééééééééééééééééééééééééééé"
+  ],
+  [
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd",
+   "ab",
+   "ab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cdab😀cd"
+  ]
+ ],
+ "hasText": [
+  [
+   "",
+   false
+  ],
+  [
+   " ",
+   false
+  ],
+  [
+   "<p></p>",
+   false
+  ],
+  [
+   "<p> x </p>",
+   true
+  ],
+  [
+   "<<p>",
+   true
+  ],
+  [
+   "a<b",
+   true
+  ],
+  [
+   "<a<b>",
+   true
+  ],
+  [
+   "<br/>\n<hr/>",
+   false
+  ],
+  [
+   "&nbsp;",
+   true
+  ],
+  [
+   "<p> </p>",
+   true
+  ],
+  [
+   "<xxxxxxxxxx>",
+   false
+  ]
+ ]
+}

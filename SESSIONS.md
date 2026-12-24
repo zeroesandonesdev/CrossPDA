@@ -2,6 +2,18 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-24 (built-in News app: news-reader 1.2-4.1)
+
+- Owner: "progress until you've completed the news app" (groups 1.2-3.2 and 4.1; commits still need approval). 4.2-4.3 wait for the battery measurement.
+- Built `lib/News/` (port of the plugin's logic to C++: feeds, extraction, EPUB writer, dates, URLs/punycode, shared files, refresh pipeline, library edits) and `src/activities/news/` (worker task, shelf, Feeds/Articles screens, status line), under `CROSSPDA_NEWS` (added to `[crosspda]`). Golden tests check the app writes the same files as the plugin, under three time zones. Launcher gains News (id 12); Sync is hidden so it fits on page one. OPML import uses a new file-browser pick mode (PIM-only code).
+- 4.1: Refresh at sleep (Off / 1-24 h) in the feed long-press menu, stored in an app-only `/plugins/news/app.json`; runs after weather in `enterDeepSleep()`, news step capped at 60 s. Why app.json, not feeds.json: the plugin can't use the setting and would only carry it.
+- Reviews (lib, refresh, screens, shared code, sleep path) found and fixed, among others: OOM aborts, zip limits, JS dates read as local time, EPUBs written to their final name, feeds.json lost on a power cut, ArduinoJson slot limit, sleep not stopping a refresh, weather and news sharing the radio; screens out of step with the card after a failed change, reader caches left behind for deleted articles, an open article deletable by a refresh (now opening is refused while busy), read marks lost (now queued, retried, saved before sleep), double index parsing, feed anchor by position, clear-text password (now the masked keyboard); sleep refresh trying Wi-Fi every sleep after a failure (now needs a feed, waits an hour after any try) and counting a run that fetched nothing; an abandoned worker writing during sleep shutdown (now refuses writes).
+- The emulator link (MSVC) found a duplicate `news::isHttpUrl` the GCC build had accepted; fixed.
+- **Default build changed:** `gen_i18n.py` built `CHARACTER_SETS` from every string, so gated organiser/News text changed X4 bytes. Offered with options: drop the unused array (−4,544 B) or build it per gate (+48 B). Owner chose per gate: default 5,454,749 → 5,454,797 B, RAM unchanged.
+- Owner choices (asked with options): News alone on Launcher page two with Sync greyed on page one (not Sync hidden); Keep stays one value for all feeds. Settings > Launcher can't show 13 rows (organiser lists don't scroll), so Sync, which has nothing to set yet, is left off it and moves skip it.
+- Checks: ctest 2,140/2,140 (usual skip), i18n gates OK, clipping OK, Node 34/34, `openspec validate news-reader` OK. Builds: default 5,454,797; x4pro 6,182,238 (94.3%, RAM 116,220); x4pro-gh_release 6,129,210. Emulator: Launcher tile, unread counts, open article and return marks it read, Keep, Refresh with no Wi-Fi shows an inline line, OPML "3 feeds found, 2 added", Refresh at sleep popup saves app.json, Remove-and-delete removes only that feed's folder; Launcher page one ends Settings, Sync (greyed), Files and page two holds News; Settings > Launcher lists 12 rows ending Files, News. Not run: any real fetch (no Wi-Fi in the emulator) and all device checks (HANDOVER items 23-24).
+- Committed and pushed with the owner's approval. Follow-ups: gen_icons regeneration for the News icon, plugin README not rewritten after app edits, web server/Wi-Fi screens don't stop a refresh, sleep-setting note truncated on its popup.
+
 ## 2026-12-24 (News reader started: the News plugin, group 0)
 
 - 10.4 and the sample-data commands committed and pushed as 2a799557 (owner approved).

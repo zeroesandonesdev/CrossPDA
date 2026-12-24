@@ -19,6 +19,18 @@
   const INDEX_NAME = 'news-index.json';
   const MAX_DEPTH = 256;          // deeper elements are flattened into their parent
   const MAX_REMOVED_ENTRIES = 2000;  // "removed" index entries kept for de-duplication
+  const MAX_INDEX_ENTRIES = 2500;    // entries in one index (the app's JSON reader has a fixed slot count)
+  // Limits that keep a hostile feed or page within the device's memory
+  // (FORMAT.md "Limits"); the firmware app applies the same ones.
+  const MAX_NODES = 65536;        // elements and texts in one parse
+  const MAX_ELEMENTS = MAX_NODES - 4096;
+  const MAX_ATTRS = 65536;        // attributes in one parse
+  const MAX_ELEMENT_ATTRS = 64;   // attributes kept per element
+  const MAX_ITEMS = 200;          // items read from one feed
+  const FIELD_MAX_BYTES = 2048;   // GUID, link, title, author, feed title and language
+  const ITEMS_HTML_CAP = 1024 * 1024;  // summaries and contents of one feed, together
+  const OUTPUT_CAP = 512 * 1024;  // markup written by serializing or sanitizing
+  const FALLBACK_MAX_BYTES = 65536;
 
   class FormatError extends Error {}
 
@@ -57,20 +69,41 @@
 
   function parseAttrs(s) {
     const attrs = Object.create(null);
+    let count = 0;
     const re = /([^\s=/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
     let m;
     while ((m = re.exec(s))) {
       const v = m[2] !== undefined ? m[2] : m[3] !== undefined ? m[3] : m[4] !== undefined ? m[4] : '';
-      attrs[m[1].toLowerCase()] = decodeEntities(v);
+      const key = asciiLower(m[1]);
+      if (!(key in attrs)) {
+        if (count >= MAX_ELEMENT_ATTRS) continue;
+        count++;
+      }
+      attrs[key] = decodeEntities(v);
     }
     return attrs;
   }
+  // Tag and attribute names are case-folded as ASCII only.
+  const asciiLower = (s) => s.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
+  // Past MAX_ELEMENTS nodes or MAX_ATTRS attributes the parse is cut: later
+  // tags are skipped and their text joins the text before it where it can;
+  // `doc.truncated` says so.
   function parseMarkup(src, html) {
-    const doc = { name: '#doc', attrs: Object.create(null), children: [] };
+    const doc = { name: '#doc', attrs: Object.create(null), children: [], truncated: false };
     const stack = [doc];
     const top = () => stack[stack.length - 1];
-    const addText = (t) => { if (t) top().children.push({ text: t }); };
+    let nodes = 1;
+    let attrCount = 0;
+    const addText = (t) => {
+      if (!t) return;
+      const kids = top().children;
+      const last = kids[kids.length - 1];
+      if (doc.truncated && last && last.text !== undefined) { last.text += t; return; }
+      if (nodes >= MAX_NODES) { doc.truncated = true; return; }
+      nodes++;
+      kids.push({ text: t });
+    };
     let i = 0;
     const n = src.length;
     while (i < n) {
@@ -89,7 +122,7 @@
         i = end < 0 ? n : end + 1;
       } else if (src[lt + 1] === '/') {
         const end = src.indexOf('>', lt);
-        const name = src.slice(lt + 2, end < 0 ? n : end).trim().toLowerCase();
+        const name = asciiLower(src.slice(lt + 2, end < 0 ? n : end).trim());
         i = end < 0 ? n : end + 1;
         // The stack is at most MAX_DEPTH deep, so this scan is bounded.
         for (let k = stack.length - 1; k > 0; k--) {
@@ -108,13 +141,26 @@
         const body = src.slice(lt + 1, j);
         i = j + 1;
         const m = /^([^\s/>]+)/.exec(body);
-        const name = m[1].toLowerCase();
+        const name = asciiLower(m[1]);
         const selfClose = body.endsWith('/');
-        const el = { name, attrs: parseAttrs(body.slice(m[1].length, selfClose ? -1 : undefined)), children: [] };
-        // HTML's implied ends: a block closes an open <p>, an <li> the last <li>.
-        if (html && AUTO_CLOSE_P.has(name) && top().name === 'p') stack.pop();
-        if (html && name === 'li' && top().name === 'li') stack.pop();
-        top().children.push(el);
+        let el = null;
+        if (!doc.truncated && nodes < MAX_ELEMENTS) {
+          el = { name, attrs: parseAttrs(body.slice(m[1].length, selfClose ? -1 : undefined)), children: [] };
+          nodes++;
+          const keys = Object.keys(el.attrs);
+          const room = MAX_ATTRS - attrCount;
+          if (keys.length > room) {
+            for (const k of keys.slice(room)) delete el.attrs[k];
+            doc.truncated = true;
+          }
+          attrCount += Math.min(keys.length, room);
+          // HTML's implied ends: a block closes an open <p>, an <li> the last <li>.
+          if (html && AUTO_CLOSE_P.has(name) && top().name === 'p') stack.pop();
+          if (html && name === 'li' && top().name === 'li') stack.pop();
+          top().children.push(el);
+        } else {
+          doc.truncated = true;  // the tag is skipped, its text kept
+        }
         if (selfClose || (html && VOID.has(name))) continue;
         if (html && RAW.has(name)) {
           // Case-insensitive search from here only: linear over the input.
@@ -123,12 +169,19 @@
           const found = re.exec(src);
           const close = found ? found.index : -1;
           const raw = src.slice(i, close < 0 ? n : close);
-          if (raw) el.children.push({ text: name === 'title' || name === 'textarea' ? decodeEntities(raw) : raw });
+          if (raw && el) {
+            if (nodes < MAX_NODES) {
+              nodes++;
+              el.children.push({ text: name === 'title' || name === 'textarea' ? decodeEntities(raw) : raw });
+            } else {
+              doc.truncated = true;
+            }
+          }
           const gt = close < 0 ? -1 : src.indexOf('>', close);
           i = gt < 0 ? n : gt + 1;
           continue;
         }
-        if (stack.length <= MAX_DEPTH) stack.push(el);
+        if (el && stack.length <= MAX_DEPTH) stack.push(el);
       } else {
         addText('<');
         i = lt + 1;
@@ -168,12 +221,78 @@
       // XML 1.0 forbids most control characters.
       .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '');
   }
-  function serialize(el) {
-    if (el.text !== undefined) return escapeXml(el.text);
-    const inner = el.children.map(serialize).join('');
-    if (el.name === '#doc') return inner;
-    const attrs = Object.keys(el.attrs).map((k) => ' ' + k + '="' + escapeXml(el.attrs[k]) + '"').join('');
-    return '<' + el.name + attrs + '>' + inner + '</' + el.name + '>';
+
+  // UTF-8 length of a string.
+  function utf8Len(s) {
+    let n = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c < 0x80) n += 1;
+      else if (c < 0x800) n += 2;
+      else if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && (s.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { n += 4; i++; }
+      else n += 3;
+    }
+    return n;
+  }
+
+  // Markup written up to `cap` UTF-8 bytes (FORMAT.md "Limits"). An opening
+  // tag goes in only if it and its closing tag fit, and the closing tag's
+  // bytes are counted at once; text goes in character by character while it
+  // fits. Once something doesn't fit, nothing more is written except the
+  // closing tags already counted.
+  class CappedWriter {
+    constructor(cap) { this.cap = cap; this.bytes = 0; this.full = false; this.parts = []; }
+    open(openTag, closeTag) {
+      if (this.full) return false;
+      const n = utf8Len(openTag) + utf8Len(closeTag);
+      if (this.bytes + n > this.cap) { this.full = true; return false; }
+      this.bytes += n;
+      this.parts.push(openTag);
+      return true;
+    }
+    close(closeTag) { this.parts.push(closeTag); }
+    text(s) {
+      if (this.full) return;
+      const e = escapeXml(s);
+      const n = utf8Len(e);
+      if (this.bytes + n <= this.cap) { this.bytes += n; this.parts.push(e); return; }
+      // Whole characters while they fit, each escaped as escapeXml does.
+      let out = '';
+      for (const ch of s) {
+        const ce = escapeXml(ch);
+        const cn = utf8Len(ce);
+        if (this.bytes + cn > this.cap) break;
+        this.bytes += cn;
+        out += ce;
+      }
+      this.parts.push(out);
+      this.full = true;
+    }
+    toString() { return this.parts.join(''); }
+  }
+
+  // The markup of each child of `el`, joined, up to `cap` bytes.
+  function serializeChildren(el, cap) {
+    const w = new CappedWriter(cap);
+    const walk = (node) => {
+      for (const c of node.children) {
+        if (w.full) return;
+        if (c.text !== undefined) { w.text(c.text); continue; }
+        const attrs = Object.keys(c.attrs).map((k) => ' ' + k + '="' + escapeXml(c.attrs[k]) + '"').join('');
+        const closeTag = '</' + c.name + '>';
+        if (!w.open('<' + c.name + attrs + '>', closeTag)) return;
+        walk(c);
+        w.close(closeTag);
+      }
+    };
+    walk(el);
+    return w.toString();
+  }
+  // escapeXml(s) up to `cap` bytes, cut between characters.
+  function escapeCapped(s, cap) {
+    const w = new CappedWriter(cap);
+    w.text(s);
+    return w.toString();
   }
 
   // --- charsets ----------------------------------------------------------------
@@ -188,29 +307,85 @@
     const meta = /<meta[^>]+charset\s*=\s*["']?([\w.:-]+)/i.exec(s);
     return meta ? meta[1].toLowerCase() : '';
   }
-  const isUtf8 = (label) => !label || label === 'utf-8' || label === 'utf8';
+  // The charsets both the plugin and the app decode (FORMAT.md "Charset");
+  // any other label is read as UTF-8.
+  const CP1252_LABELS = ['ansi_x3.4-1968', 'ascii', 'cp1252', 'cp819', 'csisolatin1', 'ibm819', 'iso-8859-1',
+    'iso-ir-100', 'iso8859-1', 'iso88591', 'iso_8859-1', 'iso_8859-1:1987', 'l1', 'latin1', 'us-ascii',
+    'windows-1252', 'x-cp1252'];
+  const LATIN9_LABELS = ['csisolatin9', 'iso-8859-15', 'iso8859-15', 'iso885915', 'iso_8859-15', 'l9'];
+  const isUtf8 = (label) => !CP1252_LABELS.includes(label) && !LATIN9_LABELS.includes(label);
 
-  // Bytes to text by their declared charset (UTF-8 when none or unknown).
+  // Bytes to text by their declared charset (UTF-8 when none or unsupported).
   function decodeBytes(bytes, contentType) {
-    const head = new TextDecoder('latin1').decode(bytes.subarray(0, 2048));
+    const head = new TextDecoder('windows-1252').decode(bytes.subarray(0, 2048));
     const label = declaredCharset(head, contentType);
-    if (!isUtf8(label)) {
-      try { return new TextDecoder(label).decode(bytes); } catch (e) { /* unknown label: UTF-8 */ }
-    }
+    if (CP1252_LABELS.includes(label)) return new TextDecoder('windows-1252').decode(bytes);
+    if (LATIN9_LABELS.includes(label)) return new TextDecoder('iso-8859-15').decode(bytes);
     return new TextDecoder('utf-8').decode(bytes);
   }
 
   // --- feeds ---------------------------------------------------------------
-  // ISO 8601 UTC, or '' when unreadable. A date without a zone is UTC.
-  function isoDate(s) {
-    let v = clean(s);
-    if (!v) return '';
-    if (/^\d{4}-\d{2}-\d{2}T[\d:.]+$/.test(v)) v += 'Z';
-    else if (/^[A-Za-z]{3},? /.test(v) || /^\d{1,2} [A-Za-z]{3} \d{4}/.test(v)) {
-      if (!/([+-]\d{4}|\b(GMT|UTC|UT|Z|[ECMP][SD]T))$/i.test(v)) v += ' GMT';
+  // --- dates (FORMAT.md "Dates"): one grammar, no Date.parse, so every
+  // browser and the firmware app read a date the same way.
+  const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september',
+    'october', 'november', 'december'];
+  const ZONES = { gmt: 0, ut: 0, utc: 0, z: 0, est: -5, edt: -4, cst: -6, cdt: -5, mst: -7, mdt: -6, pst: -8, pdt: -7 };
+  const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})(?:[Tt ](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d+))?)? ?([Zz]|[+-]\d{2}(?::?\d{2})?)?)?$/;
+  const RFC_DATE = /^(?:[A-Za-z]+,? )?(\d{1,2})[ -]([A-Za-z]+)[ -](\d{4}|\d{2})(?: (\d{1,2}):(\d{2})(?::(\d{2}))?(?: ?([A-Za-z]+|[+-]\d{2}:?\d{2}))?)?$/;
+
+  function daysFromCivil(y, m, d) {
+    y -= m <= 2 ? 1 : 0;
+    const era = Math.floor(y / 400);
+    const yoe = y - era * 400;
+    const doy = Math.floor((153 * ((m + 9) % 12) + 2) / 5) + d - 1;
+    return era * 146097 + yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy - 719468;
+  }
+  const daysInMonth = (y, m) => m === 2 ? ((y % 4 === 0 && y % 100 !== 0) || y % 400 === 0 ? 29 : 28) :
+    [4, 6, 9, 11].includes(m) ? 30 : 31;
+  // A zone's offset in minutes: a name, "+hh:mm", "+hhmm" or "+hh"; NaN if unknown.
+  function zoneMinutes(z) {
+    if (!z) return 0;
+    const name = z.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(ZONES, name)) return ZONES[name] * 60;
+    const m = /^([+-])(\d{2}):?(\d{2})?$/.exec(z);
+    if (!m) return NaN;
+    const h = Number(m[2]);
+    const mi = Number(m[3] || 0);
+    if (h > 23 || mi > 59) return NaN;
+    return (m[1] === '-' ? -1 : 1) * (h * 60 + mi);
+  }
+  function composeMs(y, mo, d, h, mi, sec, ms, zone) {
+    if (mo < 1 || mo > 12 || d < 1 || d > daysInMonth(y, mo) || h > 23 || mi > 59 || sec > 59) return NaN;
+    const off = zoneMinutes(zone);
+    if (Number.isNaN(off)) return NaN;
+    return daysFromCivil(y, mo, d) * 86400000 + ((h * 60 + mi) * 60 + sec) * 1000 + ms - off * 60000;
+  }
+  // Milliseconds since 1970 for a feed date, or NaN.
+  function parseDateMs(s) {
+    const v = clean(s);
+    if (v.length > 64) return NaN;
+    let m = ISO_DATE.exec(v);
+    if (m) {
+      if (m[8] && m[4] === undefined) return NaN;
+      const frac = m[7] ? Number((m[7] + '00').slice(0, 3)) : 0;
+      return composeMs(Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4] || 0), Number(m[5] || 0),
+        Number(m[6] || 0), frac, m[8]);
     }
-    const t = Date.parse(v);
-    return Number.isFinite(t) ? new Date(t).toISOString() : '';
+    m = RFC_DATE.exec(v);
+    if (m) {
+      const name = m[2].toLowerCase();
+      const mo = MONTHS.findIndex((full) => full === name || (name.length === 3 && full.slice(0, 3) === name)) + 1;
+      if (!mo) return NaN;
+      let y = Number(m[3]);
+      if (m[3].length === 2) y += y < 50 ? 2000 : 1900;
+      return composeMs(y, mo, Number(m[1]), Number(m[4] || 0), Number(m[5] || 0), Number(m[6] || 0), 0, m[7]);
+    }
+    return NaN;
+  }
+  // ISO 8601 UTC with milliseconds, or '' when unreadable.
+  function isoDate(s) {
+    const t = parseDateMs(s);
+    return Number.isNaN(t) ? '' : new Date(t).toISOString();
   }
 
   function resolveUrl(href, base) {
@@ -220,58 +395,80 @@
   }
 
   // Parses RSS 2.0, RSS 1.0 (RDF) or Atom. Links resolve against `baseUrl`
-  // (the feed's address). Throws on anything else.
+  // (the feed's address). Throws on anything else. Limits (FORMAT.md):
+  // fields cut to FIELD_MAX_BYTES, at most MAX_ITEMS items, summaries and
+  // contents up to ITEMS_HTML_CAP together, and the last item dropped when
+  // the parse was cut.
   function parseFeed(xml, baseUrl) {
     const doc = parseMarkup(String(xml).replace(/^\ufeff/, ''), false);
     const rootEl = doc.children.find((c) => c.name);
     if (!rootEl) throw new Error('not a feed');
     const rootName = local(rootEl.name);
+    const field = (v) => utf8Cut(v, FIELD_MAX_BYTES);
+    // A link longer than FIELD_MAX_BYTES before resolving counts as missing.
+    const link = (href) => {
+      const h = clean(href);
+      return h && utf8Len(h) <= FIELD_MAX_BYTES ? field(resolveUrl(h, baseUrl)) : '';
+    };
+    // Item elements in order, then the limits.
+    const take = (els, read) => {
+      if (doc.truncated) els = els.slice(0, -1);
+      const items = [];
+      let html = 0;
+      for (const e of els.slice(0, MAX_ITEMS)) {
+        const item = read(e);
+        html += utf8Len(item.summaryHtml) + utf8Len(item.contentHtml);
+        if (html > ITEMS_HTML_CAP) break;
+        items.push(item);
+      }
+      return items;
+    };
     if (rootName === 'feed') {
-      const items = children(rootEl, 'entry').map((e) => {
+      // Atom's default type is text, so markup in it is shown, not used.
+      const html = (el) => !el ? '' : (el.attrs.type === 'xhtml' ? serializeChildren(el, OUTPUT_CAP) :
+        el.attrs.type === 'html' || /^text\/html/i.test(el.attrs.type || '') ? textOf(el) :
+          escapeCapped(textOf(el), OUTPUT_CAP));
+      const items = take(children(rootEl, 'entry'), (e) => {
         const links = children(e, 'link');
         const alt = links.find((l) => !l.attrs.rel || l.attrs.rel === 'alternate') || links[0];
-        const content = child(e, 'content');
-        const summary = child(e, 'summary');
-        // Atom's default type is text, so markup in it is shown, not used.
-        const html = (el) => !el ? '' : (el.attrs.type === 'xhtml' ? el.children.map(serialize).join('') :
-          el.attrs.type === 'html' || /^text\/html/i.test(el.attrs.type || '') ? textOf(el) : escapeXml(textOf(el)));
         const titleEl = child(e, 'title');
         const title = titleEl && titleEl.attrs.type === 'html' ? textOf(parseMarkup(textOf(titleEl), true)) : textOf(titleEl);
         const author = child(e, 'author');
         return {
-          guid: clean(textOf(child(e, 'id'))),
-          link: alt ? resolveUrl(alt.attrs.href, baseUrl) : '',
-          title: clean(title),
-          author: author ? clean(textOf(child(author, 'name'))) : '',
+          guid: field(clean(textOf(child(e, 'id')))),
+          link: alt ? link(alt.attrs.href) : '',
+          title: field(clean(title)),
+          author: author ? field(clean(textOf(child(author, 'name')))) : '',
           date: isoDate(textOf(child(e, 'published')) || textOf(child(e, 'updated'))),
-          summaryHtml: html(summary),
-          contentHtml: html(content),
+          summaryHtml: html(child(e, 'summary')),
+          contentHtml: html(child(e, 'content')),
         };
       });
-      return { type: 'atom', title: clean(textOf(child(rootEl, 'title'))), language: clean(rootEl.attrs['xml:lang']), items };
+      return { type: 'atom', title: field(clean(textOf(child(rootEl, 'title')))),
+        language: field(clean(rootEl.attrs['xml:lang'])), items };
     }
     if (rootName !== 'rss' && rootName !== 'rdf') throw new Error('not a feed');
     const channel = child(rootEl, 'channel') || rootEl;
     const itemEls = children(channel, 'item').concat(rootName === 'rdf' ? children(rootEl, 'item') : []);
-    const items = itemEls.map((e) => {
+    const items = take(itemEls, (e) => {
       const guidEl = child(e, 'guid');
-      const guidText = clean(textOf(guidEl));
+      const guidText = field(clean(textOf(guidEl)));
       const linkText = clean(textOf(child(e, 'link')));
-      const link = linkText ? resolveUrl(linkText, baseUrl) :
-        (guidEl && guidEl.attrs.ispermalink !== 'false' && /^https?:\/\//i.test(guidText) ? guidText : '');
+      const itemLink = linkText ? link(linkText) :
+        (guidEl && fold(guidEl.attrs.ispermalink || '') !== 'false' && /^https?:\/\//i.test(guidText) ? guidText : '');
       const encoded = e.children.find((c) => c.name === 'content:encoded');
       return {
-        guid: guidText || clean(e.attrs['rdf:about']),
-        link,
-        title: clean(textOf(child(e, 'title'))),
-        author: clean(textOf(child(e, 'creator')) || textOf(child(e, 'author'))),
+        guid: guidText || field(clean(e.attrs['rdf:about'])),
+        link: itemLink,
+        title: field(clean(textOf(child(e, 'title')))),
+        author: field(clean(textOf(child(e, 'creator')) || textOf(child(e, 'author')))),
         date: isoDate(textOf(child(e, 'pubdate')) || textOf(child(e, 'date'))),
         summaryHtml: textOf(child(e, 'description')),
         contentHtml: encoded ? textOf(encoded) : '',
       };
     });
-    return { type: rootName === 'rss' ? 'rss' : 'rdf', title: clean(textOf(child(channel, 'title'))),
-      language: clean(textOf(child(channel, 'language'))), items };
+    return { type: rootName === 'rss' ? 'rss' : 'rdf', title: field(clean(textOf(child(channel, 'title')))),
+      language: field(clean(textOf(child(channel, 'language')))), items };
   }
 
   // The index key: the GUID, else the link, else the title and date.
@@ -330,19 +527,30 @@
     return out;
   }
 
-  function serializeXhtml(el) {
-    if (el.text !== undefined) return escapeXml(el.text);
-    if (INLINE_VOID.has(el.name)) return '<' + el.name + '/>';
+  // Writes `el` as XHTML (br and hr self-closed) after `prefix`.
+  function writeXhtml(w, el, prefix) {
+    if (w.full) return;
+    if (el.text !== undefined) { w.text(el.text); return; }
+    if (INLINE_VOID.has(el.name)) { w.open(prefix + '<' + el.name + '/>', ''); return; }
     const attrs = Object.keys(el.attrs).map((k) => ' ' + k + '="' + escapeXml(el.attrs[k]) + '"').join('');
-    return '<' + el.name + attrs + '>' + el.children.map(serializeXhtml).join('') + '</' + el.name + '>';
+    const closeTag = '</' + el.name + '>';
+    if (!w.open(prefix + '<' + el.name + attrs + '>', closeTag)) return;
+    for (const c of el.children) {
+      writeXhtml(w, c, '');
+      if (w.full) break;
+    }
+    w.close(closeTag);
   }
 
+  // Safe XHTML, one block per line, at most OUTPUT_CAP bytes.
   function sanitizeHtml(html) {
     const doc = parseMarkup(String(html || ''), true);
     const body = findAll(doc, (e) => e.name === 'body')[0] || doc;
     const nodes = [];
     for (const c of body.children) sanitizeNode(c, nodes);
-    return blockify(nodes).map(serializeXhtml).join('\n');
+    const w = new CappedWriter(OUTPUT_CAP);
+    blockify(nodes).forEach((block, i) => writeXhtml(w, block, i ? '\n' : ''));
+    return w.toString();
   }
 
   // --- readable article from a page ----------------------------------------
@@ -399,7 +607,7 @@
     const doc = parseMarkup(String(pageHtml || ''), true);
     const og = findAll(doc, (e) => e.name === 'meta' && (e.attrs.property === 'og:title' || e.attrs.name === 'twitter:title'))[0];
     const titleEl = findAll(doc, (e) => e.name === 'title')[0];
-    const title = clean(og ? og.attrs.content : textOf(titleEl));
+    const title = utf8Cut(clean(og ? og.attrs.content : textOf(titleEl)), FIELD_MAX_BYTES);
     const prune = (el) => {
       el.children = el.children.filter((c) => !(c.name && DROP.has(c.name)) &&
         !(c.name && /(^|[\s_-])(comment|share|social|related|promo|advert|cookie|newsletter|sidebar|footer|menu)s?([\s_-]|$)/i
@@ -414,7 +622,7 @@
       if (!best || score > best.score) best = { el, score };
     }
     if (!best || best.score < 200) return null;
-    return { title, html: sanitizeHtml(best.el.children.map(serialize).join('')) };
+    return { title, html: sanitizeHtml(serializeChildren(best.el, OUTPUT_CAP)) };
   }
 
   // --- names ----------------------------------------------------------------
@@ -438,18 +646,22 @@
     let s = clean(String(name || '').replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' '));
     s = utf8Cut(s, maxBytes).replace(/^[. ]+|[. ]+$/g, '');
     if (!s) s = 'Untitled';
-    if (RESERVED.test(s.split('.')[0])) s = '_' + s;
+    if (RESERVED.test(s.split('.')[0])) {
+      s = '_' + s;
+      if (utf8Len(s) > maxBytes) s = utf8Cut(s, maxBytes).replace(/[. ]+$/, '');
+    }
     return s;
   }
 
-  function dateDay(iso) {
-    const t = Date.parse(iso);
-    return (Number.isFinite(t) ? new Date(t) : new Date()).toISOString().slice(0, 10);
+  // The UTC calendar date of a feed date, else of now.
+  function dateDay(date) {
+    const t = parseDateMs(date);
+    return (Number.isNaN(t) ? new Date() : new Date(t)).toISOString().slice(0, 10);
   }
 
   // "<yyyy-mm-dd> <title>.epub", " (2)" and on for a name in `taken`.
   function articleFileName(item, taken) {
-    const base = dateDay(item.date) + ' ' + safeName(item.title || 'Untitled', TITLE_MAX_BYTES);
+    const base = dateDay(item.date || '') + ' ' + safeName(item.title || 'Untitled', TITLE_MAX_BYTES);
     const lower = new Set([...taken].map(fold));
     for (let k = 1; ; k++) {
       const name = base + (k === 1 ? '' : ' (' + k + ')') + '.epub';
@@ -459,8 +671,19 @@
 
   // A name the plugin may delete: one path component ending in .epub.
   function isArticleFile(name) {
-    return typeof name === 'string' && /\.epub$/i.test(name) && !/[\\/]/.test(name) && !name.includes('..') &&
-      !name.startsWith('.');
+    return typeof name === 'string' && /\.epub$/i.test(name) && !/[\\/\u0000-\u001f\u007f]/.test(name) &&
+      !name.includes('..') && !name.startsWith('.');
+  }
+
+  // A plain copy of an object's own members. Object.assign({}, o) would
+  // drop a member named "__proto__" (it sets the prototype instead), and
+  // unknown members must be written back unchanged, whatever their names.
+  function ownCopy(o) {
+    const out = {};
+    for (const k of Object.keys(o || {})) {
+      Object.defineProperty(out, k, { value: o[k], enumerable: true, writable: true, configurable: true });
+    }
+    return out;
   }
 
   // --- feed file -------------------------------------------------------------
@@ -473,18 +696,20 @@
   }
 
   // The folder a new feed gets: its file-safe name, " (2)" and on when
-  // another feed already has it.
+  // another feed already has it; the name is cut so the whole folder name
+  // stays within FOLDER_MAX_BYTES.
   function freeFolder(feeds, name, except) {
     const used = new Set(feeds.feeds.filter((f) => f !== except).map((f) => fold(f.folder || '')));
-    const base = safeName(name, FOLDER_MAX_BYTES - 4);
     for (let k = 1; ; k++) {
-      const folder = base + (k === 1 ? '' : ' (' + k + ')');
+      const suffix = k === 1 ? '' : ' (' + k + ')';
+      const folder = safeName(name, FOLDER_MAX_BYTES - suffix.length) + suffix;
       if (!used.has(fold(folder))) return folder;
     }
   }
 
   function parseFeedsFile(text) {
-    if (!text || !String(text).trim()) return emptyFeeds();
+    text = String(text || '').replace(/^\ufeff/, '');  // as Response.text() does
+    if (!clean(text)) return emptyFeeds();
     const data = JSON.parse(text);
     if (typeof data.format !== 'number' || data.format > FORMAT) {
       throw new FormatError('feeds.json format ' + data.format + ' is newer than this plugin understands');
@@ -493,11 +718,11 @@
     out.keep = KEEP_CHOICES.includes(data.keep) ? data.keep : DEFAULT_KEEP;
     out.unknown = data;  // fields this version doesn't know, written back unchanged
     for (const f of Array.isArray(data.feeds) ? data.feeds : []) {
-      const valid = f && typeof f.url === 'string' && /^https?:\/\//i.test(f.url.trim());
+      const valid = f && typeof f.url === 'string' && /^https?:\/\//i.test(clean(f.url));
       if (!valid || out.feeds.length >= MAX_FEEDS) { out.ignored.push(f); continue; }
       out.feeds.push({
-        name: String(f.name || '').trim() || f.url.trim(),
-        url: f.url.trim(),
+        name: clean(f.name) || clean(f.url),
+        url: clean(f.url),
         user: typeof f.user === 'string' ? f.user : '',
         password: typeof f.password === 'string' ? f.password : '',
         fullText: !!f.fullText,
@@ -517,10 +742,10 @@
   }
 
   function serializeFeedsFile(feeds) {
-    const base = Object.assign({}, feeds.unknown || {});
+    const base = ownCopy(feeds.unknown);
     base.format = FORMAT;
     base.keep = feeds.keep;
-    base.feeds = feeds.feeds.map((f) => Object.assign({}, f.extra || {}, {
+    base.feeds = feeds.feeds.map((f) => Object.assign(ownCopy(f.extra), {
       name: f.name, url: f.url, user: f.user || '', password: f.password || '', fullText: !!f.fullText,
       folder: f.folder,
     })).concat(feeds.ignored || []);
@@ -533,7 +758,7 @@
     const url = clean(feed.url);
     if (!/^https?:\/\//i.test(url)) return false;
     if (feeds.feeds.some((f) => normalizeUrl(f.url) === normalizeUrl(url))) return false;
-    const name = String(feed.name || '').trim() || url;
+    const name = clean(feed.name) || url;
     feeds.feeds.push({ name, url, user: feed.user || '', password: feed.password || '', fullText: !!feed.fullText,
       folder: freeFolder(feeds, name) });
     return true;
@@ -570,7 +795,8 @@
   function emptyIndex(feedUrl) { return { format: FORMAT, feed: feedUrl, items: Object.create(null) }; }
 
   function parseIndex(text, feedUrl) {
-    if (!text || !String(text).trim()) return emptyIndex(feedUrl);
+    text = String(text || '').replace(/^\ufeff/, '');  // as Response.text() does
+    if (!clean(text)) return emptyIndex(feedUrl);
     const data = JSON.parse(text);
     if (typeof data.format !== 'number' || data.format > FORMAT) {
       throw new FormatError('index format ' + data.format + ' is newer than this plugin understands');
@@ -592,7 +818,9 @@
   }
 
   // Newest first; equal dates by key, in code unit order.
-  const byDateDesc = (a, b) => (b.date || '').localeCompare(a.date || '') || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+  // Code unit order, not localeCompare, so every browser and the app agree.
+  const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+  const byDateDesc = (a, b) => cmp(String(b.date || ''), String(a.date || '')) || cmp(a.key, b.key);
 
   // Items of a parsed feed not yet in the index, newest first.
   function newItems(index, items) {
@@ -621,16 +849,49 @@
   // count. Only plain article names are returned for deletion.
   function applyKeeping(index, keep) {
     if (!keep) return [];
-    const entries = Object.keys(index.items).map((key) => Object.assign({ key }, index.items[key]))
+    const entries = Object.keys(index.items).map((key) => Object.assign(ownCopy(index.items[key]), { key }))
       .filter((v) => v.file && !v.kept).sort(byDateDesc);
-    const remove = [];
-    for (const v of entries.slice(keep)) {
-      const entry = Object.assign({}, index.items[v.key], { removed: true, kept: false });
+    const gone = entries.slice(keep);
+    for (const v of gone) {
+      const entry = Object.assign(ownCopy(index.items[v.key]), { removed: true, kept: false });
       delete entry.file;
       index.items[v.key] = entry;
-      if (isArticleFile(v.file)) remove.push(v.file);
+    }
+    // A file another entry still names stays (case-folded, as FAT compares).
+    const named = new Set(Object.keys(index.items).map((key) => index.items[key].file)
+      .filter((f) => typeof f === 'string').map(fold));
+    const remove = [];
+    for (const v of gone) {
+      if (!isArticleFile(v.file) || named.has(fold(v.file))) continue;
+      named.add(fold(v.file));  // once
+      remove.push(v.file);
     }
     return remove;
+  }
+
+  // Makes room for `needed` new entries within MAX_INDEX_ENTRIES by dropping
+  // the oldest removed entries; returns how many fit (may be fewer).
+  function makeRoom(index, needed) {
+    const keys = Object.keys(index.items);
+    let room = MAX_INDEX_ENTRIES - keys.length;
+    if (room >= needed) return needed;
+    const removed = keys.map((key) => Object.assign(ownCopy(index.items[key]), { key }))
+      .filter((v) => v.removed).sort(byDateDesc);
+    while (room < needed && removed.length) {
+      delete index.items[removed.pop().key];
+      room++;
+    }
+    return Math.max(room, 0);
+  }
+
+  // Names a new article must not take: those in the folder and every file
+  // the index names, so keeping never deletes a file two entries share.
+  function takenNames(index, listed) {
+    const out = listed.slice();
+    for (const key of Object.keys(index.items)) {
+      if (typeof index.items[key].file === 'string') out.push(index.items[key].file);
+    }
+    return out;
   }
 
   // Drops removed entries the feed no longer carries, and the oldest removed
@@ -642,7 +903,7 @@
       const v = index.items[key];
       if (!v.removed) continue;
       if (!live.has(key)) delete index.items[key];
-      else removed.push(Object.assign({ key }, v));
+      else removed.push(Object.assign(ownCopy(v), { key }));
     }
     removed.sort(byDateDesc);
     for (const v of removed.slice(MAX_REMOVED_ENTRIES)) delete index.items[v.key];
@@ -650,22 +911,26 @@
 
   // Titles of the articles on the card, newest first.
   function latestTitles(index) {
-    return Object.keys(index.items).map((key) => Object.assign({ key }, index.items[key]))
+    return Object.keys(index.items).map((key) => Object.assign(ownCopy(index.items[key]), { key }))
       .filter((v) => v.file).sort(byDateDesc).map((v) => v.title);
   }
 
   // --- EPUB -------------------------------------------------------------------
   // The files of an article EPUB in order: mimetype first, stored (the zip
   // writer must store it uncompressed).
+  // Text fields are cut to FIELD_MAX_BYTES and the fallback text to
+  // FALLBACK_MAX_BYTES; `bodyXhtml` is sanitizeHtml() output, already capped.
   function buildEpubFiles(article) {
-    const title = article.title || 'Untitled';
-    const id = 'news:' + article.key;
-    const date = article.date || new Date().toISOString();
-    const source = [escapeXml(article.feedName), article.author ? escapeXml(article.author) : '',
-      escapeXml(dateDay(date))].filter(Boolean).join(' \u00b7 ');
-    const link = /^https?:\/\//i.test(article.link || '') ? article.link : '';
-    const body = hasText(article.bodyXhtml) ? article.bodyXhtml :
-      '<p>' + escapeXml(article.fallbackText || 'No text.') + '</p>';
+    const cut = (v) => utf8Cut(String(v || ''), FIELD_MAX_BYTES);
+    const title = cut(article.title) || 'Untitled';
+    const feedName = cut(article.feedName);
+    const author = cut(article.author);
+    const id = 'news:' + cut(article.key);
+    const date = cut(article.date) || new Date().toISOString();
+    const source = [escapeXml(feedName), escapeXml(author), escapeXml(dateDay(date))].filter(Boolean).join(' \u00b7 ');
+    const link = /^https?:\/\//i.test(article.link || '') ? cut(article.link) : '';
+    const fallback = utf8Cut(String(article.fallbackText || ''), FALLBACK_MAX_BYTES);
+    const body = hasText(article.bodyXhtml) ? article.bodyXhtml : '<p>' + escapeXml(fallback || 'No text.') + '</p>';
     const chapter =
       '<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n' +
       '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">\n<head><title>' +
@@ -678,12 +943,12 @@
       '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n' +
       '<dc:identifier id="uid">' + escapeXml(id) + '</dc:identifier>\n' +
       '<dc:title>' + escapeXml(title) + '</dc:title>\n' +
-      '<dc:creator>' + escapeXml(article.author || article.feedName) + '</dc:creator>\n' +
-      '<dc:publisher>' + escapeXml(article.feedName) + '</dc:publisher>\n' +
+      '<dc:creator>' + escapeXml(author || feedName) + '</dc:creator>\n' +
+      '<dc:publisher>' + escapeXml(feedName) + '</dc:publisher>\n' +
       '<dc:date>' + escapeXml(date) + '</dc:date>\n' +
       (link ? '<dc:source>' + escapeXml(link) + '</dc:source>\n' : '') +
-      '<dc:language>' + escapeXml(article.language || 'en') + '</dc:language>\n' +
-      '<meta property="dcterms:modified">' + new Date(Date.parse(date) || Date.now()).toISOString().replace(/\.\d+Z$/, 'Z') + '</meta>\n' +
+      '<dc:language>' + escapeXml(cut(article.language) || 'en') + '</dc:language>\n' +
+      '<meta property="dcterms:modified">' + new Date(parseDateMs(date) || Date.now()).toISOString().replace(/\.\d+Z$/, 'Z') + '</meta>\n' +
       '</metadata>\n<manifest>\n' +
       '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>\n' +
       '<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>\n' +
@@ -744,6 +1009,9 @@
 
   return {
     FORMAT, MAX_FEEDS, KEEP_CHOICES, DEFAULT_KEEP, FEED_CAP, PAGE_CAP, INDEX_NAME, MAX_DEPTH, MAX_REMOVED_ENTRIES,
+    MAX_INDEX_ENTRIES, makeRoom, takenNames,
+    MAX_NODES, MAX_ELEMENTS, MAX_ATTRS, MAX_ELEMENT_ATTRS, MAX_ITEMS, FIELD_MAX_BYTES, ITEMS_HTML_CAP, OUTPUT_CAP,
+    FALLBACK_MAX_BYTES, parseDateMs, resolveUrl, serializeChildren, utf8Len,
     FormatError, clean, fold, parseMarkup, decodeEntities, declaredCharset, decodeBytes, isUtf8, isoDate, parseFeed,
     itemKey, sanitizeHtml, extractArticle, hasText, safeName, utf8Cut, articleFileName, isArticleFile, dateDay,
     emptyFeeds, normalizeUrl, freeFolder, parseFeedsFile, serializeFeedsFile, addFeed, parseOpml, origin, utf8B64,

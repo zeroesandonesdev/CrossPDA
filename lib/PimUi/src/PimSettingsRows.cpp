@@ -126,7 +126,9 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   }
   if (page == SettingsPage::Launcher) {
     for (const uint8_t app : settings.navigation.launcher.apps) {
-      if (app < kLauncherAppCount) out[count++] = rowOfApp(static_cast<LauncherApp>(app));
+      if (app < kLauncherAppCount && launcherAppListed(static_cast<LauncherApp>(app))) {
+        out[count++] = rowOfApp(static_cast<LauncherApp>(app));
+      }
     }
     return count;
   }

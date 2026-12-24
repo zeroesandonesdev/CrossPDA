@@ -202,12 +202,9 @@ void FileBrowserActivity::loadFiles() {
       // Folders only (and files to import); never hidden ones or the organiser's data.
       if (isDirectory && fileNameBuffer[0] != '.' && !(basepath == "/" && isSystemFolder(fileNameBuffer.get()))) {
         files.emplace_back(std::string(fileNameBuffer.get()) + "/");
-      } else if (!isDirectory && mode == Mode::PickImport) {
+      } else if (!isDirectory && picksFile()) {
         const std::string_view filename{fileNameBuffer.get()};
-        if (FsHelpers::checkFileExtension(filename, ".vcf") || FsHelpers::checkFileExtension(filename, ".vcard") ||
-            FsHelpers::checkFileExtension(filename, ".ics")) {
-          files.emplace_back(filename);
-        }
+        if (importable(filename)) files.emplace_back(filename);
       }
       continue;
     }
@@ -231,7 +228,7 @@ void FileBrowserActivity::loadFiles() {
   root.close();
   FsHelpers::sortFileList(files);
 #if CROSSPDA_PIM
-  if (picksFolder()) files.insert(files.begin(), kMoveHereEntry);
+  if (showsMoveHere()) files.insert(files.begin(), kMoveHereEntry);
 #endif
 }
 
@@ -453,7 +450,7 @@ void FileBrowserActivity::activateSelected() {
   bool isDirectory = (entry.back() == '/');
 
 #if CROSSPDA_PIM
-  if (mode == Mode::PickImport && !isDirectory && !isMoveHereRow(nav.selected)) {
+  if (picksFile() && !isDirectory && !isMoveHereRow(nav.selected)) {
     ActivityResult res{FilePathResult{(basepath.back() == '/' ? basepath : basepath + "/") + entry}};
     res.isCancelled = false;
     setResult(std::move(res));
@@ -665,6 +662,16 @@ void FileBrowserActivity::renameSelectedFile(const std::string& oldPath, const s
 const char* FileBrowserActivity::moveHereLabel() const {
   if (mode == Mode::PickImport) return tr(STR_PIM_IMPORT_FOLDER);
   return copying ? tr(STR_PIM_COPY_HERE) : tr(STR_PIM_MOVE_HERE);
+}
+
+bool FileBrowserActivity::importable(const std::string_view filename) const {
+#if CROSSPDA_NEWS
+  if (mode == Mode::PickOpml) {
+    return FsHelpers::checkFileExtension(filename, ".opml") || FsHelpers::checkFileExtension(filename, ".xml");
+  }
+#endif
+  return FsHelpers::checkFileExtension(filename, ".vcf") || FsHelpers::checkFileExtension(filename, ".vcard") ||
+         FsHelpers::checkFileExtension(filename, ".ics");
 }
 
 bool FileBrowserActivity::isMoveHereRow(const int index) const {
@@ -998,6 +1005,9 @@ void FileBrowserActivity::drawChrome() {
     const char* title = mode == Mode::PickImport ? tr(STR_PIM_IMPORT)
                         : copying                ? tr(STR_PIM_COPY_TO)
                                                  : tr(STR_PIM_MOVE_TO);
+#if CROSSPDA_NEWS
+    if (mode == Mode::PickOpml) title = tr(STR_NEWS_IMPORT_OPML);
+#endif
     GUI.drawHeader(renderer, Rect{0, metrics.topPadding, pageWidth, metrics.headerHeight}, title, nullptr, backButton);
     return;
   }
@@ -1027,7 +1037,7 @@ void FileBrowserActivity::drawFooter() {
   // STR_SELECT instead. Directories in the same picker still descend, so keep STR_OPEN there.
   bool pickingFile = mode == Mode::PickFirmware;
 #if CROSSPDA_PIM
-  pickingFile = pickingFile || mode == Mode::PickImport;
+  pickingFile = pickingFile || picksFile();
 #endif
   const bool selectingFirmwareFile = pickingFile && !files.empty() && nav.selected >= 0 && nav.selected < listCount() &&
                                      files[nav.selected].back() != '/';

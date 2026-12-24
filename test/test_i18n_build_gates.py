@@ -91,6 +91,23 @@ class I18nBuildGatesTest(unittest.TestCase):
         self.assertEqual(blob[0].strip(), '"\\0"')
         self.assertEqual(blob[1], "#if CROSSPDA_PIM")
 
+    def test_character_sets_follow_the_gates(self):
+        # A build's set holds only the characters of the labels it compiles.
+        cpp = (self.out / "I18nStrings.cpp").read_text(encoding="utf-8")
+        array = cpp[cpp.index("CHARACTER_SETS[] = {"):]
+        array = [line.strip() for line in array[:array.index("};")].splitlines()[1:]]
+        labels = [[("One", "One"), ("Two", "Two")],
+                  [("Organiser", "Organizador"), ("Second", "Second")],
+                  [("Feeds", "Fuentes")]]
+
+        def sets(level):
+            compiled = [pair for lvl in range(level + 1) for pair in labels[lvl]]
+            return ['"%s",  // English' % "".join(sorted(set("".join(e for e, _ in compiled)))),
+                    '"%s",  // Español' % "".join(sorted(set("".join(s for _, s in compiled))))]
+
+        self.assertEqual(array, ["#if CROSSPDA_NEWS", *sets(2), "#elif CROSSPDA_PIM", *sets(1),
+                                 "#else", *sets(0), "#endif  // CROSSPDA_NEWS"])
+
     def check(self, flags, levels):
         """Every compiled label, in English and Spanish, as the YAML gives it."""
         if shutil.which("g++") is None:

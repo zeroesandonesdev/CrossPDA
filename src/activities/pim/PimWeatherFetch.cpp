@@ -30,6 +30,10 @@
 #include "network/HttpDownloader.h"
 #include "network/SavedWifiJoin.h"
 
+#if CROSSPDA_NEWS
+#include "activities/news/NewsFetch.h"
+#endif
+
 namespace {
 
 using pim::ui::Forecast;
@@ -304,6 +308,10 @@ void worker(void* param) {
 JobState start(std::unique_ptr<Job> job) {
   if (!job) return JobState::NoMemory;
   if (running.load()) return JobState::Busy;
+#if CROSSPDA_NEWS
+  // A News refresh owns the radio until it ends.
+  if (news_fetch::busy()) return JobState::Busy;
+#endif
   job->wasConnected = WiFi.status() == WL_CONNECTED;
   if (!job->wasConnected) {
     // Another screen has the radio (the web server, a Wi-Fi screen): leave it.

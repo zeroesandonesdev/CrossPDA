@@ -1,5 +1,5 @@
 // Host tests for the News plugin core (plugins/news/news-core.js).
-// Run: node --test test/news_plugin/
+// Run: node --test test/news_plugin/news-core.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -348,4 +348,85 @@ test('timing: nested <p><b> paragraphs score in linear time', () => {
   const html = '<html><body><div>' + ('<p><b>' + 'text that is long enough to count. ').repeat(20000) + '</div></body></html>';
   quick(() => core.extractArticle(html));
   quick(() => core.sanitizeHtml(html));
+});
+
+test('dates: one grammar, the same in every time zone', () => {
+  // Date.parse would read these by the browser's zone and engine; parseDateMs never does.
+  assert.equal(core.isoDate('2026-12-22 08:30'), '2026-12-22T08:30:00.000Z');
+  assert.equal(core.isoDate('Tue, 22 Dec 2026 08:30:00'), '2026-12-22T08:30:00.000Z');
+  assert.equal(core.isoDate('22 Dec 2026 08:30 EST'), '2026-12-22T13:30:00.000Z');
+  assert.equal(core.isoDate('Tue, 22 Dec 26 08:30 +0530'), '2026-12-22T03:00:00.000Z');
+  assert.equal(core.isoDate('01 Jan 50'), '1950-01-01T00:00:00.000Z');
+  for (const bad of ['December 22, 2026', '12/22/2026', '2026-02-30', '31 Apr 2026', '22 Dec 2026 08:30 CET',
+    '2026-12-22T24:00Z', 'x'.repeat(70)]) {
+    assert.equal(core.isoDate(bad), '', bad);
+  }
+  assert.equal(core.dateDay('2026-12-22T23:30:00-05:00'), '2026-12-23');
+});
+
+test('limits: items, fields, cut parses', () => {
+  const items = (n) => '<item><guid>g</guid></item>'.repeat(n);
+  assert.equal(core.parseFeed('<rss><channel>' + items(250) + '</channel></rss>').items.length, core.MAX_ITEMS);
+  const long = core.parseFeed('<rss><channel><item><title>' + 'T'.repeat(3000) + '</title><link>https://x.example/' +
+    'p'.repeat(2100) + '</link></item></channel></rss>', 'https://x.example/').items[0];
+  assert.equal(long.title.length, core.FIELD_MAX_BYTES);
+  assert.equal(long.link, '');  // too long to resolve: missing
+  // A parse cut by the element limit drops its last (possibly cut) item.
+  const cut = core.parseFeed('<rss><channel>' + items(3) + '<item><guid>cut</guid>' + '<b/>'.repeat(core.MAX_ELEMENTS) +
+    '</item></channel></rss>');
+  assert.deepEqual(cut.items.map((i) => i.guid), ['g', 'g', 'g']);
+  // Summaries and contents stop at ITEMS_HTML_CAP together.
+  const big = '<item><guid>b</guid><description>' + 'x'.repeat(400000) + '</description></item>';
+  assert.equal(core.parseFeed('<rss><channel>' + big.repeat(3) + '</channel></rss>').items.length, 2);
+  // Output caps: escaping can't grow past OUTPUT_CAP.
+  const atom = core.parseFeed('<feed><entry><id>1</id><content>' + '&lt;'.repeat(200000) + '</content></entry></feed>');
+  assert.equal(core.utf8Len(atom.items[0].contentHtml), core.OUTPUT_CAP);
+  assert.ok(core.utf8Len(core.sanitizeHtml('<p>a &amp; b</p>'.repeat(60000))) <= core.OUTPUT_CAP);
+});
+
+test('folder names stay within 80 bytes with their " (n)"', () => {
+  const feeds = { feeds: [] };
+  for (let k = 0; k < 12; k++) {
+    const folder = core.freeFolder(feeds, 'N'.repeat(78));
+    assert.ok(core.utf8Len(folder) <= 80, folder);
+    feeds.feeds.push({ folder });
+  }
+  assert.equal(feeds.feeds[11].folder, 'N'.repeat(75) + ' (12)');
+  assert.equal(core.safeName('con' + 'x'.repeat(80)).length, 80);
+  assert.equal(core.safeName('con.' + 'x'.repeat(76), 80).length <= 80, true);
+});
+
+test('isPermaLink is case-insensitive and IDN hosts become xn--', () => {
+  const feed = core.parseFeed('<rss><channel><item><guid isPermaLink="FALSE">https://g.example/f</guid></item>' +
+    '<item><link>../p</link></item></channel></rss>', 'https://b\u00fccher.example/feed/rss.xml');
+  assert.equal(feed.items[0].link, '');
+  assert.equal(feed.items[1].link, 'https://xn--bcher-kva.example/p');
+});
+
+test('a "__proto__" member is written back like any other', () => {
+  const text = '{"format":1,"__proto__":{"x":1},"feeds":[{"url":"https://p.example/","__proto__":"v"}]}';
+  const out = JSON.parse(core.serializeFeedsFile(core.parseFeedsFile(text)));
+  assert.deepEqual(Object.getOwnPropertyDescriptor(out, '__proto__').value, { x: 1 });
+  assert.equal(Object.getOwnPropertyDescriptor(out.feeds[0], '__proto__').value, 'v');
+});
+
+test('keeping never deletes a file another entry names, nor names with control characters', () => {
+  assert.equal(core.isArticleFile('Kept.epub\u0000x.epub'), false);
+  const index = core.emptyIndex('https://x/');
+  index.items.a = { file: 'same.epub', date: '2026-12-01' };
+  index.items.b = { file: 'SAME.epub', date: '2026-12-03' };
+  assert.deepEqual(core.applyKeeping(index, 1), []);
+  assert.equal(index.items.a.removed, true);
+  const name = core.articleFileName({ title: 'Same', date: '2026-12-20T00:00:00.000Z' },
+    new Set(core.takenNames({ items: { o: { file: '2026-12-20 Same.epub' } } }, [])));
+  assert.equal(name, '2026-12-20 Same (2).epub');
+});
+
+test('a full index drops the oldest removed entries, then takes no more', () => {
+  const index = core.emptyIndex('https://x/');
+  for (let k = 0; k < core.MAX_INDEX_ENTRIES - 1; k++) index.items['f' + k] = { file: 'f.epub' };
+  index.items.r = { removed: true, date: '2026-01-01' };
+  assert.equal(core.makeRoom(index, 1), 1);
+  assert.equal(index.items.r, undefined);
+  assert.equal(core.makeRoom(index, 3), 1);
 });

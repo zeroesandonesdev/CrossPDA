@@ -24,16 +24,25 @@ enum class LauncherApp : uint8_t {
   Settings,
   Sync,
   Files,
+  News,
 };
-constexpr uint8_t kLauncherAppCount = 12;
+constexpr uint8_t kLauncherAppCount = 13;
 constexpr uint8_t kLauncherColumns = 3;
 constexpr uint8_t kLauncherPageSize = 12;  // apps on a page: 3 columns, 4 rows (design D40)
+
+// Sync has no partner yet: it shows greyed on the Launcher but is left off
+// Settings > Launcher, whose twelve rows fill the screen (the organiser's
+// lists don't scroll). Moves skip it, so it keeps its place. List it again
+// once hub sync is built.
+constexpr bool launcherAppListed(const LauncherApp app) { return app != LauncherApp::Sync; }
 
 // The apps the user put on the Launcher, in their order (the first
 // shownCount), then the hidden ones in id order. Change it only through
 // showApp() and moveApp().
 struct LauncherOrder {
-  uint8_t apps[kLauncherAppCount] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+  // Sync shows greyed until it is built; News is alone on page two
+  // (owner, 2026-12-24).
+  uint8_t apps[kLauncherAppCount] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
   uint8_t shownCount = kLauncherAppCount;
 };
 

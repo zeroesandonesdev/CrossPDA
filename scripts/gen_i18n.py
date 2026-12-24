@@ -475,10 +475,13 @@ def format_cpp_string_literal(segments: List[str], indent: str = "    ") -> List
 # ---------------------------------------------------------------------------
 
 
-def compute_character_set(translations: Dict[str, List[str]], lang_index: int) -> str:
-    """Return a sorted string of every unique character used in a language."""
+def compute_character_set(translations: Dict[str, List[str]], lang_index: int, max_gate: int = 0) -> str:
+    """Return a sorted string of every unique character a language uses in
+    the keys a build with gates up to `max_gate` compiles."""
     chars = set()
-    for values in translations.values():
+    for key, values in translations.items():
+        if gate_level(key) > max_gate:
+            continue
         for ch in values[lang_index]:
             chars.add(ord(ch))
     return "".join(chr(cp) for cp in sorted(chars))
@@ -702,11 +705,22 @@ def generate_strings_cpp(
     # CHARACTER_SETS array
     lines.append("// Character sets for each language")
     lines.append("const char* const CHARACTER_SETS[] = {")
-    for lang_idx, name in enumerate(language_names):
-        # A language left out of the build renders English strings, so it needs English glyphs.
-        in_build = languages[lang_idx] in compiled
-        charset = compute_character_set(translations, lang_idx if in_build else 0)
-        _append_string_entry(lines, charset, comment=name)
+    # One set per build: a gated key's characters only where it is compiled.
+    # The gates nest, so the deepest one set comes first.
+    for max_gate in range(len(BUILD_GATES), -1, -1):
+        if max_gate == len(BUILD_GATES):
+            lines.append(f"#if {BUILD_GATES[max_gate - 1][1]}")
+        elif max_gate > 0:
+            lines.append(f"#elif {BUILD_GATES[max_gate - 1][1]}")
+        elif BUILD_GATES:
+            lines.append("#else")
+        for lang_idx, name in enumerate(language_names):
+            # A language left out of the build renders English strings, so it needs English glyphs.
+            in_build = languages[lang_idx] in compiled
+            charset = compute_character_set(translations, lang_idx if in_build else 0, max_gate)
+            _append_string_entry(lines, charset, comment=name)
+    if BUILD_GATES:
+        lines.append(f"#endif  // {BUILD_GATES[-1][1]}")
     lines.append("};")
     lines.append("")
 

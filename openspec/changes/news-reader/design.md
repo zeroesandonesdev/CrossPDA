@@ -16,6 +16,25 @@ tests, adapted to CrossPDA's memory rules (PSRAM containers, size caps).
 Rebuilt: the feed store, screens and settings, in the organiser's `PimScreen`
 style. The fork's copyright and MIT notice are kept in the ported files.
 
+As built (1.2, 2026-12-24): **not the fork's code.** D13 makes
+`plugins/news/news-core.js` the reference, and the app must read feeds, pick
+article text and name files exactly as the plugin does. Expat would build a
+different tree from the plugin's lenient parser (entities, unclosed tags,
+CDATA, HTML implied ends), so `lib/News` is a C++ port of news-core.js
+instead, checked against JSON written by the plugin's own code
+(`test/news_plugin/make-goldens.js` → `test/news/golden/`). No fork files are
+used, so no fork notice is needed. Memory: one arena per parse (a string
+pool no larger than the source, 28-byte nodes, linked children) from
+`psramTryAlloc`, so running out of PSRAM fails the feed or page instead of
+aborting; every walk is iterative; nesting is flattened past depth 256.
+After review (2026-12-24) the plugin and the app share every limit
+(FORMAT.md "Limits": items, field lengths, output caps, node and attribute
+limits that cut a parse) and one date grammar (FORMAT.md "Dates"), since
+`Date.parse` read dates by the browser's zone and engine. Remaining
+differences, all outside ordinary feeds: host names that need more of
+Unicode's IDNA mapping than simple lower-casing (Latin, Greek, Cyrillic,
+full-width ASCII) and NFC, which the app doesn't have.
+
 ### D2. An article is an EPUB file
 
 Each article is written as a one-chapter EPUB in
@@ -28,6 +47,17 @@ files. The EPUB is written with a small stored (uncompressed) zip writer in
 `lib/` (miniz's writing APIs are compiled out), PC-tested, with the title,
 feed, author, date and link in the metadata and a short source line at the
 top. Images: text only at first; images later, as an option.
+
+As built (1.3, 2026-12-24): `lib/News` `NewsEpub` writes the same six files,
+byte for byte, as news-core.js `buildEpubFiles()` (FORMAT.md "Article
+EPUBs"), then zips them with `ZipWriter`: every entry stored, mimetype first,
+1980-01-01 entry times, streamed to a `ZipSink` one entry at a time (each
+entry is built in memory first; an article is tens of KB). The plugin's JSZip
+deflates the other entries, so the zip bytes differ but the files inside are
+the same. Names follow FORMAT.md through `articleFileName()`; the caller
+passes "now" for undated articles. No Zip64: more than 65,535 entries or
+offsets past 4 GB fail. The device writer (group 2) must check the file's
+close result and delete a partial EPUB.
 
 ### D3. Feeds
 
@@ -57,6 +87,23 @@ Read and kept marks live in a small per-feed index file next to the
 articles, keyed by the item's GUID (or link), which also stops an article
 being fetched twice by different routes.
 
+As built (3.1-3.2, 2026-12-24), where it differs from the plan or the brief:
+- **Launcher placement (owner, 2026-12-24):** Sync stays greyed on the first
+  page and News is alone on a second page (the default order is all 13 apps
+  in id order). Settings > Launcher shows at most 12 rows and the organiser's
+  lists don't scroll, so Sync, which has nothing to configure yet, is left
+  off it until hub sync is built (`launcherAppListed()`); moving an app there
+  skips over Sync, so it keeps its place.
+- **Keep** is one setting for every feed, as feeds.json has it (D6, FORMAT.md
+  `keep`); the app offers it as "Keep per feed" on a long press in the feed
+  list, not inside each feed's editor. Owner confirmed 2026-12-24.
+- **Changes during a refresh:** refused with a message (the index may be
+  rewritten under them), and so is opening an article (keeping could
+  delete it while it is open). A read mark that fails to
+  save is kept and tried again by the next read, or before sleep.
+- **Results** stay on the News screens' status line until the next refresh;
+  refusals and failures are shown there, never as popups.
+
 ### D5. Fetching
 
 A job on a worker task, as the weather fetch (pim-apps-ui D14) does: Wi-Fi
@@ -67,6 +114,40 @@ item carries the full text (`content:encoded`, Atom `content`), that is used;
 otherwise, with "fetch full article" on, the linked page is downloaded (cap
 1 MB, in PSRAM) and run through the extractor; else the summary is used.
 HTTP basic authentication when a user name is set.
+
+As built (2.2, 2026-12-24): the refresh logic is `lib/News` `runRefresh()`/
+`processFeed()`, a port of plugin.js `refreshAll()`/`refreshFeed()` behind
+network, card and clock interfaces, so whole refreshes are PC-tested; the
+worker in `src/activities/news/NewsFetch.cpp` only supplies Wi-Fi, HTTP and
+`Storage`. Where the app differs from the plugin, and why:
+- The page of a fullText item is decoded by its own Content-Type first (the
+  plugin can't see headers on that path and passes none); this only changes
+  the article text, not any shared file.
+- Redirects: up to 5, followed by the job itself, https to http refused (as
+  the plugin's relay path, not the device's `/api/fetch`, which follows it),
+  the login sent on each hop only to the feed's own origin. Only complete
+  2xx bodies are parsed: a cut transfer fails the feed instead of dropping
+  its last item. Certificates aren't checked, as elsewhere in the firmware.
+- Each connect or read wait is at most 10 s, so cancel (and sleep, which
+  stops the job) acts within seconds; cancel is also checked between parse
+  stages.
+- Time: besides the shared 8-minute run limit, each feed stops after 3
+  minutes, so one slow site can't use the whole run.
+- The app needs a set clock (after 2025): article dates fall back to "now"
+  and the lock's age is judged by it. The join starts a sync; the job waits
+  up to 10 s for it, then fails with "clock unset".
+- The plugin's `refresh.lock` is shared (FORMAT.md "Refresh lock", moved out
+  of the plugin-only files): the app takes, renews and removes it the same
+  way, so the two never refresh at once.
+- The worker stack is 20 KB (the weather job's 16 KB plus room for the
+  parsers' frames); its high-water mark, the lowest internal heap and the
+  lowest PSRAM are logged for the device check. It runs on the loop task's
+  core at the same priority, so a long parse never starves the other core's
+  idle task and watchdog.
+- EPUBs are written as `.part` and renamed into place. The weather job and
+  the refresh never run together; each turns Wi-Fi off only if it turned it
+  on. Not covered: the web server and Wi-Fi selection screens don't stop a
+  running refresh (no shared hook for that); it ends within 8 minutes.
 
 ### D6. How many are kept
 
@@ -85,6 +166,23 @@ unread and read articles are deleted after a refresh, kept ones never.
   sleeps again. Shares the wake routing used by alarms (pim-apps-ui 11.x).
   Built only after a device measurement of what one wake costs in battery;
   the setting says roughly how much it costs.
+
+As built (4.1, 2026-12-24): step 1 as planned, with the setting on the
+Feeds screen's long press and stored, with the last refresh time, in an
+app-only `app.json` in the plugin folder (FORMAT.md "App-only files"). The
+60 s limit includes the join; the refresh itself stops at 50 s so a read
+waiting then still ends in time. The 60 s covers the News step only:
+plugin event delivery, the book sync and the weather fetch before it have
+their own limits (the weather 20 s), so a sleep with all of them due takes
+longer. A sleep refresh that runs into the limit counts as the last refresh
+only if it finished at least one feed (else it is a try); feeds are taken
+in order, so a long list refreshes fully only by hand. Before joining, the
+sleep path checks that feeds.json loads and lists a feed, and notes the
+try (`lastAttempt` in app.json); any try waits an hour before the next, so
+no network in range, a plugin lock, too little memory or a clock problem
+doesn't cost a Wi-Fi join at every sleep. A damaged app.json reads as the
+defaults, so the setting goes back to Off (only the app uses the file, so
+it is written over at the next change).
 
 ### D8. Hub routes (later)
 
@@ -181,3 +279,18 @@ written contract, kept in `plugins/news/FORMAT.md`:
   twice and read marks carry across firmware changes.
 A versioned format field in each file lets older readers refuse what they
 don't understand rather than damage it.
+
+As built (2.1, 2026-12-24): the app reads JSON with ArduinoJson (into PSRAM)
+and writes it with its own `JsonWriter`, which copies `JSON.stringify()`
+(member order with integer-like keys first, escapes, shortest numbers), so a
+feeds.json the app rewrites is the text the plugin would write (checked
+against the goldens). A strict check (`strictJson()`) runs before
+ArduinoJson, so the app accepts only what `JSON.parse` accepts; it also
+refuses lone surrogate escapes and bad UTF-8 (JavaScript keeps them) and
+nesting past 32 levels, and may round a long decimal in the last digit. Both
+sides keep a member named `__proto__` (the plugin copies unknown members
+with `defineProperty`). A failed load can't be saved (`writable()`), and a
+cut replace is recovered from its `.bak` or `.part`. An index holds at most
+2,500 entries, because ArduinoJson on the 32-bit device has 65,535 slots per
+document; the oldest removed entries make room first (review fixes,
+2026-12-24).

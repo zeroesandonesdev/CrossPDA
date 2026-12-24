@@ -9,7 +9,7 @@ TEST(PimLauncher, TilesCoverContent) {
   const PimFrame frame = pimFrame(480, 800);
   const FrameRect& content = frame.content;
   long area = 0;
-  for (uint8_t i = 0; i < kLauncherAppCount; ++i) {
+  for (uint8_t i = 0; i < kLauncherPageSize; ++i) {
     const FrameRect tile = launcherTile(content, i);
     EXPECT_GE(tile.width, kMinTouchSize);
     EXPECT_GE(tile.height, kMinTouchSize);
@@ -76,7 +76,7 @@ TEST(PimLauncher, MoveApp) {
   EXPECT_EQ(order.apps[1], static_cast<uint8_t>(LauncherApp::Calendar));
   ASSERT_TRUE(showApp(order, LauncherApp::Files, false));
   EXPECT_FALSE(moveApp(order, LauncherApp::Files, -1));  // hidden apps don't move
-  EXPECT_FALSE(moveApp(order, LauncherApp::Sync, 1));    // now the last shown
+  EXPECT_FALSE(moveApp(order, LauncherApp::News, 1));    // now the last shown
   EXPECT_FALSE(sameLauncherOrder(order, LauncherOrder{}));
 }
 
@@ -86,15 +86,42 @@ TEST(PimLauncher, OrderFromStoredLists) {
   const uint8_t shown[] = {3, 0, 3, 200, 9};
   const uint8_t hidden[] = {1, 2, 4, 5, 6, 7, 8, 11, 77};
   const LauncherOrder order = launcherOrderFrom(shown, sizeof(shown), hidden, sizeof(hidden));
-  ASSERT_EQ(order.shownCount, 4);
   EXPECT_EQ(order.apps[0], 3);
   EXPECT_EQ(order.apps[1], 0);
   EXPECT_EQ(order.apps[2], 9);
+  ASSERT_EQ(order.shownCount, 5);
   EXPECT_EQ(order.apps[3], 10);  // Sync, in neither list: appended
-  EXPECT_EQ(order.apps[4], 1);   // then the hidden ones in id order
-  EXPECT_EQ(order.apps[11], 11);
+  EXPECT_EQ(order.apps[4], 12);  // and News
+  EXPECT_EQ(order.apps[5], 1);   // then the hidden ones in id order
+  EXPECT_EQ(order.apps[12], 11);
   const uint8_t settingsHidden[] = {static_cast<uint8_t>(LauncherApp::Settings)};
   const uint8_t onlyCalendar[] = {0};
   const LauncherOrder kept = launcherOrderFrom(onlyCalendar, 1, settingsHidden, 1);
   EXPECT_TRUE(appShown(kept, LauncherApp::Settings));
+}
+
+// news-reader 3.1 (owner, 2026-12-24): Sync stays greyed on page one and
+// News is alone on page two.
+TEST(PimLauncher, DefaultOrderPutsNewsOnPageTwo) {
+  const LauncherOrder order;
+  EXPECT_EQ(order.shownCount, kLauncherAppCount);
+  EXPECT_EQ(launcherPageCount(order.shownCount), 2);
+  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Sync));
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Files));
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::News));
+  EXPECT_EQ(launcherPageLength(order.shownCount, 1), 1u);
+  EXPECT_FALSE(launcherAppListed(LauncherApp::Sync));
+  EXPECT_TRUE(launcherAppListed(LauncherApp::News));
+}
+
+// Moves skip Sync, which isn't on Settings > Launcher, so it keeps its place.
+TEST(PimLauncher, MovesSkipSync) {
+  LauncherOrder order;
+  ASSERT_TRUE(moveApp(order, LauncherApp::Files, -1));
+  EXPECT_EQ(order.apps[9], static_cast<uint8_t>(LauncherApp::Files));
+  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Sync));
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Settings));
+  ASSERT_TRUE(moveApp(order, LauncherApp::Settings, 1));
+  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Sync));
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::Settings));
 }
