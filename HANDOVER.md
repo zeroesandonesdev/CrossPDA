@@ -1364,6 +1364,12 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
 
 ## Gotchas
 
+- **Share from a book opens the note at the shared quote** (2026-12-24): the
+  editor's text area is only ~3 rows with the keyboard up, so
+  `StyledTextArea::showFrom()` holds the quote at the top (set from
+  `ShareScreen::editNote` via `lastHighlightStart()`) until the first edit,
+  caret move or selection; the caret, after the entry, starts off screen.
+
 - **Record format contract: `docs/pim-record-format.md`.** Tag numbers are never
   reused; change the doc before the code. Largest entry 1 MiB.
 - **Sanitizer build for the store tests** (catches memory bugs the normal

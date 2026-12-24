@@ -240,4 +240,11 @@ bool appendHighlight(Item& note, const char* quote, const size_t length, const H
   return true;
 }
 
+size_t lastHighlightStart(const PString& body) {
+  // Entries are separated by blank lines; a quote's own lines are not.
+  const size_t at = body.rfind("\n\n> ");
+  if (at != PString::npos) return at + 2;
+  return body.compare(0, 2, "> ") == 0 ? 0 : PString::npos;
+}
+
 }  // namespace pim::ui

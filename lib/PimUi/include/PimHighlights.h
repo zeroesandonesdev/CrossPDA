@@ -48,5 +48,8 @@ bool sendHighlight(PimStore& store, const char* quote, size_t length, const High
 // reference is the book file). False if there is no text or the body would
 // pass `maxBody` bytes; the body is then unchanged.
 bool appendHighlight(Item& note, const char* quote, size_t length, const HighlightSource& source, size_t maxBody);
+// Where the body's last entry's quote starts (its first "> " line), so the
+// editor can show it; PString::npos if the body has none.
+size_t lastHighlightStart(const PString& body);
 
 }  // namespace pim::ui

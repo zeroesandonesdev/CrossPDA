@@ -281,6 +281,10 @@ void ShareScreen::editNote(const pim::RecordId& id) {
   created->noteTitle(std::string(note.title.c_str(), note.title.size()), false);
   // After a blank line, so what is typed is its own paragraph, not part of the entry.
   created->startAt(static_cast<uint32_t>(note.body.size()), 2);
+  // With the keyboard up only a few lines show: start at the shared quote, not
+  // just the caret below it (owner, 2026-12-24).
+  const size_t quote = pim::ui::lastHighlightStart(note.body);
+  if (quote != pim::PString::npos) created->showFrom(static_cast<uint32_t>(quote));
   created->editsItem(id, note.isPrivate);
   std::unique_ptr<Activity> editor = std::move(created);
   app.clearTapFlash();

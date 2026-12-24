@@ -306,6 +306,21 @@ TEST(PimHighlights, AppendHighlightNamesTheBook) {
   EXPECT_EQ(book.body, "*Kim*\n\n> more\n\n*One*");
 }
 
+// Share from a book shows the text it added (owner, 2026-12-24): the last
+// entry's first quote line.
+TEST(PimHighlights, LastHighlightStart) {
+  const PString body = "*Kim*\n\n> first\n\n*One*\n\n> two\n> lines\n\n*Two*";
+  EXPECT_EQ(lastHighlightStart(body), body.find("> two"));
+  EXPECT_EQ(lastHighlightStart("> only"), 0u);
+  EXPECT_EQ(lastHighlightStart("Shopping\n> not after a blank line"), PString::npos);
+  EXPECT_EQ(lastHighlightStart(""), PString::npos);
+  // A new note when not one per book: the book line after the entry.
+  EXPECT_EQ(lastHighlightStart("> q\n\n*Ch*\n\n*Book*"), 0u);
+  // A CRLF body keeps its "\r" before the blank line appendEntry() adds.
+  const PString crlf = "Shop\r\n\n> q";
+  EXPECT_EQ(lastHighlightStart(crlf), crlf.find("> q"));
+}
+
 TEST(PimHighlights, AppendHighlightKeepsAFullBody) {
   HighlightSource source;
   source.path = "/books/kim.epub";

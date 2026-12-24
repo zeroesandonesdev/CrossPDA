@@ -2,6 +2,14 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-24 (Share from a book: the shared text shows in the note)
+
+- Owner: after Share → Note → Add to from a book there was "no way of adding the highlighted text". Asked with options: the text was saved (the card's note had every quote) but not visible. With the keyboard up the note editor shows about three lines and scrolled to the caret, two empty lines below the entry (`> quote`, blank, `*Chapter*`), so only the chapter line showed.
+- Fix: `pim::ui::lastHighlightStart()` finds the last entry's first quote line; `ShareScreen::editNote` passes it to `PimEditorActivity::showFrom()`, and `StyledTextArea::showFrom()` keeps that line at the top until the first edit, caret move or selection. The caret stays after the entry, off screen; typing jumps to it. Other editors unchanged.
+- Checks: ctest 2,141/2,141 (usual skip); builds default 5,454,797 (unchanged), x4pro 6,182,534 (+296), x4pro-gh_release 6,129,526. Emulator: quote shown at the top, typing scrolls to the caret. One read-only review: no bugs; two edge-case tests added.
+- Mistake: I launched my emulator in the same command as the check for the owner's, so one tap went into their open session. With their OK I backed up their card (new baseline), closed their emulator, tested and restored the card.
+- Known: pressing Up first scrolls the quote away again (the anchor ends on any caret move).
+
 ## 2026-12-24 (built-in News app: news-reader 1.2-4.1)
 
 - Owner: "progress until you've completed the news app" (groups 1.2-3.2 and 4.1; commits still need approval). 4.2-4.3 wait for the battery measurement.

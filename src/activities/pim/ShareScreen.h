@@ -18,7 +18,8 @@
 //   the end of the item's note or notes.
 // From a book (owner, 2026-12-19), every New and Add to opens the item for
 // editing instead of "Done": a note in the note screen, the others in their
-// view. Back from it, or OK in the note screen, goes back to the book.
+// view. Back from it, or OK in the note screen, goes back to the book. The
+// note screen opens showing the shared quote, the caret after it.
 // It is opened over (PimScreen::openOver()): Back closes it, and the screens
 // it opens are opened over too.
 class ShareScreen final : public PimScreen {

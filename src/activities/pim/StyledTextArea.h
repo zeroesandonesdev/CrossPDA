@@ -31,6 +31,9 @@ class StyledTextArea {
   void draw() const;
   // Hides the caret (a note's title has it); call refresh() after.
   void showCaret(const bool shown) { caretShown = shown; }
+  // Shows `line` at the top, even with the caret below the box, until the
+  // text or the caret changes; call refresh() after.
+  void showFrom(uint32_t line);
 
   // The text position at a screen point; points outside take the nearest row.
   pim::ui::DocPos posAt(int x, int y) const;
@@ -70,10 +73,13 @@ class StyledTextArea {
   uint32_t topRow = 0;
   pim::PVector<Shown> shown;  // the lines on screen, top to bottom
   pim::PVector<Shown> spare;  // laid out while scrolling, kept for the next fill
-  int lastCaretY = -1;  // -1 before the first layout
+  int lastCaretY = -1;        // -1 before the first layout
   int lastCaretX = 0;
   bool hadSelection = false;
   bool caretShown = true;
+  static constexpr uint32_t kNoAnchor = UINT32_MAX;
+  uint32_t anchorLine = kNoAnchor;  // showFrom()'s line, while it holds
+  pim::ui::DocPos anchorCaret;      // the caret when showFrom() was called
 };
 
 #endif  // CROSSPDA_PIM

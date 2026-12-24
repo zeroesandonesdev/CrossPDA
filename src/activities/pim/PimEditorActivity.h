@@ -81,6 +81,13 @@ class PimEditorActivity final : public Activity {
     startOffset = offset;
     startEmptyLines = emptyLines;
   }
+  // Body and Note modes: the line holding source byte `offset` starts at the
+  // top of the text area until the first edit or caret move (text shared
+  // into the note shows, not only the caret below it).
+  void showFrom(const uint32_t offset) {
+    showFromSet = true;
+    showFromOffset = offset;
+  }
 
   void onEnter() override;
   void loop() override;
@@ -196,6 +203,8 @@ class PimEditorActivity final : public Activity {
   bool noYear = false;     // the pattern has no year
   // Body mode, set before onEnter(): where the caret starts.
   bool startSet = false;
+  bool showFromSet = false;
+  uint32_t showFromOffset = 0;
   uint32_t startOffset = 0;
   int startEmptyLines = 0;
   bool hasDictionary = false;  // Look Up is offered

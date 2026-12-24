@@ -121,6 +121,11 @@ void StyledTextArea::fillScreen() {
   spare.clear();
 }
 
+void StyledTextArea::showFrom(const uint32_t line) {
+  anchorLine = std::min(line, text.lineCount() - 1);
+  anchorCaret = text.caret();
+}
+
 int StyledTextArea::refresh() {
   const uint32_t changedFrom = text.takeChangedFrom();
   // Lines from the edit down are stale.
@@ -130,7 +135,14 @@ int StyledTextArea::refresh() {
   const uint32_t oldTopLine = topLine;
   const uint32_t oldTopRow = topRow;
   const bool wasLaidOut = lastCaretY >= 0;
-  scrollToCaret();
+  if (anchorLine != kNoAnchor && changedFrom >= text.lineCount() && text.caret() == anchorCaret &&
+      !text.hasSelection()) {
+    topLine = anchorLine;
+    topRow = 0;
+  } else {
+    anchorLine = kNoAnchor;
+    scrollToCaret();
+  }
   fillScreen();
 
   int changed = kNothing;

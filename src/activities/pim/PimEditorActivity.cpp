@@ -144,6 +144,10 @@ void PimEditorActivity::onEnter() {
       }
       refreshArea();
       if (startEmptyLines > 0) addEmptyLines(startEmptyLines);
+      if (showFromSet) {
+        area.showFrom(area.doc().posAtSource(showFromOffset).line);
+        refreshArea();
+      }
     } else {
       text.reserve(maxLength);  // one block for the whole edit, not a copy per doubling
       cursor = text.size();
