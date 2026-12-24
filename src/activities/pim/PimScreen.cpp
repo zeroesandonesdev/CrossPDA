@@ -4,6 +4,7 @@
 
 #include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
+#include <HalFrontlight.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <I18n.h>
@@ -58,6 +59,7 @@ constexpr int16_t kValueFirstAppSlot = 20;
 constexpr int16_t kTitleTabTop = 8;
 constexpr int16_t kTitleTabPadding = 16;
 constexpr int16_t kNotebookWidth = 160;
+
 constexpr int16_t kActionInset = 4;
 constexpr uint8_t kRuleWidth = 2;
 constexpr unsigned long kStripCheckMs = 1000;
@@ -74,6 +76,31 @@ void markDone(pim::Item& item, const bool done) {
   const int64_t now = PIM_SERVICE.nowMs();
   pim::setDone(item, done, now);
   if (now == 0) item.completedAt.reset();
+}
+
+// " · 20 min late" after `message` when a notice shows a minute or more
+// after it was due (spec pim-clock), cut between characters.
+void appendLate(char* message, const size_t size, const int64_t dueMs) {
+  char late[48];
+  if (!pim::ui::formatLate(dueMs, PIM_SERVICE.nowMs(), tr(STR_PIM_LATE_FORMAT), late, sizeof(late))) return;
+  char tail[sizeof(late) + 4];
+  std::snprintf(tail, sizeof(tail), " \xC2\xB7 %s", late);
+  const size_t used = std::strlen(message);
+  if (used + 1 >= size) return;
+  const size_t length = pim::ui::utf8Cut(tail, std::strlen(tail), size - 1 - used);
+  std::memcpy(message + used, tail, length);
+  message[used + length] = '\0';
+}
+
+// Three short flashes, then the light as it was. About 1.5 s on the loop task.
+void flashLight() {
+  const bool wasOn = Frontlight.isOn();
+  for (int i = 0; i < 3; ++i) {
+    Frontlight.setOn(!wasOn);
+    delay(250);
+    Frontlight.setOn(wasOn);
+    delay(250);
+  }
 }
 
 }  // namespace
@@ -121,6 +148,11 @@ void PimScreen::timerDurationText(const uint32_t seconds, char* out, const size_
   } else {
     pim::ui::formatDuration(static_cast<int64_t>(seconds) * 1000, false, out, size);
   }
+}
+
+// The notice's flashes wait for its frame (render() moves 1 to 2, loop() flashes).
+void PimScreen::armNoticeFlash() {
+  if (PIM_SERVICE.settings().clock.flashLight && Frontlight.present()) noticeFlash.store(kNoticeFlashArmed);
 }
 
 void PimScreen::checkClockDue() {
@@ -180,7 +212,7 @@ void PimScreen::eventNotice(const pim::ui::EventAlarm& due, const pim::ui::Local
     shown.assign(summary->title.data(),
                  pim::ui::utf8Cut(summary->title.data(), summary->title.size(), pim::ui::kAlarmLabelMax));
   }
-  char message[pim::ui::kAlarmLabelMax + pim::ui::kDateTextSize + 4];
+  char message[pim::ui::kAlarmLabelMax + pim::ui::kDateTextSize + 32];
   uint32_t date = 0;
   uint16_t minute = 0;
   if (due.allDay) {
@@ -195,6 +227,8 @@ void PimScreen::eventNotice(const pim::ui::EventAlarm& due, const pim::ui::Local
   alarm.minute = minute;
   const size_t used = std::strlen(message);
   if (!shown.empty()) std::snprintf(message + used, sizeof(message) - used, "  %s", shown.c_str());
+  appendLate(message, sizeof(message), due.at);
+  armNoticeFlash();
   confirmAction(
       tr(STR_PIM_ALARM), message, tr(STR_PIM_SNOOZE),
       [this, alarm] {
@@ -223,8 +257,10 @@ void PimScreen::timerNotice() {
   char at[pim::ui::kDateTextSize];
   pim::ui::formatTime(at, sizeof(at), static_cast<uint16_t>(seconds / 60), SETTINGS.clockFormat != 1,
                       pim::ui::kEnglishDateNames);
-  char message[48];
+  char message[72];
   std::snprintf(message, sizeof(message), "%s  (%s)", duration, at);
+  appendLate(message, sizeof(message), endedAt);
+  armNoticeFlash();
   char extra[16] = "+";
   std::snprintf(extra + 1, sizeof(extra) - 1, tr(STR_SLEEP_TIMER_VALUE_FORMAT),
                 static_cast<unsigned>(pim::ui::kTimerExtraSeconds / 60));
@@ -258,12 +294,14 @@ void PimScreen::alarmNotice(const pim::ui::DueAlarm& due) {
     pim::ui::alarmRang(changed, index);
     if (!PIM_SERVICE.setClock(changed)) LOG_ERR("PIM", "Clock settings not saved");
   }
-  char message[pim::ui::kAlarmLabelMax + pim::ui::kDateTextSize + 4];
+  char message[pim::ui::kAlarmLabelMax + pim::ui::kDateTextSize + 32];
   pim::ui::formatTime(message, sizeof(message), alarm.minute, SETTINGS.clockFormat != 1, pim::ui::kEnglishDateNames);
   if (!alarm.label.empty()) {
     const size_t used = std::strlen(message);
     std::snprintf(message + used, sizeof(message) - used, "  %s", alarm.label.c_str());
   }
+  appendLate(message, sizeof(message), due.at);
+  armNoticeFlash();
   confirmAction(
       tr(STR_PIM_ALARM), message, tr(STR_PIM_SNOOZE),
       [this, alarm] {
@@ -635,6 +673,10 @@ void PimScreen::confirmAction(const char* title, const char* message, const char
 }
 
 void PimScreen::loop() {
+  if (noticeFlash.load() == kNoticeFlashDrawn) {
+    noticeFlash.store(kNoticeFlashNone);
+    flashLight();
+  }
   checkStrip();
   checkClockDue();
   if (popup && popup->handleInput(mappedInput, [this] { requestUpdate(); })) return;
@@ -892,6 +934,10 @@ void PimScreen::render(RenderLock&&) {
     renderer.displayBuffer(clean ? HalDisplay::HALF_REFRESH : HalDisplay::FAST_REFRESH);
   }
   drawnStripKey = buildingStripKey;
+  if (!partial && popup && popup->isActive()) {
+    uint8_t armed = kNoticeFlashArmed;
+    noticeFlash.compare_exchange_strong(armed, kNoticeFlashDrawn);  // the notice is on the panel
+  }
 }
 
 uint32_t PimScreen::currentStripKey() { return pim_strip::currentKey(); }

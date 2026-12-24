@@ -117,6 +117,9 @@ enum class SettingRow : uint8_t {
   // files (specs pim-import, pim-export). Each opens its screens.
   Import,
   Export,
+  // Organiser page (spec pim-clock): flash the frontlight for due notices;
+  // only on boards with a frontlight.
+  AlarmFlash,  // On, Off
 };
 
 constexpr size_t kMaxSettingRows = 12;

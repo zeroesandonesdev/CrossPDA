@@ -443,6 +443,7 @@ phone") is delivered by the hub and is not stored here.
 | 1 | world clock place | `u8`, repeated | In the user's order, at most 8: an index into CrossPoint's time zone table (`src/util/Timezones.cpp`, append only, as CrossPoint's own time zone setting stores it). A repeated index is dropped; one past the end of this firmware's table is kept but shown only for removal. Syncing this area with other software would need the time zone name map of `pim-apps-ui` design D19. Absent = no places. |
 | 2 | alarm | `bytes`, repeated | At most 10: `u16` minute of the day (0–1439, local time), `u8` repeat days (bit 0 = Monday ... bit 6 = Sunday; 0 = once), `u8` flags (bit 0 = on), then the label, 0–40 bytes of UTF-8 (cut at a character boundary). An alarm with a minute past 1439 is dropped. Read back sorted by time. |
 | 3 | recent timer | `u32`, repeated | Seconds, 1–86400, newest first, each once, at most 5 |
+| 4 | flash light for alarms | `bool` | false; flash the frontlight when an alarm, timer or event notice shows (Settings, Organiser). Absent = false. |
 
 **Area 7, security and typing** (specs `pim-text-entry` and
 `pim-security`):

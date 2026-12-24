@@ -298,6 +298,7 @@ struct ClockSettings {
   PVector<uint8_t> places;
   PVector<Alarm> alarms;           // by time, then as added
   PVector<uint32_t> recentTimers;  // seconds, newest first
+  bool flashLight = false;         // flash the frontlight for due notices
   PVector<RawField> unknown;
 };
 bool sameClockSettings(const ClockSettings& a, const ClockSettings& b);  // ignoring `unknown`

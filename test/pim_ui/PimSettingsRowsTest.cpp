@@ -13,18 +13,31 @@ TEST(PimSettingsRows, RefreshEveryOnlyWithEveryN) {
   PimSettings settings;
   SettingRow rows[kMaxSettingRows];
   // Design D40: Weather and Security are Settings sections of their own.
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 9u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 10u);
   EXPECT_EQ(rows[0], SettingRow::Density);
   EXPECT_EQ(rows[2], SettingRow::HighlightNotes);
   EXPECT_EQ(rows[3], SettingRow::HighlightNotebook);
   EXPECT_EQ(rows[4], SettingRow::AgendaView);
   EXPECT_EQ(rows[5], SettingRow::Calendar);
   EXPECT_EQ(rows[6], SettingRow::Launcher);
-  EXPECT_EQ(rows[7], SettingRow::Import);  // specs pim-import, pim-export
-  EXPECT_EQ(rows[8], SettingRow::Export);
+  EXPECT_EQ(rows[7], SettingRow::AlarmFlash);  // spec pim-clock
+  EXPECT_EQ(rows[8], SettingRow::Import);      // specs pim-import, pim-export
+  EXPECT_EQ(rows[9], SettingRow::Export);
+  // No frontlight: no flash row.
+  setFrontlightPresent(false);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 9u);
+  EXPECT_EQ(rows[7], SettingRow::Import);
+  setFrontlightPresent(true);
   settings.appearance.fullRefresh = FullRefresh::EveryNChanges;
-  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 10u);
+  ASSERT_EQ(settingRows(SettingsPage::Main, settings, rows), 11u);
   EXPECT_EQ(rows[2], SettingRow::RefreshEvery);
+  // Flash light for alarms: On, Off (default), saved in the clock area.
+  EXPECT_EQ(settingChoiceCount(SettingRow::AlarmFlash), 2);
+  EXPECT_EQ(settingChoice(SettingRow::AlarmFlash, settings), 1);
+  EXPECT_EQ(applySettingChoice(SettingRow::AlarmFlash, 0, settings), kAreaClock);
+  EXPECT_TRUE(settings.clock.flashLight);
+  EXPECT_EQ(settingChoice(SettingRow::AlarmFlash, settings), 0);
+  settings.clock.flashLight = false;
   // Home tap, double tap, hold, then Left and Right.
   ASSERT_EQ(settingRows(SettingsPage::Buttons, settings, rows), 7u);
   EXPECT_EQ(rows[0], SettingRow::HomeTap);

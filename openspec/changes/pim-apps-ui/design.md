@@ -809,6 +809,67 @@ notices are kept in a state record for the Now block.
   notice is a popup with Done and Snooze (specs amended); one snooze slot
   serves events and alarms.
 
+- **As built (10.4, 2026-12-23, firmware side; device check pending):** the
+  wake method is the ESP32-S3 sleep timer in hops (owner, 2026-12-23). The
+  SDK documents no GPIO wired to the BM8563's INT pin, so the RTC alarm
+  isn't used, and no separate `spike/wake-timer` firmware was made: the
+  owner's 10.4 device test also answers `core-data-model` check 1.1.
+  `PimWake.*` gains `WakeRtc` (magic, FNV check, sleep start, seed, target,
+  RTC offset, timer flag, hop count), `sleepSeedMs()`, `timerSleepMs()`,
+  `timerWakeStep()` and `formatLate()`; `src/activities/pim/PimWakeBoot.*`
+  keeps the record in `RTC_DATA_ATTR` memory (zeroed at power-on and after
+  a crash) and is called from `main.cpp`:
+  - `enterDeepSleep()`: `pim_wake::noteSleep()` next to the lock's
+    `noteSleep()` saves the sleep start, `PimService::nextWake()`, the seed
+    and the RTC offset; `armTimer()` arms `esp_sleep_enable_timer_wakeup`
+    just before `startDeepSleep()`, alongside the power button (the SDK
+    arms ext1 and clears no other wake source). A closed store, or a
+    BM8563 that can't be read, arms no timer: the power button alone wakes.
+  - The seed is the earliest of the sleep start and the shown-alarm
+    cursors. Those only move on organiser screens, so an alarm that fell
+    due while a book was open rings at once after sleeping, not never.
+  - Two clocks: the plan uses the trusted system clock, which SNTP
+    (`trustedtime::startSync`/`syncNow`) can move without writing the
+    BM8563; only `HalClock::syncFromNTP` (Clock sync, Wi-Fi selection)
+    writes it, and there is no hand-set clock screen. So the record keeps
+    trusted minus BM8563 at sleep and hops add it to a fresh BM8563 read
+    (`HalClock::utcNow`, PIM-only). A hop clock up to 5 s behind the sleep
+    start is accepted; further behind, or unread, boots and still rings
+    late alarms from the record.
+  - Boot, right after `halClock.begin()`: a timer wake (deep-sleep reset,
+    timer cause) runs `timerWakeStep()`. A hop not yet due arms the next
+    timer and sleeps before the SD card, display or light start. A due
+    recheck (not in recovery or after a panic) opens the store after
+    `trustedtime::init()`, seeds the cursors, plans again and sleeps unseen
+    unless something is due; its lock check then runs as an early open. A
+    due wake boots like a sleep wake (no splash, lock on wake applies) and
+    opens Home, not the book (also after the PIN), since notices show on
+    organiser screens.
+  - Every store open at boot (early for the lock, or after the first
+    frame) calls `seedFromSleep()`, so alarms that fell due while asleep
+    ring late, once, also after a power-button wake (spec "Late notices").
+    Power-button wakes rejected by the hold check re-arm the timer.
+  - Guards: no timer under 1 s; at most 32 silent hops in a row, then a
+    visible boot; a record failing its check gives a normal boot.
+  - `LockRtc.savedAtMs` and `WakeRtc.sleepStart` both hold the sleep start:
+    the lock record is `RTC_NOINIT_ATTR` so a restart can't skip the lock
+    or end a PIN wait, while the wake record must not survive a restart.
+  - The ESP calls stay in `PimWakeBoot`, not a `HalGPIO` timer wake reason
+    or a `HalPowerManager` arming call, so CrossPoint's shared code and the
+    X4 build are unchanged.
+  - Notices shown a minute or more late add " · 20 min late"
+    (`STR_PIM_LATE_FORMAT`, cut between characters). "Flash light for
+    alarms" (Settings, Organiser, shown only with a frontlight; area 6 tag
+    4, default Off) gives three short flashes once the notice is on the
+    panel, then the light as it was.
+  - Non-goals: the Picco's USB-hold sleep uses the timer itself, and the
+    Xteink C3 boards' sleep is a battery power-off, so timer wakes don't
+    apply there (the organiser is built only for the X4 Pro today).
+  - Not built: after a minute untouched the device doesn't sleep early,
+    and an undismissed notice isn't kept for the Agenda's Now block (no
+    store of undismissed notices exists yet); the user's sleep timeout
+    applies and the notice is gone after the next sleep.
+
 ### D16. Lock, PIN and private items
 
 - **The PIN** is stored as a salted PBKDF2-SHA256 hash (mbedTLS) in the security

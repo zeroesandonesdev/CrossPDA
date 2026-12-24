@@ -54,6 +54,7 @@ constexpr size_t kMaxButtonChoices = 14;
 // Toggle frontlight is offered only on boards with a frontlight; set once at
 // boot from Frontlight.present() (main.cpp). Default: present.
 void setFrontlightPresent(bool present);
+bool frontlightPresent();
 size_t buttonChoices(PimButton button, Press press, ButtonAction (&out)[kMaxButtonChoices]);
 bool buttonOffers(PimButton button, Press press, ButtonAction action);
 

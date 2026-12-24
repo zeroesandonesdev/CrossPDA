@@ -4,6 +4,7 @@
 #include <functional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 
 #include "PimFileSystem.h"
 #include "PimIds.h"
@@ -160,6 +161,12 @@ class PimStore {
   void setSaveHooks(ItemSavedHook onItem, NameSavedHook onNotebookName) {
     itemSaved = std::move(onItem);
     notebookNamed = std::move(onNotebookName);
+  }
+  // Swaps the hooks with the caller's, to pause them for bulk writes and put
+  // them back after.
+  void swapSaveHooks(ItemSavedHook& onItem, NameSavedHook& onNotebookName) {
+    std::swap(itemSaved, onItem);
+    std::swap(notebookNamed, onNotebookName);
   }
   // Reads the full item, body included, from the card.
   bool getItem(const RecordId& id, Item& out);
@@ -363,6 +370,8 @@ class PimStore {
 
   // Compacts if the log's thresholds say so (D2). Returns true if it ran.
   bool compactIfNeeded(int64_t* tookMs = nullptr);
+  // Compacts now, whatever the thresholds say (the debug sample command).
+  bool compactNow(int64_t* tookMs = nullptr);
 
  private:
   struct Loader;

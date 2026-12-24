@@ -21,11 +21,12 @@ auto slotOf(Settings& settings, const PimButton button, const Press press) -> de
   return &settings.actions[static_cast<uint8_t>(button)][static_cast<uint8_t>(press)];
 }
 
-bool frontlightPresent = true;
+bool lightPresent = true;
 
 }  // namespace
 
-void setFrontlightPresent(const bool present) { frontlightPresent = present; }
+void setFrontlightPresent(const bool present) { lightPresent = present; }
+bool frontlightPresent() { return lightPresent; }
 
 size_t buttonChoices(const PimButton button, const Press press, ButtonAction (&out)[kMaxButtonChoices]) {
   const A* list = kSideChoices;
@@ -38,7 +39,7 @@ size_t buttonChoices(const PimButton button, const Press press, ButtonAction (&o
   }
   size_t n = 0;
   for (size_t i = 0; i < count; ++i) {
-    if (list[i] == A::ToggleFrontlight && !frontlightPresent) continue;
+    if (list[i] == A::ToggleFrontlight && !lightPresent) continue;
     out[n++] = list[i];
   }
   return n;

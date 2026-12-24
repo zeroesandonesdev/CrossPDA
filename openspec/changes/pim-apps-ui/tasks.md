@@ -106,6 +106,7 @@ The owner split the old 5.1 into 5.1-5.3 on 2026-12-09.
 - [x] 10.2 Build the Clock app: world clock, stopwatch (start time stored), countdown timer, alarm clock; verify the `pim-clock` scenarios in the emulator that don't need waking
 - [x] 10.3 Add the wake scheduler (D15) in `lib/PimUi` (event alarms, alarm clock, timers, snoozes; hop plan for the ESP32 timer); verify PC tests for the next-due time and the hop sequence
 - [ ] 10.4 **(device)** Arm the wake before deep sleep by the method `core-data-model` check 1.1 chose, show due notices at boot with the optional frontlight flash, keep undismissed ones for the Now block, and make hop wakes silent; verify the `pim-clock` and `pim-item-screens` alarm scenarios on the device
+  - As built (2026-12-23): firmware side done, timer hops (owner chose them over the BM8563 alarm, which no GPIO is documented to reach); see design D15 "As built (10.4)". Awaits the owner's device check, which also answers `core-data-model` 1.1. Not built: the one-minute early sleep and keeping undismissed notices for the Now block.
 
 - [x] 10.5 Show events that have a time zone in this device's time on the calendar, Today, the timeline and the event view (D19, owner 2026-12-12), using the 10.3 IANA map; verify PC tests and in the emulator with a New York event on a London device
 
@@ -238,6 +239,7 @@ Before any group from 19 on: news-reader task 1.1 (the label build gate), as the
 - [x] 15.4 App strip labels equally spaced on every screen (owner, 2026-12-19): each slot is its label plus equal padding (`pim::ui::appStripSlots`), shared by `PimScreen`, the reading bar and the Files/Font strip, which now also sits at the same height; verify PC tests and the emulator on the Agenda, Files, Books, Library and the reading bar
 - [x] 15.5 Share from a book opens the item (owner, 2026-12-19): every New and Add to opens it for editing instead of "Done" (a note in the note screen, the caret after a blank line below the text; a task, event or contact in its view), and leaving it returns to the book; verify PC tests and the emulator (Note New, OK and Back; Task New and Back)
 - [ ] 15.3 **(device)** Check refresh quality (`displayWindow` against the fallback), wake-to-Today time, and PSRAM and internal heap with 10,000 items; record the figures in `HANDOVER.md`
+  - **Prepared (2026-12-23):** the `x4pro` build's serial test hooks gain `CMD:PIMSAMPLE <items> [notebooks] [textKB]`, `JOPLIN`, `CLEAR`, `COMPACT` and `CMD:PIMSTATS` (`src/activities/pim/PimDebugSample.*`, generator `lib/PimUi` `PimSampleData.*` with PC tests); sample items carry source reference `crosspda-debug-sample` under a top-level "Sample data" notebook, and CLEAR deletes only those. Boot logs `First screen drawn N ms after boot`. Steps in HANDOVER's device checklist, item 11.
 
 ## Workflow follow-up
 

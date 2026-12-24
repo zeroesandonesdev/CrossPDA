@@ -256,6 +256,7 @@ class PimScreen : public Activity, protected UiAppHost {
   // timers notify on screen"). Skipped while a popup is open, so the notice
   // waits for it to close. No heap until a notice shows.
   void checkClockDue();
+  void armNoticeFlash();
   void timerNotice();
   void alarmNotice(const pim::ui::DueAlarm& due);
   void eventNotice(const pim::ui::EventAlarm& due, const pim::ui::LocalTime& device);
@@ -276,6 +277,12 @@ class PimScreen : public Activity, protected UiAppHost {
   bool openedOver = false;     // see openOver()
   // Loop task: the UTC second of the last clock check.
   int64_t lastDueSecond = 0;
+  // A notice's frontlight flash (spec pim-clock): armed by the loop, marked
+  // drawn by render() once the notice is pushed, then flashed by the loop.
+  static constexpr uint8_t kNoticeFlashNone = 0;
+  static constexpr uint8_t kNoticeFlashArmed = 1;
+  static constexpr uint8_t kNoticeFlashDrawn = 2;
+  std::atomic<uint8_t> noticeFlash{kNoticeFlashNone};
   // Loop task: when it last compared the strip with the clock.
   unsigned long lastStripCheck = 0;
   // The key last asked for, so a slow refresh isn't requested twice.

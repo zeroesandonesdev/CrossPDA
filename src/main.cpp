@@ -59,9 +59,11 @@
 #if CROSSPDA_PIM
 #include <PimButtons.h>
 
+#include "activities/pim/PimDebugSample.h"
 #include "activities/pim/PimLock.h"
 #include "activities/pim/PimNavigation.h"
 #include "activities/pim/PimService.h"
+#include "activities/pim/PimWakeBoot.h"
 #include "activities/pim/PimWeatherFetch.h"
 #endif
 #include "components/UITheme.h"
@@ -655,6 +657,7 @@ void enterDeepSleep(bool fromTimeout = false) {
 #if CROSSPDA_PIM
   PIM_SERVICE.saveLearnedWordsNow();  // they are saved in batches
   PIM_SERVICE.noteSleep();            // the sleep start, for lock on wake
+  pim_wake::noteSleep();              // and for alarms (design D15)
 #endif
 
 #if CROSSPDA_PIM
@@ -701,6 +704,9 @@ void enterDeepSleep(bool fromTimeout = false) {
   display.deepSleep();
   Storage.prepareForDeepSleep();
   LOG_DBG("MAIN", "Entering deep sleep");
+#if CROSSPDA_PIM
+  pim_wake::armTimer();  // alongside the power button
+#endif
 
   powerManager.startDeepSleep(gpio, wakeOnHeldButton);
 }
@@ -709,7 +715,10 @@ void enterDeepSleep(bool fromTimeout = false) {
 // Opens the store before the first screen, its backup check left for after
 // it; true if the lock screen must come first.
 static bool openStoreForLock() {
-  PIM_SERVICE.begin(/*backupLater=*/true);
+  if (!PIM_SERVICE.isOpen()) {  // a recheck wake opened it already
+    PIM_SERVICE.begin(/*backupLater=*/true);
+    pim_wake::seedFromSleep();
+  }
   return PIM_SERVICE.lockDueAtWake();
 }
 #endif
@@ -849,6 +858,11 @@ void setup() {
 
   halTiltSensor.begin();
   halClock.begin();
+#if CROSSPDA_PIM
+  // A silent hop (design D15) sleeps again here: no SD card, display or light.
+  const pim_wake::BootWake pimWake = pim_wake::atBoot();
+  if (pimWake == pim_wake::BootWake::Hop) powerManager.startDeepSleep(gpio);
+#endif
 
 #if FREEINK_DEVICE_X4 || FREEINK_DEVICE_X3
   LOG_INF("MAIN", "Hardware detect: %s", gpio.deviceIsX3() ? "X3" : "X4");
@@ -868,7 +882,13 @@ void setup() {
   HalSystem::checkPanic();
 
   APP_STATE.loadFromFile();
-  const bool isSleepWake = wakeupReason == HalGPIO::WakeupReason::PowerButton;
+#if CROSSPDA_PIM
+  // A timer wake for an alarm counts as a wake from sleep: no splash, and the lock applies.
+  const bool pimTimerWake = pimWake != pim_wake::BootWake::None;
+#else
+  constexpr bool pimTimerWake = false;
+#endif
+  const bool isSleepWake = wakeupReason == HalGPIO::WakeupReason::PowerButton || pimTimerWake;
   const bool isPersistedSleepWake = isSleepWake && !APP_STATE.showBootScreen;
 
   if (recoveryFirmwareMode) {
@@ -911,6 +931,17 @@ void setup() {
   // Restore the monotonic clock floor before anything reads time() (event
   // timestamps, loan-expiry checks).
   trustedtime::init();
+#if CROSSPDA_PIM
+  // A recheck (nothing was due within a week of sleeping) plans again from
+  // the store and sleeps unseen unless something is due now.
+  if (pimWake == pim_wake::BootWake::Recheck && !recoveryFirmwareMode && !rebootedFromPanic) {
+    PIM_SERVICE.begin(/*backupLater=*/true);
+    if (pim_wake::recheckSleepsAgain()) {
+      Storage.prepareForDeepSleep();
+      powerManager.startDeepSleep(gpio);
+    }
+  }
+#endif
   bleturner::begin(pageturner::host, SETTINGS.ble);
 
   switch (wakeupReason) {
@@ -922,11 +953,17 @@ void setup() {
           !(FREEINK_DEVICE_PICCO && gpio.isUsbConnected())) {
         LOG_DBG("MAIN", "Power-button wake not held through verification, sleeping");
         Storage.prepareForDeepSleep();
+#if CROSSPDA_PIM
+        pim_wake::armTimer();  // the alarm wake still stands
+#endif
         powerManager.startDeepSleep(gpio);
       }
       if (!eegoWakeHeld && SETTINGS.shortPwrBtn != CrossPointSettings::SHORT_PWRBTN::SLEEP) {
         LOG_DBG("MAIN", "Power-button wake released before %lu ms, sleeping", EEGO_WAKE_HOLD_MS);
         Storage.prepareForDeepSleep();
+#if CROSSPDA_PIM
+        pim_wake::armTimer();  // the alarm wake still stands
+#endif
         powerManager.startDeepSleep(gpio);
       }
       break;
@@ -1001,7 +1038,9 @@ void setup() {
   // before the first screen, so the PIN and the lock setting are read
   // before anything is drawn. The splash shows no PIM data, so on that path
   // it opens after the splash.
-  const bool pimOpensEarly = pimMayOpen && PimService::lockMayBeDue(isSleepWake, resume == BootResume::Silent);
+  // A recheck wake opened the store already: its lock check runs here too.
+  const bool pimOpensEarly =
+      pimMayOpen && (PIM_SERVICE.isOpen() || PimService::lockMayBeDue(isSleepWake, resume == BootResume::Silent));
   bool lockDue = false;
   if (pimOpensEarly && resume != BootResume::Splash) lockDue = openStoreForLock();
 #else
@@ -1056,8 +1095,8 @@ void setup() {
     // The PIN pad over the sleep screen; the PIN opens what the wake would
     // have, or Home after a silent reboot (its target may be stale).
     const bool silent = resume == BootResume::Silent;
-    activityManager.replaceActivity(pim_lock::lockScreen(renderer, mappedInputManager, [silent] {
-      if (silent) {
+    activityManager.replaceActivity(pim_lock::lockScreen(renderer, mappedInputManager, [silent, pimTimerWake] {
+      if (silent || pimTimerWake) {  // an alarm wake: Home, where its notices show
         activityManager.goHome();
       } else {
         routeWake(false, false);
@@ -1079,6 +1118,9 @@ void setup() {
     // through to the sleep-wake "resume reader" logic, which fires on stale
     // openEpubPath + lastSleepFromReader from a prior session.
     activityManager.goHome();
+  } else if (pimTimerWake) {
+    // Notices show on organiser screens, so an alarm wake opens Home, not the book.
+    activityManager.goHome(HomeMenuItem::NONE, needsWakeRefresh);
   } else {
     routeWake(needsWakeRefresh, allowFastInitialReaderRefresh);
   }
@@ -1183,6 +1225,9 @@ void loop() {
     lastMemPrint = millis();
   }
 
+#if CROSSPDA_PIM && defined(CROSSPOINT_SERIAL_TEST_HOOKS)
+  pim_debug::runQueued(!activityManager.hasPendingChange());  // Home is in front by now
+#endif
   // Handle incoming serial commands,
   // nb: we use logSerial from logging to avoid deprecation warnings
   if (logSerial.available() > 0) {
@@ -1258,6 +1303,13 @@ void loop() {
         } else {
           logSerial.print("TAP_ERR\n");
         }
+#if CROSSPDA_PIM
+      } else if (const auto result = pim_debug::runCommand(cmd.c_str()); result != pim_debug::Result::NotMine) {
+        if (result == pim_debug::Result::QueueAndGoHome) {
+          PimNavigation::forgetReturn();
+          activityManager.replaceActivity(PimNavigation::homeScreen(renderer, mappedInputManager));
+        }
+#endif
 #endif
       }
     }
@@ -1396,6 +1448,11 @@ void loop() {
 #if CROSSPDA_PIM
   // Screens are painted from loop(), so the store waits for the first frame: a wake shows its page first.
   if (activityManager.renderedFrameCount() > 0) {
+    static bool firstFrameLogged = false;
+    if (!firstFrameLogged) {
+      firstFrameLogged = true;
+      LOG_INF("PIM", "First screen drawn %lu ms after boot", millis());  // wake-to-page time (15.3)
+    }
     if (pimLockFramePending) {
       pimLockFramePending = false;
       LOG_INF("PIM", "Lock screen drawn %lu ms after boot", millis());
@@ -1404,6 +1461,7 @@ void loop() {
     if (pimOpenPending) {
       pimOpenPending = false;
       PIM_SERVICE.begin();
+      pim_wake::seedFromSleep();  // alarms missed while asleep ring late
       // A lock the early check let through (no valid record on a deep-sleep
       // wake): the lock screen before any PIM data.
       if (PIM_SERVICE.lockDueAtWake()) {

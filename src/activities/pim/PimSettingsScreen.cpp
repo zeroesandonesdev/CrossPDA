@@ -104,6 +104,8 @@ const char* labelOf(const SettingRow row) {
       return tr(STR_PIM_HIGHLIGHTS_TO_NOTES);
     case SettingRow::HighlightNotebook:
       return tr(STR_PIM_HIGHLIGHTS_NOTEBOOK);
+    case SettingRow::AlarmFlash:
+      return tr(STR_PIM_FLASH_LIGHT_FOR_ALARMS);
     case SettingRow::ReadingBarPosition:
       return tr(STR_PIM_STATUS_BAR_POSITION);
     case SettingRow::WeatherPlaces: {
@@ -241,6 +243,7 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
     case SettingRow::ShowBirthdays:
     case SettingRow::ShowWeather:
     case SettingRow::WeatherSource:
+    case SettingRow::AlarmFlash:
       return index == 0 ? tr(STR_STATE_ON) : tr(STR_STATE_OFF);
     case SettingRow::AgendaTasks: {
       const char* shown[] = {tr(STR_PIM_ALL), tr(STR_PIM_COMPLETED_ONLY), tr(STR_PIM_DUE_ONLY)};
@@ -567,6 +570,9 @@ void PimSettingsScreen::saveChoice(const SettingRow row, const int index) {
       break;
     case pim::ui::kAreaCalendar:
       saved = PIM_SERVICE.setCalendar(settings.calendar);
+      break;
+    case pim::ui::kAreaClock:
+      saved = PIM_SERVICE.setClock(settings.clock);
       break;
     default:
       saved = PIM_SERVICE.setAppearance(settings.appearance);

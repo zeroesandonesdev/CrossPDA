@@ -147,6 +147,7 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
   out[count++] = SettingRow::AgendaView;
   out[count++] = SettingRow::Calendar;
   out[count++] = SettingRow::Launcher;
+  if (frontlightPresent()) out[count++] = SettingRow::AlarmFlash;
   out[count++] = SettingRow::Import;
   out[count++] = SettingRow::Export;
   assert(count <= kMaxSettingRows);
@@ -172,6 +173,7 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::WeatherTemperature:
     case SettingRow::ReadingBarPosition:
     case SettingRow::CalendarMonth:
+    case SettingRow::AlarmFlash:
       return 2;
     case SettingRow::CalendarDayStarts:
     case SettingRow::CalendarDayEnds:
@@ -232,6 +234,8 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return settings.typing.autoCapitalise ? 0 : 1;
     case SettingRow::DoubleSpaceStop:
       return settings.typing.doubleSpaceStop ? 0 : 1;
+    case SettingRow::AlarmFlash:
+      return settings.clock.flashLight ? 0 : 1;
     case SettingRow::HighlightNotes:
       if (!settings.items.highlightsToNotebook) return 0;
       return settings.items.highlightPerBook ? 1 : 2;
@@ -307,6 +311,9 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
     case SettingRow::DoubleSpaceStop:
       settings.typing.doubleSpaceStop = index == 0;
       return kAreaSecurity;
+    case SettingRow::AlarmFlash:
+      settings.clock.flashLight = index == 0;
+      return kAreaClock;
     case SettingRow::HighlightNotes:  // Off, One per book, One per highlight
       settings.items.highlightsToNotebook = index != 0;
       if (index != 0) settings.items.highlightPerBook = index == 1;

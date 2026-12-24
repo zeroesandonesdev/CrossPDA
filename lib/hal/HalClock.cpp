@@ -28,6 +28,15 @@ time_t epochFromUtc(const Rtc::DateTime& dt) {
 }
 }  // namespace
 
+#if CROSSPDA_PIM
+bool HalClock::utcNow(time_t& out) const {
+  Rtc::DateTime dt;
+  if (!_available || !_sdkRtc.now(dt)) return false;
+  out = epochFromUtc(dt);
+  return true;
+}
+#endif
+
 void HalClock::setTimezone(const char* posixTz) {
   setenv("TZ", posixTz && posixTz[0] != '\0' ? posixTz : "UTC0", 1);
   tzset();

@@ -1,9 +1,11 @@
 #include "PimWake.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 #include "PimEventTime.h"
+#include "PimWeatherView.h"
 
 namespace pim::ui {
 namespace {
@@ -130,6 +132,99 @@ SleepPlan planSleep(const WakeTarget& target, const int64_t nowMs) {
   }
   plan.silent = !target.notify || plan.sleepMs < target.at - nowMs;
   return plan;
+}
+
+namespace {
+uint32_t wakeRtcCheck(const WakeRtc& rtc) {
+  // FNV-1a over the fields: uninitialised RTC memory doesn't pass.
+  uint32_t hash = 2166136261u;
+  const auto mix = [&hash](const uint64_t value, const int bytes) {
+    for (int i = 0; i < bytes; ++i) {
+      hash ^= static_cast<uint8_t>(value >> (8 * i));
+      hash *= 16777619u;
+    }
+  };
+  mix(rtc.magic, 4);
+  mix(rtc.hops, 2);
+  mix(rtc.notify, 1);
+  mix(rtc.timer, 1);
+  mix(static_cast<uint64_t>(rtc.sleepStart), 8);
+  mix(static_cast<uint64_t>(rtc.seedFrom), 8);
+  mix(static_cast<uint64_t>(rtc.at), 8);
+  mix(static_cast<uint64_t>(rtc.rtcOffset), 8);
+  return hash;
+}
+}  // namespace
+
+int64_t sleepSeedMs(const int64_t sleepStartMs, const DueCursor& clockCursor, const EventAlarm& eventCursor) {
+  int64_t seed = sleepStartMs;
+  if (clockCursor.at > 0) seed = std::min(seed, clockCursor.at);
+  if (eventCursor.at > 0) seed = std::min(seed, eventCursor.at);
+  return seed;
+}
+
+void setWakeRtc(WakeRtc& rtc, const int64_t sleepStartMs, const int64_t seedFromMs, const WakeTarget& target,
+                const int64_t rtcOffsetMs, const bool timerAllowed) {
+  if (target.at <= 0 || sleepStartMs <= 0) {
+    clearWakeRtc(rtc);
+    return;
+  }
+  rtc = WakeRtc{};
+  rtc.magic = kWakeRtcMagic;
+  rtc.notify = target.notify ? 1 : 0;
+  rtc.timer = timerAllowed ? 1 : 0;
+  rtc.sleepStart = sleepStartMs;
+  rtc.seedFrom = seedFromMs > 0 ? std::min(seedFromMs, sleepStartMs) : sleepStartMs;
+  rtc.at = target.at;
+  rtc.rtcOffset = rtcOffsetMs;
+  rtc.check = wakeRtcCheck(rtc);
+}
+
+bool validWakeRtc(const WakeRtc& rtc) {
+  return rtc.magic == kWakeRtcMagic && rtc.notify <= 1 && rtc.timer <= 1 && rtc.sleepStart > 0 && rtc.seedFrom > 0 &&
+         rtc.seedFrom <= rtc.sleepStart && rtc.at > 0 && rtc.check == wakeRtcCheck(rtc);
+}
+
+void clearWakeRtc(WakeRtc& rtc) { rtc = WakeRtc{}; }
+
+int64_t timerSleepMs(const WakeRtc& rtc, const int64_t nowMs) {
+  if (!validWakeRtc(rtc) || rtc.timer == 0 || nowMs <= 0) return -1;
+  const SleepPlan plan = planSleep(WakeTarget{rtc.at, rtc.notify != 0}, nowMs);
+  if (plan.sleepMs < 0) return -1;
+  return std::max(plan.sleepMs, kMinTimerSleepMs);
+}
+
+TimerWake timerWakeStep(WakeRtc& rtc, const int64_t nowMs, int64_t& sleepMs) {
+  sleepMs = -1;
+  if (!validWakeRtc(rtc)) {
+    clearWakeRtc(rtc);
+    return TimerWake::Boot;
+  }
+  // No clock, or one well behind the sleep start: the plan can't be
+  // trusted. Boot; the record stays so late alarms still ring.
+  if (rtc.timer == 0 || nowMs <= 0 || nowMs + kClockSlackMs < rtc.sleepStart) return TimerWake::Boot;
+  const SleepPlan plan = planSleep(WakeTarget{rtc.at, rtc.notify != 0}, nowMs);
+  if (plan.sleepMs == 0) return rtc.notify != 0 ? TimerWake::Boot : TimerWake::Recheck;
+  if (plan.sleepMs < 0 || rtc.hops >= kMaxWakeHops) return TimerWake::Boot;
+  ++rtc.hops;
+  rtc.check = wakeRtcCheck(rtc);
+  sleepMs = std::max(plan.sleepMs, kMinTimerSleepMs);
+  return TimerWake::Sleep;
+}
+
+bool formatLate(const int64_t dueMs, const int64_t nowMs, const char* lateFormat, char* out, const size_t size) {
+  if (size == 0) return false;
+  out[0] = '\0';
+  if (dueMs <= 0 || nowMs - dueMs < kMinuteMs) return false;
+  char age[16];
+  formatAge(dueMs, nowMs, age, sizeof(age));
+  char full[96];
+  std::snprintf(full, sizeof(full), lateFormat, age);
+  // A translation may be longer than `out`: cut between characters.
+  const size_t length = utf8Cut(full, std::strlen(full), size - 1);
+  std::memcpy(out, full, length);
+  out[length] = '\0';
+  return true;
 }
 
 }  // namespace pim::ui

@@ -451,3 +451,160 @@ TEST(PimWake, PlanSleep) {
   EXPECT_EQ(plan.sleepMs, 0);
   EXPECT_FALSE(plan.silent);
 }
+
+TEST(PimWake, WakeRtcRecord) {
+  const int64_t now = at(20270104, 8, 0);
+  WakeRtc rtc;
+  EXPECT_FALSE(validWakeRtc(rtc));  // zeroed or uninitialised memory
+  setWakeRtc(rtc, now, now, WakeTarget{now + 3600 * 1000LL, true}, 250, true);
+  EXPECT_TRUE(validWakeRtc(rtc));
+  EXPECT_EQ(rtc.sleepStart, now);
+  EXPECT_EQ(rtc.seedFrom, now);
+  EXPECT_EQ(rtc.rtcOffset, 250);
+  EXPECT_EQ(rtc.hops, 0);
+  WakeRtc damaged = rtc;
+  damaged.at += 1;
+  EXPECT_FALSE(validWakeRtc(damaged));
+  damaged = rtc;
+  damaged.hops = 3;
+  EXPECT_FALSE(validWakeRtc(damaged));
+  damaged = rtc;
+  damaged.rtcOffset = 0;
+  EXPECT_FALSE(validWakeRtc(damaged));
+  // A seed after the sleep start is held at it.
+  setWakeRtc(rtc, now, now + 5000, WakeTarget{now + 3600 * 1000LL, true}, 0, true);
+  EXPECT_EQ(rtc.seedFrom, now);
+  // Nothing to wake for, or no clock: cleared.
+  setWakeRtc(rtc, now, now, WakeTarget{}, 0, true);
+  EXPECT_FALSE(validWakeRtc(rtc));
+  setWakeRtc(rtc, 0, 0, WakeTarget{now, true}, 0, true);
+  EXPECT_FALSE(validWakeRtc(rtc));
+}
+
+// Reading a book 06:50-07:10 with a 07:00 alarm: no notice shows there, so
+// the cursor stays at 06:50 and the check after sleep resumes from it.
+TEST(PimWake, SeedFromACursorBehindTheSleepStart) {
+  const int64_t sleepStart = at(20270104, 7, 10);
+  const int64_t reading = at(20270104, 6, 50);
+  EXPECT_EQ(sleepSeedMs(sleepStart, DueCursor{reading, INT32_MAX}, eventCursorAt(sleepStart)), reading);
+  EXPECT_EQ(sleepSeedMs(sleepStart, DueCursor{sleepStart, INT32_MAX}, eventCursorAt(reading)), reading);
+  EXPECT_EQ(sleepSeedMs(sleepStart, DueCursor{}, EventAlarm{}), sleepStart);  // unset cursors
+  ClockSettings clock;
+  Alarm alarm;
+  alarm.minute = 7 * 60;
+  alarm.days = 0;
+  clock.alarms.push_back(alarm);
+  const ClockState state;
+  const int64_t seed = sleepSeedMs(sleepStart, DueCursor{reading, INT32_MAX}, eventCursorAt(sleepStart));
+  WakeRtc rtc;
+  setWakeRtc(rtc, sleepStart, seed, WakeTarget{at(20270104, 7, 0), true}, 0, true);
+  // The 07:00 alarm is found from the seed, not skipped.
+  const DueAlarm due =
+      nextDueAlarm(clock, state, kUtc, DueCursor{rtc.seedFrom, INT32_MAX}, sleepStart + 2000, sleepStart + 2000);
+  EXPECT_EQ(due.at, at(20270104, 7, 0));
+  // Already due at sleep: a short timer, then a visible boot.
+  EXPECT_EQ(timerSleepMs(rtc, sleepStart), kMinTimerSleepMs);
+  int64_t sleepMs = 0;
+  EXPECT_EQ(timerWakeStep(rtc, sleepStart + 1000, sleepMs), TimerWake::Boot);
+  EXPECT_TRUE(validWakeRtc(rtc));
+}
+
+TEST(PimWake, TimerSleepMs) {
+  const int64_t now = at(20270104, 8, 0);
+  WakeRtc rtc;
+  EXPECT_EQ(timerSleepMs(rtc, now), -1);  // no record: button only
+  setWakeRtc(rtc, now, now, WakeTarget{now + 3600 * 1000LL, true}, 0, true);
+  EXPECT_EQ(timerSleepMs(rtc, now), 3240 * 1000LL);
+  EXPECT_EQ(timerSleepMs(rtc, 0), -1);  // no clock
+  // Due already (a notice not yet shown): a short timer, never a zero one.
+  EXPECT_EQ(timerSleepMs(rtc, now + 3600 * 1000LL), kMinTimerSleepMs);
+  EXPECT_EQ(timerSleepMs(rtc, now + 7200 * 1000LL), kMinTimerSleepMs);
+  // No RTC at sleep: the record stays for late alarms, but no timer.
+  setWakeRtc(rtc, now, now, WakeTarget{now + 3600 * 1000LL, true}, 0, false);
+  EXPECT_TRUE(validWakeRtc(rtc));
+  EXPECT_EQ(timerSleepMs(rtc, now), -1);
+}
+
+TEST(PimWake, TimerWakeSteps) {
+  const int64_t start = at(20270104, 8, 0);
+  const int64_t due = start + 8 * 3600 * 1000LL;
+  WakeRtc rtc;
+  setWakeRtc(rtc, start, start, WakeTarget{due, true}, 0, true);
+  int64_t sleepMs = 0;
+  int64_t now = start + timerSleepMs(rtc, start);
+  int hops = 0;
+  TimerWake step;
+  while ((step = timerWakeStep(rtc, now, sleepMs)) == TimerWake::Sleep) {
+    ASSERT_GE(sleepMs, kMinTimerSleepMs);
+    now += sleepMs;
+    ++hops;
+    ASSERT_LT(hops, 10);
+  }
+  EXPECT_EQ(step, TimerWake::Boot);
+  // 7.2 h armed at sleep, then 43 min, 4.3 min, 29 s.
+  EXPECT_EQ(hops, 3);
+  EXPECT_TRUE(validWakeRtc(rtc));  // kept: the boot rings from rtc.seedFrom
+  EXPECT_EQ(rtc.sleepStart, start);
+  EXPECT_EQ(rtc.hops, 3);
+
+  // A recheck, due: plan again with the store.
+  setWakeRtc(rtc, start, start, WakeTarget{start + 60 * 1000LL, false}, 0, true);
+  EXPECT_EQ(timerWakeStep(rtc, start + 60 * 1000LL, sleepMs), TimerWake::Recheck);
+  EXPECT_EQ(sleepMs, -1);
+}
+
+TEST(PimWake, TimerWakeGuards) {
+  const int64_t start = at(20270104, 8, 0);
+  WakeRtc rtc;
+  int64_t sleepMs = 0;
+  // No record (cold memory): boot, no timer.
+  EXPECT_EQ(timerWakeStep(rtc, start, sleepMs), TimerWake::Boot);
+  EXPECT_EQ(sleepMs, -1);
+  // The clock well behind the sleep start, or unset: boot; the record
+  // stays so missed alarms still ring.
+  setWakeRtc(rtc, start, start, WakeTarget{start + 3600 * 1000LL, true}, 0, true);
+  EXPECT_EQ(timerWakeStep(rtc, start - 60 * 1000LL, sleepMs), TimerWake::Boot);
+  EXPECT_TRUE(validWakeRtc(rtc));
+  EXPECT_EQ(timerWakeStep(rtc, 0, sleepMs), TimerWake::Boot);
+  EXPECT_TRUE(validWakeRtc(rtc));
+  // Too many hops in a row: boot rather than loop.
+  setWakeRtc(rtc, start, start, WakeTarget{start + 3600 * 1000LL, true}, 0, true);
+  int count = 0;
+  while (timerWakeStep(rtc, start, sleepMs) == TimerWake::Sleep) ++count;
+  EXPECT_EQ(count, kMaxWakeHops);
+}
+
+// The RTC counts whole seconds and may read a little behind the trusted
+// clock: a 1 s wake for something due at sleep isn't dropped.
+TEST(PimWake, HopClockSlightlyBehindTheSleepStart) {
+  const int64_t start = at(20270104, 8, 0);
+  WakeRtc rtc;
+  setWakeRtc(rtc, start, start, WakeTarget{start, true}, 0, true);
+  int64_t sleepMs = 0;
+  EXPECT_EQ(timerWakeStep(rtc, start - 1500, sleepMs), TimerWake::Sleep);
+  EXPECT_EQ(sleepMs, 1500);
+  EXPECT_TRUE(validWakeRtc(rtc));
+  EXPECT_EQ(timerWakeStep(rtc, start, sleepMs), TimerWake::Boot);
+  EXPECT_TRUE(validWakeRtc(rtc));
+  // Due within the slack: boot at once.
+  setWakeRtc(rtc, start, start, WakeTarget{start, true}, 0, true);
+  EXPECT_EQ(timerWakeStep(rtc, start - 800, sleepMs), TimerWake::Boot);
+}
+
+TEST(PimWake, FormatLate) {
+  const int64_t due = at(20270104, 7, 0);
+  char text[32];
+  EXPECT_FALSE(formatLate(due, due + 59 * 1000LL, "%s late", text, sizeof(text)));
+  EXPECT_STREQ(text, "");
+  EXPECT_TRUE(formatLate(due, due + 20 * 60 * 1000LL, "%s late", text, sizeof(text)));
+  EXPECT_STREQ(text, "20 min late");
+  EXPECT_TRUE(formatLate(due, due + 3 * 3600 * 1000LL, "%s late", text, sizeof(text)));
+  EXPECT_STREQ(text, "3 h late");
+  EXPECT_FALSE(formatLate(0, due, "%s late", text, sizeof(text)));
+  // A long translation is cut between characters.
+  char small[8];
+  EXPECT_TRUE(formatLate(due, due + 20 * 60 * 1000LL, "%s\xC3\xA9", small, sizeof(small)));
+  EXPECT_STREQ(small, "20 min");  // not half of the last character
+  EXPECT_TRUE(formatLate(due, due + 20 * 60 * 1000LL, "\xC3\xA9%s", small, sizeof(small)));
+  EXPECT_STREQ(small, "é20 mi");  // "\xC3\xA9" then "20 mi"
+}

@@ -620,8 +620,10 @@ bool PimStore::setDefaultNotebook(const RecordId& id) {
   return writeSettings(kStoreSettingsArea, fields);
 }
 
-bool PimStore::compactIfNeeded(int64_t* tookMs) {
-  if (!log.shouldCompact()) return false;
+bool PimStore::compactIfNeeded(int64_t* tookMs) { return log.shouldCompact() && compactNow(tookMs); }
+
+bool PimStore::compactNow(int64_t* tookMs) {
+  if (!writable()) return false;
   const int64_t start = now();
   const bool ok = log.compact();
   if (tookMs != nullptr) *tookMs = now() - start;

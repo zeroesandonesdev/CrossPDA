@@ -75,6 +75,7 @@ constexpr uint16_t kTagWindUnit = 8;
 constexpr uint16_t kTagWorldPlace = 1;   // repeated
 constexpr uint16_t kTagAlarm = 2;        // repeated
 constexpr uint16_t kTagRecentTimer = 3;  // repeated
+constexpr uint16_t kTagFlashLight = 4;
 // Area 11, clock state.
 constexpr uint16_t kTagStopwatchStart = 1;
 constexpr uint16_t kTagStopwatchBanked = 2;
@@ -940,7 +941,7 @@ bool sameClockSettings(const ClockSettings& a, const ClockSettings& b) {
     const Alarm& y = b.alarms[i];
     if (x.minute != y.minute || x.days != y.days || x.on != y.on || x.label != y.label) return false;
   }
-  return a.places == b.places && a.recentTimers == b.recentTimers;
+  return a.places == b.places && a.recentTimers == b.recentTimers && a.flashLight == b.flashLight;
 }
 
 bool sameClockState(const ClockState& a, const ClockState& b) {
@@ -983,6 +984,9 @@ ClockSettings decodeClock(const PVector<RawField>& fields) {
         }
         break;
       }
+      case kTagFlashLight:
+        readBool(field, settings.flashLight);
+        break;
       default:
         settings.unknown.push_back(field);
     }
@@ -1005,6 +1009,7 @@ PVector<RawField> encodeClock(const ClockSettings& settings) {
     fields.push_back(std::move(field));
   }
   for (const uint32_t seconds : settings.recentTimers) addLe(fields, kTagRecentTimer, seconds, 4);
+  if (settings.flashLight) addU8(fields, kTagFlashLight, 1);
   addUnknown(fields, settings.unknown);
   return fields;
 }

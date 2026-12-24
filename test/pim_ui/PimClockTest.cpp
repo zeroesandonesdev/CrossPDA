@@ -330,8 +330,11 @@ TEST(PimClock, SettingsRoundTripAndKeepUnknownFields) {
   a.label.clear();
   c.alarms.push_back(a);
   c.recentTimers = {1500, 300};
+  c.flashLight = true;
   c.unknown.push_back(field(40, {7}));
+  EXPECT_FALSE(defaults.flashLight);
   const ClockSettings back = decodeClock(encodeClock(c));
+  EXPECT_TRUE(back.flashLight);
   EXPECT_TRUE(sameClockSettings(c, back));
   ASSERT_EQ(back.unknown.size(), 1u);
   EXPECT_EQ(back.unknown[0].tag, 40);

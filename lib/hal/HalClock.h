@@ -46,4 +46,10 @@ class HalClock {
   // Debouncing (skip if already synced once) is enforced by the caller, not here,
   // so the HAL stays free of any app-layer settings dependency.
   bool syncFromNTP();
+
+#if CROSSPDA_PIM
+  // The RTC's UTC time, read now (no cache, no time zone); false without an
+  // RTC or on a failed read. For timed wakes (pim-apps-ui design D15).
+  bool utcNow(time_t& out) const;
+#endif
 };

@@ -168,6 +168,10 @@ class PimService {
   // event alarm after those shown, or a recheck in a week (design D15).
   // Call it on the loop task with the store open.
   pim::ui::WakeTarget nextWake();
+  // Where the alarm check resumes after a sleep that starts at
+  // `sleepStartMs`: the earliest of it and the shown-alarm cursors, which
+  // stand still on screens with no notices (pim::ui::sleepSeedMs).
+  int64_t sleepSeedMs(int64_t sleepStartMs) const { return pim::ui::sleepSeedMs(sleepStartMs, dueCursor, eventCursor); }
 
   // Private records (spec pim-item-screens, design D16): while a PIN is
   // set they are hidden until shown with it; with no PIN they are always

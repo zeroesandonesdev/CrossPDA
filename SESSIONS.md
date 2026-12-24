@@ -2,6 +2,18 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-23 (Firmware side of device tasks 10.4, 15.3, 8.1; 9.4 steps)
+
+- Group 12 and the device checklist committed and pushed as e74c2f19 (owner approved).
+- Owner asked to start 9.4, 10.4 and 15.3 (all device tasks). Decisions (asked with options): build 10.4 with the ESP32-S3 sleep timer in hops, with no `spike/wake-timer` firmware first (the SDK documents no GPIO on the BM8563 INT pin); the owner's 10.4 device test also answers core-data-model 1.1. Test data for 15.3/8.1 via a debug serial command.
+- 10.4 (`src/activities/pim/PimWakeBoot.*`, `lib/PimUi` `PimWake` `WakeRtc`/`timerWakeStep`/`formatLate`, hooks in `src/main.cpp`): before sleep a record in RTC memory (magic + FNV check) holds the sleep start, the seed, the wake target and the offset between the trusted clock and the BM8563; the timer is armed beside the power-button wake. A hop wake re-plans and sleeps before the SD card, display or light start; a recheck opens the store unseen; a due wake boots to Home and shows the notice. Notices shown a minute or more late say "N min late". New setting Settings > Organiser > Flash light for alarms (area 6 tag 4, default Off): three flashes after the notice is drawn.
+  - Review found, all fixed: an alarm passed while reading was skipped after the wake (now seeded from the earliest of the sleep start and the shown-alarm cursors); the BM8563 and the trusted clock compared directly (now an offset, 5 s slack, record kept if the check fails); no RTC would turn hops into visible boots (no timer then); the recheck path skipped recovery and lock checks; flash before the notice was drawn; UTF-8 cuts in the late text.
+  - Guards: no timer under 1 s, at most 32 silent hops, the power-button wake always armed (SDK path unchanged), record zeroed on power-on or crash.
+  - Kept out of `HalGPIO`/`HalPowerManager` so CrossPoint's shared code and the X4 build stay unchanged (D15). Not built: sleeping after one minute with an undismissed notice and keeping it for the Agenda's Now block.
+- 15.3/8.1: `CMD:PIMSAMPLE <items> [notebooks] [textKB]`, `PIMSAMPLE JOPLIN|CLEAR|COMPACT`, `CMD:PIMSTATS` (`lib/PimUi` `PimSampleData`, `src/activities/pim/PimDebugSample`), only in the `x4pro` env (`CROSSPOINT_SERIAL_TEST_HOOKS`); sample items carry source reference `crosspda-debug-sample` under a "Sample data" notebook, which CLEAR uses. Create and clear go Home first, then run under the render lock. Boot logs "First screen drawn N ms after boot". `PimStore::compactNow()` and `swapSaveHooks()` added. Review fixes: watchdog in the notebook loop, argument bounds, stale screen after the reopen, release builds no longer compile the generator.
+- 9.4 needs no code; HANDOVER checklist item 9 now gives the steps and log lines.
+- Checks: 2,073 PC tests pass; i18n and clipping gates pass; clang-format clean (6 warnings already in `PimWake.h`/`PimWakeTest.cpp` at e74c2f19). Emulator: the new setting row and popup; a 1-minute timer notice, then three flashes after it was drawn. Sizes: default 5,454,749 B (unchanged); x4pro 6,056,122 B (+12,876 over e74c2f19, including the debug command); x4pro-gh_release 6,000,326 -> 6,002,910 B (+2,584, wake code only). Nothing tested on hardware; 10.4, 15.3, 8.1 and 1.1 stay unticked.
+
 ## 2026-12-21 (Import and export, group 12; device checklist)
 
 - 15.5 and 15.1 committed together and pushed as 743be7c8 (owner chose "One commit, push").

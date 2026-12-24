@@ -3,6 +3,7 @@
 ## 1. Hardware checks (early: results feed the pim-apps-ui change)
 
 - [ ] 1.1 Build a throwaway test firmware (branch `spike/wake-timer`, not merged) that draws a timestamp, enters deep sleep with `esp_sleep_enable_timer_wakeup` set to 2 minutes, wakes and draws again; verify on the X4 Pro that it wakes unattended and that the BM8563 time survives, and record the result and wake current, if measurable, in HANDOVER.md
+  - Note (owner, 2026-12-23): the spike firmware won't be built. `pim-apps-ui` 10.4 now uses the ESP32-S3 timer wake in hops (design D15), and the owner's 10.4 device test answers this check: unattended wake, BM8563 time kept, and sleep current after hops (HANDOVER device checklist item 10). Tick it when that test is recorded.
 - [ ] 1.2 Build a throwaway test firmware (branch `spike/ble-keyboard`) using the SDK's `BleKeyboardHost` to pair a Bluetooth keyboard and echo typed text into a FreeInkUI text field; verify typing (including Shift, Backspace and Enter) works on the X4 Pro, and record the keyboard model and result in HANDOVER.md
 - [ ] 1.3 Measure free PSRAM on the stock `x4pro` build with a large EPUB open (serial log), and record it in HANDOVER.md as the ceiling for the store's 4 MB text budget
 
@@ -59,6 +60,7 @@
 ## 8. On-device integration check
 
 - [ ] 8.1 Add a temporary debug hook (serial command, compiled only into the `x4pro` debug environment) that creates sample data matching the measured Joplin size (360 items, 112 notebooks, 1.25 MB text) and reports open time, compaction time, PSRAM and firmware size; verify on the X4 Pro that open is under 2 s and that the store's added code is within the 120 KB budget, and record the figures in HANDOVER.md
+  - **Hook built (2026-12-23):** `CMD:PIMSAMPLE JOPLIN` (360 items, 112 notebooks, 1.25 MB) and `CMD:PIMSAMPLE COMPACT` in the `x4pro` build's serial test hooks (not in `x4pro-gh_release`); they report create, open and compaction times, PSRAM and heap. The device run and figures remain; see HANDOVER's device checklist, item 5.
 - [ ] 8.2 Power-cycle the device during repeated saves from the debug hook (at least 10 times), and verify every reopen loads cleanly with no lost saved records
 - [ ] 8.3 Flash-over check: with sample data, changed CrossPDA settings, a saved Wi-Fi network and a book in progress, flash a newer build with `pio run -e x4pro -t upload`, then with the web installer's "Custom .bin" using `firmware.bin`; verify after each that all of them survive, and record in HANDOVER.md which offset the web installer writes
 
