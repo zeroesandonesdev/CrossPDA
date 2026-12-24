@@ -2,6 +2,14 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-24 (hub-sync planned: desktop app and sync)
+
+- Release process committed and pushed as 2093ae95 (owner approved).
+- Owner asked to plan the desktop app and sync. The 2026-12-06 proposal and four specs existed; design.md and tasks.md are new. Owner choices (asked with options): Kotlin Multiplatform; code in `hub/` in this repo; Wi-Fi with the desktop listening and the device connecting on Sync; milestone 1 = sync core, the four apps and backup (plugins, share, hub weather later).
+- A read-only design review found real flaws in the first draft (hub data loss between receive and merge, restore with no meaning, a copy-ID change breaking pairing, derived vs stored vectors, store copies sharing a copy ID, edits during a sync, and more); all were adopted.
+- Owner decisions after the review: restore offers "Restore from backup" (backup wins, short fields too; note text typed since kept as conflict notes) and "Restore latest" (bring back only removed records); merging uses a new per-field stamp in records (format change, encoding to confirm at task 1.3) rather than reference copies on the desktop; the PIN syncs both ways (new settings area 12); the Sync screen blocks editing; the desktop adopts the device's Inbox on first sync; copy ID, pairing IDs and keys stay on the SD card (owner declined NVS), so a cloned card carries the pairing; the hub refuses detectable copies and HANDOVER will say to restore from a backup instead of copying the store.
+- Plan: 49 tasks (46 in milestone 1), starting with a TLS-PSK spike on the device (needs the X4 Pro) and the shared protocol doc and fixtures. Device side budgeted at about 35 KB (x4pro is at 94.5% of the 95% limit). `openspec validate hub-sync` OK. No code yet.
+
 ## 2026-12-24 (CrossPDA release process)
 
 - 0.4/1.3 docs committed and pushed as 19385562 (owner approved). Owner chose (asked with options) the release process next: tags `crosspda-vX.Y.Z` (own number line from 0.1.0, so they can't clash with upstream tags), X4 Pro only, and replace the inherited release workflows.

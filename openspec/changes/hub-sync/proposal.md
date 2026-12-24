@@ -20,8 +20,11 @@ written when the step starts.
   so any copy can sync with any other (desktop, device, and later the Android
   app). The device only ever speaks this one protocol.
 - **Sync rules:** changes since the last sync are exchanged using the versions,
-  origins and deletion markers already in the data model. Short fields: the
-  newest version wins. Note text edited on both sides: both versions are kept.
+  origins and deletion markers already in the data model, plus small per-field
+  change stamps added to items and settings records (owner, 2026-12-24: add a
+  field to records rather than keep reference copies on the desktop). Short
+  fields: the newest change wins, field by field. Note text edited on both
+  sides: both versions are kept.
 - **A plugin host** in the desktop (and later Android) app. Plugins translate
   between CrossPDA's data model and external services. Each external service is
   synced by exactly one copy, and the record of which external record belongs
@@ -46,7 +49,13 @@ written when the step starts.
 
 ### Modified Capabilities
 
-None.
+- `pim-store` (from `core-data-model`, not yet archived): records gain field
+  stamps (tag 65520), the PIN moves to a synced settings area 12, the sync file
+  (pairing IDs and keys, peer vectors) is added to the store folder on the
+  card, and restore offers "Restore from
+  backup" and "Restore latest" instead of a byte copy. Described in design.md
+  D5, D13, D15 and D16 and in `docs/pim-record-format.md` (task 1.3); the
+  delta spec is written when `core-data-model` is archived.
 
 ## Impact
 

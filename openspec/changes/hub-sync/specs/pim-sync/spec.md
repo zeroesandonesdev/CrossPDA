@@ -35,6 +35,14 @@ On the device, a sync SHALL start when the user chooses Sync (from the Launcher 
 - **WHEN** Sync is chosen on the device
 - **THEN** both copies exchange changes and the device shows how many records were sent and received
 
+### Requirement: No edits while a sync runs
+While a sync runs, the device SHALL show the Sync screen and allow no other screen or edit until the sync ends or the user cancels it; a cancelled sync SHALL stop after the current batch, keeping only complete records. The desktop SHALL run one sync at a time and SHALL keep edits made during a sync and save them when it ends (owner, 2026-12-24).
+
+#### Scenario: Cancel
+- **GIVEN** a sync is running on the device
+- **WHEN** the user cancels it
+- **THEN** the device returns to the screen it came from after the current batch, and the next sync completes the exchange
+
 ### Requirement: Only changes since the last sync are exchanged
 Each copy SHALL remember, per paired copy, how far it has synced, and SHALL send only records changed since then, including deletion markers and links.
 
@@ -92,6 +100,11 @@ Private items SHALL sync between paired CrossPDA copies with their private flag,
 #### Scenario: Private contact
 - **WHEN** a private contact created on the device is synced
 - **THEN** the desktop has it, marked private
+
+#### Scenario: Conflict note of a private item
+- **GIVEN** a private note's text edited on both copies
+- **WHEN** they sync
+- **THEN** the conflict note is private too
 
 ### Requirement: Interrupted sync is safe
 If a sync is interrupted, each copy SHALL keep only complete records, and the next sync SHALL resume without duplicating or losing records.
