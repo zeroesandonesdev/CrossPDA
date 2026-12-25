@@ -58,6 +58,7 @@ constexpr uint16_t kTagWordList = 1;
 constexpr uint16_t kTagAutoCapitalise = 2;
 constexpr uint16_t kTagDoubleSpaceStop = 3;
 constexpr uint16_t kTagPin = TypingSettings::kPinTag;  // u32 iterations, salt, hash
+constexpr uint16_t kSharedPinTag = 1;                  // area 13: the same form
 constexpr uint16_t kTagWakeLock = 5;
 constexpr uint16_t kTagLockMinutes = 6;
 constexpr uint16_t kTagOwner = 7;
@@ -604,6 +605,17 @@ PimSettings loadSettings(const PimStore& store) {
   fields.clear();
   if (store.readSettings(kAreaSecurity, fields)) settings.typing = decodeTyping(fields);
   fields.clear();
+  if (store.readSettings(kAreaSharedSecurity, fields)) {
+    // Area 13 counts once it exists, even with no PIN in it.
+    settings.typing.replacePin(PinHash{});
+    for (RawField& f : fields) f.tag = f.tag == kSharedPinTag ? kTagPin : 0;
+    const TypingSettings shared = decodeTyping(fields);
+    settings.typing.pin = shared.pin;
+    for (const RawField& f : shared.unknown) {
+      if (f.tag == kTagPin) settings.typing.unknown.push_back(f);
+    }
+  }
+  fields.clear();
   if (store.readSettings(kAreaWeather, fields)) settings.weather = decodeWeather(fields);
   fields.clear();
   if (store.readSettings(kAreaClock, fields)) settings.clock = decodeClock(fields);
@@ -767,7 +779,37 @@ PVector<RawField> encodeTyping(const TypingSettings& settings) {
 }
 
 bool saveTyping(PimStore& store, const TypingSettings& settings) {
-  return store.writeSettings(kAreaSecurity, encodeTyping(settings));
+  PVector<RawField> fields = encodeTyping(settings);
+  PVector<RawField> pin;
+  for (auto it = fields.begin(); it != fields.end();) {
+    if (it->tag == kTagPin) {
+      pin.push_back(std::move(*it));
+      pin.back().tag = kSharedPinTag;
+      it = fields.erase(it);
+    } else {
+      ++it;
+    }
+  }
+  PVector<RawField> current;
+  const bool hasShared = store.readSettings(kAreaSharedSecurity, current);
+  PVector<RawField> wanted;
+  for (const RawField& f : current) {
+    if (f.tag != kSharedPinTag) wanted.push_back(f);
+  }
+  if (!pin.empty()) {  // the readable one comes first; `current` is in tag order
+    auto at = std::find_if(wanted.begin(), wanted.end(), [](const RawField& f) { return f.tag > kSharedPinTag; });
+    wanted.insert(at, std::move(pin.front()));
+  }
+  const auto same = [](const PVector<RawField>& a, const PVector<RawField>& b) {
+    return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const RawField& x, const RawField& y) {
+             return x.tag == y.tag && x.value == y.value;
+           });
+  };
+  // No record written by default: an empty one would mean "no PIN" to paired copies.
+  if ((hasShared || !pin.empty()) && !same(wanted, current) && !store.writeSettings(kAreaSharedSecurity, wanted)) {
+    return false;
+  }
+  return store.writeSettings(kAreaSecurity, fields);
 }
 
 bool fetchesOnDevice(const WeatherSettings& settings) {

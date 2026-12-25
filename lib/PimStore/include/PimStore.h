@@ -12,6 +12,7 @@
 #include "PimLog.h"
 #include "PimRecords.h"
 #include "PimRecurrence.h"
+#include "PimSync.h"
 
 namespace pim {
 
@@ -71,7 +72,8 @@ class PimStore {
     uint32_t damagedFields = 0;  // known fields with a wrong-sized value
     uint32_t purged = 0;         // items deleted for good after 30 days in the trash
     bool compacted = false;
-    int64_t compactMs = 0;  // how long compaction took; the caller logs it
+    int64_t compactMs = 0;           // how long compaction took; the caller logs it
+    bool restoreUnfinished = false;  // a restore was cut short: the store mixes old and restored records
   };
 
   // One end of a link, as seen from an item (spec pim-links).
@@ -322,9 +324,61 @@ class PimStore {
   // File names of the complete backups of both kinds, newest first.
   PVector<PString> backups();
   // Checks `name` (one of backups()) is undamaged, saves the current store as
-  // a backup, then replaces the store with `name` and reopens. True only if
-  // the restored copy is now the live log. Call ensureDefaultNotebook() again.
-  bool restoreBackup(const PString& name, uint32_t localDate, uint32_t localSeconds);
+  // a backup, then writes the backup's records into the live log as new
+  // versions from this copy, streamed (hub-sync design D15): FromBackup
+  // writes every record and deletes the ones the backup lacks; Latest writes
+  // only records deleted or missing here. Every restored field is stamped at
+  // its new version; the copy ID stays. Ends with a reopen and a compaction.
+  // Call ensureDefaultNotebook() again. A file restore.unfinished marks the
+  // writing until it ends; OpenResult::restoreUnfinished reports one left.
+  enum class RestoreMode : uint8_t { FromBackup, Latest };
+  enum class RestoreStatus : uint8_t {
+    Done,
+    Refused,      // nothing written: not listed, damaged, or no safety backup
+    Unfinished,   // stopped part way: restore again to finish
+    Uncompacted,  // all written, but the final compaction failed
+  };
+  RestoreStatus restoreBackup(const PString& name, uint32_t localDate, uint32_t localSeconds,
+                              RestoreMode mode = RestoreMode::FromBackup);
+
+  // Sync (hub-sync, docs/pim-sync-protocol.md). The session holds edits,
+  // compaction and backups while it runs.
+  // This copy's own vector entry: its clock (record format "Sync file").
+  uint64_t ownVersion() const { return versions.last(); }
+  SyncPeers& syncPeers() { return peers; }
+  // IDs of the winning records to send to a receiver holding `vector`, in
+  // ascending version order (protocol "What to send"); settings only for
+  // `areas`, and once more for those not in `previousAreas`.
+  PVector<RecordId> idsToSend(const KnowledgeVector& vector, const PVector<uint8_t>& areas,
+                              const PVector<uint8_t>& previousAreas) const;
+  // The winning entry of `id` as stored: recordSize() bytes into `dest`.
+  uint32_t recordSize(const RecordId& id) const;
+  bool readRecord(const RecordId& id, uint8_t* dest);
+  // True if an entry's time part is more than 24 h past `trustedMs` (0:
+  // unknown, never ahead).
+  static bool clockAhead(const uint8_t* entries, size_t len, int64_t trustedMs);
+  enum class ApplyStatus : uint8_t { Ok, ClockAhead, Damaged, Failed };
+  struct ApplyReport {
+    uint32_t written = 0;
+    bool settingsChanged = false;  // the session reloads PimService's settings
+    bool pinChanged = false;       // private items were hidden again
+  };
+  // Writes a received batch: each entry newer than the one held, unchanged,
+  // with one card sync and one time-index rebuild; then raises `vector` for
+  // every entry. Nothing is written unless it returns Ok. Damaged: a bad
+  // entry, a settings record outside `areas` (or with a non-standard ID), or
+  // a vector that would pass 256 origins. After any written batch the session
+  // must reload PimService's settings and reset its next-event and wake
+  // cursors: cached copies would write old values back at newer versions.
+  ApplyStatus applyBatch(const uint8_t* entries, size_t len, int64_t trustedMs, const PVector<uint8_t>& areas,
+                         KnowledgeVector& vector, ApplyReport* report = nullptr);
+  // First session of a pairing (design D8): deletes, without markers, every
+  // synced record covered by `hubVector` whose ID isn't in `listed` (sorted
+  // here). Settings count only for `areas`. On false the session must not
+  // count as the pairing's first one done, so the next session repeats it.
+  bool dropUnlisted(PVector<RecordId>& listed, const KnowledgeVector& hubVector, const PVector<uint8_t>& areas);
+  // A new copy ID through a compaction, and every pairing dropped (D16).
+  bool resetSyncIdentity();
 
   // Repeats (spec pim-recurrence, design D9). Occurrences overlapping
   // [from, to], single events included, ordered by date then time; a series
@@ -376,6 +430,8 @@ class PimStore {
  private:
   struct Loader;
   friend struct Loader;
+  struct Restorer;
+  friend struct Restorer;
 
   template <typename V>
   using IdMap = std::unordered_map<RecordId, V, RecordIdHash, std::equal_to<RecordId>,
@@ -391,14 +447,25 @@ class PimStore {
   // The summary of `item`, with its time zone named in zoneNames.
   ItemSummary summaryOf(const Item& item, uint32_t bodyLength);
   void forgetBody(const RecordId& id);
-  bool deleteRecord(uint8_t type, const RecordId& id);
+  // `deletedWith`: a labelled marker keeping the record's fields (design D8).
+  bool deleteRecord(uint8_t type, const RecordId& id, const RecordId* deletedWith = nullptr);
+  // Adds field stamps to an item or settings entry and appends it.
+  bool appendStamped(Entry& entry);
+  // Markers the sync rule lets compaction drop (design D8).
+  PVector<RecordId> expiredMarkers() const;
+  void movePin();
+  std::string restoreMarkerPath() const { return log.directory() + "/restore.unfinished"; }
+  // As at open: `slot` won for `id` (a marker forgets it; `entry` unused).
+  // Set `loading` around calls and rebuild the time index after.
+  void loadRecord(const LogSlot& slot, const RecordId& id, const uint8_t* entry);
+  bool pinField(PVector<uint8_t>& out) const;
   bool setTrashed(const RecordId& id, bool trashed, int64_t at);
   bool appendRecord(Entry& entry);
   bool writeNotebook(const Notebook& notebook);
   bool writeLink(const Link& link);
   void rememberLink(const Link& link);
   void forgetLink(const RecordId& id);
-  bool deleteLink(const RecordId& id);
+  bool deleteLink(const RecordId& id, const RecordId* deletedWith = nullptr);
   // True if `id` names a listed() item, or a tag. Writes pass
   // Hidden::Include: they refuse trashed items only.
   bool visible(const RecordId& id, Hidden hidden = Hidden::Skip) const;
@@ -432,7 +499,8 @@ class PimStore {
   PVector<PString> backupFiles(bool completeOnly);
   const RepeatInfo* repeatOf(const RecordId& id) const;
   // Takes the ID by value: callers often pass a field of a link this deletes.
-  bool deleteItem(RecordId id, bool seriesGoing);
+  // `takenBy`: the series whose deletion takes this changed occurrence.
+  bool deleteItem(RecordId id, bool seriesGoing, const RecordId* takenBy = nullptr);
   const Link* occurrenceLinkOf(const RecordId& changed) const;
   bool producesDate(const RecordId& series, uint32_t date) const;
   // Appends the series' dates replaced by changed occurrences to `out`.
@@ -445,6 +513,7 @@ class PimStore {
   WallClock& clock;
   RandomSource& random;
   FileSystem& fs;  // for backups; the log owns the record files
+  SyncPeers peers;
   IdMap<ItemSummary> items;
   // ItemSummary::zone - 1: the distinct names seen, which only grow until the
   // store reopens; past 255, further zones show as floating.

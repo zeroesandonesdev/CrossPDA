@@ -2,6 +2,14 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-25 (hub-sync group 2: device store for sync)
+
+- 1.2-1.4 committed and pushed as 402d08b7 (owner said "ok"). Owner: "progress to do group 1 to 4"; standing approval (asked with options) to commit and push each of groups 2-4 after checks and reviews, ask again after group 4. 1.1 (TLS-PSK spike) needs the X4 Pro. JDK 17 installed in `~/.local/jdk` (owner's choice; the Adoptium API was offline, so from Adoptium's GitHub releases, checksum checked).
+- Group 2 (C++, `lib/PimStore`): field stamps on every item and settings save (`PimStamps.cpp`, `appendStamped`); labelled deletion markers; PIN in settings area 13 with migration from area 7 (newer one wins); export since a vector, `applyBatch` (one check per entry, one append, clock observe, vector raise, refuses unshared settings and over-256 vectors, reports settings/PIN changes), ID-list drop, marker expiry; sync file `sync-peers-<N>.log` (`PimSyncPeers.cpp`); Reset sync identity; both restore modes streamed (replacing the byte-copy restore) with `restore.unfinished`. Also fixed: version ties now compare origins as bytes (`originAbove`), as the format says.
+- Two read-only reviews (contract; memory/power loss) found no high-severity bugs; fixed: restore deleting records it failed to read, Reset sync identity not crash-safe (sync file now discarded when its header names another copy ID), a size-read failure deleting the sync file, cached settings undoing synced changes (session must reload after each batch), PIN downgrade, 7x CRC per batch, silent half-finished restore, and several low items.
+- No restore screen exists yet (task 7.3), so no visible change. Session follow-ups recorded in tasks.md/HANDOVER.
+- Checks: ctest 2,189/2,189 (usual skip), i18n OK, clang-format clean. Builds: default 5,454,925 (unchanged), **x4pro 6,206,234 (+15,816 over 6,190,418; 94.7%, about 19.7 KB left under the 95% limit)**, x4pro-gh_release 6,155,846. Export/apply/restore code has no callers yet, so it will add more when groups 6-7 link it: the 35 KB device budget is now tight. Not run on the device.
+
 ## 2026-12-24 (hub-sync 1.2-1.4: protocol, record format, fixtures)
 
 - Owner chose (asked with options) to start hub-sync 1.2-1.4.

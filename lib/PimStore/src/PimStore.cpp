@@ -11,15 +11,17 @@ constexpr uint16_t kDefaultNotebookTag = 1;
 constexpr uint16_t kCustomLabelTag = 2;  // to 5
 constexpr int64_t kNoteGap = 1024;       // room to place notes between others
 
-EntryHeader headerOf(const LogSlot& slot, const RecordId& id) {
-  EntryHeader h;
-  h.size = slot.size;
-  h.type = slot.type;
-  h.flags = slot.flags;
-  h.id = id;
-  h.origin = slot.origin;
-  h.version = slot.version;
-  return h;
+constexpr int64_t kMarkerKeepMs = 30LL * 24 * 60 * 60 * 1000;  // design D8
+// The PIN (record format, areas 7 and 13; hub-sync design D13).
+constexpr uint8_t kSecurityArea = 7;
+constexpr uint16_t kOldPinTag = 4;
+constexpr uint8_t kSharedSecurityArea = 13;
+constexpr uint16_t kPinTag = 1;
+
+size_t encodedSize(const Entry& e) {
+  size_t size = kEntryMinSize;
+  for (const Field& f : e.fields) size += kFieldHeaderSize + f.value.size();
+  return size;
 }
 
 const RawField* findField(const PVector<RawField>& fields, uint16_t tag) {
@@ -148,7 +150,17 @@ struct PimStore::Loader final : RecordVisitor {
 };
 
 PimStore::PimStore(FileSystem& fs, WallClock& clock, RandomSource& random, std::string dir)
-    : versions(clock), log(fs, versions, random, std::move(dir)), clock(clock), random(random), fs(fs) {}
+    : versions(clock),
+      log(fs, versions, random, std::move(dir)),
+      clock(clock),
+      random(random),
+      fs(fs),
+      peers(fs, versions, log.directory()) {}
+
+void PimStore::loadRecord(const LogSlot& slot, const RecordId& id, const uint8_t* entry) {
+  Loader loader(*this);
+  loader.onRecord(slot, id, entry);
+}
 
 ItemSummary PimStore::summaryOf(const Item& item, const uint32_t bodyLength) {
   ItemSummary s = summarise(item, bodyLength);
@@ -196,7 +208,10 @@ PimStore::OpenResult PimStore::open() {
     return result;
   }
   rebuildTimeIndex();
+  result.restoreUnfinished = fs.exists(restoreMarkerPath().c_str());
+  peers.open(log.copyId());  // on failure sync is refused, nothing else
   if (writable()) {
+    movePin();
     result.purged = purgeTrash();
     result.compacted = compactIfNeeded(&result.compactMs);
   }
@@ -257,7 +272,10 @@ bool PimStore::writeItem(Item& item, bool validate) {
       error = ItemError::TooLarge;
       return false;
     }
-    if (!log.append(entry)) return false;
+    if (!appendStamped(entry)) {
+      if (encodedSize(entry) > kEntryMaxSize) error = ItemError::TooLarge;  // with its stamps
+      return false;
+    }
   }
   ++contentWrites;
   remember(item);
@@ -344,15 +362,68 @@ bool PimStore::restoreItem(const RecordId& id) {
   return setTrashed(id, false, 0);
 }
 
+bool PimStore::appendStamped(Entry& entry) {
+  // The stored version's fields are compared (D5): an item is read from the
+  // card once; a settings record is rebuilt from memory, which holds it all.
+  const LogSlot* slot = log.find(entry.id);
+  const bool stored = slot != nullptr && slot->flags == 0 && slot->type == entry.type;
+  const EntryHeader header = stored ? headerOf(*slot, entry.id) : EntryHeader{};
+  std::vector<uint8_t> kept;
+  PsramBuffer bytes(stored && entry.type == kTypeItem ? slot->size : 1);
+  if (!bytes.ok()) return false;
+  const uint8_t* old = nullptr;
+  if (stored && entry.type == kTypeItem) {
+    if (!log.readRaw(*slot, bytes.data())) return false;
+    old = bytes.data();
+  } else if (stored) {
+    Entry copy;
+    copy.type = entry.type;
+    copy.id = entry.id;
+    copy.origin = slot->origin;
+    copy.version = slot->version;
+    auto it = settings.find(entry.id[15]);
+    if (it != settings.end()) {
+      for (const RawField& f : it->second) {
+        Field field;
+        field.tag = f.tag;
+        field.value.assign(f.value.begin(), f.value.end());
+        copy.fields.push_back(std::move(field));
+      }
+    }
+    if (!encodeEntry(copy, kept)) return false;
+    old = kept.data();
+  }
+  const uint64_t version = versions.next();
+  entry.origin = log.copyId();
+  entry.version = version;
+  EntryHeader oldHeader = header;
+  oldHeader.size = static_cast<uint32_t>(kept.empty() ? header.size : kept.size());
+  stampEntry(entry, old, &oldHeader);
+  return log.append(entry, version);
+}
+
 bool PimStore::appendRecord(Entry& entry) {
   if (!writable() || !log.append(entry)) return false;
   ++contentWrites;
   return true;
 }
 
-bool PimStore::deleteRecord(uint8_t type, const RecordId& id) {
+bool PimStore::deleteRecord(uint8_t type, const RecordId& id, const RecordId* deletedWith) {
   if (!writable()) return false;
   Entry marker;
+  const LogSlot* slot = deletedWith != nullptr ? log.find(id) : nullptr;
+  if (slot != nullptr && slot->flags == 0 && log.readEntry(*slot, marker)) {
+    // The kept fields, then the label in tag order (record format).
+    Field label;
+    label.tag = kDeletedWithTag;
+    label.value.assign(deletedWith->begin(), deletedWith->end());
+    auto at = std::find_if(marker.fields.begin(), marker.fields.end(),
+                           [](const Field& f) { return f.tag > kDeletedWithTag; });
+    marker.fields.insert(at, std::move(label));
+    if (encodedSize(marker) > kEntryMaxSize) marker.fields.clear();
+  } else {
+    marker.fields.clear();  // unreadable: a plain marker still deletes it
+  }
   marker.type = type;
   marker.flags = kFlagDeleted;
   marker.id = id;
@@ -365,7 +436,7 @@ bool PimStore::deleteRecord(uint8_t type, const RecordId& id) {
 // deleted item; other items are never deleted (spec pim-links).
 bool PimStore::deleteItem(const RecordId& id) { return deleteItem(id, false); }
 
-bool PimStore::deleteItem(RecordId id, bool seriesGoing) {
+bool PimStore::deleteItem(RecordId id, bool seriesGoing, const RecordId* takenBy) {
   if (summary(id) == nullptr || !writable()) return false;
   // A series takes its changed occurrences with it (spec pim-recurrence).
   {
@@ -378,7 +449,7 @@ bool PimStore::deleteItem(RecordId id, bool seriesGoing) {
       }
     }
     for (const RecordId& occurrence : changed) {
-      if (summary(occurrence) != nullptr && !deleteItem(occurrence, true)) return false;
+      if (summary(occurrence) != nullptr && !deleteItem(occurrence, true, &id)) return false;
     }
   }
   // A deleted changed occurrence must not bring the series' date back.
@@ -400,10 +471,11 @@ bool PimStore::deleteItem(RecordId id, bool seriesGoing) {
     auto it = index->find(id);
     if (it != index->end()) touching.insert(touching.end(), it->second.begin(), it->second.end());
   }
+  // Labelled, so the hub can bring them back if the item is kept (design D8).
   for (const RecordId& link : touching) {
-    if (links.count(link) != 0 && !deleteLink(link)) return false;
+    if (links.count(link) != 0 && !deleteLink(link, &id)) return false;
   }
-  if (!deleteRecord(kTypeItem, id)) return false;
+  if (!deleteRecord(kTypeItem, id, takenBy)) return false;
   forgetItem(id);
   return true;
 }
@@ -561,7 +633,10 @@ bool PimStore::moveNoteBefore(const RecordId& id, const RecordId& before) {
 bool PimStore::readSettings(uint8_t area, PVector<RawField>& out) const {
   auto it = settings.find(area);
   if (it == settings.end()) return false;
-  out = it->second;
+  out.clear();
+  for (const RawField& f : it->second) {
+    if (f.tag != kStampsTag) out.push_back(f);
+  }
   return true;
 }
 
@@ -571,6 +646,7 @@ bool PimStore::writeSettings(uint8_t area, const PVector<RawField>& fields) {
   entry.type = kTypeSettings;
   entry.id = settingsId(area);
   for (const RawField& f : fields) {
+    if (f.tag == kStampsTag) continue;  // read back as an unknown field
     Field field;
     field.tag = f.tag;
     field.value.assign(f.value.begin(), f.value.end());
@@ -578,8 +654,15 @@ bool PimStore::writeSettings(uint8_t area, const PVector<RawField>& fields) {
   }
   std::stable_sort(entry.fields.begin(), entry.fields.end(),
                    [](const Field& a, const Field& b) { return a.tag < b.tag; });
-  if (!log.append(entry)) return false;
-  settings[area] = fields;
+  if (!appendStamped(entry)) return false;
+  PVector<RawField>& kept = settings[area];
+  kept.clear();
+  for (const Field& f : entry.fields) {
+    RawField raw;
+    raw.tag = f.tag;
+    raw.value.assign(f.value.begin(), f.value.end());
+    kept.push_back(std::move(raw));
+  }
   return true;
 }
 
@@ -620,12 +703,70 @@ bool PimStore::setDefaultNotebook(const RecordId& id) {
   return writeSettings(kStoreSettingsArea, fields);
 }
 
+bool PimStore::pinField(PVector<uint8_t>& out) const {
+  auto shared = settings.find(kSharedSecurityArea);
+  auto old = settings.find(kSecurityArea);
+  const RawField* f = shared != settings.end() ? findField(shared->second, kPinTag)
+                      : old != settings.end()  ? findField(old->second, kOldPinTag)
+                                               : nullptr;
+  if (f == nullptr) return false;
+  out = f->value;
+  return true;
+}
+
+// A PIN in area 7 moves to area 13 so it reaches paired copies: one set
+// before hub-sync, or one set by older firmware after a downgrade (its area 7
+// record is then newer than area 13). Area 13 first: a cut between the two
+// writes leaves area 7's copy unread.
+void PimStore::movePin() {
+  auto old = settings.find(kSecurityArea);
+  if (old == settings.end() || findField(old->second, kOldPinTag) == nullptr) return;
+  const LogSlot* oldSlot = log.find(settingsId(kSecurityArea));
+  const LogSlot* sharedSlot = log.find(settingsId(kSharedSecurityArea));
+  auto shared = settings.find(kSharedSecurityArea);
+  if (shared == settings.end() || (oldSlot != nullptr && sharedSlot != nullptr &&
+                                   wins(oldSlot->version, oldSlot->origin, sharedSlot->version, sharedSlot->origin))) {
+    PVector<RawField> fields;
+    readSettings(kSharedSecurityArea, fields);
+    fields.erase(std::remove_if(fields.begin(), fields.end(), [](const RawField& f) { return f.tag == kPinTag; }),
+                 fields.end());
+    RawField pin;
+    pin.tag = kPinTag;
+    pin.value = findField(old->second, kOldPinTag)->value;
+    fields.insert(std::find_if(fields.begin(), fields.end(), [](const RawField& f) { return f.tag > kPinTag; }),
+                  std::move(pin));
+    if (!writeSettings(kSharedSecurityArea, fields)) return;
+  }
+  PVector<RawField> kept;
+  readSettings(kSecurityArea, kept);
+  kept.erase(std::remove_if(kept.begin(), kept.end(), [](const RawField& f) { return f.tag == kOldPinTag; }),
+             kept.end());
+  writeSettings(kSecurityArea, kept);
+}
+
 bool PimStore::compactIfNeeded(int64_t* tookMs) { return log.shouldCompact() && compactNow(tookMs); }
+
+PVector<RecordId> PimStore::expiredMarkers() const {
+  PVector<RecordId> out;
+  const int64_t t = clock.nowMs();
+  const PVector<Pairing>& pairings = peers.pairings();
+  if (pairings.empty() || t <= 0) return out;  // no pairings: markers are kept
+  for (const auto& e : log.slots()) {
+    const LogSlot& slot = e.second;
+    if ((slot.flags & kFlagDeleted) == 0 || static_cast<int64_t>(slot.version >> 16) + kMarkerKeepMs > t) continue;
+    if (std::all_of(pairings.begin(), pairings.end(),
+                    [&](const Pairing& p) { return vectorGet(p.peerVector, slot.origin) >= slot.version; })) {
+      out.push_back(e.first);
+    }
+  }
+  return out;
+}
 
 bool PimStore::compactNow(int64_t* tookMs) {
   if (!writable()) return false;
   const int64_t start = now();
-  const bool ok = log.compact();
+  const PVector<RecordId> drop = expiredMarkers();
+  const bool ok = log.compact(drop.empty() ? nullptr : &drop);
   if (tookMs != nullptr) *tookMs = now() - start;
   return ok;
 }

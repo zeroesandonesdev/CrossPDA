@@ -27,6 +27,7 @@ Rules that never change:
 | `/CrossPDA/damaged-<N>-<k>.log` | A copy of generation `N`, kept before a damaged file is changed or deleted; `k` counts from 1. Not read by the store. |
 | `/CrossPDA/backups/YYYY-MM-DD-HHMMSS.log`, `…-HHMMSS-update.log` | A backup: a compacted log in the same format, header generation 0, ending with a "compaction complete" entry (design D14). Named from the device's local date and time (no zone) when written. A file without that last entry is a partial backup and is ignored, then deleted; the newest four complete regular ones are kept. A backup written before a firmware install is named `YYYY-MM-DD-HHMMSS-update.log` and counted separately: the newest two are kept, so repeated install attempts can't push out regular backups. Firmware older than this rule ignores `-update.log` files. |
 | `/CrossPDA/sync-peers-<N>.log` | The sync file: pairings, their keys and the knowledge vector (see *Sync file* below). Not part of the log, not synced, not in backups. |
+| `/CrossPDA/restore.unfinished` | Present only while a restore is writing, or after one was cut short (see *Restore*). Holds the backup's file name. |
 | `/CrossPDA/restore.pending` | Written only by firmware before `hub-sync` (restore was then a byte copy; see *Restore* below); still honoured at open. Present only while a backup is being copied in as a new generation: 4 bytes, that generation number (u32, little-endian). At open, if the named generation has no header or no matching "compaction complete" entry (a partial copy), it is not loaded and is deleted; then this file is deleted. If that delete fails, or the generation can't be read, this file stays, the generation is not loaded, and the check runs again at the next open; while it can't be read, saves are refused. |
 
 A log is a sequence of entries. It starts with a log header entry. A log made by
@@ -95,7 +96,8 @@ Each field is:
   notebook are different fields.
 - Writers put fields in ascending tag order. A field marked *repeated* below may
   appear several times; its order is kept. Any other field appears at most once;
-  if a reader finds it more than once, the last one counts.
+  if a reader finds it more than once, the last one counts, except tag 65520
+  (field stamps): there the first one counts.
 - **Absent fields.** A field that is absent has no value (for example, no due
   date), and the tables give the default where there is one. For `text` fields,
   absent and empty mean the same; writers leave empty text fields out.
@@ -583,7 +585,7 @@ Each entry is one of:
 | Size | Entry | Contents |
 | --- | --- | --- |
 | 10 | any field but the body | `u16` tag, `u64` version of its last change |
-| 34 | the body (tag 2) | `u16` 2, `u64` version of its last change, 8-byte copy ID of the copy that made that change, `u64` based-on version, 8-byte based-on copy ID |
+| 34 | an item's body (tag 2) | `u16` 2, `u64` version of its last change, 8-byte copy ID of the copy that made that change, `u64` based-on version, 8-byte based-on copy ID |
 
 - **A field is a tag.** A repeated field (such as excluded dates, item tag 10)
   is one field: all its values together carry one stamp. Unknown fields are
@@ -662,8 +664,12 @@ the item is kept:
 | 65522 | swept for | `id` (16 bytes) | The hub's orphan sweep on every link marker it writes: the ID of the deleted item. |
 
 - A labelled marker also keeps **the deleted record's last fields**, unchanged
-  and in their usual order (an item's tag 65520 included), before the label.
-  Its type and ID are the record's as for any marker.
+  and in their usual order (an item's tag 65520 included). The label goes in
+  tag order: after every kept field with a lower tag, before any kept field
+  with a higher one (an unknown tag above 65521). Its type and ID are the
+  record's as for any marker. If the record can't be read, or the marker
+  would pass the entry size limit, a plain marker (no fields, no label) is
+  written instead.
 - The item's own marker, and markers from a user's own unlink or delete, carry
   no label and no fields.
 - **Reading:** the entry is a deletion marker in every way (flags bit 0); the
@@ -693,7 +699,16 @@ store log: its record types below are its own, and the store never loads it.
   has its header, a higher one only once it has its "complete" entry (as for
   the log: entries appended after it don't make it incomplete).
   Higher, incomplete generations (a cut rewrite) are ignored and deleted at
-  open; numbers are never reused. Files are never renamed (store rule).
+  open, so their number is used again by the next rewrite (the log's cut
+  compactions work the same way). Files are never renamed (store rule).
+- **Whose file:** a generation whose header origin is not this copy's copy ID
+  (Reset sync identity cut short between the log's compaction and the new
+  sync file) is not used: its pairings and vector are dropped and a new
+  generation with neither is written. A card clone keeps the copy ID, so this
+  does not catch clones (see *Copied stores*).
+- **Unreadable:** if the size or bytes of the highest generation can't be
+  read, no file is deleted and the copy refuses to save pairings or its
+  vector until a later open reads it.
 - **Appends:** new entries go at the end of the generation in use. The latest
   entry (by version) for an ID wins.
 - **Rewrite:** when the file passes 16 KB, the copy writes the winning entries
@@ -778,6 +793,15 @@ modes. Meta entries are not copied.
   back as new versions; everything else is left alone.
 - **Settings records**, the device-only areas included, are restored like any
   other record in both modes.
+- **Restore from backup deletes only after a whole read:** the deletion
+  markers for what the backup lacks are written only if the backup was read
+  to its end with no damage, no read error and its "compaction complete"
+  entry; otherwise the restore stops (records already written stay).
+- **Unfinished restore:** `/CrossPDA/restore.unfinished` (the chosen
+  backup's file name, ASCII) is written before the first restored record and
+  deleted once every record and marker is written. If it is present at open,
+  the store mixes old and restored records; the device reports it, and
+  restoring again finishes the job. It is not part of the log.
 
 ## Copied stores and "Reset sync identity"
 

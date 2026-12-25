@@ -27,6 +27,8 @@ enum SettingsArea : uint8_t {
   kAreaLearnedWords = 10,  // the user's learned words (PimWords.h)
   kAreaClockState = 11,    // the stopwatch, timer and snooze, kept on this device
   kAreaCalculator = 12,    // the calculator's memory and number, kept on this device (PimCalculator.h)
+
+  kAreaSharedSecurity = 13,  // the PIN, synced (hub-sync design D13)
 };
 
 enum class Density : uint8_t { Small = 0, Medium = 1, Large = 2 };
@@ -373,6 +375,8 @@ bool saveHome(PimStore& store, const HomeSettings& settings);
 bool saveNavigation(PimStore& store, const NavigationSettings& settings);
 bool saveCalendar(PimStore& store, const CalendarSettings& settings);
 bool saveItems(PimStore& store, const ItemSettings& settings);
+// The PIN goes to area 13, written only when it changes (or moves there);
+// area 7 keeps the rest. loadSettings() takes the PIN from area 13 if it exists.
 bool saveTyping(PimStore& store, const TypingSettings& settings);
 bool saveWeather(PimStore& store, const WeatherSettings& settings);
 bool saveClock(PimStore& store, const ClockSettings& settings);

@@ -344,6 +344,40 @@ void makeEdits(Device& d) {
   addItem(st, newer);
 }
 
+// hub-sync: field stamps after edits on one copy, labelled markers from a
+// deleted series, and settings in area 13.
+void makeStamps(Device& d) {
+  Device::Session s(d);
+  PimStore& st = s.store;
+  Item note = withRoles("Fence", pim::kRoleNote);
+  note.body = "Posts";
+  const RecordId a = addItem(st, note);
+  d.clock.now += 60000;
+  Item edit;
+  ASSERT_TRUE(st.getItem(a, edit));
+  edit.title = "Fence, north";
+  ASSERT_TRUE(st.saveItem(edit));
+  d.clock.now += 60000;
+  ASSERT_TRUE(st.getItem(a, edit));
+  edit.body = "Posts every 2 m";
+  ASSERT_TRUE(st.saveItem(edit));
+  Item training = withRoles("Training", pim::kRoleEvent);
+  training.startDate = 20270105;
+  training.startTime = 18 * 60;
+  training.repeatRule = "FREQ=WEEKLY;BYDAY=TU";
+  const RecordId series = addItem(st, training);
+  Item changed;
+  ASSERT_TRUE(st.occurrenceTemplate(series, 20270112, changed));
+  changed.startTime = 19 * 60;
+  ASSERT_TRUE(st.changeOccurrence(series, 20270112, changed));
+  ASSERT_TRUE(st.attach(series, a));
+  ASSERT_TRUE(st.deleteItem(series));
+  pim::PVector<pim::RawField> pin(1);
+  pin[0].tag = 1;
+  pin[0].value.assign(52, 7);
+  ASSERT_TRUE(st.writeSettings(13, pin));
+}
+
 void makeRepeats(Device& d) {
   Device::Session s(d);
   PimStore& st = s.store;
@@ -399,6 +433,10 @@ const LogFixture kLogs[] = {
     {"basic", "Notebooks, one item of each role, a note-and-task, an attachment, a subtask and a tag.", makeBasic},
     {"edits", "An edited item, a deleted one, a trashed one, a done task and an unknown field.", makeEdits},
     {"repeats", "A weekly event with a deleted and a changed occurrence, and a handled repeating task.", makeRepeats},
+    {"stamps",
+     "Field stamps after a title and a body edit, labelled markers from a deleted series with a changed occurrence "
+     "and an attachment, and the area 13 PIN.",
+     makeStamps},
     {"torn-tail", "The last save was cut short: it is dropped and the rest loads.", makeTornTail},
     {"newer-format", "A header from format version 2: readable, saves refused.", makeNewerFormat},
 };
@@ -421,7 +459,7 @@ TEST(Fixtures, Logs) {
     SCOPED_TRACE(f.name);
     const std::string base = kDir + "/logs/" + f.name;
     std::vector<uint8_t> log;
-    if (regenerate) {
+    if (regenerate || !std::ifstream(base + ".log").good()) {  // a new fixture is written once
       Device d;
       f.make(d);
       log = d.card.mutableContents(kLogPath);

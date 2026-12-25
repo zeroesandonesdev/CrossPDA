@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <set>
 #include <string>
@@ -42,6 +43,12 @@ class MemoryFileSystem final : public pim::FileSystem {
     copyFailArmed = true;
     copyKeepBytes = bytes;
   }
+  // Every append to `path` fails, writing nothing ("" for none).
+  void failAppendsTo(const std::string& path) { failAppendPath = path; }
+  // fileSize() of `path` fails (a card error).
+  void failFileSizeOf(const std::string& path) { failSizePath = path; }
+  // Called at the start of every readRange, to change a file between reads.
+  std::function<void(const std::string& path, uint64_t offset)> beforeRead;
   // Reads of `path` fail at and after byte `offset` (a bad sector).
   void failReadsAt(const std::string& path, uint64_t offset) {
     badPath = path;
@@ -74,6 +81,8 @@ class MemoryFileSystem final : public pim::FileSystem {
   bool copyFailArmed = false;
   size_t copyKeepBytes = 0;
   std::string badPath;
+  std::string failAppendPath;
+  std::string failSizePath;
   uint64_t badOffset = 0;
   size_t failKeepBytes = 0;
 };

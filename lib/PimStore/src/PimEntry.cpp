@@ -19,10 +19,6 @@ void putU32(std::vector<uint8_t>& out, uint32_t v) {
   for (int i = 0; i < 4; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
 }
 
-void putU64(std::vector<uint8_t>& out, uint64_t v) {
-  for (int i = 0; i < 8; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
-}
-
 uint16_t getU16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1] << 8)); }
 
 uint32_t getU32(const uint8_t* p) {
@@ -30,11 +26,24 @@ uint32_t getU32(const uint8_t* p) {
          (static_cast<uint32_t>(p[3]) << 24);
 }
 
-uint64_t getU64(const uint8_t* p) {
+}  // namespace
+
+uint64_t getLe64(const uint8_t* p) {
   return static_cast<uint64_t>(getU32(p)) | (static_cast<uint64_t>(getU32(p + 4)) << 32);
 }
 
-}  // namespace
+void putLe64(std::vector<uint8_t>& out, uint64_t v) {
+  for (int i = 0; i < 8; ++i) out.push_back(static_cast<uint8_t>(v >> (8 * i)));
+}
+
+void peekHeader(const uint8_t* data, EntryHeader& out) {
+  out.size = getU32(data + 2);
+  out.type = data[6];
+  out.flags = data[7];
+  for (size_t i = 0; i < out.id.size(); ++i) out.id[i] = data[8 + i];
+  out.origin = getLe64(data + 24);
+  out.version = getLe64(data + 32);
+}
 
 uint32_t crc32(const uint8_t* data, size_t len, uint32_t crc) {
   crc = ~crc;
@@ -59,8 +68,8 @@ bool encodeEntry(const Entry& entry, std::vector<uint8_t>& out) {
   out.push_back(entry.type);
   out.push_back(entry.flags);
   out.insert(out.end(), entry.id.begin(), entry.id.end());
-  putU64(out, entry.origin);
-  putU64(out, entry.version);
+  putLe64(out, entry.origin);
+  putLe64(out, entry.version);
   for (const Field& f : entry.fields) {
     putU16(out, f.tag);
     putU32(out, static_cast<uint32_t>(f.value.size()));
@@ -88,12 +97,7 @@ DecodeResult checkEntry(const uint8_t* data, size_t len, EntryHeader& out) {
     pos += kFieldHeaderSize + valueLen;
   }
 
-  out.size = size;
-  out.type = data[6];
-  out.flags = data[7];
-  for (size_t i = 0; i < out.id.size(); ++i) out.id[i] = data[8 + i];
-  out.origin = getU64(data + 24);
-  out.version = getU64(data + 32);
+  peekHeader(data, out);
   return DecodeResult::Ok;
 }
 

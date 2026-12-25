@@ -4,6 +4,7 @@
 #include <type_traits>
 
 #include "PimRecurrence.h"
+#include "PimSync.h"
 
 namespace pim {
 
@@ -486,7 +487,7 @@ uint32_t decodeItem(const uint8_t* entry, const EntryHeader& header, bool withBo
       default:
         if (ref.tag >= kCustom1 && ref.tag < kCustom1 + 4) {
           text(out.custom[ref.tag - kCustom1]);
-        } else {
+        } else if (ref.tag != kStampsTag) {  // the store writes them on save
           RawField raw;
           raw.tag = ref.tag;
           raw.value.assign(v, v + len);

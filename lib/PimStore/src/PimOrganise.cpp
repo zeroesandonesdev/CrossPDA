@@ -209,8 +209,8 @@ bool PimStore::writeLink(const Link& link) {
   return true;
 }
 
-bool PimStore::deleteLink(const RecordId& id) {
-  if (!deleteRecord(kTypeLink, id)) return false;
+bool PimStore::deleteLink(const RecordId& id, const RecordId* deletedWith) {
+  if (!deleteRecord(kTypeLink, id, deletedWith)) return false;
   forgetLink(id);
   return true;
 }

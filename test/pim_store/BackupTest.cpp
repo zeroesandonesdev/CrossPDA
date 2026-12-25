@@ -56,7 +56,7 @@ TEST(Backup, UpdateBackupsKeptSeparately) {
   EXPECT_EQ(s.store.backups()[0], "2027-01-30-120000.log");
   EXPECT_FALSE(d.card.exists("/CrossPDA/backups/2027-01-01-120000.log"));
   // An update backup can be restored like any other; the safety copy is regular.
-  EXPECT_TRUE(s.store.restoreBackup("2027-01-23-120003-update.log", 20270131, kNoon));
+  EXPECT_EQ(s.store.restoreBackup("2027-01-23-120003-update.log", 20270131, kNoon), PimStore::RestoreStatus::Done);
   const pim::PVector<pim::PString> after = s.store.backups();
   ASSERT_EQ(after.size(), 6u);
   EXPECT_EQ(after[0], "2027-01-31-120000.log");
@@ -101,7 +101,7 @@ TEST(Backup, Restore) {
     Item edit = fetch(s.store, kept);
     edit.title = "Kept, renamed";
     ASSERT_TRUE(s.store.saveItem(edit));
-    ASSERT_TRUE(s.store.restoreBackup("2027-01-01-120000.log", 20270108, kNoon));
+    ASSERT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270108, kNoon), PimStore::RestoreStatus::Done);
     EXPECT_EQ(s.store.summary(kept)->title, "Kept");
     EXPECT_EQ(s.store.summary(later), nullptr);
     pim::PVector<pim::PString> names = s.store.backups();
@@ -116,7 +116,7 @@ TEST(Backup, Restore) {
   EXPECT_EQ(s.store.itemsWithRole(pim::kRoleNote).size(), 2u);
 
   // Restoring the safety backup brings the later state back.
-  ASSERT_TRUE(s.store.restoreBackup("2027-01-08-120000.log", 20270109, kNoon));
+  ASSERT_EQ(s.store.restoreBackup("2027-01-08-120000.log", 20270109, kNoon), PimStore::RestoreStatus::Done);
   EXPECT_EQ(s.store.summary(kept)->title, "Kept, renamed");
   EXPECT_NE(s.store.summary(later), nullptr);
 }
@@ -128,7 +128,7 @@ TEST(Backup, RestoringTheOldestOfFourKeepsItUntilCopied) {
   ASSERT_TRUE(s.store.backupNow(20270101, kNoon));
   addNote(s.store, "Second");
   for (uint32_t date : {20270102u, 20270103u, 20270104u}) ASSERT_TRUE(s.store.backupNow(date, kNoon));
-  ASSERT_TRUE(s.store.restoreBackup("2027-01-01-120000.log", 20270105, kNoon));
+  ASSERT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270105, kNoon), PimStore::RestoreStatus::Done);
   EXPECT_EQ(s.store.itemsWithRole(pim::kRoleNote).size(), 1u);
   EXPECT_NE(s.store.summary(first), nullptr);
   EXPECT_EQ(s.store.backups().size(), 4u);
@@ -138,8 +138,8 @@ TEST(Backup, OnlyListedBackupsCanBeRestored) {
   Device d;
   Device::Session s(d);
   addNote(s.store, "Note");
-  EXPECT_FALSE(s.store.restoreBackup("../records-1.log", 20270101, kNoon));
-  EXPECT_FALSE(s.store.restoreBackup("2027-01-01-120000.log", 20270101, kNoon));
+  EXPECT_EQ(s.store.restoreBackup("../records-1.log", 20270101, kNoon), PimStore::RestoreStatus::Refused);
+  EXPECT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270101, kNoon), PimStore::RestoreStatus::Refused);
   EXPECT_TRUE(s.store.backups().empty());  // refused before the safety backup
 }
 
@@ -191,18 +191,24 @@ TEST(Backup, PreUpdateBackupFailsOnAFullCard) {
   EXPECT_TRUE(s.store.backupNow(20270101, kNoon));
 }
 
-TEST(Backup, FailedRestoreCopyLeavesTheStore) {
+// The restore's writes fail: the store is as it was and a second try works.
+TEST(Backup, FailedRestoreWriteLeavesTheStore) {
   Device d;
   Device::Session s(d);
   addNote(s.store, "Kept");
   ASSERT_TRUE(s.store.backupNow(20270101, kNoon));
   addNote(s.store, "Later");
-  d.card.failNextCopyAfter(20);
-  EXPECT_FALSE(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon));
-  EXPECT_FALSE(d.card.exists("/CrossPDA/restore.pending"));
+  const pim::CopyId copy = s.store.copyId();
+  d.card.failAppendsTo("/CrossPDA/records-1.log");
+  EXPECT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon), PimStore::RestoreStatus::Refused);
+  d.card.failAppendsTo("");
+  EXPECT_TRUE(s.store.writable());
   EXPECT_EQ(s.store.itemsWithRole(pim::kRoleNote).size(), 2u);
   Device::Session again(d);
   EXPECT_EQ(again.store.itemsWithRole(pim::kRoleNote).size(), 2u);
+  EXPECT_EQ(again.store.copyId(), copy);
+  EXPECT_EQ(again.store.restoreBackup("2027-01-01-120000.log", 20270103, kNoon), PimStore::RestoreStatus::Done);
+  EXPECT_EQ(again.store.itemsWithRole(pim::kRoleNote).size(), 1u);
 }
 
 namespace {
@@ -225,7 +231,7 @@ TEST(Backup, PartialBackupIsIgnored) {
   std::vector<uint8_t>& bytes = d.card.mutableContents(std::string(kBackupDir) + "2027-01-01-120000.log");
   bytes.resize(bytes.size() - 3);
   EXPECT_TRUE(s.store.backups().empty());
-  EXPECT_FALSE(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon));
+  EXPECT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon), PimStore::RestoreStatus::Refused);
   EXPECT_TRUE(s.store.backupIfDue(20270102, kNoon));  // due: the partial one doesn't count
   EXPECT_EQ(s.store.backups().size(), 1u);
   EXPECT_FALSE(d.card.exists("/CrossPDA/backups/2027-01-01-120000.log"));
@@ -241,7 +247,7 @@ TEST(Backup, DamagedBackupIsNotRestored) {
   std::vector<uint8_t>& bytes = d.card.mutableContents(std::string(kBackupDir) + "2027-01-01-120000.log");
   bytes[bytes.size() / 2] ^= 0xFF;
   ASSERT_EQ(s.store.backups().size(), 1u);
-  EXPECT_FALSE(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon));
+  EXPECT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon), PimStore::RestoreStatus::Refused);
   EXPECT_EQ(s.store.backups().size(), 1u);  // refused before the safety backup
 }
 
@@ -262,8 +268,8 @@ TEST(Backup, FailedRestoreKeepsTheChosenBackup) {
   Device::Session s(d);
   addNote(s.store, "Note");
   writeBackups(s.store, {20270101, 20270102, 20270103, 20270104});
-  d.card.failNextCopyAfter(20);
-  EXPECT_FALSE(s.store.restoreBackup("2027-01-01-120000.log", 20270105, kNoon));
+  d.card.failAppendsTo("/CrossPDA/records-1.log");
+  EXPECT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270105, kNoon), PimStore::RestoreStatus::Refused);
   EXPECT_TRUE(d.card.exists("/CrossPDA/backups/2027-01-01-120000.log"));
   EXPECT_TRUE(d.card.exists("/CrossPDA/backups/2027-01-05-120000.log"));  // the safety backup
 }
@@ -322,18 +328,157 @@ TEST(Backup, PartialRestoreCopyThatCantBeDeletedIsNotLoaded) {
   EXPECT_FALSE(d.card.exists("/CrossPDA/restore.pending"));
 }
 
-// The restored copy can't be read at the reopen: neither it nor the old store
-// is changed, saves are refused, and the chosen backup (oldest of four) stays.
-TEST(Backup, UnreadableRestoredCopyKeepsEverything) {
+// The backup is damaged after the check (a card read error): the full
+// batches read before it are restored, nothing it skipped becomes a
+// deletion, and the store reports the restore as unfinished until one
+// completes.
+TEST(Backup, DamagedAfterTheCheckDeletesNothing) {
+  Device d;
+  const std::string path = std::string(kBackupDir) + "2027-01-01-120000.log";
+  {
+    Device::Session s(d);
+    // Two 64 KB write batches: the first is written before the damage.
+    for (const char* title : {"One", "Two", "Three", "Four"}) {
+      Item item = withRoles(title, pim::kRoleNote);
+      item.body = std::string(30000, 'x');
+      ASSERT_TRUE(s.store.createItem(item));
+    }
+    ASSERT_TRUE(s.store.backupNow(20270101, kNoon));
+    addNote(s.store, "Later");
+    size_t at = 0;
+    // Damaged once the restore has started writing, after its check.
+    d.card.beforeRead = [&](const std::string& p, uint64_t offset) {
+      if (p != path || offset != 0 || at != 0 || !d.card.exists("/CrossPDA/restore.unfinished")) return;
+      std::vector<uint8_t>& bytes = d.card.mutableContents(path);
+      at = bytes.size() - 1000;  // in the last record, after the others
+      bytes[at] ^= 0xFF;
+    };
+    EXPECT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon), PimStore::RestoreStatus::Unfinished);
+    d.card.beforeRead = nullptr;
+    ASSERT_NE(at, 0u);
+    d.card.mutableContents(path)[at] ^= 0xFF;
+    EXPECT_EQ(s.store.itemsWithRole(pim::kRoleNote).size(), 5u);  // "Later" not deleted
+    EXPECT_TRUE(d.card.exists(path.c_str()));                     // the chosen backup is kept
+  }
+  {
+    Device::Session s(d);
+    EXPECT_TRUE(s.opened.restoreUnfinished);
+    EXPECT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270103, kNoon), PimStore::RestoreStatus::Done);
+  }
+  Device::Session s(d);
+  EXPECT_FALSE(s.opened.restoreUnfinished);
+  EXPECT_EQ(s.store.itemsWithRole(pim::kRoleNote).size(), 4u);
+}
+
+// Only the final compaction fails: everything is written, and the status
+// says so.
+TEST(Backup, FailedFinalCompactionIsReported) {
+  Device d;
+  Device::Session s(d);
+  addNote(s.store, "Kept");
+  ASSERT_TRUE(s.store.backupNow(20270101, kNoon));
+  addNote(s.store, "Later");
+  d.card.failAppendsTo("/CrossPDA/records-2.log");
+  EXPECT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon), PimStore::RestoreStatus::Uncompacted);
+  d.card.failAppendsTo("");
+  EXPECT_EQ(s.store.itemsWithRole(pim::kRoleNote).size(), 1u);
+  Device::Session again(d);
+  EXPECT_FALSE(again.opened.restoreUnfinished);
+  EXPECT_EQ(again.store.itemsWithRole(pim::kRoleNote).size(), 1u);
+}
+
+// A backup that can't be read is refused before anything is written.
+TEST(Backup, UnreadableBackupIsRefused) {
   Device d;
   Device::Session s(d);
   addNote(s.store, "Note");
   writeBackups(s.store, {20270101, 20270102, 20270103, 20270104});
-  d.card.failReadsAt("/CrossPDA/records-2.log", 10);
-  EXPECT_FALSE(s.store.restoreBackup("2027-01-01-120000.log", 20270105, kNoon));
-  EXPECT_FALSE(s.store.writable());
-  EXPECT_TRUE(d.card.exists("/CrossPDA/backups/2027-01-01-120000.log"));
-  EXPECT_TRUE(d.card.exists("/CrossPDA/restore.pending"));
+  d.card.failReadsAt("/CrossPDA/backups/2027-01-01-120000.log", 10);
+  EXPECT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270105, kNoon), PimStore::RestoreStatus::Refused);
+  EXPECT_TRUE(s.store.writable());
+  EXPECT_FALSE(d.card.exists("/CrossPDA/backups/2027-01-05-120000.log"));  // no safety backup either
+  EXPECT_EQ(s.store.itemsWithRole(pim::kRoleNote).size(), 1u);
+}
+
+// hub-sync design D15: Restore latest brings back only what was deleted or
+// is missing; everything else stays as it is. The copy ID never changes.
+TEST(Backup, RestoreLatestBringsBackOnlyWhatWasLost) {
+  Device d;
+  Device::Session s(d);
+  const RecordId edited = addNote(s.store, "Fence");
+  const RecordId deleted = addNote(s.store, "Gate");
+  ASSERT_TRUE(s.store.backupNow(20270101, kNoon));
+  Item edit = fetch(s.store, edited);
+  edit.title = "Fence, north";
+  ASSERT_TRUE(s.store.saveItem(edit));
+  ASSERT_TRUE(s.store.deleteItem(deleted));
+  const RecordId added = addNote(s.store, "Hedge");
+  const pim::CopyId copy = s.store.copyId();
+  ASSERT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon, PimStore::RestoreMode::Latest),
+            PimStore::RestoreStatus::Done);
+  EXPECT_EQ(s.store.summary(edited)->title, "Fence, north");
+  ASSERT_NE(s.store.summary(deleted), nullptr);
+  EXPECT_EQ(s.store.summary(deleted)->title, "Gate");
+  EXPECT_NE(s.store.summary(added), nullptr);
+  EXPECT_EQ(s.store.copyId(), copy);
+  Device::Session again(d);
+  EXPECT_EQ(again.store.copyId(), copy);
+  EXPECT_EQ(again.store.itemsWithRole(pim::kRoleNote).size(), 3u);
+}
+
+// Restore from backup writes each record as a new version of this copy,
+// every field stamped at it.
+TEST(Backup, RestoredRecordsAreNewVersionsStampedAtThem) {
+  Device d;
+  Device::Session s(d);
+  const RecordId id = addNote(s.store, "Fence");
+  ASSERT_TRUE(s.store.backupNow(20270101, kNoon));
+  Item edit = fetch(s.store, id);
+  edit.title = "Fence, north";
+  ASSERT_TRUE(s.store.saveItem(edit));
+  ASSERT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon), PimStore::RestoreStatus::Done);
+  std::vector<uint8_t> entry(s.store.recordSize(id));
+  ASSERT_TRUE(s.store.readRecord(id, entry.data()));
+  pim::EntryHeader h;
+  ASSERT_EQ(pim::checkEntry(entry.data(), entry.size(), h), pim::DecodeResult::Ok);
+  pim::Stamps stamps;
+  ASSERT_TRUE(pim::readStamps(entry.data(), h, stamps));
+  EXPECT_EQ(h.origin, s.store.copyId());
+  EXPECT_EQ(stamps.base, h.version);
+  EXPECT_TRUE(stamps.fields.empty());
+  EXPECT_EQ(s.store.summary(id)->title, "Fence");
+}
+
+// A backup written before field stamps (and by a byte-copy firmware)
+// restores in both modes.
+TEST(Backup, OldBackupRestoresInBothModes) {
+  Device d;
+  Device::Session s(d);
+  const RecordId kept = addNote(s.store, "Kept");
+  // An unstamped backup, as older firmware wrote it: the Log alone stamps nothing.
+  MemoryFileSystem oldCard;
+  pim::VersionClock oldClock(d.clock);
+  SeededRandom oldRandom;
+  pim::Log oldLog(oldCard, oldClock, oldRandom);
+  ASSERT_NE(oldLog.open().status, pim::Log::OpenStatus::Failed);
+  Item old = withRoles("From an old backup", pim::kRoleNote);
+  old.id = pim::RecordId{9, 9, 9};
+  old.created = old.changed = d.clock.now - kDay;
+  pim::Entry entry;
+  ASSERT_TRUE(pim::encodeItem(old, entry));
+  ASSERT_TRUE(oldLog.append(entry));
+  ASSERT_TRUE(oldCard.makeDirs("/b"));
+  ASSERT_TRUE(oldLog.writeBackup("/b/old.log"));
+  ASSERT_TRUE(d.card.makeDirs("/CrossPDA/backups"));
+  d.card.putFile("/CrossPDA/backups/2026-01-01-120000.log", oldCard.contents("/b/old.log"));
+
+  ASSERT_EQ(s.store.restoreBackup("2026-01-01-120000.log", 20270102, kNoon, PimStore::RestoreMode::Latest),
+            PimStore::RestoreStatus::Done);
+  ASSERT_NE(s.store.summary(old.id), nullptr);
+  EXPECT_NE(s.store.summary(kept), nullptr);  // Latest leaves the rest alone
+  ASSERT_EQ(s.store.restoreBackup("2026-01-01-120000.log", 20270103, kNoon), PimStore::RestoreStatus::Done);
+  EXPECT_NE(s.store.summary(old.id), nullptr);
+  EXPECT_EQ(s.store.summary(kept), nullptr);  // not in the backup: deleted
 }
 
 // After a restore whose marker couldn't be deleted, saves follow and the last
@@ -346,7 +491,7 @@ TEST(Backup, LeftoverMarkerDoesNotDropARestoredStore) {
     addNote(s.store, "Old");
     writeBackups(s.store, {20270101});
     addNote(s.store, "Gone after the restore");
-    ASSERT_TRUE(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon));
+    ASSERT_EQ(s.store.restoreBackup("2027-01-01-120000.log", 20270102, kNoon), PimStore::RestoreStatus::Done);
   }
   ASSERT_TRUE(d.card.exists("/CrossPDA/records-2.log"));
   const uint8_t generation[4] = {2, 0, 0, 0};  // the restored generation

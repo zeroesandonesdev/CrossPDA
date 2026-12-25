@@ -30,6 +30,7 @@ Each `<name>.log` is a complete store log as the firmware writes it, and
 | `edits` | An edited item, a deleted one (marker only), a trashed one, a done task, an unknown field kept |
 | `repeats` | A weekly event with a deleted and a changed occurrence; a repeating task with one occurrence completed |
 | `torn-tail` | The last save cut short: dropped, the rest loads |
+| `stamps` | hub-sync: field stamps (tag 65520) after a title and a body edit, labelled markers (tag 65521) from a deleted series, the area 13 PIN. A new fixture's files are written by the first test run |
 | `newer-format` | A header with format version 2: readable, saves refused |
 
 The logs are made by `FixtureTest.cpp`. After a deliberate format change, run
@@ -137,3 +138,11 @@ or the protocol, run both with `python3 -I` and review the diff:
 python3 -I test/pim_fixtures/sync/make_sync_fixtures.py
 python3 -I test/pim_fixtures/sync/make_pairing.py
 ```
+
+## `sync-file/hub-written.log`
+
+A sync file (`docs/pim-record-format.md`, *Sync file*) written by the Kotlin
+store: two pairings, one removed again, and a knowledge vector. The Kotlin
+test `hub/shared/src/jvmTest/.../SyncFileTest.kt` reads it, and the C++ sync
+file reader is to read it too (hub-sync task 4.6). Rewrite it with
+`PIM_FIXTURES_REGENERATE=1 ./gradlew :shared:jvmTest` in `hub/`.

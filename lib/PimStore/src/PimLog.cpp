@@ -43,19 +43,11 @@ struct CopySink final : ReadSink {
   size_t count = 0;
 };
 
-// Collects N from each records-<N>.log (N from 1, no leading zeros).
+// Collects N from each records-<N>.log.
 struct GenerationSink final : DirSink {
   void onEntry(const char* name, bool isDirectory) override {
-    if (isDirectory || std::strncmp(name, "records-", 8) != 0) return;
-    const char* p = name + 8;
-    if (*p < '1' || *p > '9') return;
-    uint64_t n = 0;
-    for (; *p >= '0' && *p <= '9'; ++p) {
-      n = n * 10 + static_cast<uint64_t>(*p - '0');
-      if (n > UINT32_MAX) return;
-    }
-    if (std::strcmp(p, ".log") != 0) return;
-    generations.push_back(static_cast<uint32_t>(n));
+    uint32_t n = 0;
+    if (!isDirectory && generationNumber(name, "records-", n)) generations.push_back(n);
   }
   std::vector<uint32_t> generations;
 };
@@ -90,6 +82,21 @@ void addPath(std::string& list, const std::string& path) {
 
 }  // namespace
 
+bool generationNumber(const char* name, const char* prefix, uint32_t& out) {
+  const size_t len = std::strlen(prefix);
+  if (std::strncmp(name, prefix, len) != 0) return false;
+  const char* p = name + len;
+  if (*p < '1' || *p > '9') return false;
+  uint64_t n = 0;
+  for (; *p >= '0' && *p <= '9'; ++p) {
+    n = n * 10 + static_cast<uint64_t>(*p - '0');
+    if (n > UINT32_MAX) return false;
+  }
+  if (std::strcmp(p, ".log") != 0) return false;
+  out = static_cast<uint32_t>(n);
+  return true;
+}
+
 struct Log::ScanResult {
   uint64_t fileSize = 0;  // real size on the card
   uint64_t goodEnd = 0;   // end of the last good entry
@@ -100,6 +107,10 @@ struct Log::ScanResult {
   bool complete = false;
   bool tornTail = false;
   bool readError = false;
+  // Every byte read and good, ending in a "compaction complete" entry.
+  bool whole() const {
+    return haveHeader && complete && damaged == 0 && !tornTail && !readError && goodEnd == fileSize;
+  }
 };
 
 Log::Log(FileSystem& fs, VersionClock& clock, RandomSource& random, std::string dir)
@@ -296,8 +307,17 @@ bool Log::scanPath(const std::string& path, uint32_t generation, ScanResult& res
       } else if (header.type == kTypeCompactionComplete) {
         uint32_t checksum = 0;
         if (fieldUint(p, header.size, 2, 4, checksum) && checksum == crcBefore) result.complete = true;
-      } else if (header.type > 0x0F && generation != 0 && indexEntry(header, generation, offset) &&
-                 visitor != nullptr) {
+      } else if (header.type > 0x0F && generation == 0) {
+        if (visitor != nullptr) {
+          LogSlot slot;
+          slot.version = header.version;
+          slot.origin = header.origin;
+          slot.size = header.size;
+          slot.type = header.type;
+          slot.flags = header.flags;
+          visitor->onRecord(slot, header.id, p);
+        }
+      } else if (header.type > 0x0F && indexEntry(header, generation, offset) && visitor != nullptr) {
         visitor->onRecord(*find(header.id), header.id, p);
       }
       crcBefore = crc32(p, header.size, crcBefore);
@@ -334,8 +354,7 @@ bool Log::indexEntry(const EntryHeader& header, uint32_t generation, uint64_t of
   auto it = index.find(header.id);
   if (it != index.end()) {
     const LogSlot& old = it->second;
-    const bool newer = header.version > old.version || (header.version == old.version && header.origin > old.origin);
-    if (!newer) return false;
+    if (!wins(header.version, header.origin, old.version, old.origin)) return false;
     recordBytes -= old.size;
   }
   recordBytes += header.size;
@@ -375,16 +394,42 @@ bool Log::keepDamagedCopy(uint32_t generation, bool allowPartial, std::string& c
   return false;
 }
 
-bool Log::append(Entry& entry) {
+bool Log::writeRaw(const uint8_t* data, size_t len) {
+  const std::string path = generationPath(liveGeneration);
+  if (fs.append(path.c_str(), data, len)) return true;
+  if (!fs.truncate(path.c_str(), liveSize)) failed = true;
+  return false;
+}
+
+bool Log::appendBytes(const uint8_t* data, size_t len, const bool checked) {
+  if (!writable() || len == 0) return false;
+  EntryHeader header;
+  for (size_t pos = 0; pos < len; pos += header.size) {
+    if (checked) {
+      peekHeader(data + pos, header);
+    } else if (checkEntry(data + pos, len - pos, header) != DecodeResult::Ok || header.type <= 0x0F) {
+      return false;
+    }
+    clock.observe(header.version);
+  }
+  if (!writeRaw(data, len)) return false;
+  for (size_t pos = 0; pos < len; pos += header.size) {
+    peekHeader(data + pos, header);
+    indexEntry(header, liveGeneration, liveSize + pos);
+  }
+  liveSize += len;
+  totalBytes += len;
+  return true;
+}
+
+bool Log::append(Entry& entry, uint64_t version) {
   if (!writable()) return false;
   const CopyId oldOrigin = entry.origin;
   const uint64_t oldVersion = entry.version;
   entry.origin = copy;
-  entry.version = clock.next();
+  entry.version = version != 0 ? version : clock.next();
   std::vector<uint8_t> bytes;
-  const std::string path = generationPath(liveGeneration);
-  if (!encodeEntry(entry, bytes) || !fs.append(path.c_str(), bytes.data(), bytes.size())) {
-    if (!bytes.empty() && !fs.truncate(path.c_str(), liveSize)) failed = true;
+  if (!encodeEntry(entry, bytes) || !writeRaw(bytes.data(), bytes.size())) {
     entry.origin = oldOrigin;
     entry.version = oldVersion;
     return false;
@@ -419,15 +464,21 @@ bool Log::nextGeneration(uint32_t& next) {
   return !fs.exists(generationPath(next).c_str());
 }
 
-bool Log::writeSnapshot(const std::string& path, uint32_t headerGeneration, Move* order, uint64_t& written) {
+bool Log::writeSnapshot(const std::string& path, uint32_t headerGeneration, Move* order, uint64_t& written,
+                        const PVector<RecordId>* drop, size_t& count) {
   // Copy records in file order, reading spans of up to 1 MiB at a time.
-  const size_t n = index.size();
   PsramBuffer span(kEntryMaxSize);
   PsramBuffer chunk(kReadChunk);
   PsramBuffer batch(kWriteBatch);
   if (!span.ok() || !chunk.ok() || !batch.ok()) return false;
   size_t filled = 0;
-  for (auto& entry : index) order[filled++] = Move{&entry.second, 0, 0};
+  for (auto& entry : index) {
+    if (drop == nullptr || !std::binary_search(drop->begin(), drop->end(), entry.first)) {
+      order[filled++] = Move{&entry.second, 0, 0};
+    }
+  }
+  const size_t n = filled;
+  count = n;
   std::sort(order, order + n, [](const Move& a, const Move& b) {
     return a.slot->generation != b.slot->generation ? a.slot->generation < b.slot->generation
                                                     : a.slot->offset < b.slot->offset;
@@ -495,27 +546,42 @@ bool Log::writeSnapshot(const std::string& path, uint32_t headerGeneration, Move
   return ok;
 }
 
-bool Log::compact() {
+bool Log::compact(const PVector<RecordId>* drop, const bool newIdentity) {
   if (!writable()) return false;
   uint32_t next = 0;
   if (!nextGeneration(next)) return false;
   const std::string path = generationPath(next);
+  PVector<RecordId> sorted;
+  if (drop != nullptr) {
+    sorted = *drop;
+    std::sort(sorted.begin(), sorted.end());
+  }
   PsramBuffer orderBuf(std::max<size_t>(1, index.size()) * sizeof(Move));
   if (!orderBuf.ok()) return false;
   Move* order = reinterpret_cast<Move*>(orderBuf.data());
   uint64_t written = 0;
-  if (!writeSnapshot(path, next, order, written)) {
+  size_t count = 0;
+  const CopyId oldCopy = copy;
+  if (newIdentity) copy = newCopyId(random);
+  if (!writeSnapshot(path, next, order, written, drop != nullptr ? &sorted : nullptr, count)) {
+    copy = oldCopy;
     // The marker may have reached the card even though the write reported an
     // error. A complete-looking file would hide later saves at the next open,
     // so remove it, or at least empty it; failing both, refuse saves.
-    if (!fs.remove(path.c_str()) && !fs.truncate(path.c_str(), 0)) failed = true;
+    if (fs.exists(path.c_str()) && !fs.remove(path.c_str()) && !fs.truncate(path.c_str(), 0)) failed = true;
     return false;
   }
 
   const uint32_t replaced = liveGeneration;
-  for (size_t k = 0; k < index.size(); ++k) {
+  for (size_t k = 0; k < count; ++k) {
     order[k].slot->generation = next;
     order[k].slot->offset = (static_cast<uint64_t>(order[k].offsetHigh) << 32) | order[k].offsetLow;
+  }
+  for (const RecordId& id : sorted) {
+    auto it = index.find(id);
+    if (it == index.end()) continue;
+    recordBytes -= it->second.size;
+    index.erase(it);
   }
   liveGeneration = next;
   liveSize = written;
@@ -529,8 +595,9 @@ bool Log::writeBackup(const std::string& path) {
   PsramBuffer orderBuf(std::max<size_t>(1, index.size()) * sizeof(Move));
   if (!orderBuf.ok()) return false;
   uint64_t written = 0;
+  size_t count = 0;
   // A backup's header says generation 0 (docs/pim-record-format.md).
-  if (writeSnapshot(path, 0, reinterpret_cast<Move*>(orderBuf.data()), written)) return true;
+  if (writeSnapshot(path, 0, reinterpret_cast<Move*>(orderBuf.data()), written, nullptr, count)) return true;
   fs.remove(path.c_str());
   return false;
 }
@@ -557,30 +624,12 @@ bool Log::endsWithMarker(const std::string& path) {
 
 bool Log::isCompleteSnapshot(const std::string& path) {
   ScanResult result;
-  return scanPath(path, 0, result, nullptr) && result.haveHeader && result.complete && result.damaged == 0 &&
-         !result.tornTail && result.goodEnd == result.fileSize;
+  return scanPath(path, 0, result, nullptr) && result.whole();
 }
 
-bool Log::restoreFrom(const std::string& backupPath, uint32_t& target) {
-  uint32_t next = 0;
-  if (!writable() || fs.exists(pendingPath().c_str()) || !fs.exists(backupPath.c_str()) || !nextGeneration(next)) {
-    return false;
-  }
-  // The marker must be on the card before the copy starts (see open()).
-  const uint8_t number[4] = {static_cast<uint8_t>(next), static_cast<uint8_t>(next >> 8),
-                             static_cast<uint8_t>(next >> 16), static_cast<uint8_t>(next >> 24)};
-  if (!fs.append(pendingPath().c_str(), number, sizeof(number))) {
-    fs.remove(pendingPath().c_str());
-    return false;
-  }
-  PsramBuffer buffer(kReadChunk);
-  const std::string path = generationPath(next);
-  if (buffer.ok() && fs.copyFile(backupPath.c_str(), path.c_str(), buffer.data(), buffer.size())) {
-    target = next;
-    return true;
-  }
-  if (fs.remove(path.c_str()) || !fs.exists(path.c_str())) fs.remove(pendingPath().c_str());
-  return false;
+bool Log::forEachRecord(const std::string& path, RecordVisitor& visitor) {
+  ScanResult result;
+  return scanPath(path, 0, result, &visitor) && result.whole();
 }
 
 // A restore copy that a power cut left partial must not be merged with the

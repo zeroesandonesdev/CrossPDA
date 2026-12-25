@@ -1257,6 +1257,85 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
     plugin folder. Out of range: only one Wi-Fi try per hour. Measure how
     long sleep takes with it on; watch worker stack and heap in the log.
 
+## Device sync store (`lib/PimStore`, hub-sync group 2, 2026-12-25)
+
+- **Field stamps** (tag 65520, `PimSync.h`, `PimStamps.cpp`): every item and
+  settings save goes through `PimStore::appendStamped()`, which compares
+  with the stored version (an item read once from the card; a settings record
+  rebuilt from memory) and stamps the fields that changed (`stampEntry`). Notebooks, tags and links carry none. `decodeItem` hides tag
+  65520 from `Item::unknown` and `readSettings()` leaves it out, so screens
+  never see it; `writeSettings()` drops one passed back. Cost on the PC: a save
+  of a 2 KB note went from about 10 to 18 µs with the fake card (the extra
+  card read; stamping itself is 0.6 µs).
+- **Labelled markers:** `deleteItem` writes tag 65521 with the record's last
+  fields on the markers of the links and changed occurrences it takes;
+  `deleteRecord(type, id, deletedWith)`. The label goes in tag order; an
+  unreadable or too-large record gets a plain marker. A user's unlink stays
+  unlabelled.
+- **Sync API on `PimStore`** (`PimStoreSync.cpp`): `idsToSend()` then
+  `recordSize()`/`readRecord()` per ID (export); `applyBatch()` (clock-ahead
+  check, newest-wins, one `Log::appendBytes` = one card sync, one time-index
+  rebuild, vector raised, PIN change hides private items; takes the shared
+  areas and refuses others); `dropUnlisted()` (ID list); `resetSyncIdentity()`
+  (`Log::compact(nullptr, true)` + new sync file generation). The session
+  itself (groups 5-7) is not built. Two rules it must follow: after every
+  applied batch, reload `PimService`'s settings and reset its next-event and
+  wake cursors (its cached settings would otherwise be written back over
+  received ones, e.g. an old PIN); and if `dropUnlisted()` fails, don't mark
+  the pairing's first session done.
+- **Sync file** (`SyncPeers`, `PimSyncPeers.cpp`, owned by `PimStore`, opened
+  at `open()`): `/CrossPDA/sync-peers-<N>.log`, rewritten into `N+1` past
+  16 KB, older generations deleted at the next open. A generation written
+  under another copy ID (Reset cut short) is dropped; an unreadable one is
+  kept and saves are refused. It reads the Kotlin-
+  written `test/pim_fixtures/sync-file/hub-written.log` (checked by hand,
+  2026-12-25; no test yet, task 4.6).
+- **Marker rule:** `compactNow()` drops markers 30 days old that every
+  pairing's peer vector covers; no pairings, no drop.
+- **PIN:** area 13 tag 1 (`kAreaSharedSecurity`). `PimStore::open()` moves an
+  area 7 tag 4 PIN there, also when area 13 exists but area 7 is newer.
+  Downgrade effect: firmware older than hub-sync reads only area 7, so after
+  the move it acts as if no PIN were set; a PIN set on
+  it comes back to area 13 at the next open of this firmware, but a PIN
+  removed on it can't be seen (area 13 keeps the old one); `saveTyping()` writes area 13 only when the PIN
+  changes and never an empty default record; `loadSettings()` reads it.
+- **Restore** (`PimBackup.cpp`, `Restorer`): streamed through
+  `Log::forEachRecord()` into the live log in 64 KB batches, modes
+  `RestoreMode::FromBackup` and `Latest`; ends with `open()` and
+  `compactNow()`. FromBackup deletes only after a whole clean read.
+  `/CrossPDA/restore.unfinished` marks the writing; `OpenResult::
+  restoreUnfinished` reports one left; `RestoreStatus` = Done, Refused,
+  Unfinished or Uncompacted. `Log::restoreFrom` (byte copy) is gone; `finishPendingRestore`
+  stays for a `restore.pending` left by older firmware. No device screen yet
+  (task 7.3).
+- **Flash (2026-12-25):** `x4pro` 6,206,234 B (94.7%; the build fails past
+  95%, so about 19.7 KB is left), +15.8 KB for group 2 and its review fixes
+  as linked now. Export,
+  apply, ID list, reset and restore are not linked until groups 5 and 7 call
+  them (about 6-8 KB more). The default build is unchanged (5,454,925 B).
+
+## Hub desktop app (`hub/`, hub-sync groups 3-4, 2026-12-25)
+
+- Kotlin Multiplatform Gradle build in `hub/` (`shared` = store, `desktop` =
+  Compose placeholder window). Versions: Gradle 9.9.4 (wrapper committed),
+  Kotlin 2.5.0, Compose Multiplatform 1.13.0, JDK 17. See `hub/README.md`.
+- Test: `cd hub && ./gradlew --no-daemon :shared:jvmTest`. The tests read
+  `test/pim_fixtures/` in place, so a fixture change breaks the C++ and the
+  Kotlin tests together.
+- JDK: CI installs Temurin 17 with `actions/setup-java` (`hub` job in
+  `.github/workflows/ci.yml`). In this WSL it is at
+  `~/.local/jdk/jdk-17.0.21.1+2` (downloaded from the GitHub Temurin release
+  because the Adoptium API was offline): `export
+  JAVA_HOME=~/.local/jdk/jdk-17.0.21.1+2 PATH=$JAVA_HOME/bin:$PATH`. Gradle
+  never downloads a JDK (`auto-download=false`).
+- The Kotlin store is a port of `lib/PimStore` (codec, log, stamps, labelled
+  markers, settings areas 1 and 13, RRULE, sync file, restore in both modes);
+  the hub's field merge (group 5) is not built yet.
+- The hub's restore screen (group 7) must take a safety backup before calling
+  `restore()`, as the firmware does; the store doesn't.
+- Not checked yet: `:desktop:run` on Windows, the CI job (runs once pushed),
+  and the C++ reader reading `test/pim_fixtures/sync-file/hub-written.log`.
+
 ## News reader (`news-reader`, started 2026-12-24)
 
 - Owner, 2026-12-24: news must also work if they go back to stock
@@ -1421,14 +1500,23 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
    for the synced PIN, `sync-peers-<N>.log`, two restore modes) and 1.4 shared
    fixtures (`test/pim_fixtures/sync/`, regenerate with
    `python3 -I test/pim_fixtures/sync/make_sync_fixtures.py` and
-   `make_pairing.py`). Next: 1.1 TLS-PSK spike (device), group 2 (device store,
-   C++) and groups 3-4 (Kotlin in `hub/`, needs a JDK 17).
+   `make_pairing.py`). Group 2 (device store, C++) done 2026-12-25: see
+   "Device sync store". Next: 1.1 TLS-PSK spike (device) and groups 3-4
+   (Kotlin in `hub/`).
 4. Release process built (2026-12-24, see "Releases"); not yet run. Left:
    the owner publishes the first release (`crosspda-v0.1.0`), checks the
    Actions run attaches the files, flashes one and tries Check for updates
    after a second release.
 
 ## Gotchas
+
+- **Copy-ID ties compare as bytes:** `Log::indexEntry` now breaks equal
+  versions by origin as unsigned bytes in stored order (`originAbove()` in
+  `PimIds.h`, record format rule), not as a little-endian number. It only
+  matters once entries from two copies meet (sync).
+- **Fixture logs:** `FixtureTest` writes a new log fixture's files on the first
+  run when they are missing (`stamps`); the older logs stay as written before
+  stamps, so don't regenerate them all unless the format changed.
 
 - **News keeping may delete a book opened during a refresh** (2026-12-24):
   a refresh spares only the book that was open when it started (a copy of

@@ -37,7 +37,7 @@ bool MemoryFileSystem::remove(const char* path) {
 }
 
 bool MemoryFileSystem::fileSize(const char* path, uint64_t& size) {
-  if (powerOff) return false;
+  if (powerOff || failSizePath == path) return false;
   auto it = files.find(path);
   if (it == files.end()) return false;
   size = it->second.size();
@@ -63,7 +63,7 @@ bool MemoryFileSystem::listDir(const char* path, pim::DirSink& sink) {
 }
 
 bool MemoryFileSystem::append(const char* path, const uint8_t* data, size_t len) {
-  if (powerOff || !parentExists(path) || dirs.count(path)) return false;
+  if (powerOff || !parentExists(path) || dirs.count(path) || failAppendPath == path) return false;
   std::vector<uint8_t>& file = files[path];
   size_t keep = len;
   if (cutArmed && bytesUntilCut < keep) keep = static_cast<size_t>(bytesUntilCut);
@@ -113,6 +113,7 @@ bool MemoryFileSystem::truncate(const char* path, uint64_t size) {
 bool MemoryFileSystem::readRange(const char* path, uint64_t offset, uint64_t length, uint8_t* buf, size_t bufLen,
                                  pim::ReadSink& sink) {
   if (powerOff || buf == nullptr || bufLen == 0) return false;
+  if (beforeRead) beforeRead(path, offset);
   auto it = files.find(path);
   if (it == files.end() || offset > it->second.size()) return false;
   const std::vector<uint8_t>& file = it->second;

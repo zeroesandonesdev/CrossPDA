@@ -26,6 +26,13 @@ class WallClock {
 // all zeros, which the format uses for "none".
 RecordId newRecordId(RandomSource& random);
 CopyId newCopyId(RandomSource& random);
+// Copy IDs order as unsigned bytes in stored (little-endian) order, as the
+// format's tie rule says, not as numbers.
+inline bool originAbove(CopyId a, CopyId b) { return __builtin_bswap64(a) > __builtin_bswap64(b); }
+// True if a version from `origin` wins over one held from `heldOrigin`.
+inline bool wins(uint64_t version, CopyId origin, uint64_t heldVersion, CopyId heldOrigin) {
+  return version > heldVersion || (version == heldVersion && originAbove(origin, heldOrigin));
+}
 
 // 32 lowercase hex characters plus a terminating zero.
 using RecordIdText = std::array<char, 33>;

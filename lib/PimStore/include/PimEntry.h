@@ -78,6 +78,13 @@ struct Entry {
   std::vector<Field> fields;
 };
 
+// Little-endian u64, as every value in the format is stored.
+uint64_t getLe64(const uint8_t* p);
+void putLe64(std::vector<uint8_t>& out, uint64_t v);
+// The fixed part of an entry already checked by checkEntry, without
+// checking it again.
+void peekHeader(const uint8_t* data, EntryHeader& out);
+
 // IEEE CRC32. Pass a previous result as `crc` to continue over more data.
 uint32_t crc32(const uint8_t* data, size_t len, uint32_t crc = 0);
 

@@ -10,6 +10,7 @@
 #include "PimEntry.h"
 #include "PimFileSystem.h"
 #include "PimIds.h"
+#include "PimItem.h"
 #include "PimMemory.h"
 
 namespace pim {
@@ -29,6 +30,9 @@ struct LogSlot {
   uint8_t flags = 0;
 };
 
+// N from "<prefix>N.log" (N from 1, no leading zeros, at most 2^32 - 1).
+bool generationNumber(const char* name, const char* prefix, uint32_t& out);
+
 struct RecordIdHash {
   size_t operator()(const RecordId& id) const noexcept {
     size_t h;
@@ -39,6 +43,17 @@ struct RecordIdHash {
 
 using SlotMap = std::unordered_map<RecordId, LogSlot, RecordIdHash, std::equal_to<RecordId>,
                                    PsramAllocator<std::pair<const RecordId, LogSlot>>>;
+
+inline EntryHeader headerOf(const LogSlot& slot, const RecordId& id) {
+  EntryHeader h;
+  h.size = slot.size;
+  h.type = slot.type;
+  h.flags = slot.flags;
+  h.id = id;
+  h.origin = slot.origin;
+  h.version = slot.version;
+  return h;
+}
 
 // Told about each record version that becomes the winner for its ID while
 // the log is opened. `entry` is the whole checked entry, valid only during the
@@ -77,17 +92,26 @@ class Log {
 
   OpenReport open(RecordVisitor* visitor = nullptr);
 
-  // Stamps `entry` with this copy's origin and a new version, then appends it
-  // durably. On failure `entry` and the log are as before; if the log can't be
-  // rolled back, it refuses further saves until reopened.
-  bool append(Entry& entry);
+  // Stamps `entry` with this copy's origin and a new version (or `version`,
+  // taken from the clock by the caller), then appends it durably. On failure
+  // `entry` and the log are as before; if the log can't be rolled back, it
+  // refuses further saves until reopened.
+  bool append(Entry& entry, uint64_t version = 0);
+  // Appends whole encoded entries as they are (received ones keep their origin
+  // and version) with one card sync, after moving the clock above them.
+  // Refuses bytes that aren't a run of good record entries, unless the caller
+  // has `checked` them already.
+  bool appendBytes(const uint8_t* data, size_t len, bool checked = false);
 
   // Writes the latest version of every record (deletion markers included) to a
   // new generation, then deletes older ones except the one it replaced, which
   // stays as a backup (design D2). Slots move to the new file. On failure the
   // log is unchanged; a power cut at any point loses nothing. Only records are
   // kept: meta entries other than the header and marker are dropped.
-  bool compact();
+  // `drop` records are left out (no marker kept) and leave the index once the
+  // new generation is complete; `newIdentity` writes it under a new copy ID
+  // (design D16).
+  bool compact(const PVector<RecordId>* drop = nullptr, bool newIdentity = false);
   // Writes the same content as compact() to `path` (a backup, design D14),
   // leaving the log as it is. Refused while read-only: the header would claim
   // this version's format for a newer version's records. A failed write
@@ -98,10 +122,11 @@ class Log {
   // Full check before a restore: reads the whole file and checks every entry
   // and the marker's checksum.
   bool isCompleteSnapshot(const std::string& path);
-  // Copies a backup in as generation `target`. The caller must then reopen:
-  // open() keeps the copy only if it is complete; a partial copy from a power
-  // cut is deleted. A file `restore.pending` marks the copy until that check.
-  bool restoreFrom(const std::string& backupPath, uint32_t& target);
+  // Calls `visitor` for every record entry in the file at `path` (a backup),
+  // with a slot giving its type, flags, origin, version and size only. True
+  // only if the whole file was read and is a complete snapshot, as
+  // isCompleteSnapshot() checks.
+  bool forEachRecord(const std::string& path, RecordVisitor& visitor);
   // True when dead entries exceed both half the loaded log and 1 MiB (D2).
   bool shouldCompact() const;
   uint64_t loadedBytes() const { return totalBytes; }
@@ -144,8 +169,12 @@ class Log {
   };
   // Writes header, every record in file order and the marker to `path`.
   // `order` (index.size() entries) gets each record's new offset.
-  bool writeSnapshot(const std::string& path, uint32_t headerGeneration, Move* order, uint64_t& written);
+  // `drop` (sorted) records are left out; `count` gets the number written.
+  bool writeSnapshot(const std::string& path, uint32_t headerGeneration, Move* order, uint64_t& written,
+                     const PVector<RecordId>* drop, size_t& count);
   bool nextGeneration(uint32_t& next);
+  bool writeRaw(const uint8_t* data, size_t len);
+  // A byte-copy restore by firmware before hub-sync, cut by a power cut.
   void finishPendingRestore(std::vector<uint32_t>& generations);
   std::string pendingPath() const { return dir + "/restore.pending"; }
 

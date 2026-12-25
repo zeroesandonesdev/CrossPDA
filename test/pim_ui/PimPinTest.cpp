@@ -370,3 +370,64 @@ TEST(PimWakeLock, RestorePinWait) {
   ASSERT_TRUE(restorePinWait(rtc, kNow, 500, wait));
   EXPECT_EQ(pinWaitLeftMs(wait.failures, wait.lastFailureMs, 500), 0u);
 }
+
+// hub-sync design D13: the PIN is saved in area 13, written only when it
+// changes, and read from there once that record exists.
+TEST(PimPin, PinIsSavedInAreaThirteen) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  TypingSettings typing;
+  typing.autoCapitalise = false;
+  ASSERT_TRUE(saveTyping(s.store, typing));
+  PVector<RawField> fields;
+  EXPECT_FALSE(s.store.readSettings(kAreaSharedSecurity, fields));  // no PIN: no record by default
+
+  ASSERT_TRUE(makePinHash("2468", 4, kSalt, typing.pin, kFew));
+  ASSERT_TRUE(saveTyping(s.store, typing));
+  ASSERT_TRUE(s.store.readSettings(kAreaSharedSecurity, fields));
+  ASSERT_EQ(fields.size(), 1u);
+  EXPECT_EQ(fields[0].tag, 1);
+  EXPECT_EQ(fields[0].value.size(), 52u);
+  ASSERT_TRUE(s.store.readSettings(kAreaSecurity, fields));
+  for (const RawField& f : fields) EXPECT_NE(f.tag, TypingSettings::kPinTag);
+  EXPECT_TRUE(checkPin(loadSettings(s.store).typing.pin, "2468", 4));
+  EXPECT_FALSE(loadSettings(s.store).typing.autoCapitalise);
+
+  // Other typing changes leave area 13 alone.
+  const uint32_t size = s.store.recordSize(settingsId(kAreaSharedSecurity));
+  std::vector<uint8_t> before(size);
+  ASSERT_TRUE(s.store.readRecord(settingsId(kAreaSharedSecurity), before.data()));
+  typing.doubleSpaceStop = false;
+  ASSERT_TRUE(saveTyping(s.store, typing));
+  std::vector<uint8_t> after(s.store.recordSize(settingsId(kAreaSharedSecurity)));
+  ASSERT_TRUE(s.store.readRecord(settingsId(kAreaSharedSecurity), after.data()));
+  EXPECT_EQ(before, after);
+
+  // Removed: area 13 says "no PIN", which beats an area 7 copy.
+  typing.replacePin(PinHash{});
+  ASSERT_TRUE(saveTyping(s.store, typing));
+  ASSERT_TRUE(s.store.readSettings(kAreaSharedSecurity, fields));
+  EXPECT_TRUE(fields.empty());
+  EXPECT_FALSE(loadSettings(s.store).typing.hasPin());
+  TypingSettings withOld;
+  ASSERT_TRUE(makePinHash("1357", 4, kSalt, withOld.pin, kFew));
+  ASSERT_TRUE(s.store.writeSettings(kAreaSecurity, encodeTyping(withOld)));
+  EXPECT_FALSE(loadSettings(s.store).typing.hasPin());
+}
+
+// An area 13 PIN that can't be read still counts: private records stay hidden.
+TEST(PimPin, UnreadableAreaThirteenPinStillCounts) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  PVector<RawField> fields(1);
+  fields[0].tag = 1;
+  fields[0].value = {1, 2, 3};
+  ASSERT_TRUE(s.store.writeSettings(kAreaSharedSecurity, fields));
+  const TypingSettings typing = loadSettings(s.store).typing;
+  EXPECT_TRUE(typing.hasPin());
+  EXPECT_TRUE(typing.pinUnreadable());
+  ASSERT_TRUE(saveTyping(s.store, typing));  // kept as it is
+  ASSERT_TRUE(s.store.readSettings(kAreaSharedSecurity, fields));
+  ASSERT_EQ(fields.size(), 1u);
+  EXPECT_EQ(fields[0].value, (PVector<uint8_t>{1, 2, 3}));
+}
