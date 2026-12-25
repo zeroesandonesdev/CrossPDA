@@ -1,0 +1,191 @@
+package org.crosspda.hub.net
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.crosspda.hub.store.CountingRandom
+import org.crosspda.hub.store.DEV
+import org.crosspda.hub.store.FakeClock
+import org.crosspda.hub.store.HUB
+import org.crosspda.hub.store.KnowledgeVector
+import org.crosspda.hub.store.MemoryFiles
+import org.crosspda.hub.store.Pairing
+import org.crosspda.hub.store.PimStore
+import org.crosspda.hub.store.RecordId
+import org.crosspda.hub.store.SyncFile
+import org.crosspda.hub.store.TestStore
+import org.crosspda.hub.store.arr
+import org.crosspda.hub.store.entryOf
+import org.crosspda.hub.store.fixture
+import org.crosspda.hub.store.fixtureJson
+import org.crosspda.hub.store.logWith
+import org.crosspda.hub.store.num
+import org.crosspda.hub.store.obj
+import org.crosspda.hub.store.toHex
+import org.crosspda.hub.sync.HubSync
+import org.crosspda.hub.sync.SessionResult
+import org.crosspda.hub.sync.syncedState
+import org.junit.Assume.assumeTrue
+import java.io.File
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.nio.file.Files
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * Task 8.4: the C++ device session (lib/PimSync, test/pim_sync_e2e) against
+ * the Kotlin hub over localhost, plain TCP (the TLS layer is tested on its
+ * own in [HubServerTest]). The hub side is [HubServer.runSession], which is
+ * internal: the shipped window has no plain-TCP mode.
+ *
+ * For every merge fixture: the hub holds the fixture's hub records, the
+ * device a card holding the fixture's batches; one session, then both copies
+ * must hold the same synced records and agree on the counts. Then again from
+ * the start with the first session cut, followed by a full one.
+ */
+class PimSyncE2eTest {
+    private val device = File(System.getProperty("pimSyncE2eDevice") ?: "")
+    private val loopback = InetAddress.getLoopbackAddress()
+    private val pairingId = PAIRING_ID
+
+    companion object {
+        val PAIRING_ID = RecordId(ByteArray(16) { (0x50 + it).toByte() })
+    }
+
+    /**
+     * [seeded]: the device synced with this hub before, so it holds the hub's records that came from it and
+     * the hub's vector covers them. Not for an abort fixture: its entry must reach the hub (a copy that never
+     * synced), or the hub's vector would cover it (design Risks: a level clone isn't detected).
+     */
+    private class Hub(doc: JsonObject, seeded: Boolean) {
+        val t = TestStore.withLog(logWith(HUB, doc["hub"]!!.arr.map { entryOf(it) }), doc["hubWallClock"]!!.num)
+        val peers: SyncFile
+        val sync: HubSync
+        val server: HubServer
+
+        init {
+            t.open()
+            peers = SyncFile(t.files, "/CrossPDA", t.store.clock) { t.store.copyId }
+            check(peers.open())
+            check(peers.putPairing(Pairing(PAIRING_ID, ByteArray(32), DEV, "X4 Pro")))
+            // The hub got its records from the device in earlier sessions: its vector covers them.
+            val fromDevice = doc["hub"]!!.arr.map { entryOf(it) }.filter { it.origin == DEV }.map { it.version }
+            if (seeded && fromDevice.isNotEmpty()) check(peers.raiseVector(KnowledgeVector(mapOf(DEV to fromDevice.max()))))
+            sync = HubSync(t.store, peers) { doc["localDate"]!!.num.toInt() }
+            server = HubServer(sync, "Desktop", CountingRandom(3))
+        }
+    }
+
+    /** Closes the connection once the hub has written [frames] frames (one write per frame). */
+    private class Cutting(val inner: OutputStream, var frames: Int, val cut: () -> Unit) : OutputStream() {
+        override fun write(b: Int) = inner.write(b)
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            if (frames-- <= 0) { cut(); throw java.io.IOException("cut") }
+            inner.write(b, off, len)
+        }
+        override fun flush() = inner.flush()
+    }
+
+    private class Run(val hub: SessionResult, val device: JsonObject)
+
+    private fun session(hub: Hub, card: File, time: Long, cutAfter: Int = Int.MAX_VALUE): Run {
+        ServerSocket(0, 1, loopback).use { ss ->
+            var result: SessionResult? = null
+            val t = thread {
+                ss.accept().use { s ->
+                    s.soTimeout = 20_000
+                    val session = hub.sync.session(pairingId)
+                    val out = Cutting(s.getOutputStream(), cutAfter) { s.close() }
+                    hub.server.runSession(session, s.getInputStream(), out) { s.close() }
+                    result = session.result
+                }
+            }
+            val p = ProcessBuilder(device.path, card.path, ss.localPort.toString(), time.toString(),
+                pairingId.bytes().toHex(), hub.t.store.copyId.bytes().toHex()).redirectErrorStream(true).start()
+            check(p.waitFor(30, TimeUnit.SECONDS)) { "device hung" }
+            val text = p.inputStream.bufferedReader().readText()
+            check(p.exitValue() == 0) { "device exit ${p.exitValue()}: $text" }
+            t.join(10_000)
+            return Run(result!!, Json.parseToJsonElement(text.trim().lines().last()).jsonObject)
+        }
+    }
+
+    private fun deviceStore(card: File): PimStore {
+        val files = MemoryFiles()
+        files.makeDirs("/CrossPDA")
+        for (f in card.listFiles()!!) files.files["/CrossPDA/${f.name}"] = f.readBytes()
+        return PimStore(files, FakeClock(0), CountingRandom(9), "/CrossPDA").also { it.open() }
+    }
+
+    private fun newCard(doc: JsonObject, seeded: Boolean): File {
+        val dir = Files.createTempDirectory("pim-e2e").toFile()
+        // What the device held before: the hub's records that came from it, then the fixture's batches.
+        val before = doc["hub"]!!.arr.map { entryOf(it) }.filter { seeded && it.origin == DEV }
+        val batches = doc["batches"]!!.arr.flatMap { it.arr.map { e -> entryOf(e) } }
+        File(dir, "records-1.log").writeBytes(logWith(DEV, before + batches))
+        return dir
+    }
+
+    private fun diff(a: PimStore, b: PimStore): String {
+        val x = syncedState(a); val y = syncedState(b)
+        return (x.keys + y.keys).filter { x[it] != y[it] }.joinToString("") { "\n  $it\n   hub ${x[it]}\n   dev ${y[it]}" }
+    }
+
+    private fun JsonObject.n(k: String) = this[k]!!.jsonPrimitive.int
+
+    @Test
+    fun cppDeviceAgainstKotlinHubForEveryMergeFixture() {
+        val required = System.getenv("PIM_SYNC_E2E_REQUIRED") == "1"
+        if (required) check(device.canExecute()) { "no C++ device at $device" }
+        assumeTrue("C++ device not built: $device", device.canExecute())
+        val names = fixture("sync/merge").listFiles()!!.filter { it.name.endsWith(".json") }.map { it.name.removeSuffix(".json") }.sorted()
+        assertTrue(names.size >= 30)
+        val failures = ArrayList<String>()
+        for ((i, name) in names.withIndex()) {
+            val doc = fixtureJson("sync/merge/$name.json")
+            val time = doc["hubWallClock"]!!.num
+            val expect = doc["expect"]!!.obj
+
+            // One full session.
+            val abort = expect["abort"]?.let { it.num.toInt() }
+            val hub = Hub(doc, abort == null)
+            val card = newCard(doc, abort == null)
+            val r = session(hub, card, time)
+            if (abort != null) {
+                if (r.hub.abort != abort || r.device["outcome"]!!.jsonPrimitive.content != "hubRefused" || r.device.n("code") != abort)
+                    failures += "$name: want abort $abort, hub ${r.hub}, device ${r.device}"
+                card.deleteRecursively()
+                continue
+            }
+            val d = r.device
+            if (!r.hub.ok || d["outcome"]!!.jsonPrimitive.content != "done") failures += "$name: hub ${r.hub}, device $d"
+            if (syncedState(hub.t.store) != syncedState(deviceStore(card))) failures += "$name: stores differ" + diff(hub.t.store, deviceStore(card))
+            // Received counts records written; the hub may send one the device already holds (the first
+            // session sends every settings record of a newly shared area, the device's own included).
+            if (d.n("sent") != r.hub.merged || d.n("received") > r.hub.sent ||
+                d.n("conflicts") != r.hub.conflicts || d.n("restored") != r.hub.restored)
+                failures += "$name: counts device $d, hub ${r.hub}"
+            if (r.hub.conflicts != expect["conflicts"]!!.num.toInt() || r.hub.restored != expect["restored"]!!.num.toInt())
+                failures += "$name: conflicts/restored ${r.hub.conflicts}/${r.hub.restored}, fixture ${expect["conflicts"]}/${expect["restored"]}"
+            card.deleteRecursively()
+
+            // From the start again: a cut session, then a full one.
+            val hub2 = Hub(doc, true)
+            val card2 = newCard(doc, true)
+            val cut = session(hub2, card2, time, cutAfter = 1 + i % 4)
+            if (cut.hub.ok) failures += "$name: cut session finished"
+            val again = session(hub2, card2, time)
+            if (!again.hub.ok || again.device["outcome"]!!.jsonPrimitive.content != "done") failures += "$name after cut: hub ${again.hub}, device ${again.device}"
+            if (syncedState(hub2.t.store) != syncedState(deviceStore(card2))) failures += "$name after cut: stores differ"
+            card2.deleteRecursively()
+        }
+        assertEquals(emptyList(), failures, failures.joinToString("\n"))
+    }
+}

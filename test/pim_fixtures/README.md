@@ -151,7 +151,10 @@ seen from it, whether the first session is done), both clocks, and every
 message in order. The fake hub writes received records with the device's
 rule (newest wins, no merging), which equals the hub's merge only because no
 transcript changes the same record on both sides. Task 8.3 replays them in
-Kotlin.
+Kotlin (`hub/shared/src/jvmTest/.../sync/TranscriptReplayTest.kt`): the
+Kotlin fake device must send the same bytes, and the real Kotlin hub must
+accept the device's messages (its own replies differ from the fake's where the
+real hub does more, for example Inbox adoption).
 
 | Transcript | Case |
 | --- | --- |

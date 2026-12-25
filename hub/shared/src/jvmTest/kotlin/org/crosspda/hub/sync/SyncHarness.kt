@@ -161,6 +161,10 @@ class FakeDevice(val clock: FakeClock = FakeClock(T_START), val files: MemoryFil
             ApplyStatus.Ok -> {
                 received += r.written.size
                 peers.raiseVector(v)
+                // The hub's own highest, after the vector (design D16), as the C++ device does.
+                val p = pairing
+                val highest = b.entries.filter { it.origin == p.peerCopyId }.maxOfOrNull { it.version } ?: 0
+                if (versionCompare(highest, p.peerOwnHighest) > 0) peers.putPairing(p.copy(peerOwnHighest = highest))
                 listOf(Msg.Ack(b.sequence))
             }
             ApplyStatus.ClockAhead -> fail(ABORT_CLOCK_AHEAD_CODE)

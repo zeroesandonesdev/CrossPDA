@@ -25,6 +25,14 @@ tasks.withType<Test>().configureEach {
     val fixtures = rootProject.projectDir.resolve("../test/pim_fixtures")
     systemProperty("pimFixtures", fixtures.canonicalPath)
     inputs.dir(fixtures).withPropertyName("pimFixtures").withPathSensitivity(PathSensitivity.RELATIVE)
+    // Task 8.4: the C++ device for PimSyncE2eTest, built with
+    // `cmake --build build/test --target PimSyncE2eDevice`; the test is skipped
+    // without it unless PIM_SYNC_E2E_REQUIRED=1.
+    val e2eDevice = System.getenv("PIM_SYNC_E2E_DEVICE")?.let { File(it) }
+        ?: rootProject.projectDir.resolve("../build/test/pim_sync_e2e/PimSyncE2eDevice")
+    systemProperty("pimSyncE2eDevice", e2eDevice.absolutePath)
+    System.getenv("PIM_SYNC_E2E_REQUIRED")?.let { environment("PIM_SYNC_E2E_REQUIRED", it) }
+    if (e2eDevice.isFile) inputs.file(e2eDevice).withPropertyName("pimSyncE2eDevice")
     testLogging {
         events("failed")
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL

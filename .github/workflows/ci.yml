@@ -253,8 +253,19 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      # The end-to-end test runs the C++ device session against the hub (task 8.4).
+      - name: Build the C++ device session for the end-to-end test
+        working-directory: .
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build zlib1g-dev
+          cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/test --target PimSyncE2eDevice
+
       # The store tests read test/pim_fixtures/ in place (hub-sync design D1).
       - name: Test the hub's shared module and check the desktop app
+        env:
+          PIM_SYNC_E2E_REQUIRED: '1'
         run: ./gradlew --no-daemon :shared:jvmTest :desktop:check
 
   # This job is used as the PR required actions check, allows for changes to other steps in the future without breaking

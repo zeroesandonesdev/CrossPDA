@@ -1,0 +1,190 @@
+// The device's sync session (lib/PimSync runDeviceSession) over plain TCP,
+// for the Kotlin hub's end-to-end test (hub-sync task 8.4).
+//
+//   PimSyncE2eDevice <card dir> <port> <time ms> [<pairing id hex> <hub copy ID hex>]
+//
+// Loads every file in <card dir> as /CrossPDA/<name>, opens the store as the
+// firmware does, adds the pairing if given and none is held, runs one
+// session against 127.0.0.1:<port>, writes the card back and prints the
+// result as one JSON line. Exit status 0 once the card is written back.
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <chrono>
+#include <csignal>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <random>
+#include <string>
+#include <vector>
+
+#include "MemoryFileSystem.h"
+#include "PimSyncSession.h"
+
+using namespace pim;
+using namespace pim::sync;
+namespace fs = std::filesystem;
+
+namespace {
+
+class Clock final : public WallClock {
+ public:
+  int64_t nowMs() override { return now; }
+  int64_t now = 0;
+};
+
+class Seeded final : public RandomSource {
+ public:
+  void fill(uint8_t* buf, size_t len) override {
+    for (size_t i = 0; i < len; ++i) buf[i] = static_cast<uint8_t>(engine());
+  }
+
+ private:
+  std::mt19937_64 engine{std::random_device{}()};
+};
+
+class Tcp final : public SyncTransport {
+ public:
+  explicit Tcp(int fd) : fd(fd) {}
+  bool write(const uint8_t* data, size_t len) override {
+    while (len > 0) {
+      const ssize_t n = ::send(fd, data, len, 0);
+      if (n <= 0) return false;
+      data += n;
+      len -= static_cast<size_t>(n);
+    }
+    return true;
+  }
+  int read(uint8_t* data, size_t len, uint32_t waitMs) override {
+    pollfd p{fd, POLLIN, 0};
+    const int r = ::poll(&p, 1, static_cast<int>(waitMs));
+    if (r < 0) return -1;
+    if (r == 0) return 0;
+    const ssize_t n = ::recv(fd, data, len, 0);
+    return n <= 0 ? -1 : static_cast<int>(n);
+  }
+
+ private:
+  int fd;
+};
+
+class Host final : public SyncHost {
+ public:
+  explicit Host(Clock& clock) : clock(clock) {}
+  uint32_t millis() override {
+    using namespace std::chrono;
+    return static_cast<uint32_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
+  }
+  int64_t trustedMs() override { return clock.now; }
+  void setTrustedMs(int64_t ms) override { clock.now = ms; }
+
+ private:
+  Clock& clock;
+};
+
+bool parseBytes(const char* text, uint8_t* out, size_t len) {
+  if (std::strlen(text) != len * 2) return false;
+  for (size_t i = 0; i < len; ++i) {
+    unsigned v = 0;
+    if (std::sscanf(text + 2 * i, "%2x", &v) != 1) return false;
+    out[i] = static_cast<uint8_t>(v);
+  }
+  return true;
+}
+
+int connectTo(int port) {
+  const int fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (fd < 0) return -1;
+  sockaddr_in a{};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(static_cast<uint16_t>(port));
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (::connect(fd, reinterpret_cast<sockaddr*>(&a), sizeof(a)) != 0) {
+    ::close(fd);
+    return -1;
+  }
+  return fd;
+}
+
+const char* outcomeName(SyncResult::Outcome o) {
+  switch (o) {
+    case SyncResult::Outcome::Done:
+      return "done";
+    case SyncResult::Outcome::HubRefused:
+      return "hubRefused";
+    case SyncResult::Outcome::DeviceRefused:
+      return "deviceRefused";
+    case SyncResult::Outcome::Cancelled:
+      return "cancelled";
+    case SyncResult::Outcome::Lost:
+      break;
+  }
+  return "lost";
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  if (argc != 4 && argc != 6) {
+    std::fprintf(stderr, "usage: %s <card dir> <port> <time ms> [<pairing id hex> <hub copy ID hex>]\n", argv[0]);
+    return 2;
+  }
+  std::signal(SIGPIPE, SIG_IGN);
+  const fs::path dir = argv[1];
+  MemoryFileSystem card;
+  card.makeDirs("/CrossPDA");
+  for (const auto& f : fs::directory_iterator(dir)) {
+    if (!f.is_regular_file()) continue;
+    std::ifstream in(f.path(), std::ios::binary);
+    card.putFile("/CrossPDA/" + f.path().filename().string(),
+                 std::vector<uint8_t>(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()));
+  }
+  Clock clock;
+  clock.now = std::strtoll(argv[3], nullptr, 10);
+  Seeded random;
+  PimStore store(card, clock, random);
+  store.open();
+  store.ensureDefaultNotebook("Inbox");
+  if (argc == 6 && store.syncPeers().pairings().empty()) {
+    Pairing p;
+    uint8_t copy[8];
+    if (!parseBytes(argv[4], p.id.data(), 16) || !parseBytes(argv[5], copy, 8)) return 2;
+    for (int i = 0; i < 8; ++i) p.peer |= static_cast<CopyId>(copy[i]) << (8 * i);
+    p.name = "Desktop";
+    if (!store.syncPeers().savePairing(p)) return 3;
+  }
+  if (store.syncPeers().pairings().empty()) return 3;
+  const Pairing pairing = store.syncPeers().pairings().at(0);
+
+  const int fd = connectTo(std::atoi(argv[2]));
+  if (fd < 0) return 4;
+  Tcp transport(fd);
+  Host host(clock);
+  const PString address = "127.0.0.1";
+  const SyncResult r = runDeviceSession(store, pairing, address, transport, host);
+  ::close(fd);
+
+  // The card back, as it is now: files the store removed are removed.
+  for (const auto& f : fs::directory_iterator(dir)) {
+    if (f.is_regular_file()) fs::remove(f.path());
+  }
+  for (const std::string& name : card.fileNames()) {
+    if (name.rfind("/CrossPDA/", 0) != 0 || name.find('/', 10) != std::string::npos) continue;
+    const std::vector<uint8_t>& bytes = card.contents(name);
+    std::ofstream out(dir / name.substr(10), std::ios::binary);
+    out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+  }
+  std::printf(
+      "{\"outcome\": \"%s\", \"code\": %u, \"sent\": %u, \"received\": %u, \"conflicts\": %u, \"restored\": %u, "
+      "\"clockSet\": %s}\n",
+      outcomeName(r.outcome), static_cast<unsigned>(r.code), r.sent, r.received, r.conflicts, r.restored,
+      r.clockSet ? "true" : "false");
+  return 0;
+}
