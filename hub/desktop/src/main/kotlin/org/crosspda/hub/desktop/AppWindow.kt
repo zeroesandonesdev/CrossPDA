@@ -179,6 +179,13 @@ private fun Editor(model: AppModel, modifier: Modifier) {
         val only = if (series && scope > 0) scope else 0
         val canEdit = !ask && !lost
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            model.parentOffer?.let { parent ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.testTag("parent-offer")) { Label("All subtasks of \"${parent.title}\" are done. Mark it done too?", 13, LocalPalette.current.secondary) }
+                    ActionButton("Mark done", "parent-done", model.editable) { model.markParentDone(parent.id) }
+                    ActionButton("Leave open", "parent-leave") { model.leaveParentOpen() }
+                }
+            }
             model.editNotice?.let { notice ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.testTag("edit-notice")) { Label(notice, 13, LocalPalette.current.secondary) }
@@ -212,7 +219,8 @@ private fun Editor(model: AppModel, modifier: Modifier) {
             if (item.has(Role.TASK)) TaskFields(model, item, model.today(), seriesWide)
             if (item.has(Role.CONTACT) && !contactOnly) ContactFields(model, item, seriesWide)
             OrganiseFields(model, item, seriesWide)
-            if (item.isPrivate) Label("Private", 13, LocalPalette.current.secondary)
+            LinksPanel(model, item, seriesWide)
+            DetailsPanel(model, item, seriesWide)
         }
     }
 }

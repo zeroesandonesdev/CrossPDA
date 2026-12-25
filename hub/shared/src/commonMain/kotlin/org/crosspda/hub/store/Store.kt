@@ -351,13 +351,30 @@ class PimStore(
         return items.values.filter { listed(it, hidden) && it.roles and roleMask != 0 && notebookOf(it) in wanted }.map { it.id }.sorted()
     }
 
-    /** Items whose title or body contains [query], ignoring case. */
+    /**
+     * Items holding every word of [query] (split at spaces, tabs and line
+     * breaks) in the title or the body, ASCII case ignored, as the firmware's
+     * PimStore::search: items whose title holds every word first, then by
+     * last change, newest first.
+     */
     fun search(query: String, hidden: Hidden = Hidden.Skip): List<RecordId> {
-        if (query.isBlank()) return emptyList()
-        val q = query.trim().lowercase()
-        return items.values.filter { listed(it, hidden) && (it.title.lowercase().contains(q) || it.body.lowercase().contains(q)) }
-            .sortedWith(compareByDescending<Item> { it.title.lowercase().contains(q) }.thenByDescending { it.changed }.thenBy { it.id })
-            .map { it.id }
+        val words = query.split(' ', '\t', '\n', '\r').filter { it.isNotEmpty() }.map { foldAscii(it) }
+        if (words.isEmpty()) return emptyList()
+        class Hit(val item: Item, val titleMatch: Boolean)
+        val hits = items.values.mapNotNull { item ->
+            if (!listed(item, hidden)) return@mapNotNull null
+            val title = foldAscii(item.title)
+            if (words.all { title.contains(it) }) return@mapNotNull Hit(item, true)
+            val body = foldAscii(item.body)
+            if (words.all { title.contains(it) || body.contains(it) }) Hit(item, false) else null
+        }
+        return hits.sortedWith(compareByDescending<Hit> { it.titleMatch }.thenByDescending { it.item.changed }.thenBy { it.item.id })
+            .map { it.item.id }
+    }
+
+    /** [text] with only the ASCII letters A-Z lowered, as the firmware folds it. */
+    private fun foldAscii(text: String): String = buildString(text.length) {
+        for (c in text) append(if (c in 'A'..'Z') c + ('a' - 'A') else c)
     }
 
     // --- Notebooks ---

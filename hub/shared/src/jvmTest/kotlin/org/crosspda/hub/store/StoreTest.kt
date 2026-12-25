@@ -286,6 +286,58 @@ class StoreTest {
         assertFalse(sameNameIgnoringCase("Straße", "STRASSE"))
     }
 
+    // The firmware's test/pim_store/SearchTest.cpp, mirrored (spec pim-store search).
+    @Test
+    fun searchFindsWordsInAnyOrder() {
+        val s = newStore().store
+        val n = note("Garden", "Need posts for the fence")
+        s.createItem(n)
+        assertEquals(listOf(n.id), s.search("FENCE posts"))
+        val t = task("Order gravel")
+        s.createItem(t)
+        assertEquals(listOf(t.id), s.search("gravel order"))
+    }
+
+    @Test
+    fun searchPutsTitleMatchesFirst() {
+        val ts = newStore()
+        val s = ts.store
+        val body = note("Path", "a gravel board along the edge")
+        val t = task("Gravel delivery")
+        s.createItem(body); s.createItem(t)
+        ts.clock.now += 1000
+        s.saveItem(s.item(body.id)!!.apply { this.body += "." }) // newer, but only a body match
+        assertEquals(listOf(t.id, body.id), s.search("gravel"))
+    }
+
+    @Test
+    fun searchNeedsEveryWord() {
+        val s = newStore().store
+        s.createItem(note("Garden", "mend the fence"))
+        assertTrue(s.search("fence posts").isEmpty())
+        assertTrue(s.search("   ").isEmpty())
+    }
+
+    @Test
+    fun searchSplitsWordsAcrossTitleAndBodyAndSkipsTrash() {
+        val s = newStore().store
+        val n = note("Fence", "x".repeat(5000) + " posts")
+        val trashed = note("Fence posts")
+        s.createItem(n); s.createItem(trashed)
+        assertTrue(s.trashItem(trashed.id))
+        assertEquals(listOf(n.id), s.search("posts\tfence"))
+    }
+
+    @Test
+    fun searchIgnoresOnlyAsciiCase() {
+        val s = newStore().store
+        val n = note("Zäune", "Pfähle kaufen")
+        s.createItem(n)
+        assertEquals(1, s.search("pfähle").size)
+        assertEquals(listOf(n.id), s.search("zäune"))
+        assertTrue(s.search("ZÄUNE").isEmpty())
+    }
+
     @Test
     fun searchAndThePrivateFilter() {
         val s = newStore().store

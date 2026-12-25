@@ -20,7 +20,11 @@ import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.Role
 
-/** The item's notebook (a list to pick another), its tags, and for a note its place in the notebook. */
+/**
+ * Move, as the device's (design D40): the item's notebook, a list to pick
+ * another or a new notebook to move it into; for a note its place in the
+ * notebook. Then the item's tags.
+ */
 @Composable
 fun OrganiseFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(item.id) {
     val p = LocalPalette.current
@@ -47,9 +51,23 @@ fun OrganiseFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(i
                         Label(nb.name, 13, if (nb.id == model.selectedNotebookId) p.link else p.text)
                     }
                 }
+                // New notebook: one of that name if there is one, else a new top-level notebook; the item moves into it.
+                var name by remember { mutableStateOf("") }
+                val move = {
+                    model.moveToNewNotebook(item.id, name)
+                    name = ""
+                    picking = false
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextInput(name, { name = capBytes(it, NOTEBOOK_NAME_MAX) }, "move-new-notebook", placeholder = "New notebook", enabled = editable, onSubmit = {
+                        if (name.isNotBlank()) move()
+                    })
+                    ActionButton("Move", "move-new-ok", editable && name.isNotBlank(), onClick = move)
+                }
             }
         }
-
+        // Every tag the item has (owner 2026-12-25, "plain tags on desktop"): an item imported
+        // from Joplin can carry several, and none goes unless the user removes it here.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Label("Tags", 13, p.secondary)
             for (t in model.selectedTags) {
@@ -67,7 +85,7 @@ fun OrganiseFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(i
             tag = ""
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TextInput(tag, { tag = it }, "tag-input", placeholder = "Add a tag", enabled = editable, onSubmit = add)
+            TextInput(tag, { tag = capBytes(it, TAG_NAME_MAX) }, "tag-input", placeholder = "Add a tag", enabled = editable, onSubmit = add)
             ActionButton("Add", "tag-add", editable && tag.isNotBlank(), onClick = add)
         }
         val have = model.selectedTags.map { it.name.lowercase() }.toSet()

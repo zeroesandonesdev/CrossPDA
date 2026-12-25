@@ -17,11 +17,20 @@ The desktop app SHALL keep its own complete copy of the user's CrossPDA data, us
 - **THEN** all notes, tasks, events and contacts from the last sync are available and editable
 
 ### Requirement: Same four apps and organisation as the device
-The desktop app SHALL offer Notes, Tasks, Calendar and Contacts with the same roles, notebooks (used as categories), tags, two-way links, Details settings and context-aware Link actions as the device.
+The desktop app SHALL offer Notes, Tasks, Calendar and Contacts with the same roles, notebooks (used as categories), tags, two-way links, Details settings and context-aware Link actions as the device. As on the device since its design D40, an existing item does not gain roles: a related task or event is made with Link, New, and items that already hold several roles show and edit each role's settings (owner, 2026-12-25).
 
-#### Scenario: Note becomes a scheduled task on the desktop
-- **WHEN** a note is made a task and then scheduled on the desktop, and the copies sync
-- **THEN** on the device it is the same single item in Notes, Tasks and Calendar, with its attachments
+#### Scenario: Note gets a scheduled task on the desktop
+- **GIVEN** a note containing an attachment link
+- **WHEN** Link, New task is used on the note on the desktop, the new task is given a due date, and the copies sync
+- **THEN** on the device the note is unchanged, with its attachment link, and the task is linked to it and shows in Tasks and in the Calendar's Tasks mode on its due date
+
+### Requirement: Every tag is shown and edited on the desktop
+The desktop app SHALL show and edit every tag on an item, where the device shows the first tag as its Category, and SHALL never remove a tag the user did not remove (owner, 2026-12-25).
+
+#### Scenario: Several tags kept
+- **GIVEN** a note with several tags imported from Joplin
+- **WHEN** one tag is added or removed on the desktop
+- **THEN** every other tag is kept
 
 ### Requirement: Long writing is comfortable on the desktop
 The desktop app SHALL edit note bodies as Markdown with a full keyboard, and SHALL preserve attachment placeholders and Markdown it does not display.

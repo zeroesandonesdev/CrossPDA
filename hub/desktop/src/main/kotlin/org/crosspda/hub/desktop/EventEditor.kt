@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.dayNumber
 
-private val WEEKDAY_SHORT = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+val WEEKDAY_SHORT = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
 /**
  * An event's fields as the device's event view edits them: the date (the
@@ -100,8 +100,8 @@ private fun RepeatRow(model: AppModel, item: Item, editable: Boolean) {
         for ((i, name) in WEEKDAY_SHORT.withIndex()) {
             val on = choice == RepeatChoice.Weekdays && days and (1 shl i) != 0
             ActionButton(name, "weekday-$name", editable, selected = on) {
-                val current = if (choice == RepeatChoice.Weekdays) days else (1 shl org.crosspda.hub.store.weekdayOf(item.startDate))
-                val next = current xor (1 shl i)
+                // From another repeat, the start's own day stays ticked and this day is added (or is it).
+                val next = if (choice == RepeatChoice.Weekdays) days xor (1 shl i) else (1 shl org.crosspda.hub.store.weekdayOf(item.startDate)) or (1 shl i)
                 if (next != 0) model.setRepeat(item.id, RepeatChoice.Weekdays, next)
             }
         }

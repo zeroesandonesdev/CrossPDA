@@ -1,0 +1,652 @@
+package org.crosspda.hub.desktop
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.text.AnnotatedString
+import org.crosspda.hub.store.Item
+import org.crosspda.hub.store.JvmFiles
+import org.crosspda.hub.store.LinkType
+import org.crosspda.hub.store.Log
+import org.crosspda.hub.store.PimStore
+import org.crosspda.hub.store.RecordId
+import org.crosspda.hub.store.Role
+import org.crosspda.hub.store.SecureRandomSource
+import org.crosspda.hub.store.StoreFiles
+import org.crosspda.hub.store.SyncFile
+import org.crosspda.hub.store.WallClock
+import org.crosspda.hub.sync.FakeDevice
+import org.crosspda.hub.sync.HubSession
+import org.crosspda.hub.sync.HubSide
+import org.crosspda.hub.sync.HubSync
+import org.crosspda.hub.sync.pair
+import org.crosspda.hub.sync.runSession
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private val DETAIL_FIXTURES = File(System.getProperty("pimFixtures") ?: "../../test/pim_fixtures")
+
+/** The store's clock; tests move it on so a later change is newer. */
+private class DetailClock(var now: Long = 1_798_804_800_000) : WallClock {
+    override fun nowMs() = now
+}
+
+/** Files whose append number [failAt] (counting from 0) fails, once. */
+private class FailOnce(private val inner: StoreFiles) : StoreFiles by inner {
+    var appends = 0
+    var failAt = -1
+    override fun append(path: String, data: ByteArray): Boolean = if (appends++ == failAt) false else inner.append(path, data)
+}
+
+private const val DETAIL_TODAY = 20270105
+
+/** Main.kt's window, at density 1; the editor scrolls, so rows are scrolled to before a click. */
+private val DETAIL_WINDOW = Size(1100f, 720f)
+
+/** Task 9.4: the Details panel and Link actions, with the `basic` fixture and a fake device. */
+@OptIn(ExperimentalTestApi::class)
+class DetailsTest {
+    private val folders = ArrayList<File>()
+    private val models = ArrayList<AppModel>()
+    private lateinit var dir: File
+    private lateinit var store: PimStore
+    private val clock = DetailClock()
+    private val files = FailOnce(JvmFiles())
+    private lateinit var sync: HubSync
+
+    @AfterTest
+    fun cleanUp() {
+        models.forEach { it.close() }
+        folders.forEach { it.deleteRecursively() }
+    }
+
+    /** The `basic` fixture in a temp store folder with a real HubSync, as the app opens it. */
+    private fun basicModel(): AppModel {
+        dir = Files.createTempDirectory("hub-details").toFile().also { folders += it }
+        DETAIL_FIXTURES.resolve("logs/basic.log").copyTo(File(dir, "records-1.log"))
+        store = PimStore(files, clock, SecureRandomSource, dir.path).also {
+            assertNotEquals(Log.OpenStatus.Failed, it.open().log.status)
+        }
+        val peers = SyncFile(JvmFiles(), dir.path, store.clock) { store.copyId }
+        assertTrue(peers.open())
+        sync = HubSync(store, peers) { DETAIL_TODAY }
+        return AppModel(store, Any(), sync, today = { DETAIL_TODAY }, nowMs = { clock.now }).also { models += it }
+    }
+
+    private fun ComposeUiTest.settle(model: AppModel) {
+        model.awaitIdle()
+        waitForIdle()
+        model.awaitIdle()
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.node(tag: String): SemanticsNodeInteraction = onNodeWithTag(tag).performScrollTo()
+
+    private fun ComposeUiTest.click(model: AppModel, tag: String) {
+        node(tag).performClick()
+        settle(model)
+    }
+
+    private fun ComposeUiTest.open(model: AppModel, section: Section, title: String) {
+        click(model, "section-${section.name}")
+        click(model, "row-$title")
+    }
+
+    private fun ComposeUiTest.show(model: AppModel) {
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+    }
+
+    private fun id(title: String): RecordId = store.itemsWithRole(0xFF, PimStore.Hidden.Include).first { store.item(it)!!.title == title }
+
+    private fun attached(a: RecordId, b: RecordId) = store.linksOf(a).any { it.type == LinkType.Attached && it.other == b }
+
+    // --- The hub-app scenario ---
+
+    /**
+     * A note becomes a task as on the device since design D40 (owner
+     * 2026-12-25, "follow the device"): on the desktop, Link, New task on a
+     * synced note with an attachment link, then the task's due date. After a
+     * sync the device holds the note, its text byte for byte, and a separate
+     * task with the same IDs, attached to it, listed in Tasks and in the
+     * Calendar's Tasks mode on its due date. (The fake device holds no
+     * attachment files, so only the link text is checked.)
+     */
+    @Test
+    fun aNoteGetsALinkedTaskThatSyncsToTheDevice() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val hub = HubSide()
+        val dev = FakeDevice()
+        pair(hub, dev)
+        assertTrue(dev.store.ensureDefaultNotebook("Inbox"))
+        val body = "Quote attached:\n![quote.pdf](:/0123456789abcdef0123456789abcdef)\nCall back Monday."
+        val note = Item(title = "Shed quote", body = body, roles = Role.NOTE)
+        assertTrue(dev.store.createItem(note))
+        assertEquals(true, runSession(hub, dev).hub?.ok)
+        hub.clock.now += 60_000
+        dev.clock.now += 60_000
+
+        store = hub.store
+        val model = AppModel(hub.store, Any(), hub.sync, today = { 20261224 }, nowMs = { hub.clock.now }).also { models += it }
+        show(model)
+        open(model, Section.Notes, "Shed quote")
+        click(model, "link-new-Task")
+        node("link-new-title").performTextInput("Sign the shed quote")
+        click(model, "link-new-ok")
+        val task = id("Sign the shed quote")
+        assertEquals(Section.Tasks, model.section) // the new task is open
+        assertEquals(task, model.selected?.id)
+        node("due-input").performTextReplacement("2026-12-30")
+        click(model, "due-set")
+        model.awaitIdle()
+
+        val r = runSession(hub, dev)
+        assertEquals(true, r.hub?.ok, "${r.hub} ${dev.abort}")
+        val d = dev.store
+        val n = assertNotNull(d.item(note.id))
+        assertEquals(Role.NOTE, n.roles)
+        assertEquals("Shed quote", n.title)
+        assertEquals(note.changed, n.changed) // the note itself was not written
+        assertContentEquals(body.encodeToByteArray(), n.body.encodeToByteArray(), "attachment link text")
+        val t = assertNotNull(d.item(task)) // the hub's ID on the device
+        assertEquals(Role.TASK, t.roles)
+        assertEquals(20261230, t.dueDate)
+        assertEquals(n.notebook, t.notebook) // made in the note's notebook
+        assertTrue(d.linksOf(note.id).any { it.type == LinkType.Attached && it.other == task && it.outgoing })
+        assertTrue(task in d.itemsWithRole(Role.TASK))
+        val day = calendarDays(d, 20261230, 20261230, 20261224, CalendarMode.Tasks, java.time.ZoneOffset.UTC) { "" }.single()
+        assertTrue(day.entries.any { it.item == task })
+    }
+
+    // --- Tags, Private, Repeat, Copy, Move ---
+
+    /** Owner 2026-12-25, "plain tags on desktop": every tag shows, and none goes unless removed. */
+    @Test
+    fun anItemKeepsAllItsTagsAndEachIsAddedOrRemovedAlone() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        val gravel = id("Order gravel")
+        for (t in listOf("paving", "joplin")) assertTrue(store.tagItem(gravel, t))
+        show(model)
+        open(model, Section.Tasks, "Order gravel")
+        fun names() = store.tagsOf(gravel).map { store.tag(it)!!.name }.sorted()
+        assertEquals(listOf("garden", "joplin", "paving"), model.selectedTags.map { it.name })
+        // Other edits leave the tags alone.
+        node("priority-3").performClick()
+        settle(model)
+        click(model, "task-repeat-Weekly")
+        click(model, "private")
+        assertEquals(listOf("garden", "joplin", "paving"), names())
+        node("tag-input").performTextInput("Shed")
+        node("tag-input").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        assertEquals(listOf("Shed", "garden", "joplin", "paving"), names())
+        click(model, "untag-joplin")
+        assertEquals(listOf("Shed", "garden", "paving"), names())
+        // No cascade: the parent's tag changes don't reach its subtask.
+        assertTrue(store.tagsOf(id("Measure the path")).isEmpty())
+    }
+
+    @Test
+    fun aNewSubtaskTakesItsParentsTagsAndPrivacy() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        val gravel = id("Order gravel")
+        assertTrue(store.tagItem(gravel, "paving"))
+        assertTrue(store.saveItem(store.item(gravel)!!.apply { isPrivate = true }))
+        show(model)
+        open(model, Section.Tasks, "Order gravel")
+        node("subtask-input").performTextInput("Rake it")
+        click(model, "subtask-add")
+        val rake = store.item(id("Rake it"))!!
+        assertEquals(listOf("garden", "paving"), store.tagsOf(rake.id).map { store.tag(it)!!.name }.sorted())
+        assertTrue(rake.isPrivate)
+        assertEquals(gravel, store.parentOf(rake.id))
+    }
+
+    @Test
+    fun withNoPinAPrivateItemStaysListedAndCanBeUnticked() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Notes, "Fence posts")
+        val fence = id("Fence posts")
+        click(model, "private")
+        assertTrue(store.item(fence)!!.isPrivate)
+        // No PIN: private items are shown, as on the device (PimService::setPrivateShown).
+        node("row-Fence posts").assertIsDisplayed()
+        assertEquals(fence, model.selected?.id)
+        // Linked items show it too.
+        open(model, Section.Tasks, "Order gravel")
+        node("linked-Fence posts").assertIsDisplayed()
+        click(model, "linked-Fence posts")
+        click(model, "private")
+        assertFalse(store.item(fence)!!.isPrivate)
+    }
+
+    @Test
+    fun withAPinAnItemMadePrivateStaysOpenButLeavesTheList() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        show(model)
+        open(model, Section.Notes, "Fence posts")
+        val fence = id("Fence posts")
+        click(model, "private")
+        assertTrue(store.item(fence)!!.isPrivate)
+        onNodeWithTag("row-Fence posts").assertDoesNotExist()
+        assertEquals(fence, model.selected?.id) // still open here (PimRecordSettings.cpp togglePrivateItem)
+        click(model, "row-Plan the shed")
+        click(model, "section-Notes")
+        assertNull(model.selected?.takeIf { it.id == fence })
+        onNodeWithTag("row-Fence posts").assertDoesNotExist()
+    }
+
+    @Test
+    fun aTaskRepeatIsSetOnDaysAndCleared() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Tasks, "Measure the path")
+        val path = id("Measure the path")
+        click(model, "task-repeat-Weekly")
+        store.item(path)!!.let {
+            assertEquals("FREQ=WEEKLY", it.repeatRule)
+            assertEquals(DETAIL_TODAY, it.dueDate) // no due date before: today's
+            assertEquals(20270104, it.lastHandled) // counts from today
+        }
+        // Every X day: today (Tuesday) is ticked; add Thursday.
+        click(model, "task-weekday-Thu")
+        assertEquals("FREQ=WEEKLY;BYDAY=TU,TH", store.item(path)!!.repeatRule)
+        click(model, "task-repeat-None")
+        store.item(path)!!.let {
+            assertEquals("", it.repeatRule)
+            assertNull(it.lastHandled)
+        }
+        // From another repeat, the due date's own day alone is every Tuesday: the device writes
+        // that as plain every week (weekdaysRuleText).
+        click(model, "task-repeat-Monthly")
+        click(model, "task-weekday-Tue")
+        assertEquals("FREQ=WEEKLY", store.item(path)!!.repeatRule)
+        click(model, "task-weekday-Fri")
+        assertEquals("FREQ=WEEKLY;BYDAY=TU,FR", store.item(path)!!.repeatRule)
+    }
+
+    @Test
+    fun pickingTheSameTaskRepeatAgainCountsFromToday() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Tasks, "Measure the path")
+        val path = id("Measure the path")
+        click(model, "task-repeat-Daily")
+        // A missed date: due from 2026-12-20, handled up to the 28th.
+        clock.now += 1000
+        assertTrue(store.saveItem(store.item(path)!!.apply { dueDate = 20261220; lastHandled = 20261228 }))
+        settle(model)
+        assertEquals(20270104, store.taskDue(path, DETAIL_TODAY).missed) // the latest missed date
+        click(model, "task-repeat-Daily")
+        assertEquals(20270104, store.item(path)!!.lastHandled)
+        assertEquals(0, store.taskDue(path, DETAIL_TODAY).missed)
+    }
+
+    @Test
+    fun anEventsOwnWeekdayMakesItRepeatThatDay() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        click(model, "section-Calendar")
+        val merchant = id("Builders' merchant") // Saturday 2027-01-09
+        model.selectEntry(merchant, 20270109)
+        settle(model)
+        click(model, "weekday-Sat")
+        assertEquals("FREQ=WEEKLY", store.item(merchant)!!.repeatRule) // every Saturday, as the device writes it
+        assertEquals(20270109, store.item(merchant)!!.startDate)
+        model.selectEntry(merchant, 20270109)
+        settle(model)
+        click(model, "scope-all")
+        click(model, "weekday-Mon")
+        assertEquals("FREQ=WEEKLY;BYDAY=MO,SA", store.item(merchant)!!.repeatRule)
+    }
+
+    @Test
+    fun copyPutsTheTitleAndTextOnTheClipboard() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        var copied: String? = null
+        val clipboard = object : ClipboardManager {
+            override fun getText(): AnnotatedString? = copied?.let { AnnotatedString(it) }
+            override fun setText(annotatedString: AnnotatedString) {
+                copied = annotatedString.text
+            }
+        }
+        setContent { CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubTheme { HubApp(model) {} } } }
+        settle(model)
+        open(model, Section.Notes, "Fence posts")
+        click(model, "copy")
+        assertEquals("Fence posts\n\nNeed 12 posts.\nTreated, 2.4 m.", copied)
+    }
+
+    @Test
+    fun moveToANewNotebook() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Notes, "Fence posts")
+        click(model, "notebook-picker")
+        node("move-new-notebook").performTextInput("Shed")
+        click(model, "move-new-ok")
+        val shed = notebookNamed(store, "Shed")
+        assertNotNull(shed)
+        assertEquals(shed, store.item(id("Fence posts"))!!.notebook)
+        // A name that exists (case ignored) is that notebook, not a second one.
+        click(model, "notebook-picker")
+        node("move-new-notebook").performTextInput("garden")
+        click(model, "move-new-ok")
+        assertEquals(notebookNamed(store, "Garden"), store.item(id("Fence posts"))!!.notebook)
+        assertEquals(1, store.childNotebooks(RecordId.ZERO).count { store.notebook(it)!!.name.equals("garden", ignoreCase = true) })
+    }
+
+    @Test
+    fun aFailedMoveTakesTheNewNotebookAway() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Notes, "Fence posts")
+        val fence = id("Fence posts")
+        val was = store.item(fence)!!.notebook
+        click(model, "notebook-picker")
+        node("move-new-notebook").performTextInput("Shed")
+        files.failAt = files.appends + 1 // the notebook is written, the moved note is not
+        click(model, "move-new-ok")
+        assertEquals(was, store.item(fence)!!.notebook)
+        assertNull(notebookNamed(store, "Shed"))
+        assertTrue(model.editError!!.startsWith("New notebook not saved"))
+    }
+
+    @Test
+    fun namesAreCutAsTheDeviceKeyboardCutsThem() {
+        assertEquals("a".repeat(40), typedName("a".repeat(41), TAG_NAME_MAX))
+        assertEquals("é".repeat(30), typedName("é".repeat(31), NOTEBOOK_NAME_MAX)) // 2 bytes each, never half a one
+        assertEquals("ab", typedName("  ab  ", TAG_NAME_MAX))
+        assertNull(typedName("   ", TAG_NAME_MAX))
+    }
+
+    @Test
+    fun detailsShowWhenTheItemWasMadeAndChanged() {
+        val item = Item(title = "x", roles = Role.NOTE).apply { created = 1_798_804_800_000; changed = 1_798_808_400_000 }
+        assertEquals("Made 2027-01-01 12:00 · Changed 2027-01-01 13:00", madeAndChanged(item, java.time.ZoneOffset.UTC))
+    }
+
+    // --- Last subtask done ---
+
+    @Test
+    fun theLastSubtaskDoneOffersTheParent() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Tasks, "Order gravel")
+        val gravel = id("Order gravel")
+        click(model, "subtask-Measure the path")
+        node("parent-offer").assertIsDisplayed()
+        assertEquals(gravel, model.parentOffer?.id)
+        assertFalse(store.item(gravel)!!.done) // offered, never ticked
+        click(model, "parent-leave")
+        onNodeWithTag("parent-offer").assertDoesNotExist()
+        assertFalse(store.item(gravel)!!.done)
+
+        click(model, "subtask-Measure the path") // undone: no offer
+        onNodeWithTag("parent-offer").assertDoesNotExist()
+        click(model, "subtask-Measure the path")
+        click(model, "parent-done")
+        assertTrue(store.item(gravel)!!.done)
+    }
+
+    @Test
+    fun theParentOfferFromTheSubtaskOpenedInTheListGoesWithTheSelection() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        // The desktop's Tasks list has no tick box: the subtask is opened from the list and ticked there.
+        open(model, Section.Tasks, "Measure the path")
+        click(model, "task-done")
+        node("parent-offer").assertIsDisplayed()
+        assertEquals(id("Order gravel"), model.parentOffer?.id)
+        click(model, "row-Plan the shed")
+        onNodeWithTag("parent-offer").assertDoesNotExist()
+        assertNull(model.parentOffer)
+        assertFalse(store.item(id("Order gravel"))!!.done)
+    }
+
+    // --- Links ---
+
+    @Test
+    fun linkNewMakesTheItemLinkedAndOpensIt() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Notes, "Fence posts")
+        val fence = id("Fence posts")
+        click(model, "link-new-Task")
+        node("link-new-title").performTextInput("Call the supplier")
+        click(model, "link-new-ok")
+        val call = id("Call the supplier")
+        assertTrue(attached(fence, call))
+        assertEquals(store.item(fence)!!.notebook, store.item(call)!!.notebook) // in the item's notebook
+        assertEquals(Section.Tasks, model.section)
+        assertEquals(call, model.selected?.id)
+        // Linked both ways: the task shows the note, and following it goes back.
+        click(model, "linked-Fence posts")
+        assertEquals(Section.Notes, model.section)
+        assertEquals(fence, model.selected?.id)
+        node("linked-Call the supplier").assertIsDisplayed()
+    }
+
+    @Test
+    fun aLaterStepThatFailsIsReportedAsWhatItIs() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Notes, "Fence posts")
+        click(model, "link-new-Task")
+        node("link-new-title").performTextInput("Call the supplier")
+        files.failAt = files.appends + 1 // the task is written, its link is not
+        click(model, "link-new-ok")
+        val call = id("Call the supplier")
+        assertFalse(attached(id("Fence posts"), call))
+        assertTrue(model.editError!!.startsWith("\"Call the supplier\" made, but not linked"), model.editError)
+        assertEquals(call, model.selected?.id)
+
+        open(model, Section.Tasks, "Order gravel")
+        node("subtask-input").performTextInput("Rake it")
+        files.failAt = files.appends + 2 // the subtask and its link are written, its tag is not
+        click(model, "subtask-add")
+        val rake = id("Rake it")
+        assertEquals(id("Order gravel"), store.parentOf(rake))
+        assertTrue(store.tagsOf(rake).isEmpty())
+        assertTrue(model.editError!!.startsWith("Subtask \"Rake it\" made, but not tagged garden"), model.editError)
+    }
+
+    @Test
+    fun aWarningArrivesWhenASessionQueuedTheEdit() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Notes, "Fence posts")
+        click(model, "link-new-Task")
+        node("link-new-title").performTextInput("Call the supplier")
+        // A session holds the store (HubSync.begin/end are internal to the shared module).
+        val session = sync.session(RecordId.random(SecureRandomSource))
+        val begin = HubSync::class.java.getMethod("begin\$crosspda_hub_shared", HubSession::class.java)
+        val end = HubSync::class.java.getMethod("end\$crosspda_hub_shared", HubSession::class.java)
+        assertEquals(true, begin.invoke(sync, session))
+        click(model, "link-new-ok")
+        assertTrue(store.itemsWithRole(Role.TASK).none { store.item(it)!!.title == "Call the supplier" }) // queued
+        files.failAt = files.appends + 1 // when it runs: the task is written, its link is not
+        end.invoke(sync, session)
+        model.reload() // as SessionDone does
+        settle(model)
+        val call = id("Call the supplier")
+        assertEquals(call, model.selected?.id) // opened from the queued edit
+        assertTrue(model.editError!!.startsWith("\"Call the supplier\" made, but not linked"), model.editError)
+    }
+
+    // --- Private items stay hidden with a PIN set ---
+
+    @Test
+    fun withAPinLinksAndParentsHideAPrivateItem() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        val gravel = id("Order gravel")
+        val fence = id("Fence posts")
+        assertTrue(store.saveItem(store.item(fence)!!.apply { isPrivate = true }))
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        show(model)
+        open(model, Section.Tasks, "Order gravel")
+        onNodeWithTag("linked-Fence posts").assertDoesNotExist()
+        assertTrue(model.linked.isEmpty())
+        // Not through the model either: the hidden item's link stays.
+        model.unlink(gravel, fence)
+        model.replaceLink(gravel, fence, id("Plan the shed"))
+        settle(model)
+        assertTrue(attached(gravel, fence))
+        assertFalse(attached(gravel, id("Plan the shed")))
+        assertTrue(model.editError!!.contains("private"), model.editError)
+
+        // A private parent: no parent row, and its last subtask done offers nothing.
+        assertTrue(store.saveItem(store.item(gravel)!!.apply { isPrivate = true }))
+        model.reload()
+        settle(model)
+        open(model, Section.Tasks, "Measure the path")
+        assertNull(model.parentTask)
+        onNodeWithTag("parent-task").assertDoesNotExist()
+        click(model, "task-done")
+        assertTrue(store.item(id("Measure the path"))!!.done)
+        assertNull(model.parentOffer)
+        onNodeWithTag("parent-offer").assertDoesNotExist()
+    }
+
+    @Test
+    fun withAPinAnEventMadePrivateStaysOpenInTheCalendar() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        show(model)
+        click(model, "section-Calendar")
+        val merchant = id("Builders' merchant")
+        model.selectEntry(merchant, 20270109)
+        settle(model)
+        click(model, "private")
+        assertTrue(store.item(merchant)!!.isPrivate)
+        assertEquals(merchant, model.selected?.id)
+        assertTrue(model.calendarDays.flatMap { it.entries }.none { it.item == merchant })
+    }
+
+    @Test
+    fun movingToTheNotebookItIsInWritesNothing() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Notes, "Fence posts")
+        val before = store.item(id("Fence posts"))!!.changed
+        clock.now += 1000
+        click(model, "notebook-picker")
+        node("move-new-notebook").performTextInput("fence")
+        val appends = files.appends
+        click(model, "move-new-ok")
+        assertEquals(appends, files.appends)
+        assertEquals(before, store.item(id("Fence posts"))!!.changed)
+        assertNull(model.editError)
+    }
+
+    @Test
+    fun linkNewEventIsTodayInTheCalendar() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Contacts, "Sam Field")
+        click(model, "link-new-Event")
+        node("link-new-title").performTextInput("Meet Sam")
+        node("link-new-start").performTextReplacement("15:45")
+        click(model, "link-new-ok")
+        val meet = store.item(id("Meet Sam"))!!
+        assertEquals(DETAIL_TODAY, meet.startDate)
+        assertEquals(15 * 60 + 45, meet.startTime)
+        assertTrue(attached(id("Sam Field"), meet.id))
+        assertEquals(Section.Calendar, model.section)
+        assertEquals(meet.id, model.selected?.id)
+    }
+
+    @Test
+    fun linkExistingSearchesByTabAndText() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Contacts, "Sam Field")
+        val sam = id("Sam Field")
+        // Every fixture item was changed at the same moment: make "Plan the shed" the newest,
+        // against the ID order a tie falls back to.
+        clock.now += 1000
+        assertTrue(store.saveItem(store.item(id("Plan the shed"))!!.apply { priority = 3 }))
+        click(model, "link-existing")
+        node("link-search-panel").assertIsDisplayed()
+        // Notes first, newest changed first; not the contact itself.
+        assertEquals(listOf("Plan the shed", "Fence posts"), model.linkHits.map { it.title })
+        click(model, "link-tab-Tasks")
+        assertEquals(listOf("Plan the shed", "Order gravel", "Measure the path"), model.linkHits.map { it.title })
+        // Every word, in any order (PimStore::search).
+        node("link-search").performTextInput("gravel order")
+        settle(model)
+        assertEquals(listOf("Order gravel"), model.linkHits.map { it.title })
+        click(model, "hit-Order gravel")
+        assertTrue(attached(sam, id("Order gravel")))
+        onNodeWithTag("link-search-panel").assertDoesNotExist()
+        node("linked-Order gravel").assertIsDisplayed()
+        // Already linked: not offered again.
+        click(model, "link-existing")
+        click(model, "link-tab-Tasks")
+        assertFalse(model.linkHits.any { it.title == "Order gravel" })
+        click(model, "link-search-close")
+        onNodeWithTag("link-search-panel").assertDoesNotExist()
+    }
+
+    @Test
+    fun editLinkReplacesItAndRemoveLinkKeepsBothItems() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        open(model, Section.Tasks, "Order gravel")
+        val gravel = id("Order gravel")
+        val fence = id("Fence posts")
+        val shed = id("Plan the shed")
+        assertTrue(attached(gravel, fence))
+        click(model, "link-change-Fence posts")
+        // Edit link opens on the linked item's tab (Notes).
+        assertTrue(model.linkHits.any { it.title == "Plan the shed" })
+        click(model, "hit-Plan the shed")
+        assertTrue(attached(gravel, shed))
+        assertFalse(attached(gravel, fence))
+        click(model, "link-remove-Plan the shed")
+        assertFalse(attached(gravel, shed))
+        assertNotNull(store.item(shed)) // both items kept
+        node("link-existing").assertIsDisplayed()
+    }
+
+    @Test
+    fun detailsAndLinksWaitForTheDatesChoiceOfARepeatingEvent() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        val series = Item(title = "Choir", roles = Role.EVENT).also { startEvent(it, 20270105, 19 * 60); it.repeatRule = "FREQ=WEEKLY" }
+        assertTrue(store.createItem(series))
+        show(model)
+        click(model, "section-Calendar")
+        model.selectEntry(series.id, 20270112)
+        settle(model)
+        for (tag in listOf("private", "link-existing", "link-new-Note")) node(tag).assertIsNotEnabled()
+        click(model, "scope-all")
+        click(model, "private")
+        assertTrue(store.item(series.id)!!.isPrivate)
+    }
+}

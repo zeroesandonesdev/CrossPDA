@@ -14,6 +14,9 @@ dependencies {
     testImplementation(kotlin("test"))
     @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
     testImplementation(compose.uiTest)
+    // The shared tests' fake device (SyncHarness), for the hub-app sync scenarios (task 9.4).
+    testImplementation(files(rootProject.layout.projectDirectory.dir("shared/build/classes/kotlin/jvm/test")).builtBy(":shared:compileTestKotlinJvm"))
+    testImplementation(libs.kotlinx.serialization.json)
 }
 
 tasks.test {

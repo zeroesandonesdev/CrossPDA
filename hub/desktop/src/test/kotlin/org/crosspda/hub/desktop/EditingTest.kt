@@ -241,14 +241,14 @@ class EditingTest {
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
         open(model, Section.Notes, "Fence posts")
-        onNodeWithTag("tag-input").performTextInput("garden")
+        val note = id("Fence posts")
+        onNodeWithTag("tag-input").performTextInput("fencing")
         onNodeWithTag("tag-input").performKeyInput { pressKey(Key.Enter) }
         settle(model)
-        val note = id("Fence posts")
-        assertTrue(store.tagsOf(note).any { store.tag(it)!!.name == "garden" })
+        assertEquals(setOf("garden", "fencing"), store.tagsOf(note).map { store.tag(it)!!.name }.toSet())
         onNodeWithTag("untag-garden").performClick()
         settle(model)
-        assertFalse(store.tagsOf(note).any { store.tag(it)!!.name == "garden" })
+        assertEquals(listOf("fencing"), store.tagsOf(note).map { store.tag(it)!!.name })
     }
 
     @Test
@@ -502,6 +502,7 @@ class EditingTest {
         val a = Item(title = "Apples", roles = Role.NOTE, notebook = nb).also { assertTrue(store.createItem(it)) }
         Item(title = "Secret", roles = Role.NOTE, notebook = nb, isPrivate = true).also { assertTrue(store.createItem(it)) }
         val b = Item(title = "Bees", roles = Role.NOTE, notebook = nb).also { assertTrue(store.createItem(it)) }
+        assertTrue(store.setPin(ByteArray(32) { 7 })) // with a PIN set, private items are hidden
         model.reload()
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
@@ -554,7 +555,7 @@ class EditingTest {
     }
 
     private fun privateNote(model: AppModel, title: String): Item {
-        store.privateShown = true // the PIN entered (task 9.5)
+        // No PIN is set, so private items are shown, as on the device.
         val nb = store.createNotebook("Diary")!!
         val note = Item(title = title, body = "Private.", roles = Role.NOTE, notebook = nb, isPrivate = true)
         assertTrue(store.createItem(note))
