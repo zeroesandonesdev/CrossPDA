@@ -258,7 +258,7 @@ jobs:
         working-directory: .
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build zlib1g-dev
+          sudo apt-get install -y cmake ninja-build zlib1g-dev fakeroot
           cmake -S test -B build/test -G Ninja -DCMAKE_BUILD_TYPE=Release
           cmake --build build/test --target PimSyncE2eDevice
 
@@ -267,6 +267,58 @@ jobs:
         env:
           PIM_SYNC_E2E_REQUIRED: '1'
         run: ./gradlew --no-daemon :shared:jvmTest :desktop:check
+
+      # The unsigned Linux package (hub-sync task 11.1).
+      - name: Build the Linux package
+        run: ./gradlew --no-daemon :desktop:packageDeb
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: crosspda-hub-deb
+          path: hub/desktop/build/compose/binaries/main/deb/*.deb
+          if-no-files-found: error
+          retention-days: 7
+
+  # The unsigned Windows installer (hub-sync task 11.1). Only on a manual run, to save
+  # Windows runner time; jpackage can build an MSI only on Windows.
+  hub-windows:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: hub
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check the Gradle wrapper jar is an official one
+        uses: gradle/actions/wrapper-validation@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # The same pinned WiX as package-windows.ps1, instead of the Compose plugin's
+      # unchecked WiX 3.11 download.
+      - name: Get WiX 3.14.1
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\wix314-binaries.zip"
+          Invoke-WebRequest -Uri 'https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip' -OutFile $zip
+          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+          if ($hash -ne '6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31') { throw "WiX SHA-256 mismatch: $hash" }
+          Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\wix"
+          "WIX_PATH=$env:RUNNER_TEMP\wix" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Build the Windows installer
+        run: ./gradlew.bat --no-daemon "-Pcompose.desktop.application.downloadWix=false" :desktop:packageMsi
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: crosspda-hub-msi
+          path: hub/desktop/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
 
   # This job is used as the PR required actions check, allows for changes to other steps in the future without breaking
   # PR requirements.

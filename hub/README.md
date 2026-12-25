@@ -6,7 +6,7 @@ The desktop app that syncs with a CrossPDA device over Wi-Fi
 | Module | What it holds |
 | --- | --- |
 | `shared/` | Kotlin Multiplatform, `jvm` target for now (Android later, design D1). `commonMain` has no UI and no platform calls: the record codec, the store log, field stamps, the repeat-rule subset, the store API, the sync file, restore, and the store side of a sync session. `jvmMain` has the file system. |
-| `desktop/` | The Compose Desktop app. For now a placeholder window. |
+| `desktop/` | The Compose Desktop app: Notes, Tasks, Calendar, Contacts, the Sync page, backup and restore. |
 
 The store is a byte-for-byte port of the firmware's (`lib/PimStore`), with the
 same files: `docs/pim-record-format.md` is the contract for both, and
@@ -34,8 +34,9 @@ downloads a JDK (`org.gradle.java.installations.auto-download=false` in
 ```sh
 cd hub
 ./gradlew :shared:jvmTest            # store tests; they read ../test/pim_fixtures in place
-./gradlew :desktop:run               # opens the placeholder window
+./gradlew :desktop:run               # opens the hub window (or ./run-desktop.sh, below)
 ./gradlew :desktop:createDistributable   # app image in desktop/build/compose/binaries/main/app
+./gradlew :desktop:packageDeb        # Linux package in desktop/build/compose/binaries/main/deb
 ```
 
 On Windows use `gradlew.bat`. CI runs `./gradlew :shared:jvmTest
@@ -46,6 +47,84 @@ The tests read the shared fixtures from `../test/pim_fixtures` (set by
 tests at once. `PIM_FIXTURES_REGENERATE=1 ./gradlew :shared:jvmTest` rewrites
 `test/pim_fixtures/sync-file/hub-written.log`, the sync file the Kotlin store
 writes for the C++ reader to check.
+
+`./run-desktop.sh` starts the hub from a checkout for development (it finds
+JDK 17 in `JAVA_HOME` or `~/.local/jdk`). The installers below are for use.
+
+## Install
+
+The installers are not signed.
+
+### Windows (MSI)
+
+1. Get `CrossPDA Hub-<version>.msi`: from the `crosspda-hub-msi` artifact of a
+   manual run of the CI workflow, or build it yourself (below).
+2. Double-click it. Windows SmartScreen says "Windows protected your PC",
+   because the installer is unsigned: click **More info**, then **Run anyway**.
+3. The installer is per user: it needs no administrator rights and by default
+   installs under `%LOCALAPPDATA%`; you can choose another folder, but not a
+   protected one such as `C:\Program Files` (that needs administrator rights,
+   and the install fails). It adds a
+   Start menu entry in the **CrossPDA** group and a desktop shortcut.
+4. On the first start the hub shows a note about the firewall, then starts to
+   listen for the device. Windows Defender Firewall then asks whether
+   **CrossPDA Hub** (`CrossPDA Hub.exe` in the install folder) may use the
+   network: allow **Private networks**, the network your device uses.
+   Without that the device can't find or reach the hub.
+
+Data lives in `%APPDATA%\CrossPDA` (see "Where data and keys are kept").
+Uninstall from **Settings › Apps › Installed apps › CrossPDA Hub**. That
+removes the program but keeps the data folder; delete `%APPDATA%\CrossPDA`
+yourself to remove the notes, pairings and keys too. A newer MSI upgrades the
+installed copy in place (same upgrade code, `upgradeUuid` in
+`desktop/build.gradle.kts`).
+
+### Linux (deb)
+
+```sh
+sudo apt install ./crosspda-hub_<version>-1_amd64.deb
+```
+
+It installs to `/opt/crosspda-hub` with a menu entry (Office). Data lives in
+`~/.local/share/crosspda`. Uninstall with `sudo apt remove crosspda-hub`
+(the data folder stays). If a firewall runs, allow UDP 47320 and TCP 47321
+and 47322 from the local network.
+
+## Packaging
+
+Gradle builds the installers with jpackage (`compose.desktop` in
+`desktop/build.gradle.kts`). The runtime is trimmed to the JDK modules that
+`./gradlew :desktop:suggestRuntimeModules` lists; TLS and pairing use
+BouncyCastle's own code, so no JDK crypto module is needed. The version is
+`hub.version` in `gradle.properties`: raise it for each release (the MSI
+needs `MAJOR.MINOR.BUILD`, MAJOR and MINOR at most 255).
+
+- **Linux:** `./gradlew :desktop:packageDeb` (needs `dpkg-deb` and `fakeroot`).
+- **Windows:** jpackage can build an MSI only on Windows, with WiX 3.
+  - CI: run the workflow by hand (Actions › CI › Run workflow); the
+    `hub-windows` job uploads the MSI as `crosspda-hub-msi`. The `hub` job
+    uploads the deb as `crosspda-hub-deb` on every run.
+  - On a Windows PC, with no JDK or WiX installed: run
+    `powershell -ExecutionPolicy Bypass -File hub\package-windows.ps1`
+    (also from a `\\wsl.localhost\...` path; it copies the sources out first).
+    It downloads a portable Temurin JDK 17.0.21.1+2 and WiX 3.14.1 into
+    `%TEMP%\crosspda-hub-build` (or `-ToolsDir <folder>`), checks their
+    SHA-256, builds, and prints the MSI path. Nothing is installed; delete
+    that folder afterwards.
+
+The pinned SHA-256 values (in `package-windows.ps1` and the CI job):
+
+| File | SHA-256 | Checked against |
+| --- | --- | --- |
+| `OpenJDK17U-jdk_x64_windows_hotspot_17.0.21.1_2.zip` | `eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87` | Adoptium's `.sha256.txt` next to the zip, and the GitHub release asset digest |
+| `wix314-binaries.zip` (release `wix3141rtm`) | `6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31` | WiX publishes no checksum for this zip: its 220 files are byte-identical to `tools/` in the NuGet package `WiX` 3.14.1, whose SHA-512 matches the nuget.org catalog |
+
+With `WIX_PATH` set, the Compose plugin uses that WiX instead of downloading
+its own (WiX 3.11.2, unchecked, without the 3.14.1 security fixes).
+
+The app icon is `desktop/icons/icon.svg` (original artwork).
+`desktop/icons/make_icons.py` regenerates `icon.png` (Linux, window icon)
+and `icon.ico` (Windows) from it; it needs `pip install cairosvg pillow`.
 
 ## Where data and keys are kept
 
@@ -58,8 +137,11 @@ The hub keeps its store in one folder, laid out as the device's `/CrossPDA/`:
 - `damaged-<N>-<k>.log`: copies of damaged log files, kept by the open that
   found the damage.
 
-Which folder that is (the app data folder of each system) is chosen with the
-hub screens (tasks group 7). Before a restore, the screen must take a safety backup of
+The folder is `%APPDATA%\CrossPDA` on Windows and
+`${XDG_DATA_HOME:-~/.local/share}/crosspda` on Linux; the `CROSSPDA_HUB_DIR`
+environment variable overrides it (`HubService.kt`, `storeFolder`). The
+folder also holds `hub.lock` (one hub per folder) and `firewall-note-shown`.
+Before a restore, the screen must take a safety backup of
 the current store, as the firmware does (`PimStore::restoreBackup`): the
 store's `restore()` doesn't take one itself. Copying a store folder between machines is not a
 supported way to move data: restore a backup instead (design D16).

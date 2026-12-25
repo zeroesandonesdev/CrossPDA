@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -23,6 +25,7 @@ import androidx.compose.ui.window.rememberWindowState
 import org.crosspda.hub.net.PORT_DISCOVERY
 import org.crosspda.hub.net.PORT_PAIRING
 import org.crosspda.hub.net.PORT_SESSION
+import org.jetbrains.skia.Image
 import java.io.File
 import androidx.compose.runtime.snapshots.Snapshot
 import java.util.concurrent.atomic.AtomicBoolean
@@ -48,7 +51,7 @@ fun markFirewallNoteShown(folder: File) {
 }
 
 fun main() = application {
-    Window(onCloseRequest = ::exitApplication, title = "CrossPDA Hub", state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
+    Window(onCloseRequest = ::exitApplication, title = "CrossPDA Hub", icon = remember { appIcon() }, state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
         MainWindow(files = remember { AwtFileChooser(window) }, onFatal = { message ->
             JOptionPane.showMessageDialog(null, message, "CrossPDA Hub", JOptionPane.ERROR_MESSAGE)
             exitApplication()
@@ -141,3 +144,9 @@ fun FirewallNote(onOk: () -> Unit) {
         }
     }
 }
+
+/** The window and taskbar icon, from icons/icon.png (packed as a resource); none if it's missing. */
+private fun appIcon(): BitmapPainter? = runCatching {
+    val bytes = Thread.currentThread().contextClassLoader.getResourceAsStream("icon.png")!!.use { it.readAllBytes() }
+    BitmapPainter(Image.makeFromEncoded(bytes).toComposeImageBitmap())
+}.getOrNull()

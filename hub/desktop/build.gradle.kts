@@ -1,3 +1,5 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.compose)
@@ -32,6 +34,11 @@ tasks.test {
     }
 }
 
+// The window icon comes from icons/icon.png (icons/make_icons.py regenerates it from icon.svg).
+tasks.processResources {
+    from("icons") { include("icon.png") }
+}
+
 compose.desktop {
     application {
         mainClass = "org.crosspda.hub.desktop.MainKt"
@@ -39,8 +46,37 @@ compose.desktop {
         // forwarding (NAT mode), and the device only speaks IPv4.
         jvmArgs += "-Djava.net.preferIPv4Stack=true"
         nativeDistributions {
+            targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "CrossPDA Hub"
-            packageVersion = "1.0.0"
+            packageVersion = providers.gradleProperty("hub.version").get()
+            // Windows shows this as the program name (the exe's file description), in the firewall prompt too.
+            description = "CrossPDA Hub"
+            vendor = "CrossPDA"
+            copyright = "CrossPDA contributors"
+            licenseFile = rootProject.file("../LICENSE")
+            // From :desktop:suggestRuntimeModules (jdeps). TLS and the pairing maths use
+            // BouncyCastle's own code, so no JDK crypto provider module is needed.
+            // jdk.accessibility: Windows screen readers (Java Access Bridge), loaded by reflection.
+            modules("java.instrument", "java.naming", "java.sql", "jdk.unsupported", "jdk.accessibility")
+            windows {
+                iconFile = project.file("icons/icon.ico")
+                menu = true
+                menuGroup = "CrossPDA"
+                shortcut = true
+                dirChooser = true
+                // Installs for the current user (under %LOCALAPPDATA%), so no administrator rights.
+                perUserInstall = true
+                // Fixed for ever: an installer with the same UUID upgrades the installed copy.
+                upgradeUuid = "599a2950-e7c1-4965-8403-ee03e891df81"
+            }
+            linux {
+                iconFile = project.file("icons/icon.png")
+                packageName = "crosspda-hub"
+                menuGroup = "Office"
+                shortcut = true
+                debMaintainer = "zeroesandonesdev@users.noreply.github.com"
+                appCategory = "office"
+            }
         }
     }
 }
