@@ -309,9 +309,9 @@ class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, 
  * correctness never depends on it, HubSync.edit queues on its own.
  */
 @Composable
-fun HubWindow(model: AppModel, sync: SyncController, folder: File) {
+fun HubWindow(model: AppModel, sync: SyncController, folder: File, files: FileChooser = AwtFileChooser(null)) {
     LaunchedEffect(model, sync.running) { model.syncRunning = sync.running }
-    HubApp(model) { SyncPage(sync, folder) }
+    HubApp(model, files) { SyncPage(sync, folder) }
 }
 
 @Composable

@@ -191,6 +191,22 @@ desktop restores it in both modes (`RestoreTest.kt`). Rewrite it with
 `PIM_FIXTURES_REGENERATE=1 build/test/pim_store/PimStoreTest
 --gtest_filter=Backup.*`.
 
+The desktop's backup of the same store at the same time is byte for byte the
+same file (`BackupTest.aDesktopBackupMatchesTheDevicesBytes` in
+`hub/shared/src/jvmTest/.../store/BackupTest.kt`).
+
+## `backup/hub-written.log`
+
+The desktop's backup of `logs/basic.log` after it took a copy ID of its own
+(so the device's restore bases the bodies on another copy's) and made three edits:
+the task "Order gravel" renamed "Order more gravel", the note "Fence posts"
+deleted, and a note "Written on the desktop" (text "Hub text") added
+(`BackupTest.theSharedHubBackupFixture`, which fails if the bytes change).
+The firmware restores it in both modes (`Backup.SharedHubBackupFixture` in
+`test/pim_store/BackupTest.cpp`). Rewrite it with
+`PIM_FIXTURES_REGENERATE=1 ./gradlew --no-daemon --rerun-tasks :shared:jvmTest
+--tests '*store.BackupTest*'` in `hub/`.
+
 ## `pin/`
 
 The organiser PIN in its stored form (area 13 tag 1: iterations u32 LE, 16

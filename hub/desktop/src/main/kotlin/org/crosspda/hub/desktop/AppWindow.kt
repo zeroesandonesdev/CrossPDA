@@ -69,12 +69,13 @@ fun HubTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> U
 
 /** The main window: sidebar, list pane and editor pane, or the Sync page. */
 @Composable
-fun HubApp(model: AppModel, syncPage: @Composable () -> Unit) {
+fun HubApp(model: AppModel, files: FileChooser = AwtFileChooser(null), syncPage: @Composable () -> Unit) {
     val p = LocalPalette.current
     // The model's first read, once the window is composed and Compose listens for changes
     // (AppModel doesn't read on creation: a publish before that can be missed for good).
     LaunchedEffect(model) { model.reload() }
     var pinDialog by remember { mutableStateOf<PinDialog?>(null) }
+    var restoreStep by remember { mutableStateOf<RestoreStep?>(null) }
     // Hiding private items clears the clipboard if it still holds a private item's text Copy put
     // there (the device clears its clipboard on hide, PimService::setPrivateShown).
     val clipboard = LocalClipboardManager.current
@@ -86,7 +87,7 @@ fun HubApp(model: AppModel, syncPage: @Composable () -> Unit) {
     }
     Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize().background(p.background)) {
-        Sidebar(model) { pinDialog = it }
+        Sidebar(model, files, restoreStep != null, { restoreStep = it }) { pinDialog = it }
         if (model.section == Section.Sync) {
             Box(Modifier.fillMaxSize().padding(16.dp)) { syncPage() }
         } else {
@@ -103,11 +104,12 @@ fun HubApp(model: AppModel, syncPage: @Composable () -> Unit) {
         }
     }
     pinDialog?.let { d -> PinDialogBox(model, d, switchTo = { pinDialog = it }, close = { pinDialog = null }) }
+    restoreStep?.let { st -> RestoreDialogBox(model, files, st, switchTo = { restoreStep = it }, close = { restoreStep = null }) }
     }
 }
 
 @Composable
-private fun Sidebar(model: AppModel, openPin: (PinDialog) -> Unit) {
+private fun Sidebar(model: AppModel, files: FileChooser, restoreOpen: Boolean, openRestore: (RestoreStep) -> Unit, openPin: (PinDialog) -> Unit) {
     Column(Modifier.width(200.dp).fillMaxHeight().background(LocalPalette.current.sidebar).padding(8.dp).verticalScroll(rememberScrollState())) {
         for (s in Section.entries) {
             Line(s.label, selected = model.section == s && model.notebook == null, bold = true, tag = "section-${s.name}") { model.show(s) }
@@ -124,6 +126,8 @@ private fun Sidebar(model: AppModel, openPin: (PinDialog) -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
         PrivacyRows(model, openPin)
+        Spacer(Modifier.height(12.dp))
+        BackupRows(model, files, enabled = !restoreOpen, openRestore)
         if (model.syncRunning) {
             Spacer(Modifier.height(12.dp))
             Label("Sync running: editing waits", 12, LocalPalette.current.secondary)

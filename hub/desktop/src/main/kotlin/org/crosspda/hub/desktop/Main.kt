@@ -14,7 +14,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -50,7 +49,7 @@ fun markFirewallNoteShown(folder: File) {
 
 fun main() = application {
     Window(onCloseRequest = ::exitApplication, title = "CrossPDA Hub", state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
-        MainWindow(onFatal = { message ->
+        MainWindow(files = remember { AwtFileChooser(window) }, onFatal = { message ->
             JOptionPane.showMessageDialog(null, message, "CrossPDA Hub", JOptionPane.ERROR_MESSAGE)
             exitApplication()
         })
@@ -61,7 +60,7 @@ fun main() = application {
 private fun background(work: () -> Unit) = thread(isDaemon = true) { work() }
 
 @Composable
-fun MainWindow(onFatal: (String) -> Unit) {
+fun MainWindow(files: FileChooser, onFatal: (String) -> Unit) {
     val sync = remember { SyncController() }
     var model by remember { mutableStateOf<AppModel?>(null) }
     val folder = remember { storeFolder() }
@@ -116,7 +115,7 @@ fun MainWindow(onFatal: (String) -> Unit) {
             if (m == null) {
                 Column(Modifier.padding(16.dp)) { Label(if (firewallNote) "Waiting to start" else sync.status) }
             } else {
-                HubWindow(m, sync, folder)
+                HubWindow(m, sync, folder, files)
             }
             if (firewallNote) FirewallNote { markFirewallNoteShown(folder); firewallNote = false }
         }
@@ -126,7 +125,7 @@ fun MainWindow(onFatal: (String) -> Unit) {
 @Composable
 fun FirewallNote(onOk: () -> Unit) {
     val p = LocalPalette.current
-    Box(Modifier.fillMaxSize().background(p.scrim), contentAlignment = Alignment.Center) {
+    ModalScrim {
         Column(
             Modifier.width(480.dp).background(p.background).border(1.dp, p.secondary).padding(20.dp).testTag("firewall-note"),
             verticalArrangement = Arrangement.spacedBy(10.dp),

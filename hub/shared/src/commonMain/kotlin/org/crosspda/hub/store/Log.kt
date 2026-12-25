@@ -335,6 +335,9 @@ class Log(
         return true
     }
 
+    /** The bytes [writeBackup] writes (a whole-store snapshot at generation 0), or null if not open. */
+    fun backupBytes(): ByteArray? = if (isOpen) snapshot(0).first else null
+
     /** Writes the same content as compact() to [path] as a backup (generation 0). */
     fun writeBackup(path: String): Boolean {
         if (!isOpen || readOnly || fs.exists(path)) return false

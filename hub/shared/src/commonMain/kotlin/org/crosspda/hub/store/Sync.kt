@@ -172,15 +172,21 @@ enum class RestoreStatus {
  * never changes. The backup is read whole first, so deletion markers for what
  * it lacks are written only after a complete, undamaged read. `restore.unfinished`
  * (holding [backupName]) is written before the first record and removed once
- * all are written. The caller (the hub's backup screen) takes a safety backup
- * first, as the firmware does (PimBackup.cpp restoreBackup).
+ * all are written; it also lists [keep], records not in the backup that
+ * "Restore from backup" leaves (the hub's conflict notes, written first), so a
+ * retry keeps them too. The caller (the hub's backup screen) takes a safety
+ * backup first, as the firmware does (PimBackup.cpp restoreBackup).
  */
-fun PimStore.restore(backup: ByteArray, mode: RestoreMode, backupName: String = "backup.log"): RestoreStatus {
+fun PimStore.restore(backup: ByteArray, mode: RestoreMode, backupName: String = "backup.log", keep: Set<RecordId> = emptySet()): RestoreStatus {
     if (!writable) return RestoreStatus.Refused
     val records = Log.readSnapshot(backup) ?: return RestoreStatus.Refused
     val marker = restoreUnfinishedPath
     files.remove(marker)
-    if (!files.append(marker, backupName.encodeToByteArray())) return RestoreStatus.Refused
+    val markerText = (listOf(backupName) + keep.sorted().map { it.toString() }).joinToString("\n")
+    if (!files.append(marker, markerText.encodeToByteArray())) {
+        files.remove(marker) // a partial marker would claim a restore that never started (PimBackup.cpp)
+        return RestoreStatus.Refused
+    }
     for (b in records) {
         val current = log.find(b.id)?.entry
         val live = current != null && !current.isDeleted
@@ -207,7 +213,7 @@ fun PimStore.restore(backup: ByteArray, mode: RestoreMode, backupName: String = 
     }
     if (mode == RestoreMode.FromBackup) {
         val inBackup = records.map { it.id }.toHashSet()
-        val extra = log.slots.values.map { it.entry }.filter { it.flags == 0 && it.id !in inBackup }
+        val extra = log.slots.values.map { it.entry }.filter { it.flags == 0 && it.id !in inBackup && it.id !in keep }
         for (e in extra) if (!deleteRecord(e.type, e.id)) return RestoreStatus.Unfinished
     }
     if (!files.remove(marker) && files.exists(marker)) return RestoreStatus.Unfinished

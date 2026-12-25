@@ -542,3 +542,61 @@ TEST(Backup, SharedDeviceBackupFixture) {
   const std::vector<uint8_t> stored((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   EXPECT_TRUE(stored == written) << "the firmware's backup of basic.log changed; regenerate after review";
 }
+
+// hub-sync task 10.1: a backup the desktop writes (test/pim_fixtures/backup/hub-written.log,
+// made by BackupTest.theSharedHubBackupFixture in Kotlin) restores on the device in both
+// modes. In it, under the desktop's copy ID, `basic` has its task renamed, its note
+// deleted and a note added.
+TEST(Backup, SharedHubBackupFixture) {
+  const std::string dir = PIM_FIXTURES_DIR;
+  std::ifstream logIn(dir + "/logs/basic.log", std::ios::binary);
+  const std::vector<uint8_t> log((std::istreambuf_iterator<char>(logIn)), std::istreambuf_iterator<char>());
+  std::ifstream hubIn(dir + "/backup/hub-written.log", std::ios::binary);
+  ASSERT_TRUE(hubIn.good()) << "hub-written.log missing; run the Kotlin BackupTest with PIM_FIXTURES_REGENERATE=1";
+  const std::vector<uint8_t> hub((std::istreambuf_iterator<char>(hubIn)), std::istreambuf_iterator<char>());
+  ASSERT_FALSE(log.empty());
+  const auto id = [](const char* hex) {
+    RecordId out{};
+    for (size_t i = 0; i < out.size(); ++i) {
+      out[i] = static_cast<uint8_t>(std::stoi(std::string(hex + 2 * i, 2), nullptr, 16));
+    }
+    return out;
+  };
+  const RecordId task = id("7d3dba489c44dcceaaea756dc3f90117");
+  const RecordId note = id("4a281c9e93f6a1f4b4db3284c009ef04");
+  for (const auto mode : {PimStore::RestoreMode::FromBackup, PimStore::RestoreMode::Latest}) {
+    SCOPED_TRACE(mode == PimStore::RestoreMode::FromBackup ? "from backup" : "latest");
+    Device d;
+    ASSERT_TRUE(d.card.makeDirs("/CrossPDA/backups"));
+    d.card.putFile("/CrossPDA/records-1.log", log);
+    d.card.putFile("/CrossPDA/backups/2027-01-07-120200.log", hub);
+    d.clock.now = 1799409600000;  // 2027-01-08 12:00 UTC
+    Device::Session s(d);
+    ASSERT_EQ(s.store.restoreBackup("2027-01-07-120200.log", 20270108, kNoon, mode), PimStore::RestoreStatus::Done);
+    // Missing here: back in both modes.
+    RecordId added{};
+    for (const RecordId& n : s.store.itemsWithRole(pim::kRoleNote)) {
+      if (s.store.summary(n)->title == "Written on the desktop") added = n;
+    }
+    ASSERT_NE(s.store.summary(added), nullptr);
+    EXPECT_EQ(fetch(s.store, added).body, "Hub text");
+    // Written under the desktop's copy ID: based on the desktop's body, as if typed again on it.
+    std::vector<uint8_t> entry(s.store.recordSize(added));
+    ASSERT_TRUE(s.store.readRecord(added, entry.data()));
+    pim::EntryHeader h;
+    ASSERT_EQ(pim::checkEntry(entry.data(), entry.size(), h), pim::DecodeResult::Ok);
+    pim::Stamps stamps;
+    ASSERT_TRUE(pim::readStamps(entry.data(), h, stamps));
+    EXPECT_EQ(stamps.body.origin, s.store.copyId());
+    EXPECT_NE(stamps.body.basedOrigin, s.store.copyId());
+    EXPECT_NE(stamps.body.basedOrigin, 0u);
+    EXPECT_NE(stamps.body.basedVersion, 0u);
+    if (mode == PimStore::RestoreMode::FromBackup) {
+      EXPECT_EQ(s.store.summary(task)->title, "Order more gravel");  // the backup wins
+      EXPECT_EQ(s.store.summary(note), nullptr);                     // deleted in the backup
+    } else {
+      EXPECT_EQ(s.store.summary(task)->title, "Order gravel");  // live here: left alone
+      ASSERT_NE(s.store.summary(note), nullptr);
+    }
+  }
+}

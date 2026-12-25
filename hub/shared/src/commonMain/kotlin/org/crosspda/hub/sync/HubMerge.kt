@@ -344,39 +344,55 @@ class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
      * write failed.
      */
     private fun conflictNote(itemId: RecordId, title: String, private: Boolean, otherBody: List<ByteArray>, both: List<BodyStamp>): Boolean {
-        val seed = itemId.bytes() + both.flatMap { le64(it.version).toList() + it.origin.bytes().toList() }.toByteArray()
-        val noteId = RecordId(sha256(seed).copyOf(16))
-        val linkId = RecordId(sha256("CrossPDA conflict link".encodeToByteArray(), noteId.bytes()).copyOf(16))
+        val noteId = conflictNoteId(itemId, both)
+        val linkId = conflictLinkId(noteId)
         if (current(noteId) == null) {
             conflicts++
             val nb = current(CONFLICTS_NOTEBOOK)
             if (nb == null || nb.isDeleted) {
                 writeNew(TYPE_NOTEBOOK, 0, CONFLICTS_NOTEBOOK) { _, _ -> listOf(Field(1, "Conflicts".encodeToByteArray())) } ?: return false
             }
-            val now = store.wallClock.nowMs()
-            val fields = ArrayList<Field>()
-            fields += Field(ItemTag.TITLE, conflictTitle(title, localDate()).encodeToByteArray())
-            otherBody.firstOrNull()?.let { fields += Field(ItemTag.BODY, it) }
-            fields += Field(ItemTag.CREATED, le64(now))
-            fields += Field(ItemTag.CHANGED, le64(now))
-            fields += Field(ItemTag.ROLES, byteArrayOf(ROLE_NOTE.toByte()))
-            fields += Field(ItemTag.NOTEBOOK, CONFLICTS_NOTEBOOK.bytes())
-            if (private) fields += Field(ItemTag.PRIVATE, byteArrayOf(1))
-            fields += Field(ItemTag.SOURCE_KIND, byteArrayOf(0))
+            val fields = conflictNoteFields(conflictTitle(title, localDate()), otherBody.firstOrNull(), private, store.wallClock.nowMs())
             writeNew(TYPE_ITEM, 0, noteId) { version, origin ->
                 withStamps(fields, FieldStamps.fresh(version, origin), origin, TYPE_ITEM)
             } ?: return false
         }
         if (current(linkId) == null) { // a link the user removed (a marker) stays removed
-            writeNew(TYPE_LINK, 0, linkId) { _, _ ->
-                listOf(Field(1, itemId.bytes()), Field(2, noteId.bytes()), Field(3, byteArrayOf(1)))
-            } ?: return false
+            writeNew(TYPE_LINK, 0, linkId) { _, _ -> conflictLinkFields(itemId, noteId) } ?: return false
         }
         return true
     }
 
     /** Entries are compared by their CRC32 (the format's own check over every byte before it). */
     private fun crcOf(e: Entry): Long = e.encode().let { b -> crc32(b, 0, b.size - 4) }
-
-    private fun le64(v: Long) = ByteArray(8) { (v ushr (8 * it)).toByte() }
 }
+
+/** A design D7 conflict note's ID: SHA-256 of the item ID and both body stamps, so a replay finds the same note. */
+internal fun conflictNoteId(itemId: RecordId, both: List<BodyStamp>): RecordId {
+    val seed = itemId.bytes() + both.flatMap { le64(it.version).toList() + it.origin.bytes().toList() }.toByteArray()
+    return RecordId(sha256(seed).copyOf(16))
+}
+
+/** The ID of the link attaching conflict note [noteId] to its item. */
+internal fun conflictLinkId(noteId: RecordId): RecordId =
+    RecordId(sha256("CrossPDA conflict link".encodeToByteArray(), noteId.bytes()).copyOf(16))
+
+/** A conflict note's fields: in "Conflicts", source kind "other", private if [private]. */
+internal fun conflictNoteFields(title: String, body: ByteArray?, private: Boolean, now: Long): List<Field> {
+    val fields = ArrayList<Field>()
+    fields += Field(ItemTag.TITLE, title.encodeToByteArray())
+    body?.let { fields += Field(ItemTag.BODY, it) }
+    fields += Field(ItemTag.CREATED, le64(now))
+    fields += Field(ItemTag.CHANGED, le64(now))
+    fields += Field(ItemTag.ROLES, byteArrayOf(ROLE_NOTE.toByte()))
+    fields += Field(ItemTag.NOTEBOOK, CONFLICTS_NOTEBOOK.bytes())
+    if (private) fields += Field(ItemTag.PRIVATE, byteArrayOf(1))
+    fields += Field(ItemTag.SOURCE_KIND, byteArrayOf(0))
+    return fields
+}
+
+/** The fields of the Attached link from [itemId] to its conflict note. */
+internal fun conflictLinkFields(itemId: RecordId, noteId: RecordId): List<Field> =
+    listOf(Field(1, itemId.bytes()), Field(2, noteId.bytes()), Field(3, byteArrayOf(1)))
+
+private fun le64(v: Long) = ByteArray(8) { (v ushr (8 * it)).toByte() }

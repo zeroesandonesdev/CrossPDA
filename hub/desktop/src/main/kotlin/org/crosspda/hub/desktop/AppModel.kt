@@ -16,7 +16,14 @@ import org.crosspda.hub.store.Role
 import org.crosspda.hub.store.addDays
 import org.crosspda.hub.store.dayNumber
 import org.crosspda.hub.store.setDone
+import org.crosspda.hub.sync.HubRestoreResult
 import org.crosspda.hub.sync.HubSync
+import org.crosspda.hub.sync.restoreOnHub
+import org.crosspda.hub.store.RestoreMode
+import org.crosspda.hub.store.RestoreStatus
+import org.crosspda.hub.store.backupDir
+import org.crosspda.hub.store.backupSnapshot
+import org.crosspda.hub.store.unfinishedRestore
 import org.crosspda.hub.sync.keepAsConflictNote
 import java.time.LocalDate
 import java.time.ZoneId
@@ -156,6 +163,9 @@ class AppModel(
         private set
     /** The PIN is set but can't be read: it matches nothing, and is changed or removed without it. */
     var pinUnreadable by mutableStateOf(false)
+        private set
+    /** A restore was cut short: the file it was restoring (from `restore.unfinished`), or null. */
+    var restoreUnfinished by mutableStateOf<String?>(null)
         private set
     /** Private items are shown: no PIN, or the PIN was entered for the PIN the store holds. */
     var privateShown by mutableStateOf(true)
@@ -419,6 +429,142 @@ class AppModel(
             worker.execute { done(result) }
         } catch (_: RejectedExecutionException) {
             done(result)
+        }
+    }
+
+    // --- Backup and restore (task 10.1) ---
+
+    /** Today's local date (YYYYMMDD) and second of the day in this PC's zone: backup names, as on the device. */
+    fun localStamp(): Pair<Int, Int> {
+        val t = java.time.Instant.ofEpochMilli(nowMs()).atZone(zone())
+        return (t.year * 10000 + t.monthValue * 100 + t.dayOfMonth) to t.toLocalTime().toSecondOfDay()
+    }
+
+    /** Where a backup should go for the name the user gave: ".log" added when it has no extension. */
+    fun backupTarget(file: java.io.File): java.io.File =
+        if ('.' in file.name) file else java.io.File(file.path + ".log")
+
+    /** What `restore.unfinished` names: a bare name for one of this store's own backups (so it is kept until restored, as on the device), else the path. */
+    internal fun restoreLabel(file: java.io.File): String {
+        val own = try {
+            file.canonicalFile.parentFile == java.io.File(store.backupDir).canonicalFile
+        } catch (e: Exception) {
+            false
+        }
+        return if (own) file.name else file.absolutePath
+    }
+
+    /** The file a cut restore named: its path, or a bare name in this store's `backups` folder. */
+    fun restoreAgainFile(name: String): java.io.File =
+        java.io.File(name).let { if (it.isAbsolute) it else java.io.File(store.backupDir, name) }
+
+    /**
+     * Saves a backup of the whole store to [file] (".log" added if it has no extension), in the
+     * device's backup format, so the device can restore it too. The snapshot is taken through
+     * HubSync like an edit, so never part way through a session's merge; the file is written
+     * after, off the lock, beside the target and moved in once flushed to the disk. Refused inside
+     * the hub's own folder. [done] gets the file and null, or why it failed.
+     */
+    fun backupTo(file: java.io.File, done: (java.io.File, String?) -> Unit) = post {
+        val target = backupTarget(file)
+        val give = { why: String? ->
+            try {
+                worker.execute { done(target, why) }
+            } catch (_: RejectedExecutionException) {
+                done(target, why)
+            }
+        }
+        if (target != file && target.exists()) {
+            // The dialog asked about the name typed, not this one: don't replace it unasked.
+            return@post give("${target.name} already exists; choose it by its full name to replace it")
+        }
+        val inside = try {
+            val folder = java.io.File(store.dir).canonicalFile
+            generateSequence(target.absoluteFile.canonicalFile) { it.parentFile }.any { it == folder }
+        } catch (e: Exception) {
+            logError("Backup not saved", e)
+            return@post give(e.message ?: e.toString())
+        }
+        if (inside) return@post give("choose a folder outside the hub's own folder")
+        val write = { bytes: ByteArray? ->
+            // On the worker, off the lock: the disk write doesn't hold up a session.
+            post {
+                give(
+                    try {
+                        if (bytes == null) "the store can't be read" else {
+                            writeFileSynced(target, bytes)
+                            null
+                        }
+                    } catch (e: Exception) {
+                        logError("Backup not saved", e)
+                        e.message ?: e.toString()
+                    },
+                )
+            }
+        }
+        val snapshot = { st: PimStore ->
+            val bytes = try {
+                st.backupSnapshot()
+            } catch (e: Exception) {
+                logError("Backup not saved", e)
+                null
+            }
+            write(bytes)
+        }
+        synchronized(lock) {
+            if (sync != null) sync.edit { snapshot(it) } else snapshot(store)
+        }
+    }
+
+    private fun writeFileSynced(target: java.io.File, bytes: ByteArray) {
+        val part = java.io.File(target.absoluteFile.parentFile, target.name + ".part")
+        try {
+            java.io.FileOutputStream(part).use { out ->
+                out.write(bytes)
+                out.fd.sync()
+            }
+            java.nio.file.Files.move(part.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        } finally {
+            part.delete()
+        }
+    }
+
+    /**
+     * Restores the backup in [file] in [mode] (design D15), through HubSync like any edit, so it
+     * waits for a running session (design D12). The current data is saved as a backup in the
+     * store's `backups` folder first. [done] gets the result after the window shows it.
+     */
+    fun restoreFrom(file: java.io.File, mode: RestoreMode, done: (HubRestoreResult) -> Unit) = post {
+        var reason: String? = null
+        val bytes = try {
+            file.readBytes()
+        } catch (e: Exception) {
+            logError("Backup not read", e)
+            reason = "can't read ${file.name}: ${e.message ?: e}"
+            null
+        }
+        val give = { r: HubRestoreResult ->
+            // A new post, so the window is read again first, then the result.
+            post {}
+            try {
+                worker.execute { done(r) }
+            } catch (_: RejectedExecutionException) {
+                done(r)
+            }
+        }
+        if (bytes == null) return@post give(HubRestoreResult(RestoreStatus.Refused, null, reason = reason))
+        val (date, seconds) = localStamp()
+        val run = { st: PimStore ->
+            val r = try {
+                st.restoreOnHub(bytes, mode, restoreLabel(file), date, seconds)
+            } catch (e: Exception) {
+                logError("Restore failed", e)
+                HubRestoreResult(if (st.unfinishedRestore() != null) RestoreStatus.Unfinished else RestoreStatus.Refused, null, reason = e.message ?: e.toString())
+            }
+            give(r)
+        }
+        synchronized(lock) {
+            if (sync != null) sync.edit { run(it) } else run(store)
         }
     }
 
@@ -1119,6 +1265,7 @@ class AppModel(
         val linked: List<LinkedRow>, val tags: List<TagRow>, val tagNames: List<String>,
         val search: LinkSearch?, val hits: List<LinkedRow>,
         val pinSet: Boolean, val pinUnreadable: Boolean, val privateShown: Boolean,
+        val restoreUnfinished: String?,
     )
 
     private fun publish() {
@@ -1162,6 +1309,7 @@ class AppModel(
             pinSet = v.pinSet
             pinUnreadable = v.pinUnreadable
             privateShown = v.privateShown
+            restoreUnfinished = v.restoreUnfinished
         }
     }
 
@@ -1228,6 +1376,7 @@ class AppModel(
                 ids.mapNotNull { store.item(it) }.map { LinkedRow(it.id, displayTitle(it), mainRole(it.roles)) }
             }.orEmpty(),
             pins.isNotEmpty(), pins.isNotEmpty() && pins.none { Pin.iterations(it) != 0 }, shownNow,
+            store.unfinishedRestore(),
         )
     }
 

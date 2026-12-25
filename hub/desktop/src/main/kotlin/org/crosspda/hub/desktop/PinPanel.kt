@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
@@ -17,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
@@ -110,7 +108,7 @@ fun PinDialogBox(model: AppModel, dialog: PinDialog, switchTo: (PinDialog) -> Un
             }
         }
     }
-    Box(Modifier.fillMaxSize().background(p.scrim), contentAlignment = Alignment.Center) {
+    ModalScrim {
         Column(
             Modifier.width(360.dp).background(p.background).border(1.dp, p.secondary).padding(20.dp).testTag("pin-dialog"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
