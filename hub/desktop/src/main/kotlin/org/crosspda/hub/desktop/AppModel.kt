@@ -6,15 +6,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.ItemError
+import org.crosspda.hub.store.LabelledText
+import org.crosspda.hub.store.LinkType
 import org.crosspda.hub.store.PimStore
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.RepeatRule
 import org.crosspda.hub.store.Role
 import org.crosspda.hub.store.addDays
+import org.crosspda.hub.store.dayNumber
 import org.crosspda.hub.store.setDone
 import org.crosspda.hub.sync.HubSync
 import org.crosspda.hub.sync.keepAsConflictNote
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
@@ -59,6 +63,8 @@ class AppModel(
     /** Today as YYYYMMDD; the screens use it for due dates (fixed in tests). */
     val today: () -> Int = ::localToday,
     private val nowMs: () -> Long = System::currentTimeMillis,
+    /** This PC's time zone: events with a zone are shown in it (fixed in tests). */
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) : AutoCloseable {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "hub-store").apply { isDaemon = true } }
 
@@ -66,6 +72,12 @@ class AppModel(
     private var wantSection = Section.Notes
     @Volatile private var wantNotebook: RecordId? = null
     @Volatile private var wantSelected: RecordId? = null
+    /** The occurrence opened for a repeating event (YYYYMMDD), 0 for none. */
+    @Volatile private var wantOccurrence = 0
+    @Volatile private var wantCalView = CalendarView.Month
+    @Volatile private var wantCalMode = CalendarMode.Events
+    /** The calendar's day; 0 until the first read sets today. */
+    @Volatile private var wantCalDate = 0
 
     var section by mutableStateOf(Section.Notes)
         private set
@@ -118,15 +130,37 @@ class AppModel(
     /** The selected item is private (its own flag or its series'). */
     var selectedPrivate by mutableStateOf(false)
         private set
+    var calendarView by mutableStateOf(CalendarView.Month)
+        private set
+    var calendarMode by mutableStateOf(CalendarMode.Events)
+        private set
+    /** The calendar's day (YYYYMMDD): the day shown, and the month around it. */
+    var calendarDate by mutableStateOf(0)
+        private set
+    /** The days the calendar view shows, each with its entries. */
+    var calendarDays by mutableStateOf(emptyList<CalDay>())
+        private set
+    /** The occurrence opened for a repeating event (YYYYMMDD; a date the series still gives), 0 otherwise. */
+    var selectedOccurrence by mutableStateOf(0)
+        private set
+    /** For a changed occurrence: its series, else zero. */
+    var selectedSeriesOf by mutableStateOf(RecordId.ZERO)
+        private set
+    /** The four custom contact fields' names (store-wide), as the device shows them. */
+    var customLabels by mutableStateOf(List(4) { "Custom ${it + 1}" })
+        private set
+
+    /** Counts the user's openings of an item, so the editor asks again which dates a change is for. UI thread. */
+    var opened by mutableStateOf(0)
+        private set
 
     fun dismissNotice() {
         editNotice = null
     }
     val editable: Boolean get() = !syncRunning
 
-    init {
-        reload()
-    }
+    // No read here: the window's first composition starts it (HubApp). A publish while Compose
+    // isn't yet listening can be missed, and later equal values never redraw the screen.
 
     fun show(s: Section, notebook: RecordId? = null) = post {
         if (s != wantSection) wantSelected = null
@@ -134,7 +168,41 @@ class AppModel(
         wantNotebook = notebook
     }
 
-    fun select(id: RecordId?) = post { wantSelected = id }
+    fun select(id: RecordId?) {
+        opened++
+        selectNow(id)
+    }
+
+    private fun selectNow(id: RecordId?) = post {
+        wantSelected = id
+        wantOccurrence = 0
+    }
+
+    /** Opens an item from the calendar: a repeating event's occurrence on [date] (its start date otherwise). */
+    fun selectEntry(id: RecordId, date: Int) {
+        opened++
+        selectEntryNow(id, date)
+    }
+
+    private fun selectEntryNow(id: RecordId, date: Int) = post {
+        wantSelected = id
+        wantOccurrence = date
+    }
+
+    /** The calendar's view, mode or day; null keeps it. */
+    fun showCalendar(view: CalendarView? = null, mode: CalendarMode? = null, date: Int? = null) = post {
+        view?.let { wantCalView = it }
+        mode?.let { wantCalMode = it }
+        date?.let { wantCalDate = it }
+    }
+
+    /** One view step back (-1) or on (1): a month or a day. */
+    fun stepCalendar(direction: Int) = post { wantCalDate = calendarStep(wantCalView, calDate(), direction) }
+
+    private fun calDate(): Int {
+        if (wantCalDate == 0) wantCalDate = today()
+        return wantCalDate
+    }
 
     /** Reads the lists again, e.g. after a sync changed the store. Safe from any thread. */
     fun reload() = post {}
@@ -210,6 +278,7 @@ class AppModel(
 
     private fun afterSave(result: TextSave, moved: (RecordId) -> Unit) {
         if (result is TextSave.Recreated) moved(result.note)
+        if (result is TextSave.Saved && result.target != null) moved(result.target)
         Snapshot.withMutableSnapshot {
             when (result) {
                 is TextSave.Failed -> editError = "Text not saved: ${result.why}"
@@ -219,7 +288,7 @@ class AppModel(
                 }
                 is TextSave.Recreated -> {
                     editError = null
-                    editNotice = "This item was deleted on another copy: your text is saved as a new note."
+                    editNotice = "This item (or this date of it) was deleted on another copy: your text is saved as a new note."
                     wantSelected = result.note
                 }
             }
@@ -247,19 +316,34 @@ class AppModel(
     }
 
     private fun writeText(st: PimStore, e: TextEdit): TextSave {
-        val id = resolve(e.id)
+        // Only one date of a series: its changed copy, made with the first save (as the device).
+        // If a sync took the date away first, the text is kept as a note, as for a deleted item.
+        val only = if (e.occurrence == 0) null else onlyTarget(st, e.id, e.occurrence)
+        if (e.occurrence != 0 && only == null) return recreate(st, st.item(e.id), e, null)
+        val id = only ?: resolve(e.id)
         val item = st.item(id)
-        if (item == null || item.trashedAt != null) {
-            // Private as the item was (its own flag or its series'), in its notebook.
-            val note = Item(
-                title = e.screenTitle, body = e.screenBody, roles = Role.NOTE,
-                isPrivate = if (item != null) st.privateItem(item) else e.isPrivate,
-                notebook = if (item != null) st.notebookOf(item) else e.notebook,
-            )
-            if (!st.createItem(note)) return TextSave.Failed("${st.lastError}")
-            recreated[id] = note.id
-            return TextSave.Recreated(note.id)
-        }
+        if (item == null || item.trashedAt != null) return recreate(st, item, e, id)
+        return writeTo(st, id, item, e)
+    }
+
+    /**
+     * The typed text as a new note, private as [item] was (its own flag or
+     * its series') and in its notebook. [replaces]: the deleted item's ID, so
+     * saves already queued for it go to the note (null for a date of a
+     * series, whose ID stays the series').
+     */
+    private fun recreate(st: PimStore, item: Item?, e: TextEdit, replaces: RecordId?): TextSave {
+        val note = Item(
+            title = e.screenTitle, body = e.screenBody, roles = Role.NOTE,
+            isPrivate = if (item != null) st.privateItem(item) else e.isPrivate,
+            notebook = if (item != null) st.notebookOf(item) else e.notebook,
+        )
+        if (!st.createItem(note)) return TextSave.Failed("${st.lastError}")
+        if (replaces != null) recreated[replaces] = note.id
+        return TextSave.Recreated(note.id)
+    }
+
+    private fun writeTo(st: PimStore, id: RecordId, item: Item, e: TextEdit): TextSave {
         var changed = false
         if (e.title != null && e.title != item.title) {
             item.title = e.title
@@ -279,7 +363,7 @@ class AppModel(
         }
         if (changed && !st.saveItem(item)) return TextSave.Failed("${st.lastError}")
         val now = st.item(id)!!
-        return TextSave.Saved(now.title, now.body, conflictNote != null, conflictNote)
+        return TextSave.Saved(now.title, now.body, conflictNote != null, conflictNote, id.takeIf { e.occurrence != 0 })
     }
 
     /**
@@ -383,7 +467,249 @@ class AppModel(
         at > 0 && st.moveNotebook(id, parent, siblings[at - 1])
     }
 
-    private fun editItem(id: RecordId, what: String, change: (Item) -> Boolean) = edit(what) { st ->
+    // --- Calendar and Contacts (task 9.3) ---
+
+    /** A new appointment on [date] from [start], an hour long (as the device's New), selected. */
+    fun createEvent(date: Int, start: Int = 9 * 60) = edit("New event") { st -> createEventNow(st, date, start) }
+
+    private fun createEventNow(st: PimStore, date: Int, start: Int): Boolean {
+        val event = Item()
+        startEvent(event, date, start)
+        return st.createItem(event).also { if (it) selectCreated(event.id) }
+    }
+
+    /** A new to-do due on [date] (the Calendar's Tasks mode), selected. */
+    fun createDatedTask(date: Int) = edit("New task") { st -> createDatedTaskNow(st, date) }
+
+    private fun createDatedTaskNow(st: PimStore, date: Int): Boolean {
+        val task = Item(roles = Role.TASK, dueDate = date)
+        return st.createItem(task).also { if (it) selectCreated(task.id) }
+    }
+
+    /** The Calendar's New: an event, or a task in Tasks mode, on the day shown as the worker has it. */
+    fun createOnCalendarDay() = edit("New") { st ->
+        val date = calDate()
+        if (wantCalMode == CalendarMode.Tasks) createDatedTaskNow(st, date) else createEventNow(st, date, 9 * 60)
+    }
+
+    fun createContact() = edit("New contact") { st ->
+        val contact = Item(roles = Role.CONTACT)
+        st.createItem(contact).also { if (it) selectCreated(contact.id) }
+    }
+
+    private fun selectCreated(id: RecordId) {
+        wantSelected = id
+        wantOccurrence = 0
+    }
+
+    /** Opens a changed occurrence made for [series]' [date] if that occurrence is still the one open. */
+    private fun openCopy(series: RecordId, date: Int, copy: RecordId) {
+        if (wantSelected == series && wantOccurrence == date) selectCreated(copy)
+    }
+
+    /**
+     * The item a change to only [series]' [date] goes to, as the device's
+     * "Only <date>" (EventViewScreen saveOccurrence): the date's changed copy
+     * if one was made, else a new one, made with [change] applied
+     * (occurrenceTemplate, change, changeOccurrence) and opened. [change]
+     * returns false when there is nothing to write; then no copy is made.
+     */
+    private fun changeOnly(st: PimStore, series: RecordId, date: Int, change: (Item) -> Boolean): Boolean {
+        st.changedOccurrence(series, date)?.let { id ->
+            val copy = st.item(id) ?: return false
+            if (copy.trashedAt != null) throw Refused("this date was deleted on another copy")
+            openCopy(series, date, id)
+            return !change(copy) || st.saveItem(copy)
+        }
+        if (!st.producesDate(series, date)) throw Refused("this date was changed or removed on another copy")
+        val copy = st.occurrenceTemplate(series, date) ?: return false
+        if (!change(copy)) return true
+        return st.changeOccurrence(series, date, copy).also { if (it) openCopy(series, date, copy.id) }
+    }
+
+    /** The item text typed for only [series]' [date] goes to (its copy, made now if needed), or null if the date is gone. */
+    private fun onlyTarget(st: PimStore, series: RecordId, date: Int): RecordId? {
+        st.changedOccurrence(series, date)?.let { id ->
+            openCopy(series, date, id)
+            return id.takeIf { st.item(it)?.trashedAt == null }
+        }
+        if (!st.producesDate(series, date)) return null
+        val copy = st.occurrenceTemplate(series, date) ?: return null
+        return if (st.changeOccurrence(series, date, copy)) copy.id.also { openCopy(series, date, it) } else null
+    }
+
+    /** Changes event [id] ([only] 0), or only its occurrence on [only] (see [changeOnly]). */
+    private fun editEvent(id: RecordId, only: Int, what: String, done: ((String?) -> Unit)? = null, change: (Item) -> Boolean) =
+        edit(what, done) { st ->
+            if (only != 0) return@edit changeOnly(st, id, only, change)
+            val event = st.item(id) ?: return@edit false
+            !change(event) || st.saveItem(event)
+        }
+
+    /** Deletes one occurrence (no Trash: there is no item to keep, as on the device). */
+    fun deleteOccurrence(series: RecordId, date: Int) = edit("Delete") { st ->
+        st.deleteOccurrence(series, date).also { if (it && wantSelected == series) wantSelected = null }
+    }
+
+    /** Moves the item to the Trash (a whole series with its changed occurrences, as the device's All dates). */
+    fun trashItem(id: RecordId) = edit("Delete") { st ->
+        st.trashItem(id).also { if (it && wantSelected == id) wantSelected = null }
+    }
+
+    /**
+     * Moves the event shown on [shown] to [to], as PimRecordScreen::moveWholeEvent:
+     * a single event, a changed occurrence or (with [only]) one date onto
+     * [to], keeping its span; a series by the same calendar step (monthly and
+     * yearly onto the new day), its changed occurrences moving with it, and
+     * the occurrence shown moving too (EventViewScreen). A series is moved
+     * only from a date it still gives, so a sync's move can't make a stale
+     * date count the step.
+     */
+    fun moveEvent(id: RecordId, shown: Int, to: Int, only: Int = 0) {
+        if (only != 0) return editEvent(id, only, "Date") { e ->
+            if (e.startDate == to) return@editEvent false
+            setEventDate(e, to)
+            true
+        }
+        edit("Date") { st ->
+            val event = st.item(id) ?: return@edit false
+            if (event.repeatRule.isEmpty()) {
+                if (event.startDate == to) return@edit true
+                setEventDate(event, to)
+                return@edit st.saveItem(event)
+            }
+            if (shown != event.startDate && !st.producesDate(id, shown)) throw Refused("the dates were changed on another copy; open the date again")
+            if (to == shown) return@edit true
+            val step = seriesShift(event, shown, to)
+            moveSeries(event, step)
+            val ok = st.saveItem(event) && st.shiftOccurrences(id) { shiftDate(it, step) }
+            if (ok && wantSelected == id && wantOccurrence == shown) wantOccurrence = shiftDate(shown, step)
+            ok
+        }
+    }
+
+    fun setAllDay(id: RecordId, only: Int = 0) = editEvent(id, only, "All day") { e ->
+        if (e.allDay) return@editEvent false
+        setAllDay(e)
+        true
+    }
+
+    /** The start time; a one-day event keeps its length. */
+    fun setEventStart(id: RecordId, minutes: Int, only: Int = 0) = editEvent(id, only, "Start") { e ->
+        if (!e.allDay && e.startTime == minutes) return@editEvent false
+        setEventStart(e, minutes)
+        true
+    }
+
+    fun setEventEnd(id: RecordId, minutes: Int, only: Int = 0) = editEvent(id, only, "End") { e ->
+        if (e.endTime == minutes) return@editEvent false
+        if (!setEventEnd(e, minutes)) throw Refused("the end must be after the start")
+        true
+    }
+
+    /** Repeat always changes the series; an event that is also a task counts again from today, as the device. */
+    fun setRepeat(id: RecordId, choice: RepeatChoice, weekdays: Int = 0) = editItem(id, "Repeat") { e ->
+        val was = e.repeatRule to e.startDate
+        val set = if (choice == RepeatChoice.Weekdays) setEventRepeatWeekdays(e, weekdays) else setEventRepeat(e, choice)
+        if (!set || was == (e.repeatRule to e.startDate)) return@editItem false
+        if (e.has(Role.TASK) && e.repeatRule.isNotEmpty()) e.lastHandled = addDays(today(), -1)
+        true
+    }
+
+    fun setLocation(id: RecordId, text: String, only: Int = 0, done: ((String?) -> Unit)? = null) = editEvent(id, only, "Location", done) { e ->
+        val clean = text.trim()
+        if (e.location == clean) return@editEvent false
+        e.location = clean
+        true
+    }
+
+    /**
+     * One of the contact's one-line fields (newest wins). A name field
+     * renames the contact as the device does (first and last name, one of
+     * them, or the company); a contact can't be left without a name.
+     */
+    fun setContactText(id: RecordId, field: ContactText, text: String, done: ((String?) -> Unit)? = null) = editItem(id, field.label, done) { c ->
+        val clean = text.trim()
+        if (field.get(c) == clean) return@editItem false
+        field.set(c, clean)
+        if (field.isName) {
+            val title = contactTitle(c)
+            if (title.isEmpty()) throw Refused("a contact needs a name")
+            c.title = title
+        }
+        true
+    }
+
+    fun addLabelled(id: RecordId, email: Boolean, label: Int, text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        editItem(id, if (email) "Email" else "Phone") { c ->
+            labelled(c, email).add(LabelledText(label, clean))
+            true
+        }
+    }
+
+    /**
+     * Changes the phone or email that showed [was] to [text] (empty removes
+     * it). Entries are found by their text, not their place, as the device's
+     * sameEntry. If a sync changed or removed it meanwhile, the typed text is
+     * added as a new entry with [label], so both are kept (the D7 idea).
+     */
+    fun changeLabelled(id: RecordId, email: Boolean, was: String, label: Int, text: String, done: ((String?) -> Unit)? = null) =
+        edit(if (email) "Email" else "Phone", done) { st ->
+            val c = st.item(id) ?: return@edit false
+            val list = labelled(c, email)
+            val clean = text.trim()
+            val at = list.indexOfFirst { it.text == was }
+            var keptBoth = false
+            when {
+                at >= 0 && clean == was -> return@edit true
+                at >= 0 && clean.isEmpty() -> list.removeAt(at)
+                at >= 0 -> list[at] = list[at].copy(text = clean)
+                clean.isEmpty() -> return@edit true // gone already
+                list.any { it.text == clean } -> throw Refused("it is already in the list")
+                else -> {
+                    list.add(LabelledText(label, clean))
+                    keptBoth = true
+                }
+            }
+            st.saveItem(c).also { ok ->
+                if (ok && keptBoth) {
+                    Snapshot.withMutableSnapshot {
+                        editNotice = "This ${if (email) "email" else "phone"} was changed on another copy: the synced one and yours are both kept."
+                    }
+                }
+            }
+        }
+
+    fun relabel(id: RecordId, email: Boolean, was: String, label: Int) = editItem(id, "Label") { c ->
+        val list = labelled(c, email)
+        val at = list.indexOfFirst { it.text == was }
+        if (at < 0) throw Refused("it was changed on another copy")
+        if (list[at].label == label) return@editItem false
+        list[at] = list[at].copy(label = label)
+        true
+    }
+
+    /** Removes the phone or email that showed [was]; kept if a sync changed it meanwhile. */
+    fun removeLabelled(id: RecordId, email: Boolean, was: String) = editItem(id, if (email) "Email" else "Phone") { c ->
+        val list = labelled(c, email)
+        val at = list.indexOfFirst { it.text == was }
+        if (at < 0) throw Refused("it was changed on another copy")
+        list.removeAt(at)
+        true
+    }
+
+    /** A birthday or anniversary (YYYYMMDD, or MMDD without a year), or null to clear it. */
+    fun setContactDate(id: RecordId, birthday: Boolean, date: Int?) = editItem(id, if (birthday) "Birthday" else "Anniversary") { c ->
+        if ((if (birthday) c.birthday else c.anniversary) == date) return@editItem false
+        if (birthday) c.birthday = date else c.anniversary = date
+        true
+    }
+
+    private fun labelled(c: Item, email: Boolean): MutableList<LabelledText> = if (email) c.emails else c.phones
+
+    private fun editItem(id: RecordId, what: String, done: ((String?) -> Unit)? = null, change: (Item) -> Boolean) = edit(what, done) { st ->
         val item = st.item(id) ?: return@edit false
         // Nothing to write is not a failure.
         if (!change(item)) return@edit true
@@ -395,11 +721,14 @@ class AppModel(
      * (queued while a session runs), then publishes. A false result shows
      * "[what] not saved".
      */
-    private fun edit(what: String, change: (PimStore) -> Boolean) = post {
+    private fun edit(what: String, done: ((String?) -> Unit)? = null, change: (PimStore) -> Boolean) = post {
         val run = { st: PimStore ->
             var why = ""
             val ok = try {
                 change(st)
+            } catch (e: Refused) {
+                why = ": ${e.message}"
+                false
             } catch (e: Exception) {
                 logError("$what not saved", e)
                 why = ": ${e.message ?: e}"
@@ -408,6 +737,15 @@ class AppModel(
             if (!ok && why.isEmpty()) why = st.lastError.takeIf { it != ItemError.None }?.let { " ($it)" }.orEmpty()
             if (!ok && closing) System.err.println("CrossPDA Hub: $what not saved while closing$why")
             Snapshot.withMutableSnapshot { editError = if (ok) null else "$what not saved$why" }
+            // After this task's publish, so the caller finds the window holding the result.
+            if (done != null) {
+                val result = if (ok) null else why.removePrefix(": ").trim().ifEmpty { "not saved" }
+                try {
+                    worker.execute { done(result) }
+                } catch (_: RejectedExecutionException) {
+                    done(result)
+                }
+            }
         }
         synchronized(lock) {
             if (sync != null) sync.edit { run(it) } else run(store)
@@ -434,11 +772,19 @@ class AppModel(
         val rows: List<Row>, val selected: Item?, val selectedNotebookId: RecordId, val selectedNotebook: String,
         val selectedTags: List<TagRow>, val subtasks: List<SubtaskRow>, val parentTask: Row?, val nextDue: Int,
         val tagNames: List<String>, val missedDue: Int, val repeats: Boolean, val private: Boolean,
+        val calView: CalendarView, val calMode: CalendarMode, val calDate: Int, val calDays: List<CalDay>,
+        val occurrence: Int, val seriesOf: RecordId, val customLabels: List<String>,
     )
 
     private fun publish() {
-        val v = synchronized(lock) { read() }
-        wantSelected = v.selected?.id
+        // In the lock with the read: an edit a session queued (which runs in the lock) and that
+        // selects something comes before the read, which sees it, or after, and isn't undone here.
+        val v = synchronized(lock) {
+            read().also {
+                wantSelected = it.selected?.id
+                wantOccurrence = it.occurrence
+            }
+        }
         Snapshot.withMutableSnapshot {
             readError = null
             section = v.section
@@ -457,13 +803,20 @@ class AppModel(
             selectedRepeats = v.repeats
             selectedPrivate = v.private
             tagNames = v.tagNames
+            calendarView = v.calView
+            calendarMode = v.calMode
+            calendarDate = v.calDate
+            calendarDays = v.calDays
+            selectedOccurrence = v.occurrence
+            selectedSeriesOf = v.seriesOf
+            customLabels = v.customLabels
         }
     }
 
     private fun read(): View {
         val s = wantSection
         val nb = wantNotebook?.takeIf { store.notebook(it) != null && (s == Section.Notes || s == Section.Tasks) }
-        val list = if (s.role == 0) emptyList() else {
+        val list = if (s.role == 0 || s == Section.Calendar) emptyList() else {
             val ids = when {
                 nb != null && s == Section.Notes -> store.notesInNotebook(nb)
                 nb != null -> store.itemsInNotebook(nb, s.role)
@@ -471,7 +824,19 @@ class AppModel(
             }
             sortFor(s, ids.mapNotNull { store.item(it) }).map { Row(it.id, displayTitle(it), detail(s, it)) }
         }
-        val item = wantSelected?.takeIf { id -> list.any { it.id == id } }?.let { store.item(it) }
+        // The calendar opens events, tasks and contacts (birthdays) alike: any listed item.
+        val item = if (s == Section.Calendar) {
+            wantSelected?.let { store.item(it) }?.takeIf { it.trashedAt == null && !store.hiddenPrivate(it) }
+        } else {
+            wantSelected?.takeIf { id -> list.any { it.id == id } }?.let { store.item(it) }
+        }
+        val occurrence = wantOccurrence.takeIf { item != null && item.has(Role.EVENT) && item.repeatRule.isNotEmpty() && store.producesDate(item.id, it) } ?: 0
+        val seriesOf = item?.let { i -> store.linksOf(i.id).firstOrNull { it.type == LinkType.OccurrenceOf && it.outgoing }?.other } ?: RecordId.ZERO
+        val calDate = calDate()
+        val calDays = if (s != Section.Calendar) emptyList() else {
+            val (from, to) = calendarRange(wantCalView, calDate)
+            calendarDays(store, from, to, today(), wantCalMode, zone()) { id -> store.item(id)?.let { displayTitle(it) }.orEmpty() }
+        }
         val nbId = item?.let { store.notebookOf(it) } ?: RecordId.ZERO
         val parent = item?.let { store.parentOf(it.id) }?.takeIf { !it.isZero }?.let { store.item(it) }
         val due = item?.let { store.taskDue(it.id, today()) } ?: PimStore.TaskDue()
@@ -488,6 +853,8 @@ class AppModel(
             due.missed,
             item != null && repeating(item),
             item != null && store.privateItem(item),
+            wantCalView, wantCalMode, calDate, calDays, occurrence, seriesOf,
+            List(4) { i -> store.customLabel(i).ifEmpty { "Custom ${i + 1}" } },
         )
     }
 
@@ -550,12 +917,18 @@ data class TextEdit(
     val screenTitle: String, val screenBody: String, val isPrivate: Boolean, val notebook: RecordId,
     /** This draft's conflict note from an earlier save, to update rather than add another. */
     val conflictNote: RecordId? = null,
+    /** Non-zero: [id] is a series and the text is for only this date (its changed copy; see AppModel.saveText). */
+    val occurrence: Int = 0,
 )
 
 /** What a text save did. */
 sealed interface TextSave {
     /** Written (or nothing needed writing); the store's title and body now. [conflict]: some typed text went into a conflict note. */
-    data class Saved(val title: String, val body: String, val conflict: Boolean, val conflictNote: RecordId? = null) : TextSave
+    data class Saved(
+        val title: String, val body: String, val conflict: Boolean, val conflictNote: RecordId? = null,
+        /** The changed copy a text for one date went to; later saves go there. */
+        val target: RecordId? = null,
+    ) : TextSave
     data class Failed(val why: String) : TextSave
     /** The item was deleted or trashed by a sync; the text is in the new note [note]. */
     data class Recreated(val note: RecordId) : TextSave
@@ -568,4 +941,24 @@ private fun repeating(item: Item): Boolean =
 private fun logError(what: String, e: Throwable) {
     System.err.println("CrossPDA Hub: $what")
     e.printStackTrace()
+}
+
+/** An edit the rules refuse; its message is shown as the reason, without a stack trace. */
+class Refused(message: String) : Exception(message)
+
+/** A contact's one-line fields, as the device's contact view edits them. */
+enum class ContactText(val label: String, val isName: Boolean, val get: (Item) -> String, val set: (Item, String) -> Unit) {
+    FirstName("First name", true, { it.firstName }, { c, v -> c.firstName = v }),
+    LastName("Last name", true, { it.lastName }, { c, v -> c.lastName = v }),
+    Company("Company", true, { it.company }, { c, v -> c.company = v }),
+    JobTitle("Job title", false, { it.jobTitle }, { c, v -> c.jobTitle = v }),
+    Street("Street", false, { it.street }, { c, v -> c.street = v }),
+    City("City", false, { it.city }, { c, v -> c.city = v }),
+    Region("Region", false, { it.region }, { c, v -> c.region = v }),
+    Postcode("Postcode", false, { it.postcode }, { c, v -> c.postcode = v }),
+    Country("Country", false, { it.country }, { c, v -> c.country = v }),
+    Custom1("Custom 1", false, { it.custom[0] }, { c, v -> c.custom[0] = v }),
+    Custom2("Custom 2", false, { it.custom[1] }, { c, v -> c.custom[1] = v }),
+    Custom3("Custom 3", false, { it.custom[2] }, { c, v -> c.custom[2] = v }),
+    Custom4("Custom 4", false, { it.custom[3] }, { c, v -> c.custom[3] = v }),
 }

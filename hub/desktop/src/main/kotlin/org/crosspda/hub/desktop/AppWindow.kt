@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,11 +19,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,14 +69,24 @@ fun HubTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> U
 @Composable
 fun HubApp(model: AppModel, syncPage: @Composable () -> Unit) {
     val p = LocalPalette.current
+    // The model's first read, once the window is composed and Compose listens for changes
+    // (AppModel doesn't read on creation: a publish before that can be missed for good).
+    LaunchedEffect(model) { model.reload() }
     Row(Modifier.fillMaxSize().background(p.background)) {
         Sidebar(model)
         if (model.section == Section.Sync) {
             Box(Modifier.fillMaxSize().padding(16.dp)) { syncPage() }
         } else {
-            ItemList(model, Modifier.width(320.dp).fillMaxHeight())
-            Box(Modifier.width(1.dp).fillMaxHeight().background(p.divider))
-            Editor(model, Modifier.fillMaxSize())
+            // The calendar takes the room; its editor keeps a fixed width beside it.
+            if (model.section == Section.Calendar) {
+                CalendarPane(model, Modifier.weight(1f).fillMaxHeight())
+                Box(Modifier.width(1.dp).fillMaxHeight().background(p.divider))
+                Editor(model, Modifier.width(460.dp).fillMaxHeight())
+            } else {
+                ItemList(model, Modifier.width(320.dp).fillMaxHeight())
+                Box(Modifier.width(1.dp).fillMaxHeight().background(p.divider))
+                Editor(model, Modifier.fillMaxSize())
+            }
         }
     }
 }
@@ -115,11 +130,15 @@ private fun ItemList(model: AppModel, modifier: Modifier) {
             if (model.section == Section.Notes || model.section == Section.Tasks) {
                 ActionButton("+ New", "new-item", model.editable) { model.createItem(model.section.role) }
             }
+            if (model.section == Section.Contacts) ActionButton("+ New", "new-item", model.editable) { model.createContact() }
         }
         Spacer(Modifier.height(6.dp))
-        if (model.rows.isEmpty()) Label("Nothing here yet", 13, LocalPalette.current.faint)
+        // Read here, not in the list's builder: the worker publishes from its own thread,
+        // and a read inside the builder could see two different lists in one measure pass.
+        val rows = model.rows
+        if (rows.isEmpty()) Label("Nothing here yet", 13, LocalPalette.current.faint)
         LazyColumn(Modifier.testTag("item-list")) {
-            items(model.rows, key = { it.id.toString() }) { row ->
+            items(rows, key = { it.id.toString() }) { row ->
                 Column(
                     Modifier.fillMaxWidth().background(if (model.selected?.id == row.id) LocalPalette.current.selected else Color.Transparent)
                         .clickable { model.select(row.id) }.padding(6.dp).testTag("row-${row.title}"),
@@ -133,8 +152,14 @@ private fun ItemList(model: AppModel, modifier: Modifier) {
 }
 
 /**
- * Notes and Tasks are edited here (task 9.2), read-only while a sync runs;
- * Calendar and Contacts show a read-only preview until 9.3.
+ * The selected item's editor, by its roles: the text (title and Markdown
+ * body; a contact's name comes from its name fields), then the event, task
+ * and contact fields, and the notebook and tags. Read-only while a sync runs.
+ * A repeating event opened on one date first asks which dates a change is
+ * for, as the device does, with every field read-only until then. "Only
+ * this date" sends changes to the date alone: its own copy is made with the
+ * first change and then opened. "All dates" edits the series. The choice
+ * holds until the user opens something else.
  */
 @Composable
 private fun Editor(model: AppModel, modifier: Modifier) {
@@ -144,62 +169,52 @@ private fun Editor(model: AppModel, modifier: Modifier) {
             Label("Select an item", 14, LocalPalette.current.faint)
             return@Column
         }
-        if (model.section == Section.Notes || model.section == Section.Tasks) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                model.editNotice?.let { notice ->
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(Modifier.testTag("edit-notice")) { Label(notice, 13, LocalPalette.current.secondary) }
-                        ActionButton("OK", "notice-ok") { model.dismissNotice() }
+        val occurrence = model.selectedOccurrence
+        val series = item.has(Role.EVENT) && item.repeatRule.isNotEmpty()
+        /** The date "Only" was chosen for; -1 for All dates; 0 not chosen yet. */
+        var scope by remember(item.id, model.opened) { mutableStateOf(0) }
+        val ask = series && occurrence != 0 && scope == 0
+        // Only for a date the series no longer gives (a sync moved it): nothing may reach the series.
+        val lost = series && scope > 0 && scope != occurrence
+        val only = if (series && scope > 0) scope else 0
+        val canEdit = !ask && !lost
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            model.editNotice?.let { notice ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(Modifier.testTag("edit-notice")) { Label(notice, 13, LocalPalette.current.secondary) }
+                    ActionButton("OK", "notice-ok") { model.dismissNotice() }
+                }
+            }
+            if (series && occurrence != 0 || lost) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val text = when {
+                        lost -> "This date is no longer in the series; open the event again"
+                        scope > 0 -> "Changing only ${dayTitle(scope)}"
+                        scope < 0 -> "Changing every date"
+                        else -> "Repeating event. Change:"
+                    }
+                    Box(Modifier.testTag("scope-text")) { Label(text, 13, LocalPalette.current.secondary) }
+                    if (ask) {
+                        ActionButton("Only ${dayTitle(occurrence)}", "scope-only", model.editable) { scope = occurrence }
+                        ActionButton("All dates", "scope-all", model.editable) { scope = -1 }
                     }
                 }
-                TextEditor(model, item)
-                OrganiseFields(model, item)
-                if (item.has(Role.TASK)) TaskFields(model, item, model.today())
-                val others = previewLines(item, "", emptyList()).filter { !it.startsWith("Task") }
-                for (line in others) Label(line, 13, LocalPalette.current.secondary)
             }
-            return@Column
-        }
-        SelectionContainer {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label(displayTitle(item), 20, bold = true)
-                for (line in previewLines(item, model.selectedNotebook, model.selectedTags.map { it.name })) {
-                    Label(line, 13, LocalPalette.current.secondary)
-                }
-                if (item.body.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Label(item.body, 14)
-                }
-            }
+            // Fields that would change the series itself, not this one date.
+            val seriesWide = canEdit && only == 0
+            val contactOnly = item.has(Role.CONTACT) && !item.has(Role.NOTE) && !item.has(Role.TASK) && !item.has(Role.EVENT)
+            if (contactOnly) ContactFields(model, item, canEdit)
+            TextEditor(
+                model, item, canEdit, showTitle = !contactOnly,
+                bodyLabel = if (contactOnly || item.has(Role.EVENT) && !item.has(Role.NOTE)) "Notes" else "", occurrence = only,
+            )
+            if (item.has(Role.EVENT)) EventFields(model, item, if (occurrence != 0) occurrence else item.startDate, only, canEdit)
+            if (item.has(Role.TASK)) TaskFields(model, item, model.today(), seriesWide)
+            if (item.has(Role.CONTACT) && !contactOnly) ContactFields(model, item, seriesWide)
+            OrganiseFields(model, item, seriesWide)
+            if (item.isPrivate) Label("Private", 13, LocalPalette.current.secondary)
         }
     }
-}
-
-private fun previewLines(item: Item, notebook: String, tags: List<String>): List<String> {
-    val out = ArrayList<String>()
-    if (notebook.isNotEmpty()) out += "Notebook: $notebook"
-    if (tags.isNotEmpty()) out += "Tags: " + tags.joinToString(", ")
-    if (item.has(Role.TASK)) {
-        out += listOfNotNull("Task", item.dueDate?.let { "due ${formatDate(it)}" }, "priority ${item.priority}", if (item.done) "done" else null).joinToString(", ")
-    }
-    if (item.has(Role.EVENT)) {
-        val start = formatDate(item.startDate) + (item.startTime?.let { " " + formatTime(it) } ?: "")
-        val end = listOfNotNull(item.endDate?.let { formatDate(it) }, item.endTime?.let { formatTime(it) }).joinToString(" ")
-        out += "Event: " + start + (if (end.isNotEmpty()) " to $end" else "") + if (item.allDay) " (all day)" else ""
-        if (item.location.isNotBlank()) out += "Location: ${item.location}"
-        if (item.repeatRule.isNotBlank()) out += "Repeats: ${item.repeatRule}"
-    }
-    if (item.has(Role.CONTACT)) {
-        if (item.company.isNotBlank() || item.jobTitle.isNotBlank()) out += listOf(item.jobTitle, item.company).filter { it.isNotBlank() }.joinToString(", ")
-        for (p in item.phones) out += "Phone: ${p.text}"
-        for (e in item.emails) out += "Email: ${e.text}"
-        val address = listOf(item.street, item.city, item.region, item.postcode, item.country).filter { it.isNotBlank() }
-        if (address.isNotEmpty()) out += "Address: " + address.joinToString(", ")
-        item.birthday?.let { out += "Birthday: ${formatDate(it)}" }
-        item.anniversary?.let { out += "Anniversary: ${formatDate(it)}" }
-    }
-    if (item.isPrivate) out += "Private"
-    return out
 }
 
 @Composable

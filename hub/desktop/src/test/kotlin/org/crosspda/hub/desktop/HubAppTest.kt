@@ -55,7 +55,7 @@ class HubAppTest {
         FIXTURES.resolve("logs/$name.log").copyTo(File(dir, "records-1.log"))
         val store = PimStore(JvmFiles(), FixtureClock, SecureRandomSource, dir.path)
         assertNotEquals(Log.OpenStatus.Failed, store.open().log.status)
-        return AppModel(store, lock).also { models += it }
+        return AppModel(store, lock, today = { 20270105 }).also { models += it }
     }
 
     /** Lets the model's reads finish, then the frame that shows them. */
@@ -90,15 +90,18 @@ class HubAppTest {
         onNodeWithTag("row-Order gravel").assertIsDisplayed()
         assertEquals(setOf("Order gravel", "Measure the path", "Plan the shed"), model.rows.map { it.title }.toSet())
 
+        // The Calendar opens on today's month (the fixture's today is 2027-01-05).
         onNodeWithTag("section-Calendar").performClick()
         settle(model)
-        onNodeWithTag("row-Builders' merchant").assertIsDisplayed()
+        onNodeWithTag("cal-title").assertTextEquals("January 2027")
+        assertEquals(listOf("Builders' merchant"), model.calendarDays.first { it.date == 20270109 }.entries.map { it.title })
+        onNodeWithText("Builders' merchant", substring = true).assertIsDisplayed()
 
         onNodeWithTag("section-Contacts").performClick()
         settle(model)
         onNodeWithTag("row-Sam Field").performClick()
         settle(model)
-        onNodeWithText("Phone: +44 20 7946 0000").assertIsDisplayed()
+        onNodeWithTag("phone-0").assertTextEquals("+44 20 7946 0000")
 
         onNodeWithTag("section-Sync").performClick()
         settle(model)

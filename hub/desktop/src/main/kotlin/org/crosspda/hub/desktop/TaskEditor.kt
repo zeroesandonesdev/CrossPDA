@@ -27,9 +27,9 @@ import org.crosspda.hub.store.addDays
  * date; its rule is shown, and changed in the Details panel (task 9.4).
  */
 @Composable
-fun TaskFields(model: AppModel, item: Item, today: Int) = key(item.id) {
+fun TaskFields(model: AppModel, item: Item, today: Int, canEdit: Boolean = true) = key(item.id) {
     val p = LocalPalette.current
-    val editable = model.editable
+    val editable = model.editable && canEdit
     val repeating = item.repeatRule.isNotEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         model.parentTask?.let { parent ->

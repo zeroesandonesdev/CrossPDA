@@ -22,9 +22,9 @@ import org.crosspda.hub.store.Role
 
 /** The item's notebook (a list to pick another), its tags, and for a note its place in the notebook. */
 @Composable
-fun OrganiseFields(model: AppModel, item: Item) = key(item.id) {
+fun OrganiseFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(item.id) {
     val p = LocalPalette.current
-    val editable = model.editable
+    val editable = model.editable && canEdit
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         var picking by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

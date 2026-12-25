@@ -589,6 +589,178 @@ class PimStore(
         return writeItem(item, false)
     }
 
+    // --- Repeating events (port of PimRepeats.cpp) ---
+
+    /**
+     * One occurrence of an event on the calendar: [date] to [endDate]
+     * (inclusive); [series] is the series of a repeat or a changed
+     * occurrence, zero for a single event. [eventDate] is the start date in
+     * the event's own zone, which names the occurrence (opening, editing); it
+     * equals [date] unless a view moved it to another zone's days.
+     */
+    data class Occurrence(
+        val item: RecordId, val date: Int, val endDate: Int, val startTime: Int?, val endTime: Int?,
+        val repeating: Boolean, val series: RecordId, val eventDate: Int = date,
+    )
+
+    private class Repeat(val rule: RepeatRule, val start: Int, val spanDays: Int, val excluded: List<Int>)
+
+    /** As the device's repeat index: a rule it reads and a start (an event's, else a task's due date). */
+    private fun repeatOf(item: Item): Repeat? {
+        if (item.repeatRule.isEmpty()) return null
+        val rule = RepeatRule.parse(item.repeatRule) ?: return null
+        if (item.has(Role.EVENT) && item.startDate != 0) {
+            val end = item.endDate ?: item.startDate
+            val span = if (end > item.startDate) dayNumber(end) - dayNumber(item.startDate) else 0
+            return Repeat(rule, item.startDate, span, item.excludedDates)
+        }
+        val due = item.dueDate
+        return if (item.has(Role.TASK) && due != null) Repeat(rule, due, 0, item.excludedDates) else null
+    }
+
+    /** The series' dates replaced by changed occurrences; a trashed changed occurrence still replaces its date. */
+    private fun replacedDates(series: RecordId): List<Int> = linksTo[series].orEmpty().mapNotNull { links[it] }
+        .filter { it.type == LinkType.OccurrenceOf.code && items[it.from] != null && occurrenceLinkOf(it.from)?.id == it.id }
+        .map { it.originalDate }
+
+    /**
+     * Occurrences overlapping [from]..[to], single events included, by date,
+     * then start time (untimed last), then item; a series leaves out excluded
+     * dates and dates replaced by changed occurrences.
+     */
+    fun eventOccurrences(from: Int, to: Int, hidden: Hidden = Hidden.Skip): List<Occurrence> {
+        val out = ArrayList<Occurrence>()
+        for (item in items.values) {
+            if (!listed(item, hidden) || !item.has(Role.EVENT)) continue
+            val repeat = repeatOf(item)
+            if (repeat == null) {
+                val link = occurrenceLinkOf(item.id)
+                // A changed occurrence hides with its series while that is in the trash.
+                val series = link?.let { items[it.to] }
+                if (series != null && !listed(series, hidden)) continue
+                val end = item.endDate ?: item.startDate
+                if (item.startDate <= to && from <= end) {
+                    out += Occurrence(item.id, item.startDate, end, item.startTime, item.endTime, false, link?.to ?: RecordId.ZERO)
+                }
+                continue
+            }
+            val lower = addDays(from, -repeat.spanDays)
+            val skip = replacedDates(item.id) + repeat.excluded.filter { it in lower..to }
+            for (date in occurrences(repeat.rule, repeat.start, repeat.spanDays, from, to, skip)) {
+                out += Occurrence(item.id, date, addDays(date, repeat.spanDays), item.startTime, item.endTime, true, item.id)
+            }
+        }
+        return out.sortedWith(compareBy<Occurrence>({ it.date }, { it.startTime ?: NO_TIME }, { it.item }))
+    }
+
+    /** Events, single or repeating, with an occurrence covering [date]. */
+    fun eventsOn(date: Int): List<RecordId> = eventOccurrences(date, date).map { it.item }.distinct()
+
+    /** [date] is an occurrence [series] still gives (not excluded or replaced). */
+    fun producesDate(series: RecordId, date: Int): Boolean {
+        val repeat = items[series]?.let { repeatOf(it) } ?: return false
+        if (date == 0) return false
+        return date in occurrences(repeat.rule, repeat.start, 0, date, date, repeat.excluded + replacedDates(series))
+    }
+
+    /** Deletes one occurrence: its date is excluded from the series (a changed occurrence on that date is deleted instead). */
+    fun deleteOccurrence(series: RecordId, date: Int): Boolean {
+        val item = items[series] ?: return false
+        if (repeatOf(item) == null) return false
+        val changed = linksTo[series].orEmpty().mapNotNull { links[it] }
+            .firstOrNull { it.type == LinkType.OccurrenceOf.code && it.originalDate == date && items[it.from] != null }
+        if (changed != null) return deleteItem(changed.from)
+        // Only a date the series gives: a bad excluded date would block every later edit of the series.
+        if (!producesDate(series, date)) return false
+        val copy = item(series) ?: return false
+        copy.excludedDates.add(date)
+        copy.changed = now()
+        return writeItem(copy, false)
+    }
+
+    /** The changed occurrence that replaces [series]' [date] (trashed ones too, as they still replace it), or null. */
+    fun changedOccurrence(series: RecordId, date: Int): RecordId? = linksTo[series].orEmpty().mapNotNull { links[it] }
+        .firstOrNull { it.type == LinkType.OccurrenceOf.code && it.originalDate == date && items[it.from] != null && occurrenceLinkOf(it.from)?.id == it.id }
+        ?.from
+
+    /** A copy of the series as a single event on [date], to edit and pass to [changeOccurrence]; null if it isn't a repeating event. */
+    fun occurrenceTemplate(series: RecordId, date: Int): Item? {
+        val source = items[series] ?: return null
+        val repeat = repeatOf(source) ?: return null
+        if (!source.has(Role.EVENT)) return null
+        val out = source.deepCopy()
+        out.id = RecordId.ZERO
+        out.roles = Role.EVENT // a changed occurrence is a separate event
+        normaliseItem(out)
+        out.startDate = date
+        if (out.endDate != null) out.endDate = addDays(date, repeat.spanDays)
+        out.repeatRule = ""
+        out.excludedDates = mutableListOf()
+        out.unknown = mutableListOf()
+        return out
+    }
+
+    /** Creates [changed] as a separate event linked to the series in place of its occurrence on [date]. */
+    fun changeOccurrence(series: RecordId, date: Int, changed: Item): Boolean {
+        val source = items[series] ?: return false
+        if (repeatOf(source) == null || source.trashedAt != null) return false
+        if (!producesDate(series, date) || changed.repeatRule.isNotEmpty() || !changed.has(Role.EVENT)) return false
+        changed.roles = Role.EVENT // a changed occurrence is only an event
+        if (!createItem(changed)) return false
+        val link = Link(RecordId.random(random), changed.id, series, LinkType.OccurrenceOf.code, originalDate = date)
+        if (writeLink(link)) return true
+        deleteItem(changed.id) // don't leave a stray copy beside the series (it has no occurrence link)
+        return false
+    }
+
+    /** After the whole series moved: its changed occurrences replace the moved dates, [move] giving each original date's new date. */
+    fun shiftOccurrences(series: RecordId, move: (Int) -> Int): Boolean {
+        val item = items[series] ?: return false
+        if (repeatOf(item) == null) return false
+        val moved = linksTo[series].orEmpty().mapNotNull { links[it] }.filter { it.type == LinkType.OccurrenceOf.code }
+        for (link in moved) {
+            val date = move(link.originalDate)
+            if (date != link.originalDate && !writeLink(link.copy(originalDate = date))) return false
+        }
+        return true
+    }
+
+    /** A task due on [date], shown on [shownOn] ([date], or today when carried). */
+    data class DueTask(val task: RecordId, val date: Int, val shownOn: Int, val repeating: Boolean)
+
+    /**
+     * The calendar's tasks from [from] to [to] (inclusive), in no particular
+     * order: each dated task on its due date, done or not; a repeating task
+     * on each rule date after the last one handled, but before [today] only
+     * on the latest missed one; an undone task due earlier also on [today].
+     * [today] 0: no missed rule and no carrying.
+     */
+    fun tasksDueBetween(from: Int, to: Int, today: Int): List<DueTask> {
+        val out = ArrayList<DueTask>()
+        if (from == 0 || to < from) return out
+        for (item in items.values) {
+            val due = item.dueDate
+            if (!listed(item, Hidden.Skip) || !item.has(Role.TASK) || due == null || due == 0) continue
+            val repeat = repeatOf(item)
+            if (repeat == null) {
+                if (due in from..to) out += DueTask(item.id, due, due, false)
+                val carried = !item.done && due < today
+                if (carried && today in from..to) out += DueTask(item.id, due, today, false)
+                continue
+            }
+            val lastHandled = item.lastHandled ?: 0
+            var first = if (lastHandled >= from) addDays(lastHandled, 1) else from
+            if (today != 0 && first < today) {
+                // Before today only the latest missed date counts.
+                val missed = taskDue(item.id, today).missed
+                if (missed != 0 && missed >= first && missed <= to) out += DueTask(item.id, missed, missed, true)
+                first = today
+            }
+            for (date in occurrences(repeat.rule, repeat.start, 0, first, to)) out += DueTask(item.id, date, date, true)
+        }
+        return out
+    }
+
     // --- Tags ---
 
     fun tag(id: RecordId): Tag? = tags[id]
@@ -621,6 +793,8 @@ class PimStore(
         const val TRASH_KEEP_MS = 30L * 24 * 60 * 60 * 1000
         const val NOTE_GAP = 1024L
         const val POSITION_GAP = 1024L
+        /** Sorts untimed occurrences after timed ones, as the device's kNoTime. */
+        const val NO_TIME = 0xFFFF
     }
 }
 

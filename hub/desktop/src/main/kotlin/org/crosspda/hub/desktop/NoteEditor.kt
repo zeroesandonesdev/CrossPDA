@@ -47,7 +47,11 @@ const val SAVE_DELAY_MS = 1500L
  * unsaved and no save of it is on its way.
  */
 @Composable
-fun TextEditor(model: AppModel, item: Item) = key(item.id) {
+fun TextEditor(
+    model: AppModel, item: Item, canEdit: Boolean = true, showTitle: Boolean = true, bodyLabel: String = "",
+    /** Non-zero: [item] is a series and the text is for only this date (saved to its changed copy). */
+    occurrence: Int = 0,
+) = key(item.id) {
     val p = LocalPalette.current
     val scope = rememberCoroutineScope()
     val d = remember { Draft(item.id, item.title, item.body) }
@@ -60,7 +64,9 @@ fun TextEditor(model: AppModel, item: Item) = key(item.id) {
             val bases = listOf(d.confirmedBody) + d.sentBodies
             t?.let { d.sentTitles += it }
             b?.let { d.sentBodies += it }
-            val edit = TextEdit(d.target, t, b, bases, d.title.text, d.body.text, d.isPrivate, d.notebook, d.conflictNote)
+            // Once a copy for the date exists, saves go to it as an item of its own.
+            val only = if (d.target == item.id) occurrence else 0
+            val edit = TextEdit(d.target, t, b, bases, d.title.text, d.body.text, d.isPrivate, d.notebook, d.conflictNote, only)
             model.saveText(edit, moved = { d.target = it }) { r ->
                 // Applied on the UI thread, which also writes these fields as the user types.
                 scope.launch { d.landed(r, edit) }
@@ -81,9 +87,9 @@ fun TextEditor(model: AppModel, item: Item) = key(item.id) {
     }
     DisposableEffect(Unit) { onDispose { save.value() } }
 
-    val editable = model.editable
+    val editable = model.editable && canEdit
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        BasicTextField(
+        if (showTitle) BasicTextField(
             d.title, { d.title = it }, singleLine = true, readOnly = !editable,
             textStyle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = p.text), cursorBrush = SolidColor(p.text),
             modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) save.value() }.testTag("title"),
@@ -92,6 +98,7 @@ fun TextEditor(model: AppModel, item: Item) = key(item.id) {
                 inner()
             },
         )
+        if (bodyLabel.isNotEmpty()) Label(bodyLabel, 13, p.secondary)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ToolButton("Bold", "tool-bold", editable) { d.body = toggleBold(d.body) }
             ToolButton("Heading", "tool-heading", editable) { d.body = toggleLinePrefix(d.body, "# ") }
