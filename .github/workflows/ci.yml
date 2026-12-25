@@ -4,6 +4,8 @@ on:
   push:
     branches: [develop]
   pull_request:
+  # CrossPDA: start a full run on any branch by hand (owner, 2026-12-25).
+  workflow_dispatch:
 
 permissions:
   contents: read
