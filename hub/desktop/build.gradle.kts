@@ -11,6 +11,22 @@ kotlin {
 dependencies {
     implementation(project(":shared"))
     implementation(compose.desktop.currentOs)
+    testImplementation(kotlin("test"))
+    @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
+    testImplementation(compose.uiTest)
+}
+
+tasks.test {
+    useJUnitPlatform()
+    // UI tests open the shared fixture stores in place (design D1).
+    val fixtures = rootProject.projectDir.resolve("../test/pim_fixtures")
+    systemProperty("pimFixtures", fixtures.canonicalPath)
+    inputs.dir(fixtures).withPropertyName("pimFixtures").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("java.awt.headless", "true")
+    testLogging {
+        events("failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
 }
 
 compose.desktop {

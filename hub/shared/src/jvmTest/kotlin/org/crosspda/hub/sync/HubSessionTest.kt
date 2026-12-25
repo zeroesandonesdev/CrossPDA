@@ -142,11 +142,13 @@ class HubSessionTest {
         assertEquals(ABORT_BUSY, second.dev.abort)
         assertEquals(ABORT_BUSY, second.hub?.abort)
         var ran = false
-        s.hub.sync.edit { ran = true }
+        var busyWhileDraining = false
+        s.hub.sync.edit { ran = true; busyWhileDraining = s.hub.sync.busy }
         assertFalse(ran)
         assertTrue(s.hub.sync.busy)
         first.connectionLost()
         assertTrue(ran)
+        assertTrue(busyWhileDraining) // the window stays read-only until queued edits are written
         assertFalse(s.hub.sync.busy)
         // The busy device syncs fine afterwards.
         assertEquals(true, runSession(s.hub, other).hub?.ok)

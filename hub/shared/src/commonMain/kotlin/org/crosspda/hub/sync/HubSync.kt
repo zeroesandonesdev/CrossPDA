@@ -44,12 +44,20 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
     val markersRemovedPath: String get() = "${store.dir}/markers-removed"
     val markersRemoved: Boolean get() = store.files.exists(markersRemovedPath)
 
-    val busy: Boolean @Synchronized get() = active != null
+    /**
+     * True while a session runs or its queued edits drain. Lock-free, so a
+     * window can poll it without waiting on this object's monitor.
+     */
+    @Volatile
+    var busy: Boolean = false
+        private set
 
     /**
      * Runs [change] now, or after the running session ends (design D12). The
      * UI, compaction and backups go through here so nothing else writes the
-     * store while a session does.
+     * store while a session does. [change] runs under this object's monitor
+     * and must never take the server's storeLock: sessions take storeLock
+     * then this monitor, so the reverse order deadlocks.
      */
     @Synchronized
     fun edit(change: (PimStore) -> Unit) {
@@ -71,6 +79,7 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
     internal fun begin(s: HubSession): Boolean {
         if (active != null) return false
         active = s
+        busy = true
         return true
     }
 
@@ -88,6 +97,7 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
             while (queued.isNotEmpty()) runIsolated(queued.removeAt(0))
         } finally {
             draining = false
+            busy = false
         }
     }
 
