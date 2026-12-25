@@ -15,7 +15,8 @@ enum class ButtonAction : uint8_t {
   None = 0,
   Today = 1,  // shown as Agenda
   Launcher = 2,
-  // 3-7, 9, 12-14 are no longer offered (D40); stored, they read as the default.
+  // 3-7, 9, 12 and 13 are no longer offered (D40); stored, they read as the
+  // default. Sync (14) is offered again on Left and Right (hub-sync 7.2).
   Calendar = 3,
   Contacts = 4,
   Tasks = 5,
@@ -50,7 +51,7 @@ constexpr unsigned long kButtonHoldMs = 700;
 // The actions a button and press offer, in menu order (D40): Home's three
 // lists and Left/Right's tap and hold lists. A press a button lacks (Left
 // double) offers none.
-constexpr size_t kMaxButtonChoices = 14;
+constexpr size_t kMaxButtonChoices = 15;
 // Toggle frontlight is offered only on boards with a frontlight; set once at
 // boot from Frontlight.present() (main.cpp). Default: present.
 void setFrontlightPresent(bool present);

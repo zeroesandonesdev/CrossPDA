@@ -76,12 +76,13 @@ bool LauncherScreen::tileEnabled(const LauncherApp tile) {
     case LauncherApp::Weather:
     case LauncherApp::Clock:
     case LauncherApp::Calculator:
+    case LauncherApp::Sync:
       return true;
 #if CROSSPDA_NEWS
     case LauncherApp::News:
       return true;
 #endif
-    default:  // Sync: no partner yet
+    default:  // News in a build without it
       return false;
   }
 }
@@ -233,6 +234,9 @@ void LauncherScreen::openTile(const LauncherApp tile) {
       return;
     case LauncherApp::Calculator:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenCalculator);
+      return;
+    case LauncherApp::Sync:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSync);
       return;
     case LauncherApp::Files:
       activityManager.goToFileBrowser();

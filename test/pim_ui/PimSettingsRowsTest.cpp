@@ -173,8 +173,8 @@ TEST(PimSettingsRows, ButtonRowsOfferTheirLists) {
   EXPECT_EQ(settingChoiceCount(SettingRow::HomeTap), 7);
   EXPECT_EQ(settingChoiceCount(SettingRow::HomeDouble), 7);
   EXPECT_EQ(settingChoiceCount(SettingRow::HomeHold), 7);
-  EXPECT_EQ(settingChoiceCount(SettingRow::LeftTap), 14);
-  EXPECT_EQ(settingChoiceCount(SettingRow::RightHold), 14);
+  EXPECT_EQ(settingChoiceCount(SettingRow::LeftTap), 15);  // Sync added (hub-sync 7.2)
+  EXPECT_EQ(settingChoiceCount(SettingRow::RightHold), 15);
   EXPECT_EQ(buttonOfRow(SettingRow::HomeDouble), PimButton::Home);
   EXPECT_EQ(pressOfRow(SettingRow::HomeDouble), Press::Double);
   EXPECT_EQ(buttonOfRow(SettingRow::RightHold), PimButton::Right);

@@ -32,6 +32,9 @@ scope: `proposal.md`; requirements: the four specs.
 - **Flash is nearly full.** The `x4pro` build is 6,190,418 B; the 95% budget
   (`scripts/check_flash_budget.py`, core-data-model D21) is 6,225,920 B, so the
   device side, the record-format change included, has about 35 KB.
+  *2026-12-25 (owner):* the session and export code alone left 418 B, so the
+  X4 Pro envs' budget is raised to 97% (6,356,992 B) through
+  `custom_flash_budget_percent` in `platformio.ini`; other boards keep 95%.
 - **TLS needs internal heap.** HTTPS on the device keeps about 40 KB of
   internal RAM free for mbedTLS (HANDOVER, pim-apps-ui 9.4); the weather and
   News jobs run as a worker task pinned to the loop core (`NewsFetch.cpp`, 20
@@ -387,10 +390,15 @@ encrypt-then-MAC: PSK identity = the pairing ID (random, not the copy ID),
 key = the pairing key; mutual authentication by the key, forward secrecy by
 ECDHE, no certificates. This is the only ECDHE-PSK suite family mbedTLS
 offers; DHE-PSK with GCM exists but costs seconds of big-number maths. On the
-device it is `NetworkClientSecure::setPreSharedKey()` with the suite list
-restricted; on the desktop BouncyCastle's TLS (`bctls`; the JDK has no PSK).
-Task 1.1 confirms it on the device before anything builds on it; fallback: our
-own AES-GCM framing keyed from the pairing key.
+device it is wolfSSL 5.7.2, which the firmware already links for News and
+downloads, with the suite list restricted and encrypt-then-MAC compiled in
+(`HAVE_ENCRYPT_THEN_MAC`, X4 Pro envs only); on the desktop BouncyCastle's TLS
+(`bctls`; the JDK has no PSK). *Changed 2026-12-25 (owner):* the plan was
+mbedTLS through `NetworkClientSecure::setPreSharedKey()`, but its SSL layer
+measured about 89 KB of flash against wolfSSL's 0.8 KB, which the X4 Pro can't
+spare. Pairing maths stays on mbedTLS's crypto. Task 1.1 confirms it on the
+device before anything builds on it; fallback: our own AES-GCM framing keyed
+from the pairing key.
 
 **Where keys live (owner, 2026-12-24: on the card):** the copy ID stays where
 it is today, in the store's log header, and the pairing ID and pairing key go

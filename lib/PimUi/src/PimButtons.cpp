@@ -9,9 +9,10 @@ namespace {
 using A = ButtonAction;
 constexpr A kHomeChoices[] = {A::Launcher,         A::Today,           A::RefreshScreen, A::Confirm,
                               A::ToggleFrontlight, A::ContinueReading, A::None};
-constexpr A kSideChoices[] = {
-    A::Launcher, A::RefreshScreen, A::Confirm,    A::ToggleFrontlight, A::ContinueReading, A::Previous, A::Next,
-    A::NewTask,  A::NewNote,       A::NewContact, A::NewEvent,         A::Calculator,      A::Weather,  A::None};
+constexpr A kSideChoices[] = {A::Launcher,        A::RefreshScreen, A::Confirm,  A::ToggleFrontlight,
+                              A::ContinueReading, A::Previous,      A::Next,     A::NewTask,
+                              A::NewNote,         A::NewContact,    A::NewEvent, A::Calculator,
+                              A::Weather,         A::Sync,          A::None};
 static_assert(sizeof(kSideChoices) / sizeof(kSideChoices[0]) <= kMaxButtonChoices, "raise kMaxButtonChoices");
 
 // Settings is NavigationSettings or const NavigationSettings.

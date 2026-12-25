@@ -74,8 +74,9 @@ void progress(const uint32_t done) {
 }
 
 bool storeReady() {
-  if (PIM_SERVICE.isOpen() && PIM_SERVICE.store().writable() && !PimService::locked()) return true;
-  logSerial.printf("PIMSAMPLE_ERR store not open, read-only or locked\n");
+  if (PIM_SERVICE.isOpen() && PIM_SERVICE.store().writable() && !PimService::locked() && !PIM_SERVICE.syncHeld())
+    return true;
+  logSerial.printf("PIMSAMPLE_ERR store not open, read-only, locked or syncing\n");
   return false;
 }
 

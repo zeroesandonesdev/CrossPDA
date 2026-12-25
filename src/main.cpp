@@ -63,6 +63,7 @@
 #include "activities/pim/PimLock.h"
 #include "activities/pim/PimNavigation.h"
 #include "activities/pim/PimService.h"
+#include "activities/pim/PimSyncJob.h"
 #include "activities/pim/PimWakeBoot.h"
 #include "activities/pim/PimWeatherFetch.h"
 #if CROSSPDA_NEWS
@@ -640,6 +641,10 @@ void enterDeepSleep(bool fromTimeout = false) {
   const bool bluetoothStopped = bleturner::beforeSleep(2000);
   if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
 #if CROSSPDA_PIM
+  // A device sync first: its connection is cut, so it ends within seconds
+  // and the store is free for the saves below (they skip it while held).
+  const bool syncStopped = pim_sync_job::stop(10000);
+  if (syncStopped) pim_sync_job::finish();  // reloads and releases the store
   // A weather job from the places screen is cancelled first. If it does not
   // end in time, this sleep makes no requests alongside it.
 #if CROSSPDA_NEWS
@@ -649,7 +654,7 @@ void enterDeepSleep(bool fromTimeout = false) {
 #else
   const bool newsStopped = true;
 #endif
-  const bool allowNetwork = pim_weather::stopJob(5000) && newsStopped && bluetoothStopped;
+  const bool allowNetwork = pim_weather::stopJob(5000) && newsStopped && syncStopped && bluetoothStopped;
 #else
   const bool allowNetwork = bluetoothStopped;
 #endif

@@ -1,7 +1,8 @@
 """
 PlatformIO post script (extra_scripts = post:...): fail the build when the
 program passes 95% of the app slot (CrossPDA design D21,
-openspec/changes/pim-apps-ui).
+openspec/changes/pim-apps-ui), or the env's custom_flash_budget_percent
+(the X4 Pro envs: 97%, hub-sync design "Flash", owner 2026-12-25).
 
 It measures the program the same way as PlatformIO's "Flash:" line (the
 platform's SIZECHECKCMD and SIZEPROGREGEXP) against the app slot size that
@@ -46,7 +47,7 @@ def _program_size(env, elf_path):
 
 
 def _check_flash_budget(target, source, env):
-    percent = float(os.environ.get(OVERRIDE_VAR) or BUDGET_PERCENT)
+    percent = float(os.environ.get(OVERRIDE_VAR) or env.GetProjectOption("custom_flash_budget_percent", BUDGET_PERCENT))
     slot = int(env.BoardConfig().get("upload.maximum_size", 0))
     size = _program_size(env, str(source[0]))
     if not slot or not size:

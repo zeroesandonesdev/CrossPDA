@@ -62,6 +62,11 @@ PVector<PString> PimStore::backupFiles(bool completeOnly) {
 
 PVector<PString> PimStore::backups() { return backupFiles(true); }
 
+bool PimStore::backupSize(const PString& name, uint64_t& bytes) {
+  const std::string path = log.directory() + "/backups/" + name.c_str();
+  return fs.fileSize(path.c_str(), bytes);
+}
+
 bool PimStore::writeBackupFile(uint32_t localDate, uint32_t localSeconds, const BackupKind kind, PString& name) {
   if (!isValidDate(localDate) || localSeconds >= 24 * 60 * 60) return false;
   const std::string dir = log.directory() + "/backups";

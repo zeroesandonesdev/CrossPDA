@@ -120,6 +120,7 @@ constexpr uint16_t kDiscoveryPort = 47320;
 constexpr uint16_t kSyncPort = 47321;
 constexpr uint16_t kPairPort = 47322;
 constexpr size_t kDiscoveryRequestSize = 22;
+constexpr size_t kDiscoveryReplyMax = 6 + 2 + 1 + 255 * 8;  // a kind 1 reply with 255 tags
 enum class Looking : uint8_t { PairedHub = 1, HubToPair = 2 };
 void discoveryRequest(Looking kind, const uint8_t nonce[16], uint8_t out[kDiscoveryRequestSize]);
 struct DiscoveryReply {

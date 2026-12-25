@@ -39,6 +39,7 @@
 #include "PimStripDraw.h"
 #include "PimTextRender.h"
 #include "RecentBooksStore.h"
+#include "SyncScreen.h"
 #include "activities/ActivityManager.h"
 #include "components/UiAppHelpers.h"
 
@@ -156,7 +157,7 @@ void PimScreen::armNoticeFlash() {
 }
 
 void PimScreen::checkClockDue() {
-  if (!PIM_SERVICE.isOpen()) return;
+  if (!PIM_SERVICE.isOpen() || PIM_SERVICE.syncHeld()) return;
   const int64_t now = PIM_SERVICE.nowMs();
   if (now <= 0) return;
   const int64_t second = now / 1000;
@@ -847,6 +848,11 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       if (name == "PimWeather") return;
       app.clearTapFlash();
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenWeather);
+      return;
+    case ButtonAction::Sync:  // spec pim-sync: a mapped button syncs at once (the Sync screen handles it there)
+      app.clearTapFlash();
+      SyncScreen::syncOnOpen();
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSync);
       return;
     case ButtonAction::Search:  // the Launcher's action bar
       startSearch(searchRoleOf(appSlot()));

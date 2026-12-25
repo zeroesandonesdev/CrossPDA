@@ -22,9 +22,11 @@
 #include "NotesListScreen.h"
 #include "PimService.h"
 #include "PimSettingsScreen.h"
+#include "RestoreScreen.h"
 #include "SearchResultsScreen.h"
 #include "SettingsScreen.h"
 #include "SettingsSectionScreen.h"
+#include "SyncScreen.h"
 #include "TaskViewScreen.h"
 #include "TasksListScreen.h"
 #include "TrashScreen.h"
@@ -115,6 +117,10 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<ClockScreen>(renderer, mappedInput, static_cast<uint8_t>(entry.anchor.time));
     case PimNavigation::kScreenCalculator:
       return std::make_unique<CalculatorScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenSync:
+      return std::make_unique<SyncScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenRestore:
+      return std::make_unique<RestoreScreen>(renderer, mappedInput);
     case PimNavigation::kScreenBooks:
       return std::make_unique<BooksScreen>(renderer, mappedInput);
     case PimNavigation::kScreenLibrary:

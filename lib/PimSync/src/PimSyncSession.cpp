@@ -161,6 +161,7 @@ class Session {
       p.peer = hub.copy;
       p.peerVector.clear();
       p.peerOwnHighest = 0;
+      const StoreWriting writing(h);
       if (!peers.savePairing(p)) return refuse(AbortCode::CantStore);
     }
     const int64_t before = h.trustedMs();
@@ -242,20 +243,23 @@ class Session {
       len += size;
     }
     PimStore::ApplyReport report;
-    switch (store.applyBatch(entries, len, h.trustedMs(), shared, vector, &report)) {
-      case PimStore::ApplyStatus::Ok:
-        break;
-      case PimStore::ApplyStatus::ClockAhead:
-        return refuse(AbortCode::ClockAhead);
-      case PimStore::ApplyStatus::Damaged:
-        return refuse(AbortCode::ProtocolError);
-      default:
-        return refuse(AbortCode::CantStore);
-    }
-    if (!peers.saveVector(vector)) return refuse(AbortCode::CantStore);
-    if (peerHighest > p.peerOwnHighest) {  // with the vector, as the protocol says
-      p.peerOwnHighest = peerHighest;
-      if (!peers.savePairing(p)) return refuse(AbortCode::CantStore);
+    {
+      const StoreWriting writing(h);
+      switch (store.applyBatch(entries, len, h.trustedMs(), shared, vector, &report)) {
+        case PimStore::ApplyStatus::Ok:
+          break;
+        case PimStore::ApplyStatus::ClockAhead:
+          return refuse(AbortCode::ClockAhead);
+        case PimStore::ApplyStatus::Damaged:
+          return refuse(AbortCode::ProtocolError);
+        default:
+          return refuse(AbortCode::CantStore);
+      }
+      if (!peers.saveVector(vector)) return refuse(AbortCode::CantStore);
+      if (peerHighest > p.peerOwnHighest) {  // with the vector, as the protocol says
+        p.peerOwnHighest = peerHighest;
+        if (!peers.savePairing(p)) return refuse(AbortCode::CantStore);
+      }
     }
     out.received += report.written;
     out.settingsChanged = out.settingsChanged || report.settingsChanged;
@@ -281,6 +285,7 @@ class Session {
       if (e.copy != store.copyId()) vectorRaise(vector, e.copy, e.version);
     }
     if (vector.size() > 256) return refuse(AbortCode::CantStore);  // as the hub does
+    const StoreWriting writing(h);
     return peers.saveVector(vector) || refuse(AbortCode::CantStore);
   }
 
@@ -307,13 +312,16 @@ class Session {
       listing = true;
       nextChunk = chunk + 1;
     }
-    if (listing && !store.dropUnlisted(listed.ids, listed.count, done.vector, shared))
-      return refuse(AbortCode::CantStore);
-    p.peerVector = done.vector;
-    p.lastSession = h.trustedMs();
-    p.areas = hub.areas;
-    p.address = address;
-    if (!peers.savePairing(p)) return refuse(AbortCode::CantStore);
+    {
+      const StoreWriting writing(h);
+      if (listing && !store.dropUnlisted(listed.ids, listed.count, done.vector, shared))
+        return refuse(AbortCode::CantStore);
+      p.peerVector = done.vector;
+      p.lastSession = h.trustedMs();
+      p.areas = hub.areas;
+      p.address = address;
+      if (!peers.savePairing(p)) return refuse(AbortCode::CantStore);
+    }
     out.conflicts = done.conflicts;
     out.restored = done.restored;
     Done mine;
@@ -403,7 +411,7 @@ class Pairer {
       out.reason = r.payloadSize() > 0 ? r.payload()[0] : 0;
       out.byHub = true;
     } else if (g == Got::Message || g == Got::Bad || g == Got::NoMemory) {
-      cancel(6);
+      cancel(pair_cancel::kMalformed);
     } else {
       out.outcome = PairResult::Outcome::Lost;
     }
@@ -423,7 +431,7 @@ PairResult runDevicePairing(PimStore& store, RandomSource& random, const PString
   Pairer pr(transport, host);
   if (name.empty() || name.size() > kNameMax) {  // a local mistake: nothing is sent
     pr.out.outcome = PairResult::Outcome::Cancelled;
-    pr.out.reason = 6;
+    pr.out.reason = pair_cancel::kMalformed;
     return pr.out;
   }
   MessageWriter hello(Msg::PairHello);
@@ -439,7 +447,8 @@ PairResult runDevicePairing(PimStore& store, RandomSource& random, const PString
   const CopyId hubCopy = commit.u64();
   PString hubName;
   uint8_t promised[32];
-  if (!commit.text(hubName, kNameMax) || hubName.empty() || !commit.bytes(promised, 32)) return pr.cancel(6);
+  if (!commit.text(hubName, kNameMax) || hubName.empty() || !commit.bytes(promised, 32))
+    return pr.cancel(pair_cancel::kMalformed);
 
   struct Secret {  // wiped on every return
     uint8_t priv[32];
@@ -452,7 +461,7 @@ PairResult runDevicePairing(PimStore& store, RandomSource& random, const PString
   static const uint8_t kBase[32] = {9};
   random.fill(s.priv, 32);
   random.fill(nonce, 16);
-  if (!x25519(s.priv, kBase, pub)) return pr.cancel(3);
+  if (!x25519(s.priv, kBase, pub)) return pr.cancel(pair_cancel::kKeyCheck);
   MessageWriter key(Msg::PairKey);
   key.bytes(pub, 32);
   key.bytes(nonce, 16);
@@ -461,22 +470,22 @@ PairResult runDevicePairing(PimStore& store, RandomSource& random, const PString
   uint8_t hubPub[32];
   uint8_t hubNonce[16];
   uint8_t check[32];
-  if (!reveal.bytes(hubPub, 32) || !reveal.bytes(hubNonce, 16)) return pr.cancel(6);
+  if (!reveal.bytes(hubPub, 32) || !reveal.bytes(hubNonce, 16)) return pr.cancel(pair_cancel::kMalformed);
   const bool committed = commitment(hubPub, hubNonce, check);
   const PairingSide dev{store.copyId(), name.data(), name.size(), pub, nonce};
   const PairingSide hub{hubCopy, hubName.data(), hubName.size(), hubPub, hubNonce};
   if (!committed || !sameBytes(check, promised, 32) || !x25519(s.priv, hubPub, s.shared) ||
       !derivePairing(s.shared, dev, hub, s.derived)) {
-    return pr.cancel(3);
+    return pr.cancel(pair_cancel::kKeyCheck);
   }
   pr.out.code = s.derived.code;
   display.showCode(s.derived.code, hubName);
   const uint32_t start = host.millis();
   for (;;) {  // step 5: the user compares the codes; the hub may cancel meanwhile
     const int choice = host.pairChoice();
-    if (choice < 0) return pr.cancel(1);
+    if (choice < 0) return pr.cancel(pair_cancel::kUser);
     if (choice > 0) break;
-    if (host.millis() - start >= kPairUserMs) return pr.cancel(5);
+    if (host.millis() - start >= kPairUserMs) return pr.cancel(pair_cancel::kTimeout);
     const Got g = pr.r.poll(transport, 100);
     if (g == Got::Closed) {
       pr.out.outcome = PairResult::Outcome::Lost;
@@ -489,7 +498,7 @@ PairResult runDevicePairing(PimStore& store, RandomSource& random, const PString
       pr.out.byHub = true;
       return pr.out;
     }
-    if (g == Got::Message || g == Got::Bad || g == Got::NoMemory) return pr.cancel(6);
+    if (g == Got::Message || g == Got::Bad || g == Got::NoMemory) return pr.cancel(pair_cancel::kMalformed);
   }
   MessageWriter confirm(Msg::PairConfirm);
   confirm.bytes(s.derived.deviceConfirm, 32);
@@ -499,7 +508,8 @@ PairResult runDevicePairing(PimStore& store, RandomSource& random, const PString
   }
   Reader theirs(pr.r.payload(), pr.r.payloadSize());
   uint8_t hubConfirm[32];
-  if (!theirs.bytes(hubConfirm, 32) || !sameBytes(hubConfirm, s.derived.hubConfirm, 32)) return pr.cancel(4);
+  if (!theirs.bytes(hubConfirm, 32) || !sameBytes(hubConfirm, s.derived.hubConfirm, 32))
+    return pr.cancel(pair_cancel::kConfirmCheck);
   Pairing p;
   std::memcpy(p.id.data(), s.derived.id, 16);
   std::memcpy(p.key, s.derived.key, 32);
@@ -508,6 +518,7 @@ PairResult runDevicePairing(PimStore& store, RandomSource& random, const PString
   p.address = address;
   pr.out.pairingId = p.id;
   SyncPeers& peers = store.syncPeers();
+  const StoreWriting writing(host);
   pr.out.outcome = peers.savePairing(p) ? PairResult::Outcome::Paired : PairResult::Outcome::StoreFailed;
   for (size_t i = peers.pairings().size(); pr.out.outcome == PairResult::Outcome::Paired && i-- > 0;) {
     const Pairing& old = peers.pairings()[i];  // an earlier pairing with this hub is replaced

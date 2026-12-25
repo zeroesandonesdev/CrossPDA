@@ -103,8 +103,30 @@ void PimService::begin(const bool backupLater) {
   }
 }
 
+void PimService::reloadAfterStoreChange() {
+  if (!opened) return;
+  pim::ui::PimSettings loaded = pim::ui::loadSettings(pimStore);
+  {
+    RenderLock lock;
+    currentSettings = std::move(loaded);
+  }
+  commonWords.reset();  // the word list setting may have changed
+  pim::ui::loadLearnedWords(pimStore, learned);
+  learnedUnsaved = false;
+  // Cached searches and cursors would ring or write from old values.
+  nextEventUntil = 0;
+  const int64_t now = clock.nowMs();
+  if (now > 0) resetCursorsIfAhead(now);
+  updateClockMark();
+  setPrivateShown(pimStore.privateShown());  // a new PIN hid them; the mark follows
+  rtcState().armed = lockArmed() ? 1 : 0;
+  if (pimStore.writable() && !pimStore.ensureDefaultNotebook(pim::PString(tr(STR_PIM_INBOX)))) {
+    LOG_ERR("PIM", "No default notebook");
+  }
+}
+
 void PimService::runPendingBackup() {
-  if (!backupPending) return;
+  if (!backupPending || syncHold.load()) return;  // kept for after the sync
   backupPending = false;
   backupIfDue();
 }
@@ -260,7 +282,8 @@ bool PimService::setClockState(const pim::ui::ClockState& state) {
 
 namespace {
 constexpr int64_t kEventSearchMs = 24 * 3600 * 1000LL;
-}
+constexpr int64_t kHeldRecheckMs = 60 * 1000LL;  // nextWake while a sync still runs
+}  // namespace
 
 void PimService::seedCursors(const int64_t fromMs) {
   const int64_t nowMs = clock.nowMs();
@@ -310,6 +333,13 @@ pim::ui::WakeTarget PimService::nextWake() {
   if (!opened) return pim::ui::WakeTarget{};
   const int64_t nowMs = clock.nowMs();
   if (nowMs <= 0) return pim::ui::WakeTarget{};
+  if (syncHold.load()) {
+    // A sync worker that did not stop may still write the store, so it is
+    // not read now. Deep sleep ends the worker; the recheck wake then works
+    // out the alarms from the store as the worker left it.
+    LOG_ERR("PIM", "Sync still holds the store: recheck wake in %lld s", static_cast<long long>(kHeldRecheckMs / 1000));
+    return pim::ui::WakeTarget{nowMs + kHeldRecheckMs, false};
+  }
   const unsigned long start = millis();
   const pim_time::DeviceLocalTime device;
   resetCursorsIfAhead(nowMs);
@@ -457,7 +487,7 @@ void PimService::learnedWordsChanged() {
 }
 
 void PimService::saveLearnedWordsNow() {
-  if (!learnedUnsaved || !opened) return;
+  if (!learnedUnsaved || !opened || syncHold.load()) return;
   learnedSavedAt = millis();
   if (pim::ui::saveLearnedWords(pimStore, learned)) {
     learnedUnsaved = false;

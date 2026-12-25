@@ -31,6 +31,10 @@ TEST(Backup, WeeklyBackup) {
   EXPECT_EQ(names[0], "2027-01-30-120000.log");
   EXPECT_EQ(names[3], "2027-01-08-120000.log");
   EXPECT_FALSE(d.card.exists("/CrossPDA/backups/2027-01-01-120000.log"));
+  uint64_t bytes = 0;
+  ASSERT_TRUE(s.store.backupSize(names[0], bytes));  // shown in the Restore list
+  EXPECT_GT(bytes, 0u);
+  EXPECT_FALSE(s.store.backupSize("2027-01-01-120000.log", bytes));
 }
 
 // Spec "Update backups": install backups keep their own newest two and never

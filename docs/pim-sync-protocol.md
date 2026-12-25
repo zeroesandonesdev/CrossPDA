@@ -168,9 +168,9 @@ A sync session is **TLS 1.2** on TCP port 47321 with exactly one cipher suite:
 - `TLS-ECDHE-PSK-WITH-AES-128-CBC-SHA256` (`0xC037`), with the
   encrypt-then-MAC extension (RFC 7366) required.
 - **PSK identity:** the pairing ID as 32 lowercase hexadecimal characters.
-  *Decided here:* the device's TLS API (`NetworkClientSecure::setPreSharedKey`)
-  takes the identity as a C string, so raw bytes (which may contain zero)
-  can't be used.
+  *Decided here:* TLS libraries' PSK callbacks (wolfSSL's on the device) take
+  the identity as a C string, so raw bytes (which may contain zero) can't be
+  used.
 - **PSK:** the 32-byte PSK sub-key (see *Pairing*).
 - Key exchange groups: x25519, then secp256r1.
 - No certificates. The key authenticates both sides; ECDHE gives forward
@@ -188,6 +188,15 @@ derive a per-session identity from the pairing key and a nonce (design Risks;
 decided 2026-12-24, main agent default, owner may change). Task 1.1 confirms this
 suite on the device; if it fails, design D9's fallback (AES-GCM framing keyed
 from the pairing key) replaces this section in a new protocol version.
+
+**Device TLS library (owner, 2026-12-25):** the device uses the firmware's
+wolfSSL 5.7.2 (already linked for News and downloads), not mbedTLS's SSL layer
+through `NetworkClientSecure`, which would add about 89 KB of flash. The
+X4 Pro build enables `HAVE_ENCRYPT_THEN_MAC` (`platformio.ini` `[crosspda]`);
+PSK, AES-CBC, SHA-256, x25519 and secp256r1 are already on. The device's
+ClientHello offers x25519 then secp256r1 and encrypt-then-MAC, and the device
+drops a session whose handshake did not agree encrypt-then-MAC. Pairing maths
+(X25519, HKDF, HMAC) stays on mbedTLS's crypto, as before.
 
 TLS connect and handshake: 5 s to connect, 15 s for the handshake.
 

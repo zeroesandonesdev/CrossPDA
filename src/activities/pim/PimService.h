@@ -45,6 +45,15 @@ class PimService {
   // writable is skipped and the install proceeds, so an update can still fix it.
   const char* backupBeforeUpdate();
   bool isOpen() const { return opened; }
+  // Device sync (hub-sync 7.1, 7.2): while held, the sync worker owns the
+  // store, and the loop task's alarm check, learned-word saves and wake
+  // planning skip it. Set and cleared by the sync job; any task reads.
+  void holdForSync(bool held) { syncHold.store(held); }
+  bool syncHeld() const { return syncHold.load(); }
+  // After a sync wrote records or a backup was restored: settings, learned
+  // words, cursors, marks and the lock state read again from the store.
+  // Loop task, with the hold released.
+  void reloadAfterStoreChange();
   // Check isOpen() first, and writable() before offering edits.
   pim::PimStore& store() { return pimStore; }
   // Defaults until the store has opened (design D13). Change settings only
@@ -240,6 +249,7 @@ class PimService {
   bool opened = false;
   bool backupPending = false;
   std::atomic<uint8_t> marks{0};
+  std::atomic<bool> syncHold{false};
   pim::ui::RefreshPolicy policy;
   pim::ui::ScreenHistory screenHistory;
   pim::RecordId notebooks[pim::ui::kAppSlotCount]{};

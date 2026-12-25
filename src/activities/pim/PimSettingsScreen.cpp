@@ -218,6 +218,8 @@ const char* actionLabel(const pim::ui::ButtonAction action) {
       return tr(STR_PIM_CALCULATOR);
     case ButtonAction::Weather:
       return tr(STR_PIM_WEATHER);
+    case ButtonAction::Sync:
+      return tr(STR_PIM_SYNC);
     default:  // no longer offered (design D40)
       return "";
   }

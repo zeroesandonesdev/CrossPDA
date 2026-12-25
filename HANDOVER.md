@@ -64,11 +64,14 @@ pio run -e x4pro -t upload       # flash over USB (owner does this; replaces dev
 ```
 
 **Flash budget (design D21):** every X4 Pro build ends with a line like
-`Flash budget: 5,360,530 of 6,225,920 B (95% of the 6,553,600 B app slot)`
-(figures as of task 1.2) and fails if the program passes 95% of the app slot.
-It uses the same figure as PlatformIO's `Flash:` line; the real
-`firmware.bin` is a few KB bigger (headers and padding), which the 5% margin
-covers. The check is `scripts/check_flash_budget.py`, added to the X4 Pro envs
+`Flash budget: 6,2xx,xxx of 6,356,992 B (97% of the 6,553,600 B app slot)`
+and fails if the program passes 97% of the app slot. The limit was 95%
+(6,225,920 B) until 2026-12-25, when the owner raised it for device sync
+(hub-sync 7.1: session, export and TLS left 418 B under 95%). The X4 Pro envs
+set it with `custom_flash_budget_percent = ${crosspda.flash_budget_percent}`;
+an env without the option gets 95%. It uses the same figure as PlatformIO's
+`Flash:` line; the real `firmware.bin` is a few KB bigger (headers and
+padding), which the 3% margin covers (about 196 KB). The check is `scripts/check_flash_budget.py`, added to the X4 Pro envs
 through the `[crosspda]` section of `platformio.ini`. To see it fail, run
 `CROSSPDA_FLASH_BUDGET_PERCENT=50 pio run -e x4pro`. A failed check stops the
 build and `-t upload` before `firmware.bin` is written, but an older
@@ -1510,6 +1513,21 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
    after a second release.
 
 ## Gotchas
+
+- **Device restore runs on the loop task** (hub-sync 7.3, 2026-12-25):
+  `RestoreScreen::restore()` calls `PimStore::restoreBackup()` directly with
+  only "Restoring..." on screen; the task watchdog and input wait meanwhile.
+  It logs `Restore <name> (<mode>): status <n> in <ms> ms`. Measure that on
+  the X4 Pro with a large store before moving it to a worker.
+- **The sync hold lasts until `pim_sync_job::finish()`** (2026-12-25): the
+  worker leaves `PimService::holdForSync` set; `finish()` reloads PimService
+  and then releases it. Every path that ends a job must call `finish()` (the
+  Sync screen's result, its `onEnterScreen` when a job is Done, and
+  `enterDeepSleep` after `stop()` returns true). While held, the alarm check,
+  learned-word saves, pending backups and `CMD:PIMSAMPLE` skip the store;
+  `nextWake` asks for a 60 s recheck wake instead of reading it (the edge
+  when `stop()` times out: the worker may still be writing, deep sleep ends
+  it, and the recheck works the alarms out again).
 
 - **Copy-ID ties compare as bytes:** `Log::indexEntry` now breaks equal
   versions by origin as unsigned bytes in stored order (`originAbove()` in

@@ -38,6 +38,20 @@ class SyncHost {
   }
   // Pairing step 5: 1 the user confirmed the code, -1 cancelled, 0 not yet.
   virtual int pairChoice() { return 0; }
+  // True while the session writes the store, so a sleep can wait for it.
+  virtual void storeWriting(bool writing) { (void)writing; }
+};
+
+// Marks a store write for SyncHost::storeWriting while in scope.
+class StoreWriting {
+ public:
+  explicit StoreWriting(SyncHost& h) : host(h) { host.storeWriting(true); }
+  ~StoreWriting() { host.storeWriting(false); }
+  StoreWriting(const StoreWriting&) = delete;
+  StoreWriting& operator=(const StoreWriting&) = delete;
+
+ private:
+  SyncHost& host;
 };
 
 // Reads one framed message at a time into a reusable PSRAM buffer.
@@ -100,6 +114,16 @@ struct SyncResult {
 SyncResult runDeviceSession(PimStore& store, const Pairing& pairing, const PString& address, SyncTransport& transport,
                             SyncHost& host);
 
+// PairCancel reasons (protocol "Message types", 0x25).
+namespace pair_cancel {
+constexpr uint8_t kUser = 1;
+constexpr uint8_t kCodesDiffer = 2;
+constexpr uint8_t kKeyCheck = 3;
+constexpr uint8_t kConfirmCheck = 4;
+constexpr uint8_t kTimeout = 5;
+constexpr uint8_t kMalformed = 6;
+}  // namespace pair_cancel
+
 struct PairResult {
   enum class Outcome : uint8_t {
     Paired,
@@ -109,7 +133,7 @@ struct PairResult {
     StoreFailed,
   };
   Outcome outcome = Outcome::Lost;
-  uint8_t reason = 0;  // PairCancel reason
+  uint8_t reason = 0;  // pair_cancel::
   bool byHub = false;  // the hub sent the PairCancel
   uint32_t code = 0;   // shown at step 5
   RecordId pairingId{};

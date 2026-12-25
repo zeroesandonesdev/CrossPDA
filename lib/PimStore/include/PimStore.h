@@ -323,6 +323,8 @@ class PimStore {
   bool backupIfDue(uint32_t localDate, uint32_t localSeconds);
   // File names of the complete backups of both kinds, newest first.
   PVector<PString> backups();
+  // The size of backup `name` (one of backups()); false if it can't be read.
+  bool backupSize(const PString& name, uint64_t& bytes);
   // Checks `name` (one of backups()) is undamaged, saves the current store as
   // a backup, then writes the backup's records into the live log as new
   // versions from this copy, streamed (hub-sync design D15): FromBackup

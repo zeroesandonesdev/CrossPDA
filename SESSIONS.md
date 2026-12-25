@@ -2,6 +2,14 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-25 (hub-sync 8.1-8.4 and group 7: device Sync job and screens)
+
+- 8.1-8.2 (7ff5398c): hub network (BouncyCastle 1.87 TLS-PSK 0xC037 with encrypt-then-MAC, discovery, pairing port) and a minimal desktop Sync window (store in %APPDATA%\CrossPDA; single instance). 8.3-8.4 (16973647): Kotlin replay of the C++ transcripts and an end-to-end PC test (C++ `runDeviceSession` over plain TCP vs the Kotlin hub, all 35 merge fixtures, cut sessions); no interop bugs; CI hub job requires it.
+- Group 7 flash: mbedTLS's SSL layer (needed for NetworkClientSecure) is ~89 KB and didn't fit. Owner chose (options): **wolfSSL TLS-PSK** for the device (already linked for News, ~0.8 KB; design D9 updated; `HAVE_ENCRYPT_THEN_MAC` added in `[crosspda]` build flags, which also offers ETM on News/download TLS 1.2 CBC connections — owner to smoke-test a News refresh) and **raise the X4 Pro build limit from 95% to 97%** (`custom_flash_budget_percent`, x4pro envs only; other boards keep 95%).
+- Group 7: `PimSyncJob` worker (raw lwIP sockets, wolfSSL, guards, store hold until reload, sleep waits for store writes), `SyncScreen` (Launcher Sync tile and the side-button Sync action) and `RestoreScreen`, built from the owner-approved mock-up with two corrections (opens from the Launcher; Restore latest = from a backup, removed records only). Deviation: the backup list shows date and size, not an item count (a count needs a full backup scan). 66 new strings. Two read-only reviews; all fixed.
+- Checks: ctest 2,219 (usual skip), i18n OK, emulator BUILT (the emulator's job is still a stub; networking is next). Sizes: default 5,454,925 (unchanged), **x4pro 6,261,570 (95.5%, ~95 KB under 97%)**, x4pro-gh_release 6,210,686. Not run on hardware: pairing/sync with the hub, the wolfSSL handshake, stack high-water, restore timing, News with ETM.
+- PC test setup: hub runs from WSL (`hub/run-desktop.sh`, WSLg window); Windows reaches it at 127.0.0.1 only with IPv4 listening (`-Djava.net.preferIPv4Stack=true`); UDP discovery doesn't cross WSL NAT, so type 127.0.0.1 on the emulator.
+
 ## 2026-12-25 (hub-sync groups 5-6, emulator build fix)
 
 - Owner: "set this up so it can run from my pc, I'd like to test the sync there first using the emulator". Chose (options): build groups 5-8 plus emulator networking, commit and push each group after checks and reviews.

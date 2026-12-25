@@ -107,7 +107,7 @@ TEST(PimButtons, NoFrontlight) {
   const ButtonAction rightHold = buttonAction(settings, PimButton::Right, Press::Hold);
   setFrontlightPresent(true);
   EXPECT_EQ(home, 6u);
-  EXPECT_EQ(side, 13u);
+  EXPECT_EQ(side, 14u);
   EXPECT_FALSE(homeOffers);
   EXPECT_EQ(homeTap, ButtonAction::Launcher);
   EXPECT_EQ(rightHold, ButtonAction::None);
@@ -135,12 +135,14 @@ TEST(PimButtons, Lists) {
   EXPECT_EQ(choices[5], ButtonAction::ContinueReading);
   EXPECT_EQ(choices[6], ButtonAction::None);
   EXPECT_EQ(buttonChoices(PimButton::Home, Press::Double, choices), 7u);
-  ASSERT_EQ(buttonChoices(PimButton::Left, Press::Hold, choices), 14u);
+  ASSERT_EQ(buttonChoices(PimButton::Left, Press::Hold, choices), 15u);
   EXPECT_EQ(choices[5], ButtonAction::Previous);
   EXPECT_EQ(choices[8], ButtonAction::NewNote);
   EXPECT_EQ(choices[11], ButtonAction::Calculator);
   EXPECT_EQ(choices[12], ButtonAction::Weather);
-  EXPECT_EQ(choices[13], ButtonAction::None);
+  EXPECT_EQ(choices[13], ButtonAction::Sync);  // hub-sync 7.2
+  EXPECT_EQ(choices[14], ButtonAction::None);
+  EXPECT_FALSE(buttonOffers(PimButton::Home, Press::Tap, ButtonAction::Sync));
   EXPECT_FALSE(buttonOffers(PimButton::Left, Press::Tap, ButtonAction::QuickNote));
   EXPECT_EQ(buttonChoices(PimButton::Left, Press::Double, choices), 0u);
   EXPECT_FALSE(buttonOffers(PimButton::Home, Press::Tap, ButtonAction::NewTask));
