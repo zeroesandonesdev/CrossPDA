@@ -1369,8 +1369,15 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   with its baseline; titles and one-line fields are newest-wins; a body a
   sync changed meanwhile keeps the synced text and the typed text becomes a
   D7 conflict note.
-- Not checked yet: the app on Windows itself, the CI hub job (Actions are
-  off on the fork), anything on the X4 Pro.
+- Packaging (11.1, 2026-12-25): `./gradlew :desktop:packageDeb` (Linux,
+  works in WSL); the Windows MSI only builds on Windows, via
+  `hub/package-windows.ps1` (fetches a pinned JDK 17 and WiX 3.14.1 into
+  `%TEMP%`, no install) or the manual `hub-windows` CI job. Per-user install;
+  upgrade ID fixed in `build.gradle.kts` (never change it); raise
+  `hub.version` in `hub/gradle.properties` for each release. Unsigned:
+  SmartScreen asks once (More info, Run anyway).
+- Not checked yet: the script and the MSI on Windows (owner), the CI hub
+  jobs (Actions are off on the fork), anything on the X4 Pro.
 
 ### PC sync test (owner's steps, emulator + hub, 2026-12-25)
 
@@ -1546,9 +1553,9 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
 3b. `hub-sync` (step 3, desktop app and sync): groups 2-10 and 4.6 done on
    the PC (2026-12-25; see "Device sync store" and "Hub desktop app", and
    each task's notes in `openspec/changes/hub-sync/tasks.md`). Left: 1.1 TLS
-   spike and 3.2 CI run (Actions must be enabled on the fork), group 11
-   (11.1 Windows MSI and Linux packages, then the device tests 11.2-11.3;
-   needs the owner's approval), later groups 12-14. Open owner question: an
+   spike and 3.2 CI run (Actions must be enabled on the fork); 11.1
+   packaging built (18e533d7) and waiting for the owner's Windows install
+   check; the device tests 11.2-11.3; later groups 12-14. Open owner question: an
    item that Restore from backup deletes after another copy edited it gets
    no conflict note on either side.
 4. Release process built (2026-12-24, see "Releases"); not yet run. Left:

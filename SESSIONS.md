@@ -2,6 +2,12 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-25 (hub-sync 11.1 packaging)
+
+- Owner approved 11.1. Pushed 18e533d7: unsigned per-user MSI and a deb from Gradle, an original icon, a trimmed runtime (network tests pass on it), `hub/package-windows.ps1` (pinned JDK 17 and WiX 3.14.1 with checked SHA-256, into `%TEMP%`), a manual `hub-windows` CI job, install notes in `hub/README.md`.
+- Why the script: the owner's Windows has only Java runtimes, no JDK or WiX, and jpackage builds an MSI only on Windows; nothing was installed or run on the owner's PC.
+- Verified: the deb starts, opens its store and listens; tests shared 181, desktop 117. Not run: the script, the MSI, the Windows CI job. 11.1 stays open until the owner's install check.
+
 ## 2026-12-25 (hub-sync 4.6, group 9 desktop screens, group 10 backup and restore)
 
 - Owner confirmed the PC sync test works and chose groups 9 + 10 + 4.6, committing and pushing each group after checks and reviews.
