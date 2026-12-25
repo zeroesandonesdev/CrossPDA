@@ -288,7 +288,11 @@ skipped (still counted in the vector).
 
 The other body becomes a new note in a "Conflicts" notebook (fixed ID, so every
 copy makes the same one), titled "<title> (conflict, <date>)", with source kind
-"other", **the item's private flag**, and an `attached` link to the item. Its
+"other", **private if the item is, or if it is a changed occurrence of a private
+series** (as the device shows it; 2026-12-25 after review), and an `attached`
+link to the item. The note and its link are written before the item's merge
+result, so an interrupted merge is done again and finds the note
+(`docs/pim-sync-protocol.md`, "Details settled while building the hub"). Its
 ID is the first 16 bytes of `SHA-256(item ID ‖ both body stamps)`, so two hubs
 or a replayed merge make the same note, not two. *Decided while writing the
 fixtures (task 1.4), 2026-12-24, main agent default:* the notebook's fixed ID
@@ -597,6 +601,13 @@ own task group and design notes when it starts.
 
 ## Risks / Trade-offs
 
+- [A copied store level with the original goes undetected] → a card copy whose
+  clock matches the original's issues the same versions, which the hub's
+  vector already covers, so they are never sent and D16's byte check never sees
+  them; the two copies then differ silently on those records. D16 still catches
+  a copy that is behind (at Hello) and any differing entry that is sent.
+  Accepted for milestone 1 (found 2026-12-25 while building group 5;
+  `docs/pim-sync-protocol.md`, "Details settled while building the hub").
 - [Flash: 35 KB left on `x4pro`, now shared with the stamps code] → per-task
   budget (stamps ~2 KB, `lib/PimSync` + job ~12 KB, screen ~4 KB, pairing
   maths ~3 KB), measured after every device task; stop and report before

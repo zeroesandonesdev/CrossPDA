@@ -102,6 +102,8 @@ origin) and `P` (a third copy), and give versions as seconds after
 | `consecutive-own-edits` | Two text edits on one copy: no conflict |
 | `based-on-the-other` | An older text the hub's text was based on: no change |
 | `private-conflict-note` | The conflict note of a private item is private |
+| `conflicts-notebook-deleted` | A conflict while the hub holds "Conflicts" deleted: the notebook is written again first |
+| `private-series-conflict-note` | A conflict on a changed occurrence of a private series: the note is private |
 | `deletion-vs-unchanged` | A deletion wins; the hub's own link to the item is swept |
 | `deletion-vs-later-edit` | The hub edited a series after the device deleted it: kept, with its occurrence and links |
 | `replay-deletion-vs-later-edit` | The same batch twice: the second changes nothing |

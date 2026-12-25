@@ -27,6 +27,14 @@ class Log(
     private val index = HashMap<RecordId, Slot>()
     val slots: Map<RecordId, Slot> get() = index
 
+    private data class HeldKey(val id: RecordId, val origin: CopyId, val version: Long)
+
+    /** The CRC of every record entry still in the log files, superseded ones included (design D16). */
+    private val held = HashMap<HeldKey, Long>()
+
+    /** The CRC of the entry with this ID, origin and version if the log files hold one, else null. */
+    fun heldCrc(id: RecordId, origin: CopyId, version: Long): Long? = held[HeldKey(id, origin, version)]
+
     var copyId: CopyId = CopyId.ZERO
         private set
     var generation: Long = 0
@@ -58,6 +66,7 @@ class Log(
 
     fun open(): OpenReport {
         index.clear()
+        held.clear()
         copyId = CopyId.ZERO
         generation = 0
         liveSize = 0
@@ -182,6 +191,7 @@ class Log(
 
     private fun index(data: ByteArray, header: EntryHeader, at: Int, g: Long) {
         if (header.id.isZero) return
+        held[HeldKey(header.id, header.origin, header.version)] = data.u32(at + header.size - 4)
         val old = index[header.id]
         if (old != null) {
             if (!wins(header.version, header.origin, old.entry.version, old.entry.origin)) return
@@ -246,6 +256,7 @@ class Log(
             val bytes = all.copyOfRange(at, at + sizes[k])
             clock.observe(e.version)
             if (e.isRecord && !e.id.isZero) {
+                held[HeldKey(e.id, e.origin, e.version)] = bytes.u32(bytes.size - 4)
                 val old = index[e.id]
                 if (old == null || wins(e.version, e.origin, old.entry.version, old.entry.origin)) {
                     if (old != null) recordBytes -= old.bytes.size
@@ -313,6 +324,9 @@ class Log(
             slot.offset = offset
         }
         for (id in drop) index.remove(id)?.let { recordBytes -= it.bytes.size }
+        // Only the winning entries are left in the files.
+        held.clear()
+        for (slot in index.values) held[HeldKey(slot.entry.id, slot.entry.origin, slot.entry.version)] = slot.bytes.u32(slot.bytes.size - 4)
         generation = next
         liveSize = bytes.size.toLong()
         totalBytes = liveSize

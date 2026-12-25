@@ -340,19 +340,33 @@ class Hub:
         if same:
             if same[0].encode() != e.encode():
                 self.abort = 4  # looks copied (design D16)
-            return  # held byte for byte: ignored
+            else:
+                self.repair(e.id)  # held byte for byte: ignored, apart from finishing what it started
+            return
         h = self.current(e.id)
         if e.type in (ITEM, SETTINGS) and h is not None:
             self.merge_stamped(h, e)
+        elif h is None or wins(e.version, e.origin, h.version, h.origin):
+            # No stamps (or nothing held): whole-record newest-wins, as the device.
+            self.write(e)
+            if e.type == LINK and not e.marker and self.endpoint_deleted(e):
+                # Orphan sweep: a link to an item the hub has deleted is deleted.
+                self.write(labelled(e, HUB, self.new_version(), SWEPT_FOR, self.deleted_endpoint(e)))
+            self.after_write(e)
+        self.repair(e.id)
+
+    def repair(self, rid_):
+        """Finishes follow-up writes a cut left undone (protocol, "Details
+        settled"); writes nothing once they are done."""
+        cur = self.current(rid_)
+        if cur is None:
             return
-        # No stamps (or nothing held): whole-record newest-wins, as the device.
-        if h is not None and not wins(e.version, e.origin, h.version, h.origin):
-            return
-        self.write(e)
-        if e.type == LINK and not e.marker and self.endpoint_deleted(e):
-            # Orphan sweep: a link to an item the hub has deleted is deleted.
-            self.write(labelled(e, HUB, self.new_version(), SWEPT_FOR, self.deleted_endpoint(e)))
-        self.after_write(e)
+        if cur.type == ITEM and cur.marker:
+            self.after_write(cur)
+        elif cur.type == LINK and not cur.marker and self.endpoint_deleted(cur):
+            self.write(labelled(cur, HUB, self.new_version(), SWEPT_FOR, self.deleted_endpoint(cur)))
+        elif cur.type == ITEM and self.bring_back(rid_):
+            self.restored += 1
 
     def deleted_endpoint(self, link):
         for end in (link.values(1)[0], link.values(2)[0]):
@@ -509,6 +523,12 @@ class Hub:
                 return False
             return True
 
+        if conflict:
+            # The note goes first: a cut after it leaves the merge to be done again.
+            title = result.get(1, ())
+            own = result.get(7, ())
+            private = bool(own) and own[-1] != b"\x00" or self.series_private(h.id)
+            self.conflict_note(h.id, title[0].decode() if title else "", private, conflict[0], conflict[1])
         e_wins = wins(e.version, e.origin, h.version, h.origin)
         if same_as(e, ee) and e_wins:
             self.write(e)
@@ -520,35 +540,45 @@ class Hub:
             listed = {t: s for t, s in stamps.items() if s != base}
             bentry = body if body is not None and body != (base, HUB, 0, ZERO8) else None
             self.write(Rec(h.type, h.id, HUB, ver, fields, Stamps(base, listed, bentry)))
-        if conflict:
-            self.conflict_note(self.current(h.id), conflict[0], conflict[1])
+
+    def series_private(self, item_id):
+        """A changed occurrence of a private series is private (design D7)."""
+        for rid_ in sorted({e.id for e in self.log if e.type == LINK}):
+            cur = self.current(rid_)
+            if cur is None or cur.marker or not cur.values(3) or cur.values(3)[0][0] != 3:
+                continue
+            if cur.values(1)[0] == item_id:
+                series = self.current(cur.values(2)[0])
+                return series is not None and not series.marker and bool(series.values(7)) and series.values(7)[-1] != b"\x00"
+        return False
 
     @staticmethod
     def body_newer(a, b):
         return (a[0], a[1]) > (b[0], b[1])
 
-    def conflict_note(self, item, other_body, both_stamps):
-        """Design D7: a note in "Conflicts", private like the item, attached.
-        Counted only when the note is new, so a replay counts nothing."""
-        seed = item.id + b"".join(struct.pack("<Q", ver) + org for ver, org in both_stamps)
+    def conflict_note(self, item_id, title, private, other_body, both_stamps):
+        """Design D7: a note in "Conflicts", private like the item or its series,
+        attached. Counted only when the note is new, so a replay counts nothing;
+        a note whose link a cut left unwritten gets it."""
+        seed = item_id + b"".join(struct.pack("<Q", ver) + org for ver, org in both_stamps)
         note_id = hashlib.sha256(seed).digest()[:16]
-        if self.current(note_id) is not None:
-            return
-        self.conflicts += 1
-        nb_id = CONFLICTS_NOTEBOOK
-        if self.current(nb_id) is None:
-            self.write(Rec(NOTEBOOK, nb_id, HUB, self.new_version(), [(1, text("Conflicts"))]))
-        title = item.values(1)[0].decode() if item.values(1) else ""
-        d = f"{self.local_date // 10000:04d}-{self.local_date // 100 % 100:02d}-{self.local_date % 100:02d}"
-        fields = [(1, text(f"{title} (conflict, {d})")), (2, other_body[0]) if other_body else None,
-                  (3, ts(self.wall_ms)), (4, ts(self.wall_ms)), (5, u8(ROLE_NOTE)), (6, nb_id)]
-        if item.values(7) and item.values(7)[-1] != b"\x00":
-            fields.append((7, u8(1)))
-        fields.append((32, u8(0)))
-        ver = self.new_version()
-        self.write(Rec(ITEM, note_id, HUB, ver, [f for f in fields if f], Stamps(ver)))
         link_id = hashlib.sha256(b"CrossPDA conflict link" + note_id).digest()[:16]
-        self.write(Rec(LINK, link_id, HUB, self.new_version(), [(1, item.id), (2, note_id), (3, u8(1))]))
+        if self.current(note_id) is None:
+            self.conflicts += 1
+            nb_id = CONFLICTS_NOTEBOOK
+            nb = self.current(nb_id)
+            if nb is None or nb.marker:  # written again if deleted (protocol, "Details settled")
+                self.write(Rec(NOTEBOOK, nb_id, HUB, self.new_version(), [(1, text("Conflicts"))]))
+            d = f"{self.local_date // 10000:04d}-{self.local_date // 100 % 100:02d}-{self.local_date % 100:02d}"
+            fields = [(1, text(f"{title} (conflict, {d})")), (2, other_body[0]) if other_body else None,
+                      (3, ts(self.wall_ms)), (4, ts(self.wall_ms)), (5, u8(ROLE_NOTE)), (6, nb_id)]
+            if private:
+                fields.append((7, u8(1)))
+            fields.append((32, u8(0)))
+            ver = self.new_version()
+            self.write(Rec(ITEM, note_id, HUB, ver, [f for f in fields if f], Stamps(ver)))
+        if self.current(link_id) is None:  # a link the user removed (a marker) stays removed
+            self.write(Rec(LINK, link_id, HUB, self.new_version(), [(1, item_id), (2, note_id), (3, u8(1))]))
 
 
 # ---------------------------------------------------------------- case builders
@@ -668,6 +698,17 @@ def merge_cases():
               stamps=Stamps(v(10), body=(v(30), HUB, v(10), DEV)))],
         [item("diary", DEV, v(40), "Diary", "Monday (device)", extra=[(7, u8(1))],
               stamps=Stamps(v(10), body=(v(40), DEV, 0, ZERO8)))])
+
+    c["private-series-conflict-note"] = merge_case(
+        "A body conflict on a changed occurrence of a private series (the occurrence's own flag is not set): "
+        "the conflict note is private, as the occurrence is shown.",
+        [item("weekly", DEV, v(5), "Weekly review", "Agenda", ROLE_EVENT, extra=[(7, u8(1))]),
+         item("weekly 1", DEV, v(6), "Weekly review", "Agenda", ROLE_EVENT),
+         link("weekly occurrence", DEV, v(7), "weekly 1", "weekly", ltype=3),
+         item("weekly 1", HUB, v(30), "Weekly review", "Agenda (hub)", ROLE_EVENT,
+              stamps=Stamps(v(6), body=(v(30), HUB, v(6), DEV)))],
+        [item("weekly 1", DEV, v(40), "Weekly review", "Agenda (device)", ROLE_EVENT,
+              stamps=Stamps(v(6), body=(v(40), DEV, 0, ZERO8)))])
 
     att = link("attach", DEV, v(5), "task", "ideas")
     hub_link = link("hub link", HUB, v(15), "task", "contact")
@@ -880,6 +921,16 @@ def merge_cases():
         "before the restore. The restored body is based on H70, the hub's current text: no conflict, rolled "
         "back all the same.",
         rolled_hub, [restored])
+
+    c["conflicts-notebook-deleted"] = merge_case(
+        "A body conflict while the hub holds the \"Conflicts\" notebook as deleted (the user deleted it): the "
+        "notebook is written again before the note, so the note never lands in a deleted notebook.",
+        [Rec(NOTEBOOK, CONFLICTS_NOTEBOOK, HUB, v(5), marker=True),
+         item("ideas", DEV, v(10), "Fencing ideas", "Posts every 2 m"),
+         item("ideas", HUB, v(30), "Fencing ideas", "Posts every 2 m, oak",
+              stamps=Stamps(v(10), body=(v(30), HUB, v(10), DEV)))],
+        [item("ideas", DEV, v(40), "Fencing ideas", "Posts every 1.8 m",
+              stamps=Stamps(v(10), body=(v(40), DEV, 0, ZERO8)))])
 
     c["replay-body-conflict"] = merge_case(
         "A body conflict where the hub's text is newer (H50): the device's text becomes a conflict note and "

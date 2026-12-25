@@ -744,6 +744,8 @@ pairing.
 | 6 | address | `text` | Device only: the hub's last address, e.g. `192.168.1.20:47321`. |
 | 7 | last session | `timestamp` | When the last complete session with this pairing ended; absent = never. |
 | 8 | peer's own highest | `u64` | The highest version received from the peer's own copy ID; used to detect copied stores (design D16). Raised after each durable batch from that peer; reset to 0 with tag 4 when the peer's copy ID changes. Absent = 0. |
+| 64 | Inbox adoption pending | `id` | Hub only (added 2026-12-25): the hub's default notebook at the Hello of the pairing's first session, kept until the adoption is done or the first session ends with Done (design D13). |
+| 65 | device area 1 | `bytes` | Hub only: the device's settings area 1 entry (a whole log entry) as received while an adoption is pending; removed with tag 64. |
 
 **Knowledge vector (`0x31`).** Tag 1: the vector, in the protocol's encoding,
 holding every origin **except this copy's own**. A new entry is appended after

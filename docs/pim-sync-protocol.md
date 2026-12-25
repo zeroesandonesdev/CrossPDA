@@ -457,8 +457,10 @@ same millisecond and counter for one field (design Risks).
   hub's address.
 - **Peer's own highest** (sync file tag 8, design D16) is raised after each
   durable batch received from that peer, to the highest version in the batch
-  whose origin is the peer's own copy ID, in the same write as the knowledge
-  vector.
+  whose origin is the peer's own copy ID. It is stored right after the
+  knowledge vector (vector first, then the pairing), both before the Ack; a
+  cut between the two only leaves it lower, which never refuses a genuine
+  copy.
 - If the connection drops before Done, peer vectors are not updated. That only
   keeps deletion markers a little longer; it never loses data.
 
@@ -539,7 +541,14 @@ the messages.
 - **Keepalive:** a copy that is busy (the hub merging a batch, the device
   writing one) and has sent nothing for 10 s sends Keepalive (*decided here*:
   both sides, not only the hub, since writing a large batch to a slow card can
-  take a while too).
+  take a while too). **Accepted limitation (milestone 1, device):** the
+  firmware writes a received batch, and the ID-list deletions, in one store
+  call on the sync task and sends nothing meanwhile (decided 2026-12-25, main
+  agent default, owner may change). A batch is at most 64 KB, or one entry of
+  at most 1 MiB, which takes seconds on a card, well inside the hub's 30 s.
+  If the ID-list deletions (a compaction) outlast it, the hub closes before
+  the device's Done, so the first session isn't counted as done and the next
+  one repeats the list, which then finds nothing left to delete.
 - **Cancel** (device): the device finishes the batch in progress (waits for its
   Ack, or writes and acks the batch it is receiving), then sends Abort 7 and
   closes. Everything acked stays; the next Sync completes the exchange.
@@ -560,6 +569,82 @@ exchanged in Hello, and:
   result for the same input (design D6), so nothing is duplicated;
 - merge results the hub wrote but didn't send yet are new hub versions above
   the device's vector, so the next session sends them.
+
+## Details settled while building the hub (2026-12-25)
+
+*Decided here* (hub-sync group 5, main agent default, owner may change),
+where the sections above are silent. Both implementations follow them.
+
+- **Sequence numbers:** the first Batch in each direction of each session has
+  sequence 1 (see *Batches*); its Ack names 1.
+- **Back to back:** after the hub's last batch is acked, it sends End, then any
+  IdList chunks, then Done, without waiting for anything in between. The
+  device sends its own Done only after it has acted on the ID list (deleted
+  what the list lacks).
+- **An empty ID list** (the hub holds no synced records) is still sent when it
+  is due: one IdList with chunk 0, last = 1 and n = 0.
+- **Areas shared at the last session:** each side takes the other's area list
+  from its Hello in the session that ended with Done, and stores it with the
+  pairing (sync file tag 5). Before the first completed session it is empty,
+  so every shared settings area is sent once.
+- **"Already holds the same origin and version"** (hub, *Receiving a record*)
+  means any entry still in the hub's log files, superseded ones included,
+  compared by CRC32. Once a compaction has dropped superseded entries, only
+  each record's winning entry is left to compare with.
+- **Hub refusals of a batch:** a settings record of an area not in both area
+  lists, a meta entry (type 0x0F or below) or an all-zero record ID → Abort 8;
+  a batch that would take the hub's knowledge vector past 256 origins →
+  Abort 6. The batch is refused before anything from it is written.
+- **"The hub has ever removed a deletion marker"** (*First session of a
+  pairing*) is an empty file `markers-removed` in the hub's store folder. It is
+  written before the compaction that drops a marker, so a cut never leaves a
+  removal unrecorded; the file is never deleted.
+- **Inbox adoption** (hub only). At the Hello of a pairing's first session
+  (no last session yet) the hub stores its default notebook ID with the
+  pairing as "adoption pending" (sync file pairing tag 64), and, while that
+  is set, the device's area 1 entry as received (tag 65). When the device's
+  End arrives (before step 5), if both are held and the hub holds the
+  device's default notebook: every item of the hub's default notebook
+  (trashed and private items too) and every child notebook moves to the
+  device's, keeping its times; the hub's default notebook gets a deletion
+  marker; area 1 is written with exactly the device's values (new field
+  stamps, so they win on every copy); then tags 64 and 65 are removed. Every
+  step can run again, so a cut first session, or a failed write part way,
+  is finished by the next session. Done on the first session removes tags 64
+  and 65 whether or not the adoption happened.
+- **The "Conflicts" notebook** is written again if the hub holds it as deleted
+  when it makes a conflict note (design D7), so a note never lands in a
+  deleted notebook.
+- **Conflict notes go first.** The hub writes the conflict note (and the
+  notebook, if needed) and its link **before** the item's merge result, so a
+  cut after the note leaves the incoming entry not yet held and the merge is
+  done again; the note is then found (same ID) and only a missing link is
+  written. A link the user removed (a marker) is not written again. The note
+  is private when the item is, or when the item is a changed occurrence of a
+  private series (as the device shows it).
+- **Finishing follow-up writes.** After every received entry, held ones
+  included, the hub checks the record's current entry and finishes what an
+  interrupted merge may have left: a deleted item's live links are swept
+  ("swept for"), a live link to a deleted item is swept, and a live item
+  brings back the markers labelled with it (counted as restored). Each check
+  writes nothing once done. The reference `make_sync_fixtures.py` does the
+  same.
+- **Batch limits are checked by the receiver:** more than 32 entries, or more
+  than 65,536 bytes of entries in a batch holding more than one entry, is a
+  protocol error (Abort 8).
+- **Vector size:** a vector on the wire, the sender's own entry included, has
+  at most 256 entries. The hub refuses a batch or an End that would take its
+  vector past that (Abort 6).
+- **The PSK identity is required:** the hub always compares Hello's pairing ID
+  with the identity the TLS handshake used.
+- **Keepalive** may arrive in any state, before Hello included; both sides
+  accept it everywhere and only reset their idle timer.
+- **Accepted limitation (milestone 1): a clone level with the original is not
+  detected.** A copied card whose clock matches the original's issues the
+  same versions; the hub's vector already covers them, so they are never sent
+  and the byte check never sees them. Design D16 catches a copy that is behind
+  the original (at Hello) and a differing entry that is sent (for example one
+  relayed by another hub). See design Risks.
 
 ## Versioning
 

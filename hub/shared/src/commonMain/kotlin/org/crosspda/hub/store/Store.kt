@@ -8,7 +8,7 @@ package org.crosspda.hub.store
  */
 class PimStore(
     private val fs: StoreFiles,
-    private val wallClock: WallClock,
+    internal val wallClock: WallClock,
     private val random: RandomSource,
     val dir: String,
 ) {
@@ -250,7 +250,8 @@ class PimStore(
      * labelled with it is written again from its kept fields, every field
      * stamped at the new version. Items come first, then links, and a
      * brought-back item (a changed occurrence) brings back its own labelled
-     * links in turn. Returns the number of records written.
+     * links in turn. Returns the number of records written, or -1 if a write
+     * failed (what was written stays; bringing back again finishes the job).
      */
     fun bringBack(itemId: RecordId): Int = bringBack(itemId, HashSet())
 
@@ -259,22 +260,30 @@ class PimStore(
         val labelled = log.slots.values.map { it.entry }.filter { e ->
             e.isDeleted && listOf(TAG_DELETED_WITH, TAG_SWEPT_FOR).any { t -> e.field(t)?.let { it.size == 16 && RecordId(it) == itemId } == true }
         }.sortedWith { a, b ->
-            (if (a.type == TYPE_ITEM) 0 else 1).compareTo(if (b.type == TYPE_ITEM) 0 else 1).takeIf { it != 0 }
-                ?: versionCompare(a.version, b.version).takeIf { it != 0 } ?: a.id.compareTo(b.id)
+            (if (a.type == TYPE_ITEM) 0 else 1).compareTo(if (b.type == TYPE_ITEM) 0 else 1).takeIf { it != 0 } ?: a.id.compareTo(b.id)
         }
         var n = 0
         for (m in labelled) {
+            // A brought-back occurrence may already have brought this one back.
+            if (log.find(m.id)?.entry != m) continue
             val kept = m.fields.filter { it.tag != TAG_DELETED_WITH && it.tag != TAG_SWEPT_FOR && it.tag != TAG_FIELD_STAMPS }
             val e = log.append { version, origin ->
                 val f = if (stamped(m.type)) withStamps(kept, FieldStamps.fresh(version, origin), origin, m.type) else kept
                 Entry(m.type, 0, m.id, origin, version, f)
-            } ?: return n
+            } ?: return -1
             refresh(e.id)
             n++
-            if (e.type == TYPE_ITEM) n += bringBack(e.id, done)
+            if (e.type == TYPE_ITEM) {
+                val more = bringBack(e.id, done)
+                if (more < 0) return -1
+                n += more
+            }
         }
         return n
     }
+
+    /** The series a changed occurrence belongs to (its "occurrence of" link), or null. */
+    internal fun seriesOf(id: RecordId): RecordId? = occurrenceLinkOf(id)?.to
 
     // --- Private items ---
 
@@ -369,6 +378,25 @@ class PimStore(
         if (notebooks[id] == null || id == defaultNotebook()) return false
         if (childNotebooks(id).isNotEmpty() || itemsInNotebook(id, 0xFF, true, Hidden.Include).isNotEmpty()) return false
         return deleteRecord(TYPE_NOTEBOOK, id)
+    }
+
+    /**
+     * Inbox adoption on a pairing's first session (hub-sync design D13): every
+     * item of [from] (trashed and private ones too) and every child notebook
+     * moves to [to], keeping their times, then [from] is deleted. The caller
+     * writes area 1. False if a write failed (what was moved stays moved).
+     */
+    internal fun adoptNotebook(from: RecordId, to: RecordId): Boolean {
+        if (from == to || notebooks[to] == null) return false
+        for (id in items.values.filter { it.notebook == from }.map { it.id }.sorted()) {
+            val item = item(id) ?: continue
+            item.notebook = to
+            if (!writeItem(item, false)) return false
+        }
+        for (nb in notebooks.values.filter { it.parent == from }.sortedBy { it.id }) {
+            if (writeRecord(TYPE_NOTEBOOK, nb.id, encodeNotebook(nb.copy(parent = to)).fields) == null) return false
+        }
+        return notebooks[from] == null || deleteRecord(TYPE_NOTEBOOK, from)
     }
 
     /** Creates a notebook named [inboxName] as the default when there is none. */
