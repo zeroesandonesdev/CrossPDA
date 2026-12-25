@@ -36,3 +36,7 @@ lib/EpdFont/scripts/output/
 sdkconfig.sticky
 sdkconfig.x4pro
 flake.*
+# The hub desktop app (hub/): Gradle and Kotlin caches; build/ is covered above.
+hub/.gradle/
+hub/.kotlin/
+hub/local.properties

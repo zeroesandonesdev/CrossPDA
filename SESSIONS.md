@@ -2,6 +2,13 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-25 (hub-sync groups 3-4: hub project and Kotlin store)
+
+- Group 3: `hub/` Gradle build (Gradle 9.9.4 wrapper, checksum matches Gradle's published one; Kotlin 2.5.0; Compose Multiplatform 1.13.0; JDK 17 toolchain without auto-download), `shared` Kotlin Multiplatform module (JVM target now, Android later) and a `desktop` Compose placeholder; `hub` CI job (setup-java 17, wrapper validation, `:shared:jvmTest :desktop:check`) added to the required `test-status`; `hub/README.md`; HANDOVER "Hub desktop app" section.
+- Group 4: the Kotlin store in `hub/shared/.../store/` (codec, records, field stamps, log and generations, index and clock, RRULE subset, store API, labelled markers and bring-back, export, apply, ID list, settings incl. area 13, sync file, both restore modes). Reads every shared log fixture as the C++ store does, stamps saves byte for byte as the firmware does, passes the rrule, export, clock and ID-list fixtures. 4.6's C++/Kotlin sync-file cross-read is only one way so far (C++ read the hub-written file by hand), so 4.6 stays open.
+- A read-only review found Kotlin applying the item body rule to settings tag 2 (would have misread device stamps), plus apply, bring-back, vacuous tests, CI and restore details; all fixed, then group 2's later review changes mirrored.
+- Checks: `./gradlew :shared:jvmTest :desktop:check` 67 tests, 0 failed, 0 skipped. The desktop window ran briefly under WSLg (software rendering); not run on Windows. The CI job is checked on its first push (task 3.2).
+
 ## 2026-12-25 (hub-sync group 2: device store for sync)
 
 - 1.2-1.4 committed and pushed as 402d08b7 (owner said "ok"). Owner: "progress to do group 1 to 4"; standing approval (asked with options) to commit and push each of groups 2-4 after checks and reviews, ask again after group 4. 1.1 (TLS-PSK spike) needs the X4 Pro. JDK 17 installed in `~/.local/jdk` (owner's choice; the Adoptium API was offline, so from Adoptium's GitHub releases, checksum checked).
