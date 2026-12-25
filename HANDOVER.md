@@ -1340,6 +1340,20 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
 - Not checked yet: `:desktop:run` on Windows, the CI job (runs once pushed),
   and the C++ reader reading `test/pim_fixtures/sync-file/hub-written.log`.
 
+### PC sync test (owner's steps, emulator + hub, 2026-12-25)
+
+1. In WSL: `~/CrossPDA/hub/run-desktop.sh` (first run downloads Gradle). The
+   store is `~/.local/share/crosspda`. Allow Java if Windows Firewall asks.
+2. Double-click the "CrossPDA Emulator" desktop icon (builder `Run-Dev.ps1`;
+   the first build also downloads wolfSSL and mbedTLS).
+3. In the hub window click "Pair a device".
+4. Emulator: Launcher > Sync > Pair with a computer... After "No computer
+   found" tap Enter address..., type `127.0.0.1` (the `.` is on the ?123
+   page), OK.
+5. Check both screens show the same code; Confirm on the hub, Match on the
+   emulator. Then Done, Sync now.
+6. "Reset CrossPDA SD card" icon puts the emulator card back afterwards.
+
 ## News reader (`news-reader`, started 2026-12-24)
 
 - Owner, 2026-12-24: news must also work if they go back to stock
@@ -1513,6 +1527,21 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
    after a second release.
 
 ## Gotchas
+
+- **Testing sync on the PC with the emulator** (2026-12-25): the emulator
+  builder (`crosspoint-builder-test/emulator-freeink/cmake/sync.cmake`, the
+  owner's tool, not in this repo) compiles the real `PimSyncJob.cpp` with
+  `CROSSPDA_EMULATOR_SYNC=1` on Winsock, wolfSSL 5.7.2 and mbedTLS 3.6.6
+  (both pinned by SHA-256); Wi-Fi counts as joined. UDP discovery doesn't
+  cross WSL's NAT, so pair with Enter address... `127.0.0.1` while
+  `hub/run-desktop.sh` runs in WSL; later syncs use the remembered address.
+  `./gradlew :shared:headlessHub -PhubDir=<dir>` (hub test source set) is a
+  windowless hub that confirms every pairing code by itself, for scripted
+  checks only.
+- **Bouncy Castle and RFC 5746** (2026-12-25): the device's wolfSSL sends no
+  `renegotiation_info`, which Bouncy Castle refuses by default
+  (handshake_failure 40). `HubTlsServer.notifySecureRenegotiation` accepts it;
+  `WolfsslHelloTest` replays the device's real ClientHello.
 
 - **Device restore runs on the loop task** (hub-sync 7.3, 2026-12-25):
   `RestoreScreen::restore()` calls `PimStore::restoreBackup()` directly with

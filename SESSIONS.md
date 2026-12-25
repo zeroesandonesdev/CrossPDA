@@ -2,6 +2,14 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-25 (emulator networking: PC sync test works)
+
+- The Windows emulator now runs the real `PimSyncJob` when its build sets `CROSSPDA_EMULATOR_SYNC` (builder folder `crosspoint-builder-test/emulator-freeink`: `cmake/sync.cmake` fetches wolfSSL 5.7.2 and mbedTLS 3.6.6 pinned by SHA-256, a Winsock shim under `sim/sync/`; that folder is the owner's own git repo and was not committed).
+- Scripted end-to-end run: hub headless in WSL (`./gradlew :shared:headlessHub -PhubDir=<dir>`, test-only, auto-confirms codes), emulator paired at 127.0.0.1 (code matched on both), Sync now: TLS 1.2 ECDHE-PSK-AES128-CBC-SHA256, sent 141, received 3; the hub held the emulator's items and the emulator showed the hub's note. Card restored.
+- Two real bugs found (would also hit the X4 Pro): Bouncy Castle refused wolfSSL's ClientHello for lacking renegotiation_info (RFC 5746) — the hub now accepts it, since neither side renegotiates (alternative: `-DHAVE_RENEGOTIATION_INDICATION` in the firmware); the pairing saved the pairing port as the remembered address, so the first Sync now hit the pairing listener — it now saves the IP only (+12 B x4pro).
+- Checks: ctest 2,219; hub 120 tests (with the e2e binary); emulator BUILT; x4pro 6,261,582, default unchanged. Still not on hardware.
+- Owner's steps are in HANDOVER ("PC sync test").
+
 ## 2026-12-25 (hub-sync 8.1-8.4 and group 7: device Sync job and screens)
 
 - 8.1-8.2 (7ff5398c): hub network (BouncyCastle 1.87 TLS-PSK 0xC037 with encrypt-then-MAC, discovery, pairing port) and a minimal desktop Sync window (store in %APPDATA%\CrossPDA; single instance). 8.3-8.4 (16973647): Kotlin replay of the C++ transcripts and an end-to-end PC test (C++ `runDeviceSession` over plain TCP vs the Kotlin hub, all 35 merge fixtures, cut sessions); no interop bugs; CI hub job requires it.

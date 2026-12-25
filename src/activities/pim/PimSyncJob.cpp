@@ -1,4 +1,5 @@
-#if CROSSPDA_PIM && !CROSSPOINT_EMULATOR
+// The emulator builds this on Winsock when its build sets CROSSPDA_EMULATOR_SYNC.
+#if CROSSPDA_PIM && (!CROSSPOINT_EMULATOR || CROSSPDA_EMULATOR_SYNC)
 
 #include "PimSyncJob.h"
 
@@ -549,8 +550,9 @@ void runPair(pim_sync_job::Outcome& out) {
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
   char name[24];
   std::snprintf(name, sizeof(name), "CrossPDA %02X%02X%02X", mac[3], mac[4], mac[5]);
-  char text[24];
-  formatAddress(addr, text, sizeof(text));
+  // The pairing keeps the host only: later syncs use the sync port.
+  char text[16];
+  inet_ntoa_r(addr.sin_addr, text, sizeof(text));
   pim::EspRandomSource random;
   PlainTransport plain(sock);
   JobHost host;
@@ -744,8 +746,8 @@ void finish() {
 
 #elif CROSSPDA_PIM
 
-// The emulator has no Wi-Fi or TLS yet: every job is refused as having no
-// saved network, so the screens can be checked up to the network step.
+// An emulator build without its network support: every job is refused as
+// having no saved network, so the screens can be checked up to that step.
 #include "PimSyncJob.h"
 
 namespace pim_sync_job {

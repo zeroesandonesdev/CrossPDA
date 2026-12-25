@@ -38,3 +38,18 @@ tasks.withType<Test>().configureEach {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     }
 }
+
+// Test only: the windowless hub of HeadlessHub.kt for the emulator sync check. It confirms
+// every pairing code by itself, so it lives in the test source set, never in the app.
+// ./gradlew :shared:headlessHub -PhubDir=<store folder>
+tasks.register<JavaExec>("headlessHub") {
+    group = "verification"
+    description = "Runs a windowless hub that confirms every pairing (test only)."
+    val test = kotlin.jvm().compilations.getByName("test")
+    dependsOn(test.compileAllTaskName)
+    classpath = files(test.output.allOutputs, test.runtimeDependencyFiles)
+    mainClass.set("org.crosspda.hub.net.HeadlessHubKt")
+    // IPv4 listeners, as the desktop app: WSL2 forwards those to Windows' localhost.
+    jvmArgs("-Djava.net.preferIPv4Stack=true")
+    args(providers.gradleProperty("hubDir").orElse(layout.buildDirectory.dir("headless-hub").map { it.asFile.path }).get())
+}

@@ -175,6 +175,9 @@ A sync session is **TLS 1.2** on TCP port 47321 with exactly one cipher suite:
 - Key exchange groups: x25519, then secp256r1.
 - No certificates. The key authenticates both sides; ECDHE gives forward
   secrecy.
+- No renegotiation. *Decided here (2026-12-25):* the device's ClientHello has
+  no `renegotiation_info` extension or SCSV (RFC 5746), and the hub accepts
+  that, since neither side renegotiates.
 
 A hub that doesn't know the identity fails the handshake, so an unpaired device
 gets no data. A machine pretending to be the hub doesn't have the key, so the

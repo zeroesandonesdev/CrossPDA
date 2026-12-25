@@ -55,6 +55,10 @@ class HubTlsServer(random: SecureRandom, private val keyFor: (RecordId) -> ByteA
     override fun getSupportedGroups(): IntArray = intArrayOf(NamedGroup.x25519, NamedGroup.secp256r1)
     override fun preferLocalSupportedGroups() = true
 
+    // The device's wolfSSL sends no renegotiation_info (RFC 5746) and Bouncy Castle refuses such a
+    // client by default. Neither side ever renegotiates, so there is nothing for it to protect.
+    override fun notifySecureRenegotiation(secureRenegotiation: Boolean) {}
+
     override fun processClientExtensions(clientExtensions: Hashtable<*, *>?) {
         super.processClientExtensions(clientExtensions)
         if (!encryptThenMACOffered) throw TlsFatalAlert(AlertDescription.handshake_failure)
