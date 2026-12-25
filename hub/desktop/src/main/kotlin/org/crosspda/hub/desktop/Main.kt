@@ -134,7 +134,9 @@ fun MainWindow(onFatal: (String) -> Unit) {
                 }
                 started.set(svc)
                 try {
-                    built.set(AppModel(svc.store, svc.server.storeLock))
+                    built.set(AppModel(svc.store, svc.server.storeLock, svc.sync))
+                    // Edits HubSync ran from its queue after a session: log and show what threw.
+                    svc.sync.onEditError = { e -> built.get()?.queuedEditFailed(e) ?: e.printStackTrace() }
                     sync.devices = svc.pairings()
                 } catch (e: Exception) {
                     // Don't leave the hub listening with the folder locked behind a window that failed.

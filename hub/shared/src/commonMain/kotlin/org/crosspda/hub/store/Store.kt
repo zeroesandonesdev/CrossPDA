@@ -322,6 +322,25 @@ class PimStore(
         items.values.filter { listed(it, hidden) && it.has(Role.NOTE) && notebookOf(it) == notebook }
             .sortedWith(compareBy<Item>({ it.notePosition }, { it.created }, { it.id })).map { it.id }
 
+    /**
+     * Moves a note just before [before] in its notebook, or last if [before]
+     * is zero; hidden notes keep their places. Trashed notes can't be moved.
+     * If a write fails while the notebook is spaced out, the order may be
+     * left partly changed (as on the device).
+     */
+    fun moveNoteBefore(id: RecordId, before: RecordId): Boolean {
+        val moving = items[id] ?: return false
+        if (!moving.has(Role.NOTE) || moving.trashedAt != null || id == before) return false
+        val order = notesInNotebook(notebookOf(moving), Hidden.Include).filter { it != id }
+        return placeBefore(order, id, before, { items[it]!!.notePosition }) { note, position ->
+            val item = item(note)
+            item != null && run {
+                item.notePosition = position
+                writeItem(item, false)
+            }
+        }
+    }
+
     /** Items in a notebook and, unless [onlyThis], every notebook below it. */
     fun itemsInNotebook(id: RecordId, roleMask: Int = 0xFF, onlyThis: Boolean = false, hidden: Hidden = Hidden.Skip): List<RecordId> {
         val wanted = HashSet<RecordId>().apply { add(id) }
@@ -371,6 +390,20 @@ class PimStore(
     fun renameNotebook(id: RecordId, name: String): Boolean {
         val nb = notebooks[id] ?: return false
         return writeRecord(TYPE_NOTEBOOK, id, encodeNotebook(nb.copy(name = name)).fields) != null
+    }
+
+    /**
+     * Moves a notebook under [parent] (zero = top level), just before the
+     * sibling [before] or last if [before] is zero. Refuses a cycle.
+     */
+    fun moveNotebook(id: RecordId, parent: RecordId, before: RecordId): Boolean {
+        if (notebooks[id] == null || id == parent || id == before) return false
+        if (!parent.isZero && (notebooks[parent] == null || id in notebookPath(parent))) return false
+        val siblings = childNotebooks(parent).filter { it != id }
+        return placeBefore(siblings, id, before, { notebooks[it]!!.position }) { other, position ->
+            val nb = notebooks[other]!!.copy(position = position).let { if (other == id) it.copy(parent = parent) else it }
+            writeRecord(TYPE_NOTEBOOK, other, encodeNotebook(nb).fields) != null
+        }
     }
 
     /** Only an empty notebook that is not the default can be deleted. */
@@ -526,6 +559,36 @@ class PimStore(
         return deleteRecord(TYPE_LINK, l.id)
     }
 
+    // --- Repeating tasks ---
+
+    /** The latest due date before [today] not yet handled, and the first from [today] on; 0 when none. */
+    data class TaskDue(val missed: Int = 0, val next: Int = 0)
+
+    /** A repeating task's due dates; both 0 for any other item or when [today] is 0. */
+    fun taskDue(id: RecordId, today: Int): TaskDue {
+        val item = items[id] ?: return TaskDue()
+        if (!item.has(Role.TASK) || item.repeatRule.isEmpty() || today == 0) return TaskDue()
+        val rule = RepeatRule.parse(item.repeatRule) ?: return TaskDue()
+        // As the device's repeat index: an event's start, else the due date.
+        val start = if (item.has(Role.EVENT) && item.startDate != 0) item.startDate else item.dueDate ?: return TaskDue()
+        val lastHandled = item.lastHandled ?: 0
+        val missed = previousOccurrence(rule, start, addDays(today, -1)).takeIf { it > lastHandled } ?: 0
+        val after = if (lastHandled >= today) addDays(lastHandled, 1) else today
+        return TaskDue(missed, nextOccurrence(rule, start, after))
+    }
+
+    /** Completes or skips the missed occurrence if there is one, else the next. */
+    fun handleTaskOccurrence(id: RecordId, today: Int, completed: Boolean): Boolean {
+        val due = taskDue(id, today)
+        val target = if (due.missed != 0) due.missed else due.next
+        if (target == 0) return false
+        val item = item(id) ?: return false
+        item.lastHandled = target
+        item.changed = now()
+        if (completed) item.completedAt = item.changed
+        return writeItem(item, false)
+    }
+
     // --- Tags ---
 
     fun tag(id: RecordId): Tag? = tags[id]
@@ -565,4 +628,26 @@ object SettingsArea {
     const val STORE = 1
     const val SECURITY = 7
     const val SHARED_SECURITY = 13
+}
+
+/**
+ * Puts [moving] just before [before] in [order] (which leaves it out), or
+ * last if [before] is zero, by giving it a position halfway between its new
+ * neighbours. Without room there, the whole list is spaced out again first.
+ */
+private fun placeBefore(
+    order: List<RecordId>, moving: RecordId, before: RecordId, get: (RecordId) -> Long, set: (RecordId, Long) -> Boolean,
+): Boolean {
+    val k = if (before.isZero) order.size else order.indexOf(before).also { if (it < 0) return false }
+    val gap = PimStore.POSITION_GAP
+    var low = if (k == 0) 0L else get(order[k - 1])
+    var high = if (k == order.size) (if (low < Long.MAX_VALUE - 2 * gap) low + 2 * gap else low) else get(order[k])
+    // Unsigned difference: damaged positions may be far apart or out of order.
+    fun room() = high > low && (high.toULong() - low.toULong()) >= 2uL
+    if (!room()) {
+        for ((i, id) in order.withIndex()) if (!set(id, (i + 1) * gap)) return false
+        low = k * gap
+        high = low + if (k == order.size) 2 * gap else gap
+    }
+    return set(moving, low + ((high.toULong() - low.toULong()) / 2uL).toLong())
 }

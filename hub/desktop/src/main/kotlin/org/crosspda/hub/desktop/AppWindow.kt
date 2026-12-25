@@ -24,6 +24,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -37,17 +38,19 @@ import org.crosspda.hub.store.Role
 /** The window's colours; [HubTheme] picks light or dark from the system setting. */
 data class Palette(
     val background: Color, val sidebar: Color, val selected: Color, val text: Color,
-    val secondary: Color, val faint: Color, val divider: Color, val scrim: Color,
+    val secondary: Color, val faint: Color, val divider: Color, val scrim: Color, val link: Color,
 )
 
 val LightPalette = Palette(
     background = Color.White, sidebar = Color(0xFFEDEDED), selected = Color(0xFFCCDDEE), text = Color.Black,
     secondary = Color(0xFF444444), faint = Color.Gray, divider = Color.LightGray, scrim = Color(0x88000000),
+    link = Color(0xFF1E5AA8),
 )
 
 val DarkPalette = Palette(
     background = Color(0xFF1E1E1E), sidebar = Color(0xFF2A2A2A), selected = Color(0xFF34495E), text = Color(0xFFE6E6E6),
     secondary = Color(0xFFBBBBBB), faint = Color(0xFF8A8A8A), divider = Color(0xFF444444), scrim = Color(0xAA000000),
+    link = Color(0xFF7FB2F0),
 )
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
@@ -85,6 +88,7 @@ private fun Sidebar(model: AppModel) {
                         model.show(s, nb.id)
                     }
                 }
+                NotebookActions(model)
             }
             if (s == Section.Contacts) Spacer(Modifier.height(12.dp))
         }
@@ -96,13 +100,22 @@ private fun Sidebar(model: AppModel) {
             Spacer(Modifier.height(12.dp))
             Label(it, 12, LocalPalette.current.secondary)
         }
+        model.editError?.let {
+            Spacer(Modifier.height(12.dp))
+            Box(Modifier.testTag("edit-error")) { Label(it, 12, LocalPalette.current.secondary) }
+        }
     }
 }
 
 @Composable
 private fun ItemList(model: AppModel, modifier: Modifier) {
     Column(modifier.padding(8.dp)) {
-        Label(model.section.label, 18, bold = true)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label(model.section.label, 18, bold = true)
+            if (model.section == Section.Notes || model.section == Section.Tasks) {
+                ActionButton("+ New", "new-item", model.editable) { model.createItem(model.section.role) }
+            }
+        }
         Spacer(Modifier.height(6.dp))
         if (model.rows.isEmpty()) Label("Nothing here yet", 13, LocalPalette.current.faint)
         LazyColumn(Modifier.testTag("item-list")) {
@@ -119,7 +132,10 @@ private fun ItemList(model: AppModel, modifier: Modifier) {
     }
 }
 
-/** Read-only for now (task 9.1); 9.2-9.4 make it an editor that honours [AppModel.editable]. */
+/**
+ * Notes and Tasks are edited here (task 9.2), read-only while a sync runs;
+ * Calendar and Contacts show a read-only preview until 9.3.
+ */
 @Composable
 private fun Editor(model: AppModel, modifier: Modifier) {
     val item = model.selected
@@ -128,10 +144,28 @@ private fun Editor(model: AppModel, modifier: Modifier) {
             Label("Select an item", 14, LocalPalette.current.faint)
             return@Column
         }
+        if (model.section == Section.Notes || model.section == Section.Tasks) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                model.editNotice?.let { notice ->
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.testTag("edit-notice")) { Label(notice, 13, LocalPalette.current.secondary) }
+                        ActionButton("OK", "notice-ok") { model.dismissNotice() }
+                    }
+                }
+                TextEditor(model, item)
+                OrganiseFields(model, item)
+                if (item.has(Role.TASK)) TaskFields(model, item, model.today())
+                val others = previewLines(item, "", emptyList()).filter { !it.startsWith("Task") }
+                for (line in others) Label(line, 13, LocalPalette.current.secondary)
+            }
+            return@Column
+        }
         SelectionContainer {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label(displayTitle(item), 20, bold = true)
-                for (line in previewLines(item, model.selectedNotebook, model.selectedTags)) Label(line, 13, LocalPalette.current.secondary)
+                for (line in previewLines(item, model.selectedNotebook, model.selectedTags.map { it.name })) {
+                    Label(line, 13, LocalPalette.current.secondary)
+                }
                 if (item.body.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Label(item.body, 14)

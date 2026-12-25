@@ -4,6 +4,8 @@ import org.crosspda.hub.net.PORT_DISCOVERY
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -75,8 +77,8 @@ class HubAppTest {
 
         onNodeWithTag("row-Fence posts").performClick()
         settle(model)
-        onNodeWithText("Notebook: Fence").assertIsDisplayed()
-        onNodeWithText("Need 12 posts.\nTreated, 2.4 m.").assertIsDisplayed()
+        onNodeWithTag("notebook-picker").assertTextContains("Fence", substring = true)
+        onNodeWithTag("body").assertTextEquals("Need 12 posts.\nTreated, 2.4 m.")
 
         // The notebook tree filters Notes: Fence holds one note.
         onNodeWithTag("notebook-Fence").performClick()

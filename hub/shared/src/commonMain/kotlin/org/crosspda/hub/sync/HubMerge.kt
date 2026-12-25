@@ -353,11 +353,9 @@ class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
             if (nb == null || nb.isDeleted) {
                 writeNew(TYPE_NOTEBOOK, 0, CONFLICTS_NOTEBOOK) { _, _ -> listOf(Field(1, "Conflicts".encodeToByteArray())) } ?: return false
             }
-            val d = localDate()
-            val date = "${(d / 10000).toString().padStart(4, '0')}-${(d / 100 % 100).toString().padStart(2, '0')}-${(d % 100).toString().padStart(2, '0')}"
             val now = store.wallClock.nowMs()
             val fields = ArrayList<Field>()
-            fields += Field(ItemTag.TITLE, "$title (conflict, $date)".encodeToByteArray())
+            fields += Field(ItemTag.TITLE, conflictTitle(title, localDate()).encodeToByteArray())
             otherBody.firstOrNull()?.let { fields += Field(ItemTag.BODY, it) }
             fields += Field(ItemTag.CREATED, le64(now))
             fields += Field(ItemTag.CHANGED, le64(now))
