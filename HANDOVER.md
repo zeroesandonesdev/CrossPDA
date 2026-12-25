@@ -107,8 +107,9 @@ when a GitHub release is published (the inherited CrossPoint release,
 release-candidate and font workflows were replaced or removed, owner
 2026-12-24). Nothing is published until the owner does it.
 
-1. Set `version` in the `[crosspda]` section of `platformio.ini` (starts at
-   `0.1.0`; own number line, not CrossPoint's), commit and push `crosspda`.
+1. Set `release_version` in the `[crosspda]` section of `platformio.ini` (starts at
+   `0.1.0`; own number line, not CrossPoint's; not named `version`, because the
+   emulator build reads every `version =` line), commit and push `crosspda`.
 2. On GitHub: Releases -> Draft a new release, tag `crosspda-v<version>`
    (e.g. `crosspda-v0.1.0`) on branch `crosspda`, then Publish. For a test
    build tick "pre-release" and tag `crosspda-v<version>-rc<n>`; it is built
@@ -1566,7 +1567,7 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   Since 2026-12-24 only `x4pro-gh_release` and `x4pro-gh_release_rc` set it.
   Tags and versions are read by `lib/JsonParser/ReleaseVersion.h`: a
   `crosspda-vX.Y.Z` tag is compared by its X.Y.Z with `CROSSPOINT_VERSION`
-  (`${crosspda.version}` in those envs; a version or tag without three
+  (`${crosspda.release_version}` in those envs; a version or tag without three
   numbers is never newer) and downloads `crosspda-X.Y.Z-x4pro.bin`; other tags
   keep the inherited `crosspoint-<tag>-<board>.bin`.
 - **Deferred from task 2.3's reviews:** README.md still describes stock

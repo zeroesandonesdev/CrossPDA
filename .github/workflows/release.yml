@@ -1,7 +1,7 @@
 name: Compile CrossPDA Release
 
 # Build and attach the X4 Pro firmware after a release is published.
-# Tags: crosspda-v<version> for a release, where <version> is `version` in
+# Tags: crosspda-v<version> for a release, where <version> is `release_version` in
 # platformio.ini's [crosspda] section; crosspda-v<version>-rc<n> for a
 # pre-release (built as a release candidate). Steps: HANDOVER.md "Releases".
 
@@ -32,7 +32,7 @@ jobs:
           PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
           set -euo pipefail
-          configured="$(awk '/^\[crosspda\]/{s=1;next} /^\[/{s=0} s && /^version = /{print $3; exit}' platformio.ini)"
+          configured="$(awk '/^\[crosspda\]/{s=1;next} /^\[/{s=0} s && /^release_version = /{print $3; exit}' platformio.ini)"
           test -n "$configured" || { echo "No version in [crosspda]"; exit 1; }
           case "$RELEASE_TAG" in
             crosspda-v*) version="${RELEASE_TAG#crosspda-v}" ;;
