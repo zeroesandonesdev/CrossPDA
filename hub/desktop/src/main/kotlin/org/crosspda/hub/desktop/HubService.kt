@@ -9,8 +9,6 @@ import org.crosspda.hub.store.SecureRandomSource
 import org.crosspda.hub.store.SyncFile
 import org.crosspda.hub.store.SystemWallClock
 import org.crosspda.hub.sync.HubSync
-import org.crosspda.hub.store.Pairing
-import org.crosspda.hub.store.RecordId
 import java.io.File
 import java.nio.channels.FileChannel
 import java.nio.channels.FileLock
@@ -101,10 +99,6 @@ class HubService(val folder: File, onEvent: (HubEvent) -> Unit) {
             throw e
         }
     }
-
-    fun pairings(): List<Pairing> = server.pairings().sortedBy { it.peerName }
-
-    fun remove(id: RecordId): Boolean = server.removePairing(id)
 
     /** Stops listening, lets running sessions record their end, then releases the folder. */
     fun stop() {

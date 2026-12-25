@@ -53,7 +53,11 @@ sealed class HubEvent {
     data class PairingOpen(val port: Int) : HubEvent()
     object PairingClosed : HubEvent()
     data class PairingStep(val event: PairingEvent) : HubEvent()
-    data class SessionDone(val result: SessionResult) : HubEvent()
+    data class SessionDone(val result: SessionResult, val from: String = "") : HubEvent()
+    /** A session took the store: edits queue until [SessionEnded] (design D12). */
+    object SessionStarted : HubEvent()
+    /** The session ended and the edits queued meanwhile are written. */
+    object SessionEnded : HubEvent()
     /** A connection that never became a session: refused handshake, unknown pairing, I/O error. */
     data class ConnectionRefused(val from: String, val why: String) : HubEvent()
 }
@@ -85,9 +89,15 @@ class HubServer(
 
     val storeLock = Any()
     val hubName = HubPairing.clipName(hubName)
+
+    init {
+        sync.onBusyChange = { onEvent(if (it) HubEvent.SessionStarted else HubEvent.SessionEnded) }
+    }
     private val secureRandom = SecureRandom()
     internal var handshakeTimeoutMs = TLS_HANDSHAKE_TIMEOUT_MS
     internal var pairMessageTimeoutMs = PAIR_MESSAGE_TIMEOUT_MS
+    /** Tests: runs just before the hub's PairConfirm is written. */
+    internal var beforePairConfirm: (Socket) -> Unit = {}
     private val slots = Semaphore(MAX_CONNECTIONS)
     private val live = ConcurrentHashMap.newKeySet<Socket>()
     private val workers = ConcurrentHashMap.newKeySet<Thread>()
@@ -161,10 +171,11 @@ class HubServer(
         pairingConn?.confirm()
     }
 
-    /** The hub's user chose Cancel, or said the codes differ ([CANCEL_CODES_DIFFER]). */
-    fun cancelPairing(reason: Int = CANCEL_USER) {
-        pairingConn?.cancel(reason)
-    }
+    /**
+     * The hub's user chose Cancel, or said the codes differ ([CANCEL_CODES_DIFFER]).
+     * False if no pairing was in progress (none connected, or it already ended).
+     */
+    fun cancelPairing(reason: Int = CANCEL_USER): Boolean = pairingConn?.cancel(reason) ?: false
 
     /** The pairings held, for the window. */
     fun pairings(): List<Pairing> = synchronized(storeLock) { sync.peers.pairings.values.toList() }
@@ -271,7 +282,7 @@ class HubServer(
         }
         val session = sync.session(id)
         runSession(session, proto.inputStream, proto.outputStream) { runCatching { proto.close() }; runCatching { sock.close() } }
-        session.result?.let { onEvent(HubEvent.SessionDone(it)) }
+        session.result?.let { onEvent(HubEvent.SessionDone(it, from)) }
     }
 
     /** Feeds [input] to [session] until it closes; [close] drops the connection. Visible for tests. */
@@ -387,12 +398,19 @@ class HubServer(
             }
         }
 
-        fun confirm() = fromUser { pairing.userConfirm() }
-        fun cancel(reason: Int) = fromUser { pairing.userCancel(reason) }
+        fun confirm() {
+            fromUser { pairing.userConfirm() }
+        }
 
-        private fun fromUser(f: () -> List<Msg>) {
-            runCatching { step(f) }
+        /** False if the pairing had already ended. */
+        fun cancel(reason: Int): Boolean = fromUser { pairing.userCancel(reason) }
+
+        /** True if [f] made messages (sent or not). */
+        private fun fromUser(f: () -> List<Msg>): Boolean {
+            var made = false
+            runCatching { step { f().also { made = it.isNotEmpty() } } }
             if (pairing.finished) runCatching { sock.close() }
+            return made
         }
 
         /** Makes and sends the messages under one lock, so the reader and the user's choice can't reorder them. */
@@ -400,11 +418,22 @@ class HubServer(
 
         /** Sends, then reports a finished pairing (only once its PairConfirm is out). */
         private fun send(msgs: List<Msg>) {
-            synchronized(out) {
-                for (m in msgs) out.write(Frames.encode(m))
-                out.flush()
+            val confirm = msgs.any { it is Msg.PairConfirm }
+            try {
+                synchronized(out) {
+                    if (confirm) beforePairConfirm(sock)
+                    for (m in msgs) out.write(Frames.encode(m))
+                    out.flush()
+                }
+            } catch (e: IOException) {
+                // Stored but maybe not on the device: keep it (a re-pair replaces it) and say so.
+                if (confirm) {
+                    refreshKeys()
+                    pairing.confirmNotSent()
+                }
+                throw e
             }
-            if (msgs.any { it is Msg.PairConfirm }) {
+            if (confirm) {
                 refreshKeys()
                 pairing.confirmSent()
             }

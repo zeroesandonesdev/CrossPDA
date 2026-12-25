@@ -253,8 +253,11 @@ private fun Line(text: String, selected: Boolean, bold: Boolean = false, indent:
 }
 
 @Composable
-fun Label(s: String, size: Int = 14, color: Color = LocalPalette.current.text, bold: Boolean = false) =
-    BasicText(s, style = TextStyle(fontSize = size.sp, color = color, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal))
+fun Label(s: String, size: Int = 14, color: Color = LocalPalette.current.text, bold: Boolean = false, tag: String? = null) =
+    BasicText(
+        s, if (tag != null) Modifier.testTag(tag) else Modifier,
+        style = TextStyle(fontSize = size.sp, color = color, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal),
+    )
 
 @Composable
 fun Button(label: String, onClick: () -> Unit) {

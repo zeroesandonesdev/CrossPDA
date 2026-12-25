@@ -133,7 +133,7 @@ class HubAppTest {
         onNodeWithTag("row-Order gravel").assertIsDisplayed()
     }
 
-    // The window sets syncRunning from HubSync.busy (HubSessionTest checks busy covers queued edits).
+    // The window sets syncRunning from the server's SessionStarted / SessionEnded events (SyncPageTest).
     @Test
     fun syncRunningShowsAndMakesTheEditorReadOnly() = runComposeUiTest {
         val model = fixtureModel("basic")

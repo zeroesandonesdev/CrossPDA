@@ -335,4 +335,38 @@ class HubServerTest {
         assertEquals(Msg.PairCancel(CANCEL_CODES_DIFFER), got.last())
         assertTrue(hub.peers.pairings.isEmpty())
     }
+
+    @Test
+    fun aPairConfirmThatCantBeSentIsReported() {
+        server.start()
+        server.openPairing()
+        val port = next<HubEvent.PairingOpen>().port
+        // The hub's last write fails, as when the device drops just before it.
+        server.beforePairConfirm = { it.close() }
+        val dev = FakeDevice()
+        val device = DevicePairing(port, dev)
+        val code = assertIs<PairingEvent.Code>(next<HubEvent.PairingStep>().event)
+        assertEquals(device.code.get(10, TimeUnit.SECONDS), code.code)
+        server.confirmPairing()
+        val end = assertIs<PairingEvent.Unconfirmed>(next<HubEvent.PairingStep>().event)
+        assertEquals("X4 Pro", end.deviceName)
+        assertEquals(DevicePairingEnd.Lost, device.end.get(10, TimeUnit.SECONDS))
+        // Kept (a re-pair replaces it); the device has none.
+        assertEquals(setOf(end.pairingId), hub.peers.pairings.keys)
+        assertTrue(dev.peers.pairings.isEmpty())
+        // Nothing left to cancel: the window falls back to stopping pairing.
+        assertEquals(false, server.cancelPairing())
+        // No second end is reported.
+        assertNull(events.poll(500, TimeUnit.MILLISECONDS)?.takeIf { it is HubEvent.PairingStep })
+
+        // Pairing again replaces the half-made pairing.
+        server.beforePairConfirm = {}
+        val again = DevicePairing(port, dev)
+        assertIs<PairingEvent.Code>(next<HubEvent.PairingStep>().event)
+        again.code.get(10, TimeUnit.SECONDS)
+        server.confirmPairing()
+        val paired = assertIs<PairingEvent.Paired>(next<HubEvent.PairingStep>().event)
+        assertEquals(DevicePairingEnd.Paired, again.end.get(10, TimeUnit.SECONDS))
+        assertEquals(setOf(paired.pairingId), hub.peers.pairings.keys)
+    }
 }

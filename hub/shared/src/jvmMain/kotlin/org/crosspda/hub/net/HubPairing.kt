@@ -21,8 +21,17 @@ sealed class PairingEvent {
     /** Show [code] (6 digits) and ask the user to compare it with the device's. */
     data class Code(val code: String, val deviceName: String) : PairingEvent()
     data class Paired(val deviceName: String, val pairingId: RecordId) : PairingEvent()
-    /** [byDevice]: the device sent PairCancel; otherwise this side cancelled with [reason]. */
-    data class Cancelled(val reason: Int, val byDevice: Boolean) : PairingEvent()
+    /**
+     * [byDevice]: the device sent PairCancel or dropped; otherwise this side
+     * cancelled with [reason]. [saveFailed]: the hub couldn't store the pairing.
+     */
+    data class Cancelled(val reason: Int, val byDevice: Boolean, val saveFailed: Boolean = false) : PairingEvent()
+    /**
+     * The pairing was stored but the hub's PairConfirm couldn't be sent, so
+     * the device may not have it. It is kept: if the device didn't finish, it
+     * pairs again and that pairing replaces this one (one per device copy).
+     */
+    data class Unconfirmed(val deviceName: String, val pairingId: RecordId) : PairingEvent()
 }
 
 /**
@@ -109,10 +118,18 @@ class HubPairing(
         onEvent(PairingEvent.Paired(deviceName.decodeToString(), pairingId))
     }
 
-    private fun cancel(reason: Int): List<Msg> {
+    /** The hub's PairConfirm couldn't be sent: report it, as the device may not be paired. */
+    @Synchronized
+    fun confirmNotSent() {
+        if (!paired) return
+        paired = false
+        onEvent(PairingEvent.Unconfirmed(deviceName.decodeToString(), pairingId))
+    }
+
+    private fun cancel(reason: Int, saveFailed: Boolean = false): List<Msg> {
         state = State.Done
         wipe()
-        onEvent(PairingEvent.Cancelled(reason, false))
+        onEvent(PairingEvent.Cancelled(reason, false, saveFailed))
         return listOf(Msg.PairCancel(reason))
     }
 
@@ -158,7 +175,7 @@ class HubPairing(
                 // A re-pair replaces the device's old pairing; the hub keeps one per device copy.
                 peers.pairings.values.filter { it.peerCopyId == deviceCopyId && it.id != pairingId }.all { peers.removePairing(it.id) }
         }
-        if (!stored) return cancel(CANCEL_USER)
+        if (!stored) return cancel(CANCEL_USER, saveFailed = true)
         val confirm = SyncCrypto.hmac(SyncCrypto.confirmKey(key), "CrossPDA hub confirm".encodeToByteArray(), salt)
         state = State.Done
         paired = true

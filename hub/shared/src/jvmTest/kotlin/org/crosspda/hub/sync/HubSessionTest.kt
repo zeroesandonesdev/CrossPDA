@@ -155,6 +155,26 @@ class HubSessionTest {
     }
 
     @Test
+    fun aThrowingBusyListenerDoesNotHoldTheStore() {
+        val s = Scenario()
+        var calls = 0
+        s.hub.sync.onBusyChange = { calls++; throw IllegalStateException("listener") }
+        val first = s.hub.sync.session(s.dev.pairingId)
+        assertTrue(first.receive(s.dev.start().single()).single() is Msg.Hello)
+        var ran = false
+        s.hub.sync.edit { ran = true }
+        assertFalse(ran)
+        first.connectionLost()
+        assertTrue(ran, "queued edit written after the session")
+        assertFalse(s.hub.sync.busy)
+        assertEquals(2, calls)
+        // The next session isn't told busy.
+        val again = runSession(s.hub, s.dev)
+        assertEquals(true, again.hub?.ok, "${again.hub}")
+        assertEquals(4, calls)
+    }
+
+    @Test
     fun helloChecksRefuseVersionsPairingAndRole() {
         fun hello(s: Scenario, change: (Msg.Hello) -> Msg.Hello, tls: RecordId = s.dev.pairingId): Msg {
             val session = s.hub.sync.session(tls)

@@ -53,6 +53,25 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
         private set
 
     /**
+     * Called when [busy] turns true (a session took the store) and false
+     * (it ended and its queued edits are written). Runs under this object's
+     * monitor, inside the session's storeLock: it must not block or take
+     * storeLock. Never use it to decide whether an edit is safe; [edit]
+     * queues on its own. What it throws is ignored, so a listener can't
+     * leave the store held.
+     */
+    var onBusyChange: (Boolean) -> Unit = {}
+
+    private fun notifyBusy(b: Boolean) {
+        try {
+            onBusyChange(b)
+        } catch (t: Throwable) {
+            // A display hook: the session goes on either way, but say why.
+            onEditError(t)
+        }
+    }
+
+    /**
      * Runs [change] now, or after the running session ends (design D12). The
      * UI, compaction and backups go through here so nothing else writes the
      * store while a session does. [change] runs under this object's monitor
@@ -80,6 +99,7 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
         if (active != null) return false
         active = s
         busy = true
+        notifyBusy(true)
         return true
     }
 
@@ -98,6 +118,7 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
         } finally {
             draining = false
             busy = false
+            notifyBusy(false)
         }
     }
 
@@ -143,6 +164,8 @@ data class SessionResult(
     val restored: Int = 0,
     /** The device's time from its Hello minus the hub's, or null if the device sent none. */
     val deviceClockOffsetMs: Long? = null,
+    /** The pairing the session's TLS handshake used. */
+    val pairingId: RecordId? = null,
 )
 
 /**
@@ -245,7 +268,7 @@ class HubSession internal constructor(private val sync: HubSync, private val tls
 
     private fun finish(ok: Boolean, abort: Int? = null): List<Msg> {
         state = State.Closed
-        result = SessionResult(ok, abort, deviceHello?.copyId, merge.merged, sentCount, merge.conflicts, merge.restored, clockOffset)
+        result = SessionResult(ok, abort, deviceHello?.copyId, merge.merged, sentCount, merge.conflicts, merge.restored, clockOffset, tlsIdentity)
         if (owner) sync.end(this)
         owner = false
         return emptyList()
