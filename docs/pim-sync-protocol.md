@@ -646,6 +646,35 @@ where the sections above are silent. Both implementations follow them.
   the original (at Hello) and a differing entry that is sent (for example one
   relayed by another hub). See design Risks.
 
+**Network and pairing (hub, 2026-12-25).** Readings taken while building the
+hub's listeners (group 8); the device should match them.
+
+- **PairHello with another protocol version:** PairCancel 6 (malformed). A
+  frame that doesn't decode, or a message out of order, is also PairCancel 6.
+- **The hub can't store the pairing** (disk write fails at step 7): it sends
+  PairCancel 1 instead of its PairConfirm; nothing is stored on either side.
+- **A dropped pairing connection** ends pairing on the hub with nothing
+  stored. The hub accepts one pairing connection at a time; a second one is
+  closed at once. The pairing port stays open after a pairing finishes, until
+  the hub's user closes "Pair a device".
+- **Re-pairing:** when the hub stores a new pairing it removes any other
+  pairing with the same device copy ID, as the device does with the hub's.
+- **Keepalive on the pairing port** is ignored by the hub, as by the device.
+- **Pairing frames** longer than 512 bytes are refused (PairCancel 6); the
+  longest real one, PairCommit with a 64-byte name, is 117 bytes. The 10 s
+  per message and 120 s for steps 5-7 are total deadlines, not per read.
+- **Connection limits (hub):** at most 8 connections at once (more are closed
+  at once), and the TLS handshake must finish within 15 s in total.
+- **A bad frame length in a session:** the hub sends Abort 8 and closes.
+- **Discovery kind 1 with more than 255 pairings:** the reply carries the
+  first 255 tags.
+- **Keepalive from the hub** is sent only while it is handling a message (a
+  merge), never while it waits for the device; the 30 s idle timer runs only
+  while it waits.
+- **TLS refusals:** an identity that isn't 32 lowercase hex characters, or
+  names no pairing, fails the handshake (alert `unknown_psk_identity`); a
+  ClientHello without encrypt-then-MAC fails it with `handshake_failure`.
+
 ## Versioning
 
 - **Protocol version** (Hello, discovery, PairHello): both sides must be

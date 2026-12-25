@@ -8,7 +8,7 @@ import org.crosspda.hub.store.KnowledgeVector
 import org.crosspda.hub.store.RecordId
 
 // Session messages and framing (docs/pim-sync-protocol.md, "Framing",
-// "Common encodings" and "Messages"). Pairing messages come with group 8.
+// "Common encodings" and "Messages"), pairing messages included.
 
 const val PROTOCOL_VERSION = 1
 const val FORMAT_VERSION = 1
@@ -65,6 +65,24 @@ sealed class Msg {
 
     data class Abort(val code: Int, val reason: String = "") : Msg()
 
+    /** [nameBytes] are kept as received: the transcript uses the raw bytes. */
+    class PairHello(val protocol: Int, val copyId: CopyId, val nameBytes: ByteArray) : Msg() {
+        constructor(protocol: Int, copyId: CopyId, name: String) : this(protocol, copyId, name.encodeToByteArray())
+        val name: String get() = nameBytes.decodeToString()
+        override fun equals(other: Any?) = other is PairHello && protocol == other.protocol && copyId == other.copyId &&
+            nameBytes.contentEquals(other.nameBytes)
+        override fun hashCode() = copyId.hashCode()
+    }
+    data class PairCommit(val protocol: Int, val copyId: CopyId, val name: String, val commitment: ByteArray) : Msg() {
+        override fun equals(other: Any?) = other is PairCommit && protocol == other.protocol && copyId == other.copyId &&
+            name == other.name && commitment.contentEquals(other.commitment)
+        override fun hashCode() = copyId.hashCode()
+    }
+    class PairKey(val publicKey: ByteArray, val nonce: ByteArray) : Msg()
+    class PairReveal(val publicKey: ByteArray, val nonce: ByteArray) : Msg()
+    class PairConfirm(val hmac: ByteArray) : Msg()
+    data class PairCancel(val reason: Int) : Msg()
+
     companion object {
         const val HELLO = 0x01
         const val BATCH = 0x02
@@ -74,6 +92,12 @@ sealed class Msg {
         const val ID_LIST = 0x06
         const val DONE = 0x07
         const val ABORT = 0x08
+        const val PAIR_HELLO = 0x20
+        const val PAIR_COMMIT = 0x21
+        const val PAIR_KEY = 0x22
+        const val PAIR_REVEAL = 0x23
+        const val PAIR_CONFIRM = 0x24
+        const val PAIR_CANCEL = 0x25
     }
 }
 
@@ -151,6 +175,18 @@ object Frames {
                 Msg.DONE
             }
             is Msg.Abort -> { o.u8(m.code); o.text(m.reason); Msg.ABORT }
+            is Msg.PairHello -> {
+                o.uint(m.protocol.toLong(), 2); o.bytes(m.copyId.bytes()); o.uint(m.nameBytes.size.toLong(), 2); o.bytes(m.nameBytes)
+                Msg.PAIR_HELLO
+            }
+            is Msg.PairCommit -> {
+                o.uint(m.protocol.toLong(), 2); o.bytes(m.copyId.bytes()); o.text(m.name); o.bytes(m.commitment)
+                Msg.PAIR_COMMIT
+            }
+            is Msg.PairKey -> { o.bytes(m.publicKey); o.bytes(m.nonce); Msg.PAIR_KEY }
+            is Msg.PairReveal -> { o.bytes(m.publicKey); o.bytes(m.nonce); Msg.PAIR_REVEAL }
+            is Msg.PairConfirm -> { o.bytes(m.hmac); Msg.PAIR_CONFIRM }
+            is Msg.PairCancel -> { o.u8(m.reason); Msg.PAIR_CANCEL }
         }
         val payload = o.toByteArray()
         val len = 5 + payload.size
@@ -205,27 +241,45 @@ object Frames {
                 Msg.Done(v, r.uint(4), r.uint(4), r.uint(4), r.uint(4), flags)
             }
             Msg.ABORT -> Msg.Abort(r.u8(), r.text())
+            Msg.PAIR_HELLO -> Msg.PairHello(r.uint(2).toInt(), CopyId.of(r.bytes(8), 0), r.bytes(r.uint(2).toInt()))
+            Msg.PAIR_COMMIT -> Msg.PairCommit(r.uint(2).toInt(), CopyId.of(r.bytes(8), 0), r.text(), r.bytes(32))
+            Msg.PAIR_KEY -> Msg.PairKey(r.bytes(32), r.bytes(16))
+            Msg.PAIR_REVEAL -> Msg.PairReveal(r.bytes(32), r.bytes(16))
+            Msg.PAIR_CONFIRM -> Msg.PairConfirm(r.bytes(32))
+            Msg.PAIR_CANCEL -> Msg.PairCancel(r.u8())
             else -> throw ProtocolError("unknown message type")
         }
     }
 }
 
 /** Splits a byte stream into frames. */
-class FrameReader {
-    private var buf = ByteArray(0)
+/** Splits a byte stream into frames; [max] is the largest length accepted (pairing uses less). */
+class FrameReader(private val max: Int = FRAME_MAX) {
+    private var buf = ByteArray(4096)
+    private var start = 0
+    private var end = 0
 
     /** Adds received bytes and returns every complete frame; throws on a bad length. */
-    fun feed(data: ByteArray): List<ByteArray> {
-        buf += data
-        val out = ArrayList<ByteArray>()
-        while (buf.size >= 4) {
-            val len = (buf[0].toLong() and 0xFF) or ((buf[1].toLong() and 0xFF) shl 8) or
-                ((buf[2].toLong() and 0xFF) shl 16) or ((buf[3].toLong() and 0xFF) shl 24)
-            if (len < FRAME_MIN || len > FRAME_MAX) throw ProtocolError("bad length")
-            if (buf.size < len) break
-            out += buf.copyOfRange(0, len.toInt())
-            buf = buf.copyOfRange(len.toInt(), buf.size)
+    fun feed(data: ByteArray, size: Int = data.size): List<ByteArray> {
+        if (end + size > buf.size) {
+            // Move the unread bytes to the front, growing only when they don't fit.
+            val unread = end - start
+            val dest = if (unread + size > buf.size) ByteArray(maxOf(buf.size * 2, unread + size)) else buf
+            buf.copyInto(dest, 0, start, end)
+            buf = dest; start = 0; end = unread
         }
+        data.copyInto(buf, end, 0, size)
+        end += size
+        val out = ArrayList<ByteArray>()
+        while (end - start >= 4) {
+            val len = (buf[start].toLong() and 0xFF) or ((buf[start + 1].toLong() and 0xFF) shl 8) or
+                ((buf[start + 2].toLong() and 0xFF) shl 16) or ((buf[start + 3].toLong() and 0xFF) shl 24)
+            if (len < FRAME_MIN || len > max) throw ProtocolError("bad length")
+            if (end - start < len) break
+            out += buf.copyOfRange(start, start + len.toInt())
+            start += len.toInt()
+        }
+        if (start == end) { start = 0; end = 0 }
         return out
     }
 }

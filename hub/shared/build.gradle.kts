@@ -8,6 +8,11 @@ kotlin {
     // androidTarget() comes with the Android app (design D1, D18).
 
     sourceSets {
+        jvmMain.dependencies {
+            // TLS 1.2 ECDHE-PSK and X25519 (the JDK has no PSK suites); pinned in the version catalog.
+            implementation(libs.bouncycastle.prov)
+            implementation(libs.bouncycastle.tls)
+        }
         jvmTest.dependencies {
             implementation(kotlin("test"))
             implementation(libs.kotlinx.serialization.json)

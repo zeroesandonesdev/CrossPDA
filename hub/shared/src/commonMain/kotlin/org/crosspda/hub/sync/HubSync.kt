@@ -138,16 +138,16 @@ data class SessionResult(
 /**
  * The hub's side of one session (docs/pim-sync-protocol.md, "Session"), with
  * no transport: feed each received message to [receive] and send what it
- * returns, in order. After [closed] the connection is closed. Every entry
- * point is synchronised, so the network code may call [keepaliveIfIdle] and
- * [idleExpired] from a timer thread while another thread feeds [receive]
- * (a Keepalive then waits for the message being handled). An exception while
- * handling a message ends the session with Abort 6 and releases the lock.
+ * returns, in order. After [closed] the connection is closed. [receive] and
+ * [connectionLost] are synchronised; [keepaliveIfIdle] and [idleExpired] take
+ * no lock, so a timer thread can send a Keepalive while [receive] is busy
+ * merging (the caller serialises writes to the connection). An exception
+ * while handling a message ends the session with Abort 6 and releases the lock.
  */
 class HubSession internal constructor(private val sync: HubSync, private val tlsIdentity: RecordId) {
     private enum class State { AwaitHello, Receiving, Sending, AwaitDone, Closed }
 
-    private var state = State.AwaitHello
+    @Volatile private var state = State.AwaitHello
     private var owner = false
     private var pairing: Pairing? = null
     private var deviceHello: Msg.Hello? = null
@@ -210,6 +210,11 @@ class HubSession internal constructor(private val sync: HubSync, private val tls
         }
     }
 
+    /** The byte stream broke the framing (a bad length): Abort 8, as a frame to send before closing. */
+    @Synchronized
+    fun streamError(reason: String): List<ByteArray> =
+        if (closed) emptyList() else abort(ABORT_PROTOCOL_ERROR, reason).map { Frames.encode(it) }
+
     /** The connection dropped or timed out: nothing more is sent; what was acked stays. */
     @Synchronized
     fun connectionLost() {
@@ -217,11 +222,9 @@ class HubSession internal constructor(private val sync: HubSync, private val tls
     }
 
     /** True once the device has sent nothing for 30 s (the caller then closes the connection). */
-    @Synchronized
     fun idleExpired(nowMs: Long): Boolean = !closed && nowMs - lastReceived > IDLE_TIMEOUT_MS
 
     /** A Keepalive frame if the hub is busy and has sent nothing for 10 s. */
-    @Synchronized
     fun keepaliveIfIdle(nowMs: Long): ByteArray? {
         if (closed || nowMs - lastSent < KEEPALIVE_AFTER_MS) return null
         lastSent = nowMs
