@@ -2,6 +2,10 @@
 // "The store is backed up before an update" (task 7.4, design D14).
 #include <gtest/gtest.h>
 
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
+
 #include "StoreFixture.h"
 
 namespace {
@@ -512,4 +516,29 @@ TEST(Backup, LeftoverMarkerDoesNotDropARestoredStore) {
   EXPECT_NE(s.store.summary(after), nullptr);
   EXPECT_EQ(s.store.itemsWithRole(pim::kRoleNote).size(), 2u);
   EXPECT_FALSE(d.card.exists("/CrossPDA/restore.pending"));
+}
+
+// hub-sync task 4.6: a backup the firmware writes of the shared `basic` store
+// is test/pim_fixtures/backup/device-basic.log, which the desktop restores in
+// both modes (RestoreTest.kt). PIM_FIXTURES_REGENERATE=1 rewrites it.
+TEST(Backup, SharedDeviceBackupFixture) {
+  const std::string dir = PIM_FIXTURES_DIR;
+  std::ifstream logIn(dir + "/logs/basic.log", std::ios::binary);
+  std::vector<uint8_t> log((std::istreambuf_iterator<char>(logIn)), std::istreambuf_iterator<char>());
+  ASSERT_FALSE(log.empty());
+  Device d;
+  ASSERT_TRUE(d.card.makeDirs("/CrossPDA"));
+  d.card.putFile("/CrossPDA/records-1.log", log);
+  d.clock.now = 1799323200000;  // 2027-01-07 12:00 UTC
+  Device::Session s(d);
+  ASSERT_TRUE(s.store.backupNow(20270107, kNoon));
+  const std::vector<uint8_t>& written = d.card.contents("/CrossPDA/backups/2027-01-07-120000.log");
+  const std::string path = dir + "/backup/device-basic.log";
+  if (std::getenv("PIM_FIXTURES_REGENERATE") != nullptr)
+    std::ofstream(path, std::ios::binary)
+        .write(reinterpret_cast<const char*>(written.data()), static_cast<std::streamsize>(written.size()));
+  std::ifstream in(path, std::ios::binary);
+  ASSERT_TRUE(in.good()) << path << " missing; run with PIM_FIXTURES_REGENERATE=1";
+  const std::vector<uint8_t> stored((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  EXPECT_TRUE(stored == written) << "the firmware's backup of basic.log changed; regenerate after review";
 }

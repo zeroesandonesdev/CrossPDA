@@ -167,10 +167,26 @@ The test fails when a transcript differs; after a deliberate change, rewrite
 them with `PIM_SYNC_WRITE_TRANSCRIPTS=1 build/test/pim_sync/PimSyncTest` and
 review the diff.
 
-## `sync-file/hub-written.log`
+## `sync-file/`
 
-A sync file (`docs/pim-record-format.md`, *Sync file*) written by the Kotlin
-store: two pairings, one removed again, and a knowledge vector. The Kotlin
-test `hub/shared/src/jvmTest/.../SyncFileTest.kt` reads it, and the C++ sync
-file reader is to read it too (hub-sync task 4.6). Rewrite it with
-`PIM_FIXTURES_REGENERATE=1 ./gradlew :shared:jvmTest` in `hub/`.
+Sync files (`docs/pim-record-format.md`, *Sync file*) for hub-sync task 4.6;
+each side reads the other's:
+
+- `hub-written.log`: written by the Kotlin store: two pairings, one removed
+  again, and a knowledge vector. Read by the Kotlin
+  `hub/shared/src/jvmTest/.../SyncFileTest.kt` and the C++
+  `SyncPeers.SharedSyncFileFixtures` (`test/pim_store/SyncTest.cpp`). The
+  Kotlin test fails if the writer's bytes change; rewrite it with `PIM_FIXTURES_REGENERATE=1 ./gradlew :shared:jvmTest` in `hub/`.
+- `device-written.log`: written by the C++ `SyncPeers` (same test): a pairing
+  with every field, a second one removed again, and a vector. Read by
+  `SyncFileTest.cppWrittenSyncFileReads`. The C++ test fails if the writer's
+  bytes change; rewrite it with `PIM_FIXTURES_REGENERATE=1
+  build/test/pim_store/PimStoreTest --gtest_filter=SyncPeers.*`.
+
+## `backup/device-basic.log`
+
+The firmware's backup of `logs/basic.log` (`Backup.SharedDeviceBackupFixture`
+in `test/pim_store/BackupTest.cpp`, which fails if the bytes change). The
+desktop restores it in both modes (`RestoreTest.kt`). Rewrite it with
+`PIM_FIXTURES_REGENERATE=1 build/test/pim_store/PimStoreTest
+--gtest_filter=Backup.*`.

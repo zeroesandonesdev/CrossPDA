@@ -920,6 +920,75 @@ TEST(SyncPeers, UnreadableSizeKeepsTheFile) {
   EXPECT_EQ(s.store.syncPeers().pairings().size(), 1u);
 }
 
+// Task 4.6: the device writes test/pim_fixtures/sync-file/device-written.log
+// (the Kotlin SyncFileTest reads it) and reads the Kotlin-written
+// hub-written.log. PIM_FIXTURES_REGENERATE=1 rewrites device-written.log.
+TEST(SyncPeers, SharedSyncFileFixtures) {
+  const std::string deviceFile = kDir + "/sync-file/device-written.log";
+  {
+    MemoryFileSystem card;
+    SetClock wall;
+    wall.now = kT0;
+    pim::VersionClock clock(wall);
+    pim::SyncPeers peers(card, clock, "/CrossPDA");
+    ASSERT_TRUE(card.makeDirs("/CrossPDA"));
+    ASSERT_TRUE(peers.open(kDev));
+    pim::Pairing hub = pairing(1, kHub);
+    pim::vectorRaise(hub.peerVector, kHub, version(9));
+    pim::vectorRaise(hub.peerVector, kDev, version(5));
+    ASSERT_TRUE(peers.savePairing(hub));
+    ASSERT_TRUE(peers.savePairing(pairing(2, kPhone)));
+    ASSERT_TRUE(peers.removePairing(pairing(2, kPhone).id));
+    KnowledgeVector v;
+    pim::vectorRaise(v, kHub, version(9));
+    pim::vectorRaise(v, kPhone, version(4, 2));
+    ASSERT_TRUE(peers.saveVector(v));
+    const std::vector<uint8_t>& written = card.contents("/CrossPDA/sync-peers-1.log");
+    if (std::getenv("PIM_FIXTURES_REGENERATE") != nullptr)
+      std::ofstream(deviceFile, std::ios::binary)
+          .write(reinterpret_cast<const char*>(written.data()), static_cast<std::streamsize>(written.size()));
+    std::ifstream in(deviceFile, std::ios::binary);
+    ASSERT_TRUE(in.good()) << deviceFile << " missing; run with PIM_FIXTURES_REGENERATE=1";
+    const std::vector<uint8_t> stored((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(hex(stored.data(), stored.size()), hex(written.data(), written.size()))
+        << "the C++ sync file writer changed; regenerate only after a deliberate format change";
+  }
+
+  std::ifstream in(kDir + "/sync-file/hub-written.log", std::ios::binary);
+  std::vector<uint8_t> hubFile((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  ASSERT_FALSE(hubFile.empty());
+  MemoryFileSystem card;
+  ASSERT_TRUE(card.makeDirs("/CrossPDA"));
+  card.putFile("/CrossPDA/sync-peers-1.log", hubFile);
+  SetClock wall;
+  pim::VersionClock clock(wall);
+  pim::SyncPeers peers(card, clock, "/CrossPDA");
+  ASSERT_TRUE(peers.open(kHub));
+  EXPECT_EQ(peers.generation(), 1u);
+  ASSERT_EQ(peers.pairings().size(), 1u);  // "X4 Pro 1" was removed again
+  const pim::Pairing& p = peers.pairings()[0];
+  RecordId id;
+  for (uint8_t i = 0; i < 16; ++i) id[i] = static_cast<uint8_t>(2 + i);
+  EXPECT_EQ(p.id, id);
+  for (uint8_t b : p.key) EXPECT_EQ(b, 2);
+  EXPECT_EQ(p.peer, kDev);
+  EXPECT_EQ(p.name, "X4 Pro 2");
+  EXPECT_EQ(p.address, "192.168.1.20:47321");
+  EXPECT_TRUE(p.areas.empty());
+  EXPECT_EQ(p.lastSession, 0);
+  EXPECT_EQ(p.peerOwnHighest, 0u);
+  ASSERT_EQ(p.peerVector.size(), 1u);
+  EXPECT_EQ(pim::vectorGet(p.peerVector, kDev), 1002u);
+  ASSERT_EQ(peers.vector().size(), 2u);
+  EXPECT_EQ(pim::vectorGet(peers.vector(), kDev), 117841173413888000u);
+  EXPECT_EQ(pim::vectorGet(peers.vector(), kPhone), 117841174265856000u);
+  // It stays writable: a save appends to the Kotlin-written generation.
+  ASSERT_TRUE(peers.savePairing(pairing(3, kDev)));
+  pim::SyncPeers again(card, clock, "/CrossPDA");
+  ASSERT_TRUE(again.open(kHub));
+  EXPECT_EQ(again.pairings().size(), 2u);
+}
+
 // A PIN older firmware set in area 7 after area 13 was written (a downgrade
 // and back) is newer, so it replaces area 13's; an older one is dropped.
 TEST(Pin, NewerAreaSevenPinReplacesAreaThirteen) {

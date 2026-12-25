@@ -36,11 +36,8 @@ class RestoreTest {
 
     @Test
     fun aDeviceBackupRestoresOnTheDesktopInBothModes() {
-        // A store made by the C++ firmware (the shared fixture), backed up.
-        val device = TestStore.withLog(fixture("logs/basic.log").readBytes(), loadTime)
-        device.open()
-        assertTrue(device.store.log.writeBackup("/CrossPDA/backups/device.log"))
-        val backup = device.files.files["/CrossPDA/backups/device.log"]!!
+        // A backup the C++ firmware wrote of the shared `basic` store (Backup.SharedDeviceBackupFixture).
+        val backup = fixture("backup/device-basic.log").readBytes()
         val noteId = RecordId.parse("4a281c9e93f6a1f4b4db3284c009ef04")!!
         val taskId = RecordId.parse("7d3dba489c44dcceaaea756dc3f90117")!!
 
