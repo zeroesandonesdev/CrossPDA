@@ -32,7 +32,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -72,8 +74,19 @@ fun HubApp(model: AppModel, syncPage: @Composable () -> Unit) {
     // The model's first read, once the window is composed and Compose listens for changes
     // (AppModel doesn't read on creation: a publish before that can be missed for good).
     LaunchedEffect(model) { model.reload() }
+    var pinDialog by remember { mutableStateOf<PinDialog?>(null) }
+    // Hiding private items clears the clipboard if it still holds a private item's text Copy put
+    // there (the device clears its clipboard on hide, PimService::setPrivateShown).
+    val clipboard = LocalClipboardManager.current
+    LaunchedEffect(model.privateShown) {
+        if (!model.privateShown) {
+            val text = model.takePrivateCopy()
+            if (text != null && clipboard.getText()?.text == text) clipboard.setText(AnnotatedString(""))
+        }
+    }
+    Box(Modifier.fillMaxSize()) {
     Row(Modifier.fillMaxSize().background(p.background)) {
-        Sidebar(model)
+        Sidebar(model) { pinDialog = it }
         if (model.section == Section.Sync) {
             Box(Modifier.fillMaxSize().padding(16.dp)) { syncPage() }
         } else {
@@ -89,10 +102,12 @@ fun HubApp(model: AppModel, syncPage: @Composable () -> Unit) {
             }
         }
     }
+    pinDialog?.let { d -> PinDialogBox(model, d, switchTo = { pinDialog = it }, close = { pinDialog = null }) }
+    }
 }
 
 @Composable
-private fun Sidebar(model: AppModel) {
+private fun Sidebar(model: AppModel, openPin: (PinDialog) -> Unit) {
     Column(Modifier.width(200.dp).fillMaxHeight().background(LocalPalette.current.sidebar).padding(8.dp).verticalScroll(rememberScrollState())) {
         for (s in Section.entries) {
             Line(s.label, selected = model.section == s && model.notebook == null, bold = true, tag = "section-${s.name}") { model.show(s) }
@@ -107,6 +122,8 @@ private fun Sidebar(model: AppModel) {
             }
             if (s == Section.Contacts) Spacer(Modifier.height(12.dp))
         }
+        Spacer(Modifier.height(12.dp))
+        PrivacyRows(model, openPin)
         if (model.syncRunning) {
             Spacer(Modifier.height(12.dp))
             Label("Sync running: editing waits", 12, LocalPalette.current.secondary)

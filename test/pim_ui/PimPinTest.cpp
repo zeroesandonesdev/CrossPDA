@@ -3,8 +3,12 @@
 #include <PimWakeLock.h>
 #include <gtest/gtest.h>
 
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <vector>
 
 #include "../pim_store/StoreFixture.h"
 
@@ -430,4 +434,49 @@ TEST(PimPin, UnreadableAreaThirteenPinStillCounts) {
   ASSERT_TRUE(s.store.readSettings(kAreaSharedSecurity, fields));
   ASSERT_EQ(fields.size(), 1u);
   EXPECT_EQ(fields[0].value, (PVector<uint8_t>{1, 2, 3}));
+}
+
+// hub-sync 9.5: the hub reads a PIN set here and this reads one set on the
+// hub. pin/device-pin.bin is area 13's field for "2580" as saveTyping writes
+// it (fails if those bytes change; PIM_FIXTURES_REGENERATE=1 rewrites it);
+// pin/hub-pin.bin is the hub's for "1357" (hub PinTest). Real iteration count.
+TEST(PimPin, SharedPinFixtures) {
+  const std::string dir = std::string(PIM_FIXTURES_DIR) + "/pin";
+  {
+    store_test::Device device;
+    store_test::Device::Session s(device);
+    TypingSettings typing;
+    ASSERT_TRUE(makePinHash("2580", 4, kSalt, typing.pin));
+    ASSERT_TRUE(saveTyping(s.store, typing));
+    PVector<RawField> fields;
+    ASSERT_TRUE(s.store.readSettings(kAreaSharedSecurity, fields));
+    ASSERT_EQ(fields.size(), 1u);
+    const std::vector<uint8_t> written(fields[0].value.begin(), fields[0].value.end());
+    const std::string path = dir + "/device-pin.bin";
+    if (std::getenv("PIM_FIXTURES_REGENERATE") != nullptr) {
+      std::ofstream(path, std::ios::binary)
+          .write(reinterpret_cast<const char*>(written.data()), static_cast<std::streamsize>(written.size()));
+    }
+    std::ifstream in(path, std::ios::binary);
+    ASSERT_TRUE(in.good()) << path << " missing; run with PIM_FIXTURES_REGENERATE=1";
+    const std::vector<uint8_t> stored((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    EXPECT_EQ(hex(stored.data(), stored.size()), hex(written.data(), written.size()))
+        << "the device's PIN form changed; regenerate only after a deliberate change";
+  }
+
+  std::ifstream in(dir + "/hub-pin.bin", std::ios::binary);
+  ASSERT_TRUE(in.good());
+  const std::vector<uint8_t> hubPin((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  PVector<RawField> fields(1);
+  fields[0].tag = 1;
+  fields[0].value.assign(hubPin.begin(), hubPin.end());
+  ASSERT_TRUE(s.store.writeSettings(kAreaSharedSecurity, fields));
+  const TypingSettings typing = loadSettings(s.store).typing;
+  ASSERT_TRUE(typing.hasPin());
+  EXPECT_FALSE(typing.pinUnreadable());
+  EXPECT_EQ(typing.pin.iterations, kPinIterations);
+  EXPECT_TRUE(checkPin(typing.pin, "1357", 4));
+  EXPECT_FALSE(checkPin(typing.pin, "1358", 4));
 }

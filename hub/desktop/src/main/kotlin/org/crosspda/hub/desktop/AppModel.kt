@@ -8,6 +8,7 @@ import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.ItemError
 import org.crosspda.hub.store.LabelledText
 import org.crosspda.hub.store.LinkType
+import org.crosspda.hub.store.Pin
 import org.crosspda.hub.store.PimStore
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.RepeatRule
@@ -65,8 +66,14 @@ class AppModel(
     private val nowMs: () -> Long = System::currentTimeMillis,
     /** This PC's time zone: events with a zone are shown in it (fixed in tests). */
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** A clock that never goes back (ms), for the wait after wrong PIN tries. */
+    private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
+    /** Where the wrong PIN tries are kept across restarts (the device keeps them in RTC memory); null: not kept. */
+    private val pinWaitFile: java.io.File? = null,
 ) : AutoCloseable {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "hub-store").apply { isDaemon = true } }
+    /** Salt for new PINs. */
+    private val random = java.security.SecureRandom()
 
     /** What the user asked to see; set on [worker], or by an edit a session queued. */
     private var wantSection = Section.Notes
@@ -82,6 +89,22 @@ class AppModel(
     @Volatile private var wantSearch: LinkSearch? = null
     /** An item just made private while private items are hidden: it stays open until another is opened (PimRecordSettings.cpp togglePrivateItem). */
     @Volatile private var keptOpen: RecordId? = null
+    /**
+     * The PIN fields the PIN was entered for (task 9.5). Private items show while the store still
+     * holds exactly these: any change, by a sync or here, hides them again, as the device's
+     * applyReceived and setPin do (design D13). Set and read on [worker].
+     */
+    private var unlockedFor: List<ByteArray>? = null
+    /** Wrong PIN tries in a row, and when their wait ends on [monoMs]; on [worker], loaded from [pinWaitFile] first. */
+    private var pinFailures = 0
+    private var pinWaitUntil = 0L
+    private var pinWaitLoaded = false
+    /** Private items were shown at the last read: hiding them closes any private item left open. */
+    private var shownBefore = true
+    /** Text Copy put on the clipboard from a private item; cleared from the clipboard when they're hidden. */
+    @Volatile private var privateCopy: String? = null
+    /** Runs after a PIN is checked and before it is acted on (tests: a sync changing the PIN meanwhile). */
+    internal var afterPinCheck: () -> Unit = {}
     /** The item open when [parentOffer] was made; the offer goes when another is opened. */
     @Volatile private var offerShownWith: RecordId? = null
 
@@ -127,6 +150,15 @@ class AppModel(
         private set
     /** The selected task repeats (its rule reads and it has a start), as the device's repeat index. */
     var selectedRepeats by mutableStateOf(false)
+        private set
+    /** A PIN is set (on any copy: area 13 is shared). */
+    var pinSet by mutableStateOf(false)
+        private set
+    /** The PIN is set but can't be read: it matches nothing, and is changed or removed without it. */
+    var pinUnreadable by mutableStateOf(false)
+        private set
+    /** Private items are shown: no PIN, or the PIN was entered for the PIN the store holds. */
+    var privateShown by mutableStateOf(true)
         private set
     /** The selected item is private (its own flag or its series'). */
     var selectedPrivate by mutableStateOf(false)
@@ -245,6 +277,149 @@ class AppModel(
     fun queuedEditFailed(e: Throwable) {
         logError("Queued edit failed", e)
         Snapshot.withMutableSnapshot { editError = "Edit not saved: ${e.message ?: e}" }
+    }
+
+    // --- The PIN (task 9.5) ---
+
+    /**
+     * Shows private items if [pin] is right (PimScreen::togglePrivate). Wrong tries count as on the
+     * device: [Pin.FREE_TRIES] free, then a growing wait during which nothing is checked. They
+     * show for the PIN that was checked: if a sync changes it meanwhile, they stay hidden.
+     */
+    fun showPrivate(pin: String, done: (PinResult) -> Unit) = post {
+        val (result, checked) = enterPin(pin)
+        afterPinCheck()
+        val changed = result == PinResult.Ok && !samePins(checked, synchronized(lock) { store.pinValues() })
+        if (result == PinResult.Ok && !changed) unlockedFor = checked.takeIf { it.isNotEmpty() }
+        deliver(done, if (changed) PinResult.Changed else result)
+    }
+
+    /** Hides private items again (with a PIN set; without one they always show) and closes any left open. */
+    fun hidePrivate() = post {
+        unlockedFor = null
+        keptOpen = null
+    }
+
+    /**
+     * Sets a new PIN, or changes it ([current] needed unless the stored one is unreadable, as on the
+     * device). The new PIN hides private items until it is entered, here and, after a sync, on every
+     * paired copy (design D13). Refused if the PIN changed on another copy since it was checked.
+     */
+    fun setPin(current: String?, new: String, confirm: String, done: (PinResult) -> Unit) = post {
+        if (!Pin.valid(new)) return@post deliver(done, PinResult.Invalid)
+        if (new != confirm) return@post deliver(done, PinResult.Differ)
+        val (check, checked) = currentPinOk(current)
+        if (check != PinResult.Ok) return@post deliver(done, check)
+        val salt = ByteArray(Pin.SALT_SIZE).also { random.nextBytes(it) }
+        val stored = Pin.make(new, salt) ?: return@post deliver(done, PinResult.NotSaved)
+        afterPinCheck()
+        writePin(checked, stored, done)
+    }
+
+    /** Removes the PIN ([current] needed unless the stored one is unreadable); private items then show everywhere. */
+    fun removePin(current: String?, done: (PinResult) -> Unit) = post {
+        val (check, checked) = currentPinOk(current)
+        if (check != PinResult.Ok) return@post deliver(done, check)
+        afterPinCheck()
+        writePin(checked, null, done)
+    }
+
+    /** Shows [text] in the sidebar's message line (where unsaved edits are reported). */
+    fun notice(text: String) {
+        Snapshot.withMutableSnapshot { editError = text }
+    }
+
+    /** Remembers text Copy put on the clipboard if it came from a private item. */
+    fun copied(text: String, fromPrivate: Boolean) {
+        privateCopy = if (fromPrivate) text else null
+    }
+
+    /** The private text Copy left on the clipboard, once private items are hidden (then forgotten). */
+    fun takePrivateCopy(): String? = privateCopy.also { privateCopy = null }
+
+    private fun pinWaitLeft(): Long {
+        loadPinWait()
+        return (pinWaitUntil - monoMs()).coerceAtLeast(0)
+    }
+
+    /** Checks [pin] against the stored PIN, counting wrong tries; on [worker]. Returns the PIN fields checked. */
+    private fun enterPin(pin: String): Pair<PinResult, List<ByteArray>> {
+        val pins = synchronized(lock) { store.pinValues() }
+        if (pinWaitLeft() > 0) return PinResult.Wait to pins
+        if (pins.isEmpty()) return PinResult.Ok to pins
+        // The hash takes a while: outside the lock, so a sync isn't held up.
+        if (Pin.check(pins, pin)) {
+            if (pinFailures != 0) savePinWait(0)
+            return PinResult.Ok to pins
+        }
+        savePinWait(if (pinFailures < Int.MAX_VALUE) pinFailures + 1 else pinFailures)
+        return PinResult.Wrong to pins
+    }
+
+    private fun currentPinOk(current: String?): Pair<PinResult, List<ByteArray>> {
+        val pins = synchronized(lock) { store.pinValues() }
+        if (pins.isEmpty() || pins.none { Pin.iterations(it) != 0 }) return PinResult.Ok to pins // none, or unreadable
+        return enterPin(current.orEmpty())
+    }
+
+    /** Writes [stored] (null: remove) if the store still holds [checked], the PIN the user just proved. */
+    private fun writePin(checked: List<ByteArray>, stored: ByteArray?, done: (PinResult) -> Unit) {
+        var outcome = PinResult.NotSaved
+        edit(if (stored == null) "PIN removal" else "PIN", { why ->
+            done(if (why == null) outcome else if (outcome == PinResult.Changed) PinResult.Changed else PinResult.NotSaved)
+        }) { st ->
+            if (!samePins(st.pinValues(), checked)) {
+                outcome = PinResult.Changed
+                throw Refused("the PIN changed on another copy")
+            }
+            when (st.savePin(stored)) {
+                PimStore.PinSave.Saved -> { outcome = PinResult.Ok; true }
+                PimStore.PinSave.SavedOldCopyLeft -> { outcome = PinResult.SavedOldCopyLeft; true }
+                PimStore.PinSave.NotSaved -> false
+            }
+        }
+    }
+
+    /** Reads the wrong tries kept by an earlier run (PimPin pinWaitAfterSleep: an unknown or backward clock keeps the whole wait). */
+    private fun loadPinWait() {
+        if (pinWaitLoaded) return
+        pinWaitLoaded = true
+        val parts = try {
+            pinWaitFile?.takeIf { it.exists() }?.readText()?.trim()?.split(' ')?.mapNotNull { it.toLongOrNull() }
+        } catch (e: Exception) {
+            logError("PIN wait not read", e)
+            null
+        } ?: return
+        if (parts.size != 3) return
+        val (failures, savedAt, left) = parts
+        val now = nowMs()
+        val waitLeft = if (savedAt <= 0 || now <= 0 || now < savedAt) left else (left - (now - savedAt)).coerceAtLeast(0)
+        pinFailures = failures.coerceIn(0, Int.MAX_VALUE.toLong()).toInt()
+        pinWaitUntil = monoMs() + waitLeft.coerceIn(0, Pin.waitMs(Int.MAX_VALUE))
+    }
+
+    /** Records [failures] wrong tries in a row, the wait starting now, and keeps them in [pinWaitFile]. */
+    private fun savePinWait(failures: Int) {
+        pinFailures = failures
+        val wait = Pin.waitMs(failures)
+        pinWaitUntil = monoMs() + wait
+        val file = pinWaitFile ?: return
+        try {
+            val tmp = java.io.File(file.path + ".tmp")
+            tmp.writeText("$failures ${nowMs()} $wait")
+            java.nio.file.Files.move(tmp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+        } catch (e: Exception) {
+            logError("PIN wait not kept", e)
+        }
+    }
+
+    /** Hands [result] to [done] after this task's publish, so the window already shows its effect. */
+    private fun deliver(done: (PinResult) -> Unit, result: PinResult) {
+        try {
+            worker.execute { done(result) }
+        } catch (_: RejectedExecutionException) {
+            done(result)
+        }
     }
 
     // --- Edits (task 9.2) ---
@@ -943,6 +1118,7 @@ class AppModel(
         val occurrence: Int, val seriesOf: RecordId, val customLabels: List<String>,
         val linked: List<LinkedRow>, val tags: List<TagRow>, val tagNames: List<String>,
         val search: LinkSearch?, val hits: List<LinkedRow>,
+        val pinSet: Boolean, val pinUnreadable: Boolean, val privateShown: Boolean,
     )
 
     private fun publish() {
@@ -983,13 +1159,23 @@ class AppModel(
             tagNames = v.tagNames
             linkSearch = v.search
             linkHits = v.hits
+            pinSet = v.pinSet
+            pinUnreadable = v.pinUnreadable
+            privateShown = v.privateShown
         }
     }
 
     private fun read(): View {
-        // No PIN: private items are shown, as on the device (PimService::setPrivateShown). Entering
-        // the PIN to show them when one is set is task 9.5.
-        store.privateShown = store.pin() == null
+        // No PIN: private items are shown, as on the device (PimService::setPrivateShown). With one,
+        // only after it was entered for the very PIN the store holds now.
+        val pins = store.pinValues()
+        val shownNow = pins.isEmpty() || unlockedFor?.let { samePins(it, pins) } == true
+        if (!shownNow || pins.isEmpty()) unlockedFor = null
+        // Hidden again (by hand or by a new PIN): a private item left open closes too. An item just
+        // made private while they're hidden still stays open (keptOpen set after this read).
+        if (shownBefore && !shownNow) keptOpen = null
+        shownBefore = shownNow
+        store.privateShown = shownNow
         val s = wantSection
         val nb = wantNotebook?.takeIf { store.notebook(it) != null && (s == Section.Notes || s == Section.Tasks) }
         val list = if (s.role == 0 || s == Section.Calendar) emptyList() else {
@@ -1041,6 +1227,7 @@ class AppModel(
                 val ids = if (q.query.isBlank()) linkableItems(store, q.forId, q.role) else linkableMatches(store, q.forId, q.query, q.role)
                 ids.mapNotNull { store.item(it) }.map { LinkedRow(it.id, displayTitle(it), mainRole(it.roles)) }
             }.orEmpty(),
+            pins.isNotEmpty(), pins.isNotEmpty() && pins.none { Pin.iterations(it) != 0 }, shownNow,
         )
     }
 
@@ -1151,3 +1338,10 @@ enum class ContactText(val label: String, val isName: Boolean, val get: (Item) -
 
 /** The link search: what it links to [forId], its text, its tab's role, and for Edit link the item it replaces. */
 data class LinkSearch(val forId: RecordId, val query: String, val role: Int, val replacing: RecordId? = null)
+
+/** What a PIN action did. */
+enum class PinResult { Ok, Wrong, Wait, Invalid, Differ, NotSaved, Changed, SavedOldCopyLeft }
+
+/** The same PIN fields, byte for byte, in the same order. */
+private fun samePins(a: List<ByteArray>, b: List<ByteArray>): Boolean =
+    a.size == b.size && a.indices.all { a[it].contentEquals(b[it]) }

@@ -190,3 +190,19 @@ in `test/pim_store/BackupTest.cpp`, which fails if the bytes change). The
 desktop restores it in both modes (`RestoreTest.kt`). Rewrite it with
 `PIM_FIXTURES_REGENERATE=1 build/test/pim_store/PimStoreTest
 --gtest_filter=Backup.*`.
+
+## `pin/`
+
+The organiser PIN in its stored form (area 13 tag 1: iterations u32 LE, 16
+salt bytes, 32 hash bytes; PBKDF2-HMAC-SHA256, 10,000 iterations, salt 1-16).
+
+- `device-pin.bin`: "2580" as the firmware's `saveTyping` writes it
+  (`PimPin.SharedPinFixtures` in `test/pim_ui/PimPinTest.cpp`, which fails if
+  the bytes change). The hub's `PinTest.pinsCrossReadWithTheDevice` checks it.
+- `hub-pin.bin`: "1357" as the hub makes it (same Kotlin test, which fails if
+  the bytes change); the same C++ test checks it.
+
+Neither test creates a missing file. Rewrite them with
+`PIM_FIXTURES_REGENERATE=1 build/test/pim_ui/PimUiTest
+--gtest_filter=PimPin.SharedPinFixtures` and
+`PIM_FIXTURES_REGENERATE=1 ./gradlew :shared:jvmTest` in `hub/`.

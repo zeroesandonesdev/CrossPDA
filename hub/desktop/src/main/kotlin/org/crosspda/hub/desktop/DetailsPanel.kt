@@ -54,7 +54,9 @@ fun DetailsPanel(model: AppModel, item: Item, canEdit: Boolean) = key(item.id) {
         var copied by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ActionButton("Copy", "copy") {
-                clipboard.setText(AnnotatedString(itemCopyText(item)))
+                val text = itemCopyText(item)
+                clipboard.setText(AnnotatedString(text))
+                model.copied(text, model.selectedPrivate)
                 copied = true
             }
             if (copied) Label("Copied", 12, p.faint)

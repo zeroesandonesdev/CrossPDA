@@ -13,6 +13,7 @@ FetchContent_MakeAvailable(arduinojson)
 target_include_directories(PimUiTest SYSTEM PRIVATE ${arduinojson_SOURCE_DIR}/src)
 # CROSSPDA_DEV_WEATHER: shiftForecastToDate is built only with it.
 target_compile_definitions(PimUiTest PRIVATE PIM_WEATHER_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/weather"
+  PIM_FIXTURES_DIR="${REPO_ROOT}/test/pim_fixtures"
   PIM_IMPORT_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/import"
   PIM_TIMEZONES_SOURCE="${REPO_ROOT}/src/util/Timezones.cpp"
   CROSSPDA_DEV_WEATHER=1)

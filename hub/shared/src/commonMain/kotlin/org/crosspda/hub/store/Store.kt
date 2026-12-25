@@ -499,15 +499,39 @@ class PimStore(
     }
 
     /**
-     * Sets or removes ([pin] null) the PIN: writes area 13 and drops area 7's
-     * copy. The hub calls this only when its user changes the PIN (design D13).
+     * Every stored PIN field, in stored order, from the same place as [pin]:
+     * empty means no PIN. An unreadable one still counts as a PIN that
+     * matches nothing (device `TypingSettings::hasPin`); see [Pin.check].
      */
-    fun setPin(pin: ByteArray?): Boolean {
-        if (!writeSettings(SettingsArea.SHARED_SECURITY, listOfNotNull(pin?.let { Field(1, it) }))) return false
-        val security = readSettings(SettingsArea.SECURITY) ?: return true
-        if (security.none { it.tag == 4 }) return true
-        return writeSettings(SettingsArea.SECURITY, security.filter { it.tag != 4 })
+    fun pinValues(): List<ByteArray> {
+        readSettings(SettingsArea.SHARED_SECURITY)?.let { s -> return s.filter { it.tag == 1 }.map { it.value } }
+        return readSettings(SettingsArea.SECURITY)?.filter { it.tag == 4 }?.map { it.value }.orEmpty()
     }
+
+    /** What [savePin] did. */
+    enum class PinSave { Saved, SavedOldCopyLeft, NotSaved }
+
+    /**
+     * Sets or removes ([pin] null) the PIN: writes area 13, keeping its other
+     * fields (device `saveTyping`, PimSettings.cpp), then drops area 7's old
+     * copy. [PinSave.SavedOldCopyLeft]: the new PIN counts (area 13 wins) but
+     * area 7's copy couldn't be dropped. The hub calls this only when its user
+     * changes the PIN (design D13).
+     */
+    fun savePin(pin: ByteArray?): PinSave {
+        val current = readSettings(SettingsArea.SHARED_SECURITY)
+        val wanted = current.orEmpty().filter { it.tag != 1 }.toMutableList()
+        if (pin != null) wanted.add(0, Field(1, pin)) // the readable one first; writeSettings keeps tag order
+        val same = current != null && current.size == wanted.size &&
+            current.sortedBy { it.tag }.zip(wanted.sortedBy { it.tag }).all { (a, b) -> a.tag == b.tag && a.value.contentEquals(b.value) }
+        if (!same && !writeSettings(SettingsArea.SHARED_SECURITY, wanted)) return PinSave.NotSaved
+        val security = readSettings(SettingsArea.SECURITY) ?: return PinSave.Saved
+        if (security.none { it.tag == 4 }) return PinSave.Saved
+        return if (writeSettings(SettingsArea.SECURITY, security.filter { it.tag != 4 })) PinSave.Saved else PinSave.SavedOldCopyLeft
+    }
+
+    /** [savePin], true unless area 13 wasn't written. */
+    fun setPin(pin: ByteArray?): Boolean = savePin(pin) != PinSave.NotSaved
 
     // --- Links ---
 
