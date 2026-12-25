@@ -1,0 +1,12 @@
+{
+  "name": "PimSync",
+  "version": "0.1.0",
+  "description": "CrossPDA device sync: framing, session and pairing (openspec/changes/hub-sync, docs/pim-sync-protocol.md).",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include"
+  },
+  "dependencies": [{ "name": "PimStore" }],
+  "frameworks": "*",
+  "platforms": "*"
+}

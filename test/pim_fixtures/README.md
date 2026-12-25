@@ -141,6 +141,29 @@ python3 -I test/pim_fixtures/sync/make_sync_fixtures.py
 python3 -I test/pim_fixtures/sync/make_pairing.py
 ```
 
+## `sync/transcripts/`
+
+Device sync sessions recorded by `test/pim_sync/SessionTest.cpp` (hub-sync
+task 6.1): the C++ device session against a fake hub. Each file holds both
+cards before the session (every file, as hex), the fake hub's kept state
+(`hubKeep`: its knowledge vector, the device's copy ID, the highest version
+seen from it, whether the first session is done), both clocks, and every
+message in order. The fake hub writes received records with the device's
+rule (newest wins, no merging), which equals the hub's merge only because no
+transcript changes the same record on both sides. Task 8.3 replays them in
+Kotlin.
+
+| Transcript | Case |
+| --- | --- |
+| `first-session` | Both copies hold new records; both directions, then Done |
+| `id-list` | First session after the hub removed a deletion marker: three IdList chunks, a record dropped |
+| `looks-copied` | The device's own vector entry went backwards: the hub's Abort 4 |
+| `clock-ahead` | The hub's records are two days ahead: the device's Abort 9, nothing written |
+
+The test fails when a transcript differs; after a deliberate change, rewrite
+them with `PIM_SYNC_WRITE_TRANSCRIPTS=1 build/test/pim_sync/PimSyncTest` and
+review the diff.
+
 ## `sync-file/hub-written.log`
 
 A sync file (`docs/pim-record-format.md`, *Sync file*) written by the Kotlin

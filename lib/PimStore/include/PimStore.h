@@ -373,10 +373,13 @@ class PimStore {
   ApplyStatus applyBatch(const uint8_t* entries, size_t len, int64_t trustedMs, const PVector<uint8_t>& areas,
                          KnowledgeVector& vector, ApplyReport* report = nullptr);
   // First session of a pairing (design D8): deletes, without markers, every
-  // synced record covered by `hubVector` whose ID isn't in `listed` (sorted
-  // here). Settings count only for `areas`. On false the session must not
+  // synced record covered by `hubVector` whose ID isn't in the `count` IDs
+  // at `listed` (sorted here, in place). Settings count only for `areas`. On false the session must not
   // count as the pairing's first one done, so the next session repeats it.
-  bool dropUnlisted(PVector<RecordId>& listed, const KnowledgeVector& hubVector, const PVector<uint8_t>& areas);
+  bool dropUnlisted(RecordId* listed, size_t count, const KnowledgeVector& hubVector, const PVector<uint8_t>& areas);
+  bool dropUnlisted(PVector<RecordId>& listed, const KnowledgeVector& hubVector, const PVector<uint8_t>& areas) {
+    return dropUnlisted(listed.data(), listed.size(), hubVector, areas);
+  }
   // A new copy ID through a compaction, and every pairing dropped (D16).
   bool resetSyncIdentity();
 

@@ -141,16 +141,16 @@ PimStore::ApplyStatus PimStore::applyBatch(const uint8_t* entries, size_t len, i
   return ApplyStatus::Ok;
 }
 
-bool PimStore::dropUnlisted(PVector<RecordId>& listed, const KnowledgeVector& hubVector,
+bool PimStore::dropUnlisted(RecordId* listed, size_t count, const KnowledgeVector& hubVector,
                             const PVector<uint8_t>& areas) {
   if (!writable()) return false;
-  std::sort(listed.begin(), listed.end());  // std::array compares as unsigned bytes
+  std::sort(listed, listed + count);  // std::array compares as unsigned bytes
   PVector<RecordId> drop;
   PVector<LogSlot> slots;
   for (const auto& e : log.slots()) {
     const LogSlot& slot = e.second;
     if (!synced(e.first, slot.type, areas) || slot.version > vectorGet(hubVector, slot.origin) ||
-        std::binary_search(listed.begin(), listed.end(), e.first)) {
+        std::binary_search(listed, listed + count, e.first)) {
       continue;
     }
     drop.push_back(e.first);

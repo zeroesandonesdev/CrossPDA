@@ -1,0 +1,130 @@
+#pragma once
+
+// The device side of a sync session and of pairing (docs/pim-sync-protocol.md
+// "Session", "Pairing"). No Arduino calls: the SyncJob supplies the TLS or
+// TCP connection and the clocks; host tests supply in-memory pipes.
+#include <cstddef>
+#include <cstdint>
+
+#include "PimStore.h"
+#include "PimSyncWire.h"
+
+namespace pim {
+namespace sync {
+
+class SyncTransport {
+ public:
+  virtual ~SyncTransport() = default;
+  // Sends every byte; false once the connection is broken.
+  virtual bool write(const uint8_t* data, size_t len) = 0;
+  // Up to `len` bytes, waiting at most `waitMs`: the count read, 0 if none
+  // came in time, -1 once the connection is closed or broken.
+  virtual int read(uint8_t* data, size_t len, uint32_t waitMs) = 0;
+};
+
+class SyncHost {
+ public:
+  virtual ~SyncHost() = default;
+  virtual uint32_t millis() = 0;  // monotonic, for timeouts
+  // Milliseconds since 1970 UTC as trusted by the device, or 0 if unknown.
+  virtual int64_t trustedMs() = 0;
+  virtual void setTrustedMs(int64_t ms) = 0;
+  // Polled at batch boundaries ("Timing, keepalive and cancel").
+  virtual bool cancelRequested() { return false; }
+  // Records sent and received so far, for the progress line.
+  virtual void progress(uint32_t sent, uint32_t received) {
+    (void)sent;
+    (void)received;
+  }
+  // Pairing step 5: 1 the user confirmed the code, -1 cancelled, 0 not yet.
+  virtual int pairChoice() { return 0; }
+};
+
+// Reads one framed message at a time into a reusable PSRAM buffer.
+class FrameReader {
+ public:
+  enum class Got : uint8_t { Message, Waiting, Closed, Bad, NoMemory };
+  FrameReader() = default;
+  ~FrameReader();
+  FrameReader(const FrameReader&) = delete;
+  FrameReader& operator=(const FrameReader&) = delete;
+  // One read of at most `waitMs`; Message once a whole message is in.
+  Got poll(SyncTransport& transport, uint32_t waitMs);
+  Msg type() const { return static_cast<Msg>(buf[4]); }
+  const uint8_t* payload() const { return buf + 5; }
+  size_t payloadSize() const { return want - 5; }
+
+ private:
+  uint8_t* buf = nullptr;
+  size_t cap = 0;
+  uint8_t head[4] = {};
+
+ public:
+  uint32_t maxSize = kMaxMessage;  // pairing lowers it
+
+ private:
+  size_t want = 0;  // the whole message, once the length field is in
+  size_t fill = 0;
+  bool done = false;
+
+ public:
+  uint32_t bytesIn = 0;  // every byte read, for idle timeouts
+};
+
+// Settings areas this firmware syncs (design D13).
+extern const uint8_t kSyncAreas[2];
+
+struct SyncResult {
+  enum class Outcome : uint8_t {
+    Done,
+    HubRefused,     // the hub sent Abort `code`
+    DeviceRefused,  // this device sent Abort `code`
+    Cancelled,      // Abort 7 sent at a batch boundary
+    Lost,           // closed, broken or timed out
+  };
+  Outcome outcome = Outcome::Lost;
+  AbortCode code = AbortCode::None;
+  uint32_t sent = 0;      // records the hub acked
+  uint32_t received = 0;  // records written here
+  uint32_t conflicts = 0;
+  uint32_t restored = 0;
+  bool clockSet = false;         // the trusted time came from the hub's Hello
+  int64_t clockShiftMs = 0;      // hub time minus the old trusted time (0 if unknown)
+  bool settingsChanged = false;  // reload PimService's settings and cursors
+  bool pinChanged = false;
+};
+
+// Runs one session over a connected, authenticated transport. `pairing` is
+// the sync file's entry for this hub; `address` is stored with it at Done.
+// The caller holds edits, compaction and backups, and closes the connection.
+SyncResult runDeviceSession(PimStore& store, const Pairing& pairing, const PString& address, SyncTransport& transport,
+                            SyncHost& host);
+
+struct PairResult {
+  enum class Outcome : uint8_t {
+    Paired,
+    Cancelled,       // PairCancel `reason` sent or received
+    VersionDiffers,  // the hub speaks another protocol version
+    Lost,
+    StoreFailed,
+  };
+  Outcome outcome = Outcome::Lost;
+  uint8_t reason = 0;  // PairCancel reason
+  bool byHub = false;  // the hub sent the PairCancel
+  uint32_t code = 0;   // shown at step 5
+  RecordId pairingId{};
+};
+
+// The device's side of pairing over plain TCP. `name` is this device's name
+// (1-64 bytes). The code is offered through host.pairChoice() polling;
+// `showCode` is called once with it before polling starts.
+class PairingDisplay {
+ public:
+  virtual ~PairingDisplay() = default;
+  virtual void showCode(uint32_t code, const PString& hubName) = 0;
+};
+PairResult runDevicePairing(PimStore& store, RandomSource& random, const PString& name, const PString& address,
+                            SyncTransport& transport, SyncHost& host, PairingDisplay& display);
+
+}  // namespace sync
+}  // namespace pim

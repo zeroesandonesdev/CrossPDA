@@ -2,6 +2,14 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-25 (hub-sync groups 5-6, emulator build fix)
+
+- Owner: "set this up so it can run from my pc, I'd like to test the sync there first using the emulator". Chose (options): build groups 5-8 plus emulator networking, commit and push each group after checks and reviews.
+- CI: crosspda pushes never ran CI; owner chose a manual run (ce5aa337, workflow_dispatch). The fork has Actions disabled and no workflows registered (default branch develop) — the owner must enable Actions in the fork's Actions tab before CI or the release workflow can run.
+- Emulator build broke: the second `version =` line from the release commit confused the emulator CMake (it reads every `version =` line). Renamed to `release_version` (9372bdb2). While forks work, the owner's "CrossPDA Emulator" desktop icon (builder `Run-Dev.ps1`) builds this working copy, so it can catch half-written files; a fork's half-done crypto broke the link once (fixed with a portable backend).
+- Group 5 (56cad45a): Kotlin sync engine, HubSession over frames, merge on arrival finishing interrupted merges, Inbox adoption (new task 5.6, design D13 had no task), clone refusal; protocol doc "Details settled while building the hub". Review fixes; 98 Kotlin tests.
+- Group 6: device library `lib/PimSync` (framing, `runDeviceSession` over `SyncTransport`/`SyncHost`, pairing maths, discovery), transcripts in `test/pim_fixtures/sync/transcripts/`. Owner chose pinned mbedTLS 3.6.6 (same as ESP-IDF; SHA-256 pinned) fetched for host tests, so the host runs the device's crypto file; the emulator still has a portable stub whose X25519 fails (pairing cancels) until the emulator networking step. Review fixes (ID-list bound, chunk numbering from 0, aborting allocation, zero-length read on Keepalive, secret wiping, mbedTLS return codes). Device Keepalive while writing is an accepted limitation (doc). ctest 2,215/2,215; sizes unchanged (nothing calls the library yet; group 7 will link it, est. 6-9 KB plus group 2's export/apply).
+
 ## 2026-12-25 (hub-sync groups 3-4: hub project and Kotlin store)
 
 - Group 3: `hub/` Gradle build (Gradle 9.9.4 wrapper, checksum matches Gradle's published one; Kotlin 2.5.0; Compose Multiplatform 1.13.0; JDK 17 toolchain without auto-download), `shared` Kotlin Multiplatform module (JVM target now, Android later) and a `desktop` Compose placeholder; `hub` CI job (setup-java 17, wrapper validation, `:shared:jvmTest :desktop:check`) added to the required `test-status`; `hub/README.md`; HANDOVER "Hub desktop app" section.
