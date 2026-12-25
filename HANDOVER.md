@@ -1318,27 +1318,59 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   apply, ID list, reset and restore are not linked until groups 5 and 7 call
   them (about 6-8 KB more). The default build is unchanged (5,454,925 B).
 
-## Hub desktop app (`hub/`, hub-sync groups 3-4, 2026-12-25)
+## Hub desktop app (`hub/`, hub-sync groups 3-10, 2026-12-25)
 
-- Kotlin Multiplatform Gradle build in `hub/` (`shared` = store, `desktop` =
-  Compose placeholder window). Versions: Gradle 9.9.4 (wrapper committed),
+- Kotlin Multiplatform Gradle build in `hub/`: `shared` (store, sync engine,
+  network) and `desktop` (Compose app). Gradle 9.9.4 (wrapper committed),
   Kotlin 2.5.0, Compose Multiplatform 1.13.0, JDK 17. See `hub/README.md`.
-- Test: `cd hub && ./gradlew --no-daemon :shared:jvmTest`. The tests read
-  `test/pim_fixtures/` in place, so a fixture change breaks the C++ and the
-  Kotlin tests together.
-- JDK: CI installs Temurin 17 with `actions/setup-java` (`hub` job in
-  `.github/workflows/ci.yml`). In this WSL it is at
-  `~/.local/jdk/jdk-17.0.21.1+2` (downloaded from the GitHub Temurin release
-  because the Adoptium API was offline): `export
-  JAVA_HOME=~/.local/jdk/jdk-17.0.21.1+2 PATH=$JAVA_HOME/bin:$PATH`. Gradle
-  never downloads a JDK (`auto-download=false`).
-- The Kotlin store is a port of `lib/PimStore` (codec, log, stamps, labelled
-  markers, settings areas 1 and 13, RRULE, sync file, restore in both modes);
-  the hub's field merge (group 5) is not built yet.
-- The hub's restore screen (group 7) must take a safety backup before calling
-  `restore()`, as the firmware does; the store doesn't.
-- Not checked yet: `:desktop:run` on Windows, the CI job (runs once pushed),
-  and the C++ reader reading `test/pim_fixtures/sync-file/hub-written.log`.
+- Run: `~/CrossPDA/hub/run-desktop.sh` (WSL; store
+  `~/.local/share/crosspda`, `CROSSPDA_HUB_DIR` overrides; on Windows the
+  store is `%APPDATA%\CrossPDA`). Under WSL, UDP discovery doesn't reach the
+  hub, so a device or the emulator types `127.0.0.1`; a real X4 Pro on Wi-Fi
+  needs the hub running on Windows itself (task 11.1, the MSI).
+- Test: `export JAVA_HOME=~/.local/jdk/jdk-17.0.21.1+2 PATH=$JAVA_HOME/bin:$PATH;
+  cd hub && ./gradlew --no-daemon :shared:jvmTest :desktop:check`. With the
+  C++ end-to-end test: first `cmake --build build/test --target
+  PimSyncE2eDevice`, then `PIM_SYNC_E2E_REQUIRED=1`. Counts on 2026-12-25:
+  shared 181, desktop 117 (headless Compose UI tests). The tests read
+  `test/pim_fixtures/` in place; cross-read fixtures (`sync-file/`,
+  `backup/`, `pin/`) are checked by both the C++ and Kotlin tests, fail if a
+  writer's bytes change, and are rewritten only with
+  `PIM_FIXTURES_REGENERATE=1`.
+- JDK: CI installs Temurin 17 (`hub` job in `.github/workflows/ci.yml`); in
+  this WSL it is `~/.local/jdk/jdk-17.0.21.1+2`. Gradle never downloads a JDK.
+- The desktop app (group 9-10, notes per task in
+  `openspec/changes/hub-sync/tasks.md`): sidebar Notes / Tasks / Calendar /
+  Contacts / Sync, list and editor panes, light/dark from the system.
+  - Notes: plain Markdown editor with light styling and a Bold / Heading /
+    List / Checkbox toolbar (owner's choice); attachment links and unknown
+    Markdown kept byte for byte. Tasks: done, due, priority, repeats,
+    subtasks. Calendar: Month and Day, Events / Tasks switch, repeats with
+    Only <date> / All dates as on the device, zoned events in the PC's zone.
+    Contacts: the device's fields and labels.
+  - Details and Link as the device since its D40 (owner, 2026-12-25): no
+    adding roles to an item; Link > New task / event makes a linked item. The
+    desktop shows and edits every tag (owner), where the device shows the
+    first as Category.
+  - Private items need the PIN (same PBKDF2 bytes as the device; set /
+    change / remove on the desktop; any PIN change hides them again).
+  - Sync page: paired devices with last result, pairing with the code,
+    Remove. Backup / Restore (both modes, a safety backup first).
+- **Threading rules (break these and the UI freezes or loses data):** store
+  reads and edits run on `AppModel`'s worker; edits as
+  `synchronized(storeLock) { sync.edit { ... } }` (sessions take storeLock
+  then HubSync's monitor; never the reverse); `HubSync.edit` queues edits
+  during a session, and correctness never depends on the "Sync running"
+  flag; Compose state from other threads only inside
+  `Snapshot.withMutableSnapshot`; the first store read starts after the
+  window is composed (a publish during the first composition is missed —
+  this caused flaky tests twice).
+- **Sync safety in the editors:** saves send only the fields typed, each
+  with its baseline; titles and one-line fields are newest-wins; a body a
+  sync changed meanwhile keeps the synced text and the typed text becomes a
+  D7 conflict note.
+- Not checked yet: the app on Windows itself, the CI hub job (Actions are
+  off on the fork), anything on the X4 Pro.
 
 ### PC sync test (owner's steps, emulator + hub, 2026-12-25)
 
@@ -1511,16 +1543,14 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
    emulator 2026-12-24); left are the owner's device checks (checklist
    items 22-24) and 4.2-4.3, which wait for the battery measurement
    (5.1-5.2 are optional/later). Then archive the change.
-3b. `hub-sync` (step 3, desktop app and sync): planned 2026-12-24
-   (`openspec/changes/hub-sync/design.md`, `tasks.md`, 49 tasks). Done: 1.2
-   protocol (`docs/pim-sync-protocol.md`), 1.3 record-format changes (field
-   stamps tag 65520, labelled deletion markers 65521/65522, settings area 13
-   for the synced PIN, `sync-peers-<N>.log`, two restore modes) and 1.4 shared
-   fixtures (`test/pim_fixtures/sync/`, regenerate with
-   `python3 -I test/pim_fixtures/sync/make_sync_fixtures.py` and
-   `make_pairing.py`). Group 2 (device store, C++) done 2026-12-25: see
-   "Device sync store". Next: 1.1 TLS-PSK spike (device) and groups 3-4
-   (Kotlin in `hub/`).
+3b. `hub-sync` (step 3, desktop app and sync): groups 2-10 and 4.6 done on
+   the PC (2026-12-25; see "Device sync store" and "Hub desktop app", and
+   each task's notes in `openspec/changes/hub-sync/tasks.md`). Left: 1.1 TLS
+   spike and 3.2 CI run (Actions must be enabled on the fork), group 11
+   (11.1 Windows MSI and Linux packages, then the device tests 11.2-11.3;
+   needs the owner's approval), later groups 12-14. Open owner question: an
+   item that Restore from backup deletes after another copy edited it gets
+   no conflict note on either side.
 4. Release process built (2026-12-24, see "Releases"); not yet run. Left:
    the owner publishes the first release (`crosspda-v0.1.0`), checks the
    Actions run attaches the files, flashes one and tries Check for updates

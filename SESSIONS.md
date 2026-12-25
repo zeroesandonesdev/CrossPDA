@@ -2,6 +2,15 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-25 (hub-sync 4.6, group 9 desktop screens, group 10 backup and restore)
+
+- Owner confirmed the PC sync test works and chose groups 9 + 10 + 4.6, committing and pushing each group after checks and reviews.
+- Pushed: 4.6 cross-read (51f2e202), 9.1 app shell (88cdf380), 9.2 Notes and Tasks editing (96341c55), 9.3 Calendar and Contacts (420628cb), 9.4 Details and Link (cb31fa5f), 9.5 PIN (6dbe402b), 9.6 Sync page (38bf790e), 10.1 backup and restore (3dcb5548). Each had read-only reviews and fix rounds; details in `openspec/changes/hub-sync/tasks.md`.
+- Owner decisions: note editor = plain Markdown text with a toolbar; theme follows the system; the desktop follows the device's D40 (no "Also a" role ticks; Link > New task), and the hub-app spec scenario was rewritten to match; the desktop shows and edits every tag; the Windows installer (11.1) comes after groups 9 and 10 and needs its own approval.
+- Reviews found and fixed real data bugs before commit: a save overwriting text a sync had just merged (now per-field baselines and conflict notes); private titles showing through links with a PIN; a PIN race; restore conflict notes losing privacy or being lost on a cut restore; a half-merged backup during a session. Two flaky-test causes were the same race (a store read published during the first composition), fixed at the cause.
+- Checks at the end: ctest 2,223; hub shared 181, desktop 117. No firmware change, so device flash is unchanged (default 5,454,925 B, x4pro 6,261,582 B).
+- Open: the owner question on deleted items in Restore from backup (see HANDOVER Next steps 3b); group 11 needs approval; nothing tested on the X4 Pro or on Windows itself.
+
 ## 2026-12-25 (emulator networking: PC sync test works)
 
 - The Windows emulator now runs the real `PimSyncJob` when its build sets `CROSSPDA_EMULATOR_SYNC` (builder folder `crosspoint-builder-test/emulator-freeink`: `cmake/sync.cmake` fetches wolfSSL 5.7.2 and mbedTLS 3.6.6 pinned by SHA-256, a Winsock shim under `sim/sync/`; that folder is the owner's own git repo and was not committed).
