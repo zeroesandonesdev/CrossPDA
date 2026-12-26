@@ -2,6 +2,17 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-26 (hub-desktop-redesign: plan and groups 1-10)
+
+- Owner asked for the hub desktop app to take Palm Desktop's layout (their screenshots) and for desktop Sync now. Chose: whole app, modern look with Palm's layout, own OpenSpec change designed screen by screen. Built the MSI on the owner's PC first (`hub/package-windows.ps1`, copied to Documents; not installed).
+- Screen decisions (owner): start on Agenda (Options > Start in); icon bar Agenda, Calendar, Contacts, Tasks, Notes, Sync; Agenda one timeline panel; UI in layers so it can be re-skinned (built-in skins and user skin files, look only); single click selects, double-click opens; Calendar Day with side panel; Tasks details pane, optional; Contacts sortable columns plus an A-Z strip; Notes three columns with a rendered View, opening in Edit; Sync page with a sync log; automatic sync with all three device modes as options, each with a warning. Approval: build everything in the plan, commit and push each part after checks and reviews.
+- Pushed: plan 9f1bee58; group 1 skins and components e0057f7c; 2-3 frame, Options, Agenda 434ad4a9; 4 Calendar 9e3de650; 5-6 Tasks and Contacts e6805bdc; 7 Notes 04fdefcc; 8 Sync page and sync log 9dd5ea9f; 9 Wait/Go protocol and hub 9830d29e; 10 device Wait for computer b53f5d04.
+- Reviews caught real bugs before each commit, among them: Notes drag order wrong in All notes; Sync now could stick forever when a device's Hello crossed a Go; after Wait syncs the device never reloaded settings, learned words or alarm cursors; with the computer off the device never slept; alarms were silenced for the whole wait (fixed by holding the store only per session); snoozing during a session could write the store alongside the sync.
+- Checks at the end: ctest 2,234; hub shared 201, desktop 292 (twice); emulator against the headless hub (new `go`/`edit` trigger files): two desktop-started syncs delivered hub edits, Cancel ended waiting at once. Card restored (new baseline after the owner paired the emulator). Sizes: x4pro 6,266,762 B (+5,180 over group 9), default unchanged.
+
+**Decisions:** Wait and Go are new messages, not a Hello flag, with the protocol version kept at 1 (an old hub's Abort 8 tells the device). The hub holds Go while any session runs instead of letting the device get Abort 1, and drops a device that doesn't answer Go in 30 s, so Sync now never stalls. On the device, waiting keeps the Sync screen in front until group 11's store lock exists; the store is held only per session so alarms and backups still run.
+**Open:** group 11 (automatic sync; 11.1 spike may need an owner decision), 12 (battery figures) and 13 (owner checks, HANDOVER device checklist E). Still owner items: MSI install check, X4 Pro sync tests, enabling Actions on the fork, the device TLS spike, the Restore-from-backup conflict-note question. One unnamed Kotlin shared-test failure was seen once while a firmware build ran in parallel; not seen again in eight later runs.
+
 ## 2026-12-25 (hub-sync 11.1 packaging)
 
 - Owner approved 11.1. Pushed 18e533d7: unsigned per-user MSI and a deb from Gradle, an original icon, a trimmed runtime (network tests pass on it), `hub/package-windows.ps1` (pinned JDK 17 and WiX 3.14.1 with checked SHA-256, into `%TEMP%`), a manual `hub-windows` CI job, install notes in `hub/README.md`.

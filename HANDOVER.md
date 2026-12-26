@@ -936,6 +936,11 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - `openspec/changes/hub-sync/`: **step 3, requirements only.** Desktop app,
   sync protocol between copies, plugin host, Share to CrossPDA (specs
   `pim-sync`, `hub-app`, `hub-plugins`, `share-to-crosspda`).
+- `openspec/changes/hub-desktop-redesign/`: **in progress (2026-12-26).**
+  Palm Desktop-style layout for the desktop app, desktop Sync now to a
+  waiting device, and automatic sync (specs `hub-app`, `pim-sync`; design
+  D1-D16). Groups 1-10 done; group 11 (automatic sync) next. See "Hub
+  desktop app" below and each task's "As built" notes.
 - `openspec/changes/joplin-plugin/`: **step 4, requirements only** (spec
   `joplin-sync`).
 - `openspec/changes/android-hub/`: **step 5, requirements only** (specs
@@ -1261,6 +1266,24 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
     plugin folder. Out of range: only one Wi-Fi try per hour. Measure how
     long sleep takes with it on; watch worker stack and heap in the log.
 
+**E. Wait for computer (`hub-desktop-redesign` 10.1)**
+25. Pair with the desktop app running on Windows, then Sync > Wait for
+    computer. Press Sync now on the desktop twice with an edit between;
+    each reaches the device, which waits again. Back ends waiting at once
+    on the desktop (not after 30 s).
+26. Sleep timer set to 1 minute, computer off, Wait for computer: the device
+    sleeps at about 1 minute (serial "Auto-sleep triggered").
+27. Change a setting on the desktop, Sync now while waiting, press Back: the
+    device shows the new value without a restart.
+28. An alarm due while waiting rings between syncs. With it ringing, press
+    Sync now and then Snooze: the sync is refused (Abort 6, retry in 30 s),
+    never two writers.
+29. Battery % drop over 30-60 minutes of waiting (modem sleep is on while
+    idle), and how long a Sync now takes to start.
+30. 20+ Sync nows and an hour of idle waiting: compare the serial lines
+    "TLS ... internal heap X free, largest Y", the job's "lowest heap" and
+    "stack N unused" across cycles; they should stay flat.
+
 ## Device sync store (`lib/PimStore`, hub-sync group 2, 2026-12-25)
 
 - **Field stamps** (tag 65520, `PimSync.h`, `PimStamps.cpp`): every item and
@@ -1318,7 +1341,7 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   apply, ID list, reset and restore are not linked until groups 5 and 7 call
   them (about 6-8 KB more). The default build is unchanged (5,454,925 B).
 
-## Hub desktop app (`hub/`, hub-sync groups 3-10, 2026-12-25)
+## Hub desktop app (`hub/`, hub-sync groups 3-10; redesign groups 1-10, 2026-12-26)
 
 - Kotlin Multiplatform Gradle build in `hub/`: `shared` (store, sync engine,
   network) and `desktop` (Compose app). Gradle 9.9.4 (wrapper committed),
@@ -1331,31 +1354,48 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
 - Test: `export JAVA_HOME=~/.local/jdk/jdk-17.0.21.1+2 PATH=$JAVA_HOME/bin:$PATH;
   cd hub && ./gradlew --no-daemon :shared:jvmTest :desktop:check`. With the
   C++ end-to-end test: first `cmake --build build/test --target
-  PimSyncE2eDevice`, then `PIM_SYNC_E2E_REQUIRED=1`. Counts on 2026-12-25:
-  shared 181, desktop 117 (headless Compose UI tests). The tests read
+  PimSyncE2eDevice`, then `PIM_SYNC_E2E_REQUIRED=1`. Counts on 2026-12-26:
+  shared 201, desktop 292 (headless Compose UI tests); ctest 2,234. The tests read
   `test/pim_fixtures/` in place; cross-read fixtures (`sync-file/`,
   `backup/`, `pin/`) are checked by both the C++ and Kotlin tests, fail if a
   writer's bytes change, and are rewritten only with
   `PIM_FIXTURES_REGENERATE=1`.
 - JDK: CI installs Temurin 17 (`hub` job in `.github/workflows/ci.yml`); in
   this WSL it is `~/.local/jdk/jdk-17.0.21.1+2`. Gradle never downloads a JDK.
-- The desktop app (group 9-10, notes per task in
-  `openspec/changes/hub-sync/tasks.md`): sidebar Notes / Tasks / Calendar /
-  Contacts / Sync, list and editor panes, light/dark from the system.
-  - Notes: plain Markdown editor with light styling and a Bold / Heading /
-    List / Checkbox toolbar (owner's choice); attachment links and unknown
-    Markdown kept byte for byte. Tasks: done, due, priority, repeats,
-    subtasks. Calendar: Month and Day, Events / Tasks switch, repeats with
-    Only <date> / All dates as on the device, zoned events in the PC's zone.
-    Contacts: the device's fields and labels.
-  - Details and Link as the device since its D40 (owner, 2026-12-25): no
-    adding roles to an item; Link > New task / event makes a linked item. The
-    desktop shows and edits every tag (owner), where the device shows the
-    first as Category.
-  - Private items need the PIN (same PBKDF2 bytes as the device; set /
-    change / remove on the desktop; any PIN change hides them again).
-  - Sync page: paired devices with last result, pairing with the code,
-    Remove. Backup / Restore (both modes, a safety backup first).
+- The desktop app (layout from `hub-desktop-redesign`, owner 2026-12-26;
+  Palm Desktop's layout with CrossPDA's own look, names and icons — never
+  Palm branding or artwork):
+  - Frame (`ui/components/Frame.kt`): menu bar, toolbar, icon bar on the left
+    (Agenda, Calendar, Contacts, Tasks, Notes, then Sync), status bar. Starts
+    on Agenda; Tools > Options > Start in changes it. Rows: single click
+    selects, double-click opens an edit window.
+  - Built in layers so the look can change later (owner asked for this):
+    `ui/skin` (colours, fonts, icons; built-in skins plus user skin files
+    that change the look only — SVG icons are checked and drawn to bitmaps
+    on the worker; a `skin-starting` marker falls back after a crashing
+    skin), `ui/components` (table, timeline, tabs, alphabet strip...),
+    `ui/panels` (each screen's parts), `ui/layouts` (`Screens.kt` places
+    panels), then `AppModel` and the `*Data.kt` files. `Options.kt` is the
+    single writer of `options.json` and keeps unknown keys.
+  - Agenda: one full-width timeline with [<] / Now / [>]. Calendar: Day
+    (with side panel), Week, Month; event window. Tasks: table with an
+    optional details pane. Contacts: sortable columns and an A-Z strip on
+    the right. Notes: three columns (notebook tree, note list, note) with
+    Edit and a rendered View (`NoteMarkdown.kt` ports the device's parser;
+    both sides check `test/pim_fixtures/markdown/cases.json`); opens in
+    Edit.
+  - Edit windows (`ui/panels/WindowParts.kt`): OK saves everything as one
+    edit; links and tags are part of the draft (dropped on Cancel); new
+    tasks and contacts write nothing until OK.
+  - Sync page: paired devices with state, Sync now per device, Pair, Remove,
+    Backup / Restore, and the sync log (`sync-log.json` in the store folder,
+    last 100, with each sync's conflict notes). Private, PIN and Backup are
+    in the toolbar and menus.
+  - Desktop Sync now (protocol Wait `0x09` / Go `0x0A`, see
+    `docs/pim-sync-protocol.md` "Waiting for the desktop"): the device
+    chooses Sync > Wait for computer; the hub holds that connection without
+    the store; Sync now (toolbar, F9, Sync menu) sends Go to waiting devices
+    one at a time. Private items need the PIN as before.
 - **Threading rules (break these and the UI freezes or loses data):** store
   reads and edits run on `AppModel`'s worker; edits as
   `synchronized(storeLock) { sync.edit { ... } }` (sessions take storeLock
@@ -1391,7 +1431,16 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
    page), OK.
 5. Check both screens show the same code; Confirm on the hub, Match on the
    emulator. Then Done, Sync now.
-6. "Reset CrossPDA SD card" icon puts the emulator card back afterwards.
+6. Desktop Sync now: on the emulator choose Sync > Wait for computer; the
+   hub's toolbar shows the device waiting; edit something on the hub and
+   press Sync now (or F9); the emulator syncs and waits again. Cancel on the
+   emulator ends waiting.
+7. "Reset CrossPDA SD card" icon puts the emulator card back afterwards.
+
+Scripted variant (no hub window): `./gradlew :shared:headlessHub
+-PhubDir=<copy of ~/.local/share/crosspda>` — creating a file `edit` in that
+folder adds a note, a file `go` sends Sync now. Checked this way on
+2026-12-26 (two Go-started syncs, Cancel).
 
 ## News reader (`news-reader`, started 2026-12-24)
 
@@ -1558,12 +1607,33 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
    check; the device tests 11.2-11.3; later groups 12-14. Open owner question: an
    item that Restore from backup deletes after another copy edited it gets
    no conflict note on either side.
+3c. `hub-desktop-redesign` (2026-12-26): groups 1-10 pushed (plan 9f1bee58,
+   last b53f5d04). Next group 11, automatic sync: 11.1 is a spike on a store
+   lock shared by the loop task and the sync worker, which stops for an
+   owner decision if a step blocks the screen noticeably; 11.2 should first
+   move the wait/session/reconnect cycle into `lib/PimSync` (one loop for
+   the firmware, the e2e device and the background worker) and move the
+   after-session reload out of `SyncScreen::pollJob`. Then 12 (battery
+   figures, owner) and 13 (owner checks, device checklist section E).
 4. Release process built (2026-12-24, see "Releases"); not yet run. Left:
    the owner publishes the first release (`crosspda-v0.1.0`), checks the
    Actions run attaches the files, flashes one and tries Check for updates
    after a second release.
 
 ## Gotchas
+
+- **Wait for computer (2026-12-26):** while the device waits, its Sync
+  screen stays in front and other apps are blocked; the store is held only
+  during each session (the Sync screen grants it when no popup is open, then
+  reloads `PimService`). Group 11's shared store lock (design D15) is what
+  lifts the blocking. The hub sends Go one device at a time, holds it while
+  any session runs, and drops a waiting device that doesn't send Hello
+  within 30 s of Go. Sizes after group 10: x4pro 6,266,762 B (about 90 KB
+  under the 97% limit), default 5,454,925 B (unchanged).
+- **Desktop UI tests and the first draw:** a value published during the
+  window's first composition used to be lost; `Republish.kt` /
+  `windowShown()` republishes every value once after the first frame. New
+  screens must publish through it.
 
 - **Testing sync on the PC with the emulator** (2026-12-25): the emulator
   builder (`crosspoint-builder-test/emulator-freeink/cmake/sync.cmake`, the
