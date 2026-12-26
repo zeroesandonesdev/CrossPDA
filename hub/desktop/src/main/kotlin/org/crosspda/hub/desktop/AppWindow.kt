@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -38,42 +41,17 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.Role
-
-/** The window's colours; [HubTheme] picks light or dark from the system setting. */
-data class Palette(
-    val background: Color, val sidebar: Color, val selected: Color, val text: Color,
-    val secondary: Color, val faint: Color, val divider: Color, val scrim: Color, val link: Color,
-)
-
-val LightPalette = Palette(
-    background = Color.White, sidebar = Color(0xFFEDEDED), selected = Color(0xFFCCDDEE), text = Color.Black,
-    secondary = Color(0xFF444444), faint = Color.Gray, divider = Color.LightGray, scrim = Color(0x88000000),
-    link = Color(0xFF1E5AA8),
-)
-
-val DarkPalette = Palette(
-    background = Color(0xFF1E1E1E), sidebar = Color(0xFF2A2A2A), selected = Color(0xFF34495E), text = Color(0xFFE6E6E6),
-    secondary = Color(0xFFBBBBBB), faint = Color(0xFF8A8A8A), divider = Color(0xFF444444), scrim = Color(0xAA000000),
-    link = Color(0xFF7FB2F0),
-)
-
-val LocalPalette = staticCompositionLocalOf { LightPalette }
-
-/** Follows the system's light or dark setting (owner, 2026-12-25). */
-@Composable
-fun HubTheme(dark: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) =
-    CompositionLocalProvider(LocalPalette provides if (dark) DarkPalette else LightPalette, content = content)
 
 /** The main window: sidebar, list pane and editor pane, or the Sync page. */
 @Composable
 fun HubApp(model: AppModel, files: FileChooser = AwtFileChooser(null), syncPage: @Composable () -> Unit) {
-    val p = LocalPalette.current
-    // The model's first read, once the window is composed and Compose listens for changes
-    // (AppModel doesn't read on creation: a publish before that can be missed for good).
-    LaunchedEffect(model) { model.reload() }
+    val p = LocalSkin.current.colors
+    // The model's first read, once the window is composed and Compose listens for changes. It
+    // rewrites every value, so a publish that landed during the first composition (which
+    // Compose drops) is drawn anyway.
+    LaunchedEffect(model) { model.windowShown() }
     var pinDialog by remember { mutableStateOf<PinDialog?>(null) }
     var restoreStep by remember { mutableStateOf<RestoreStep?>(null) }
     // Hiding private items clears the clipboard if it still holds a private item's text Copy put
@@ -110,7 +88,7 @@ fun HubApp(model: AppModel, files: FileChooser = AwtFileChooser(null), syncPage:
 
 @Composable
 private fun Sidebar(model: AppModel, files: FileChooser, restoreOpen: Boolean, openRestore: (RestoreStep) -> Unit, openPin: (PinDialog) -> Unit) {
-    Column(Modifier.width(200.dp).fillMaxHeight().background(LocalPalette.current.sidebar).padding(8.dp).verticalScroll(rememberScrollState())) {
+    Column(Modifier.width(200.dp).fillMaxHeight().background(LocalSkin.current.colors.sidebar).padding(8.dp).verticalScroll(rememberScrollState())) {
         for (s in Section.entries) {
             Line(s.label, selected = model.section == s && model.notebook == null, bold = true, tag = "section-${s.name}") { model.show(s) }
             val withNotebooks = s == Section.Notes || s == Section.Tasks
@@ -130,15 +108,15 @@ private fun Sidebar(model: AppModel, files: FileChooser, restoreOpen: Boolean, o
         BackupRows(model, files, enabled = !restoreOpen, openRestore)
         if (model.syncRunning) {
             Spacer(Modifier.height(12.dp))
-            Label("Sync running: editing waits", 12, LocalPalette.current.secondary)
+            Label("Sync running: editing waits", TextRole.Small, LocalSkin.current.colors.secondary)
         }
         model.readError?.let {
             Spacer(Modifier.height(12.dp))
-            Label(it, 12, LocalPalette.current.secondary)
+            Label(it, TextRole.Small, LocalSkin.current.colors.secondary)
         }
         model.editError?.let {
             Spacer(Modifier.height(12.dp))
-            Box(Modifier.testTag("edit-error")) { Label(it, 12, LocalPalette.current.secondary) }
+            Box(Modifier.testTag("edit-error")) { Label(it, TextRole.Small, LocalSkin.current.colors.secondary) }
         }
     }
 }
@@ -147,7 +125,7 @@ private fun Sidebar(model: AppModel, files: FileChooser, restoreOpen: Boolean, o
 private fun ItemList(model: AppModel, modifier: Modifier) {
     Column(modifier.padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Label(model.section.label, 18, bold = true)
+            Label(model.section.label, TextRole.Title, bold = true)
             if (model.section == Section.Notes || model.section == Section.Tasks) {
                 ActionButton("+ New", "new-item", model.editable) { model.createItem(model.section.role) }
             }
@@ -157,15 +135,15 @@ private fun ItemList(model: AppModel, modifier: Modifier) {
         // Read here, not in the list's builder: the worker publishes from its own thread,
         // and a read inside the builder could see two different lists in one measure pass.
         val rows = model.rows
-        if (rows.isEmpty()) Label("Nothing here yet", 13, LocalPalette.current.faint)
+        if (rows.isEmpty()) Label("Nothing here yet", TextRole.Detail, LocalSkin.current.colors.faint)
         LazyColumn(Modifier.testTag("item-list")) {
             items(rows, key = { it.id.toString() }) { row ->
                 Column(
-                    Modifier.fillMaxWidth().background(if (model.selected?.id == row.id) LocalPalette.current.selected else Color.Transparent)
+                    Modifier.fillMaxWidth().background(if (model.selected?.id == row.id) LocalSkin.current.colors.selected else Color.Transparent)
                         .clickable { model.select(row.id) }.padding(6.dp).testTag("row-${row.title}"),
                 ) {
-                    Label(row.title, 14)
-                    if (row.detail.isNotEmpty()) Label(row.detail, 12, LocalPalette.current.faint)
+                    Label(row.title, TextRole.Body)
+                    if (row.detail.isNotEmpty()) Label(row.detail, TextRole.Small, LocalSkin.current.colors.faint)
                 }
             }
         }
@@ -187,7 +165,7 @@ private fun Editor(model: AppModel, modifier: Modifier) {
     val item = model.selected
     Column(modifier.padding(16.dp).verticalScroll(rememberScrollState()).testTag("editor")) {
         if (item == null) {
-            Label("Select an item", 14, LocalPalette.current.faint)
+            Label("Select an item", TextRole.Body, LocalSkin.current.colors.faint)
             return@Column
         }
         val occurrence = model.selectedOccurrence
@@ -202,14 +180,14 @@ private fun Editor(model: AppModel, modifier: Modifier) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             model.parentOffer?.let { parent ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.testTag("parent-offer")) { Label("All subtasks of \"${parent.title}\" are done. Mark it done too?", 13, LocalPalette.current.secondary) }
+                    Box(Modifier.testTag("parent-offer")) { Label("All subtasks of \"${parent.title}\" are done. Mark it done too?", TextRole.Detail, LocalSkin.current.colors.secondary) }
                     ActionButton("Mark done", "parent-done", model.editable) { model.markParentDone(parent.id) }
                     ActionButton("Leave open", "parent-leave") { model.leaveParentOpen() }
                 }
             }
             model.editNotice?.let { notice ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.testTag("edit-notice")) { Label(notice, 13, LocalPalette.current.secondary) }
+                    Box(Modifier.testTag("edit-notice")) { Label(notice, TextRole.Detail, LocalSkin.current.colors.secondary) }
                     ActionButton("OK", "notice-ok") { model.dismissNotice() }
                 }
             }
@@ -221,7 +199,7 @@ private fun Editor(model: AppModel, modifier: Modifier) {
                         scope < 0 -> "Changing every date"
                         else -> "Repeating event. Change:"
                     }
-                    Box(Modifier.testTag("scope-text")) { Label(text, 13, LocalPalette.current.secondary) }
+                    Box(Modifier.testTag("scope-text")) { Label(text, TextRole.Detail, LocalSkin.current.colors.secondary) }
                     if (ask) {
                         ActionButton("Only ${dayTitle(occurrence)}", "scope-only", model.editable) { scope = occurrence }
                         ActionButton("All dates", "scope-all", model.editable) { scope = -1 }
@@ -249,23 +227,10 @@ private fun Editor(model: AppModel, modifier: Modifier) {
 @Composable
 private fun Line(text: String, selected: Boolean, bold: Boolean = false, indent: Int = 0, tag: String, onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().background(if (selected) LocalPalette.current.selected else Color.Transparent).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().background(if (selected) LocalSkin.current.colors.selected else Color.Transparent).clickable(onClick = onClick)
             .padding(start = (6 + indent).dp, top = 5.dp, bottom = 5.dp, end = 6.dp).testTag(tag),
     ) {
-        Label(text, 14, bold = bold)
+        Label(text, TextRole.Body, bold = bold)
     }
 }
 
-@Composable
-fun Label(s: String, size: Int = 14, color: Color = LocalPalette.current.text, bold: Boolean = false, tag: String? = null) =
-    BasicText(
-        s, if (tag != null) Modifier.testTag(tag) else Modifier,
-        style = TextStyle(fontSize = size.sp, color = color, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Normal),
-    )
-
-@Composable
-fun Button(label: String, onClick: () -> Unit) {
-    Box(Modifier.border(1.dp, LocalPalette.current.secondary).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 6.dp)) {
-        Label(label)
-    }
-}

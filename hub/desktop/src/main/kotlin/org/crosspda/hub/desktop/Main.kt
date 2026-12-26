@@ -1,6 +1,14 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.ModalScrim
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.components.Button
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
+import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.desktop.ui.skin.SkinController
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,10 +18,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.layout.Row
+import org.crosspda.hub.desktop.ui.components.ActionLink
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
@@ -50,9 +63,23 @@ fun markFirewallNoteShown(folder: File) {
     }
 }
 
-fun main() = application {
+/** Longest the saved skin may take to load before the window opens with the built-in one. */
+private const val SKIN_FIRST_FRAME_WAIT_MS = 300L
+
+fun main() {
+    // The saved skin is read here, before the window, so the first frame is drawn with it;
+    // a slow skin folder just shows the built-in skin until it's ready.
+    val folder = storeFolder()
+    val options = Options(folder)
+    val skins = SkinController(folder, options)
+    skins.start()
+    skins.awaitIdle(SKIN_FIRST_FRAME_WAIT_MS)
+    hubApplication(folder, options, skins)
+}
+
+private fun hubApplication(folder: File, options: Options, skins: SkinController) = application {
     Window(onCloseRequest = ::exitApplication, title = "CrossPDA Hub", icon = remember { appIcon() }, state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
-        MainWindow(files = remember { AwtFileChooser(window) }, onFatal = { message ->
+        MainWindow(folder, skins, files = remember { AwtFileChooser(window) }, onFatal = { message ->
             JOptionPane.showMessageDialog(null, message, "CrossPDA Hub", JOptionPane.ERROR_MESSAGE)
             exitApplication()
         })
@@ -63,10 +90,9 @@ fun main() = application {
 private fun background(work: () -> Unit) = thread(isDaemon = true) { work() }
 
 @Composable
-fun MainWindow(files: FileChooser, onFatal: (String) -> Unit) {
+fun MainWindow(folder: File, skins: SkinController, files: FileChooser, onFatal: (String) -> Unit) {
     val sync = remember { SyncController() }
     var model by remember { mutableStateOf<AppModel?>(null) }
-    val folder = remember { storeFolder() }
     // The note comes before the hub listens, so it explains the firewall prompt before Windows shows it.
     var firewallNote by remember { mutableStateOf(firewallNoteNeeded(folder)) }
 
@@ -113,33 +139,63 @@ fun MainWindow(files: FileChooser, onFatal: (String) -> Unit) {
     }
 
     val m = model
-    HubTheme {
-        Box(Modifier.fillMaxSize().background(LocalPalette.current.background)) {
+    val dark = isSystemInDarkTheme()
+    val loaded = skins.loaded
+    val skin = remember(skins.choice, loaded, dark) { skins.skin(dark) }
+    // Once a frame with this user skin is drawn, it is safe to load at the next start.
+    LaunchedEffect(loaded, skin) {
+        withFrameNanos {}
+        withFrameNanos {}
+        skins.frameDrawn(loaded)
+    }
+    // States written off the UI thread during the first composition could be missed: write them again.
+    // (model is set only after it, from the DisposableEffect's thread.)
+    LaunchedEffect(Unit) {
+        sync.windowShown()
+        skins.windowShown()
+    }
+    HubTheme(skin = skin) {
+        Box(Modifier.fillMaxSize().background(LocalSkin.current.colors.background)) {
             if (m == null) {
                 Column(Modifier.padding(16.dp)) { Label(if (firewallNote) "Waiting to start" else sync.status) }
             } else {
                 HubWindow(m, sync, folder, files)
             }
+            // Until the status bar (redesign group 2): why the chosen skin isn't fully in use.
+            // It sits above dialogs, so it can be dismissed.
+            skins.notice?.let { notice -> SkinNotice(notice, Modifier.align(Alignment.BottomStart)) { skins.dismissNotice() } }
             if (firewallNote) FirewallNote { markFirewallNoteShown(folder); firewallNote = false }
         }
     }
 }
 
 @Composable
+fun SkinNotice(notice: String, modifier: Modifier = Modifier, onDismiss: () -> Unit) {
+    val p = LocalSkin.current.colors
+    Row(
+        modifier.background(p.header).padding(horizontal = 8.dp, vertical = 2.dp).testTag("skin-notice"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Label(notice, TextRole.Small, p.secondary)
+        ActionLink("Dismiss", "skin-notice-dismiss", onDismiss)
+    }
+}
+
+@Composable
 fun FirewallNote(onOk: () -> Unit) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     ModalScrim {
         Column(
             Modifier.width(480.dp).background(p.background).border(1.dp, p.secondary).padding(20.dp).testTag("firewall-note"),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Label("Allow CrossPDA Hub on your network", 18, bold = true)
+            Label("Allow CrossPDA Hub on your network", TextRole.Title, bold = true)
             Label(
                 "Your CrossPDA device finds and syncs with this computer over Wi-Fi. The first time the hub " +
                     "listens, Windows (or another firewall) may ask whether to allow Java or CrossPDA Hub. " +
                     "Allow it on private networks, such as your home Wi-Fi.",
             )
-            Label("It uses UDP port $PORT_DISCOVERY to be found, and TCP ports $PORT_SESSION (sync) and $PORT_PAIRING (pairing).", 13, p.secondary)
+            Label("It uses UDP port $PORT_DISCOVERY to be found, and TCP ports $PORT_SESSION (sync) and $PORT_PAIRING (pairing).", TextRole.Detail, p.secondary)
             Button("OK", onOk)
         }
     }

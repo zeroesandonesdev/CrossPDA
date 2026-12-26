@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,12 +30,12 @@ import org.crosspda.hub.store.Role
  */
 @Composable
 fun OrganiseFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(item.id) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val editable = model.editable && canEdit
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         var picking by remember { mutableStateOf(false) }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label("Notebook", 13, p.secondary)
+            Label("Notebook", TextRole.Detail, p.secondary)
             ActionButton(model.selectedNotebook.ifEmpty { "(none)" } + "  ▾", "notebook-picker", editable) { picking = !picking }
             if (item.has(Role.NOTE) && model.notebook != null) {
                 ActionButton("Move up", "note-up", editable) { model.moveNote(item.id, up = true) }
@@ -48,7 +51,7 @@ fun OrganiseFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(i
                             picking = false
                         }.padding(start = (4 + nb.depth * 12).dp, top = 3.dp, bottom = 3.dp, end = 8.dp).testTag("pick-${nb.name}"),
                     ) {
-                        Label(nb.name, 13, if (nb.id == model.selectedNotebookId) p.link else p.text)
+                        Label(nb.name, TextRole.Detail, if (nb.id == model.selectedNotebookId) p.link else p.text)
                     }
                 }
                 // New notebook: one of that name if there is one, else a new top-level notebook; the item moves into it.
@@ -69,12 +72,12 @@ fun OrganiseFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(i
         // Every tag the item has (owner 2026-12-25, "plain tags on desktop"): an item imported
         // from Joplin can carry several, and none goes unless the user removes it here.
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label("Tags", 13, p.secondary)
+            Label("Tags", TextRole.Detail, p.secondary)
             for (t in model.selectedTags) {
                 Row(Modifier.border(1.dp, p.divider).padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Label(t.name, 13)
+                    Label(t.name, TextRole.Detail)
                     Row(Modifier.clickable(enabled = editable) { model.removeTag(item.id, t.id) }.padding(start = 6.dp).testTag("untag-${t.name}")) {
-                        Label("×", 13, p.faint)
+                        Label("×", TextRole.Detail, p.faint)
                     }
                 }
             }
@@ -94,7 +97,7 @@ fun OrganiseFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(i
         }
         if (hints.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (h in hints) Row(Modifier.clickable(enabled = editable) { model.addTag(item.id, h); tag = "" }.testTag("hint-$h")) { Label(h, 12, p.link) }
+                for (h in hints) Row(Modifier.clickable(enabled = editable) { model.addTag(item.id, h); tag = "" }.testTag("hint-$h")) { Label(h, TextRole.Small, p.link) }
             }
         }
     }
@@ -107,22 +110,22 @@ fun OrganiseFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(i
  */
 @Composable
 fun NotebookActions(model: AppModel) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val editable = model.editable
     val shown = model.notebook
     var mode by remember { mutableStateOf<String?>(null) } // "new" or "rename"
     var name by remember { mutableStateOf("") }
     Column(Modifier.padding(start = 12.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.clickable(enabled = editable) { mode = "new"; name = "" }.testTag("notebook-new")) { Label("+ New", 12, p.link) }
+            Row(Modifier.clickable(enabled = editable) { mode = "new"; name = "" }.testTag("notebook-new")) { Label("+ New", TextRole.Small, p.link) }
             if (shown != null) {
                 Row(Modifier.clickable(enabled = editable) {
                     mode = "rename"
                     name = model.notebooks.firstOrNull { it.id == shown }?.name.orEmpty()
-                }.testTag("notebook-rename")) { Label("Rename", 12, p.link) }
-                Row(Modifier.clickable(enabled = editable) { model.moveNotebookUp(shown) }.testTag("notebook-up")) { Label("Up", 12, p.link) }
+                }.testTag("notebook-rename")) { Label("Rename", TextRole.Small, p.link) }
+                Row(Modifier.clickable(enabled = editable) { model.moveNotebookUp(shown) }.testTag("notebook-up")) { Label("Up", TextRole.Small, p.link) }
                 if (shown != model.defaultNotebook) {
-                    Row(Modifier.clickable(enabled = editable) { model.deleteNotebook(shown) }.testTag("notebook-delete")) { Label("Delete", 12, p.link) }
+                    Row(Modifier.clickable(enabled = editable) { model.deleteNotebook(shown) }.testTag("notebook-delete")) { Label("Delete", TextRole.Small, p.link) }
                 }
             }
         }
@@ -133,8 +136,8 @@ fun NotebookActions(model: AppModel) {
             }
             TextInput(name, { name = it }, "notebook-name", placeholder = if (m == "new") "New notebook" else "Name", enabled = editable, onSubmit = done)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.clickable(enabled = editable && name.isNotBlank(), onClick = done).testTag("notebook-ok")) { Label("OK", 12, p.link) }
-                Row(Modifier.clickable { mode = null }.testTag("notebook-cancel")) { Label("Cancel", 12, p.faint) }
+                Row(Modifier.clickable(enabled = editable && name.isNotBlank(), onClick = done).testTag("notebook-ok")) { Label("OK", TextRole.Small, p.link) }
+                Row(Modifier.clickable { mode = null }.testTag("notebook-cancel")) { Label("Cancel", TextRole.Small, p.faint) }
             }
         }
     }

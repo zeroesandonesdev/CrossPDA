@@ -115,99 +115,102 @@ class AppModel(
     /** The item open when [parentOffer] was made; the offer goes when another is opened. */
     @Volatile private var offerShownWith: RecordId? = null
 
-    var section by mutableStateOf(Section.Notes)
+    // Declared before the states that use it.
+    private val rp = Republisher()
+
+    var section by mutableStateOf(Section.Notes, rp.policy())
         private set
     /** The notebook filter for Notes and Tasks; null = every notebook. */
-    var notebook by mutableStateOf<RecordId?>(null)
+    var notebook by mutableStateOf<RecordId?>(null, rp.policy())
         private set
-    var rows by mutableStateOf(emptyList<Row>())
+    var rows by mutableStateOf(emptyList<Row>(), rp.policy())
         private set
-    var notebooks by mutableStateOf(emptyList<NotebookRow>())
+    var notebooks by mutableStateOf(emptyList<NotebookRow>(), rp.policy())
         private set
     /** The default notebook, which can't be deleted. */
-    var defaultNotebook by mutableStateOf(RecordId.ZERO)
+    var defaultNotebook by mutableStateOf(RecordId.ZERO, rp.policy())
         private set
-    var selected by mutableStateOf<Item?>(null)
+    var selected by mutableStateOf<Item?>(null, rp.policy())
         private set
     /** The selected item's notebook (its ID and name) and tags. */
-    var selectedNotebookId by mutableStateOf(RecordId.ZERO)
+    var selectedNotebookId by mutableStateOf(RecordId.ZERO, rp.policy())
         private set
-    var selectedNotebook by mutableStateOf("")
+    var selectedNotebook by mutableStateOf("", rp.policy())
         private set
-    var subtasks by mutableStateOf(emptyList<SubtaskRow>())
+    var subtasks by mutableStateOf(emptyList<SubtaskRow>(), rp.policy())
         private set
     /** The selected subtask's parent task, or null. */
-    var parentTask by mutableStateOf<Row?>(null)
+    var parentTask by mutableStateOf<Row?>(null, rp.policy())
         private set
     /** The selected repeating task's next due date (YYYYMMDD), or 0. */
-    var nextDue by mutableStateOf(0)
+    var nextDue by mutableStateOf(0, rp.policy())
         private set
     var syncRunning by mutableStateOf(false)
     /** Why the last read failed, or null; the lists keep their last good contents. */
-    var readError by mutableStateOf<String?>(null)
+    var readError by mutableStateOf<String?>(null, rp.policy())
         private set
     /** Why the last edit wasn't saved, or null. */
-    var editError by mutableStateOf<String?>(null)
+    var editError by mutableStateOf<String?>(null, rp.policy())
         private set
     /** Something an edit did that the user should know (a conflict note, a recreated note), or null. */
-    var editNotice by mutableStateOf<String?>(null)
+    var editNotice by mutableStateOf<String?>(null, rp.policy())
         private set
     /** The selected repeating task's missed date (YYYYMMDD), or 0. */
-    var missedDue by mutableStateOf(0)
+    var missedDue by mutableStateOf(0, rp.policy())
         private set
     /** The selected task repeats (its rule reads and it has a start), as the device's repeat index. */
-    var selectedRepeats by mutableStateOf(false)
+    var selectedRepeats by mutableStateOf(false, rp.policy())
         private set
     /** A PIN is set (on any copy: area 13 is shared). */
-    var pinSet by mutableStateOf(false)
+    var pinSet by mutableStateOf(false, rp.policy())
         private set
     /** The PIN is set but can't be read: it matches nothing, and is changed or removed without it. */
-    var pinUnreadable by mutableStateOf(false)
+    var pinUnreadable by mutableStateOf(false, rp.policy())
         private set
     /** A restore was cut short: the file it was restoring (from `restore.unfinished`), or null. */
-    var restoreUnfinished by mutableStateOf<String?>(null)
+    var restoreUnfinished by mutableStateOf<String?>(null, rp.policy())
         private set
     /** Private items are shown: no PIN, or the PIN was entered for the PIN the store holds. */
-    var privateShown by mutableStateOf(true)
+    var privateShown by mutableStateOf(true, rp.policy())
         private set
     /** The selected item is private (its own flag or its series'). */
-    var selectedPrivate by mutableStateOf(false)
+    var selectedPrivate by mutableStateOf(false, rp.policy())
         private set
-    var calendarView by mutableStateOf(CalendarView.Month)
+    var calendarView by mutableStateOf(CalendarView.Month, rp.policy())
         private set
-    var calendarMode by mutableStateOf(CalendarMode.Events)
+    var calendarMode by mutableStateOf(CalendarMode.Events, rp.policy())
         private set
     /** The calendar's day (YYYYMMDD): the day shown, and the month around it. */
-    var calendarDate by mutableStateOf(0)
+    var calendarDate by mutableStateOf(0, rp.policy())
         private set
     /** The days the calendar view shows, each with its entries. */
-    var calendarDays by mutableStateOf(emptyList<CalDay>())
+    var calendarDays by mutableStateOf(emptyList<CalDay>(), rp.policy())
         private set
     /** The occurrence opened for a repeating event (YYYYMMDD; a date the series still gives), 0 otherwise. */
-    var selectedOccurrence by mutableStateOf(0)
+    var selectedOccurrence by mutableStateOf(0, rp.policy())
         private set
     /** For a changed occurrence: its series, else zero. */
-    var selectedSeriesOf by mutableStateOf(RecordId.ZERO)
+    var selectedSeriesOf by mutableStateOf(RecordId.ZERO, rp.policy())
         private set
     /** The four custom contact fields' names (store-wide), as the device shows them. */
-    var customLabels by mutableStateOf(List(4) { "Custom ${it + 1}" })
+    var customLabels by mutableStateOf(List(4) { "Custom ${it + 1}" }, rp.policy())
         private set
     /** The selected item's linked items, both directions (task 9.4). */
-    var linked by mutableStateOf(emptyList<LinkedRow>())
+    var linked by mutableStateOf(emptyList<LinkedRow>(), rp.policy())
         private set
     /** Every tag on the selected item, by name (owner 2026-12-25: plain tags on the desktop, not one category). */
-    var selectedTags by mutableStateOf(emptyList<TagRow>())
+    var selectedTags by mutableStateOf(emptyList<TagRow>(), rp.policy())
         private set
     /** Every tag name, for suggestions. */
-    var tagNames by mutableStateOf(emptyList<String>())
+    var tagNames by mutableStateOf(emptyList<String>(), rp.policy())
         private set
     /** The link search shown (null: closed) and what it lists. */
-    var linkSearch by mutableStateOf<LinkSearch?>(null)
+    var linkSearch by mutableStateOf<LinkSearch?>(null, rp.policy())
         private set
-    var linkHits by mutableStateOf(emptyList<LinkedRow>())
+    var linkHits by mutableStateOf(emptyList<LinkedRow>(), rp.policy())
         private set
     /** "All subtasks of ... are done. Mark it done too?": the parent offered after its last subtask was ticked. */
-    var parentOffer by mutableStateOf<Row?>(null)
+    var parentOffer by mutableStateOf<Row?>(null, rp.policy())
         private set
 
     /** Counts the user's openings of an item, so the editor asks again which dates a change is for. UI thread. */
@@ -266,6 +269,15 @@ class AppModel(
 
     /** Reads the lists again, e.g. after a sync changed the store. Safe from any thread. */
     fun reload() = post {}
+
+    /**
+     * The first read, once the window is composed. Compose drops a change
+     * applied while a composition is first being made, so the first frame can
+     * show values older than the model's; this publish writes every value even
+     * when it equals the model's, so whatever that frame read is drawn again.
+     */
+    fun windowShown() = post(republishAll = true) {}
+
 
     /** Waits until every read and edit asked for so far is done and published (tests). */
     fun awaitIdle() {
@@ -1240,12 +1252,12 @@ class AppModel(
         }
     }
 
-    private fun post(change: () -> Unit) {
+    private fun post(republishAll: Boolean = false, change: () -> Unit) {
         try {
             worker.execute {
                 change()
                 try {
-                    publish()
+                    if (republishAll) rp.all { publish(); rewriteMessages() } else publish()
                 } catch (e: Exception) {
                     Snapshot.withMutableSnapshot { readError = "Can't read the store: ${e.message}" }
                 }
@@ -1267,6 +1279,13 @@ class AppModel(
         val pinSet: Boolean, val pinUnreadable: Boolean, val privateShown: Boolean,
         val restoreUnfinished: String?,
     )
+
+    /** The messages publish() doesn't write, written again for [windowShown]. */
+    private fun rewriteMessages() = Snapshot.withMutableSnapshot {
+        editError = editError
+        editNotice = editNotice
+        parentOffer = parentOffer
+    }
 
     private fun publish() {
         // In the lock with the read: an edit a session queued (which runs in the lock) and that

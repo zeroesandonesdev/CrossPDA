@@ -1,0 +1,501 @@
+package org.crosspda.hub.desktop
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performMultiModalInput
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.withKeyDown
+import org.crosspda.hub.desktop.ui.components.CheckBox
+import org.crosspda.hub.desktop.ui.components.prunedSelection
+import org.crosspda.hub.desktop.ui.components.typedChar
+import org.crosspda.hub.desktop.ui.components.nextJump
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.rightClick
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import org.crosspda.hub.desktop.ui.components.AlphabetStrip
+import org.crosspda.hub.desktop.ui.components.Cell
+import org.crosspda.hub.desktop.ui.components.DetailLine
+import org.crosspda.hub.desktop.ui.components.DetailsPane
+import org.crosspda.hub.desktop.ui.components.EditWindow
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.components.MenuItem
+import org.crosspda.hub.desktop.ui.components.NowLine
+import org.crosspda.hub.desktop.ui.components.SmallMonth
+import org.crosspda.hub.desktop.ui.components.SortState
+import org.crosspda.hub.desktop.ui.components.Switch
+import org.crosspda.hub.desktop.ui.components.Table
+import org.crosspda.hub.desktop.ui.components.TableColumn
+import org.crosspda.hub.desktop.ui.components.Tabs
+import org.crosspda.hub.desktop.ui.components.TimelineRow
+import org.crosspda.hub.desktop.ui.components.TypeAhead
+import org.crosspda.hub.desktop.ui.components.groupLabel
+import org.crosspda.hub.desktop.ui.components.jumpIndex
+import org.crosspda.hub.desktop.ui.components.monthGrid
+import org.crosspda.hub.desktop.ui.components.nextSort
+import org.crosspda.hub.desktop.ui.components.selectionAfterClick
+import org.crosspda.hub.desktop.ui.components.stripGroups
+import org.crosspda.hub.desktop.ui.components.stripIndex
+import org.crosspda.hub.desktop.ui.components.stripLetter
+import org.crosspda.hub.desktop.ui.layouts.Columns
+import org.crosspda.hub.desktop.ui.layouts.Slot
+import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.desktop.ui.skin.IconId
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+// Shared components (hub-desktop-redesign 1.4).
+
+private data class Person(val id: Int, val name: String, val phone: String)
+
+private val PEOPLE = listOf(
+    Person(1, "Adams, Jo", "0161 222"), Person(2, "Brown, Lee", "07700 111"), Person(3, "Émile, Zoë", "0113 4"),
+    Person(4, "Shah, Priya", "07700 900"), Person(5, "Taylor, Sam", "0113 496"), Person(6, "3M Helpdesk", "0800"),
+)
+
+@OptIn(ExperimentalTestApi::class)
+class ComponentsTest {
+    @Test
+    fun clicksSelectAloneToggleWithCtrlAndRangeWithShift() {
+        val order = listOf(1, 2, 3, 4, 5)
+        assertEquals(setOf(3) to 3, selectionAfterClick(order, setOf(1, 2), 1, 3, ctrl = false, shift = false))
+        assertEquals(setOf(1, 2, 3) to 3, selectionAfterClick(order, setOf(1, 2), 1, 3, ctrl = true, shift = false))
+        assertEquals(setOf(1) to 2, selectionAfterClick(order, setOf(1, 2), 1, 2, ctrl = true, shift = false))
+        assertEquals(setOf(2, 3, 4) to 2, selectionAfterClick(order, setOf(2), 2, 4, ctrl = false, shift = true))
+        assertEquals(setOf(2, 3, 4) to 4, selectionAfterClick(order, setOf(4), 4, 2, ctrl = false, shift = true))
+        assertEquals(setOf(5, 1, 2) to 1, selectionAfterClick(order, setOf(5), 1, 2, ctrl = true, shift = true))
+        // Shift with no anchor is a plain click.
+        assertEquals(setOf(4) to 4, selectionAfterClick(order, emptySet(), null, 4, ctrl = false, shift = true))
+    }
+
+    @Test
+    fun headerClicksSortAndFlip() {
+        assertEquals(SortState(1, true), nextSort(null, 1))
+        assertEquals(SortState(1, false), nextSort(SortState(1, true), 1))
+        assertEquals(SortState(1, true), nextSort(SortState(1, false), 1))
+        assertEquals(SortState(2, true), nextSort(SortState(1, false), 2))
+    }
+
+    @Test
+    fun typingJumpsIgnoringCaseAndAccents() {
+        val names = PEOPLE.map { it.name }
+        assertEquals(3, jumpIndex(names, "sh"))
+        assertEquals(2, jumpIndex(names, "emi"))
+        assertEquals(-1, jumpIndex(names, "zz"))
+        assertEquals(-1, jumpIndex(names, ""))
+        val t = TypeAhead(1000)
+        assertEquals("s", t.type('s', 0))
+        assertEquals("sh", t.type('h', 500))
+        assertEquals("t", t.type('t', 2000))
+    }
+
+    @Test
+    fun theStripLettersAndGroups() {
+        assertEquals('A', stripLetter("adams"))
+        assertEquals('E', stripLetter("Émile"))
+        assertEquals('#', stripLetter("3M Helpdesk"))
+        assertEquals('#', stripLetter(""))
+        assertEquals(27, stripGroups(40).size)
+        assertEquals(listOf("ABC", "DEF", "GHI", "JKL", "MNO", "PQR", "STU", "VWX", "YZ#"), stripGroups(9))
+        assertEquals(2, stripGroups(1).size)
+        assertTrue(stripGroups(5).all { it.length == 6 || it == stripGroups(5).last() })
+        assertEquals("ABC", groupLabel("ABC"))
+        assertEquals("A-F", groupLabel("ABCDEF"))
+        val names = PEOPLE.map { it.name }
+        assertEquals(3, stripIndex(names, "S"))
+        assertEquals(3, stripIndex(names, "STU"))
+        assertEquals(5, stripIndex(names, "#"))
+        assertEquals(-1, stripIndex(names, "Q"))
+    }
+
+    @Test
+    fun monthsStartOnMonday() {
+        val g = monthGrid(YearMonth.of(2026, 12))
+        assertEquals(42, g.size)
+        assertEquals(LocalDate.of(2026, 11, 30), g.first())
+        assertTrue(g.chunked(7).all { it.first().dayOfWeek == DayOfWeek.MONDAY })
+        assertEquals(LocalDate.of(2026, 12, 1), g[1])
+    }
+
+    @Test
+    fun theTableSelectsOpensSortsAndShowsItsMenu() = runComposeUiTest {
+        var selection by mutableStateOf(emptySet<Int>())
+        var sort by mutableStateOf<SortState?>(SortState(0))
+        var opened: Person? = null
+        var menuAction: String? = null
+        setContent {
+            HubTheme(dark = false) {
+                val rows = when (sort) {
+                    SortState(0, false) -> PEOPLE.sortedByDescending { it.name }
+                    SortState(1, true) -> PEOPLE.sortedBy { it.phone }
+                    else -> PEOPLE.sortedBy { it.name }
+                }
+                Box(Modifier.size(600.dp, 400.dp)) {
+                    Table(
+                        rows, key = { it.id },
+                        columns = listOf(TableColumn("Name", 2f) { Cell(it.name) }, TableColumn("Primary") { Cell(it.phone) }),
+                        selection = selection, onSelectionChange = { selection = it }, tag = "t",
+                        sort = sort, onSort = { sort = it }, onOpen = { opened = it },
+                        menu = { p -> listOf(MenuItem("Edit") { menuAction = "edit ${p.id}" }, MenuItem("Delete", enabled = false) {}) },
+                        jumpText = { it.name },
+                    )
+                }
+            }
+        }
+        onNodeWithTag("t-row-2").performClick()
+        assertEquals(setOf(2), selection)
+        assertNull(opened)
+        onNodeWithTag("t-row-4").performMouseInput { doubleClick() }
+        assertEquals(setOf(4), selection)
+        assertEquals(4, opened?.id)
+
+        onNodeWithTag("t-sorted-0", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithTag("t-head-0").performClick()
+        assertEquals(SortState(0, false), sort)
+        onNodeWithTag("t-head-1").performClick()
+        assertEquals(SortState(1, true), sort)
+        onNodeWithTag("t-sorted-1", useUnmergedTree = true).assertIsDisplayed()
+
+        onNodeWithTag("t-row-5").performMouseInput { rightClick() }
+        assertEquals(setOf(5), selection)
+        onNodeWithTag("t-menu-Delete").assertIsDisplayed()
+        onNodeWithTag("t-menu-Edit").performClick()
+        assertEquals("edit 5", menuAction)
+    }
+
+    @Test
+    fun theTableJumpsAndMovesWithTheKeyboard() = runComposeUiTest {
+        var selection by mutableStateOf(emptySet<Int>())
+        var opened: Person? = null
+        setContent {
+            HubTheme(dark = false) {
+                Box(Modifier.size(600.dp, 400.dp)) {
+                    Table(
+                        PEOPLE, key = { it.id }, columns = listOf(TableColumn("Name") { Cell(it.name) }),
+                        selection = selection, onSelectionChange = { selection = it }, tag = "t",
+                        onOpen = { opened = it }, jumpText = { it.name },
+                    )
+                }
+            }
+        }
+        onNodeWithTag("t-row-1").performClick()
+        onNodeWithTag("t").performKeyInput { pressKey(Key.S); pressKey(Key.H) }
+        assertEquals(setOf(4), selection)
+        onNodeWithTag("t").performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals(setOf(5), selection)
+        onNodeWithTag("t").performKeyInput { pressKey(Key.Enter) }
+        assertEquals(5, opened?.id)
+    }
+
+    @Test
+    fun rowsFilteredOutOrDeletedDontStaySelected() = runComposeUiTest {
+        var rows by mutableStateOf(PEOPLE)
+        var selection by mutableStateOf(emptySet<Int>())
+        setContent {
+            HubTheme(dark = false) {
+                Box(Modifier.size(600.dp, 400.dp)) {
+                    Table(rows, key = { it.id }, columns = listOf(TableColumn("Name") { Cell(it.name) }), selection = selection, onSelectionChange = { selection = it }, tag = "t")
+                }
+            }
+        }
+        onNodeWithTag("t-row-2").performClick()
+        onNodeWithTag("t-row-4").performMultiModalInput { key { keyDown(Key.CtrlLeft) }; mouse { click() }; key { keyUp(Key.CtrlLeft) } }
+        assertEquals(setOf(2, 4), selection)
+        rows = PEOPLE.filter { it.id != 4 } // filtered out
+        waitForIdle()
+        assertEquals(setOf(2), selection)
+        rows = PEOPLE.filter { it.id != 4 && it.id != 2 } // deleted, the anchor with it
+        waitForIdle()
+        assertEquals(emptySet(), selection)
+        // With the anchor gone, Shift+click selects just the row.
+        onNodeWithTag("t-row-5").performMultiModalInput { key { keyDown(Key.ShiftLeft) }; mouse { click() }; key { keyUp(Key.ShiftLeft) } }
+        assertEquals(setOf(5), selection)
+        assertEquals(setOf(1, 3), prunedSelection(setOf(1, 3, 9), listOf(1, 2, 3)))
+    }
+
+    @Test
+    fun tickingTwiceQuicklyDoesntOpen() = runComposeUiTest {
+        var opened = 0
+        var checked by mutableStateOf(false)
+        var selection by mutableStateOf(emptySet<Int>())
+        setContent {
+            HubTheme(dark = false) {
+                Column {
+                    TimelineRow("", "Buy batteries", "Errands", tag = "task", checked = checked, onCheck = { checked = it }, onOpen = { opened++ })
+                    Box(Modifier.size(600.dp, 300.dp)) {
+                        Table(
+                            PEOPLE, key = { it.id }, selection = selection, onSelectionChange = { selection = it }, tag = "t", onOpen = { opened++ },
+                            columns = listOf(TableColumn("Done", widthDp = 30f) { p -> CheckBox(false, "tick-${p.id}") {} }, TableColumn("Name") { Cell(it.name) }),
+                        )
+                    }
+                }
+            }
+        }
+        onNodeWithTag("task-check").performMouseInput { doubleClick() }
+        assertEquals(0, opened)
+        assertEquals(false, checked) // ticked and unticked
+        onNodeWithTag("tick-3").performMouseInput { doubleClick() }
+        assertEquals(0, opened)
+        // A Ctrl or Shift double click selects but doesn't open.
+        onNodeWithTag("t-row-2").performMultiModalInput { key { keyDown(Key.CtrlLeft) }; mouse { doubleClick() }; key { keyUp(Key.CtrlLeft) } }
+        onNodeWithTag("t-row-4").performMultiModalInput { key { keyDown(Key.ShiftLeft) }; mouse { doubleClick() }; key { keyUp(Key.ShiftLeft) } }
+        assertEquals(0, opened)
+        onNodeWithTag("t-row-4").performMouseInput { doubleClick() }
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun theTableMovesByPageAndEndsAndExtendsWithShift() = runComposeUiTest {
+        val many = (1..40).map { Person(it, "Person %02d".format(it), "") }
+        var selection by mutableStateOf(emptySet<Int>())
+        lateinit var list: LazyListState
+        setContent {
+            HubTheme(dark = false) {
+                list = rememberLazyListState()
+                Box(Modifier.size(400.dp, 200.dp)) {
+                    Table(many, key = { it.id }, columns = listOf(TableColumn("Name") { Cell(it.name) }), selection = selection, onSelectionChange = { selection = it }, tag = "t", state = list, jumpText = { it.name })
+                }
+            }
+        }
+        onNodeWithTag("t-row-2").performClick()
+        onNodeWithTag("t").performKeyInput { pressKey(Key.DirectionDown) }
+        assertEquals(setOf(3), selection)
+        assertEquals(0, list.firstVisibleItemIndex) // already in view: no scroll
+        onNodeWithTag("t").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.DirectionDown); pressKey(Key.DirectionDown) } }
+        assertEquals(setOf(3, 4, 5), selection)
+        onNodeWithTag("t").performKeyInput { pressKey(Key.MoveEnd) }
+        assertEquals(setOf(40), selection)
+        assertTrue(list.layoutInfo.visibleItemsInfo.any { it.index == 39 })
+        onNodeWithTag("t").performKeyInput { pressKey(Key.PageUp) }
+        val afterPage = selection.single()
+        assertTrue(afterPage in 30..38, "$afterPage")
+        assertTrue(list.layoutInfo.visibleItemsInfo.any { it.index == afterPage - 1 })
+        onNodeWithTag("t").performKeyInput { pressKey(Key.MoveHome) }
+        assertEquals(setOf(1), selection)
+        assertEquals(0, list.firstVisibleItemIndex)
+        onNodeWithTag("t").performKeyInput { pressKey(Key.PageDown) }
+        assertTrue(selection.single() > 2)
+        // Alt+letter is a menu key, not a jump.
+        onNodeWithTag("t").performKeyInput { pressKey(Key.MoveHome); withKeyDown(Key.AltLeft) { pressKey(Key.P) } }
+        assertEquals(setOf(1), selection)
+    }
+
+    @Test
+    fun typingUsesTheTypedCharacter() {
+        assertEquals('é', typedChar('é'.code, Key.Unknown))
+        assertEquals('ж', typedChar('ж'.code, Key.Unknown))
+        assertEquals('s', typedChar(0, Key.S)) // no character given: the key's
+        assertNull(typedChar('\t'.code, Key.Tab))
+        assertNull(typedChar(0xFFFF, Key.Unknown))
+        assertEquals(2, jumpIndex(PEOPLE.map { it.name }, "ém"))
+        // The same letter again moves on to the next row starting with it, round to the top.
+        val names = listOf("Sam", "Bea", "Sue", "Sol")
+        assertEquals(0, nextJump(names, "s", -1))
+        assertEquals(2, nextJump(names, "ss", 0))
+        assertEquals(3, nextJump(names, "sss", 2))
+        assertEquals(0, nextJump(names, "ssss", 3))
+        assertEquals(-1, nextJump(names, "zz", 0))
+        assertEquals(2, nextJump(names, "su", 0))
+    }
+
+    @Test
+    fun aTimelineRowSelectsOpensAndTicks() = runComposeUiTest {
+        var selected = 0
+        var opened = 0
+        var checked by mutableStateOf(false)
+        setContent {
+            HubTheme(dark = false) {
+                Column {
+                    NowLine("10:41")
+                    TimelineRow("09:00", "Walk with Sam", "Riverside", tag = "ev", icon = IconId.Event, onSelect = { selected++ }, onOpen = { opened++ })
+                    TimelineRow("", "Buy batteries", "Errands", tag = "task", checked = checked, onCheck = { checked = it })
+                }
+            }
+        }
+        onNodeWithTag("now-line").assertIsDisplayed()
+        onNodeWithTag("ev").performClick()
+        assertEquals(1, selected)
+        assertEquals(0, opened)
+        onNodeWithTag("ev").performMouseInput { doubleClick() }
+        assertEquals(1, opened)
+        onNodeWithTag("task-check").performClick()
+        assertTrue(checked)
+    }
+
+    @Test
+    fun aSmallMonthPicksDaysAndMoves() = runComposeUiTest {
+        var month by mutableStateOf(YearMonth.of(2026, 12))
+        var picked: LocalDate? = null
+        setContent {
+            HubTheme(dark = false) {
+                SmallMonth(month, today = LocalDate.of(2026, 12, 26), selected = picked, marked = setOf(LocalDate.of(2026, 12, 3)), tag = "m", onPick = { picked = it }, onMonth = { month = month.plusMonths(it.toLong()) })
+            }
+        }
+        onNodeWithTag("m-2026-12-19").performClick()
+        assertEquals(LocalDate.of(2026, 12, 19), picked)
+        onNodeWithTag("m-next").performClick()
+        assertEquals(YearMonth.of(2027, 1), month)
+        onNodeWithTag("m-2027-01-31").assertIsDisplayed()
+    }
+
+    @Test
+    fun tabsAndSwitchesSelect() = runComposeUiTest {
+        var tab by mutableStateOf(0)
+        var mode by mutableStateOf(1)
+        setContent {
+            HubTheme(dark = false) {
+                Column {
+                    Tabs(listOf("Day", "Week", "Month", "Year"), tab, "tabs") { tab = it }
+                    Switch(listOf("View", "Edit"), mode, "mode") { mode = it }
+                }
+            }
+        }
+        onNodeWithTag("tabs-3").performClick()
+        assertEquals(3, tab)
+        onNodeWithTag("tabs-3").assertIsSelected()
+        onNodeWithTag("mode-0").performClick()
+        assertEquals(0, mode)
+        onNodeWithTag("mode-0").assertIsSelected()
+    }
+
+    @Test
+    fun theStripJumpsAndGreysEmptyLetters() = runComposeUiTest {
+        var picked: String? = null
+        setContent {
+            HubTheme(dark = false) {
+                Box(Modifier.height(600.dp)) { AlphabetStrip(PEOPLE.map { stripLetter(it.name) }.toSet(), "abc") { picked = it } }
+            }
+        }
+        onNodeWithTag("abc-S").performClick()
+        assertEquals("S", picked)
+        onNodeWithTag("abc-Q").assertIsNotEnabled()
+        onNodeWithTag("abc-#").performClick()
+        assertEquals("#", picked)
+    }
+
+    @Test
+    fun aShortStripShowsGroups() = runComposeUiTest {
+        var picked: String? = null
+        setContent {
+            HubTheme(dark = false) {
+                Box(Modifier.height(150.dp)) { AlphabetStrip(setOf('S'), "abc") { picked = it } }
+            }
+        }
+        // 150 dp holds 9 entries of 16 dp: groups of three.
+        onNodeWithTag("abc-STU").performClick()
+        assertEquals("STU", picked)
+        onNodeWithTag("abc-ABC").assertIsNotEnabled()
+    }
+
+    @Test
+    fun theDetailsPaneHides() = runComposeUiTest {
+        var shown by mutableStateOf(true)
+        setContent {
+            HubTheme(dark = false) {
+                if (shown) DetailsPane("Priya Shah", "details", onHide = { shown = false }) { DetailLine("Mobile", "07700 900412") }
+            }
+        }
+        onNodeWithTag("details-title").assertIsDisplayed()
+        onNodeWithTag("details-hide").performClick()
+        assertTrue(!shown)
+    }
+
+    @Test
+    fun anEditWindowAsksBeforeDroppingChanges() = runComposeUiTest {
+        var open by mutableStateOf(true)
+        var dirty by mutableStateOf(false)
+        var saved = 0
+        var cancelled = 0
+        setContent {
+            HubTheme(dark = false) {
+                Box(Modifier.size(800.dp, 600.dp)) {
+                    if (open) EditWindow("Edit contact", dirty, "win", onOk = { saved++; open = false }, onCancel = { cancelled++; open = false }) {
+                        Label("fields")
+                    }
+                }
+            }
+        }
+        // Unchanged: the close mark just closes.
+        onNodeWithTag("win-close").performClick()
+        assertEquals(1, cancelled)
+        open = true
+        dirty = true
+        waitForIdle()
+        onNodeWithTag("win-close").performClick()
+        onNodeWithTag("win-ask").assertIsDisplayed()
+        onNodeWithTag("win-ask-keep").performClick()
+        onNodeWithTag("win-title").assertIsDisplayed()
+        assertEquals(1, cancelled)
+        onNodeWithTag("modal-focus").performKeyInput { pressKey(Key.Escape) }
+        onNodeWithTag("win-ask").assertIsDisplayed()
+        // Escape in the question keeps editing.
+        onAllNodesWithTag("modal-focus").onLast().performKeyInput { pressKey(Key.Escape) }
+        onNodeWithTag("win-ask").assertDoesNotExist()
+        onNodeWithTag("win-title").assertIsDisplayed()
+        assertEquals(1, cancelled)
+        assertEquals(0, saved)
+        onNodeWithTag("modal-focus").performKeyInput { pressKey(Key.Escape) }
+        onNodeWithTag("win-ask-save").performClick()
+        assertEquals(1, saved)
+        open = true
+        waitForIdle()
+        onNodeWithTag("win-close").performClick()
+        onNodeWithTag("win-ask-discard").performClick()
+        assertEquals(2, cancelled)
+        open = true
+        waitForIdle()
+        onNodeWithTag("win-ok").performClick()
+        assertEquals(2, saved)
+        open = true
+        waitForIdle()
+        onNodeWithTag("win-cancel").performClick()
+        assertEquals(3, cancelled)
+    }
+
+    @Test
+    fun columnsLayOutTheirSlots() = runComposeUiTest {
+        var paneShown by mutableStateOf(true)
+        setContent {
+            HubTheme(dark = false) {
+                Box(Modifier.size(800.dp, 300.dp)) {
+                    Columns(listOf(Slot.Fill("table"), Slot.Fixed("pane", 260f)), visible = { it != "pane" || paneShown }) { id ->
+                        Label(id, tag = "slot-$id")
+                    }
+                }
+            }
+        }
+        onNodeWithTag("slot-table").assertIsDisplayed()
+        onNodeWithTag("slot-pane").assertIsDisplayed()
+        paneShown = false
+        waitForIdle()
+        onNodeWithTag("slot-pane").assertDoesNotExistCompat()
+    }
+}
+
+@OptIn(ExperimentalTestApi::class)
+private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExistCompat() = assertDoesNotExist()

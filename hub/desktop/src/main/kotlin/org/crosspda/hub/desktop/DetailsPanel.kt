@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,14 +39,14 @@ import java.time.format.DateTimeFormatter
  */
 @Composable
 fun DetailsPanel(model: AppModel, item: Item, canEdit: Boolean) = key(item.id) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val editable = model.editable && canEdit
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Label("Details", 14, bold = true)
+        Label("Details", TextRole.Body, bold = true)
 
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TickBox(item.isPrivate, "Private", "private", editable) { model.setPrivate(item.id, !item.isPrivate) }
-            if (model.selectedPrivate && !item.isPrivate) Label("(private with its series)", 12, p.faint)
+            if (model.selectedPrivate && !item.isPrivate) Label("(private with its series)", TextRole.Small, p.faint)
         }
 
         // A task that is also an event repeats by the event's row (one rule, from the event's start);
@@ -59,20 +62,20 @@ fun DetailsPanel(model: AppModel, item: Item, canEdit: Boolean) = key(item.id) {
                 model.copied(text, model.selectedPrivate)
                 copied = true
             }
-            if (copied) Label("Copied", 12, p.faint)
+            if (copied) Label("Copied", TextRole.Small, p.faint)
         }
-        Label(madeAndChanged(item), 12, p.faint)
+        Label(madeAndChanged(item), TextRole.Small, p.faint)
     }
 }
 
 /** A task's Repeat, the device's list (design D40); a rule made elsewhere is shown until replaced. */
 @Composable
 private fun TaskRepeatRow(model: AppModel, item: Item, editable: Boolean) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val due = item.dueDate ?: 0
     val choice = repeatChoiceOf(item.repeatRule, due)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Label("Repeat", 13, p.secondary)
+        Label("Repeat", TextRole.Detail, p.secondary)
         for (c in listOf(RepeatChoice.None, RepeatChoice.Daily, RepeatChoice.Weekly, RepeatChoice.Fortnightly, RepeatChoice.Monthly, RepeatChoice.Yearly)) {
             ActionButton(c.label, "task-repeat-${c.name}", editable, selected = choice == c) { model.setTaskRepeat(item.id, c) }
         }
@@ -81,7 +84,7 @@ private fun TaskRepeatRow(model: AppModel, item: Item, editable: Boolean) {
     val days = repeatWeekdays(item.repeatRule, due)
     val from = if (due != 0) due else model.today()
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Label("On days", 13, p.secondary)
+        Label("On days", TextRole.Detail, p.secondary)
         for ((i, name) in WEEKDAY_SHORT.withIndex()) {
             val on = choice == RepeatChoice.Weekdays && days and (1 shl i) != 0
             ActionButton(name, "task-weekday-$name", editable && from != 0, selected = on) {
@@ -91,7 +94,7 @@ private fun TaskRepeatRow(model: AppModel, item: Item, editable: Boolean) {
             }
         }
     }
-    if (choice == RepeatChoice.Other) Label("Repeats: ${item.repeatRule} (made elsewhere; pick a choice above to replace it)", 12, p.faint)
+    if (choice == RepeatChoice.Other) Label("Repeats: ${item.repeatRule} (made elsewhere; pick a choice above to replace it)", TextRole.Small, p.faint)
 }
 
 private val STAMP = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")

@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -30,19 +33,19 @@ val WEEKDAY_SHORT = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
  */
 @Composable
 fun EventFields(model: AppModel, item: Item, shown: Int, only: Int, canEdit: Boolean) = key(item.id) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val editable = model.editable && canEdit
     val series = item.repeatRule.isNotEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label("Date", 13, p.secondary)
+            Label("Date", TextRole.Detail, p.secondary)
             key(shown) {
                 ValueBox(formatDate(shown), "event-date", "YYYY-MM-DD", editable, "Type a date as YYYY-MM-DD", ::parseDate) {
                     model.moveEvent(item.id, shown, it, only)
                 }
             }
             val end = item.endDate
-            if (end != null && end > item.startDate) Label("over ${dayNumber(end) - dayNumber(item.startDate) + 1} days", 12, p.faint)
+            if (end != null && end > item.startDate) Label("over ${dayNumber(end) - dayNumber(item.startDate) + 1} days", TextRole.Small, p.faint)
         }
         TickBox(item.allDay, "All day", "event-allday", editable) {
             // Unticked by giving it a start time, as on the device.
@@ -50,23 +53,23 @@ fun EventFields(model: AppModel, item: Item, shown: Int, only: Int, canEdit: Boo
         }
         if (!item.allDay) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("Start", 13, p.secondary)
+                Label("Start", TextRole.Detail, p.secondary)
                 ValueBox(item.startTime?.let { formatTime(it) }.orEmpty(), "event-start", "HH:MM", editable, "Type a time as HH:MM", ::parseTime) {
                     model.setEventStart(item.id, it, only)
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("End", 13, p.secondary)
+                Label("End", TextRole.Detail, p.secondary)
                 ValueBox(item.endTime?.let { formatTime(it) }.orEmpty(), "event-end", "HH:MM", editable && item.startTime != null, "Type a time as HH:MM", ::parseTime) {
                     model.setEventEnd(item.id, it, only)
                 }
             }
-            if (item.timeZone.isNotEmpty()) Label("Times in ${item.timeZone}", 12, p.faint)
+            if (item.timeZone.isNotEmpty()) Label("Times in ${item.timeZone}", TextRole.Small, p.faint)
         }
         // Repeat changes the whole series, so not while changing one date; a changed occurrence has none of its own.
         if (model.selectedSeriesOf.isZero && only == 0) RepeatRow(model, item, editable)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label("Location", 13, p.secondary)
+            Label("Location", TextRole.Detail, p.secondary)
             SavedLine(item.location, "event-location", editable, "Where") { _, typed, done -> model.setLocation(item.id, typed, only, done) }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -85,10 +88,10 @@ fun EventFields(model: AppModel, item: Item, shown: Int, only: Int, canEdit: Boo
 
 @Composable
 private fun RepeatRow(model: AppModel, item: Item, editable: Boolean) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val choice = eventRepeat(item)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Label("Repeat", 13, p.secondary)
+        Label("Repeat", TextRole.Detail, p.secondary)
         for (c in listOf(RepeatChoice.None, RepeatChoice.Daily, RepeatChoice.Weekly, RepeatChoice.Fortnightly, RepeatChoice.Monthly, RepeatChoice.Yearly)) {
             ActionButton(c.label, "repeat-${c.name}", editable, selected = choice == c) { model.setRepeat(item.id, c) }
         }
@@ -96,7 +99,7 @@ private fun RepeatRow(model: AppModel, item: Item, editable: Boolean) {
     // Every X day: the ticked weekdays (the start moves to the first of them).
     val days = repeatWeekdays(item.repeatRule, item.startDate)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Label("On days", 13, p.secondary)
+        Label("On days", TextRole.Detail, p.secondary)
         for ((i, name) in WEEKDAY_SHORT.withIndex()) {
             val on = choice == RepeatChoice.Weekdays && days and (1 shl i) != 0
             ActionButton(name, "weekday-$name", editable, selected = on) {
@@ -106,7 +109,7 @@ private fun RepeatRow(model: AppModel, item: Item, editable: Boolean) {
             }
         }
     }
-    if (choice == RepeatChoice.Other) Label("Repeats: ${item.repeatRule} (made elsewhere; pick a choice above to replace it)", 12, p.faint)
+    if (choice == RepeatChoice.Other) Label("Repeats: ${item.repeatRule} (made elsewhere; pick a choice above to replace it)", TextRole.Small, p.faint)
 }
 
 /**
@@ -115,7 +118,7 @@ private fun RepeatRow(model: AppModel, item: Item, editable: Boolean) {
  */
 @Composable
 fun ValueBox(value: String, tag: String, placeholder: String, enabled: Boolean, badText: String, parse: (String) -> Int?, set: (Int) -> Unit) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     var typed by remember { mutableStateOf(value) }
     var shown by remember { mutableStateOf(value) }
     var bad by remember { mutableStateOf(false) }
@@ -132,6 +135,6 @@ fun ValueBox(value: String, tag: String, placeholder: String, enabled: Boolean, 
             TextInput(typed, { typed = it; bad = false }, tag, placeholder = placeholder, enabled = enabled, onSubmit = submit)
             ActionButton("Set", "$tag-set", enabled && typed != shown, onClick = submit)
         }
-        if (bad) Label(badText, 12, p.secondary)
+        if (bad) Label(badText, TextRole.Small, p.secondary)
     }
 }

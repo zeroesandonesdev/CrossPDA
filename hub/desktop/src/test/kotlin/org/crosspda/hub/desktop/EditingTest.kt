@@ -1,8 +1,10 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.skin.HubTheme
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -493,6 +495,33 @@ class EditingTest {
         assertFalse(made.isPrivate)
         assertEquals(made.id, model.selected?.id)
         assertNotNull(model.editNotice)
+    }
+
+
+    /**
+     * The cause of this class's isolated-run flake (2026-12-26): a read the
+     * model published while the window was first being composed was dropped by
+     * Compose, and the window's own first read published equal values, which
+     * changed nothing. Here the publish is forced into the first composition.
+     */
+    @Test
+    fun aReadPublishedDuringTheFirstCompositionIsShown() = runComposeUiTest {
+        val model = basicModel()
+        val nb = store.createNotebook("Orchard")!!
+        Item(title = "Apples", roles = Role.NOTE, notebook = nb).also { assertTrue(store.createItem(it)) }
+        var first = true
+        setContent {
+            if (first) {
+                first = false
+                model.reload()
+                model.awaitIdle()
+            }
+            HubTheme { HubApp(model) {} }
+        }
+        settle(model)
+        onNodeWithTag("notebook-Orchard").performClick()
+        settle(model)
+        onNodeWithTag("row-Apples").assertIsDisplayed()
     }
 
     @Test

@@ -140,11 +140,76 @@ The hub keeps its store in one folder, laid out as the device's `/CrossPDA/`:
 The folder is `%APPDATA%\CrossPDA` on Windows and
 `${XDG_DATA_HOME:-~/.local/share}/crosspda` on Linux; the `CROSSPDA_HUB_DIR`
 environment variable overrides it (`HubService.kt`, `storeFolder`). The
-folder also holds `hub.lock` (one hub per folder) and `firewall-note-shown`.
+folder also holds `hub.lock` (one hub per folder), `firewall-note-shown`,
+`options.json` (the desktop's own settings, such as the chosen skin; never
+synced) and `skins/` (user skins, below).
 Before a restore, the screen must take a safety backup of
 the current store, as the firmware does (`PimStore::restoreBackup`): the
 store's `restore()` doesn't take one itself. Copying a store folder between machines is not a
 supported way to move data: restore a backup instead (design D16).
+
+## Skins
+
+The desktop app's look comes from a skin (hub-desktop-redesign design D4,
+D5). Built in: **System** (Light or Dark, following the computer's setting;
+the default), **Light** and **Dark** (`desktop/.../ui/skin/Skin.kt`). A skin
+changes the look only: colours, text sizes, spacing, corners, the font and
+icons. It never changes which panels a screen shows or where.
+
+A user skin is a folder in `<store>/skins/` (on Windows
+`%APPDATA%\CrossPDA\skins\<name>\`) holding a `skin.json`. The folder name is
+what the app lists (letters, digits, space, `_ . -`, up to 40 characters).
+`skin.json` names a base and only the values it changes; everything else comes
+from the base:
+
+```json
+{
+  "name": "Sea",
+  "base": "system",
+  "colors": { "accent": "#1F8A70", "rail": "#12343B", "railSelected": "#1F8A70" },
+  "darkColors": { "accent": "#3CC4A0", "rail": "#0B1F23" },
+  "text": { "body": 15, "detail": 14 },
+  "metrics": { "rowHeight": 30, "cornerSmall": 2 },
+  "font": "Inter-Regular.ttf"
+}
+```
+
+- `base`: `light`, `dark` or `system`. `colors` apply on top of it;
+  `darkColors` apply as well whenever the result is dark.
+- Colours are `#RRGGBB` or `#AARRGGBB`. Keys: `background`, `sidebar`,
+  `selected`, `text`, `secondary`, `faint`, `divider`, `scrim`, `link`,
+  `canvas`, `accent`, `onAccent`, `accentSoft`, `header`, `rail`, `railText`,
+  `railSelected`, `event`, `eventLine`, `today`, `badge`.
+- `text` sizes in points (8-64): `caption`, `small`, `detail`, `body`,
+  `heading`, `title`, `editorTitle`, `editor`, `display`.
+- `metrics` in dp: `xs`, `s`, `m`, `l`, `xl` (spacing steps), `cornerSmall`,
+  `cornerLarge`, `rowHeight`, `iconSize`, `railWidth`.
+- `font`: a `.ttf` or `.otf` file in the same folder (at most 8 MB).
+- Icons: an SVG file in the folder named after the icon replaces it (at most
+  256 KB each): `agenda.svg`, `calendar.svg`, `contacts.svg`, `tasks.svg`,
+  `notes.svg`, `sync.svg`, `new.svg`, `delete.svg`, `cut.svg`, `copy.svg`,
+  `paste.svg`, `find.svg`, `private.svg`, `event.svg`, `task.svg`, `note.svg`,
+  `contact.svg`, `birthday.svg`. Built-in icons take the skin's colours; an
+  SVG icon keeps its own. Each SVG is checked and drawn once, when the skin
+  loads: no DOCTYPE, no `<image>`, `<filter>`, `<pattern>`, `<script>`,
+  `<style>` or links to other files (every `url()` must be a local `#id`), at most 2000 elements nested 32 deep, at most 8
+  `<use>`, sizes up to 4096, and 0.5 s to draw. An icon that fails keeps the
+  built-in one, and the app says which.
+
+A value the app can't use (an unknown key, a bad colour, a size out of range)
+is skipped and the rest of the skin still applies; the app says what it
+skipped. A `skin.json` that isn't valid JSON, is over 64 KB or is missing
+makes the app use the built-in skin and say so. Files are only read from
+inside the skin's own folder: no `..`, and no links or Windows junctions, for
+the folder or any file in it. If the app closed before it drew its first
+frame with a user skin (the `<store>/skin-starting` mark is still there), the
+next start uses the built-in skin once and says so.
+
+The chosen skin is saved in `options.json` as `"skin": "system"`, `"light"`,
+`"dark"` or `"user:<folder>"`; Tools > Options > Skin picks it (redesign task
+2.2). One worker owns `options.json` and keeps every other key and value as it
+was. If the file exists but isn't a valid JSON object or is over 64 KB, the
+app leaves it alone, says so and saves nothing until it is fixed or removed.
 
 ## Code map (`shared/src/commonMain/kotlin/org/crosspda/hub/store/`)
 

@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -28,7 +31,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.crosspda.hub.store.Item
@@ -52,7 +54,7 @@ fun TextEditor(
     /** Non-zero: [item] is a series and the text is for only this date (saved to its changed copy). */
     occurrence: Int = 0,
 ) = key(item.id) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val scope = rememberCoroutineScope()
     val d = remember { Draft(item.id, item.title, item.body) }
     val dirty = d.title.text != d.expectedTitle || d.body.text != d.expectedBody
@@ -91,14 +93,14 @@ fun TextEditor(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showTitle) BasicTextField(
             d.title, { d.title = it }, singleLine = true, readOnly = !editable,
-            textStyle = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = p.text), cursorBrush = SolidColor(p.text),
+            textStyle = LocalSkin.current.style(TextRole.EditorTitle, p.text), cursorBrush = SolidColor(p.text),
             modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) save.value() }.testTag("title"),
             decorationBox = { inner ->
-                if (d.title.text.isEmpty()) Label("Title", 20, p.faint)
+                if (d.title.text.isEmpty()) Label("Title", TextRole.EditorTitle, p.faint)
                 inner()
             },
         )
-        if (bodyLabel.isNotEmpty()) Label(bodyLabel, 13, p.secondary)
+        if (bodyLabel.isNotEmpty()) Label(bodyLabel, TextRole.Detail, p.secondary)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             ToolButton("Bold", "tool-bold", editable) { d.body = toggleBold(d.body) }
             ToolButton("Heading", "tool-heading", editable) { d.body = toggleLinePrefix(d.body, "# ") }
@@ -107,12 +109,12 @@ fun TextEditor(
         }
         BasicTextField(
             d.body, { d.body = it }, readOnly = !editable,
-            textStyle = TextStyle(fontSize = 14.sp, color = p.text), cursorBrush = SolidColor(p.text),
+            textStyle = LocalSkin.current.style(TextRole.Editor, p.text), cursorBrush = SolidColor(p.text),
             visualTransformation = MarkdownStyle(p.link, p.faint),
             modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).border(1.dp, p.divider).padding(8.dp)
                 .onFocusChanged { if (!it.isFocused) save.value() }.testTag("body"),
         )
-        if (dirty || d.sentTitles.isNotEmpty() || d.sentBodies.isNotEmpty()) Label("Saving…", 11, p.faint)
+        if (dirty || d.sentTitles.isNotEmpty() || d.sentBodies.isNotEmpty()) Label("Saving…", TextRole.Caption, p.faint)
     }
 }
 

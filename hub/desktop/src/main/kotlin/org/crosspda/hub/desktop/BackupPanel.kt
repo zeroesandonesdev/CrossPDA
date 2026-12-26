@@ -1,5 +1,9 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.ModalScrim
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +75,7 @@ const val RESTORE_UNFINISHED = "The restore stopped part way. Restore again to f
 /** The sidebar's Backup… and Restore… rows, and the offer to finish a cut restore. */
 @Composable
 fun BackupRows(model: AppModel, files: FileChooser, enabled: Boolean, openRestore: (RestoreStep) -> Unit) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     Box(Modifier.padding(vertical = 2.dp)) {
         ActionButton("Backup…", "backup", enabled = enabled) {
             val (date, seconds) = model.localStamp()
@@ -82,7 +86,7 @@ fun BackupRows(model: AppModel, files: FileChooser, enabled: Boolean, openRestor
     Box(Modifier.padding(vertical = 2.dp)) { ActionButton("Restore…", "restore", enabled = enabled) { openRestore(RestoreStep.Choose(null)) } }
     model.restoreUnfinished?.let { name ->
         Column(Modifier.padding(vertical = 4.dp).testTag("restore-unfinished"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Label(RESTORE_UNFINISHED, 12, p.secondary)
+            Label(RESTORE_UNFINISHED, TextRole.Small, p.secondary)
             ActionButton("Restore again…", "restore-again", enabled = enabled) {
                 openRestore(RestoreStep.Choose(model.restoreAgainFile(name).takeIf { it.isFile }))
             }
@@ -110,7 +114,7 @@ fun restoreResultText(r: HubRestoreResult): String {
 /** The restore dialog over the window. */
 @Composable
 fun RestoreDialogBox(model: AppModel, files: FileChooser, step: RestoreStep, switchTo: (RestoreStep) -> Unit, close: () -> Unit) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val scope = rememberCoroutineScope()
     val pick: (File?, RestoreMode) -> Unit = { known, mode ->
         val file = known ?: files.openFile()
@@ -123,22 +127,22 @@ fun RestoreDialogBox(model: AppModel, files: FileChooser, step: RestoreStep, swi
         ) {
             when (step) {
                 is RestoreStep.Choose -> {
-                    Label("Restore", 18, bold = true)
-                    step.file?.let { Label("From ${it.name}", 13, p.secondary) }
+                    Label("Restore", TextRole.Title, bold = true)
+                    step.file?.let { Label("From ${it.name}", TextRole.Detail, p.secondary) }
                     ActionButton("Restore from backup", "restore-mode-backup") { pick(step.file, RestoreMode.FromBackup) }
-                    Label(RESTORE_BACKUP_HINT, 13, p.secondary)
+                    Label(RESTORE_BACKUP_HINT, TextRole.Detail, p.secondary)
                     ActionButton("Restore latest", "restore-mode-latest") { pick(step.file, RestoreMode.Latest) }
-                    Label(RESTORE_LATEST_HINT, 13, p.secondary)
+                    Label(RESTORE_LATEST_HINT, TextRole.Detail, p.secondary)
                     ActionButton("Cancel", "restore-cancel", onClick = close)
                 }
                 is RestoreStep.Confirm -> {
-                    Label(if (step.mode == RestoreMode.FromBackup) "Restore from backup" else "Restore latest", 18, bold = true)
-                    Label(step.file.name, 13, p.secondary, tag = "restore-file")
+                    Label(if (step.mode == RestoreMode.FromBackup) "Restore from backup" else "Restore latest", TextRole.Title, bold = true)
+                    Label(step.file.name, TextRole.Detail, p.secondary, tag = "restore-file")
                     Label(
                         if (step.mode == RestoreMode.FromBackup) "Replace the organiser with this backup? The current data is saved as a backup first."
                         else "Bring back items deleted since this backup? The current data is saved as a backup first.",
                     )
-                    Label(RESTORE_SYNC_NOTE, 13, bold = true, tag = "restore-sync-note")
+                    Label(RESTORE_SYNC_NOTE, TextRole.Detail, bold = true, tag = "restore-sync-note")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionButton("Restore", "restore-ok") {
                             switchTo(RestoreStep.Running)
@@ -149,7 +153,7 @@ fun RestoreDialogBox(model: AppModel, files: FileChooser, step: RestoreStep, swi
                 }
                 RestoreStep.Running -> Label(if (model.syncRunning) "Restoring after the sync ends..." else "Restoring...")
                 is RestoreStep.Result -> {
-                    Label("Restore", 18, bold = true)
+                    Label("Restore", TextRole.Title, bold = true)
                     Box(Modifier.testTag("restore-result").semantics(mergeDescendants = true) {}) { Label(step.text) }
                     ActionButton("OK", "restore-done", onClick = close)
                 }

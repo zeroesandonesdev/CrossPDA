@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -116,29 +120,32 @@ internal fun hostOf(from: String): String = from.removePrefix("/").substringBefo
  * never on the UI thread.
  */
 class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, private val zone: () -> ZoneId = ZoneId::systemDefault) {
+    // Declared before the states that use it.
+    private val rp = Republisher()
+
     /** Set once the hub runs. The page reads the pairings when it appears and when this changes. */
-    var server by mutableStateOf<HubServer?>(null)
+    var server by mutableStateOf<HubServer?>(null, rp.policy())
         private set
 
-    var status by mutableStateOf("Starting…")
+    var status by mutableStateOf("Starting…", rp.policy())
         private set
-    var stage by mutableStateOf<PairStage>(PairStage.Closed)
+    var stage by mutableStateOf<PairStage>(PairStage.Closed, rp.policy())
         private set
     /** The last pairing's outcome ("Paired with …", "The codes did not match. …"). */
-    var pairingNote by mutableStateOf("")
+    var pairingNote by mutableStateOf("", rp.policy())
         private set
-    var devices by mutableStateOf(emptyList<DeviceRow>())
+    var devices by mutableStateOf(emptyList<DeviceRow>(), rp.policy())
         private set
     /** A session holds the store; edits queue until it ends (design D12). Display only. */
-    var running by mutableStateOf(false)
+    var running by mutableStateOf(false, rp.policy())
         private set
     /** The pairing waiting for "Remove pairing" to be confirmed. */
-    var removing by mutableStateOf<DeviceRow?>(null)
+    var removing by mutableStateOf<DeviceRow?>(null, rp.policy())
         private set
     /** The last connection that never became a session. */
-    var refused by mutableStateOf("")
+    var refused by mutableStateOf("", rp.policy())
         private set
-    var ports by mutableStateOf(Triple(PORT_DISCOVERY, PORT_SESSION, PORT_PAIRING))
+    var ports by mutableStateOf(Triple(PORT_DISCOVERY, PORT_SESSION, PORT_PAIRING), rp.policy())
         private set
 
     /** Called after a session ends, so the window reads the store again. */
@@ -153,6 +160,14 @@ class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, 
 
     /** Doesn't read the store itself: the page does once it is composed (see [SyncPage]). */
     fun attach(server: HubServer) = publish { this.server = server }
+
+    /** Writes every value again once the window is composed (see [Republisher]). */
+    fun windowShown() = publish {
+        rp.all {
+            server = server; status = status; stage = stage; pairingNote = pairingNote; devices = devices
+            running = running; removing = removing; refused = refused; ports = ports
+        }
+    }
 
     /** A startup failure, shown in place of the listening line. */
     fun failed(message: String) = publish { status = message }
@@ -310,13 +325,15 @@ class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, 
  */
 @Composable
 fun HubWindow(model: AppModel, sync: SyncController, folder: File, files: FileChooser = AwtFileChooser(null)) {
-    LaunchedEffect(model, sync.running) { model.syncRunning = sync.running }
+    // Follows sync.running from outside composition, so a change during the first
+    // composition isn't missed. Display only: HubSync.edit queues edits itself.
+    LaunchedEffect(model, sync) { snapshotFlow { sync.running }.collect { model.syncRunning = it } }
     HubApp(model, files) { SyncPage(sync, folder) }
 }
 
 @Composable
 fun SyncPage(sync: SyncController, folder: File) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     // Asks the network interfaces off the UI thread.
     val addresses by produceState<List<String>?>(null) {
         value = withContext(Dispatchers.IO) { runCatching { localAddresses() }.getOrDefault(emptyList()) }
@@ -325,47 +342,47 @@ fun SyncPage(sync: SyncController, folder: File) {
     // composition can be missed, and later equal reads wouldn't redraw.
     LaunchedEffect(sync, sync.server) { sync.refresh() }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Label("Sync", 20, bold = true)
-        if (sync.running) Label("Sync running: editing waits", 14, bold = true, tag = "sync-running")
-        Label(sync.status, 13, p.secondary)
+        Label("Sync", TextRole.EditorTitle, bold = true)
+        if (sync.running) Label("Sync running: editing waits", TextRole.Body, bold = true, tag = "sync-running")
+        Label(sync.status, TextRole.Detail, p.secondary)
 
-        Label("Paired devices", 16, bold = true)
-        if (sync.devices.isEmpty()) Label("None yet. Use Pair a device below.", 13, p.secondary, tag = "no-devices")
+        Label("Paired devices", TextRole.Heading)
+        if (sync.devices.isEmpty()) Label("None yet. Use Pair a device below.", TextRole.Detail, p.secondary, tag = "no-devices")
         for (d in sync.devices) DeviceCard(sync, d)
         sync.removing?.let { r ->
             Column(Modifier.border(1.dp, p.secondary).padding(10.dp).testTag("remove-confirm"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label("Remove pairing with ${r.name}?", bold = true)
-                Label("This device will need pairing again to sync.", 13)
+                Label("This device will need pairing again to sync.", TextRole.Detail)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionButton("Remove pairing", "remove-yes") { sync.confirmRemove() }
                     ActionButton("Cancel", "remove-no") { sync.cancelRemove() }
                 }
             }
         }
-        if (sync.refused.isNotEmpty()) Label(sync.refused, 13, p.secondary, tag = "refused")
+        if (sync.refused.isNotEmpty()) Label(sync.refused, TextRole.Detail, p.secondary, tag = "refused")
 
-        Label("Pair a device", 16, bold = true)
+        Label("Pair a device", TextRole.Heading)
         PairingPanel(sync)
         if (sync.pairingNote.isNotEmpty()) Label(sync.pairingNote, tag = "pairing-note")
 
-        Label("This computer", 16, bold = true)
+        Label("This computer", TextRole.Heading)
         val shown = addresses?.ifEmpty { listOf("no network address") }?.joinToString(", ") ?: "…"
         Label("Address: $shown", tag = "addresses")
         val (discovery, session, pairing) = sync.ports
-        Label("Ports: UDP $discovery (finding), TCP $session (sync), TCP $pairing (pairing)", 13, p.secondary)
-        Label("Store folder: ${folder.path}", 13, p.secondary)
+        Label("Ports: UDP $discovery (finding), TCP $session (sync), TCP $pairing (pairing)", TextRole.Detail, p.secondary)
+        Label("Store folder: ${folder.path}", TextRole.Detail, p.secondary)
     }
 }
 
 @Composable
 private fun DeviceCard(sync: SyncController, d: DeviceRow) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     Column(Modifier.fillMaxWidth().border(1.dp, p.divider).padding(10.dp).testTag("device-${d.name}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Label(d.name, bold = true)
-        Label(d.lastSyncMs?.let { "Last sync: ${sync.time(it)}" } ?: "Never synced", 13, tag = "last-sync-${d.name}")
+        Label(d.lastSyncMs?.let { "Last sync: ${sync.time(it)}" } ?: "Never synced", TextRole.Detail, tag = "last-sync-${d.name}")
         d.outcome?.let { o ->
-            Label("${sync.time(o.atMs)}: ${o.text}", 13, tag = "outcome-${d.name}")
-            if (o.from.isNotEmpty()) Label("From ${o.from}", 12, p.secondary)
+            Label("${sync.time(o.atMs)}: ${o.text}", TextRole.Detail, tag = "outcome-${d.name}")
+            if (o.from.isNotEmpty()) Label("From ${o.from}", TextRole.Small, p.secondary)
         }
         ActionButton("Remove pairing", "remove-${d.name}", sync.removing == null) { sync.askRemove(d) }
     }
@@ -373,21 +390,21 @@ private fun DeviceCard(sync: SyncController, d: DeviceRow) {
 
 @Composable
 private fun PairingPanel(sync: SyncController) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     when (val s = sync.stage) {
         PairStage.Closed -> {
-            Label("On the device choose Sync, Pair with a computer... after pressing this.", 13, p.secondary)
+            Label("On the device choose Sync, Pair with a computer... after pressing this.", TextRole.Detail, p.secondary)
             ActionButton("Pair a device", "pair-open", sync.server != null) { sync.openPairing() }
         }
         PairStage.Waiting -> {
             Label("Waiting for the device. On the device choose Sync, Pair with a computer...", tag = "pair-waiting")
-            Label("If it finds no computer, choose Enter address... and type this computer's address shown below.", 13, p.secondary)
+            Label("If it finds no computer, choose Enter address... and type this computer's address shown below.", TextRole.Detail, p.secondary)
             ActionButton("Stop pairing", "pair-stop") { sync.stopPairing() }
         }
         is PairStage.Code -> {
             Label("Pairing with ${s.deviceName}. Check the device shows this code:")
-            Label(s.code.chunked(3).joinToString(" "), 32, bold = true, tag = "pair-code")
-            Label("Press Confirm only if both show the same number.", 13, p.secondary)
+            Label(s.code.chunked(3).joinToString(" "), TextRole.Display, bold = true, tag = "pair-code")
+            Label("Press Confirm only if both show the same number.", TextRole.Detail, p.secondary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
                 ActionButton("Confirm", "pair-confirm") { sync.confirmCode() }
                 ActionButton("Codes differ", "pair-differ") { sync.codesDiffer() }

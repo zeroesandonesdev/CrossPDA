@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.skin.HubTheme
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi

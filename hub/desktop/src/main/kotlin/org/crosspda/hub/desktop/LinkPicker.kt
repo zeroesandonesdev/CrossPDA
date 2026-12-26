@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,21 +32,21 @@ import org.crosspda.hub.store.Role
  */
 @Composable
 fun LinksPanel(model: AppModel, item: Item, canEdit: Boolean) = key(item.id) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val editable = model.editable && canEdit
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label("Linked", 14, bold = true)
-        if (model.linked.isEmpty()) Label("Nothing linked", 13, p.faint)
+        Label("Linked", TextRole.Body, bold = true)
+        if (model.linked.isEmpty()) Label("Nothing linked", TextRole.Detail, p.faint)
         for (row in model.linked) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(Modifier.clickable { model.openItem(row.id) }.testTag("linked-${row.title}")) {
-                    Label("${roleLabel(row.role)}: ${row.title}", 13, p.link)
+                    Label("${roleLabel(row.role)}: ${row.title}", TextRole.Detail, p.link)
                 }
                 Row(Modifier.clickable(enabled = editable) { model.searchLinks(item.id, "", row.role, replacing = row.id) }.testTag("link-change-${row.title}")) {
-                    Label("Edit link", 12, if (editable) p.secondary else p.faint)
+                    Label("Edit link", TextRole.Small, if (editable) p.secondary else p.faint)
                 }
                 Row(Modifier.clickable(enabled = editable) { model.unlink(item.id, row.id) }.testTag("link-remove-${row.title}")) {
-                    Label("Remove link", 12, if (editable) p.secondary else p.faint)
+                    Label("Remove link", TextRole.Small, if (editable) p.secondary else p.faint)
                 }
             }
         }
@@ -52,7 +55,7 @@ fun LinksPanel(model: AppModel, item: Item, canEdit: Boolean) = key(item.id) {
         var start by remember { mutableStateOf(formatTime(DAY_START_MINUTES)) }
         var badStart by remember { mutableStateOf(false) }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Label("Link", 13, p.secondary)
+            Label("Link", TextRole.Detail, p.secondary)
             for (role in listOf(Role.NOTE, Role.TASK, Role.EVENT)) {
                 ActionButton("New ${roleLabel(role).lowercase()}", "link-new-${roleLabel(role)}", editable, selected = newRole == role) {
                     newRole = if (newRole == role) 0 else role
@@ -88,7 +91,7 @@ fun LinksPanel(model: AppModel, item: Item, canEdit: Boolean) = key(item.id) {
                 ActionButton("Create", "link-new-ok", editable && title.isNotBlank(), onClick = make)
                 ActionButton("Cancel", "link-new-cancel") { newRole = 0 }
             }
-            if (badStart) Label("Type the start as HH:MM", 12, p.secondary)
+            if (badStart) Label("Type the start as HH:MM", TextRole.Small, p.secondary)
         }
         model.linkSearch?.takeIf { it.forId == item.id }?.let { LinkSearchView(model, it, editable) }
     }
@@ -104,11 +107,11 @@ private val TABS = listOf(Role.NOTE to "Notes", Role.TASK to "Tasks", Role.EVENT
  */
 @Composable
 private fun LinkSearchView(model: AppModel, search: LinkSearch, editable: Boolean) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     var query by remember(search.forId, search.replacing) { mutableStateOf(search.query) }
     Column(Modifier.border(1.dp, p.divider).padding(8.dp).testTag("link-search-panel"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Label(if (search.replacing != null) "Edit link" else "Link existing", 13, bold = true)
+            Label(if (search.replacing != null) "Edit link" else "Link existing", TextRole.Detail, bold = true)
             ActionButton("Close", "link-search-close") { model.closeLinkSearch() }
         }
         TextInput(query, {
@@ -120,7 +123,7 @@ private fun LinkSearchView(model: AppModel, search: LinkSearch, editable: Boolea
                 ActionButton(label, "link-tab-$label", selected = search.role == role) { model.searchLinks(search.forId, query, role, search.replacing) }
             }
         }
-        if (model.linkHits.isEmpty()) Label(if (query.isBlank()) "Nothing to link" else "Nothing found", 13, p.faint)
+        if (model.linkHits.isEmpty()) Label(if (query.isBlank()) "Nothing to link" else "Nothing found", TextRole.Detail, p.faint)
         for (hit in model.linkHits) {
             Row(
                 Modifier.clickable(enabled = editable) {
@@ -128,7 +131,7 @@ private fun LinkSearchView(model: AppModel, search: LinkSearch, editable: Boolea
                     if (old != null) model.replaceLink(search.forId, old, hit.id) else model.linkExisting(search.forId, hit.id)
                 }.padding(vertical = 2.dp).testTag("hit-${hit.title}"),
             ) {
-                Label(hit.title, 13, if (editable) p.text else p.faint)
+                Label(hit.title, TextRole.Detail, if (editable) p.text else p.faint)
             }
         }
     }

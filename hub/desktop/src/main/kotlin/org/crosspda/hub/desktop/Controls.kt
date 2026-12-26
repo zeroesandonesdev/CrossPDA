@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -43,18 +46,17 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /** A bordered button that does nothing while [enabled] is false. */
 @Composable
 fun ActionButton(label: String, tag: String, enabled: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     Box(
         Modifier.border(1.dp, if (enabled) p.secondary else p.divider)
             .background(if (selected) p.selected else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag),
     ) {
-        Label(label, 13, if (enabled) p.text else p.faint)
+        Label(label, TextRole.Detail, if (enabled) p.text else p.faint)
     }
 }
 
@@ -64,7 +66,7 @@ fun ActionButton(label: String, tag: String, enabled: Boolean = true, selected: 
  */
 @Composable
 fun ToolButton(label: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val action by rememberUpdatedState(onClick)
     Box(
         Modifier.border(1.dp, if (enabled) p.secondary else p.divider)
@@ -72,7 +74,7 @@ fun ToolButton(label: String, tag: String, enabled: Boolean, onClick: () -> Unit
             .semantics { if (enabled) onClick { action(); true } }
             .padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag),
     ) {
-        Label(label, 13, if (enabled) p.text else p.faint)
+        Label(label, TextRole.Detail, if (enabled) p.text else p.faint)
     }
 }
 
@@ -82,12 +84,12 @@ fun TextInput(
     value: String, onChange: (String) -> Unit, tag: String, modifier: Modifier = Modifier, placeholder: String = "",
     enabled: Boolean = true, onSubmit: () -> Unit = {},
 ) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     Box(modifier.border(1.dp, p.divider).padding(horizontal = 6.dp, vertical = 4.dp)) {
-        if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder, 13, p.faint)
+        if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder, TextRole.Detail, p.faint)
         BasicTextField(
             value, onChange, singleLine = true, readOnly = !enabled,
-            textStyle = TextStyle(fontSize = 13.sp, color = p.text), cursorBrush = SolidColor(p.text),
+            textStyle = LocalSkin.current.style(TextRole.Detail, p.text), cursorBrush = SolidColor(p.text),
             modifier = Modifier.width(220.dp).testTag(tag).onPreviewKeyEvent {
                 if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) {
                     if (enabled) onSubmit()
@@ -103,13 +105,13 @@ fun TextInput(
 /** A tick box with a label; clicking either toggles it. */
 @Composable
 fun TickBox(checked: Boolean, label: String, tag: String, enabled: Boolean = true, onToggle: () -> Unit) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     Row(Modifier.clickable(enabled = enabled, onClick = onToggle).padding(vertical = 2.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(16.dp).border(1.dp, if (enabled) p.secondary else p.divider), contentAlignment = Alignment.Center) {
-            if (checked) Label("✓", 12)
+            if (checked) Label("✓", TextRole.Small)
         }
         Spacer(Modifier.width(6.dp))
-        Label(label, 14, if (checked) p.faint else p.text)
+        Label(label, TextRole.Body, if (checked) p.faint else p.text)
     }
 }
 
@@ -196,30 +198,6 @@ fun SavedLine(
                 hadFocus = it.hasFocus
             },
         )
-        refused?.let { why -> Box(Modifier.testTag("$tag-unsaved")) { Label("Not saved: $why", 12, LocalPalette.current.secondary) } }
-    }
-}
-
-/**
- * The dimmed layer under a dialog. It is hit by every click and scroll the
- * dialog doesn't take, so nothing under it can be clicked while it is open; it
- * takes the keyboard focus from the editor, and Tab moves only between the
- * dialog's own controls.
- */
-@Composable
-fun ModalScrim(content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
-    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    Box(
-        Modifier.fillMaxSize().background(LocalPalette.current.scrim)
-            // A pointer target over the whole window: hit first, so nothing under it gets the event.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            // Focus never leaves the group: Tab past the last control stays in the dialog.
-            .focusProperties { onExit = { cancelFocusChange() } }.focusGroup(),
-        contentAlignment = Alignment.Center,
-    ) {
-        // Holds the focus taken from the editor until Tab moves it to a control.
-        Box(Modifier.matchParentSize().focusRequester(focus).focusable().testTag("modal-focus"))
-        content()
+        refused?.let { why -> Box(Modifier.testTag("$tag-unsaved")) { Label("Not saved: $why", TextRole.Small, LocalSkin.current.colors.secondary) } }
     }
 }

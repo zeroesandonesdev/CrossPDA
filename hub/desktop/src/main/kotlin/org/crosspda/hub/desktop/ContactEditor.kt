@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -48,23 +51,23 @@ private fun nextLabel(order: List<Int>, label: Int): Int = order[(order.indexOf(
  */
 @Composable
 fun ContactFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(item.id) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val editable = model.editable && canEdit
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label(displayTitle(item), 20, bold = true)
+        Label(displayTitle(item), TextRole.EditorTitle, bold = true)
         for (f in listOf(ContactText.FirstName, ContactText.LastName, ContactText.Company, ContactText.JobTitle)) TextRow(model, item, f, f.label, editable)
 
         LabelledList(model, item, email = false, editable)
         LabelledList(model, item, email = true, editable)
 
-        Label("Address", 14, bold = true)
+        Label("Address", TextRole.Body, bold = true)
         for (f in listOf(ContactText.Street, ContactText.City, ContactText.Region, ContactText.Postcode, ContactText.Country)) TextRow(model, item, f, f.label, editable)
 
         for (birthday in listOf(true, false)) {
             val date = if (birthday) item.birthday else item.anniversary
             val name = if (birthday) "Birthday" else "Anniversary"
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label(name, 13, p.secondary)
+                Label(name, TextRole.Detail, p.secondary)
                 ValueBox(date?.let { formatContactDate(it) }.orEmpty(), name.lowercase(), "YYYY-MM-DD or MM-DD", editable, "Type YYYY-MM-DD, or MM-DD for no year", ::parseContactDate) {
                     model.setContactDate(item.id, birthday, it)
                 }
@@ -84,18 +87,18 @@ fun ContactFields(model: AppModel, item: Item, canEdit: Boolean = true) = key(it
 @Composable
 private fun TextRow(model: AppModel, item: Item, field: ContactText, label: String, editable: Boolean) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Label(label, 13, LocalPalette.current.secondary)
+        Label(label, TextRole.Detail, LocalSkin.current.colors.secondary)
         SavedLine(field.get(item), "contact-${field.name}", editable) { _, typed, done -> model.setContactText(item.id, field, typed, done) }
     }
 }
 
 @Composable
 private fun LabelledList(model: AppModel, item: Item, email: Boolean, editable: Boolean) {
-    val p = LocalPalette.current
+    val p = LocalSkin.current.colors
     val list = if (email) item.emails else item.phones
     val order = if (email) EMAIL_LABELS else PHONE_LABELS
     val kind = if (email) "email" else "phone"
-    Label(if (email) "Emails" else "Phones", 14, bold = true)
+    Label(if (email) "Emails" else "Phones", TextRole.Body, bold = true)
     // Rows keep their typing when another row goes: each is keyed by an identity that follows its own saves.
     val keys = remember { RowKeys() }
     val rowKeys = keys.match(list.map { it.text })
@@ -117,7 +120,7 @@ private fun LabelledList(model: AppModel, item: Item, email: Boolean, editable: 
                     }
                 }
                 Row(Modifier.clickable(enabled = editable) { model.removeLabelled(item.id, email, entry.text) }.padding(4.dp).testTag("$kind-remove-$i")) {
-                    Label("×", 14, p.faint)
+                    Label("×", TextRole.Body, p.faint)
                 }
             }
         }

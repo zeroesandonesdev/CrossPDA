@@ -1,5 +1,10 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.skin.DarkSkin
+import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.Skin
 import org.crosspda.hub.net.PORT_DISCOVERY
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -146,10 +151,10 @@ class HubAppTest {
 
     @Test
     fun darkThemeFollowsTheSetting() = runComposeUiTest {
-        var seen: Palette? = null
-        setContent { HubTheme(dark = true) { seen = LocalPalette.current } }
+        var seen: Skin? = null
+        setContent { HubTheme(dark = true) { seen = LocalSkin.current } }
         waitForIdle()
-        assertEquals(DarkPalette, seen)
+        assertEquals(DarkSkin, seen)
     }
 
     @Test

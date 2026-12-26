@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.skin.HubTheme
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -207,6 +208,28 @@ class SyncPageTest {
         until("the device gone") { !shown("device-X4 Pro") }
         assertTrue(hub.peers.pairings.isEmpty())
         onNodeWithTag("no-devices").assertIsDisplayed()
+    }
+
+    /** A session that starts while the window is first composed still makes the editor read-only. */
+    @Test
+    fun aSessionStartedDuringTheFirstCompositionIsShown() = runComposeUiTest {
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        var first = true
+        setContent {
+            if (first) {
+                first = false
+                // From a network thread, as the server sends it, landing mid-composition.
+                kotlin.concurrent.thread { sync.onEvent(HubEvent.SessionStarted) }.join()
+            }
+            HubTheme { HubWindow(model, sync, folder) }
+        }
+        model.awaitIdle()
+        waitForIdle()
+        until("the running state") { model.syncRunning }
+        onNodeWithText("Sync running: editing waits").assertIsDisplayed()
+        sync.onEvent(HubEvent.SessionEnded)
+        until("the session's end") { !model.syncRunning }
     }
 
     @Test
