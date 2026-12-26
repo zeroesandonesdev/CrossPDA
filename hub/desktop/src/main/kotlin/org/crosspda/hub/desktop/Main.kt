@@ -79,7 +79,7 @@ fun main() {
 
 private fun hubApplication(folder: File, options: Options, skins: SkinController) = application {
     Window(onCloseRequest = ::exitApplication, title = "CrossPDA Hub", icon = remember { appIcon() }, state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
-        MainWindow(folder, skins, files = remember { AwtFileChooser(window) }, onFatal = { message ->
+        MainWindow(folder, options, skins, files = remember { AwtFileChooser(window) }, onExit = ::exitApplication, onFatal = { message ->
             JOptionPane.showMessageDialog(null, message, "CrossPDA Hub", JOptionPane.ERROR_MESSAGE)
             exitApplication()
         })
@@ -90,16 +90,20 @@ private fun hubApplication(folder: File, options: Options, skins: SkinController
 private fun background(work: () -> Unit) = thread(isDaemon = true) { work() }
 
 @Composable
-fun MainWindow(folder: File, skins: SkinController, files: FileChooser, onFatal: (String) -> Unit) {
+fun MainWindow(folder: File, options: Options, skins: SkinController, files: FileChooser, onExit: () -> Unit, onFatal: (String) -> Unit) {
     val sync = remember { SyncController() }
     var model by remember { mutableStateOf<AppModel?>(null) }
+    var appOptions by remember { mutableStateOf<AppOptions?>(null) }
     // The note comes before the hub listens, so it explains the firewall prompt before Windows shows it.
     var firewallNote by remember { mutableStateOf(firewallNoteNeeded(folder)) }
+    // Help > Firewall note shows it again; separate, as the first-run note holds the hub's start back.
+    var firewallHelp by remember { mutableStateOf(false) }
 
     DisposableEffect(firewallNote) {
         if (firewallNote) return@DisposableEffect onDispose {}
         val started = AtomicReference<HubService?>(null)
         val built = AtomicReference<AppModel?>(null)
+        val opts = AtomicReference<AppOptions?>(null)
         val disposed = AtomicBoolean(false)
         sync.onSessionDone = { built.get()?.reload() }
         background {
@@ -107,7 +111,13 @@ fun MainWindow(folder: File, skins: SkinController, files: FileChooser, onFatal:
                 val svc = HubService(folder) { e -> sync.onEvent(e) }
                 started.set(svc)
                 try {
-                    built.set(AppModel(svc.store, svc.server.storeLock, svc.sync, pinWaitFile = File(folder, "pin-wait")))
+                    // Options > Start in, read here off the UI thread, picks the first screen.
+                    val settings = readSettings(options)
+                    opts.set(AppOptions(options, settings))
+                    built.set(
+                        AppModel(svc.store, svc.server.storeLock, svc.sync, pinWaitFile = File(folder, "pin-wait"), start = settings.startIn)
+                            .also { it.setAgendaFilter(settings.agenda) },
+                    )
                     // Edits HubSync ran from its queue after a session: log and show what threw.
                     svc.sync.onEditError = { e -> built.get()?.queuedEditFailed(e) ?: e.printStackTrace() }
                     sync.attach(svc.server)
@@ -115,14 +125,19 @@ fun MainWindow(folder: File, skins: SkinController, files: FileChooser, onFatal:
                     // Don't leave the hub listening with the folder locked behind a window that failed.
                     started.set(null)
                     built.getAndSet(null)?.close()
+                    opts.getAndSet(null)?.close()
                     svc.stop()
                     throw e
                 }
                 if (disposed.get()) {
                     started.getAndSet(null)?.stop()
                     built.getAndSet(null)?.close()
+                    opts.getAndSet(null)?.close()
                 } else {
-                    Snapshot.withMutableSnapshot { model = built.get() }
+                    Snapshot.withMutableSnapshot {
+                        appOptions = opts.get()
+                        model = built.get()
+                    }
                 }
             } catch (e: AlreadyRunning) {
                 SwingUtilities.invokeLater { onFatal(e.message!!) }
@@ -134,6 +149,7 @@ fun MainWindow(folder: File, skins: SkinController, files: FileChooser, onFatal:
             disposed.set(true)
             sync.close()
             built.getAndSet(null)?.close()
+            opts.getAndSet(null)?.close()
             started.getAndSet(null)?.stop()
         }
     }
@@ -159,12 +175,12 @@ fun MainWindow(folder: File, skins: SkinController, files: FileChooser, onFatal:
             if (m == null) {
                 Column(Modifier.padding(16.dp)) { Label(if (firewallNote) "Waiting to start" else sync.status) }
             } else {
-                HubWindow(m, sync, folder, files)
+                HubWindow(m, sync, folder, files, appOptions, skins, onFirewallNote = { firewallHelp = true }, onExit = onExit)
             }
-            // Until the status bar (redesign group 2): why the chosen skin isn't fully in use.
-            // It sits above dialogs, so it can be dismissed.
-            skins.notice?.let { notice -> SkinNotice(notice, Modifier.align(Alignment.BottomStart)) { skins.dismissNotice() } }
+            // Before the window's status bar exists: why the chosen skin isn't fully in use.
+            if (m == null) skins.notice?.let { notice -> SkinNotice(notice, Modifier.align(Alignment.BottomStart)) { skins.dismissNotice() } }
             if (firewallNote) FirewallNote { markFirewallNoteShown(folder); firewallNote = false }
+            if (firewallHelp) FirewallNote { firewallHelp = false }
         }
     }
 }

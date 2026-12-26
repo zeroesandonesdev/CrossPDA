@@ -79,7 +79,8 @@ fun LinksPanel(model: AppModel, item: Item, canEdit: Boolean) = key(item.id) {
                     newRole = 0
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // Wraps in a narrow editor rather than pushing the buttons out of sight.
+            FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextInput(title, { title = it }, "link-new-title", placeholder = "Title of the new ${roleLabel(newRole).lowercase()}", enabled = editable, onSubmit = {
                     if (title.isNotBlank()) make()
                 })

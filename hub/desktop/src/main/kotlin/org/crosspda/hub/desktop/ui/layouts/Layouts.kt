@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
@@ -31,7 +32,8 @@ fun Columns(slots: List<Slot>, modifier: Modifier = Modifier, visible: (String) 
                 is Slot.Fixed -> Modifier.width(slot.widthDp.dp).fillMaxHeight()
                 is Slot.Fill -> Modifier.weight(slot.weight).fillMaxHeight()
             }
-            Box(m) { panel(slot.id) }
+            // Keyed by panel: a panel's state goes with it when a screen changes.
+            key(slot.id) { Box(m) { panel(slot.id) } }
         }
     }
 }

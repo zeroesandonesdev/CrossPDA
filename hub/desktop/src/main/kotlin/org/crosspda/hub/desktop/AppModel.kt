@@ -31,13 +31,26 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 
-enum class Section(val label: String, val role: Int) {
-    Notes("Notes", Role.NOTE),
-    Tasks("Tasks", Role.TASK),
-    Calendar("Calendar", Role.EVENT),
-    Contacts("Contacts", Role.CONTACT),
-    Sync("Sync", 0),
+/** The icon bar's entries, in its order (design D1); [key] is how Options > Start in saves it. */
+enum class Section(val label: String, val role: Int, val key: String) {
+    Agenda("Agenda", 0, "agenda"),
+    Calendar("Calendar", Role.EVENT, "calendar"),
+    Contacts("Contacts", Role.CONTACT, "contacts"),
+    Tasks("Tasks", Role.TASK, "tasks"),
+    Notes("Notes", Role.NOTE, "notes"),
+    Sync("Sync", 0, "sync"),
+    ;
+
+    companion object {
+        fun parse(key: String?): Section? = entries.firstOrNull { it.key == key }
+    }
 }
+
+/** Why Delete on an Agenda line that repeats does nothing. */
+const val AGENDA_REPEAT_DELETE = "Open it to delete something that repeats"
+
+/** The Agenda line picked: its day and [AgendaRow.key]. */
+data class AgendaPick(val date: Int, val key: String)
 
 /** One list line: the item and the text shown for it. */
 data class Row(val id: RecordId, val title: String, val detail: String)
@@ -77,13 +90,18 @@ class AppModel(
     private val monoMs: () -> Long = { System.nanoTime() / 1_000_000 },
     /** Where the wrong PIN tries are kept across restarts (the device keeps them in RTC memory); null: not kept. */
     private val pinWaitFile: java.io.File? = null,
+    /**
+     * The screen shown first. The app passes Options > Start in (Agenda by
+     * default); tests default to Notes, the screen they were written for.
+     */
+    start: Section = Section.Notes,
 ) : AutoCloseable {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "hub-store").apply { isDaemon = true } }
     /** Salt for new PINs. */
     private val random = java.security.SecureRandom()
 
     /** What the user asked to see; set on [worker], or by an edit a session queued. */
-    private var wantSection = Section.Notes
+    private var wantSection = start
     @Volatile private var wantNotebook: RecordId? = null
     @Volatile private var wantSelected: RecordId? = null
     /** The occurrence opened for a repeating event (YYYYMMDD), 0 for none. */
@@ -118,7 +136,7 @@ class AppModel(
     // Declared before the states that use it.
     private val rp = Republisher()
 
-    var section by mutableStateOf(Section.Notes, rp.policy())
+    var section by mutableStateOf(start, rp.policy())
         private set
     /** The notebook filter for Notes and Tasks; null = every notebook. */
     var notebook by mutableStateOf<RecordId?>(null, rp.policy())
@@ -213,6 +231,34 @@ class AppModel(
     var parentOffer by mutableStateOf<Row?>(null, rp.policy())
         private set
 
+    /** What the Agenda shows (Options > Agenda). */
+    @Volatile private var wantAgendaFilter = AgendaFilter()
+    /** Agenda days asked for (in view, plus a margin): only these are built. On [worker]; reset when today or the filter changes. */
+    private val agendaWanted = HashSet<Int>()
+    private var agendaBuiltFor: Pair<Int, AgendaFilter>? = null
+
+    /** Every day in the Agenda's reach; a day's rows are null until it is scrolled near. */
+    var agendaDays by mutableStateOf(emptyList<AgendaDayView>(), rp.policy())
+        private set
+    /** Today and the minute now (this PC's time) at the last Agenda read. */
+    var agendaToday by mutableStateOf(0, rp.policy())
+        private set
+    var agendaNow by mutableStateOf(0, rp.policy())
+        private set
+    /** Counts the reads that brought the Agenda on screen; the panel scrolls to now on each. */
+    var agendaEntered by mutableStateOf(0, rp.policy())
+        private set
+    /** The section the last publish showed (on [worker]). */
+    private var publishedSection: Section? = null
+    /** The Agenda line picked (one click). UI thread only; the panel drops it when the line goes. */
+    var agendaPick by mutableStateOf<AgendaPick?>(null)
+    /**
+     * A device waits for this computer (Sync > Wait for computer). Always
+     * false until waiting devices are found (redesign group 9); the icon bar
+     * badge and Sync now follow it.
+     */
+    var deviceWaiting by mutableStateOf(false)
+
     /** Counts the user's openings of an item, so the editor asks again which dates a change is for. UI thread. */
     var opened by mutableStateOf(0)
         private set
@@ -265,6 +311,73 @@ class AppModel(
     private fun calDate(): Int {
         if (wantCalDate == 0) wantCalDate = today()
         return wantCalDate
+    }
+
+    // --- The Agenda (design D2) ---
+
+    /** Sets what the Agenda shows (Options > Agenda). */
+    fun setAgendaFilter(filter: AgendaFilter) = post { wantAgendaFilter = filter }
+
+    /**
+     * The panel shows [first]..[last]: builds those days and [AGENDA_MARGIN]
+     * either side if they aren't yet. UI thread (reads [agendaDays]).
+     */
+    fun agendaInView(first: Int, last: Int) {
+        val from = addDays(first, -AGENDA_MARGIN)
+        val to = addDays(last, AGENDA_MARGIN)
+        if (agendaDays.none { it.rows == null && it.date in from..to }) return
+        post {
+            var d = from
+            while (d <= to) {
+                agendaWanted += d
+                d = addDays(d, 1)
+            }
+        }
+    }
+
+    /** Opens an Agenda line in its app's screen: an event on that day in the Calendar, the rest as [openItem]. */
+    fun openFromAgenda(row: AgendaRow, date: Int) {
+        opened++
+        post {
+            if (row.kind == AgendaEntry.Kind.Event) {
+                wantSection = Section.Calendar
+                wantNotebook = null
+                wantCalView = CalendarView.Day
+                wantCalDate = date
+                wantSelected = row.item
+                wantOccurrence = row.occurrence
+            } else {
+                openNow(row.item)
+            }
+        }
+    }
+
+    /**
+     * The Agenda line's checkbox: ticks a task off or a done one back on,
+     * through the same edit as the Tasks screen. A repeating task is ticked
+     * as the device ticks it: the missed date if there is one, else the next.
+     * A repeating task already handled is changed from the task.
+     */
+    fun tickFromAgenda(row: AgendaRow) {
+        when {
+            // A repeating task: its missed date, else its next, whichever line was ticked (PimScreen::tickTask).
+            row.kind == AgendaEntry.Kind.Task -> toggleDone(row.item, true)
+            row.kind == AgendaEntry.Kind.TaskDone && !row.repeating -> toggleDone(row.item, false)
+            row.kind == AgendaEntry.Kind.TaskDone -> notice("Open the task to change a repeat already done")
+        }
+    }
+
+    /**
+     * Delete on an Agenda line: the item goes to the trash. Refused for a
+     * repeating event or task (one date or all can't be told apart here)
+     * and for a birthday or anniversary (it would delete the contact).
+     */
+    fun deleteFromAgenda(row: AgendaRow) {
+        when {
+            row.seriesEvent || row.repeating -> notice(AGENDA_REPEAT_DELETE)
+            row.kind == AgendaEntry.Kind.Birthday || row.kind == AgendaEntry.Kind.Anniversary -> notice("Open the contact to change a birthday or anniversary")
+            else -> trashItem(row.item)
+        }
     }
 
     /** Reads the lists again, e.g. after a sync changed the store. Safe from any thread. */
@@ -1278,6 +1391,7 @@ class AppModel(
         val search: LinkSearch?, val hits: List<LinkedRow>,
         val pinSet: Boolean, val pinUnreadable: Boolean, val privateShown: Boolean,
         val restoreUnfinished: String?,
+        val agendaDays: List<AgendaDayView>?, val agendaToday: Int, val agendaNow: Int,
     )
 
     /** The messages publish() doesn't write, written again for [windowShown]. */
@@ -1329,7 +1443,12 @@ class AppModel(
             pinUnreadable = v.pinUnreadable
             privateShown = v.privateShown
             restoreUnfinished = v.restoreUnfinished
+            v.agendaDays?.let { agendaDays = it }
+            if (v.section == Section.Agenda && publishedSection != Section.Agenda) agendaEntered++
+            agendaToday = v.agendaToday
+            agendaNow = v.agendaNow
         }
+        publishedSection = v.section
     }
 
     private fun read(): View {
@@ -1369,6 +1488,9 @@ class AppModel(
             val (from, to) = calendarRange(wantCalView, calDate)
             calendarDays(store, from, to, today(), wantCalMode, zone()) { id -> store.item(id)?.let { displayTitle(it) }.orEmpty() }
         }
+        val agendaToday = today()
+        val agendaNow = java.time.Instant.ofEpochMilli(nowMs()).atZone(zone()).let { it.hour * 60 + it.minute }
+        val agenda = if (s != Section.Agenda) null else readAgenda(agendaToday, agendaNow)
         val nbId = item?.let { store.notebookOf(it) } ?: RecordId.ZERO
         val parent = item?.let { store.parentOf(it.id) }?.takeIf { !it.isZero }?.let { store.item(it) }?.takeIf { !store.hiddenPrivate(it) }
         val due = item?.let { store.taskDue(it.id, today()) } ?: PimStore.TaskDue()
@@ -1396,7 +1518,19 @@ class AppModel(
             }.orEmpty(),
             pins.isNotEmpty(), pins.isNotEmpty() && pins.none { Pin.iterations(it) != 0 }, shownNow,
             store.unfinishedRestore(),
+            agenda, agendaToday, agendaNow,
         )
+    }
+
+    /** The Agenda's days; only those asked for are built (today and the days near it first). */
+    private fun readAgenda(today: Int, now: Int): List<AgendaDayView> {
+        val filter = wantAgendaFilter
+        if (agendaBuiltFor != today to filter) {
+            agendaBuiltFor = today to filter
+            agendaWanted.clear()
+            for (k in -AGENDA_MARGIN..AGENDA_MARGIN) agendaWanted += addDays(today, k)
+        }
+        return agendaDays(store, filter, today, now, zone()) { it in agendaWanted }
     }
 
     private fun notebookTree(): List<NotebookRow> {

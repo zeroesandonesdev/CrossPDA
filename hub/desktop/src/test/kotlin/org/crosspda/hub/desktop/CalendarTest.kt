@@ -11,6 +11,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -297,7 +298,8 @@ class CalendarTest {
         calendar(model)
         onNodeWithTag("entry-20270114-18:00 Training").performClick()
         settle(model)
-        onNodeWithTag("delete-only").performClick()
+        // Below the fold since the frame (menus, toolbar, status bar) took some height.
+        onNodeWithTag("delete-only").performScrollTo().performClick()
         settle(model)
         assertTrue(store.eventOccurrences(20270114, 20270114).isEmpty())
         assertEquals(1, store.eventOccurrences(20270121, 20270121).size)

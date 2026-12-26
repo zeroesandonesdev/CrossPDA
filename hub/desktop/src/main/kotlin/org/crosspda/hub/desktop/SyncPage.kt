@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.skin.SkinController
+
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
@@ -324,11 +326,14 @@ class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, 
  * correctness never depends on it, HubSync.edit queues on its own.
  */
 @Composable
-fun HubWindow(model: AppModel, sync: SyncController, folder: File, files: FileChooser = AwtFileChooser(null)) {
+fun HubWindow(
+    model: AppModel, sync: SyncController, folder: File, files: FileChooser = AwtFileChooser(null),
+    options: AppOptions? = null, skins: SkinController? = null, onFirewallNote: (() -> Unit)? = null, onExit: (() -> Unit)? = null,
+) {
     // Follows sync.running from outside composition, so a change during the first
     // composition isn't missed. Display only: HubSync.edit queues edits itself.
     LaunchedEffect(model, sync) { snapshotFlow { sync.running }.collect { model.syncRunning = it } }
-    HubApp(model, files) { SyncPage(sync, folder) }
+    HubApp(model, files, options, skins, onFirewallNote, onExit) { SyncPage(sync, folder) }
 }
 
 @Composable

@@ -1,0 +1,322 @@
+package org.crosspda.hub.desktop.ui.panels
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import org.crosspda.hub.desktop.AgendaDayView
+import org.crosspda.hub.desktop.AgendaEntry
+import org.crosspda.hub.desktop.AgendaPick
+import org.crosspda.hub.desktop.AgendaRow
+import org.crosspda.hub.desktop.formatTime
+import org.crosspda.hub.desktop.longDate
+import org.crosspda.hub.desktop.nowLineIndex
+import org.crosspda.hub.desktop.ui.components.ActionLink
+import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.components.NowLine
+import org.crosspda.hub.desktop.ui.components.TimelineRow
+import org.crosspda.hub.desktop.ui.skin.IconId
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.TextRole
+
+// The Agenda (design D2): one timeline across the whole screen, a day after
+// another, opening with now in view. One click picks a line, a double click
+// or Enter opens it, the box ticks a task off.
+
+/** Lines above the now line left in view when the Agenda opens or jumps to now. */
+private const val ABOVE_NOW = 3
+
+/** Where [AgendaPanel] should scroll; [n] makes each ask a new one. */
+internal sealed class Jump {
+    abstract val n: Int
+
+    data class Now(override val n: Int) : Jump()
+    data class Day(val step: Int, override val n: Int) : Jump()
+}
+
+/** The Agenda's scroll position, shared with the frame's keys (Ctrl+T, Alt+Left / Right). */
+class AgendaScroll {
+    internal val list = LazyListState()
+    private var count = 0
+    internal var jump by mutableStateOf<Jump?>(null)
+    /** The day at the top of the view, or 0 before the first layout. */
+    var topDay by mutableIntStateOf(0)
+        internal set
+
+    fun now() {
+        jump = Jump.Now(++count)
+    }
+
+    /** A day back (-1) or on (1) from the day at the top. */
+    fun step(direction: Int) {
+        jump = Jump.Day(direction, ++count)
+    }
+}
+
+/** One line of the timeline as laid out: a day's heading, a line, the now line or a day not built yet. */
+private sealed class Line(val key: String, val date: Int) {
+    class Heading(date: Int) : Line("day-$date", date)
+    class Entry(date: Int, val row: AgendaRow) : Line("row-$date-${row.key}", date)
+    class Now(date: Int) : Line("now", date)
+    class Loading(date: Int) : Line("loading-$date", date)
+}
+
+private fun lines(days: List<AgendaDayView>, today: Int, now: Int): List<Line> {
+    val out = ArrayList<Line>()
+    for (d in days) {
+        out += Line.Heading(d.date)
+        val rows = d.rows
+        if (rows == null) {
+            out += Line.Loading(d.date)
+            continue
+        }
+        val at = if (d.date == today) nowLineIndex(rows, now) else -1
+        for ((i, r) in rows.withIndex()) {
+            if (i == at) out += Line.Now(d.date)
+            out += Line.Entry(d.date, r)
+        }
+        if (at == rows.size) out += Line.Now(d.date)
+    }
+    return out
+}
+
+/**
+ * The Agenda panel. [days] come from the store's worker; [onInView] tells
+ * it which days are shown so the ones near them are built. [onMinute] is
+ * called each minute so the now line follows the clock.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun AgendaPanel(
+    days: List<AgendaDayView>,
+    today: Int,
+    now: Int,
+    pick: AgendaPick?,
+    scroll: AgendaScroll,
+    onPick: (AgendaPick?) -> Unit,
+    onOpen: (AgendaRow, Int) -> Unit,
+    onTick: (AgendaRow) -> Unit,
+    onDelete: (AgendaRow) -> Unit,
+    onCopy: (AgendaRow) -> Unit,
+    onInView: (Int, Int) -> Unit,
+    onMinute: () -> Unit,
+    /** Changes each time the Agenda comes on screen with a fresh read: it scrolls to now then. */
+    entered: Int = 0,
+    /** The timeline's focus, so the window can give it the keys. */
+    focus: FocusRequester = remember { FocusRequester() },
+    modifier: Modifier = Modifier,
+) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val all = remember(days, today, now) { lines(days, today, now) }
+    val list = scroll.list
+    val entries = all.filterIsInstance<Line.Entry>()
+    val picked = pick?.let { p -> entries.firstOrNull { it.date == p.date && it.row.key == p.key } }
+    // A line that went (deleted, filtered, a sync) is no longer picked.
+    LaunchedEffect(pick, picked == null, days) { if (pick != null && picked == null && days.any { it.date == pick.date && it.rows != null }) onPick(null) }
+
+    val latest by rememberUpdatedState(all)
+    // Opens with now in view: on each read that brings the Agenda on screen (the days it
+    // brings come in the same frame), once there is something to show.
+    val day by rememberUpdatedState(today)
+    LaunchedEffect(entered) {
+        val ls = snapshotFlow { latest }.first { it.isNotEmpty() }
+        list.scrollToItem(nowIndex(ls, day).minus(ABOVE_NOW).coerceAtLeast(0))
+    }
+    LaunchedEffect(scroll.jump) {
+        val j = scroll.jump ?: return@LaunchedEffect
+        val ls = latest
+        if (ls.isEmpty()) return@LaunchedEffect
+        val target = when (j) {
+            is Jump.Now -> nowIndex(ls, today).minus(ABOVE_NOW).coerceAtLeast(0)
+            is Jump.Day -> {
+                val top = ls.getOrNull(list.firstVisibleItemIndex)?.date ?: today
+                val headings = ls.withIndex().filter { it.value is Line.Heading }
+                val at = headings.indexOfFirst { it.value.date == top }
+                headings.getOrNull((at + j.step).coerceIn(0, headings.lastIndex))?.index ?: 0
+            }
+        }
+        list.scrollToItem(target)
+        // Done: a new panel for this scroll state (the Agenda opened again) mustn't repeat it.
+        scroll.jump = null
+    }
+    // Which days are in view: they and the days near them get built; the top one is "the day" for [<] and [>].
+    LaunchedEffect(list) {
+        snapshotFlow { list.layoutInfo.visibleItemsInfo.map { it.index } }.collect { shown ->
+            val ls = latest
+            val dates = shown.mapNotNull { ls.getOrNull(it)?.date }
+            if (dates.isEmpty()) return@collect
+            scroll.topDay = ls.getOrNull(list.firstVisibleItemIndex)?.date ?: dates.first()
+            onInView(dates.min(), dates.max())
+        }
+    }
+    val minute by rememberUpdatedState(onMinute)
+    LaunchedEffect(Unit) {
+        // Off the UI dispatcher: a wait here never holds the window (or a test) up.
+        withContext(Dispatchers.Default) {
+            while (true) {
+                delay(60_000 - System.currentTimeMillis() % 60_000)
+                minute()
+            }
+        }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
+        ) {
+            Label("Agenda", TextRole.Heading)
+            Spacer(Modifier.width(skin.metrics.mDp))
+            // The day at the top of the view: the one [<] and [>] move from.
+            Label(if (scroll.topDay != 0) longDate(scroll.topDay) else "", TextRole.Detail, c.secondary, tag = "agenda-top", modifier = Modifier.weight(1f))
+            ActionLink("<", "agenda-prev", { scroll.step(-1) })
+            ActionLink("Now", "agenda-now", { scroll.now() })
+            ActionLink(">", "agenda-next", { scroll.step(1) })
+        }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth().focusRequester(focus).focusable().testTag("agenda")
+                .onKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    val ctrl = e.isCtrlPressed || e.isMetaPressed
+                    val row = picked?.row
+                    val i = picked?.let { entries.indexOf(it) } ?: -1
+                    when {
+                        e.key == Key.DirectionDown && !e.isAltPressed -> {
+                            entries.getOrNull(i + 1)?.let { onPick(AgendaPick(it.date, it.row.key)) }
+                            true
+                        }
+                        e.key == Key.DirectionUp && !e.isAltPressed -> {
+                            entries.getOrNull(if (i < 0) 0 else i - 1)?.let { onPick(AgendaPick(it.date, it.row.key)) }
+                            true
+                        }
+                        row == null -> false
+                        e.key == Key.Enter || e.key == Key.NumPadEnter || (ctrl && e.key == Key.E) -> { onOpen(row, picked.date); true }
+                        e.key == Key.Delete -> { onDelete(row); true }
+                        ctrl && e.key == Key.C -> { onCopy(row); true }
+                        else -> false
+                    }
+                },
+            state = list,
+        ) {
+            for (line in all) {
+                // A day's date line stays at the top while its lines scroll under it.
+                if (line is Line.Heading) {
+                    stickyHeader(key = line.key) { DayHeading(line.date, today) }
+                    continue
+                }
+                item(key = line.key) {
+                when (line) {
+                    is Line.Heading -> {}
+                    is Line.Now -> NowLine(formatTime(now))
+                    is Line.Loading -> Box(Modifier.fillMaxWidth().padding(skin.metrics.lDp).testTag("agenda-loading-${line.date}")) {
+                        Label("\u2026", TextRole.Small, c.faint)
+                    }
+                    is Line.Entry -> {
+                        val r = line.row
+                        TimelineRow(
+                            time = r.time,
+                            title = r.title,
+                            detail = r.detail,
+                            tag = "agenda-row-${line.date}-${r.title}",
+                            icon = iconOf(r.kind),
+                            checked = r.checked,
+                            onCheck = { onTick(r) },
+                            muted = line.date < today,
+                            selected = picked === line,
+                            locked = r.locked,
+                            onSelect = {
+                                onPick(AgendaPick(line.date, r.key))
+                                focus.requestFocus()
+                            },
+                            onOpen = { onOpen(r, line.date) },
+                        )
+                    }
+                }
+                }
+            }
+        }
+    }
+}
+
+/** The index of today's now line, else of today's heading, else the first line. */
+private fun nowIndex(all: List<Line>, today: Int): Int {
+    val now = all.indexOfFirst { it is Line.Now }
+    if (now >= 0) return now
+    return all.indexOfFirst { it is Line.Heading && it.date == today }.coerceAtLeast(0)
+}
+
+private fun iconOf(kind: AgendaEntry.Kind): IconId = when (kind) {
+    AgendaEntry.Kind.Event -> IconId.Event
+    AgendaEntry.Kind.Birthday, AgendaEntry.Kind.Anniversary -> IconId.Birthday
+    AgendaEntry.Kind.Task, AgendaEntry.Kind.TaskDone -> IconId.Task
+    AgendaEntry.Kind.Note -> IconId.Note
+    AgendaEntry.Kind.Contact -> IconId.Contact
+}
+
+/** A day's date line: past days muted, today with its badge. */
+@Composable
+private fun DayHeading(date: Int, today: Int) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    Column(Modifier.fillMaxWidth().background(c.background).testTag("agenda-day-$date")) {
+        Spacer(Modifier.height(skin.metrics.mDp))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Label(longDate(date), TextRole.Body, if (date < today) c.faint else c.text, bold = date == today)
+            if (date == today) {
+                Spacer(Modifier.width(skin.metrics.mDp))
+                Box(
+                    Modifier.background(c.today, RoundedCornerShape(skin.metrics.cornerSmallDp))
+                        .padding(horizontal = skin.metrics.sDp, vertical = skin.metrics.xsDp).testTag("agenda-today-badge"),
+                ) {
+                    Label("Today", TextRole.Caption, c.onAccent, bold = true)
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = skin.metrics.lDp).height(1.dp).background(if (date < today) c.divider else c.secondary))
+    }
+}

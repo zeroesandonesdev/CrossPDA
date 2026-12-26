@@ -1,0 +1,508 @@
+package org.crosspda.hub.desktop
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.AnnotatedString
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.desktop.ui.skin.SkinChoice
+import org.crosspda.hub.desktop.ui.skin.SkinController
+import org.crosspda.hub.desktop.ui.skin.skinsFolder
+import org.crosspda.hub.store.JvmFiles
+import org.crosspda.hub.store.Log
+import org.crosspda.hub.store.PimStore
+import org.crosspda.hub.store.Role
+import org.crosspda.hub.store.SecureRandomSource
+import org.crosspda.hub.store.WallClock
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+// Tasks 2.1 and 2.2: the frame (icon bar, menus, toolbar, status bar), the
+// Options window and the shortcuts, over the basic fixture.
+
+private val F_FIXTURES = File(System.getProperty("pimFixtures") ?: "../../test/pim_fixtures")
+private val F_WINDOW = Size(1100f, 720f)
+
+private object FrameClock : WallClock {
+    override fun nowMs() = 1_798_804_800_000
+}
+
+@OptIn(ExperimentalTestApi::class)
+class FrameTest {
+    private val folders = ArrayList<File>()
+    private val models = ArrayList<AppModel>()
+    private val closing = ArrayList<AutoCloseable>()
+    private lateinit var store: PimStore
+    private lateinit var folder: File
+    private var copied: String? = null
+    private val clipboard = object : ClipboardManager {
+        override fun getText(): AnnotatedString? = copied?.let { AnnotatedString(it) }
+        override fun setText(annotatedString: AnnotatedString) {
+            copied = annotatedString.text
+        }
+    }
+
+    @AfterTest
+    fun cleanUp() {
+        models.forEach {
+            it.awaitIdle()
+            it.close()
+        }
+        closing.forEach { it.close() }
+        folders.forEach { it.deleteRecursively() }
+    }
+
+    private class FakeFiles : FileChooser {
+        val asked = ArrayList<String>()
+        override fun saveFile(defaultName: String): File? = null.also { asked += "save" }
+        override fun openFile(): File? = null.also { asked += "open" }
+    }
+
+    private fun model(start: Section = Section.Notes): AppModel {
+        folder = Files.createTempDirectory("hub-frame").toFile().also { folders += it }
+        F_FIXTURES.resolve("logs/basic.log").copyTo(File(folder, "records-1.log"))
+        store = PimStore(JvmFiles(), FrameClock, SecureRandomSource, folder.path)
+        assertNotEquals(Log.OpenStatus.Failed, store.open().log.status)
+        return AppModel(store, Any(), today = { 20270105 }, start = start).also { models += it }
+    }
+
+    private fun ComposeUiTest.settle(model: AppModel) {
+        repeat(2) {
+            model.awaitIdle()
+            waitForIdle()
+        }
+    }
+
+    private fun ComposeUiTest.menu(model: AppModel, menu: String, entry: String) {
+        onNodeWithTag("menu-$menu").performClick()
+        waitForIdle()
+        onNodeWithTag("menu-$menu-$entry").performClick()
+        settle(model)
+    }
+
+    private fun ComposeUiTest.keys(model: AppModel, ctrl: Boolean = false, key: Key) {
+        onRoot().performKeyInput { if (ctrl) withKeyDown(Key.CtrlLeft) { pressKey(key) } else pressKey(key) }
+        settle(model)
+    }
+
+    private fun ComposeUiTest.open(model: AppModel, section: Section, title: String) {
+        onNodeWithTag("section-${section.name}").performClick()
+        settle(model)
+        onNodeWithTag("row-$title").performClick()
+        settle(model)
+    }
+
+    // Spec "Switching apps": a click or Ctrl+number shows the app; the status bar counts its items.
+    @Test
+    fun switchingApps() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+        onNodeWithTag("section-Tasks").performClick()
+        settle(model)
+        assertEquals(Section.Tasks, model.section)
+        onNodeWithTag("status-position").assertTextEquals("3 tasks")
+        onNodeWithTag("section-Notes").performClick()
+        settle(model)
+        onNodeWithTag("status-position").assertTextEquals("2 notes")
+        keys(model, ctrl = true, key = Key.Four)
+        assertEquals(Section.Tasks, model.section)
+        onNodeWithTag("status-position").assertTextEquals("3 tasks")
+        // Every bar entry has its number, in the bar's order.
+        val numbers = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six)
+        for ((i, s) in Section.entries.withIndex()) {
+            keys(model, ctrl = true, key = numbers[i])
+            assertEquals(s, model.section)
+        }
+        // The selection's position.
+        open(model, Section.Tasks, "Order gravel")
+        onNodeWithTag("status-selection").assertTextEquals("Order gravel")
+        onNodeWithTag("status-position").assertTextContains("of 3 tasks", substring = true)
+    }
+
+    // Spec "Sync badge": a waiting device marks Sync and lifts the hint; none waiting greys Sync now with the hint.
+    @Test
+    fun syncBadge() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+        onNodeWithTag("section-Sync-badge", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag("sync-hint").assertTextEquals(SYNC_NOW_HINT)
+        onNodeWithTag("tool-sync").assertIsNotEnabled()
+        onNodeWithTag("status-sync").assertTextEquals("No device waiting")
+        model.deviceWaiting = true
+        waitForIdle()
+        onNodeWithTag("section-Sync-badge", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithTag("sync-hint").assertDoesNotExist()
+        onNodeWithTag("status-sync").assertTextEquals("Device waiting")
+        model.syncRunning = true
+        waitForIdle()
+        onNodeWithTag("status-state").assertTextEquals("Sync running: editing waits")
+    }
+
+    @Test
+    fun everyMenuItemReachesItsAction() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val files = FakeFiles()
+        var exited = false
+        var firewall = false
+        val opts = AppOptions(null).also { closing += it }
+        setContent {
+            CompositionLocalProvider(LocalClipboardManager provides clipboard) {
+                HubTheme { HubApp(model, files, opts, onFirewallNote = { firewall = true }, onExit = { exited = true }) { } }
+            }
+        }
+        settle(model)
+        val notes = store.itemsWithRole(Role.NOTE).size
+
+        // File
+        menu(model, "file", "new")
+        assertEquals(notes + 1, store.itemsWithRole(Role.NOTE).size)
+        menu(model, "file", "backup")
+        assertEquals(listOf("save"), files.asked)
+        menu(model, "file", "restore")
+        onNodeWithTag("restore-dialog").assertIsDisplayed()
+        onNodeWithTag("restore-cancel").performClick()
+        settle(model)
+        menu(model, "file", "exit")
+        assertTrue(exited)
+
+        // Edit: Copy and Delete act on the selection; the text-box ones say where they work.
+        open(model, Section.Notes, "Fence posts")
+        menu(model, "edit", "copy")
+        assertEquals("Fence posts", copied)
+        val fence = model.selected!!.id
+        menu(model, "edit", "delete")
+        assertNull(store.itemsWithRole(Role.NOTE).firstOrNull { it == fence })
+        onNodeWithTag("menu-edit").performClick()
+        waitForIdle()
+        for (off in listOf("cut", "paste", "select-all", "find")) onNodeWithTag("menu-edit-$off").assertIsNotEnabled()
+        onNodeWithTag("menu-edit").performClick() // closes it
+        settle(model)
+
+        // View
+        menu(model, "view", "day")
+        assertEquals(Section.Calendar, model.section)
+        assertEquals(CalendarView.Day, model.calendarView)
+        menu(model, "view", "month")
+        assertEquals(CalendarView.Month, model.calendarView)
+        assertTrue(opts.settings.detailsPanes)
+        menu(model, "view", "details")
+        assertFalse(opts.settings.detailsPanes)
+        onNodeWithTag("menu-view").performClick()
+        waitForIdle()
+        for (off in listOf("week", "year", "private")) onNodeWithTag("menu-view-$off").assertIsNotEnabled() // no PIN: always shown
+        onNodeWithTag("menu-view").performClick()
+        settle(model)
+
+        // Tools
+        menu(model, "tools", "pin")
+        onNodeWithTag("pin-dialog").assertIsDisplayed()
+        onNodeWithTag("pin-cancel").performClick()
+        settle(model)
+        menu(model, "tools", "notebooks")
+        assertEquals(Section.Notes, model.section)
+        onNodeWithTag("notebook-new").assertIsDisplayed()
+        menu(model, "tools", "options")
+        onNodeWithTag("options").assertIsDisplayed()
+        onNodeWithTag("options-cancel").performClick()
+        settle(model)
+
+        // Sync
+        onNodeWithTag("menu-sync").performClick()
+        waitForIdle()
+        onNodeWithTag("menu-sync-sync-now").assertIsNotEnabled()
+        onNodeWithTag("menu-sync").performClick()
+        settle(model)
+        menu(model, "sync", "pair")
+        assertEquals(Section.Sync, model.section)
+        model.show(Section.Notes)
+        settle(model)
+        menu(model, "sync", "page")
+        assertEquals(Section.Sync, model.section)
+
+        // Help
+        menu(model, "help", "about")
+        onNodeWithTag("about").assertIsDisplayed()
+        onNodeWithTag("about-ok").performClick()
+        settle(model)
+        menu(model, "help", "firewall")
+        assertTrue(firewall)
+    }
+
+    @Test
+    fun toolbarButtonsReachTheirActions() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        setContent { CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubTheme { HubApp(model) {} } } }
+        settle(model)
+        val tasks = store.itemsWithRole(Role.TASK).size
+        onNodeWithTag("section-Tasks").performClick()
+        settle(model)
+        onNodeWithTag("tool-delete").assertIsNotEnabled() // nothing picked
+        onNodeWithTag("tool-new").performClick()
+        settle(model)
+        assertEquals(tasks + 1, store.itemsWithRole(Role.TASK).size)
+        open(model, Section.Tasks, "Order gravel")
+        onNodeWithTag("tool-copy").performClick()
+        assertEquals("Order gravel", copied)
+        val gravel = model.selected!!.id
+        onNodeWithTag("tool-delete").performClick()
+        settle(model)
+        assertNull(store.itemsWithRole(Role.TASK).firstOrNull { it == gravel })
+        onNodeWithTag("tool-today").assertIsNotEnabled()
+        onNodeWithTag("section-Calendar").performClick()
+        settle(model)
+        model.showCalendar(date = 20270301)
+        settle(model)
+        onNodeWithTag("tool-today").performClick()
+        settle(model)
+        assertEquals(20270105, model.calendarDate)
+    }
+
+    // Spec "Chosen start screen" and "Default start", and every option saved.
+    @Test
+    fun optionsAreSavedAndTheStartScreenHonoured() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val options = Options(folder).also { closing += it }
+        assertEquals(Section.Agenda, readSettings(options).startIn) // "Default start"
+        val opts = AppOptions(options, readSettings(options)).also { closing += it }
+        setContent { HubTheme { HubApp(model, options = opts) {} } }
+        settle(model)
+        menu(model, "tools", "options")
+        onNodeWithTag("options-start-3").performClick() // Tasks
+        onNodeWithTag("options-details").performClick()
+        onNodeWithTag("options-page-1").performClick()
+        waitForIdle()
+        onNodeWithTag("options-back-down").performClick()
+        onNodeWithTag("options-back-down").performClick()
+        onNodeWithTag("options-ahead-down").performClick()
+        onNodeWithTag("options-cat-tasks-none").performClick()
+        onNodeWithTag("options-page-2").performClick()
+        waitForIdle()
+        onNodeWithTag("options-sync-auto").performClick()
+        onNodeWithTag("options-ok").performClick()
+        settle(model)
+        onNodeWithTag("options").assertDoesNotExist()
+
+        val saved = readSettings(options)
+        assertEquals(Section.Tasks, saved.startIn)
+        assertFalse(saved.detailsPanes)
+        assertEquals(5, saved.agenda.daysBack)
+        assertEquals(6, saved.agenda.daysAhead)
+        assertEquals(AgendaCategories(none = true), saved.agenda.categories[AgendaKind.Tasks])
+        assertTrue(saved.syncAutomatically)
+        assertEquals(saved, opts.settings)
+        // The Agenda follows the new reach at once.
+        model.show(Section.Agenda)
+        settle(model)
+        assertEquals(12, model.agendaDays.size)
+
+        // "Chosen start screen": the next start opens on Tasks.
+        val next = AppModel(store, Any(), today = { 20270105 }, start = readSettings(options).startIn).also { models += it }
+        next.windowShown()
+        next.awaitIdle()
+        assertEquals(Section.Tasks, next.section)
+    }
+
+    @Test
+    fun cancelKeepsEveryOption() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val options = Options(folder).also { closing += it }
+        val opts = AppOptions(options).also { closing += it }
+        setContent { HubTheme { HubApp(model, options = opts) {} } }
+        settle(model)
+        menu(model, "tools", "options")
+        onNodeWithTag("options-start-4").performClick()
+        onNodeWithTag("options-cancel").performClick()
+        settle(model)
+        assertEquals(AppSettings(), opts.settings)
+        assertFalse(File(folder, "options.json").exists())
+    }
+
+    // The Skin list (moved from task 1.3): built-in skins, then the folders found, with Refresh.
+    @Test
+    fun skinListOffersFoundSkins() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val options = Options(folder).also { closing += it }
+        val skins = SkinController(folder, options).also { closing += AutoCloseable { it.close() } }
+        skins.start()
+        skins.awaitIdle()
+        setContent { HubTheme { HubApp(model, options = AppOptions(options).also { closing += it }, skins = skins) {} } }
+        settle(model)
+        menu(model, "tools", "options")
+        onNodeWithTag("options-skin-3").assertDoesNotExist()
+        File(skinsFolder(folder), "Ocean").apply { mkdirs(); File(this, "skin.json").writeText("""{"base":"light"}""") }
+        onNodeWithTag("options-skin-refresh").performClick()
+        skins.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("options-skin-3").assertTextContains("Ocean", substring = true)
+        onNodeWithTag("options-skin-3").performClick()
+        onNodeWithTag("options-ok").performClick()
+        skins.awaitIdle()
+        settle(model)
+        assertEquals(SkinChoice.User("Ocean"), skins.choice)
+        val json = kotlinx.serialization.json.Json.parseToJsonElement(File(folder, "options.json").readText()) as JsonObject
+        assertEquals(JsonPrimitive("user:Ocean"), json["skin"])
+    }
+
+    // The shortcuts not covered by AgendaPanelTest (Enter, Ctrl+E, Delete, Ctrl+T, Alt+Left / Right).
+    @Test
+    fun shortcuts() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val opts = AppOptions(null).also { closing += it }
+        setContent { HubTheme { HubApp(model, options = opts) {} } }
+        settle(model)
+        val notes = store.itemsWithRole(Role.NOTE).size
+        keys(model, ctrl = true, key = Key.N)
+        assertEquals(notes + 1, store.itemsWithRole(Role.NOTE).size)
+        keys(model, ctrl = true, key = Key.D)
+        assertFalse(opts.settings.detailsPanes)
+        keys(model, ctrl = true, key = Key.D)
+        assertTrue(opts.settings.detailsPanes)
+        keys(model, ctrl = true, key = Key.F)
+        assertEquals("Find isn't available yet", model.editError)
+        keys(model, key = Key.F9)
+        assertEquals(SYNC_NOW_HINT, model.editError)
+        keys(model, ctrl = true, key = Key.Six)
+        assertEquals(Section.Sync, model.section)
+        // Not while a window is over the frame.
+        menu(model, "tools", "options")
+        keys(model, ctrl = true, key = Key.Four)
+        assertEquals(Section.Sync, model.section)
+    }
+
+    // Start in offers the apps, not the Sync page; a saved "sync" reads as the Agenda.
+    @Test
+    fun startInLeavesOutTheSyncPage() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val options = Options(folder).also { closing += it }
+        setContent { HubTheme { HubApp(model, options = AppOptions(options).also { closing += it }) {} } }
+        settle(model)
+        menu(model, "tools", "options")
+        onNodeWithTag("options-start-4").assertTextEquals("Notes")
+        onNodeWithTag("options-start-5").assertDoesNotExist()
+        onNodeWithTag("options-cancel").performClick()
+        settle(model)
+        options.set(OPTION_START, JsonPrimitive("sync"))
+        assertEquals(Section.Agenda, readSettings(options).startIn)
+    }
+
+    // Delete, Ctrl+C, Enter and Ctrl+E act on a hosted screen's selection.
+    @Test
+    fun selectionKeysOnTheHostedScreens() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        setContent { CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubTheme { HubApp(model) {} } } }
+        settle(model)
+        open(model, Section.Tasks, "Order gravel")
+        val gravel = model.selected!!.id
+        val opened = model.opened
+        keys(model, ctrl = true, key = Key.C)
+        assertEquals("Order gravel", copied)
+        keys(model, key = Key.Enter)
+        assertEquals(opened + 1, model.opened)
+        keys(model, ctrl = true, key = Key.E)
+        assertEquals(opened + 2, model.opened)
+        assertEquals(gravel, model.selected?.id)
+        keys(model, key = Key.Delete)
+        assertNotNull(store.item(gravel)!!.trashedAt)
+    }
+
+    // While a text box has the focus, Alt+arrows, Ctrl+D, Delete and Enter are its own; Ctrl+number still switches.
+    @Test
+    fun frameKeysWaitWhileTyping() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val opts = AppOptions(null).also { closing += it }
+        setContent { HubTheme { HubApp(model, options = opts) {} } }
+        settle(model)
+        onNodeWithTag("section-Calendar").performClick()
+        settle(model)
+        val date = model.calendarDate
+        model.show(Section.Notes)
+        settle(model)
+        onNodeWithTag("row-Fence posts").performClick()
+        settle(model)
+        val fence = model.selected!!.id
+        onNodeWithTag("title").requestFocus()
+        waitForIdle()
+        onNodeWithTag("title").performKeyInput {
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.D) }
+            pressKey(Key.Delete)
+            pressKey(Key.Enter)
+        }
+        settle(model)
+        assertTrue(opts.settings.detailsPanes)
+        assertNull(store.item(fence)!!.trashedAt)
+        // Ctrl+2 still switches from inside the text box.
+        onNodeWithTag("title").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Two) } }
+        settle(model)
+        assertEquals(Section.Calendar, model.section)
+        assertEquals(date, model.calendarDate)
+        // An event's title box keeps Alt+Right; once the focus leaves it, Alt+Right moves the Calendar.
+        val merchant = store.itemsWithRole(Role.EVENT).first { store.item(it)!!.title == "Builders' merchant" }
+        model.openItem(merchant)
+        settle(model)
+        val day = model.calendarDate
+        onNodeWithTag("title").requestFocus()
+        waitForIdle()
+        onNodeWithTag("title").performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.DirectionRight) } }
+        settle(model)
+        assertEquals(day, model.calendarDate)
+        onNodeWithTag("section-Calendar").requestFocus()
+        waitForIdle()
+        onRoot().performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.DirectionRight) } }
+        settle(model)
+        assertNotEquals(day, model.calendarDate)
+    }
+
+    // Keys typed in a text box stay there: Delete edits the text, the item stays.
+    @Test
+    fun textBoxesKeepTheirKeys() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+        open(model, Section.Notes, "Fence posts")
+        val fence = model.selected!!.id
+        onNodeWithTag("title").requestFocus()
+        onNodeWithTag("title").performTextInput("!")
+        onNodeWithTag("title").performKeyInput {
+            pressKey(Key.MoveHome)
+            pressKey(Key.Delete)
+            pressKey(Key.Enter)
+            withKeyDown(Key.CtrlLeft) { pressKey(Key.A) }
+        }
+        settle(model)
+        assertNotNull(store.item(fence))
+        assertNull(store.item(fence)!!.trashedAt)
+        assertEquals(Section.Notes, model.section)
+        assertEquals(fence, model.selected?.id)
+        onNodeWithTag("title").assertIsEnabled()
+    }
+}
