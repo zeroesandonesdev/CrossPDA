@@ -15,13 +15,15 @@ import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
 // Tools > Options (design D11): the start screen, details panes, what the
-// Agenda shows and Sync automatically, kept in options.json beside the skin.
+// Agenda shows, Sync automatically and the Notes tree's collapsed notebooks,
+// kept in options.json beside the skin.
 // Desktop-only: none of it syncs.
 
 const val OPTION_START = "startIn"
 const val OPTION_DETAILS = "detailsPanes"
 const val OPTION_AGENDA = "agenda"
 const val OPTION_SYNC_AUTO = "syncAutomatically"
+const val OPTION_COLLAPSED = "collapsedNotebooks"
 
 /** The screens Start in offers: the apps, not the Sync page. */
 val START_SCREENS: List<Section> = Section.entries - Section.Sync
@@ -33,6 +35,8 @@ data class AppSettings(
     val agenda: AgendaFilter = AgendaFilter(),
     /** Kept now; automatic sync itself comes later (redesign 11.4). */
     val syncAutomatically: Boolean = false,
+    /** The Notes tree's collapsed notebooks (record IDs in hex). */
+    val collapsedNotebooks: Set<String> = emptySet(),
 )
 
 fun agendaToJson(f: AgendaFilter): JsonElement = JsonObject(
@@ -70,6 +74,8 @@ fun readSettings(options: Options?): AppSettings {
         detailsPanes = (get(OPTION_DETAILS) as? JsonPrimitive)?.booleanOrNull ?: true,
         agenda = agendaFromJson(get(OPTION_AGENDA)),
         syncAutomatically = (get(OPTION_SYNC_AUTO) as? JsonPrimitive)?.booleanOrNull ?: false,
+        collapsedNotebooks = (get(OPTION_COLLAPSED) as? JsonArray).orEmpty()
+            .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.toSet(),
     )
 }
 
@@ -98,6 +104,7 @@ class AppOptions(private val options: Options?, initial: AppSettings = AppSettin
             if (old.detailsPanes != new.detailsPanes) add(OPTION_DETAILS to JsonPrimitive(new.detailsPanes))
             if (old.agenda != new.agenda) add(OPTION_AGENDA to agendaToJson(new.agenda))
             if (old.syncAutomatically != new.syncAutomatically) add(OPTION_SYNC_AUTO to JsonPrimitive(new.syncAutomatically))
+            if (old.collapsedNotebooks != new.collapsedNotebooks) add(OPTION_COLLAPSED to JsonArray(new.collapsedNotebooks.sorted().map { JsonPrimitive(it) }))
         }
         try {
             worker.execute {

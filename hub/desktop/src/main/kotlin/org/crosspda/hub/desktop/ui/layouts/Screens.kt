@@ -21,10 +21,12 @@ import org.crosspda.hub.desktop.ui.skin.LocalSkin
 /** Panel ids the screens use. */
 object Panels {
     const val AGENDA = "agenda"
-    /** The hosted screens' left column (notebooks, privacy, backup) until groups 7-8 replace them. */
+    /** The hosted screens' left column (Tasks' notebooks, privacy, backup) until group 8 replaces it. */
     const val SIDE = "side"
-    const val LIST = "list"
-    const val EDITOR = "editor"
+    /** Notes (design D9): the notebook tree, the note list and the note. */
+    const val NOTEBOOKS = "notebooks"
+    const val NOTE_LIST = "note-list"
+    const val NOTE = "note"
     const val CALENDAR = "calendar"
     /** The Calendar's small months and Tasks | Contacts list. */
     const val CALENDAR_SIDE = "calendar-side"
@@ -41,12 +43,13 @@ object Panels {
 /** The screens, by the icon bar entry's key. */
 object ScreenLayouts {
     private const val SIDE_WIDTH = 170f
-    private const val LIST_WIDTH = 320f
+    private const val NOTEBOOKS_WIDTH = 200f
+    private const val NOTE_LIST_WIDTH = 340f
     private const val CALENDAR_SIDE_WIDTH = 250f
 
     val agenda = listOf(Slot.Fill(Panels.AGENDA))
     val calendar = listOf(Slot.Fill(Panels.CALENDAR), Slot.Fixed(Panels.CALENDAR_SIDE, CALENDAR_SIDE_WIDTH))
-    val list = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fixed(Panels.LIST, LIST_WIDTH), Slot.Fill(Panels.EDITOR))
+    val notes = listOf(Slot.Fixed(Panels.NOTEBOOKS, NOTEBOOKS_WIDTH), Slot.Fixed(Panels.NOTE_LIST, NOTE_LIST_WIDTH), Slot.Fill(Panels.NOTE))
     val sync = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fill(Panels.SYNC))
     // The hosted left column (Private, PIN, Backup) stays until group 8 moves them to the menus and toolbar.
     val tasks = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fill(Panels.TASKS), Slot.Fixed(Panels.TASK_DETAILS, DETAILS_WIDTH))
@@ -58,7 +61,8 @@ object ScreenLayouts {
         "sync" -> sync
         "tasks" -> tasks
         "contacts" -> contacts
-        else -> list
+        "notes" -> notes
+        else -> notes
     }
 }
 

@@ -1,7 +1,10 @@
+#include <ArduinoJson.h>
 #include <PimMarkdown.h>
 #include <gtest/gtest.h>
 
 #include <chrono>
+#include <fstream>
+#include <sstream>
 #include <string>
 
 using namespace pim;
@@ -228,4 +231,42 @@ TEST(PimMarkdown, LongLineOfUnclosedMarkersIsFast) {
     EXPECT_LT(ms, 200) << unit;
     EXPECT_EQ(p.md.blocks.size(), 1u);
   }
+}
+
+// Shared with the hub's Notes View (hub-desktop-redesign D9): the desktop's
+// port of this parser reads the same cases.
+TEST(PimMarkdown, SharedFixtures) {
+  std::ifstream in(std::string(PIM_FIXTURES_DIR) + "/markdown/cases.json", std::ios::binary);
+  ASSERT_TRUE(in.good());
+  std::stringstream buffer;
+  buffer << in.rdbuf();
+  JsonDocument doc;
+  ASSERT_FALSE(deserializeJson(doc, buffer.str()));
+  const char* kinds[] = {"Paragraph", "Heading", "Bullet", "Numbered", "Checkbox", "Code"};
+  size_t count = 0;
+  for (JsonObject c : doc["cases"].as<JsonArray>()) {
+    const Parsed p(c["text"].as<std::string>());
+    JsonArray blocks = c["blocks"].as<JsonArray>();
+    ASSERT_EQ(p.md.blocks.size(), blocks.size()) << p.text;
+    for (size_t i = 0; i < blocks.size(); ++i) {
+      JsonObject want = blocks[i];
+      const MarkdownBlock& got = p.block(i);
+      EXPECT_STREQ(kinds[static_cast<int>(got.kind)], want["kind"].as<const char*>()) << p.text << " line " << i;
+      EXPECT_EQ(p.line(i), want["runs"].as<std::string>()) << p.text << " line " << i;
+      if (!want["level"].isNull()) {
+        EXPECT_EQ(got.level, want["level"].as<int>()) << p.text << " line " << i;
+      }
+      if (!want["checked"].isNull()) {
+        EXPECT_EQ(got.checked, want["checked"].as<bool>()) << p.text << " line " << i;
+      }
+      if (!want["number"].isNull()) {
+        EXPECT_EQ(got.number, want["number"].as<uint32_t>()) << p.text << " line " << i;
+      }
+      if (!want["checkOffset"].isNull()) {
+        EXPECT_EQ(got.checkOffset, want["checkOffset"].as<uint32_t>()) << p.text << " line " << i;
+      }
+    }
+    ++count;
+  }
+  EXPECT_GT(count, 40u);
 }

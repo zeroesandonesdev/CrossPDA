@@ -1,0 +1,619 @@
+{
+ "about": "Notes Markdown as the device parses it (lib/PimUi/include/PimMarkdown.h). Each case's body gives one block per line. runs: each run as style:text joined by |, B bold, I italic, U underline; img:name and file:name for image and attachment links. level, checked, number and checkOffset (the checkbox mark, in UTF-8 bytes from the start of the body) are compared when present. Read by test/pim_ui/PimMarkdownTest.cpp and the hub's NoteMarkdownTest.",
+ "cases": [
+  {
+   "text": "Just words, nothing else.",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":Just words, nothing else."
+    }
+   ]
+  },
+  {
+   "text": "a **bold** b",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":a |B:bold|: b"
+    }
+   ]
+  },
+  {
+   "text": "an *italic* word",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":an |I:italic|: word"
+    }
+   ]
+  },
+  {
+   "text": "an _italic_ word",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":an |I:italic|: word"
+    }
+   ]
+  },
+  {
+   "text": "***both***",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "BI:both"
+    }
+   ]
+  },
+  {
+   "text": "<u>Keep it short</u>",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "U:Keep it short"
+    }
+   ]
+  },
+  {
+   "text": "**a *b* c**",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "B:a |BI:b|B: c"
+    }
+   ]
+  },
+  {
+   "text": "*a **b** c*",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "I:a |BI:b|I: c"
+    }
+   ]
+  },
+  {
+   "text": "<u>**x**</u> y",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "BU:x|: y"
+    }
+   ]
+  },
+  {
+   "text": "**not closed",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":**not closed"
+    }
+   ]
+  },
+  {
+   "text": "a * b * c",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":a * b * c"
+    }
+   ]
+  },
+  {
+   "text": "<u>open",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":<u>open"
+    }
+   ]
+  },
+  {
+   "text": "****x****",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":****x****"
+    }
+   ]
+  },
+  {
+   "text": "**one\ntwo**",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":**one"
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ":two**"
+    }
+   ]
+  },
+  {
+   "text": "snake_case_name",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":snake_case_name"
+    }
+   ]
+  },
+  {
+   "text": "file_name and _this_",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":file_name and |I:this"
+    }
+   ]
+  },
+  {
+   "text": "# Title\n### Small **bold**\n#hashtag\n####### seven",
+   "blocks": [
+    {
+     "kind": "Heading",
+     "runs": ":Title",
+     "level": 1
+    },
+    {
+     "kind": "Heading",
+     "runs": ":Small |B:bold",
+     "level": 3
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ":#hashtag"
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ":####### seven"
+    }
+   ]
+  },
+  {
+   "text": "- one\n* two\n+ three\n  - nested\n3. third\n10) tenth\n-no space\n---",
+   "blocks": [
+    {
+     "kind": "Bullet",
+     "runs": ":one",
+     "level": 0
+    },
+    {
+     "kind": "Bullet",
+     "runs": ":two"
+    },
+    {
+     "kind": "Bullet",
+     "runs": ":three"
+    },
+    {
+     "kind": "Bullet",
+     "runs": ":nested",
+     "level": 1
+    },
+    {
+     "kind": "Numbered",
+     "runs": ":third",
+     "number": 3
+    },
+    {
+     "kind": "Numbered",
+     "runs": ":tenth",
+     "number": 10
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ":-no space"
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ":---"
+    }
+   ]
+  },
+  {
+   "text": "**Warm-up**",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "B:Warm-up"
+    }
+   ]
+  },
+  {
+   "text": "- [ ] Buy posts\n- [x] Done\n  * [X] Nested\n- [ ]\n- [y] Not a box",
+   "blocks": [
+    {
+     "kind": "Checkbox",
+     "runs": ":Buy posts",
+     "checked": false,
+     "checkOffset": 3
+    },
+    {
+     "kind": "Checkbox",
+     "runs": ":Done",
+     "checked": true,
+     "checkOffset": 19
+    },
+    {
+     "kind": "Checkbox",
+     "runs": ":Nested",
+     "checked": true,
+     "level": 1,
+     "checkOffset": 32
+    },
+    {
+     "kind": "Checkbox",
+     "runs": "",
+     "checked": false,
+     "checkOffset": 45
+    },
+    {
+     "kind": "Bullet",
+     "runs": ":[y] Not a box"
+    }
+   ]
+  },
+  {
+   "text": "See ![receipt.jpg](:/0123456789abcdef0123456789abcdef) and [plan.pdf](:/abc).",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":See |img:receipt.jpg|: and |file:plan.pdf|:."
+    }
+   ]
+  },
+  {
+   "text": "![](pic.png)",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "img:pic.png"
+    }
+   ]
+  },
+  {
+   "text": "[site](https://example.com)",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":[site](https://example.com)"
+    }
+   ]
+  },
+  {
+   "text": "[broken](:/x",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":[broken](:/x"
+    }
+   ]
+  },
+  {
+   "text": "- [ ] **Rondo** drill\r\nnext",
+   "blocks": [
+    {
+     "kind": "Checkbox",
+     "runs": "B:Rondo|: drill",
+     "checkOffset": 3
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ":next"
+    }
+   ]
+  },
+  {
+   "text": "a\n\nb\n",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":a"
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ""
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ":b"
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ""
+    }
+   ]
+  },
+  {
+   "text": "",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ""
+    }
+   ]
+  },
+  {
+   "text": "café **été**",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":café |B:été"
+    }
+   ]
+  },
+  {
+   "text": "_a_b",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":_a_b"
+    }
+   ]
+  },
+  {
+   "text": "* *x* y",
+   "blocks": [
+    {
+     "kind": "Bullet",
+     "runs": "I:x|: y"
+    }
+   ]
+  },
+  {
+   "text": "2 * 3 = 6",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":2 * 3 = 6"
+    }
+   ]
+  },
+  {
+   "text": "#",
+   "blocks": [
+    {
+     "kind": "Heading",
+     "runs": "",
+     "level": 1
+    }
+   ]
+  },
+  {
+   "text": "__bold__ and ___both___",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "B:bold|: and |BI:both"
+    }
+   ]
+  },
+  {
+   "text": "**![a.png](:/1)** <u>[b.pdf](:/2)</u>",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "img:a.png|: |file:b.pdf"
+    }
+   ]
+  },
+  {
+   "text": "Hi! [a](",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":Hi! [a]("
+    }
+   ]
+  },
+  {
+   "text": "## Two\n#### Four\n###### Six\n  4. four",
+   "blocks": [
+    {
+     "kind": "Heading",
+     "runs": ":Two",
+     "level": 2
+    },
+    {
+     "kind": "Heading",
+     "runs": ":Four",
+     "level": 4
+    },
+    {
+     "kind": "Heading",
+     "runs": ":Six",
+     "level": 6
+    },
+    {
+     "kind": "Numbered",
+     "runs": ":four",
+     "level": 1,
+     "number": 4
+    }
+   ]
+  },
+  {
+   "text": "\\*not italic\\*",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":*not italic|:*"
+    }
+   ]
+  },
+  {
+   "text": "a \\_b_",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":a |:_b_"
+    }
+   ]
+  },
+  {
+   "text": "C:\\path",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":C:\\path"
+    }
+   ]
+  },
+  {
+   "text": "a *b\\*",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":a *b|:*"
+    }
+   ]
+  },
+  {
+   "text": "*b\\\\*",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": "I:b|I:\\"
+    }
+   ]
+  },
+  {
+   "text": "<u>a\\</u>",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":<u>a|:</u>"
+    }
+   ]
+  },
+  {
+   "text": "```\n- [ ] *x*\n```\n*y*",
+   "blocks": [
+    {
+     "kind": "Code",
+     "runs": ":```"
+    },
+    {
+     "kind": "Code",
+     "runs": ":- [ ] *x*"
+    },
+    {
+     "kind": "Code",
+     "runs": ":```"
+    },
+    {
+     "kind": "Paragraph",
+     "runs": "I:y"
+    }
+   ]
+  },
+  {
+   "text": "# Jobs\n- [ ] Replace the tap washer\n- [x] Fix the cupboard hinge\nRing the plumber about the **boiler** before the new year. Quote was *about £90*.\n- Washers are in the **blue box**\n1. Hinge screws: 4 × 16 mm\n[boiler-manual.pdf](:/0123456789abcdef0123456789abcdef)",
+   "blocks": [
+    {
+     "kind": "Heading",
+     "runs": ":Jobs",
+     "level": 1
+    },
+    {
+     "kind": "Checkbox",
+     "runs": ":Replace the tap washer",
+     "checked": false,
+     "checkOffset": 10
+    },
+    {
+     "kind": "Checkbox",
+     "runs": ":Fix the cupboard hinge",
+     "checked": true,
+     "checkOffset": 39
+    },
+    {
+     "kind": "Paragraph",
+     "runs": ":Ring the plumber about the |B:boiler|: before the new year. Quote was |I:about £90|:."
+    },
+    {
+     "kind": "Bullet",
+     "runs": ":Washers are in the |B:blue box"
+    },
+    {
+     "kind": "Numbered",
+     "runs": ":Hinge screws: 4 × 16 mm",
+     "number": 1
+    },
+    {
+     "kind": "Paragraph",
+     "runs": "file:boiler-manual.pdf"
+    }
+   ]
+  },
+  {
+   "text": "\t- tab\n\t\t- [ ] two tabs\n  \t* mixed",
+   "blocks": [
+    {
+     "kind": "Bullet",
+     "runs": ":tab",
+     "level": 2
+    },
+    {
+     "kind": "Checkbox",
+     "runs": ":two tabs",
+     "level": 4,
+     "checked": false,
+     "checkOffset": 12
+    },
+    {
+     "kind": "Bullet",
+     "runs": ":mixed",
+     "level": 3
+    }
+   ]
+  },
+  {
+   "text": "😀_a_ and 😀 _b_",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":😀_a_ and 😀 |I:b"
+    }
+   ]
+  },
+  {
+   "text": "\\[plan.pdf](:/abc) and \\![p](:/1)",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":[plan.pdf](:/abc) and |:!|file:p"
+    }
+   ]
+  },
+  {
+   "text": "[a](:/x(y)",
+   "blocks": [
+    {
+     "kind": "Paragraph",
+     "runs": ":[a](:/x(y)"
+    }
+   ]
+  },
+  {
+   "text": "- [x] café\n- [ ] after café",
+   "blocks": [
+    {
+     "kind": "Checkbox",
+     "runs": ":café",
+     "checked": true,
+     "checkOffset": 3
+    },
+    {
+     "kind": "Checkbox",
+     "runs": ":after café",
+     "checked": false,
+     "checkOffset": 15
+    }
+   ]
+  }
+ ]
+}

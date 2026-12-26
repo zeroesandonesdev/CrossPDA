@@ -67,6 +67,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ClipboardManager
 import org.crosspda.hub.desktop.ui.components.ActionLink
+import org.crosspda.hub.desktop.ui.components.DropTargets
+import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.desktop.ui.components.EditWindow
 import org.crosspda.hub.desktop.ui.components.Menu
 import org.crosspda.hub.desktop.ui.components.MenuBar
@@ -140,6 +142,8 @@ fun HubApp(
     skins: SkinController? = null,
     onFirewallNote: (() -> Unit)? = null,
     onExit: (() -> Unit)? = null,
+    /** Opens a note's web link (tests put their own in). */
+    browse: (java.net.URI) -> Unit = ::desktopBrowse,
     syncPage: @Composable () -> Unit,
 ) {
     val opts = options ?: remember { AppOptions(null) }
@@ -185,8 +189,14 @@ fun HubApp(
             if (text != null && clipboard.getText()?.text == text) clipboard.setText(AnnotatedString(""))
         }
     }
+    // Notes: View or Edit (Edit whenever another note is picked, owner 2026-12-26), and the tree's drop targets.
+    var noteView by remember { mutableStateOf(false) }
+    LaunchedEffect(model.selected?.id) { noteView = false }
+    val notebookDrop = remember { DropTargets<RecordId>() }
+    val links = remember(model) { LinkOpener(model::notice, browse) }
+    DisposableEffect(links) { onDispose { links.close() } }
     val pickedRow = model.agendaPick?.let { p -> model.agendaDays.firstOrNull { it.date == p.date }?.rows?.firstOrNull { it.key == p.key } }
-    val actions = FrameActions(model, opts, files, clipboard, agendaScroll, pickedRow, { overlay = it }, typing = typingIn.values.any { it })
+    val actions = FrameActions(model, opts, files, clipboard, agendaScroll, pickedRow, { overlay = it }, typing = typingIn.values.any { it }) { noteView = !noteView }
 
     Box(
         Modifier.fillMaxSize().focusRequester(rootFocus).focusable()
@@ -225,10 +235,15 @@ fun HubApp(
                         focus = agendaFocus,
                     )
                     Panels.SIDE -> SideColumn(model, files, overlay is Overlay.Restore, { overlay = Overlay.Restore(it) }) { overlay = Overlay.Pin(it) }
-                    Panels.LIST -> ItemList(model, Modifier.fillMaxSize())
+                    // Private, PIN and Backup stay at the foot of the tree until group 8.
+                    Panels.NOTEBOOKS -> NotebookColumn(model, opts, notebookDrop) {
+                        PrivacyRows(model) { overlay = Overlay.Pin(it) }
+                        BackupRows(model, files, enabled = overlay !is Overlay.Restore) { overlay = Overlay.Restore(it) }
+                    }
+                    Panels.NOTE_LIST -> NoteList(model, notebookDrop, filters) { noteView = false }
+                    Panels.NOTE -> NotePane(model, noteView, { noteView = it }, opts.settings.detailsPanes, actions::toggleDetails, links::open)
                     Panels.CALENDAR -> CalendarScreen(model)
                     Panels.CALENDAR_SIDE -> CalendarSide(model)
-                    Panels.EDITOR -> Editor(model, Modifier.fillMaxSize())
                     Panels.SYNC -> Box(Modifier.fillMaxSize().padding(16.dp)) { syncPage() }
                     Panels.TASKS -> TasksScreen(model, actions, filters) { overlay = Overlay.Category(it) }
                     Panels.CONTACTS -> ContactsScreen(model, filters)
@@ -275,10 +290,10 @@ fun HubApp(
 }
 
 /** The panels with text boxes. */
-private val TYPING_PANELS = setOf(Panels.EDITOR, Panels.SIDE, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE)
+private val TYPING_PANELS = setOf(Panels.NOTE, Panels.NOTEBOOKS, Panels.SIDE, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE)
 
 /** The table screens: only their filter boxes count as typing, so the frame's keys reach the table. */
-private val TABLE_PANELS = setOf(Panels.TASKS, Panels.CONTACTS)
+private val TABLE_PANELS = setOf(Panels.TASKS, Panels.CONTACTS, Panels.NOTE_LIST)
 
 /** The Calendar's main panel, fed from the model. */
 @Composable
@@ -535,6 +550,8 @@ private class FrameActions(
     val open: (Overlay?) -> Unit,
     /** A text box has the focus: keys that edit text, or move in it, stay with it. */
     val typing: Boolean,
+    /** Notes: View | Edit (Ctrl+E). */
+    val toggleNoteView: () -> Unit = {},
 ) {
     val section get() = model.section
 
@@ -685,6 +702,8 @@ private class FrameActions(
             ctrl && e.key == Key.T -> today()
             ctrl && e.key == Key.F -> find()
             e.key == Key.F9 -> syncNow()
+            // Also while typing in the note: Ctrl+E is View | Edit there.
+            section == Section.Notes && ctrl && e.key == Key.E -> if (model.selected != null) toggleNoteView() else return false
             typing -> return false
             ctrl && e.key == Key.D -> toggleDetails()
             e.isAltPressed && e.key == Key.DirectionLeft -> step(-1)
@@ -851,14 +870,14 @@ private fun AboutBox(version: String, close: () -> Unit) {
 }
 
 /**
- * The hosted screens' left column (until redesign groups 7-8): notebooks
- * for Notes and Tasks (the Tasks table lists the notebook picked), the Private and PIN rows, and Backup and Restore.
+ * The hosted screens' left column (until redesign group 8): notebooks for
+ * Tasks (the Tasks table lists the notebook picked), the Private and PIN rows, and Backup and Restore.
  */
 @Composable
 private fun SideColumn(model: AppModel, files: FileChooser, restoreOpen: Boolean, openRestore: (RestoreStep) -> Unit, openPin: (PinDialog) -> Unit) {
     Column(Modifier.fillMaxSize().background(LocalSkin.current.colors.sidebar).padding(8.dp).verticalScroll(rememberScrollState())) {
         val s = model.section
-        if (s == Section.Notes || s == Section.Tasks) {
+        if (s == Section.Tasks) {
             Label("Notebooks", TextRole.Small, LocalSkin.current.colors.secondary)
             Line("All ${s.label.lowercase()}", selected = model.notebook == null, bold = true, tag = "notebook-all") { model.show(s) }
             for (nb in model.notebooks) {
@@ -866,77 +885,11 @@ private fun SideColumn(model: AppModel, files: FileChooser, restoreOpen: Boolean
                     model.show(s, nb.id)
                 }
             }
-            if (s == Section.Notes) NotebookActions(model)
             Spacer(Modifier.height(12.dp))
         }
         PrivacyRows(model, openPin)
         Spacer(Modifier.height(12.dp))
         BackupRows(model, files, enabled = !restoreOpen, openRestore)
-    }
-}
-
-@Composable
-private fun ItemList(model: AppModel, modifier: Modifier) {
-    Column(modifier.padding(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Label(model.section.label, TextRole.Title, bold = true)
-            if (model.section == Section.Notes) ActionButton("+ New", "new-item", model.editable) { model.createItem(Role.NOTE) }
-        }
-        Spacer(Modifier.height(6.dp))
-        // Read here, not in the list's builder: the worker publishes from its own thread,
-        // and a read inside the builder could see two different lists in one measure pass.
-        val rows = model.rows
-        if (rows.isEmpty()) Label("Nothing here yet", TextRole.Detail, LocalSkin.current.colors.faint)
-        LazyColumn(Modifier.testTag("item-list")) {
-            items(rows, key = { it.id.toString() }) { row ->
-                Column(
-                    Modifier.fillMaxWidth().background(if (model.selected?.id == row.id) LocalSkin.current.colors.selected else Color.Transparent)
-                        .clickable { model.select(row.id) }.padding(6.dp).testTag("row-${row.title}"),
-                ) {
-                    Label(row.title, TextRole.Body)
-                    if (row.detail.isNotEmpty()) Label(row.detail, TextRole.Small, LocalSkin.current.colors.faint)
-                }
-            }
-        }
-    }
-}
-
-/**
- * The selected note's editor in the hosted Notes screen (until redesign
- * group 7): the title and Markdown body, the notebook and tags, links and
- * details. A note that is also an event, task or contact offers that edit
- * window. Read-only while a sync runs.
- */
-@Composable
-private fun Editor(model: AppModel, modifier: Modifier) {
-    val item = model.selected
-    Column(modifier.padding(16.dp).verticalScroll(rememberScrollState()).testTag("editor")) {
-        if (item == null) {
-            Label("Select an item", TextRole.Body, LocalSkin.current.colors.faint)
-            return@Column
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            model.parentOffer?.let { parent ->
-                FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.testTag("parent-offer")) { Label("All subtasks of \"${parent.title}\" are done. Mark it done too?", TextRole.Detail, LocalSkin.current.colors.secondary) }
-                    ActionButton("Mark done", "parent-done", model.editable) { model.markParentDone(parent.id) }
-                    ActionButton("Leave open", "parent-leave") { model.leaveParentOpen() }
-                }
-            }
-            model.editNotice?.let { notice ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Box(Modifier.testTag("edit-notice")) { Label(notice, TextRole.Detail, LocalSkin.current.colors.secondary) }
-                    ActionButton("OK", "notice-ok") { model.dismissNotice() }
-                }
-            }
-            TextEditor(model, item, true, showTitle = true, bodyLabel = "")
-            if (item.has(Role.EVENT)) ActionButton("Edit event\u2026", "edit-event", model.editable) { model.openEventWindow(item.id) }
-            if (item.has(Role.TASK)) ActionButton("Edit task\u2026", "edit-task", model.editable) { model.openWindow(item.id, WindowKind.Task) }
-            if (item.has(Role.CONTACT)) ActionButton("Edit contact\u2026", "edit-contact", model.editable) { model.openWindow(item.id, WindowKind.Contact) }
-            OrganiseFields(model, item, true)
-            LinksPanel(model, item, true)
-            DetailsPanel(model, item, true)
-        }
     }
 }
 

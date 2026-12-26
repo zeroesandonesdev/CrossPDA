@@ -8,6 +8,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.crosspda.hub.store.CountingRandom
 import org.crosspda.hub.store.DEV
 import org.crosspda.hub.store.FakeClock
+import org.crosspda.hub.store.Item
+import org.crosspda.hub.store.Role
 import org.crosspda.hub.store.HUB
 import org.crosspda.hub.store.KnowledgeVector
 import org.crosspda.hub.store.MemoryFiles
@@ -187,5 +189,61 @@ class PimSyncE2eTest {
             card2.deleteRecursively()
         }
         assertEquals(emptyList(), failures, failures.joinToString("\n"))
+    }
+
+    /**
+     * Redesign 7.1: what the Notes screen does to notebooks and notes reaches
+     * the device. The edits are the store calls AppModel makes (renameNotebook,
+     * moveNotebookTo, setNotebook and moveNoteBefore, which is
+     * dragging in the list), through HubSync.edit as the app runs them.
+     */
+    @Test
+    fun desktopNotebookAndNoteMovesReachTheDevice() {
+        val required = System.getenv("PIM_SYNC_E2E_REQUIRED") == "1"
+        if (required) check(device.canExecute()) { "no C++ device at $device" }
+        assumeTrue("C++ device not built: $device", device.canExecute())
+        val doc = fixtureJson("sync/merge/one-side-change.json")
+        var time = doc["hubWallClock"]!!.num
+        val hub = Hub(doc, true)
+        val card = newCard(doc, true)
+        try {
+            fun sync(what: String) {
+                time += 60_000
+                hub.t.clock.now = time
+                val r = session(hub, card, time)
+                assertTrue(r.hub.ok && r.device["outcome"]!!.jsonPrimitive.content == "done", "$what: hub ${r.hub}, device ${r.device}")
+                assertEquals(syncedState(hub.t.store), syncedState(deviceStore(card)), "$what: stores differ" + diff(hub.t.store, deviceStore(card)))
+            }
+            lateinit var home: RecordId
+            lateinit var garden: RecordId
+            val notes = ArrayList<RecordId>()
+            hub.sync.edit { st ->
+                home = st.createNotebook("Home")!!
+                garden = st.createNotebook("Garden")!!
+                for (t in listOf("Gift list", "Kitchen fixes", "Recipes")) {
+                    val item = Item(title = t, roles = Role.NOTE, notebook = home)
+                    check(st.createItem(item))
+                    notes += item.id
+                }
+            }
+            sync("first")
+
+            hub.sync.edit { st ->
+                check(st.renameNotebook(home, "House"))
+                check(st.moveNotebook(garden, home, RecordId.ZERO)) // Move: Garden into House
+                val moved = st.item(notes[0])!!.also { it.notebook = garden } // a note dragged onto Garden
+                check(st.saveItem(moved))
+                check(st.moveNoteBefore(notes[2], notes[1])) // Recipes dragged above Kitchen fixes
+            }
+            sync("moves")
+            val dev = deviceStore(card)
+            assertEquals("House", dev.notebook(home)!!.name)
+            assertEquals(home, dev.notebook(garden)!!.parent)
+            assertEquals(garden, dev.item(notes[0])!!.notebook)
+            assertEquals(listOf(notes[2], notes[1]), dev.notesInNotebook(home))
+            assertEquals(listOf(notes[0]), dev.notesInNotebook(garden))
+        } finally {
+            card.deleteRecursively()
+        }
     }
 }

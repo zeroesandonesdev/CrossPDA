@@ -222,3 +222,13 @@ Neither test creates a missing file. Rewrite them with
 `PIM_FIXTURES_REGENERATE=1 build/test/pim_ui/PimUiTest
 --gtest_filter=PimPin.SharedPinFixtures` and
 `PIM_FIXTURES_REGENERATE=1 ./gradlew :shared:jvmTest` in `hub/`.
+
+## `markdown/`
+
+`cases.json` holds note bodies and how the device's Markdown parser
+(`lib/PimUi/include/PimMarkdown.h`) splits them: one block per line, with
+its kind, its styled runs and, where given, its level, checkbox state and
+number. `test/pim_ui/PimMarkdownTest.cpp` (`SharedFixtures`) and the hub's
+`NoteMarkdownTest` (the Notes View, hub-desktop-redesign D9) both check it,
+so the desktop renders a note as the device does. Add a case here when either
+parser changes.

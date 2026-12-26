@@ -48,7 +48,10 @@ import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.isShiftPressed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -79,6 +82,13 @@ data class SortState(val column: Int, val ascending: Boolean = true)
 /** A header click on [column]: the same column flips, another starts ascending. */
 fun nextSort(current: SortState?, column: Int): SortState =
     if (current?.column == column) current.copy(ascending = !current.ascending) else SortState(column, true)
+
+/**
+ * Dragging a row (Notes: onto a notebook, or before another note). Positions
+ * are in the window. [move] follows the pointer once it has moved further
+ * than the touch slop; [drop] or [cancel] ends the drag.
+ */
+class RowDrag<T>(val move: (T, Offset) -> Unit, val drop: (T, Offset) -> Unit, val cancel: () -> Unit = {})
 
 /** One entry of a row's right-click menu. */
 class MenuItem(val label: String, val enabled: Boolean = true, val action: () -> Unit)
@@ -211,6 +221,9 @@ fun <T, K> Table(
     jumpText: (T) -> String = { "" },
     state: LazyListState = rememberLazyListState(),
     muted: (T) -> Boolean = { false },
+    drag: RowDrag<T>? = null,
+    /** Added to each row's modifier (a drop target). */
+    rowModifier: (T) -> Modifier = { Modifier },
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -326,9 +339,11 @@ fun <T, K> Table(
                 val k = key(row)
                 val selected = k in selection
                 val currentRow by rememberUpdatedState(row)
+                val currentDrag by rememberUpdatedState(drag)
                 val clicks = remember { DoubleClick() }
+                var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 Row(
-                    Modifier.fillMaxWidth().height(skin.metrics.rowHeightDp)
+                    Modifier.fillMaxWidth().height(skin.metrics.rowHeightDp).onGloballyPositioned { place = it }.then(rowModifier(row))
                         .background(if (selected) c.selected else Color.Transparent)
                         .pointerInput(k) {
                             awaitPointerEventScope {
@@ -349,6 +364,33 @@ fun <T, K> Table(
                                         if (double) open(currentRow)
                                     }
                                     ev.changes.forEach { it.consume() }
+                                    val d = currentDrag
+                                    if (d != null && ev.buttons.isPrimaryPressed && !double) {
+                                        // Follows the button until it is let go: a drag once past the slop.
+                                        val slop = viewConfiguration.touchSlop
+                                        var dragging = false
+                                        var ended = false
+                                        try {
+                                            while (true) {
+                                                val next = awaitPointerEvent()
+                                                val change = next.changes.first()
+                                                val at = place?.takeIf { it.isAttached }?.localToWindow(change.position) ?: change.position
+                                                if (!change.pressed) {
+                                                    ended = true
+                                                    if (dragging) d.drop(currentRow, at)
+                                                    break
+                                                }
+                                                if (!dragging && (change.position - pos).getDistance() > slop) dragging = true
+                                                if (dragging) {
+                                                    d.move(currentRow, at)
+                                                    change.consume()
+                                                }
+                                            }
+                                        } finally {
+                                            // The row went away mid-drag (the list changed).
+                                            if (dragging && !ended) d.cancel()
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -365,7 +407,7 @@ fun <T, K> Table(
                         }
                     }
                     menuFor?.takeIf { key(it.first) == k }?.let { (r, at) ->
-                        RowMenu(menu(r), at, tag) { menuFor = null }
+                        PopupMenu(menu(r), at, tag) { menuFor = null }
                     }
                 }
             }
@@ -383,8 +425,9 @@ fun Cell(text: String, color: Color? = null, bold: Boolean = false) {
     Label(text, TextRole.Detail, color ?: if (LocalRowMuted.current) c.faint else c.text, bold = bold, maxLines = 1)
 }
 
+/** A right-click menu at [at], tagged "[tag]-menu"; each entry "[tag]-menu-<label>". */
 @Composable
-private fun RowMenu(items: List<MenuItem>, at: IntOffset, tag: String, onDismiss: () -> Unit) {
+fun PopupMenu(items: List<MenuItem>, at: IntOffset, tag: String, onDismiss: () -> Unit) {
     if (items.isEmpty()) {
         LaunchedEffect(Unit) { onDismiss() }
         return

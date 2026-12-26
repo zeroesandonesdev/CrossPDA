@@ -1,6 +1,8 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.components.MarkdownView
+import org.crosspda.hub.desktop.ui.components.toggleCheckbox
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.border
@@ -53,6 +55,16 @@ fun TextEditor(
     model: AppModel, item: Item, canEdit: Boolean = true, showTitle: Boolean = true, bodyLabel: String = "",
     /** Non-zero: [item] is a series and the text is for only this date (saved to its changed copy). */
     occurrence: Int = 0,
+    /**
+     * Notes' View (design D9): the body rendered. A checkbox ticked there
+     * changes only its mark and is saved at once, through the same save as
+     * typing, so a sync's change meanwhile is handled the same way.
+     */
+    view: Boolean = false,
+    /** Double-clicking the rendered text: switch to Edit. */
+    onEditRequest: () -> Unit = {},
+    /** A web link clicked in View. */
+    onLink: (String) -> Unit = {},
 ) = key(item.id) {
     val p = LocalSkin.current.colors
     val scope = rememberCoroutineScope()
@@ -88,9 +100,26 @@ fun TextEditor(
         save.value()
     }
     DisposableEffect(Unit) { onDispose { save.value() } }
+    // Leaving Edit saves what was typed now, not after the pause.
+    LaunchedEffect(view) { if (view) save.value() }
 
     val editable = model.editable && canEdit
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (view) {
+            if (showTitle) Label(d.title.text.ifEmpty { "(untitled)" }, TextRole.EditorTitle, if (d.title.text.isEmpty()) p.faint else p.text, tag = "view-title")
+            MarkdownView(
+                d.body.text, "note-view",
+                onToggle = if (!editable) null else { at ->
+                    d.body = TextFieldValue(toggleCheckbox(d.body.text, at))
+                    save.value()
+                },
+                onDoubleClick = onEditRequest,
+                onLink = onLink,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).padding(8.dp),
+            )
+            if (dirty || d.sentTitles.isNotEmpty() || d.sentBodies.isNotEmpty()) Label("Saving…", TextRole.Caption, p.faint)
+            return@Column
+        }
         if (showTitle) BasicTextField(
             d.title, { d.title = it }, singleLine = true, readOnly = !editable,
             textStyle = LocalSkin.current.style(TextRole.EditorTitle, p.text), cursorBrush = SolidColor(p.text),

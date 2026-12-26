@@ -56,7 +56,15 @@ data class AgendaPick(val date: Int, val key: String)
 data class Row(val id: RecordId, val title: String, val detail: String)
 
 /** One notebook in the sidebar tree, [depth] levels below the top. */
-data class NotebookRow(val id: RecordId, val name: String, val depth: Int, val parent: RecordId)
+data class NotebookRow(
+    val id: RecordId, val name: String, val depth: Int, val parent: RecordId,
+    /**
+     * [leaf]: no notebooks under it. [empty]: also no items, hidden private
+     * ones included and trashed ones not: the store's (and the device's) test
+     * for deleting it.
+     */
+    val leaf: Boolean = true, val empty: Boolean = true,
+)
 
 /** A subtask line in the task editor. */
 data class SubtaskRow(val id: RecordId, val title: String, val done: Boolean)
@@ -148,6 +156,7 @@ class AppModel(
     @Volatile private var wantTaskView = TaskView()
     @Volatile private var wantContactCategory: CategoryFilter = CategoryFilter.All
     @Volatile private var wantContactQuery = ""
+    @Volatile private var wantNoteQuery = ""
     /** An item whose edit window opens with the next publish, which reads it under the same lock. */
     @Volatile private var pendingWindow: PendingWindow? = null
 
@@ -272,6 +281,11 @@ class AppModel(
     var contactQuery by mutableStateOf("", rp.policy())
         private set
     var contactLines by mutableStateOf(emptyList<ContactLine>(), rp.policy())
+        private set
+    /** The Notes list's Look up text and lines (the rows, with when they changed and their category). */
+    var noteQuery by mutableStateOf("", rp.policy())
+        private set
+    var noteLines by mutableStateOf(emptyList<NoteLine>(), rp.policy())
         private set
     /** The Tasks table's selected rows ([TaskLine.key]) and the Contacts table's. UI thread only. */
     var taskSelection by mutableStateOf(emptySet<String>())
@@ -398,6 +412,9 @@ class AppModel(
     }
 
     fun showTasks(view: TaskView) = post { wantTaskView = view }
+
+    /** The Notes list's Look up: notes in the notebook shown (all notes if none) holding every word. */
+    fun lookUpNotes(query: String) = post { wantNoteQuery = query }
 
     /** The Contacts table's category filter or Look up text; null keeps it. */
     fun setContactFilter(category: CategoryFilter? = null, query: String? = null) = post {
@@ -1160,6 +1177,20 @@ class AppModel(
     fun deleteNotebook(id: RecordId) = edit("Delete notebook") { st ->
         st.deleteNotebook(id).also { if (it && wantNotebook == id) wantNotebook = null }
     }
+
+    /**
+     * Moves note [id] just before [before] in its notebook (last if zero), as
+     * dragging it in the list does; refused if [before] is in another notebook.
+     */
+    fun moveNoteBefore(id: RecordId, before: RecordId) = edit("Move") { st ->
+        val item = st.item(id) ?: return@edit false
+        val target = before.takeIf { !it.isZero }?.let { st.item(it) }
+        if (target != null && st.notebookOf(target) != st.notebookOf(item)) return@edit false
+        st.moveNoteBefore(id, before)
+    }
+
+    /** Moves notebook [id] under [parent] (zero: the top level), last among its new siblings; refuses a cycle. */
+    fun moveNotebookTo(id: RecordId, parent: RecordId) = edit("Move") { st -> st.moveNotebook(id, parent, RecordId.ZERO) }
 
     /** Moves a notebook one place up among its siblings. */
     fun moveNotebookUp(id: RecordId) = edit("Move") { st ->
@@ -2023,7 +2054,7 @@ class AppModel(
         val agendaDays: List<AgendaDayView>?, val agendaToday: Int, val agendaNow: Int,
         val calMarks: Set<Int>, val sideTab: SideTab, val sideCategory: CategoryFilter, val sideQuery: String, val sideRows: List<SideRow>,
         val taskView: TaskView, val taskLines: List<TaskLine>?, val contactCategory: CategoryFilter, val contactQuery: String,
-        val contactLines: List<ContactLine>?,
+        val contactLines: List<ContactLine>?, val noteQuery: String, val noteLines: List<NoteLine>?,
     )
 
     /** The messages publish() doesn't write, written again for [windowShown]. */
@@ -2115,6 +2146,8 @@ class AppModel(
             contactCategory = v.contactCategory
             contactQuery = v.contactQuery
             v.contactLines?.let { contactLines = it }
+            noteQuery = v.noteQuery
+            v.noteLines?.let { noteLines = it }
         }
         publishedSection = v.section
     }
@@ -2166,14 +2199,13 @@ class AppModel(
         val contactQuery = wantContactQuery
         val tasks = if (s == Section.Tasks) taskLines(store, taskView, today(), nb) else null
         val contacts = if (s == Section.Contacts) contactLines(store, contactCategory, contactQuery) else null
+        val noteQuery = wantNoteQuery
+        val notes = if (s == Section.Notes) noteLines(store, nb, noteQuery, zone()) else null
         val list = when {
             tasks != null -> tasks.distinctBy { it.id }.map { Row(it.id, it.title, "") }
             contacts != null -> contacts.map { Row(it.id, it.name, it.primary) }
-            s != Section.Notes -> emptyList()
-            else -> {
-                val ids = if (nb != null) store.notesInNotebook(nb) else store.itemsWithRole(s.role)
-                ids.mapNotNull { store.item(it) }.map { Row(it.id, displayTitle(it), noteDetail(it)) }
-            }
+            notes != null -> notes.map { Row(it.id, it.title, it.detail) }
+            else -> emptyList()
         }
         // The calendar opens events, tasks and contacts (birthdays) alike: any listed item.
         val item = if (s == Section.Calendar) {
@@ -2235,7 +2267,7 @@ class AppModel(
             store.unfinishedRestore(),
             agenda, agendaToday, agendaNow,
             calMarks, sideTab, sideCategory, sideQuery, sideRows,
-            taskView, tasks, contactCategory, contactQuery, contacts,
+            taskView, tasks, contactCategory, contactQuery, contacts, noteQuery, notes,
         )
     }
 
@@ -2255,7 +2287,9 @@ class AppModel(
         fun walk(parent: RecordId, depth: Int) {
             for (id in store.childNotebooks(parent)) {
                 if (out.any { it.id == id }) continue
-                out += NotebookRow(id, store.notebook(id)?.name.orEmpty().ifEmpty { "(no name)" }, depth, parent)
+                val leaf = store.childNotebooks(id).isEmpty()
+                val empty = leaf && store.itemsInNotebook(id, 0xFF, true, PimStore.Hidden.Include).isEmpty()
+                out += NotebookRow(id, store.notebook(id)?.name.orEmpty().ifEmpty { "(no name)" }, depth, parent, leaf, empty)
                 walk(id, depth + 1)
             }
         }
@@ -2268,8 +2302,6 @@ fun displayTitle(item: Item): String = item.title.ifBlank {
     listOf(item.firstName, item.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "(untitled)" }
 }
 
-/** A note's line under its title in the list: the start of its text. */
-private fun noteDetail(item: Item): String = item.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(80)
 
 /** The window an item opens in, by its main role; null for a note. */
 fun windowKindOf(roles: Int): WindowKind? = when (mainRole(roles)) {
