@@ -73,6 +73,8 @@ class HubSessionTest {
         assertNull(s.dev.store.item(s.goneId))
         assertEquals(1, r.hub!!.conflicts)
         assertEquals(1, conflictNotes(s.hub).size)
+        // The result names the note the merge made, for the desktop's sync log.
+        assertEquals(conflictNotes(s.hub), r.hub!!.conflictNoteIds)
         assertEquals("Measure the posts twice", s.dev.store.item(s.noteId)!!.body) // the newer text stays (hub +60 s, device +50 s)
         assertEquals("Car", s.hub.store.customLabel(2))
         assertEquals("Shoe size", s.dev.store.customLabel(1))
@@ -86,6 +88,7 @@ class HubSessionTest {
         assertEquals(true, again.hub?.ok)
         assertEquals(0, again.hub!!.sent)
         assertEquals(0, again.dev.sent)
+        assertEquals(emptyList(), again.hub!!.conflictNoteIds) // made by the first session only
         assertEquals(logSize, s.hub.files.inner.files["/hub/records-1.log"]!!.size)
     }
 
@@ -152,6 +155,17 @@ class HubSessionTest {
         assertFalse(s.hub.sync.busy)
         // The busy device syncs fine afterwards.
         assertEquals(true, runSession(s.hub, other).hub?.ok)
+    }
+
+    @Test
+    fun theBusyListenerSeesWhichPairingHoldsTheStore() {
+        val s = Scenario()
+        val seen = ArrayList<RecordId?>()
+        s.hub.sync.onBusyChange = { seen += s.hub.sync.activePairing }
+        assertNull(s.hub.sync.activePairing)
+        assertEquals(true, runSession(s.hub, s.dev).hub?.ok)
+        assertEquals(listOf(s.dev.pairingId, null), seen)
+        assertNull(s.hub.sync.activePairing)
     }
 
     @Test

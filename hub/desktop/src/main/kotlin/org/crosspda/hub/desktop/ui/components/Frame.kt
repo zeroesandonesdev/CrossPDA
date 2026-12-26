@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +36,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -121,20 +125,43 @@ private fun MenuLine(e: MenuEntry, tag: String, choose: () -> Unit) {
     }
 }
 
-/** A toolbar button tagged [tag]: icon and label; greyed when not [enabled]. */
+/**
+ * A toolbar button tagged [tag]: icon and label; greyed when not [enabled],
+ * with [reason] as its tooltip and state then. A non-null [toggled] makes it
+ * an on/off switch.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun ToolButton(icon: IconId, label: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+fun ToolButton(
+    icon: IconId, label: String, tag: String, enabled: Boolean = true,
+    reason: String? = null, toggled: Boolean? = null, onClick: () -> Unit,
+) {
     val skin = LocalSkin.current
     val c = skin.colors
-    Row(
-        Modifier.clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = skin.metrics.mDp, vertical = skin.metrics.sDp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
-    ) {
-        SkinIcon(icon, if (enabled) c.secondary else c.faint)
-        Label(label, TextRole.Detail, if (enabled) c.text else c.faint)
+    val why = reason?.takeIf { !enabled }
+    val press = if (toggled != null) {
+        Modifier.toggleable(value = toggled, enabled = enabled, role = Role.Switch) { onClick() }
+    } else {
+        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     }
+    val button = @Composable {
+        Row(
+            press.semantics {
+                when {
+                    why != null -> stateDescription = why
+                    toggled != null -> stateDescription = if (toggled) "On" else "Off"
+                }
+            }.padding(horizontal = skin.metrics.mDp, vertical = skin.metrics.sDp).testTag(tag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
+        ) {
+            SkinIcon(icon, if (enabled) c.secondary else c.faint)
+            Label(label, TextRole.Detail, if (enabled) c.text else c.faint)
+        }
+    }
+    if (why == null) button() else TooltipArea(
+        tooltip = { Label(why, TextRole.Small, c.text, modifier = Modifier.background(c.header).border(1.dp, c.divider).padding(skin.metrics.sDp)) },
+    ) { button() }
 }
 
 /** A thin upright line between groups of toolbar buttons. */

@@ -39,29 +39,6 @@ import org.crosspda.hub.store.Pin
 /** Which PIN dialog is open (the device's togglePrivate and choosePin flows). */
 enum class PinDialog { Show, New, Choose, Change, Remove }
 
-/** The sidebar's "Private: shown / hidden" and "PIN: On / Off" rows. */
-@Composable
-fun PrivacyRows(model: AppModel, open: (PinDialog) -> Unit) {
-    val p = LocalSkin.current.colors
-    val privateLabel = "Private: " + if (model.privateShown) "shown" else "hidden"
-    SidebarButton(privateLabel, "private-toggle") {
-        when {
-            !model.pinSet -> {} // no PIN: always shown, as on the device
-            model.privateShown -> model.hidePrivate()
-            else -> open(PinDialog.Show)
-        }
-    }
-    SidebarButton("PIN: " + if (model.pinSet) "On" else "Off", "pin-row") {
-        open(if (model.pinSet) PinDialog.Choose else PinDialog.New)
-    }
-    if (model.pinUnreadable) Label("The PIN can't be read; change or remove it", TextRole.Small, p.secondary)
-}
-
-@Composable
-private fun SidebarButton(text: String, tag: String, onClick: () -> Unit) {
-    Box(Modifier.padding(vertical = 2.dp)) { ActionButton(text, tag, onClick = onClick) }
-}
-
 /** The PIN dialog over the window; [close] when done or cancelled. */
 @Composable
 fun PinDialogBox(model: AppModel, dialog: PinDialog, switchTo: (PinDialog) -> Unit, close: () -> Unit) {
@@ -119,6 +96,7 @@ fun PinDialogBox(model: AppModel, dialog: PinDialog, switchTo: (PinDialog) -> Un
             when (dialog) {
                 PinDialog.Show -> {
                     Label("Show private items", TextRole.Title, bold = true)
+                    if (model.pinUnreadable) Label("The PIN can't be read; change or remove it (Tools, PIN…)", TextRole.Detail, p.secondary, tag = "pin-unreadable")
                     PinField("PIN", current, { current = it }, "pin-current", submit)
                 }
                 PinDialog.New -> {
@@ -129,6 +107,7 @@ fun PinDialogBox(model: AppModel, dialog: PinDialog, switchTo: (PinDialog) -> Un
                 }
                 PinDialog.Choose -> {
                     Label("PIN", TextRole.Title, bold = true)
+                    if (model.pinUnreadable) Label("The PIN can't be read; change or remove it", TextRole.Detail, p.secondary, tag = "pin-unreadable")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         ActionButton("Change", "pin-change") { switchTo(PinDialog.Change) }
                         ActionButton("Remove", "pin-remove") { switchTo(PinDialog.Remove) }

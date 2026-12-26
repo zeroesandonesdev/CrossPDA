@@ -3,7 +3,18 @@ package org.crosspda.hub.desktop
 import org.crosspda.hub.desktop.ui.skin.HubTheme
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -23,11 +34,15 @@ import org.crosspda.hub.net.HubPorts
 import org.crosspda.hub.net.HubServer
 import org.crosspda.hub.net.PairingEvent
 import org.crosspda.hub.store.CountingRandom
+import org.crosspda.hub.store.Item
+import org.crosspda.hub.store.Pin
 import org.crosspda.hub.store.Role
+import org.crosspda.hub.sync.SessionResult
 import org.crosspda.hub.sync.FakeDevice
 import org.crosspda.hub.sync.HubSide
 import org.crosspda.hub.sync.note
 import org.crosspda.hub.sync.pair
+import org.crosspda.hub.sync.runSession
 import org.crosspda.hub.sync.syncedState
 import java.io.File
 import java.net.InetAddress
@@ -44,7 +59,8 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class SyncPageTest {
     private val hub = HubSide()
-    private val sync = SyncController(zone = { ZoneOffset.UTC })
+    private val logDir = kotlin.io.path.createTempDirectory("crosspda-synclog").toFile()
+    private val sync = SyncController(zone = { ZoneOffset.UTC }, logFolder = logDir)
     private val events = ArrayList<HubEvent>()
     private val server = HubServer(hub.sync, "Desktop", CountingRandom(7), HubPorts(0, 0, 0), InetAddress.getLoopbackAddress()) {
         synchronized(events) { events += it }
@@ -57,6 +73,8 @@ class SyncPageTest {
     fun stop() {
         server.stop()
         models.forEach { it.close() }
+        sync.close()
+        logDir.deleteRecursively()
     }
 
     private fun start() {
@@ -82,7 +100,8 @@ class SyncPageTest {
         hub.store.itemsWithRole(Role.NOTE).count { hub.store.item(it)!!.title.isEmpty() }
     }
 
-    private fun ComposeUiTest.showPage() = setContent { HubTheme { SyncPage(sync, folder) } }
+    // The window scrolls the page (HubApp's Sync panel).
+    private fun ComposeUiTest.showPage() = setContent { HubTheme { Column(Modifier.verticalScroll(rememberScrollState())) { SyncPage(sync, folder) } } }
 
     @Test
     fun pairingWithMatchingCodesListsTheDevice() = runComposeUiTest {
@@ -220,7 +239,7 @@ class SyncPageTest {
             if (first) {
                 first = false
                 // From a network thread, as the server sends it, landing mid-composition.
-                kotlin.concurrent.thread { sync.onEvent(HubEvent.SessionStarted) }.join()
+                kotlin.concurrent.thread { sync.onEvent(HubEvent.SessionStarted()) }.join()
             }
             HubTheme { HubWindow(model, sync, folder) }
         }
@@ -280,5 +299,193 @@ class SyncPageTest {
         assertTrue(kinds.indexOf("SessionStarted") in 0 until kinds.indexOf("SessionEnded"), "$kinds")
         assertTrue(kinds.indexOf("SessionEnded") < kinds.indexOf("SessionDone"), "$kinds")
         assertFalse(sync.running)
+    }
+
+    // --- Redesign group 8: device state, the sync log and the status bar ---
+
+    /** A device's sync is logged (named as paired, started by the device), its row shows Syncing meanwhile, and the status bar gives the last sync. */
+    @Test
+    fun aSyncIsLoggedAndTheStatusBarShowsIt() = runComposeUiTest {
+        val dev = FakeDevice()
+        pair(hub, dev)
+        check(dev.store.createItem(note("From the device")))
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("section-Sync").performClick()
+        until("the device") { shown("device-X4 Pro") }
+        onNodeWithTag("state-X4 Pro").assertTextEquals("Not connected")
+        onNodeWithTag("sync-now-X4 Pro").assertIsNotEnabled()
+        onNodeWithTag("sync-page-hint").assertTextEquals(SYNC_NOW_HINT)
+        onNodeWithTag("sync-log-empty").assertExists()
+        onNodeWithTag("status-sync").assertTextEquals("No device waiting")
+
+        val session = DeviceTlsSession(server.sessionPort, dev, hub.peers.pairings[dev.pairingId]!!.key)
+        session.start()
+        until("the running state") { model.syncRunning }
+        onNodeWithTag("state-X4 Pro").assertTextEquals("Syncing")
+        onNodeWithTag("sync-running").assertTextEquals("Syncing with X4 Pro")
+        onNodeWithTag("busy-bar").assertExists()
+        session.finish()
+        until("the log entry") { sync.log.isNotEmpty() }
+        sync.awaitIdle()
+        val e = sync.log.single().entry
+        assertEquals("X4 Pro", e.device)
+        assertEquals(StartedBy.Device, e.startedBy)
+        assertEquals(listOf(0, 1, 0), listOf(e.sent, e.received, e.conflicts))
+        assertEquals("Done", e.result)
+        until("the log row") { shown("sync-log-row-1") }
+        onNodeWithTag("state-X4 Pro").assertTextEquals("Not connected")
+        val lastSession = hub.peers.pairings[dev.pairingId]!!.lastSession!!
+        until("the status bar") { model.lastSync != null }
+        onNodeWithTag("status-sync").assertTextEquals("No device waiting \u00b7 last sync ${sync.shortTime(lastSession)}")
+
+        // Kept in the store folder: the next start reads it.
+        val again = SyncController(zone = { ZoneOffset.UTC }, logFolder = logDir)
+        try {
+            assertTrue(again.log.isEmpty()) // not opened until the hub runs (the folder is locked)
+            again.attach(server)
+            again.awaitIdle()
+            assertEquals(listOf(e), again.log.map { it.entry })
+        } finally {
+            again.close()
+        }
+    }
+
+    /** hub-app "Log entry after a sync": the entry's counts, and choosing it lists its conflict notes (not hidden private ones); a double-click opens one. */
+    @Test
+    fun choosingALogEntryListsItsConflictNotes() = runComposeUiTest {
+        val shown = Item(title = "Kitchen fixes (conflict)", roles = Role.NOTE)
+        val secret = Item(title = "Secret (conflict)", roles = Role.NOTE, isPrivate = true)
+        val gone = Item(title = "Deleted (conflict)", roles = Role.NOTE)
+        check(hub.store.ensureDefaultNotebook("Inbox"))
+        for (n in listOf(shown, secret, gone)) check(hub.store.createItem(n))
+        check(hub.store.deleteItem(gone.id))
+        check(hub.store.setPin(Pin.make("2580", ByteArray(Pin.SALT_SIZE) { 1 }, 100))) // private items hidden
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("section-Sync").performClick()
+        sync.onEvent(HubEvent.SessionDone(SessionResult(ok = false), "/192.168.1.5:50123")) // Wi-Fi lost
+        sync.onEvent(
+            HubEvent.SessionDone(
+                SessionResult(ok = true, sent = 3, merged = 1, conflicts = 3, conflictNoteIds = listOf(shown.id, secret.id, gone.id)),
+                "/192.168.1.5:50124",
+            ),
+        )
+        sync.awaitIdle()
+        until("both rows") { shown("sync-log-row-2") }
+        assertEquals(listOf("Done", "The connection was lost. Sync again to finish."), sync.log.map { it.entry.result })
+        assertEquals("192.168.1.5", sync.log.first().entry.device) // no pairing named it
+        onNodeWithText("The connection was lost. Sync again to finish.").assertExists()
+
+        click("sync-log-row-2") // the newest
+        model.awaitIdle()
+        until("the notes") { shown("log-notes-row-${shown.id}") }
+        assertFalse(shown("log-notes-row-${secret.id}"))
+        assertFalse(shown("log-notes-row-${gone.id}"))
+        onNodeWithTag("log-notes-row-${shown.id}").performScrollTo().performMouseInput { doubleClick() }
+        model.awaitIdle()
+        until("the note open") { model.section == Section.Notes }
+        assertEquals(shown.id, model.selected?.id)
+    }
+
+    /** The status bar has the last sync as soon as the window opens, before the Sync page is visited. */
+    @Test
+    fun theStatusBarShowsTheLastSyncAtStartup() = runComposeUiTest {
+        val dev = FakeDevice()
+        pair(hub, dev)
+        assertEquals(true, runSession(hub, dev).hub?.ok)
+        val lastSession = hub.peers.pairings[dev.pairingId]!!.lastSession!!
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        start()
+        until("the last sync") { model.lastSync != null }
+        assertEquals(Section.Notes, model.section)
+        onNodeWithTag("status-sync").assertTextEquals("No device waiting \u00b7 last sync ${sync.shortTime(lastSession)}")
+    }
+
+    /** The log table's scrolling list (rows off screen aren't composed). */
+    private fun ComposeUiTest.logTable() = onNode(hasScrollAction() and hasAnyAncestor(hasTestTag("sync-log")))
+
+    /** With the log full, a new entry doesn't move the chosen entry; the chosen one dropping off clears the choice. */
+    @Test
+    fun theChosenEntryStaysChosenAsTheLogFills() = runComposeUiTest {
+        check(hub.store.ensureDefaultNotebook("Inbox"))
+        val kept = Item(title = "Kept (conflict)", roles = Role.NOTE)
+        val oldest = Item(title = "Oldest (conflict)", roles = Role.NOTE)
+        check(hub.store.createItem(kept))
+        check(hub.store.createItem(oldest))
+        // A full log: entry n has sent = n; entry 50 and entry 1 name a conflict note each.
+        SyncLogFile(File(logDir, SYNC_LOG_FILE)).write(
+            (SYNC_LOG_MAX downTo 1).map { n ->
+                val notes = when (n) { 50 -> listOf(kept.id); 1 -> listOf(oldest.id); else -> emptyList() }
+                SyncLogEntry(n * 1000L, "X4 Pro", StartedBy.Device, n, 0, notes.size, 0, true, "Done", notes)
+            },
+        )
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("section-Sync").performClick()
+        until("the full log") { sync.log.size == SYNC_LOG_MAX }
+        val key50 = sync.log.single { it.entry.sent == 50 }.key
+        logTable().performScrollToIndex(sync.log.indexOfFirst { it.key == key50 })
+        waitForIdle()
+        click("sync-log-row-$key50")
+        model.awaitIdle()
+        until("its note") { shown("log-notes-row-${kept.id}") }
+
+        val oldestKey = sync.log.last().key
+        sync.onEvent(HubEvent.SessionDone(SessionResult(ok = true, sent = 101), "/192.168.1.5:50123"))
+        sync.awaitIdle()
+        until("the new entry") { sync.log.first().entry.sent == 101 }
+        waitForIdle()
+        model.awaitIdle()
+        waitForIdle()
+        assertTrue(shown("log-notes-row-${kept.id}"), "entry 50 is still the one chosen")
+
+        assertFalse(sync.log.any { it.key == oldestKey }) // entry 1 fell off
+        val key2 = sync.log.single { it.entry.sent == 2 }.key
+        logTable().performScrollToIndex(sync.log.lastIndex)
+        waitForIdle()
+        click("sync-log-row-$key2")
+        model.awaitIdle()
+        waitForIdle()
+        assertFalse(shown("log-notes-row-${kept.id}"))
+        sync.onEvent(HubEvent.SessionDone(SessionResult(ok = true, sent = 102), "/192.168.1.5:50124"))
+        sync.awaitIdle()
+        until("entry 2 gone") { sync.log.none { it.key == key2 } }
+        waitForIdle()
+        assertFalse(shown("sync-log-row-$key2"))
+        assertFalse(shown("log-notes"))
+    }
+
+    /** An entry whose note IDs were capped says how many the log kept. */
+    @Test
+    fun aCappedEntrySaysHowManyItKept() = runComposeUiTest {
+        check(hub.store.ensureDefaultNotebook("Inbox"))
+        val n = Item(title = "One (conflict)", roles = Role.NOTE)
+        check(hub.store.createItem(n))
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("section-Sync").performClick()
+        sync.onEvent(HubEvent.SessionDone(SessionResult(ok = true, conflicts = 250, conflictNoteIds = listOf(n.id) + List(249) { i -> org.crosspda.hub.store.RecordId(ByteArray(16) { b -> (i + b + 1).toByte() }) }), "/192.168.1.5:1"))
+        sync.awaitIdle()
+        until("the row") { sync.log.isNotEmpty() }
+        click("sync-log-row-${sync.log.single().key}")
+        model.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("log-notes-capped").assertTextEquals("The log keeps the first $SYNC_LOG_NOTES_MAX of 250; all are in the Conflicts notebook.")
     }
 }

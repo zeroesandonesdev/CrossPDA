@@ -36,9 +36,9 @@ import org.crosspda.hub.store.Role
 // edit window): the pane is the hub-sync 9.2 editor, with a View that renders
 // the Markdown.
 
-/** The notebook tree; [foot] holds the Private, PIN and Backup rows until group 8. */
+/** The notebook tree. */
 @Composable
-fun NotebookColumn(model: AppModel, opts: AppOptions, drop: DropTargets<RecordId>, foot: @Composable ColumnScope.() -> Unit) {
+fun NotebookColumn(model: AppModel, opts: AppOptions, drop: DropTargets<RecordId>) {
     val data = NotebookTreeData(model.notebooks, model.notebook, model.defaultNotebook, opts.settings.collapsedNotebooks, model.editable, drop)
     val actions = NotebookTreeActions(
         show = { model.show(Section.Notes, it) },
@@ -53,7 +53,7 @@ fun NotebookColumn(model: AppModel, opts: AppOptions, drop: DropTargets<RecordId
         moveTo = { id, parent -> model.moveNotebookTo(id, parent) },
         delete = { model.deleteNotebook(it) },
     )
-    NotebookTreePanel(data, actions, foot = foot)
+    NotebookTreePanel(data, actions)
 }
 
 /** The note list; opening a note shows it in Edit. */

@@ -64,9 +64,11 @@ class BackupTest {
 
     private fun model() = AppModel(hub.store, Any(), hub.sync, today = { 20261224 }, nowMs = { hub.clock.now }, zone = { ZoneOffset.UTC }).also { models += it }
 
+    /** The window on the Sync page, which holds Back up… and Restore… (design D12). */
     private fun ComposeUiTest.show(model: AppModel, files: FileChooser) {
         setContent { HubTheme { HubApp(model, files) {} } }
         settle(model)
+        click(model, "section-Sync")
     }
 
     private fun ComposeUiTest.settle(model: AppModel) {
@@ -109,12 +111,14 @@ class BackupTest {
         val files = FakeFiles(saved, saved)
         val model = model()
         show(model, files)
+        onNodeWithTag("last-backup").assertTextEquals("No backup made since the hub started")
 
         click(model, "backup")
         // The device's name for a backup taken now (T_START is 2026-12-24 12:00 UTC, plus a minute).
         assertEquals(listOf("save 2026-12-24-120100.log"), files.asked)
         assertEquals("Backed up to mine.log", model.editError)
         onNodeWithText("Backed up to mine.log").assertExists()
+        onNodeWithTag("last-backup").assertTextEquals("Last backup 24 Dec 12:01: mine.log")
         val bytes = saved.readBytes()
         // A whole snapshot (what the device's restore checks), holding the note.
         assertTrue(assertNotNull(Log.readSnapshot(bytes)).any { it.id == n.id })
@@ -200,6 +204,32 @@ class BackupTest {
         assertEquals("Backup text", hub.store.item(n.id)?.body)
     }
 
+    /** A cut restore is told in the status bar from the start, and File, Restore again… finishes it from any screen. */
+    @Test
+    fun aCutRestoreIsToldAtStartupAndInTheFileMenu() = runSkikoComposeUiTest(size = BACKUP_WINDOW) {
+        val n = syncedNote()
+        val saved = File(dir, "2026-12-20-090000.log").apply { writeBytes(hub.store.log.backupBytes()!!) }
+        assertTrue(hub.store.deleteItem(n.id))
+        assertTrue(hub.files.append("/hub/restore.unfinished", saved.absolutePath.encodeToByteArray()))
+        val files = FakeFiles(null, null)
+        val model = model()
+        setContent { HubTheme { HubApp(model, files) {} } }
+        settle(model)
+        assertEquals(Section.Notes, model.section)
+        onNodeWithTag("status-state").assertTextEquals(RESTORE_UNFINISHED_STATUS)
+        onNodeWithTag("menu-file").performClick()
+        waitForIdle()
+        click(model, "menu-file-restore-again")
+        onNodeWithText("From 2026-12-20-090000.log").assertExists()
+        click(model, "restore-mode-latest")
+        click(model, "restore-ok")
+        click(model, "restore-done")
+        onNodeWithTag("status-state").assertTextEquals("Ready")
+        onNodeWithTag("menu-file").performClick()
+        waitForIdle()
+        assertTrue(gone("menu-file-restore-again"))
+    }
+
     /** An open dialog takes every click: nothing under it changes, and Restore… can't start a second restore. */
     @Test
     fun anOpenDialogBlocksTheWindowUnderIt() = runSkikoComposeUiTest(size = BACKUP_WINDOW) {
@@ -209,7 +239,7 @@ class BackupTest {
         show(model, files)
         click(model, "restore")
         click(model, "section-Tasks")
-        assertEquals(Section.Notes, model.section)
+        assertEquals(Section.Sync, model.section)
         click(model, "restore") // under the dialog, and disabled
         click(model, "backup")
         assertTrue(files.asked.isEmpty())

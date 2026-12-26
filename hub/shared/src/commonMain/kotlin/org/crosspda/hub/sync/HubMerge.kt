@@ -41,6 +41,8 @@ private val ROLE_RANGES = listOf(1 to (256..511), 2 to (512..767), 4 to (768..10
 class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
     var conflicts = 0
         private set
+    /** The conflict notes this merge made, in order (counted in [conflicts]). */
+    val conflictNoteIds = ArrayList<RecordId>()
     var restored = 0
         private set
     var merged = 0
@@ -348,6 +350,7 @@ class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
         val linkId = conflictLinkId(noteId)
         if (current(noteId) == null) {
             conflicts++
+            conflictNoteIds += noteId
             val nb = current(CONFLICTS_NOTEBOOK)
             if (nb == null || nb.isDeleted) {
                 writeNew(TYPE_NOTEBOOK, 0, CONFLICTS_NOTEBOOK) { _, _ -> listOf(Field(1, "Conflicts".encodeToByteArray())) } ?: return false

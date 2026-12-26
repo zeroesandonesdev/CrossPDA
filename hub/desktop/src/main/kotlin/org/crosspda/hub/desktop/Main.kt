@@ -91,7 +91,7 @@ private fun background(work: () -> Unit) = thread(isDaemon = true) { work() }
 
 @Composable
 fun MainWindow(folder: File, options: Options, skins: SkinController, files: FileChooser, onExit: () -> Unit, onFatal: (String) -> Unit) {
-    val sync = remember { SyncController() }
+    val sync = remember { SyncController(logFolder = folder) }
     var model by remember { mutableStateOf<AppModel?>(null) }
     var appOptions by remember { mutableStateOf<AppOptions?>(null) }
     // The note comes before the hub listens, so it explains the firewall prompt before Windows shows it.

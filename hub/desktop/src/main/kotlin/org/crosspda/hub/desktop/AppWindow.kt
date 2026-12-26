@@ -52,7 +52,6 @@ import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.crosspda.hub.store.backupName
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -234,17 +233,20 @@ fun HubApp(
                         entered = model.agendaEntered,
                         focus = agendaFocus,
                     )
-                    Panels.SIDE -> SideColumn(model, files, overlay is Overlay.Restore, { overlay = Overlay.Restore(it) }) { overlay = Overlay.Pin(it) }
-                    // Private, PIN and Backup stay at the foot of the tree until group 8.
-                    Panels.NOTEBOOKS -> NotebookColumn(model, opts, notebookDrop) {
-                        PrivacyRows(model) { overlay = Overlay.Pin(it) }
-                        BackupRows(model, files, enabled = overlay !is Overlay.Restore) { overlay = Overlay.Restore(it) }
-                    }
+                    Panels.TASK_NOTEBOOKS -> TaskNotebooks(model)
+                    Panels.NOTEBOOKS -> NotebookColumn(model, opts, notebookDrop)
                     Panels.NOTE_LIST -> NoteList(model, notebookDrop, filters) { noteView = false }
                     Panels.NOTE -> NotePane(model, noteView, { noteView = it }, opts.settings.detailsPanes, actions::toggleDetails, links::open)
                     Panels.CALENDAR -> CalendarScreen(model)
                     Panels.CALENDAR_SIDE -> CalendarSide(model)
-                    Panels.SYNC -> Box(Modifier.fillMaxSize().padding(16.dp)) { syncPage() }
+                    // The Sync page, with Backup and Restore below it (design D12).
+                    Panels.SYNC -> Column(
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        syncPage()
+                        BackupSection(model, files, enabled = overlay !is Overlay.Restore) { overlay = Overlay.Restore(it) }
+                    }
                     Panels.TASKS -> TasksScreen(model, actions, filters) { overlay = Overlay.Category(it) }
                     Panels.CONTACTS -> ContactsScreen(model, filters)
                     Panels.TASK_DETAILS -> TaskDetailsPane(paneData(model, Role.TASK), { model.openItem(it) }, actions::toggleDetails)
@@ -290,7 +292,7 @@ fun HubApp(
 }
 
 /** The panels with text boxes. */
-private val TYPING_PANELS = setOf(Panels.NOTE, Panels.NOTEBOOKS, Panels.SIDE, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE)
+private val TYPING_PANELS = setOf(Panels.NOTE, Panels.NOTEBOOKS, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE)
 
 /** The table screens: only their filter boxes count as typing, so the frame's keys reach the table. */
 private val TABLE_PANELS = setOf(Panels.TASKS, Panels.CONTACTS, Panels.NOTE_LIST)
@@ -654,17 +656,19 @@ private class FrameActions(
 
     fun find() = model.notice("Find isn't available yet")
 
-    fun backup() {
-        val (date, seconds) = model.localStamp()
-        val file = files.saveFile(backupName(date, seconds)) ?: return
-        model.backupTo(file) { saved, why -> model.notice(if (why == null) "Backed up to ${saved.name}" else "Backup not saved: $why") }
-    }
+    fun backup() = startBackup(model, files)
 
     fun restore() = open(Overlay.Restore(RestoreStep.Choose(null)))
 
+    /** Finishes a cut restore on the backup it named (asks for a file if that one is gone). */
+    fun restoreAgain() {
+        val name = model.restoreUnfinished ?: return
+        open(Overlay.Restore(RestoreStep.Choose(model.restoreAgainFile(name).takeIf { it.isFile })))
+    }
+
     fun pin() = open(Overlay.Pin(if (model.pinSet) PinDialog.Choose else PinDialog.New))
 
-    /** Show or hide private items, as the side column's Private row. */
+    /** Show or hide private items (the toolbar's Private and View > Show / Hide private); nothing without a PIN, as on the device. */
     fun togglePrivate() {
         when {
             !model.pinSet -> {}
@@ -726,6 +730,10 @@ private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: 
                 MenuEntry("new", "New", "Ctrl+N", enabled = a.canNew, reason = if (model.editable) "Choose an app first" else "Sync running", action = a::newItem),
                 MenuEntry("backup", "Back up\u2026", separatorBefore = true, action = a::backup),
                 MenuEntry("restore", "Restore\u2026", action = a::restore),
+                // Only while a restore was cut short (also offered on the Sync page and in the status bar).
+                *listOfNotNull(
+                    model.restoreUnfinished?.let { MenuEntry("restore-again", "Restore again\u2026", action = a::restoreAgain) },
+                ).toTypedArray(),
                 MenuEntry("exit", "Exit", enabled = exit != null, separatorBefore = true, action = { exit?.invoke() }),
             ),
         ),
@@ -787,15 +795,21 @@ private fun Toolbar(model: AppModel, a: FrameActions) {
         Modifier.fillMaxWidth().background(skin.colors.background).padding(horizontal = skin.metrics.sDp, vertical = skin.metrics.xsDp).testTag("toolbar"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolButton(IconId.New, "New", "tool-new", a.canNew, a::newItem)
-        ToolButton(IconId.Delete, "Delete", "tool-delete", a.hasSelection && model.editable, a::delete)
+        ToolButton(IconId.New, "New", "tool-new", a.canNew, onClick = a::newItem)
+        ToolButton(IconId.Delete, "Delete", "tool-delete", a.hasSelection && model.editable, onClick = a::delete)
         ToolSeparator()
-        ToolButton(IconId.Copy, "Copy", "tool-copy", a.hasSelection, a::copy)
+        ToolButton(IconId.Copy, "Copy", "tool-copy", a.hasSelection, onClick = a::copy)
         ToolSeparator()
-        ToolButton(IconId.Agenda, "Today", "tool-today", model.section == Section.Agenda || model.section == Section.Calendar, a::today)
+        // No PIN: private items always show, so there is nothing to hide.
+        ToolButton(
+            IconId.Private, if (model.privateShown) "Private: shown" else "Private: hidden", "private-toggle", model.pinSet,
+            reason = "Set a PIN first (Tools, PIN\u2026)", toggled = model.privateShown, onClick = a::togglePrivate,
+        )
+        ToolSeparator()
+        ToolButton(IconId.Agenda, "Today", "tool-today", model.section == Section.Agenda || model.section == Section.Calendar, onClick = a::today)
         Spacer(Modifier.weight(1f))
         if (!model.deviceWaiting) Label(SYNC_NOW_HINT, TextRole.Small, skin.colors.faint, maxLines = 1, tag = "sync-hint")
-        ToolButton(IconId.Sync, "Sync now", "tool-sync", enabled = false) {}
+        ToolButton(IconId.Sync, "Sync now", "tool-sync", enabled = false, reason = SYNC_NOW_HINT) {}
     }
 }
 
@@ -832,6 +846,7 @@ private fun StatusBar(model: AppModel, opts: AppOptions, skins: SkinController?,
             model.readError != null -> StatusText(model.readError!!, "status-state", strong = true)
             error != null -> StatusText(error, "edit-error", strong = true)
             model.syncRunning -> StatusText("Sync running: editing waits", "status-state", strong = true)
+            model.restoreUnfinished != null -> StatusText(RESTORE_UNFINISHED_STATUS, "status-state", strong = true)
             else -> StatusText("Ready", "status-state")
         }
         StatusSeparator()
@@ -851,7 +866,7 @@ private fun StatusBar(model: AppModel, opts: AppOptions, skins: SkinController?,
                 model.syncRunning -> "Syncing"
                 model.deviceWaiting -> "Device waiting"
                 else -> "No device waiting"
-            },
+            } + (model.lastSync?.let { " \u00b7 last sync $it" } ?: ""),
             "status-sync",
         )
         StatusSeparator()
@@ -869,27 +884,17 @@ private fun AboutBox(version: String, close: () -> Unit) {
     }
 }
 
-/**
- * The hosted screens' left column (until redesign group 8): notebooks for
- * Tasks (the Tasks table lists the notebook picked), the Private and PIN rows, and Backup and Restore.
- */
+/** Tasks' notebooks: the Tasks table lists the notebook picked (and the notebooks below it). */
 @Composable
-private fun SideColumn(model: AppModel, files: FileChooser, restoreOpen: Boolean, openRestore: (RestoreStep) -> Unit, openPin: (PinDialog) -> Unit) {
+private fun TaskNotebooks(model: AppModel) {
     Column(Modifier.fillMaxSize().background(LocalSkin.current.colors.sidebar).padding(8.dp).verticalScroll(rememberScrollState())) {
-        val s = model.section
-        if (s == Section.Tasks) {
-            Label("Notebooks", TextRole.Small, LocalSkin.current.colors.secondary)
-            Line("All ${s.label.lowercase()}", selected = model.notebook == null, bold = true, tag = "notebook-all") { model.show(s) }
-            for (nb in model.notebooks) {
-                Line(nb.name, selected = model.notebook == nb.id, indent = 12 + nb.depth * 12, tag = "notebook-${nb.name}") {
-                    model.show(s, nb.id)
-                }
+        Label("Notebooks", TextRole.Small, LocalSkin.current.colors.secondary)
+        Line("All tasks", selected = model.notebook == null, bold = true, tag = "notebook-all") { model.show(Section.Tasks) }
+        for (nb in model.notebooks) {
+            Line(nb.name, selected = model.notebook == nb.id, indent = 12 + nb.depth * 12, tag = "notebook-${nb.name}") {
+                model.show(Section.Tasks, nb.id)
             }
-            Spacer(Modifier.height(12.dp))
         }
-        PrivacyRows(model, openPin)
-        Spacer(Modifier.height(12.dp))
-        BackupRows(model, files, enabled = !restoreOpen, openRestore)
     }
 }
 

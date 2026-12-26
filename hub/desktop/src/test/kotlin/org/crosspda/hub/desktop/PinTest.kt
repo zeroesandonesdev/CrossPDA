@@ -9,7 +9,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.semantics.Role as UiRole
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.assertTextEquals
@@ -97,6 +103,13 @@ class PinTest {
 
     private fun ComposeUiTest.type(tag: String, text: String) = onNodeWithTag(tag).performTextInput(text)
 
+    /** Tools > PIN… */
+    private fun ComposeUiTest.pinMenu(model: AppModel) {
+        onNodeWithTag("menu-tools").performClick()
+        waitForIdle()
+        click(model, "menu-tools-pin")
+    }
+
     private fun ComposeUiTest.listed(title: String) = onAllNodesWithTag("row-$title").fetchSemanticsNodes().isNotEmpty()
 
     private fun ComposeUiTest.enterPin(model: AppModel, pin: String) {
@@ -112,7 +125,7 @@ class PinTest {
         show(model)
         assertTrue(listed("Ann Open"))
         assertFalse(listed("Dr Private"))
-        onNodeWithTag("private-toggle").assertTextEquals("Private: hidden")
+        onNodeWithTag("private-toggle").assertTextEquals("Private: hidden").assertIsOff()
 
         enterPin(model, "2581")
         onNodeWithTag("pin-message").assertTextEquals("Wrong PIN")
@@ -122,7 +135,8 @@ class PinTest {
         enterPin(model, "2580") // the device's PIN, checked against the device's bytes
         assertTrue(listed("Dr Private"))
         assertEquals(0, onAllNodesWithTag("pin-dialog").fetchSemanticsNodes().size)
-        onNodeWithTag("private-toggle").assertTextEquals("Private: shown")
+        onNodeWithTag("private-toggle").assertTextEquals("Private: shown").assertIsOn()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "On"))
 
         click(model, "private-toggle") // hides again
         assertFalse(listed("Dr Private"))
@@ -133,7 +147,10 @@ class PinTest {
         val model = syncedWithDevicePin(null)
         show(model)
         assertTrue(listed("Dr Private"))
-        onNodeWithTag("pin-row").assertTextEquals("PIN: Off")
+        assertFalse(model.pinSet)
+        onNodeWithTag("private-toggle").assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, UiRole.Switch))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Set a PIN first (Tools, PIN\u2026)"))
         click(model, "private-toggle")
         assertTrue(listed("Dr Private"))
         assertEquals(0, onAllNodesWithTag("pin-dialog").fetchSemanticsNodes().size)
@@ -165,7 +182,7 @@ class PinTest {
     fun aPinChangedOnTheDesktopReachesTheDevice() = runSkikoComposeUiTest(size = PIN_WINDOW) {
         val model = syncedWithDevicePin("2580")
         show(model)
-        click(model, "pin-row")
+        pinMenu(model)
         click(model, "pin-change")
         type("pin-current", "2580")
         type("pin-new", "13579")
@@ -214,7 +231,7 @@ class PinTest {
     fun setAndRemoveOnTheDesktop() = runSkikoComposeUiTest(size = PIN_WINDOW) {
         val model = syncedWithDevicePin(null)
         show(model)
-        click(model, "pin-row")
+        pinMenu(model)
         type("pin-new", "123")
         type("pin-confirm", "123")
         click(model, "pin-ok")
@@ -227,9 +244,9 @@ class PinTest {
         type("pin-confirm", "1234")
         click(model, "pin-ok")
         assertFalse(listed("Dr Private"))
-        onNodeWithTag("pin-row").assertTextEquals("PIN: On")
+        assertTrue(model.pinSet)
 
-        click(model, "pin-row")
+        pinMenu(model)
         click(model, "pin-remove")
         type("pin-current", "9999")
         click(model, "pin-ok")
@@ -237,7 +254,7 @@ class PinTest {
         type("pin-current", "1234")
         click(model, "pin-ok")
         assertTrue(listed("Dr Private"))
-        onNodeWithTag("pin-row").assertTextEquals("PIN: Off")
+        assertFalse(model.pinSet)
         assertTrue(hub.store.pinValues().isEmpty())
         // Removal syncs as "no PIN" (an empty area 13), which beats the device's own.
         assertEquals(true, runSession(hub, dev).hub?.ok)
@@ -251,8 +268,11 @@ class PinTest {
         assertTrue(hub.store.setPin(ByteArray(52) { 7 })) // the `stamps` fixture's unreadable form
         show(model)
         assertFalse(listed("Dr Private"))
+        click(model, "private-toggle") // Show says why no PIN will do
+        onNodeWithTag("pin-unreadable").assertIsDisplayed()
+        click(model, "pin-cancel")
+        pinMenu(model)
         onNodeWithText("The PIN can't be read; change or remove it").assertIsDisplayed()
-        click(model, "pin-row")
         click(model, "pin-change")
         assertEquals(0, onAllNodesWithTag("pin-current").fetchSemanticsNodes().size)
         type("pin-new", "8642")
@@ -340,7 +360,7 @@ class PinTest {
         assertTrue(hub.store.setPin(Pin.make("2580", SALT, 100)))
         model.reload()
         settle(model)
-        click(model, "pin-row")
+        pinMenu(model)
         click(model, "pin-change")
         type("pin-current", "2580")
         type("pin-new", "11111")
@@ -351,7 +371,7 @@ class PinTest {
 
         model.afterPinCheck = {}
         click(model, "pin-cancel")
-        click(model, "pin-row")
+        pinMenu(model)
         click(model, "pin-remove")
         model.afterPinCheck = { assertTrue(hub.store.setPin(null)) }
         type("pin-current", "4321")

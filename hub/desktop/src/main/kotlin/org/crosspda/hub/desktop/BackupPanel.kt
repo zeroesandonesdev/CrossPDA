@@ -10,10 +10,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -71,24 +73,34 @@ const val RESTORE_LATEST_HINT = "Brings back items deleted since a backup. Every
 const val RESTORE_BACKUP_HINT = "Puts every item back as it was in a backup. Changes made since are undone; text typed on other copies is kept as conflict notes."
 const val RESTORE_SYNC_NOTE = "The result is synced to your paired devices at their next sync."
 const val RESTORE_UNFINISHED = "The restore stopped part way. Restore again to finish."
+const val RESTORE_UNFINISHED_STATUS = "The restore stopped part way: File, Restore again\u2026 finishes it"
 
-/** The sidebar's Backup… and Restore… rows, and the offer to finish a cut restore. */
+/** File > Back up… and the Sync page's Back up…: asks where, then saves; the result goes to the message line. */
+fun startBackup(model: AppModel, files: FileChooser) {
+    val (date, seconds) = model.localStamp()
+    val file = files.saveFile(backupName(date, seconds)) ?: return
+    model.backupTo(file) { saved, why -> model.notice(if (why == null) "Backed up to ${saved.name}" else "Backup not saved: $why") }
+}
+
+/** The Sync page's Backup section (design D12): Back up…, Restore…, the last backup, and the offer to finish a cut restore. */
 @Composable
-fun BackupRows(model: AppModel, files: FileChooser, enabled: Boolean, openRestore: (RestoreStep) -> Unit) {
+fun BackupSection(model: AppModel, files: FileChooser, enabled: Boolean, openRestore: (RestoreStep) -> Unit) {
     val p = LocalSkin.current.colors
-    Box(Modifier.padding(vertical = 2.dp)) {
-        ActionButton("Backup…", "backup", enabled = enabled) {
-            val (date, seconds) = model.localStamp()
-            val file = files.saveFile(backupName(date, seconds)) ?: return@ActionButton
-            model.backupTo(file) { saved, why -> model.notice(if (why == null) "Backed up to ${saved.name}" else "Backup not saved: $why") }
+    Column(Modifier.testTag("backup-section"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Label("Backup", TextRole.Heading)
+            Spacer(Modifier.weight(1f))
+            ActionButton("Back up…", "backup", enabled = enabled) { startBackup(model, files) }
+            ActionButton("Restore…", "restore", enabled = enabled) { openRestore(RestoreStep.Choose(null)) }
         }
-    }
-    Box(Modifier.padding(vertical = 2.dp)) { ActionButton("Restore…", "restore", enabled = enabled) { openRestore(RestoreStep.Choose(null)) } }
-    model.restoreUnfinished?.let { name ->
-        Column(Modifier.padding(vertical = 4.dp).testTag("restore-unfinished"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Label(RESTORE_UNFINISHED, TextRole.Small, p.secondary)
-            ActionButton("Restore again…", "restore-again", enabled = enabled) {
-                openRestore(RestoreStep.Choose(model.restoreAgainFile(name).takeIf { it.isFile }))
+        val last = model.lastBackup
+        Label(last?.let { (name, at) -> "Last backup ${model.shortTime(at)}: $name" } ?: "No backup made since the hub started", TextRole.Detail, p.secondary, tag = "last-backup")
+        model.restoreUnfinished?.let { name ->
+            Column(Modifier.padding(vertical = 4.dp).testTag("restore-unfinished"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Label(RESTORE_UNFINISHED, TextRole.Small, p.secondary)
+                ActionButton("Restore again…", "restore-again", enabled = enabled) {
+                    openRestore(RestoreStep.Choose(model.restoreAgainFile(name).takeIf { it.isFile }))
+                }
             }
         }
     }

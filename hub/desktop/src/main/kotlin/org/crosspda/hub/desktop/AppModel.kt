@@ -72,6 +72,9 @@ data class SubtaskRow(val id: RecordId, val title: String, val done: Boolean)
 /** A tag on the selected item. */
 data class TagRow(val id: RecordId, val name: String)
 
+/** A note the sync log names. */
+data class NoteRef(val id: RecordId, val title: String)
+
 /** Which edit window (design D10). */
 enum class WindowKind(val noun: String) { Event("event"), Task("task"), Contact("contact") }
 
@@ -157,6 +160,8 @@ class AppModel(
     @Volatile private var wantContactCategory: CategoryFilter = CategoryFilter.All
     @Volatile private var wantContactQuery = ""
     @Volatile private var wantNoteQuery = ""
+    /** The conflict notes the chosen sync log entry names, read with every publish; null for none chosen. */
+    @Volatile private var wantLogNotes: List<RecordId>? = null
     /** An item whose edit window opens with the next publish, which reads it under the same lock. */
     @Volatile private var pendingWindow: PendingWindow? = null
 
@@ -238,6 +243,14 @@ class AppModel(
     /** The PIN is set but can't be read: it matches nothing, and is changed or removed without it. */
     var pinUnreadable by mutableStateOf(false, rp.policy())
         private set
+    /** The sync log entry's conflict notes ([showLogNotes]): those still in the store and not hidden as private. */
+    var logNotes by mutableStateOf(emptyList<NoteRef>(), rp.policy())
+        private set
+    /** The last backup saved in this run: its file name and wall time, or null. */
+    var lastBackup by mutableStateOf<Pair<String, Long>?>(null, rp.policy())
+        private set
+    /** The status bar's "last sync" time, set by the window from the Sync page; null for none. */
+    var lastSync by mutableStateOf<String?>(null, rp.policy())
     /** A restore was cut short: the file it was restoring (from `restore.unfinished`), or null. */
     var restoreUnfinished by mutableStateOf<String?>(null, rp.policy())
         private set
@@ -621,6 +634,9 @@ class AppModel(
         writePin(checked, null, done)
     }
 
+    /** Lists [ids]' notes in [logNotes] (a sync log entry's conflict notes); null clears it. */
+    fun showLogNotes(ids: List<RecordId>?) = post { wantLogNotes = ids }
+
     /** Shows [text] in the sidebar's message line (where unsaved edits are reported). */
     fun notice(text: String) {
         Snapshot.withMutableSnapshot { editError = text }
@@ -727,6 +743,10 @@ class AppModel(
         return (t.year * 10000 + t.monthValue * 100 + t.dayOfMonth) to t.toLocalTime().toSecondOfDay()
     }
 
+    /** [ms] as "26 Dec 09:12" in this PC's zone. */
+    fun shortTime(ms: Long): String = java.time.Instant.ofEpochMilli(ms).atZone(zone())
+        .format(java.time.format.DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.ENGLISH))
+
     /** Where a backup should go for the name the user gave: ".log" added when it has no extension. */
     fun backupTarget(file: java.io.File): java.io.File =
         if ('.' in file.name) file else java.io.File(file.path + ".log")
@@ -780,6 +800,8 @@ class AppModel(
                     try {
                         if (bytes == null) "the store can't be read" else {
                             writeFileSynced(target, bytes)
+                            val at = nowMs()
+                            Snapshot.withMutableSnapshot { lastBackup = target.name to at }
                             null
                         }
                     } catch (e: Exception) {
@@ -2062,6 +2084,8 @@ class AppModel(
         editError = editError
         editNotice = editNotice
         parentOffer = parentOffer
+        lastBackup = lastBackup
+        lastSync = lastSync
     }
 
     private fun publish() {
@@ -2071,8 +2095,12 @@ class AppModel(
         var opening: ItemWindowAt? = null
         var windowHidden = false
         var offerHidden = false
+        var notesNow = emptyList<NoteRef>()
         val v = synchronized(lock) {
             read().also { v ->
+                notesNow = wantLogNotes.orEmpty().distinct().mapNotNull { id ->
+                    store.item(id)?.takeIf { it.trashedAt == null && !store.hiddenPrivate(it) }?.let { NoteRef(it.id, displayTitle(it)) }
+                }
                 wantSelected = v.selected?.id
                 wantOccurrence = v.occurrence
                 val window = pendingWindow
@@ -2099,6 +2127,7 @@ class AppModel(
                 windowSaveProblem = null
             }
             if (offerHidden) parentOffer = null
+            logNotes = notesNow
             // The offer goes when another item is picked; not when the ticked subtask merely left the list (Show: Open).
             if (parentOffer != null && v.selected != null && v.selected.id != offerShownWith) parentOffer = null
             readError = null

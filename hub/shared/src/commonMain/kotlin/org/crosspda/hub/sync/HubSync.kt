@@ -91,6 +91,10 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
         }
     }
 
+    /** The pairing whose session holds the store, or null (for the Sync page's device state). */
+    val activePairing: RecordId?
+        @Synchronized get() = active?.pairingId
+
     /** A session for one connection; [tlsIdentity] is the PSK identity the TLS handshake used. */
     fun session(tlsIdentity: RecordId): HubSession = HubSession(this, tlsIdentity)
 
@@ -166,6 +170,8 @@ data class SessionResult(
     val deviceClockOffsetMs: Long? = null,
     /** The pairing the session's TLS handshake used. */
     val pairingId: RecordId? = null,
+    /** The conflict notes the merge made, for the desktop's sync log. */
+    val conflictNoteIds: List<RecordId> = emptyList(),
 )
 
 /**
@@ -178,6 +184,7 @@ data class SessionResult(
  * while handling a message ends the session with Abort 6 and releases the lock.
  */
 class HubSession internal constructor(private val sync: HubSync, private val tlsIdentity: RecordId) {
+    internal val pairingId: RecordId get() = tlsIdentity
     private enum class State { AwaitHello, Receiving, Sending, AwaitDone, Closed }
 
     @Volatile private var state = State.AwaitHello
@@ -268,7 +275,7 @@ class HubSession internal constructor(private val sync: HubSync, private val tls
 
     private fun finish(ok: Boolean, abort: Int? = null): List<Msg> {
         state = State.Closed
-        result = SessionResult(ok, abort, deviceHello?.copyId, merge.merged, sentCount, merge.conflicts, merge.restored, clockOffset, tlsIdentity)
+        result = SessionResult(ok, abort, deviceHello?.copyId, merge.merged, sentCount, merge.conflicts, merge.restored, clockOffset, tlsIdentity, merge.conflictNoteIds.toList())
         if (owner) sync.end(this)
         owner = false
         return emptyList()

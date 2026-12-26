@@ -54,8 +54,8 @@ sealed class HubEvent {
     object PairingClosed : HubEvent()
     data class PairingStep(val event: PairingEvent) : HubEvent()
     data class SessionDone(val result: SessionResult, val from: String = "") : HubEvent()
-    /** A session took the store: edits queue until [SessionEnded] (design D12). */
-    object SessionStarted : HubEvent()
+    /** A session for [pairingId] took the store: edits queue until [SessionEnded] (design D12). */
+    data class SessionStarted(val pairingId: RecordId? = null) : HubEvent()
     /** The session ended and the edits queued meanwhile are written. */
     object SessionEnded : HubEvent()
     /** A connection that never became a session: refused handshake, unknown pairing, I/O error. */
@@ -91,7 +91,7 @@ class HubServer(
     val hubName = HubPairing.clipName(hubName)
 
     init {
-        sync.onBusyChange = { onEvent(if (it) HubEvent.SessionStarted else HubEvent.SessionEnded) }
+        sync.onBusyChange = { onEvent(if (it) HubEvent.SessionStarted(sync.activePairing) else HubEvent.SessionEnded) }
     }
     private val secureRandom = SecureRandom()
     internal var handshakeTimeoutMs = TLS_HANDSHAKE_TIMEOUT_MS

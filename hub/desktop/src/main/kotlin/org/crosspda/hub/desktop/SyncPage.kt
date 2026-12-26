@@ -2,19 +2,24 @@ package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.skin.SkinController
 
+import org.crosspda.hub.desktop.ui.components.BusyBar
+import org.crosspda.hub.desktop.ui.components.Cell
 import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.components.Table
+import org.crosspda.hub.desktop.ui.components.TableColumn
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
@@ -22,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -76,6 +82,15 @@ data class SessionOutcome(val atMs: Long, val ok: Boolean, val text: String, val
 /** One paired device. [lastSyncMs] comes from the sync file (kept across restarts); [outcome] from this run. */
 data class DeviceRow(val id: RecordId, val name: String, val lastSyncMs: Long?, val outcome: SessionOutcome?)
 
+/** A paired device's state on the Sync page (design D12). Waiting and Live come with redesign groups 9 and 11. */
+enum class DeviceState(val label: String) { NotConnected("Not connected"), Syncing("Syncing"), Waiting("Waiting"), Live("Live") }
+
+/** A sync log entry for [r] with [device], at [atMs]: "Done" or the error in the device's words. */
+fun logEntryFor(r: SessionResult, device: String, atMs: Long, startedBy: StartedBy = StartedBy.Device) = SyncLogEntry(
+    atMs = atMs, device = device, startedBy = startedBy, sent = r.sent, received = r.merged, conflicts = r.conflicts,
+    restored = r.restored, ok = r.ok, result = if (r.ok) "Done" else describeSession(r), conflictNotes = r.conflictNoteIds,
+)
+
 /** The device's result wording (STR_PIM_SYNC_*), seen from the computer. */
 fun describeSession(r: SessionResult): String = if (r.ok) {
     buildList {
@@ -110,6 +125,7 @@ fun describePairingEnd(e: PairingEvent.Cancelled): String = when {
 }
 
 private val WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
+private val SHORT_WHEN = DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.ENGLISH)
 
 /** "/192.168.1.5:50123" → "192.168.1.5". */
 internal fun hostOf(from: String): String = from.removePrefix("/").substringBeforeLast(':').ifEmpty { from }
@@ -121,7 +137,12 @@ internal fun hostOf(from: String): String = from.removePrefix("/").substringBefo
  * Store calls run on one worker and pairing calls on another, in order,
  * never on the UI thread.
  */
-class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, private val zone: () -> ZoneId = ZoneId::systemDefault) {
+class SyncController(
+    private val nowMs: () -> Long = System::currentTimeMillis,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** The store folder, for the sync log (opened by [attach], once the folder is locked); null keeps no log. */
+    private val logFolder: File? = null,
+) {
     // Declared before the states that use it.
     private val rp = Republisher()
 
@@ -149,6 +170,18 @@ class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, 
         private set
     var ports by mutableStateOf(Triple(PORT_DISCOVERY, PORT_SESSION, PORT_PAIRING), rp.policy())
         private set
+    /** The pairing whose session runs, if the server said. */
+    var syncing by mutableStateOf<RecordId?>(null, rp.policy())
+        private set
+    /** Devices waiting for Sync now (redesign group 9); empty until then. */
+    var waiting by mutableStateOf(emptySet<RecordId>(), rp.policy())
+        private set
+    /** The sync log, newest first. */
+    var log by mutableStateOf(emptyList<LoggedSync>(), rp.policy())
+        private set
+    /** Why the sync log can't be read or saved, or null. */
+    var logNotice by mutableStateOf<String?>(null, rp.policy())
+        private set
 
     /** Called after a session ends, so the window reads the store again. */
     var onSessionDone: () -> Unit = {}
@@ -159,15 +192,32 @@ class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, 
     private val outcomes = ConcurrentHashMap<RecordId, SessionOutcome>()
     private val storeWorker = worker("hub-sync-store")
     private val pairWorker = worker("hub-sync-pair")
+    @Volatile private var syncLog: SyncLog? = null
 
-    /** Doesn't read the store itself: the page does once it is composed (see [SyncPage]). */
-    fun attach(server: HubServer) = publish { this.server = server }
+    /**
+     * Called once the hub runs, so the store folder is locked: opens the sync
+     * log (a second copy of the app never touches it) and reads the pairings,
+     * so the status bar has the last sync before the Sync page is opened.
+     */
+    fun attach(server: HubServer) {
+        publish { this.server = server }
+        if (syncLog == null && logFolder != null) {
+            syncLog = SyncLog(logFolder) { entries, notice ->
+                publish {
+                    log = entries
+                    logNotice = notice
+                }
+            }.also { it.load() }
+        }
+        refresh()
+    }
 
     /** Writes every value again once the window is composed (see [Republisher]). */
     fun windowShown() = publish {
         rp.all {
             server = server; status = status; stage = stage; pairingNote = pairingNote; devices = devices
             running = running; removing = removing; refused = refused; ports = ports
+            syncing = syncing; waiting = waiting; log = log; logNotice = logNotice
         }
     }
 
@@ -175,6 +225,19 @@ class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, 
     fun failed(message: String) = publish { status = message }
 
     internal fun time(ms: Long): String = Instant.ofEpochMilli(ms).atZone(zone()).format(WHEN)
+
+    /** "26 Dec 09:12": the log's and the status bar's times. */
+    fun shortTime(ms: Long): String = Instant.ofEpochMilli(ms).atZone(zone()).format(SHORT_WHEN)
+
+    /** [d]'s state now. */
+    fun stateOf(d: DeviceRow): DeviceState = when {
+        running && syncing == d.id -> DeviceState.Syncing
+        d.id in waiting -> DeviceState.Waiting
+        else -> DeviceState.NotConnected
+    }
+
+    /** The newest finished sync of any paired device (kept in the sync file), or null. */
+    val lastSyncMs: Long? get() = devices.mapNotNull { it.lastSyncMs }.maxOrNull()
 
     fun onEvent(e: HubEvent) {
         when (e) {
@@ -201,11 +264,25 @@ class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, 
                     if (stage != PairStage.Closed) stage = PairStage.Waiting
                 }
             }
-            is HubEvent.SessionStarted -> publish { running = true }
-            is HubEvent.SessionEnded -> publish { running = false }
+            is HubEvent.SessionStarted -> publish {
+                running = true
+                syncing = e.pairingId
+            }
+            is HubEvent.SessionEnded -> publish {
+                running = false
+                syncing = null
+            }
             is HubEvent.SessionDone -> {
-                e.result.pairingId?.let { outcomes[it] = SessionOutcome(nowMs(), e.result.ok, describeSession(e.result), hostOf(e.from)) }
-                refresh()
+                val at = nowMs()
+                val id = e.result.pairingId
+                id?.let { outcomes[it] = SessionOutcome(at, e.result.ok, describeSession(e.result), hostOf(e.from)) }
+                storeWorker.execute {
+                    // Named as the pairing has it, read before a Remove asked for later can drop it.
+                    val name = runCatching { server?.pairings()?.firstOrNull { it.id == id } }.getOrNull()
+                        ?.let { it.peerName.ifEmpty { it.peerCopyId.toString() } }
+                    syncLog?.add(logEntryFor(e.result, name ?: hostOf(e.from), at))
+                    readPairings()
+                }
                 onSessionDone()
             }
             is HubEvent.ConnectionRefused -> publish {
@@ -311,6 +388,13 @@ class SyncController(private val nowMs: () -> Long = System::currentTimeMillis, 
         pairWorker.shutdown()
         storeWorker.shutdown()
         storeWorker.awaitTermination(2, TimeUnit.SECONDS)
+        syncLog?.close()
+    }
+
+    /** Waits for the store worker and the log's writer (tests). */
+    internal fun awaitIdle() {
+        storeWorker.submit {}.get()
+        syncLog?.awaitIdle()
     }
 
     // Work handed over after close() is dropped, not thrown at the caller (often a network thread).
@@ -333,11 +417,20 @@ fun HubWindow(
     // Follows sync.running from outside composition, so a change during the first
     // composition isn't missed. Display only: HubSync.edit queues edits itself.
     LaunchedEffect(model, sync) { snapshotFlow { sync.running }.collect { model.syncRunning = it } }
-    HubApp(model, files, options, skins, onFirewallNote, onExit) { SyncPage(sync, folder) }
+    // The status bar's last sync.
+    LaunchedEffect(model, sync) { snapshotFlow { sync.lastSyncMs?.let(sync::shortTime) }.collect { model.lastSync = it } }
+    LaunchedEffect(model, sync) { snapshotFlow { sync.waiting.isNotEmpty() }.collect { model.deviceWaiting = it } }
+    HubApp(model, files, options, skins, onFirewallNote, onExit) { SyncPage(sync, folder, model) }
 }
 
+/**
+ * The Sync page (design D12): paired devices with their state, pairing, the
+ * sync log and this computer's address. The window adds the Backup section
+ * below and scrolls the page. [model] lists a log entry's conflict notes and
+ * opens one; without it (tests) the log shows no notes.
+ */
 @Composable
-fun SyncPage(sync: SyncController, folder: File) {
+fun SyncPage(sync: SyncController, folder: File, model: AppModel? = null) {
     val p = LocalSkin.current.colors
     // Asks the network interfaces off the UI thread.
     val addresses by produceState<List<String>?>(null) {
@@ -346,14 +439,19 @@ fun SyncPage(sync: SyncController, folder: File) {
     // Reads the pairings once composed: a read published during the first
     // composition can be missed, and later equal reads wouldn't redraw.
     LaunchedEffect(sync, sync.server) { sync.refresh() }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Label("Sync", TextRole.EditorTitle, bold = true)
-        if (sync.running) Label("Sync running: editing waits", TextRole.Body, bold = true, tag = "sync-running")
         Label(sync.status, TextRole.Detail, p.secondary)
+        if (sync.running) SyncProgress(sync)
 
-        Label("Paired devices", TextRole.Heading)
-        if (sync.devices.isEmpty()) Label("None yet. Use Pair a device below.", TextRole.Detail, p.secondary, tag = "no-devices")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Label("Paired devices", TextRole.Heading)
+            Spacer(Modifier.weight(1f))
+            if (sync.stage == PairStage.Closed) ActionButton("Pair a device…", "pair-open", sync.server != null) { sync.openPairing() }
+        }
+        if (sync.devices.isEmpty()) Label("None yet. Use Pair a device.", TextRole.Detail, p.secondary, tag = "no-devices")
         for (d in sync.devices) DeviceCard(sync, d)
+        if (sync.devices.isNotEmpty() && sync.waiting.isEmpty()) Label(SYNC_NOW_HINT, TextRole.Small, p.faint, tag = "sync-page-hint")
         sync.removing?.let { r ->
             Column(Modifier.border(1.dp, p.secondary).padding(10.dp).testTag("remove-confirm"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Label("Remove pairing with ${r.name}?", bold = true)
@@ -366,9 +464,10 @@ fun SyncPage(sync: SyncController, folder: File) {
         }
         if (sync.refused.isNotEmpty()) Label(sync.refused, TextRole.Detail, p.secondary, tag = "refused")
 
-        Label("Pair a device", TextRole.Heading)
         PairingPanel(sync)
         if (sync.pairingNote.isNotEmpty()) Label(sync.pairingNote, tag = "pairing-note")
+
+        SyncLogSection(sync, model)
 
         Label("This computer", TextRole.Heading)
         val shown = addresses?.ifEmpty { listOf("no network address") }?.joinToString(", ") ?: "…"
@@ -379,16 +478,116 @@ fun SyncPage(sync: SyncController, folder: File) {
     }
 }
 
+/** While a session runs: who with, and that editing waits (hub-sync D12). */
+@Composable
+private fun SyncProgress(sync: SyncController) {
+    val p = LocalSkin.current.colors
+    val with = sync.devices.firstOrNull { it.id == sync.syncing }?.name
+    Column(Modifier.fillMaxWidth().testTag("sync-progress"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Label(if (with != null) "Syncing with $with" else "Syncing", TextRole.Body, bold = true, tag = "sync-running")
+        // The session reports no counts while it runs, so the bar shows only that one is under way.
+        BusyBar(Modifier.fillMaxWidth())
+        Label("Editing waits until it ends.", TextRole.Small, p.secondary)
+    }
+}
+
+/** Heights of the log tables. */
+private const val LOG_HEIGHT_DP = 220
+private const val LOG_NOTES_HEIGHT_DP = 120
+
+@Composable
+private fun SyncLogSection(sync: SyncController, model: AppModel?) {
+    val p = LocalSkin.current.colors
+    // Keyed per entry, so a new entry (or the oldest dropping off) doesn't move the selection.
+    val keyed = sync.log
+    var picked by remember { mutableStateOf(emptySet<Long>()) }
+    val entry = keyed.firstOrNull { it.key in picked }?.entry
+    LaunchedEffect(model, entry) { model?.showLogNotes(entry?.conflictNotes?.takeIf { it.isNotEmpty() }) }
+    if (model != null) DisposableEffect(model) { onDispose { model.showLogNotes(null) } }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Label("Sync log", TextRole.Heading)
+        Spacer(Modifier.weight(1f))
+        Label("last $SYNC_LOG_MAX syncs", TextRole.Small, p.secondary)
+    }
+    sync.logNotice?.let { Label(it, TextRole.Detail, p.secondary, tag = "sync-log-notice") }
+    if (keyed.isEmpty()) {
+        Label("No syncs yet.", TextRole.Detail, p.secondary, tag = "sync-log-empty")
+        return
+    }
+    Table(
+        rows = keyed,
+        key = { it.key },
+        columns = listOf(
+            TableColumn("When", widthDp = 110f, sortable = false) { Cell(sync.shortTime(it.entry.atMs)) },
+            TableColumn("Device", weight = 1f, sortable = false) { Cell(it.entry.device) },
+            TableColumn("Started by", widthDp = 90f, sortable = false) { Cell(it.entry.startedBy.label) },
+            TableColumn("Sent", widthDp = 50f, sortable = false) { Cell(it.entry.sent.toString()) },
+            TableColumn("Received", widthDp = 70f, sortable = false) { Cell(it.entry.received.toString()) },
+            TableColumn("Conflicts", widthDp = 70f, sortable = false) { Cell(it.entry.conflicts.toString()) },
+            TableColumn("Result", weight = 2f, sortable = false) { Cell(resultText(it.entry), if (it.entry.ok) null else p.today) },
+        ),
+        selection = picked,
+        onSelectionChange = { picked = it.take(1).toSet() },
+        tag = "sync-log",
+        modifier = Modifier.fillMaxWidth().height(LOG_HEIGHT_DP.dp).border(1.dp, p.divider),
+    )
+    if (entry != null && entry.conflicts > 0) LogNotes(entry, model)
+}
+
+/** "Done", with what else the sync did; or the error. */
+private fun resultText(e: SyncLogEntry): String = if (!e.ok) e.result else buildList {
+    add(e.result)
+    if (e.conflicts > 0) add(if (e.conflicts == 1) "1 conflict note" else "${e.conflicts} conflict notes")
+    if (e.restored > 0) add("${e.restored} restored")
+}.joinToString(" \u00b7 ")
+
+/** The chosen entry's conflict notes that still exist and aren't hidden as private; double-click opens one in Notes. */
+@Composable
+private fun LogNotes(entry: SyncLogEntry, model: AppModel?) {
+    val p = LocalSkin.current.colors
+    val notes = model?.logNotes.orEmpty().filter { it.id in entry.conflictNotes }
+    Label("Conflict notes from this sync", TextRole.Small, p.secondary)
+    if (entry.conflictNotes.size < entry.conflicts) {
+        Label("The log keeps the first ${entry.conflictNotes.size} of ${entry.conflicts}; all are in the Conflicts notebook.", TextRole.Small, p.secondary, tag = "log-notes-capped")
+    }
+    if (notes.isEmpty()) {
+        Label("None left to show: deleted, or private and hidden.", TextRole.Detail, p.secondary, tag = "log-notes-none")
+        return
+    }
+    var picked by remember(entry) { mutableStateOf(emptySet<RecordId>()) }
+    Table(
+        rows = notes,
+        key = { it.id },
+        columns = listOf(TableColumn<NoteRef>("Note", sortable = false) { Cell(it.title) }),
+        selection = picked,
+        onSelectionChange = { picked = it },
+        tag = "log-notes",
+        modifier = Modifier.fillMaxWidth().height(LOG_NOTES_HEIGHT_DP.dp).border(1.dp, p.divider),
+        onOpen = { model?.openItem(it.id) },
+    )
+}
+
 @Composable
 private fun DeviceCard(sync: SyncController, d: DeviceRow) {
     val p = LocalSkin.current.colors
-    Column(Modifier.fillMaxWidth().border(1.dp, p.divider).padding(10.dp).testTag("device-${d.name}"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Label(d.name, bold = true)
-        Label(d.lastSyncMs?.let { "Last sync: ${sync.time(it)}" } ?: "Never synced", TextRole.Detail, tag = "last-sync-${d.name}")
-        d.outcome?.let { o ->
-            Label("${sync.time(o.atMs)}: ${o.text}", TextRole.Detail, tag = "outcome-${d.name}")
-            if (o.from.isNotEmpty()) Label("From ${o.from}", TextRole.Small, p.secondary)
+    val state = sync.stateOf(d)
+    Row(
+        Modifier.fillMaxWidth().border(1.dp, p.divider).padding(10.dp).testTag("device-${d.name}"),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Label(d.name, bold = true)
+                Label(state.label, TextRole.Small, if (state == DeviceState.NotConnected) p.secondary else p.accent, bold = state != DeviceState.NotConnected, tag = "state-${d.name}")
+            }
+            Label(d.lastSyncMs?.let { "Last sync: ${sync.time(it)}" } ?: "Never synced", TextRole.Detail, tag = "last-sync-${d.name}")
+            d.outcome?.let { o ->
+                Label("${sync.time(o.atMs)}: ${o.text}", TextRole.Detail, tag = "outcome-${d.name}")
+                if (o.from.isNotEmpty()) Label("From ${o.from}", TextRole.Small, p.secondary)
+            }
         }
+        // Sync now sends Go to a waiting device (redesign group 9).
+        ActionButton("Sync now", "sync-now-${d.name}", enabled = false) {}
         ActionButton("Remove pairing", "remove-${d.name}", sync.removing == null) { sync.askRemove(d) }
     }
 }
@@ -397,10 +596,7 @@ private fun DeviceCard(sync: SyncController, d: DeviceRow) {
 private fun PairingPanel(sync: SyncController) {
     val p = LocalSkin.current.colors
     when (val s = sync.stage) {
-        PairStage.Closed -> {
-            Label("On the device choose Sync, Pair with a computer... after pressing this.", TextRole.Detail, p.secondary)
-            ActionButton("Pair a device", "pair-open", sync.server != null) { sync.openPairing() }
-        }
+        PairStage.Closed -> Label("To pair: press Pair a device…, then on the device choose Sync, Pair with a computer...", TextRole.Detail, p.secondary)
         PairStage.Waiting -> {
             Label("Waiting for the device. On the device choose Sync, Pair with a computer...", tag = "pair-waiting")
             Label("If it finds no computer, choose Enter address... and type this computer's address shown below.", TextRole.Detail, p.secondary)
