@@ -86,6 +86,12 @@ origin) and `P` (a third copy), and give versions as seconds after
 - `idlist/cases.json`: the ID list on the first session of a pairing (D8):
   `expectDeleted` are the records the copy deletes without markers. Only
   synced records count: settings of areas outside `sharedAreas` are kept.
+- `frames.json`: whole frames for waiting (Wait, Go, Keepalive, a Go with a
+  byte from a later version, and an old hub's Abort 8). Written by hand, not
+  by `make_sync_fixtures.py`. Both codecs decode each one; those with
+  `encodes` true are also what the codec writes. After any edit both codec
+  tests (`SyncWire.WaitingFramesMatchTheSharedFixtures` and
+  `FramesTest.waitingFramesMatchTheSharedFixtures`) must pass.
 - `pairing.json`: one pairing with every derived value (keys, commitment,
   transcript, code, pairing key and ID, the PSK, discovery and confirm
   sub-keys, confirm values, discovery request,

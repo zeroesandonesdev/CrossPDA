@@ -123,7 +123,7 @@ private sealed class Overlay {
 /** The version jpackage stamps on the installed app; none when run from Gradle. */
 private fun appVersion(): String = System.getProperty("jpackage.app-version")?.let { "version $it" } ?: "development build"
 
-/** Hint shown while Sync now can't run (redesign group 9 finds waiting devices). */
+/** Hint shown while Sync now can't run: no device is waiting. */
 const val SYNC_NOW_HINT = "No device waiting \u2014 on the device open Sync > Wait for computer"
 
 /**
@@ -649,9 +649,9 @@ private class FrameActions(
 
     fun toggleDetails() = opts.save(opts.settings.copy(detailsPanes = !opts.settings.detailsPanes))
 
-    /** Sync now: nothing to sync with until a device waits (group 9); says how to make one wait. */
+    /** Sync now: Go to the waiting devices, or says how to make one wait. */
     fun syncNow() {
-        if (!model.deviceWaiting) model.notice(SYNC_NOW_HINT)
+        if (model.deviceWaiting) model.onSyncNow() else model.notice(SYNC_NOW_HINT)
     }
 
     fun find() = model.notice("Find isn't available yet")
@@ -773,7 +773,7 @@ private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: 
         Menu(
             "sync", "Sync",
             listOf(
-                MenuEntry("sync-now", "Sync now", "F9", enabled = false, reason = "No device waiting"),
+                MenuEntry("sync-now", "Sync now", "F9", enabled = model.deviceWaiting, reason = SYNC_NOW_HINT, action = a::syncNow),
                 MenuEntry("pair", "Pair a device\u2026", action = { model.show(Section.Sync) }),
                 MenuEntry("page", "Sync page", "Ctrl+6", action = { model.show(Section.Sync) }),
             ),
@@ -809,7 +809,7 @@ private fun Toolbar(model: AppModel, a: FrameActions) {
         ToolButton(IconId.Agenda, "Today", "tool-today", model.section == Section.Agenda || model.section == Section.Calendar, onClick = a::today)
         Spacer(Modifier.weight(1f))
         if (!model.deviceWaiting) Label(SYNC_NOW_HINT, TextRole.Small, skin.colors.faint, maxLines = 1, tag = "sync-hint")
-        ToolButton(IconId.Sync, "Sync now", "tool-sync", enabled = false, reason = SYNC_NOW_HINT) {}
+        ToolButton(IconId.Sync, "Sync now", "tool-sync", enabled = model.deviceWaiting, reason = SYNC_NOW_HINT, onClick = a::syncNow)
     }
 }
 

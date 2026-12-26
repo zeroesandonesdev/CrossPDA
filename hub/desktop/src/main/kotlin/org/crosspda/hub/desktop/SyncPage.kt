@@ -42,6 +42,7 @@ import org.crosspda.hub.net.PORT_DISCOVERY
 import org.crosspda.hub.net.PORT_PAIRING
 import org.crosspda.hub.net.PORT_SESSION
 import org.crosspda.hub.net.PairingEvent
+import org.crosspda.hub.net.SessionStart
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.sync.ABORT_BUSY
 import org.crosspda.hub.sync.ABORT_CANCELLED
@@ -173,7 +174,7 @@ class SyncController(
     /** The pairing whose session runs, if the server said. */
     var syncing by mutableStateOf<RecordId?>(null, rp.policy())
         private set
-    /** Devices waiting for Sync now (redesign group 9); empty until then. */
+    /** Devices waiting for Sync now (on the device: Sync > Wait for computer). */
     var waiting by mutableStateOf(emptySet<RecordId>(), rp.policy())
         private set
     /** The sync log, newest first. */
@@ -192,6 +193,8 @@ class SyncController(
     private val outcomes = ConcurrentHashMap<RecordId, SessionOutcome>()
     private val storeWorker = worker("hub-sync-store")
     private val pairWorker = worker("hub-sync-pair")
+    /** Sends Go: a network write, never on the UI thread. */
+    private val goWorker = worker("hub-sync-go")
     @Volatile private var syncLog: SyncLog? = null
 
     /**
@@ -228,6 +231,15 @@ class SyncController(
 
     /** "26 Dec 09:12": the log's and the status bar's times. */
     fun shortTime(ms: Long): String = Instant.ofEpochMilli(ms).atZone(zone()).format(SHORT_WHEN)
+
+    /**
+     * Sync now: Go to [id], or to every waiting device in turn. Off the UI
+     * thread; a device that stopped waiting meanwhile is skipped.
+     */
+    fun syncNow(id: RecordId? = null) = goWorker.execute {
+        val s = server ?: return@execute
+        if (id == null) s.syncNow() else s.syncNow(listOf(id))
+    }
 
     /** [d]'s state now. */
     fun stateOf(d: DeviceRow): DeviceState = when {
@@ -280,11 +292,17 @@ class SyncController(
                     // Named as the pairing has it, read before a Remove asked for later can drop it.
                     val name = runCatching { server?.pairings()?.firstOrNull { it.id == id } }.getOrNull()
                         ?.let { it.peerName.ifEmpty { it.peerCopyId.toString() } }
-                    syncLog?.add(logEntryFor(e.result, name ?: hostOf(e.from), at))
+                    val by = when (e.startedBy) {
+                        SessionStart.Device -> StartedBy.Device
+                        SessionStart.SyncNow -> StartedBy.SyncNow
+                    }
+                    syncLog?.add(logEntryFor(e.result, name ?: hostOf(e.from), at, by))
                     readPairings()
                 }
                 onSessionDone()
             }
+            is HubEvent.WaitingStarted -> publish { waiting = waiting + e.pairingId }
+            is HubEvent.WaitingEnded -> publish { waiting = waiting - e.pairingId }
             is HubEvent.ConnectionRefused -> publish {
                 refused = "${time(nowMs())} Refused a connection from ${hostOf(e.from)}: ${e.why}"
             }
@@ -381,10 +399,11 @@ class SyncController(
     }
 
     /**
-     * Stops both workers before the hub stops, letting a Remove already asked
+     * Stops the workers before the hub stops, letting a Remove already asked
      * for finish while the store folder is still locked. Later work is dropped.
      */
     fun close() {
+        goWorker.shutdown()
         pairWorker.shutdown()
         storeWorker.shutdown()
         storeWorker.awaitTermination(2, TimeUnit.SECONDS)
@@ -420,6 +439,10 @@ fun HubWindow(
     // The status bar's last sync.
     LaunchedEffect(model, sync) { snapshotFlow { sync.lastSyncMs?.let(sync::shortTime) }.collect { model.lastSync = it } }
     LaunchedEffect(model, sync) { snapshotFlow { sync.waiting.isNotEmpty() }.collect { model.deviceWaiting = it } }
+    DisposableEffect(model, sync) {
+        model.onSyncNow = { sync.syncNow() }
+        onDispose { model.onSyncNow = {} }
+    }
     HubApp(model, files, options, skins, onFirewallNote, onExit) { SyncPage(sync, folder, model) }
 }
 
@@ -586,8 +609,7 @@ private fun DeviceCard(sync: SyncController, d: DeviceRow) {
                 if (o.from.isNotEmpty()) Label("From ${o.from}", TextRole.Small, p.secondary)
             }
         }
-        // Sync now sends Go to a waiting device (redesign group 9).
-        ActionButton("Sync now", "sync-now-${d.name}", enabled = false) {}
+        ActionButton("Sync now", "sync-now-${d.name}", enabled = state == DeviceState.Waiting) { sync.syncNow(d.id) }
         ActionButton("Remove pairing", "remove-${d.name}", sync.removing == null) { sync.askRemove(d) }
     }
 }

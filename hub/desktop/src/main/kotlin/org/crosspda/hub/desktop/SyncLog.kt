@@ -35,7 +35,7 @@ const val SYNC_LOG_LIMIT = 2 * 1024 * 1024
 const val SYNC_LOG_FILE = "sync-log.json"
 const val SYNC_LOG_DAMAGED = "sync-log.damaged.json"
 
-/** How a sync started. Only [Device] until redesign groups 9 and 11. */
+/** How a sync started. [Automatic] comes with redesign group 11. */
 enum class StartedBy(val label: String) { Device("Device"), SyncNow("Sync now"), Automatic("Automatic") }
 
 /** One sync. [result] is "Done" or the error in plain words. */

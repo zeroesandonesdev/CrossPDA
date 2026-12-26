@@ -365,11 +365,12 @@ class AppModel(
     /** The Agenda line picked (one click). UI thread only; the panel drops it when the line goes. */
     var agendaPick by mutableStateOf<AgendaPick?>(null)
     /**
-     * A device waits for this computer (Sync > Wait for computer). Always
-     * false until waiting devices are found (redesign group 9); the icon bar
-     * badge and Sync now follow it.
+     * A device waits for this computer (Sync > Wait for computer); the icon
+     * bar badge and Sync now follow it.
      */
     var deviceWaiting by mutableStateOf(false)
+    /** Sync now: Go to every waiting device in turn (set by the window that hosts the Sync page). UI thread. */
+    var onSyncNow: () -> Unit = {}
 
     /** Counts the user's openings of an item, so the editor asks again which dates a change is for. UI thread. */
     var opened by mutableStateOf(0)

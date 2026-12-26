@@ -4,10 +4,13 @@ import org.bouncycastle.tls.TlsServerProtocol
 import org.crosspda.hub.store.Pairing
 import org.crosspda.hub.store.RandomSource
 import org.crosspda.hub.store.RecordId
+import org.crosspda.hub.sync.ABORT_PROTOCOL_ERROR
 import org.crosspda.hub.sync.FrameReader
 import org.crosspda.hub.sync.Frames
 import org.crosspda.hub.sync.HubSession
 import org.crosspda.hub.sync.HubSync
+import org.crosspda.hub.sync.IDLE_TIMEOUT_MS
+import org.crosspda.hub.sync.KEEPALIVE_AFTER_MS
 import org.crosspda.hub.sync.Msg
 import org.crosspda.hub.sync.PROTOCOL_VERSION
 import org.crosspda.hub.sync.ProtocolError
@@ -28,6 +31,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 // The hub's network side (docs/pim-sync-protocol.md, "Roles and ports",
@@ -53,14 +58,21 @@ sealed class HubEvent {
     data class PairingOpen(val port: Int) : HubEvent()
     object PairingClosed : HubEvent()
     data class PairingStep(val event: PairingEvent) : HubEvent()
-    data class SessionDone(val result: SessionResult, val from: String = "") : HubEvent()
+    data class SessionDone(val result: SessionResult, val from: String = "", val startedBy: SessionStart = SessionStart.Device) : HubEvent()
     /** A session for [pairingId] took the store: edits queue until [SessionEnded] (design D12). */
     data class SessionStarted(val pairingId: RecordId? = null) : HubEvent()
     /** The session ended and the edits queued meanwhile are written. */
     object SessionEnded : HubEvent()
+    /** [pairingId] holds a waiting connection (protocol "Waiting for the desktop"). */
+    data class WaitingStarted(val pairingId: RecordId) : HubEvent()
+    /** [pairingId] stopped waiting: it sent Hello, left or timed out. */
+    data class WaitingEnded(val pairingId: RecordId) : HubEvent()
     /** A connection that never became a session: refused handshake, unknown pairing, I/O error. */
     data class ConnectionRefused(val from: String, val why: String) : HubEvent()
 }
+
+/** What started a session: the device itself, or the hub's Go after Sync now. */
+enum class SessionStart { Device, SyncNow }
 
 /**
  * Listens for sessions (TLS-PSK), answers discovery and, while [openPairing]
@@ -76,6 +88,10 @@ sealed class HubEvent {
  * while the session thread is merging and closes the connection after 30 s
  * with nothing received while it waits; writes to a connection are
  * serialised by its own lock.
+ *
+ * A device that sends Wait instead of Hello is held as waiting (one
+ * connection per pairing, in one of the [MAX_CONNECTIONS] slots) until
+ * [syncNow] sends it Go. Waiting never touches the store or [storeLock].
  */
 class HubServer(
     private val sync: HubSync,
@@ -91,7 +107,11 @@ class HubServer(
     val hubName = HubPairing.clipName(hubName)
 
     init {
-        sync.onBusyChange = { onEvent(if (it) HubEvent.SessionStarted(sync.activePairing) else HubEvent.SessionEnded) }
+        sync.onBusyChange = {
+            onEvent(if (it) HubEvent.SessionStarted(sync.activePairing) else HubEvent.SessionEnded)
+            // A Go held back for a running session goes out now, off this monitor.
+            if (!it) scheduleGo()
+        }
     }
     private val secureRandom = SecureRandom()
     internal var handshakeTimeoutMs = TLS_HANDSHAKE_TIMEOUT_MS
@@ -109,6 +129,28 @@ class HubServer(
     @Volatile private var pairingSocket: ServerSocket? = null
     @Volatile private var pairingConn: PairingConnection? = null
     @Volatile private var stopped = false
+
+    /** A waiting connection; [send] and [close] act on its socket. */
+    private class Waiter(val pairingId: RecordId, val send: (List<ByteArray>) -> Unit, val close: () -> Unit) {
+        @Volatile var goAt = 0L
+    }
+    private val waiters = ConcurrentHashMap<RecordId, Waiter>()
+    /**
+     * Sync now's connections still to get Go, and the one whose Go is out
+     * (guarded by [goLock]). Connections, not pairings: a device that left
+     * and came back later doesn't get a Go asked for before.
+     */
+    private val goQueue = ArrayDeque<Waiter>()
+    private var goCurrent: Waiter? = null
+    private val goLock = Any()
+    /** Sends Go, off the session, connection and UI threads. */
+    private val goSender = Executors.newSingleThreadExecutor { r -> Thread(r, "hub-go").apply { isDaemon = true } }
+    internal var goAnswerMs = GO_ANSWER_MS
+    /** Tests: runs on the connection thread just after a waiting device's Hello was checked for a Go. */
+    internal var beforeWaitingHello: () -> Unit = {}
+
+    /** The paired devices waiting now. */
+    val waiting: Set<RecordId> get() = waiters.keys.toSet()
 
     val sessionPort: Int get() = sessionSocket?.localPort ?: 0
     val discoveryPort: Int get() = discoverySocket?.localPort ?: 0
@@ -137,6 +179,7 @@ class HubServer(
     /** Closes every port and connection and waits (up to 5 s) for sessions to record their end. */
     fun stop() {
         stopped = true
+        synchronized(goLock) { goQueue.clear() }
         closePairing()
         sessionSocket?.close()
         discoverySocket?.close()
@@ -144,6 +187,7 @@ class HubServer(
         val until = System.currentTimeMillis() + 5_000
         for (t in workers) t.join((until - System.currentTimeMillis()).coerceAtLeast(1))
         watchdog.shutdownNow()
+        goSender.shutdownNow()
     }
 
     /** "Pair a device": opens the pairing port and starts answering kind 2 discovery. */
@@ -280,20 +324,220 @@ class HubServer(
             onEvent(HubEvent.ConnectionRefused(from, "no pairing"))
             return
         }
+        val input = proto.inputStream
+        val output = proto.outputStream
+        val close = { runCatching { proto.close() }; runCatching { sock.close() }; Unit }
+        val writeLock = Any()
+        val send = { frames: List<ByteArray> ->
+            synchronized(writeLock) {
+                for (f in frames) output.write(f)
+                output.flush()
+            }
+        }
+        val reader = FrameReader()
+        val opening = try {
+            opening(id, input, reader, send, close) ?: return
+        } catch (_: IOException) {
+            return
+        }
         val session = sync.session(id)
-        runSession(session, proto.inputStream, proto.outputStream) { runCatching { proto.close() }; runCatching { sock.close() } }
-        session.result?.let { onEvent(HubEvent.SessionDone(it, from)) }
+        try {
+            runSession(session, input, reader, opening, send, close)
+        } finally {
+            // Sync now's next device gets Go once this session has ended (also when a Go crossed the Hello).
+            opening.waiter?.let { goFinished(it) }
+        }
+        val start = if (opening.afterGo) SessionStart.SyncNow else SessionStart.Device
+        session.result?.let { onEvent(HubEvent.SessionDone(it, from, start)) }
+    }
+
+    /**
+     * How a session starts: its first [frames], the waiting connection it
+     * came from, whether a Go was out when its Hello arrived, and whether the
+     * framing broke before any frame (the session then answers Abort 8).
+     */
+    private class Opening(
+        val frames: List<ByteArray>,
+        val waiter: Waiter? = null,
+        val afterGo: Boolean = false,
+        val framingBroken: Boolean = false,
+    )
+
+    /**
+     * Reads until a session starts (protocol "Waiting for the desktop"): the
+     * frames from the first one that isn't Wait or a waiting Keepalive, or
+     * null if the device left, broke the waiting rules or went silent for 30 s.
+     */
+    private fun opening(
+        id: RecordId, input: InputStream, reader: FrameReader, send: (List<ByteArray>) -> Unit, close: () -> Unit,
+    ): Opening? {
+        val clock = sync.store.wallClock
+        val waiting = AtomicReference<Waiter?>(null)
+        val lastReceived = AtomicLong(clock.nowMs())
+        val lastSent = AtomicLong(lastReceived.get())
+        val done = AtomicBoolean(false)
+        val timer = thread(name = "hub-wait-timer", isDaemon = true) {
+            while (!done.get()) {
+                try { Thread.sleep(TICK_MS) } catch (_: InterruptedException) { break }
+                val now = clock.nowMs()
+                val w = waiting.get()
+                val goUnanswered = w != null && w.goAt != 0L && now - w.goAt > goAnswerMs
+                if (now - lastReceived.get() > IDLE_TIMEOUT_MS || goUnanswered) {
+                    close()
+                    break
+                }
+                if (w != null && now - lastSent.get() >= KEEPALIVE_AFTER_MS) {
+                    lastSent.set(now)
+                    try { send(listOf(Frames.encode(Msg.Keepalive))) } catch (_: IOException) { close(); break }
+                }
+            }
+        }
+        var started = false
+        try {
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) return null
+                val frames = try {
+                    reader.feed(buf, n)
+                } catch (_: ProtocolError) {
+                    if (waiting.get() == null) {
+                        started = true
+                        return Opening(emptyList(), framingBroken = true)
+                    }
+                    runCatching { send(listOf(Frames.encode(Msg.Abort(ABORT_PROTOCOL_ERROR, "framing")))) }
+                    return null
+                }
+                for ((i, f) in frames.withIndex()) {
+                    lastReceived.set(clock.nowMs())
+                    val type = f[4].toInt() and 0xFF
+                    val w = waiting.get()
+                    if (w == null && type != Msg.WAIT) {
+                        started = true
+                        return Opening(frames.subList(i, frames.size))
+                    }
+                    val m = try { Frames.decode(f) } catch (_: ProtocolError) { null }
+                    when {
+                        w == null -> {
+                            lastSent.set(clock.nowMs())
+                            waiting.set(Waiter(id, send, close).also { startWaiting(it) })
+                        }
+                        m is Msg.Keepalive -> {}
+                        m is Msg.Hello -> {
+                            started = true
+                            val afterGo = w.goAt != 0L
+                            beforeWaitingHello()
+                            return Opening(frames.subList(i, frames.size), w, afterGo)
+                        }
+                        m is Msg.Abort -> return null
+                        else -> {
+                            runCatching { send(listOf(Frames.encode(Msg.Abort(ABORT_PROTOCOL_ERROR, "unexpected message")))) }
+                            return null
+                        }
+                    }
+                }
+            }
+        } finally {
+            done.set(true)
+            timer.interrupt()
+            waiting.get()?.let { endWaiting(it, sessionFollows = started) }
+            if (!started) close()
+        }
+    }
+
+    private fun startWaiting(w: Waiter) {
+        val old = waiters.put(w.pairingId, w)
+        if (old == null) {
+            onEvent(HubEvent.WaitingStarted(w.pairingId))
+            return
+        }
+        // A newer Wait replaces the older connection, which never sent Hello:
+        // a Go asked for it (out or queued) goes to the new one instead.
+        val resend = synchronized(goLock) {
+            val i = goQueue.indexOf(old)
+            if (i >= 0) goQueue[i] = w
+            (goCurrent === old).also {
+                if (it) {
+                    goCurrent = null
+                    goQueue.addFirst(w)
+                }
+            }
+        }
+        old.close()
+        if (resend) scheduleGo()
+    }
+
+    /** [w] stopped waiting. Unless its session follows (Sync now moves on when that ends), Sync now moves on. */
+    private fun endWaiting(w: Waiter, sessionFollows: Boolean) {
+        if (waiters.remove(w.pairingId, w)) onEvent(HubEvent.WaitingEnded(w.pairingId))
+        if (!sessionFollows) goFinished(w)
+    }
+
+    /**
+     * Sync now: sends Go to each of [ids] that is waiting, one at a time; the
+     * next once the previous session ended (or that device stopped waiting),
+     * and none while another session runs. Returns at once with how many
+     * devices were queued; Go is sent on its own thread.
+     */
+    fun syncNow(ids: Collection<RecordId> = waiters.keys.toList()): Int {
+        val queued = synchronized(goLock) {
+            val add = ids.mapNotNull { waiters[it] }.filter { it !in goQueue && goCurrent !== it }
+            goQueue.addAll(add)
+            add.size
+        }
+        scheduleGo()
+        return queued
+    }
+
+    private fun goFinished(w: Waiter) {
+        val wasCurrent = synchronized(goLock) {
+            (goCurrent === w).also { if (it) goCurrent = null }
+        }
+        if (wasCurrent) scheduleGo()
+    }
+
+    /** Runs [advanceGo] on [goSender]; dropped once the server stopped. */
+    private fun scheduleGo() {
+        runCatching { goSender.execute { advanceGo() } }
+    }
+
+    private fun advanceGo() {
+        while (true) {
+            val w = synchronized(goLock) {
+                if (goCurrent != null || stopped || sync.busy) return
+                var next: Waiter? = null
+                // A connection that stopped waiting since Sync now was asked is skipped.
+                while (next == null && goQueue.isNotEmpty()) next = goQueue.removeFirst().takeIf { waiters[it.pairingId] === it }
+                next?.also { it.goAt = sync.store.wallClock.nowMs(); goCurrent = it } ?: return
+            }
+            try {
+                w.send(listOf(Frames.encode(Msg.Go)))
+                return
+            } catch (_: IOException) {
+                w.close()
+                synchronized(goLock) { if (goCurrent === w) goCurrent = null }
+            }
+        }
     }
 
     /** Feeds [input] to [session] until it closes; [close] drops the connection. Visible for tests. */
     internal fun runSession(session: HubSession, input: InputStream, output: OutputStream, close: () -> Unit) {
         val writeLock = Any()
+        runSession(session, input, FrameReader(), Opening(emptyList()), { frames ->
+            synchronized(writeLock) {
+                for (f in frames) output.write(f)
+                output.flush()
+            }
+        }, close)
+    }
+
+    /** Feeds [first]'s frames then [input] to [session] until it closes; [close] drops the connection. */
+    private fun runSession(
+        session: HubSession, input: InputStream, reader: FrameReader, first: Opening,
+        send: (List<ByteArray>) -> Unit, close: () -> Unit,
+    ) {
         val busy = AtomicBoolean(false)
         val done = AtomicBoolean(false)
-        fun send(frames: List<ByteArray>) = synchronized(writeLock) {
-            for (f in frames) output.write(f)
-            output.flush()
-        }
         val timer = thread(name = "hub-session-timer", isDaemon = true) {
             while (!done.get()) {
                 try { Thread.sleep(TICK_MS) } catch (_: InterruptedException) { break }
@@ -307,18 +551,22 @@ class HubServer(
                 }
             }
         }
+        fun feed(frames: List<ByteArray>) {
+            for (frame in frames) {
+                busy.set(true)
+                val out = try { synchronized(storeLock) { session.receive(frame) } } finally { busy.set(false) }
+                send(out)
+                if (session.closed) break
+            }
+        }
         try {
-            val reader = FrameReader()
+            if (first.framingBroken) throw ProtocolError("bad length")
+            feed(first.frames)
             val buf = ByteArray(16 * 1024)
             while (!session.closed) {
                 val n = input.read(buf)
                 if (n < 0) break
-                for (frame in reader.feed(buf, n)) {
-                    busy.set(true)
-                    val out = try { synchronized(storeLock) { session.receive(frame) } } finally { busy.set(false) }
-                    send(out)
-                    if (session.closed) break
-                }
+                feed(reader.feed(buf, n))
             }
         } catch (e: ProtocolError) {
             // A bad frame length: the stream can't be read further.
@@ -444,5 +692,7 @@ class HubServer(
         val MAGIC = "CPDS".encodeToByteArray()
         private val DISCOVER = "CrossPDA discover".encodeToByteArray()
         private const val TICK_MS = 500L
+        /** A device that hasn't answered Go with Hello by then is dropped, so Sync now moves on. */
+        private const val GO_ANSWER_MS = IDLE_TIMEOUT_MS
     }
 }

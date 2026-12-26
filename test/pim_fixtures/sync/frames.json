@@ -1,0 +1,37 @@
+{
+  "about": "Frames for waiting (docs/pim-sync-protocol.md, \"Waiting for the desktop\"). `encodes` false: a receiver must read the frame, but a sender never writes it (bytes after the known fields).",
+  "frames": [
+    {
+      "name": "Wait",
+      "type": 9,
+      "hex": "0500000009",
+      "encodes": true
+    },
+    {
+      "name": "Go",
+      "type": 10,
+      "hex": "050000000a",
+      "encodes": true
+    },
+    {
+      "name": "Keepalive",
+      "type": 4,
+      "hex": "0500000004",
+      "encodes": true
+    },
+    {
+      "name": "Go with a byte from a later version",
+      "type": 10,
+      "hex": "060000000a01",
+      "encodes": false
+    },
+    {
+      "name": "Abort 8 from an old hub",
+      "type": 8,
+      "hex": "1c00000008081400756e6b6e6f776e206d6573736167652074797065",
+      "encodes": true,
+      "abort": 8,
+      "reason": "unknown message type"
+    }
+  ]
+}

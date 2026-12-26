@@ -11,6 +11,7 @@ import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.sha256
 import org.crosspda.hub.sync.FakeDevice
 import org.crosspda.hub.sync.FrameReader
+import org.crosspda.hub.sync.FRAME_MAX
 import org.crosspda.hub.sync.Frames
 import org.crosspda.hub.sync.Msg
 import org.crosspda.hub.sync.PROTOCOL_VERSION
@@ -21,10 +22,14 @@ import java.net.Socket
 import java.security.SecureRandom
 import java.util.Hashtable
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 // The device's side of pairing and of a TLS session over localhost, for tests
-// outside this module (the desktop Sync page). No BouncyCastle types in the API.
+// outside this module (the desktop Sync page), and a waiting device. No BouncyCastle types in the API.
 
 private fun send(out: OutputStream, msgs: List<Msg>) {
     for (m in msgs) out.write(Frames.encode(m))
@@ -178,5 +183,87 @@ class DeviceTlsSession(private val port: Int, private val dev: FakeDevice, priva
     fun run() {
         start()
         finish()
+    }
+}
+
+/**
+ * [dev] waiting for the hub (protocol "Waiting for the desktop"): connects to
+ * the session [port] over TLS-PSK and sends Wait (unless [sendWait] is
+ * false). A reader thread queues what the hub sends.
+ */
+class DeviceWaiting(port: Int, private val dev: FakeDevice, key: ByteArray, sendWait: Boolean = true) : AutoCloseable {
+    private val socket = Socket(InetAddress.getLoopbackAddress(), port).apply { soTimeout = 0 }
+    private val proto = TlsClientProtocol(socket.getInputStream(), socket.getOutputStream()).also {
+        it.connect(PskClient(SyncCrypto.pskIdentity(dev.pairingId), SyncCrypto.pskKey(key)))
+    }
+    private val incoming = LinkedBlockingQueue<Msg>()
+    private val ended = CountDownLatch(1)
+    private val gos = AtomicInteger()
+
+    init {
+        thread(name = "device-waiting", isDaemon = true) {
+            try {
+                val r = MsgReader(proto.inputStream, FRAME_MAX)
+                while (true) {
+                    val m = r.next() ?: break
+                    if (m is Msg.Go) gos.incrementAndGet()
+                    incoming += m
+                }
+            } catch (_: Exception) {
+                // Closed.
+            } finally {
+                ended.countDown()
+            }
+        }
+        if (sendWait) send(Msg.Wait)
+    }
+
+    fun send(vararg m: Msg) = synchronized(this) { send(proto.outputStream, m.toList()) }
+
+    /** True once any Go has arrived, read or not. */
+    fun hasGo(): Boolean = gos.get() > 0
+
+    /** The next message from the hub, Keepalive included; null after [timeoutMs] or once closed. */
+    fun poll(timeoutMs: Long = 10_000): Msg? {
+        val until = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            incoming.poll(50, TimeUnit.MILLISECONDS)?.let { return it }
+            if (ended.count == 0L && incoming.isEmpty()) return null
+            if (System.currentTimeMillis() >= until) return null
+        }
+    }
+
+    /** The next message other than Keepalive, or null. */
+    fun next(timeoutMs: Long = 10_000): Msg? {
+        val until = System.currentTimeMillis() + timeoutMs
+        while (true) {
+            val m = poll((until - System.currentTimeMillis()).coerceAtLeast(1)) ?: return null
+            if (m !is Msg.Keepalive) return m
+        }
+    }
+
+    /** True once the hub has closed the connection, within [timeoutMs]. */
+    fun awaitClosed(timeoutMs: Long = 10_000): Boolean = ended.await(timeoutMs, TimeUnit.MILLISECONDS)
+
+    /** Sends the device's Hello and runs the session to its end; the hub then closes. A Go that crossed the Hello is ignored. */
+    fun session() {
+        send(*dev.start().toTypedArray())
+        while (!dev.finished) {
+            val m = next() ?: break
+            if (m is Msg.Go) continue
+            send(*dev.receive(m).toTypedArray())
+        }
+    }
+
+    /** Waits for Go, then runs the session. False if no Go came. */
+    fun syncOnGo(timeoutMs: Long = 10_000): Boolean {
+        if (next(timeoutMs) !is Msg.Go) return false
+        session()
+        return true
+    }
+
+    override fun close() {
+        runCatching { proto.close() }
+        runCatching { socket.close() }
     }
 }

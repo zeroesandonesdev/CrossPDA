@@ -29,6 +29,8 @@ enum class Msg : uint8_t {
   IdList = 0x06,
   Done = 0x07,
   Abort = 0x08,
+  Wait = 0x09,  // device: wait for the hub's Go ("Waiting for the desktop")
+  Go = 0x0A,    // hub: start a session now
   PairHello = 0x20,
   PairCommit = 0x21,
   PairKey = 0x22,

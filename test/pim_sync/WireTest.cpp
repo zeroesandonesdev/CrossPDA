@@ -123,3 +123,48 @@ TEST(SyncWire, AFiveByteFrameNeedsNoEmptyRead) {
   small.maxSize = 512;
   EXPECT_EQ(small.poll(big, 0), FrameReader::Got::Bad);
 }
+
+// test/pim_fixtures/sync/frames.json, shared with the hub's FramesTest.
+TEST(SyncWire, WaitingFramesMatchTheSharedFixtures) {
+  struct Pipe final : SyncTransport {
+    std::vector<uint8_t> bytes;
+    size_t at = 0;
+    bool write(const uint8_t*, size_t) override { return true; }
+    int read(uint8_t* d, size_t n, uint32_t) override {
+      if (at == bytes.size()) return -1;
+      n = std::min(n, bytes.size() - at);
+      std::memcpy(d, bytes.data() + at, n);
+      at += n;
+      return static_cast<int>(n);
+    }
+  };
+  const fixture::Json doc = sync_test::loadSyncJson("frames.json");
+  ASSERT_GE(doc["frames"].items.size(), 5u);
+  for (const fixture::Json& f : doc["frames"].items) {
+    SCOPED_TRACE(f["name"].text);
+    const Msg type = static_cast<Msg>(f["type"].number);
+    Pipe pipe;
+    pipe.bytes = sync_test::unhex(f["hex"].text);
+    FrameReader r;
+    FrameReader::Got g = FrameReader::Got::Waiting;
+    for (int i = 0; i < 8 && g == FrameReader::Got::Waiting; ++i) g = r.poll(pipe, 0);
+    ASSERT_EQ(g, FrameReader::Got::Message);
+    EXPECT_EQ(r.type(), type);
+    if (f.has("abort")) {
+      Reader p(r.payload(), r.payloadSize());
+      EXPECT_EQ(p.u8(), f["abort"].number);
+      PString reason;
+      ASSERT_TRUE(p.text(reason, 255));
+      EXPECT_EQ(std::string(reason.c_str()), f["reason"].text);
+    }
+    if (f["encodes"].kind == fixture::Json::Kind::Bool && f["encodes"].boolean) {
+      MessageWriter w(type);
+      if (f.has("abort")) {
+        w.u8(static_cast<uint8_t>(f["abort"].number));
+        w.text(f["reason"].text.data(), f["reason"].text.size());
+      }
+      const PVector<uint8_t>& m = w.finish();
+      EXPECT_EQ(hex(m.data(), m.size()), f["hex"].text);
+    }
+  }
+}

@@ -65,6 +65,11 @@ sealed class Msg {
 
     data class Abort(val code: Int, val reason: String = "") : Msg()
 
+    /** Device: wait for the hub's [Go] (protocol "Waiting for the desktop"). */
+    data object Wait : Msg()
+    /** Hub: start a session now. */
+    data object Go : Msg()
+
     /** [nameBytes] are kept as received: the transcript uses the raw bytes. */
     class PairHello(val protocol: Int, val copyId: CopyId, val nameBytes: ByteArray) : Msg() {
         constructor(protocol: Int, copyId: CopyId, name: String) : this(protocol, copyId, name.encodeToByteArray())
@@ -92,6 +97,8 @@ sealed class Msg {
         const val ID_LIST = 0x06
         const val DONE = 0x07
         const val ABORT = 0x08
+        const val WAIT = 0x09
+        const val GO = 0x0A
         const val PAIR_HELLO = 0x20
         const val PAIR_COMMIT = 0x21
         const val PAIR_KEY = 0x22
@@ -175,6 +182,8 @@ object Frames {
                 Msg.DONE
             }
             is Msg.Abort -> { o.u8(m.code); o.text(m.reason); Msg.ABORT }
+            Msg.Wait -> Msg.WAIT
+            Msg.Go -> Msg.GO
             is Msg.PairHello -> {
                 o.uint(m.protocol.toLong(), 2); o.bytes(m.copyId.bytes()); o.uint(m.nameBytes.size.toLong(), 2); o.bytes(m.nameBytes)
                 Msg.PAIR_HELLO
@@ -241,6 +250,8 @@ object Frames {
                 Msg.Done(v, r.uint(4), r.uint(4), r.uint(4), r.uint(4), flags)
             }
             Msg.ABORT -> Msg.Abort(r.u8(), r.text())
+            Msg.WAIT -> Msg.Wait
+            Msg.GO -> Msg.Go
             Msg.PAIR_HELLO -> Msg.PairHello(r.uint(2).toInt(), CopyId.of(r.bytes(8), 0), r.bytes(r.uint(2).toInt()))
             Msg.PAIR_COMMIT -> Msg.PairCommit(r.uint(2).toInt(), CopyId.of(r.bytes(8), 0), r.text(), r.bytes(32))
             Msg.PAIR_KEY -> Msg.PairKey(r.bytes(32), r.bytes(16))

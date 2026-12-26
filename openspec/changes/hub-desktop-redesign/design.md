@@ -312,9 +312,14 @@ a timer (then rejected; automatic sync, D14, came later as user options).
    device-started one (Abort 1 if another session runs). While waiting the
    device may also send Hello on its own (D14). A Go that arrives after the
    device sent Hello is ignored.
+   *As built (group 9, 2026-12-26), two additions on the hub:* the device must
+   answer Go with Hello within 30 s, even while sending Keepalive, or the hub
+   closes the connection so Sync now moves on; and the hub holds Go back while
+   any session runs and sends Go to one device at a time, so Abort 1 answers a
+   Go-started Hello only in a race with a device-started sync.
 4. After the session the device opens a new connection and waits again. Back,
    Cancel or the device's sleep timer ends waiting: Abort 7, then close. A hub
-   that closes just closes; the device shows "Desktop not reachable" and
+   that closes just closes; the device shows "Computer not reachable" and
    retries every 30 s.
 5. One waiting connection per pairing; a new Wait replaces the old one. Only
    paired devices get past TLS, so the number is bounded.
@@ -326,8 +331,22 @@ blocking other devices and queuing desktop edits, or move the checks to Sync
 now time on a vector minutes old. With Wait and Go, Hello and everything after
 it stay unchanged and the hub's waiting code never touches the store. An old
 hub answers Wait with Abort 8 (unexpected message), which the device shows as
-"Update the desktop app". The protocol version stays 1: Wait and Go are new
-optional messages.
+"Update the desktop app or the firmware." (the existing
+`STR_PIM_SYNC_NEEDS_UPDATE`). The protocol version stays 1: Wait and Go are
+new optional messages.
+
+**Notes for the device (group 10),** from the group 9 reviews:
+- A session started from waiting must skip a Go that arrives while it waits
+  for the hub's Hello (a Go can cross the device's own Hello).
+- Waiting runs in its own mode that still allows the sleep timer: the device
+  sends Abort 7 before it sleeps. It does not block other screens the way a
+  manual sync does.
+- The keepalive send clock is separate from the receive clock (sending a
+  Keepalive must not count as hearing from the hub).
+- "Update the desktop app or the firmware." only when Abort 8 answers the
+  first Wait of a connection; a later Abort 8 is a plain sync failure.
+- Measure internal heap over a long wait with several Go cycles (owner
+  check, with the device).
 
 **Rejected:** a hub-to-device UDP nudge (the device would have to listen;
 WSL2 cannot receive from the LAN and the emulator at `127.0.0.1` would miss
@@ -441,8 +460,8 @@ icon. No Palm names, artwork, icons or trade dress.
   installing the previous MSI.
 - Device: Automatic sync defaults to Off, so a firmware update changes
   nothing until the user chooses a mode. A device with the feature talking to
-  an old desktop app gets "Update the desktop app" for Wait; plain Sync still
-  works both ways.
+  an old desktop app gets "Update the desktop app or the firmware." for Wait;
+  plain Sync still works both ways.
 
 ## Open Questions
 

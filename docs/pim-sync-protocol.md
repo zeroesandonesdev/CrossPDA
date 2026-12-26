@@ -28,7 +28,7 @@ Rules that apply everywhere:
 
 | Who | Role |
 | --- | --- |
-| Device | Always the client. It starts every exchange when the user chooses Sync or Pair. It never listens on the network. |
+| Device | Always the client. It starts every exchange when the user chooses Sync, Pair or Wait for computer (the desktop then says when to start, see [Waiting for the desktop](#waiting-for-the-desktop)). It never listens on the network. |
 | Hub | Listens. Runs one sync session at a time. |
 
 | Port | Protocol | Used for |
@@ -246,6 +246,8 @@ Every message, in pairing and in sessions, is:
 | `0x06` | IdList | hub → device | `u32` chunk, `u8` last (1 = last chunk), `u32` n, n × 16-byte record IDs |
 | `0x07` | Done | both | see below |
 | `0x08` | Abort | both | `u8` code, text (reason for logs) |
+| `0x09` | Wait | device → hub | none: the device waits for the hub's Go ([Waiting for the desktop](#waiting-for-the-desktop)) |
+| `0x0A` | Go | hub → device | none: start a session now |
 | `0x20` | PairHello | device → hub | `u16` protocol version, copy ID, text name |
 | `0x21` | PairCommit | hub → device | `u16` protocol version, copy ID, text name, 32-byte commitment |
 | `0x22` | PairKey | device → hub | 32-byte public key, 16-byte nonce |
@@ -260,7 +262,8 @@ without it the receiver could not know how far it holds the sender's own
 records.
 
 *Decided here:* End, IdList, Abort, the pairing messages and the per-batch
-sequence numbers. The design names Hello, Batch, Ack, Keepalive and Done; End
+sequence numbers. Wait and Go come from the hub-desktop-redesign change
+(design D13). The design names Hello, Batch, Ack, Keepalive and Done; End
 separates "my changes are all sent" from the final Done, and Abort carries
 every refusal and error with one code table.
 
@@ -569,6 +572,57 @@ the messages.
   all edits, and both copies hold compaction and backups; edits made in the
   hub's own UI are queued and saved after the session.
 
+## Waiting for the desktop
+
+Wait and Go let the desktop start a sync ("Sync now") while the device stays
+the client (hub-desktop-redesign, design D13). On the device this is Sync >
+Wait for computer.
+
+1. The device finds the hub and opens a session connection exactly as for a
+   sync (discovery, TLS-PSK), then sends **Wait** instead of Hello.
+2. The hub keeps the connection as **waiting**. Waiting is not a session: the
+   hub takes neither the one-session lock nor the store, queues no desktop
+   edits, and other devices may sync meanwhile. The hub holds at most one
+   waiting connection per pairing: a newer Wait for the same pairing closes
+   the older connection (without Abort).
+3. While waiting, **each side sends Keepalive** when it has sent nothing for
+   10 s, and **closes the connection** after 30 s with nothing received.
+4. **Go** (hub → device) asks the device to start. The device answers with its
+   normal Hello, built at that moment, and the session runs exactly as one the
+   device started ([Session](#session)). While waiting the device may also
+   send Hello on its own, without a Go. **A Go that arrives after the device
+   sent Hello is ignored by the device** (the two can cross on the wire). The
+   hub sends at most one Go per waiting connection.
+   - **Go answer deadline:** the device must send Hello within 30 s of Go,
+     even if it keeps sending Keepalive. Otherwise the hub closes the
+     connection and Sync now moves on to the next device.
+   - **One device at a time:** the hub's Sync now sends Go to one waiting
+     device, and to the next only when that session has ended or that device
+     stopped waiting. The hub holds Go back while any session runs, so Abort 1
+     (busy) answers a Go-started Hello only in a race with a device that
+     started a sync at the same moment.
+   - A newer Wait that replaces a connection whose Go was out (or queued) gets
+     that Go instead. A device that left loses a queued Go: Sync now applies
+     only to connections that were waiting when it was chosen.
+5. After the session the connection closes as usual. To wait again, the device
+   opens a new connection and sends Wait again.
+6. **Leaving:** the device ends waiting with Abort 7 and closes (Back, Cancel,
+   or its sleep timer). A hub that stops just closes; the device then shows
+   "Computer not reachable" and tries again every 30 s.
+7. While waiting, the hub accepts only Keepalive, Abort and Hello. Anything
+   else gets Abort 8 and the connection is closed.
+
+**An old hub** (before this change) does not know Wait: it answers Abort 8
+(unknown message) and closes. When Abort 8 answers its first Wait, the device
+shows "Update the desktop app or the firmware." (`STR_PIM_SYNC_NEEDS_UPDATE`).
+Plain Sync still works with that hub.
+
+The protocol version stays 1: Wait and Go are new messages that only a device
+which chose Wait for computer sends or receives. Both have no payload; as for
+every message, a receiver ignores bytes after the fields it knows. The frames
+are in `test/pim_fixtures/sync/frames.json`, which the C++ and Kotlin codec
+tests both read.
+
 ## Interruption and resuming
 
 Nothing is resumed explicitly. Each session starts from the stored vectors
@@ -676,13 +730,16 @@ hub's listeners (group 8); the device should match them.
   longest real one, PairCommit with a 64-byte name, is 117 bytes. The 10 s
   per message and 120 s for steps 5-7 are total deadlines, not per read.
 - **Connection limits (hub):** at most 8 connections at once (more are closed
-  at once), and the TLS handshake must finish within 15 s in total.
+  at once), and the TLS handshake must finish within 15 s in total. Waiting
+  connections ([Waiting for the desktop](#waiting-for-the-desktop)) use these
+  slots too, at most one per pairing.
 - **A bad frame length in a session:** the hub sends Abort 8 and closes.
 - **Discovery kind 1 with more than 255 pairings:** the reply carries the
   first 255 tags.
-- **Keepalive from the hub** is sent only while it is handling a message (a
-  merge), never while it waits for the device; the 30 s idle timer runs only
-  while it waits.
+- **Keepalive from the hub in a session** is sent only while it is handling a
+  message (a merge), never while it waits for the device; the 30 s idle timer
+  runs only while it waits. A waiting connection is different: there both
+  sides send Keepalive (see [Waiting for the desktop](#waiting-for-the-desktop)).
 - **TLS refusals:** an identity that isn't 32 lowercase hex characters, or
   names no pairing, fails the handshake (alert `unknown_psk_identity`); a
   ClientHello without encrypt-then-MAC fails it with `handshake_failure`.
@@ -692,6 +749,9 @@ hub's listeners (group 8); the device should match them.
 - **Protocol version** (Hello, discovery, PairHello): both sides must be
   equal; otherwise Abort 2 and a clear message on both screens. It changes only
   for incompatible changes; new fields at the end of a payload don't need it.
+- **New message types** that only a sender which opted in uses (Wait and Go)
+  need no new protocol version: a peer that doesn't know one answers Abort 8,
+  which tells the sender the peer is too old.
 - **Format version** (Hello): the record format version the copy writes. A
   copy refuses a peer that writes a newer one (Abort 3); records carry unknown
   fields safely within one format version.

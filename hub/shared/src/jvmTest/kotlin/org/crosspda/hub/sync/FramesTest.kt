@@ -4,6 +4,13 @@ import org.crosspda.hub.store.CopyId
 import org.crosspda.hub.store.EntryCodec
 import org.crosspda.hub.store.KnowledgeVector
 import org.crosspda.hub.store.RecordId
+import org.crosspda.hub.store.arr
+import org.crosspda.hub.store.fixtureJson
+import org.crosspda.hub.store.num
+import org.crosspda.hub.store.obj
+import org.crosspda.hub.store.str
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.jsonPrimitive
 import org.crosspda.hub.store.hexToBytes
 import org.crosspda.hub.store.toHex
 import kotlin.test.Test
@@ -50,7 +57,7 @@ class FramesTest {
         val got = stream.toList().chunked(3).flatMap { r.feed(it.toByteArray()) }.map { Frames.decode(it) }
         assertEquals(msgs, got)
         assertFailsWith<ProtocolError> { FrameReader().feed(byteArrayOf(4, 0, 0, 0)) } // shorter than 5
-        assertFailsWith<ProtocolError> { Frames.decode(byteArrayOf(5, 0, 0, 0, 0x09)) } // unknown type
+        assertFailsWith<ProtocolError> { Frames.decode(byteArrayOf(5, 0, 0, 0, 0x0B)) } // unknown type
         assertFailsWith<ProtocolError> { Frames.decode(byteArrayOf(6, 0, 0, 0, 0x03, 1)) } // Ack payload too short
         // Bytes after the known fields are ignored.
         assertEquals(Msg.Ack(1), Frames.decode(hexToBytes("0a000000030100000077")!!))
@@ -62,5 +69,25 @@ class FramesTest {
             "d73a37000000110" + "00f1e2d3c4b5a69788796a5b4c3d2e1f0112233445566778802000022eca7a20101000500000046656e6365e69ad4a1",
         )!!)!!
         assertEquals(listOf(32, 8), batchesOf(List(40) { entry }).map { it.size })
+    }
+
+    /** test/pim_fixtures/sync/frames.json, shared with the firmware's WireTest. */
+    @Test
+    fun waitingFramesMatchTheSharedFixtures() {
+        val frames = fixtureJson("sync/frames.json")["frames"]!!.arr
+        assertEquals(true, frames.size >= 5)
+        for (f in frames.map { it.obj }) {
+            val name = f["name"]!!.str
+            val bytes = hexToBytes(f["hex"]!!.str)!!
+            val expected = when (f["type"]!!.num.toInt()) {
+                Msg.WAIT -> Msg.Wait
+                Msg.GO -> Msg.Go
+                Msg.KEEPALIVE -> Msg.Keepalive
+                Msg.ABORT -> Msg.Abort(f["abort"]!!.num.toInt(), f["reason"]!!.str)
+                else -> error("$name: no expected message")
+            }
+            assertEquals(expected, Frames.decode(bytes), name)
+            if (f["encodes"]!!.jsonPrimitive.boolean) assertEquals(f["hex"]!!.str, Frames.encode(expected).toHex(), name)
+        }
     }
 }

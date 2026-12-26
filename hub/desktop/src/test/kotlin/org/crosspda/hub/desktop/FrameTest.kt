@@ -163,6 +163,11 @@ class FrameTest {
         onNodeWithTag("section-Sync-badge", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithTag("sync-hint").assertDoesNotExist()
         onNodeWithTag("status-sync").assertTextEquals("Device waiting")
+        // Sync now runs from the toolbar, the menu and F9.
+        var asked = 0
+        model.onSyncNow = { asked++ }
+        onNodeWithTag("tool-sync").assertIsEnabled().performClick()
+        assertEquals(1, asked)
         model.syncRunning = true
         waitForIdle()
         onNodeWithTag("status-state").assertTextEquals("Sync running: editing waits")

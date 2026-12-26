@@ -1,13 +1,17 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasAnyAncestor
@@ -29,6 +33,7 @@ import org.crosspda.hub.net.CANCEL_USER
 import org.crosspda.hub.net.DevicePairing
 import org.crosspda.hub.net.DevicePairingEnd
 import org.crosspda.hub.net.DeviceTlsSession
+import org.crosspda.hub.net.DeviceWaiting
 import org.crosspda.hub.net.HubEvent
 import org.crosspda.hub.net.HubPorts
 import org.crosspda.hub.net.HubServer
@@ -409,6 +414,79 @@ class SyncPageTest {
         until("the last sync") { model.lastSync != null }
         assertEquals(Section.Notes, model.section)
         onNodeWithTag("status-sync").assertTextEquals("No device waiting \u00b7 last sync ${sync.shortTime(lastSession)}")
+    }
+
+    // --- Redesign group 9: waiting devices and Sync now ---
+
+    /** hub-app "Desktop-started sync": a waiting device shows as Waiting; the toolbar's Sync now syncs it, the log says Sync now, and it can wait again. */
+    @Test
+    fun desktopStartedSync() = runComposeUiTest {
+        val dev = FakeDevice()
+        pair(hub, dev)
+        check(hub.store.createItem(note("From the desktop")))
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("section-Sync").performClick()
+        until("the device") { shown("device-X4 Pro") }
+        val key = hub.peers.pairings[dev.pairingId]!!.key
+
+        val w = DeviceWaiting(server.sessionPort, dev, key)
+        try {
+            until("waiting") { model.deviceWaiting }
+            onNodeWithTag("state-X4 Pro").assertTextEquals("Waiting")
+            onNodeWithTag("status-sync").assertTextEquals("Device waiting")
+            onNodeWithTag("sync-page-hint").assertDoesNotExist()
+            onNodeWithTag("sync-now-X4 Pro").assertIsEnabled()
+            onNodeWithTag("tool-sync").assertIsEnabled().performClick()
+            assertTrue(w.syncOnGo(), "the device got Go")
+            assertTrue(w.awaitClosed())
+        } finally {
+            w.close()
+        }
+        until("the log entry") { sync.log.isNotEmpty() }
+        sync.awaitIdle()
+        val e = sync.log.single().entry
+        assertEquals(StartedBy.SyncNow, e.startedBy)
+        assertEquals("Done", e.result)
+        assertEquals(syncedState(hub.store), syncedState(dev.store))
+        until("not waiting") { !model.deviceWaiting }
+        onNodeWithTag("state-X4 Pro").assertTextEquals("Not connected")
+        onNodeWithTag("tool-sync").assertIsNotEnabled()
+
+        // The device waits again; its own row's Sync now syncs it too.
+        check(hub.store.createItem(note("Second desktop edit")))
+        val again = DeviceWaiting(server.sessionPort, dev, key)
+        try {
+            until("waiting again") { sync.stateOf(sync.devices.single()) == DeviceState.Waiting }
+            click("sync-now-X4 Pro")
+            assertTrue(again.syncOnGo())
+        } finally {
+            again.close()
+        }
+        until("the second entry") { sync.log.size == 2 }
+        assertEquals(syncedState(hub.store), syncedState(dev.store))
+    }
+
+    /** hub-app "No device waiting": Sync now is greyed and says how to make the device wait; F9 says it too. */
+    @Test
+    fun noDeviceWaiting() = runComposeUiTest {
+        val dev = FakeDevice()
+        pair(hub, dev)
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        // The greyed button's reason (its tooltip) says how to make the device wait.
+        onNodeWithTag("tool-sync").assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, SYNC_NOW_HINT))
+        onNodeWithTag("sync-hint").assertTextEquals(SYNC_NOW_HINT)
+        model.onSyncNow()
+        assertEquals(0, server.waiting.size)
+        assertFalse(synchronized(events) { events.any { it is HubEvent.SessionStarted } })
     }
 
     /** The log table's scrolling list (rows off screen aren't composed). */
