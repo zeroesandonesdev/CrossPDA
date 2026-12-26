@@ -212,14 +212,18 @@ class FrameTest {
         menu(model, "view", "day")
         assertEquals(Section.Calendar, model.section)
         assertEquals(CalendarView.Day, model.calendarView)
+        menu(model, "view", "week")
+        assertEquals(CalendarView.Week, model.calendarView)
         menu(model, "view", "month")
         assertEquals(CalendarView.Month, model.calendarView)
+        menu(model, "view", "year")
+        assertEquals(CalendarView.Year, model.calendarView)
         assertTrue(opts.settings.detailsPanes)
         menu(model, "view", "details")
         assertFalse(opts.settings.detailsPanes)
         onNodeWithTag("menu-view").performClick()
         waitForIdle()
-        for (off in listOf("week", "year", "private")) onNodeWithTag("menu-view-$off").assertIsNotEnabled() // no PIN: always shown
+        onNodeWithTag("menu-view-private").assertIsNotEnabled() // no PIN: always shown
         onNodeWithTag("menu-view").performClick()
         settle(model)
 
@@ -465,14 +469,25 @@ class FrameTest {
         settle(model)
         assertEquals(Section.Calendar, model.section)
         assertEquals(date, model.calendarDate)
-        // An event's title box keeps Alt+Right; once the focus leaves it, Alt+Right moves the Calendar.
+        // In the event window the frame's keys are off; once it closes, Alt+Right moves the Calendar.
         val merchant = store.itemsWithRole(Role.EVENT).first { store.item(it)!!.title == "Builders' merchant" }
         model.openItem(merchant)
         settle(model)
         val day = model.calendarDate
-        onNodeWithTag("title").requestFocus()
+        onNodeWithTag("event-title").requestFocus()
         waitForIdle()
-        onNodeWithTag("title").performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.DirectionRight) } }
+        onNodeWithTag("event-title").performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.DirectionRight) } }
+        settle(model)
+        assertEquals(day, model.calendarDate)
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Three) } }
+        settle(model)
+        assertEquals(Section.Calendar, model.section)
+        onNodeWithTag("event-window-cancel").performClick()
+        settle(model)
+        // Typing in the side panel's Look up keeps Alt+Right too.
+        onNodeWithTag("side-lookup").requestFocus()
+        waitForIdle()
+        onNodeWithTag("side-lookup").performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.DirectionRight) } }
         settle(model)
         assertEquals(day, model.calendarDate)
         onNodeWithTag("section-Calendar").requestFocus()

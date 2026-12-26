@@ -1,6 +1,7 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.store.Item
+import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.RepeatRule
 import org.crosspda.hub.store.Role
 import org.crosspda.hub.store.addDays
@@ -79,7 +80,23 @@ fun weekdaysRuleText(weekdays: Int, start: Int): String? {
     return RepeatRule(RepeatRule.Freq.Weekly, weekdays = weekdays and 0x7F).format()
 }
 
-private fun lastDay(event: Item): Int = event.endDate ?: event.startDate
+fun lastDay(event: Item): Int = event.endDate ?: event.startDate
+
+/** The weekday names, Monday first, as the repeat row shows them. */
+val WEEKDAY_SHORT = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+/**
+ * The event over [days] days after its start (0: one day), as the edit
+ * window's end date sets it. A one-day timed event that would end at or
+ * before its start ends an hour later (by 23:59). False if [days] < 0.
+ */
+fun setEventSpan(event: Item, days: Int): Boolean {
+    if (days < 0) return false
+    event.endDate = if (days == 0) null else addDays(event.startDate, days)
+    val s = event.startTime
+    if (days == 0 && !event.allDay && s != null && (event.endTime ?: s) <= s) event.endTime = minOf(s + NEW_EVENT_MINUTES, LAST_MINUTE)
+    return true
+}
 
 /** Makes [event] an appointment on [date] from [start], an hour long (or to 23:59). */
 fun startEvent(event: Item, date: Int, start: Int) {
@@ -234,3 +251,105 @@ fun yearlyDate(monthDay: Int, year: Int): Int {
 
 /** The Monday (or [firstDay], 0 = Monday) on or before [date]. */
 fun startOfWeek(date: Int, firstDay: Int = 0): Int = addDays(date, -((weekdayOf(date) - firstDay + 7) % 7))
+
+// The event edit window (design D10): what it shows, and which fields OK saves.
+
+/** Reminder choices offered, in minutes before the start (the record keeps any number of them). */
+val ALARM_CHOICES = listOf(0L, 5L, 10L, 15L, 30L, 60L, 120L, 24 * 60L)
+
+/** "At the start", "15 min before", "2 hours before", "1 day before". */
+fun alarmLabel(minutes: Long): String = when {
+    minutes == 0L -> "At the start"
+    minutes % (24 * 60) == 0L -> (minutes / (24 * 60)).let { "$it day${if (it == 1L) "" else "s"} before" }
+    minutes % 60 == 0L -> (minutes / 60).let { "$it hour${if (it == 1L) "" else "s"} before" }
+    else -> "$minutes min before"
+}
+
+/**
+ * An event as the edit window shows it, every field as typed. [date] and
+ * [endDate] are the shown occurrence's first and last day (YYYY-MM-DD);
+ * [start] and [end] are HH:MM in the event's own zone.
+ */
+data class EventDraft(
+    val title: String,
+    val body: String,
+    val allDay: Boolean,
+    val date: String,
+    val endDate: String,
+    val start: String,
+    val end: String,
+    val location: String,
+    val repeat: RepeatChoice,
+    val weekdays: Int,
+    val alarms: List<Long>,
+    val isPrivate: Boolean,
+    val tags: List<String>,
+    /** The items linked to it (either way), in the order shown. */
+    val links: List<RecordId> = emptyList(),
+)
+
+/** The window's starting values for [event] shown on [shown] (its start date for a single event). */
+fun eventDraftOf(event: Item, shown: Int, tags: List<String>, links: List<RecordId> = emptyList()): EventDraft {
+    val span = dayNumber(lastDay(event)) - dayNumber(event.startDate)
+    return EventDraft(
+        title = event.title, body = event.body, allDay = event.allDay,
+        date = formatDate(shown), endDate = formatDate(addDays(shown, maxOf(span, 0))),
+        start = event.startTime?.let { formatTime(it) }.orEmpty(), end = event.endTime?.let { formatTime(it) }.orEmpty(),
+        location = event.location, repeat = eventRepeat(event), weekdays = repeatWeekdays(event.repeatRule, event.startDate),
+        alarms = event.alarms.toList(), isPrivate = event.isPrivate, tags = tags, links = links,
+    )
+}
+
+/** Why [d] can't be saved, or null. */
+fun draftProblem(d: EventDraft): String? {
+    val date = parseDate(d.date) ?: return "Type the date as YYYY-MM-DD"
+    val endDate = parseDate(d.endDate) ?: return "Type the end date as YYYY-MM-DD"
+    if (endDate < date) return "The end date must not be before the start date"
+    if (d.allDay) return null
+    val start = parseTime(d.start) ?: return "Type the start as HH:MM"
+    if (d.end.isBlank()) return null
+    val end = parseTime(d.end) ?: return "Type the end as HH:MM"
+    if (endDate == date && end <= start) return "The end must be after the start"
+    return null
+}
+
+/**
+ * [d] made timed (All day unticked): it starts at 9:00 as on the device and,
+ * with no end, shows the hour the store gives it, so the window shows what OK saves.
+ */
+fun timedDraft(d: EventDraft): EventDraft {
+    val start = d.start.ifBlank { "09:00" }
+    val end = d.end.ifBlank { parseTime(start)?.let { formatTime(minOf(it + NEW_EVENT_MINUTES, LAST_MINUTE)) }.orEmpty() }
+    return d.copy(allDay = false, start = start, end = end)
+}
+
+/** The tags in [d] that [base] lacks, and those of [base] that [d] dropped (names compared ignoring case). */
+fun tagChanges(base: List<String>, d: List<String>): Pair<List<String>, List<String>> {
+    fun key(s: String) = s.trim().lowercase()
+    val had = base.map(::key).toSet()
+    val now = d.map(::key).toSet()
+    return d.filter { key(it) !in had }.distinctBy(::key) to base.filter { key(it) !in now }
+}
+
+/** Fields that belong to the whole series (repeat, private, tags, links): a change to them can't be for one date only. */
+fun seriesWideChanged(base: EventDraft, d: EventDraft): Boolean =
+    base.repeat != d.repeat || base.weekdays != d.weekdays || base.isPrivate != d.isPrivate ||
+        tagChanges(base.tags, d.tags).let { (added, removed) -> added.isNotEmpty() || removed.isNotEmpty() } ||
+        base.links.toSet() != d.links.toSet()
+
+/**
+ * [d] with its start date typed as [text]: while the end date wasn't typed
+ * ([endTyped] false) it follows, keeping the event's length (as moving an
+ * event on the device keeps its span).
+ */
+fun withStartDate(d: EventDraft, base: EventDraft, text: String, endTyped: Boolean): EventDraft {
+    val date = parseDate(text)
+    val baseDate = parseDate(base.date)
+    val baseEnd = parseDate(base.endDate)
+    if (endTyped || date == null || baseDate == null || baseEnd == null) return d.copy(date = text)
+    return d.copy(date = text, endDate = formatDate(addDays(date, dayNumber(baseEnd) - dayNumber(baseDate))))
+}
+
+/** The weekdays after clicking day [i] (0 = Monday): from another repeat, the start's own day stays ticked and [i] is added. */
+fun toggledWeekdays(d: EventDraft, i: Int, start: Int): Int =
+    if (d.repeat == RepeatChoice.Weekdays) d.weekdays xor (1 shl i) else (1 shl weekdayOf(start)) or (1 shl i)

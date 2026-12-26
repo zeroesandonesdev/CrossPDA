@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.focus.focusRequester
@@ -199,5 +200,32 @@ fun SavedLine(
             },
         )
         refused?.let { why -> Box(Modifier.testTag("$tag-unsaved")) { Label("Not saved: $why", TextRole.Small, LocalSkin.current.colors.secondary) } }
+    }
+}
+
+/**
+ * A value typed and set with Enter or Set, checked by [parse]. A new value
+ * from the store (a sync) replaces the box only while nothing half-typed is in it.
+ */
+@Composable
+fun ValueBox(value: String, tag: String, placeholder: String, enabled: Boolean, badText: String, parse: (String) -> Int?, set: (Int) -> Unit) {
+    val p = LocalSkin.current.colors
+    var typed by remember { mutableStateOf(value) }
+    var shown by remember { mutableStateOf(value) }
+    var bad by remember { mutableStateOf(false) }
+    LaunchedEffect(value) {
+        if (typed == shown) typed = value
+        shown = value
+    }
+    val submit = {
+        val v = parse(typed)
+        if (v == null) bad = true else set(v)
+    }
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextInput(typed, { typed = it; bad = false }, tag, placeholder = placeholder, enabled = enabled, onSubmit = submit)
+            ActionButton("Set", "$tag-set", enabled && typed != shown, onClick = submit)
+        }
+        if (bad) Label(badText, TextRole.Small, p.secondary)
     }
 }

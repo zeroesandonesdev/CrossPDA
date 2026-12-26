@@ -94,6 +94,8 @@ fun EditWindow(
     onOk: () -> Unit,
     onCancel: () -> Unit,
     okEnabled: Boolean = true,
+    /** False while a save is on its way: the window must stay until it ends. */
+    cancelEnabled: Boolean = true,
     extraButtons: @Composable ColumnScope.() -> Unit = {},
     side: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
@@ -102,6 +104,7 @@ fun EditWindow(
     val c = skin.colors
     var asking by remember { mutableStateOf(false) }
     fun close() {
+        if (!cancelEnabled) return
         if (dirty) asking = true else onCancel()
     }
     // Escape in the Save / Discard question means Keep editing.
@@ -119,7 +122,7 @@ fun EditWindow(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Label(title, TextRole.Body, bold = true, modifier = Modifier.weight(1f), tag = "$tag-title")
-                Box(Modifier.clickable { close() }.padding(horizontal = skin.metrics.sDp).testTag("$tag-close")) {
+                Box(Modifier.clickable(enabled = cancelEnabled) { close() }.padding(horizontal = skin.metrics.sDp).testTag("$tag-close")) {
                     Label("\u2715", TextRole.Body, c.secondary)
                 }
             }
@@ -127,7 +130,7 @@ fun EditWindow(
                 Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) { content() }
                 Column(Modifier.width(120.dp), verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
                     Box(Modifier.fillMaxWidth()) { ActionLink("OK", "$tag-ok", onOk, enabled = okEnabled, primary = true) }
-                    ActionLink("Cancel", "$tag-cancel", onCancel)
+                    ActionLink("Cancel", "$tag-cancel", onCancel, enabled = cancelEnabled)
                     extraButtons()
                     side()
                 }

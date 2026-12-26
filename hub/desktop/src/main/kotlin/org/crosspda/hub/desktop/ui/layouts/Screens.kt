@@ -25,6 +25,8 @@ object Panels {
     const val LIST = "list"
     const val EDITOR = "editor"
     const val CALENDAR = "calendar"
+    /** The Calendar's small months and Tasks | Contacts list. */
+    const val CALENDAR_SIDE = "calendar-side"
     const val SYNC = "sync"
 }
 
@@ -32,10 +34,10 @@ object Panels {
 object ScreenLayouts {
     private const val SIDE_WIDTH = 170f
     private const val LIST_WIDTH = 320f
-    private const val CALENDAR_EDITOR_WIDTH = 460f
+    private const val CALENDAR_SIDE_WIDTH = 250f
 
     val agenda = listOf(Slot.Fill(Panels.AGENDA))
-    val calendar = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fill(Panels.CALENDAR), Slot.Fixed(Panels.EDITOR, CALENDAR_EDITOR_WIDTH))
+    val calendar = listOf(Slot.Fill(Panels.CALENDAR), Slot.Fixed(Panels.CALENDAR_SIDE, CALENDAR_SIDE_WIDTH))
     val list = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fixed(Panels.LIST, LIST_WIDTH), Slot.Fill(Panels.EDITOR))
     val sync = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fill(Panels.SYNC))
 

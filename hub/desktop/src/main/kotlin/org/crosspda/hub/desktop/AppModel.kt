@@ -64,6 +64,17 @@ data class SubtaskRow(val id: RecordId, val title: String, val done: Boolean)
 /** A tag on the selected item. */
 data class TagRow(val id: RecordId, val name: String)
 
+/**
+ * An event edit window (design D10) open on [item] as it was when the window
+ * opened: the baselines OK compares against. [occurrence] names the date of
+ * a repeating event it was opened on (0: the event itself). [seq] tells one
+ * opening from the next.
+ */
+class EventWindowAt(
+    val item: Item, val occurrence: Int, val tags: List<TagRow>, val links: List<LinkedRow>, val notebook: RecordId, val isPrivate: Boolean,
+    val seq: Int,
+)
+
 /** Today as YYYYMMDD in the computer's time zone. */
 fun localToday(): Int = LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
 
@@ -106,10 +117,17 @@ class AppModel(
     @Volatile private var wantSelected: RecordId? = null
     /** The occurrence opened for a repeating event (YYYYMMDD), 0 for none. */
     @Volatile private var wantOccurrence = 0
-    @Volatile private var wantCalView = CalendarView.Month
+    @Volatile private var wantCalView = CalendarView.Day
     @Volatile private var wantCalMode = CalendarMode.Events
     /** The calendar's day; 0 until the first read sets today. */
     @Volatile private var wantCalDate = 0
+    /** The Calendar's side list: its tab, category filter and Look up text. */
+    @Volatile private var wantSideTab = SideTab.Tasks
+    @Volatile private var wantSideCategory: CategoryFilter = CategoryFilter.All
+    @Volatile private var wantSideQuery = ""
+    /** An event (and occurrence) whose edit window opens with the next publish that shows it selected. */
+    @Volatile private var pendingWindow: Pair<RecordId, Int>? = null
+    private var windowSeq = 0
     /** The link search open: its text and tab role, for [LinkSearch.forId]; null when closed. */
     @Volatile private var wantSearch: LinkSearch? = null
     /** An item just made private while private items are hidden: it stays open until another is opened (PimRecordSettings.cpp togglePrivateItem). */
@@ -194,7 +212,7 @@ class AppModel(
     /** The selected item is private (its own flag or its series'). */
     var selectedPrivate by mutableStateOf(false, rp.policy())
         private set
-    var calendarView by mutableStateOf(CalendarView.Month, rp.policy())
+    var calendarView by mutableStateOf(CalendarView.Day, rp.policy())
         private set
     var calendarMode by mutableStateOf(CalendarMode.Events, rp.policy())
         private set
@@ -203,6 +221,28 @@ class AppModel(
         private set
     /** The days the calendar view shows, each with its entries. */
     var calendarDays by mutableStateOf(emptyList<CalDay>(), rp.policy())
+        private set
+    /** Days with something on them, for the small months and the Year view (see [markRange]). */
+    var calendarMarks by mutableStateOf(emptySet<Int>(), rp.policy())
+        private set
+    var sideTab by mutableStateOf(SideTab.Tasks, rp.policy())
+        private set
+    var sideCategory by mutableStateOf<CategoryFilter>(CategoryFilter.All, rp.policy())
+        private set
+    /** The side list's Look up text, as the list was filtered by it. */
+    var sideQuery by mutableStateOf("", rp.policy())
+        private set
+    /** The side list's lines for [sideTab]. */
+    var sideRows by mutableStateOf(emptyList<SideRow>(), rp.policy())
+        private set
+    /** The event edit window open, or null. Set with the publish that selects its event; closed on the UI thread. */
+    var eventWindow by mutableStateOf<EventWindowAt?>(null)
+        private set
+    /** The window's OK is being saved (its buttons wait). */
+    var eventSaving by mutableStateOf(false)
+        private set
+    /** Why the window's last OK saved nothing (it stays open), or null. */
+    var eventSaveProblem by mutableStateOf<String?>(null)
         private set
     /** The occurrence opened for a repeating event (YYYYMMDD; a date the series still gives), 0 otherwise. */
     var selectedOccurrence by mutableStateOf(0, rp.policy())
@@ -305,7 +345,35 @@ class AppModel(
         date?.let { wantCalDate = it }
     }
 
-    /** One view step back (-1) or on (1): a month or a day. */
+    /** The side list's tab, category filter or Look up text; null keeps it. */
+    fun setSide(tab: SideTab? = null, category: CategoryFilter? = null, query: String? = null) = post {
+        tab?.let { wantSideTab = it }
+        category?.let { wantSideCategory = it }
+        query?.let { wantSideQuery = it }
+    }
+
+    /**
+     * Opens event [id] in its edit window, selected; [occurrence] names the
+     * date of a repeating event (0: the event itself). The window opens with
+     * the publish that shows the event, so it starts from what that read saw.
+     */
+    fun openEventWindow(id: RecordId, occurrence: Int = 0) {
+        opened++
+        post {
+            wantSelected = id
+            wantOccurrence = occurrence
+            pendingWindow = id to occurrence
+        }
+    }
+
+    fun closeEventWindow() {
+        eventWindow = null
+        eventSaving = false
+        eventSaveProblem = null
+        closeLinkSearch()
+    }
+
+    /** One view step back (-1) or on (1): a day, week, month or year. */
     fun stepCalendar(direction: Int) = post { wantCalDate = calendarStep(wantCalView, calDate(), direction) }
 
     private fun calDate(): Int {
@@ -335,7 +403,7 @@ class AppModel(
         }
     }
 
-    /** Opens an Agenda line in its app's screen: an event on that day in the Calendar, the rest as [openItem]. */
+    /** Opens an Agenda line: an event in its edit window over its day in the Calendar, the rest as [openItem]. */
     fun openFromAgenda(row: AgendaRow, date: Int) {
         opened++
         post {
@@ -346,6 +414,7 @@ class AppModel(
                 wantCalDate = date
                 wantSelected = row.item
                 wantOccurrence = row.occurrence
+                pendingWindow = row.item to row.occurrence
             } else {
                 openNow(row.item)
             }
@@ -980,11 +1049,16 @@ class AppModel(
     // --- Details and links (task 9.4) ---
 
     /** Private belongs to the whole item, so a series is not asked which dates; its changed dates follow it. */
-    fun setPrivate(id: RecordId, private: Boolean) = editItem(id, "Private") { item ->
-        if (item.isPrivate == private) return@editItem false
-        item.isPrivate = private
-        if (private) keptOpen = id
-        true
+    fun setPrivate(id: RecordId, private: Boolean) = editItem(id, "Private", change = privateChange(id, private))
+
+    private fun privateChange(id: RecordId, private: Boolean) = { item: Item ->
+        if (item.isPrivate == private) {
+            false
+        } else {
+            item.isPrivate = private
+            if (private) keptOpen = id
+            true
+        }
     }
 
     /** A task's repeat (the event's own row handles an event's); counts from today. */
@@ -1067,6 +1141,8 @@ class AppModel(
         wantSelected = id
         wantOccurrence = 0
         if (section == Section.Calendar && item.startDate != 0) wantCalDate = item.startDate
+        // An event opens in its edit window (spec: events, tasks and contacts open in their edit window).
+        if (section == Section.Calendar) pendingWindow = id to 0
     }
 
     /** Shows the link search for [forId] on [role]'s tab, listing what [query] finds (no text: the most recently changed). */
@@ -1084,7 +1160,12 @@ class AppModel(
     private fun createEventNow(st: PimStore, date: Int, start: Int): Boolean {
         val event = Item()
         startEvent(event, date, start)
-        return st.createItem(event).also { if (it) selectCreated(event.id) }
+        return st.createItem(event).also {
+            if (it) {
+                selectCreated(event.id)
+                pendingWindow = event.id to 0
+            }
+        }
     }
 
     /** A new to-do due on [date] (the Calendar's Tasks mode), selected. */
@@ -1149,11 +1230,13 @@ class AppModel(
 
     /** Changes event [id] ([only] 0), or only its occurrence on [only] (see [changeOnly]). */
     private fun editEvent(id: RecordId, only: Int, what: String, done: ((String?) -> Unit)? = null, change: (Item) -> Boolean) =
-        edit(what, done) { st ->
-            if (only != 0) return@edit changeOnly(st, id, only, change)
-            val event = st.item(id) ?: return@edit false
-            !change(event) || st.saveItem(event)
-        }
+        edit(what, done) { st -> changeEvent(st, id, only, change) }
+
+    private fun changeEvent(st: PimStore, id: RecordId, only: Int, change: (Item) -> Boolean): Boolean {
+        if (only != 0) return changeOnly(st, id, only, change)
+        val event = st.item(id) ?: return false
+        return !change(event) || st.saveItem(event)
+    }
 
     /** Deletes one occurrence (no Trash: there is no item to keep, as on the device). */
     fun deleteOccurrence(series: RecordId, date: Int) = edit("Delete") { st ->
@@ -1174,64 +1257,252 @@ class AppModel(
      * only from a date it still gives, so a sync's move can't make a stale
      * date count the step.
      */
-    fun moveEvent(id: RecordId, shown: Int, to: Int, only: Int = 0) {
-        if (only != 0) return editEvent(id, only, "Date") { e ->
-            if (e.startDate == to) return@editEvent false
+    fun moveEvent(id: RecordId, shown: Int, to: Int, only: Int = 0) = edit("Date") { st -> moveEventIn(st, id, shown, to, only) }
+
+    private fun moveEventIn(st: PimStore, id: RecordId, shown: Int, to: Int, only: Int): Boolean {
+        if (only != 0) return changeOnly(st, id, only) { e ->
+            if (e.startDate == to) return@changeOnly false
             setEventDate(e, to)
             true
         }
-        edit("Date") { st ->
-            val event = st.item(id) ?: return@edit false
-            if (event.repeatRule.isEmpty()) {
-                if (event.startDate == to) return@edit true
-                setEventDate(event, to)
-                return@edit st.saveItem(event)
-            }
-            if (shown != event.startDate && !st.producesDate(id, shown)) throw Refused("the dates were changed on another copy; open the date again")
-            if (to == shown) return@edit true
-            val step = seriesShift(event, shown, to)
-            moveSeries(event, step)
-            val ok = st.saveItem(event) && st.shiftOccurrences(id) { shiftDate(it, step) }
-            if (ok && wantSelected == id && wantOccurrence == shown) wantOccurrence = shiftDate(shown, step)
-            ok
+        val event = st.item(id) ?: return false
+        if (event.repeatRule.isEmpty()) {
+            if (event.startDate == to) return true
+            setEventDate(event, to)
+            return st.saveItem(event)
         }
+        if (shown != event.startDate && !st.producesDate(id, shown)) throw Refused(STALE_DATES)
+        if (to == shown) return true
+        val step = seriesShift(event, shown, to)
+        moveSeries(event, step)
+        val ok = st.saveItem(event) && st.shiftOccurrences(id) { shiftDate(it, step) }
+        if (ok && wantSelected == id && wantOccurrence == shown) wantOccurrence = shiftDate(shown, step)
+        return ok
     }
 
-    fun setAllDay(id: RecordId, only: Int = 0) = editEvent(id, only, "All day") { e ->
-        if (e.allDay) return@editEvent false
+    fun setAllDay(id: RecordId, only: Int = 0) = editEvent(id, only, "All day", change = ::allDayChange)
+
+    private fun allDayChange(e: Item): Boolean {
+        if (e.allDay) return false
         setAllDay(e)
-        true
+        return true
     }
 
     /** The start time; a one-day event keeps its length. */
-    fun setEventStart(id: RecordId, minutes: Int, only: Int = 0) = editEvent(id, only, "Start") { e ->
-        if (!e.allDay && e.startTime == minutes) return@editEvent false
-        setEventStart(e, minutes)
-        true
+    fun setEventStart(id: RecordId, minutes: Int, only: Int = 0) = editEvent(id, only, "Start", change = startChange(minutes))
+
+    private fun startChange(minutes: Int) = { e: Item ->
+        if (!e.allDay && e.startTime == minutes) {
+            false
+        } else {
+            setEventStart(e, minutes)
+            true
+        }
     }
 
-    fun setEventEnd(id: RecordId, minutes: Int, only: Int = 0) = editEvent(id, only, "End") { e ->
-        if (e.endTime == minutes) return@editEvent false
-        if (!setEventEnd(e, minutes)) throw Refused("the end must be after the start")
-        true
+    /** The end time; null removes it (the record allows an event with a start and no end). */
+    fun setEventEnd(id: RecordId, minutes: Int?, only: Int = 0) = editEvent(id, only, "End", change = endChange(minutes))
+
+    private fun endChange(minutes: Int?) = { e: Item ->
+        when {
+            e.endTime == minutes -> false
+            minutes == null -> {
+                e.endTime = null
+                true
+            }
+            !setEventEnd(e, minutes) -> throw Refused("the end must be after the start")
+            else -> true
+        }
     }
 
     /** Repeat always changes the series; an event that is also a task counts again from today, as the device. */
-    fun setRepeat(id: RecordId, choice: RepeatChoice, weekdays: Int = 0) = editItem(id, "Repeat") { e ->
+    fun setRepeat(id: RecordId, choice: RepeatChoice, weekdays: Int = 0) = editItem(id, "Repeat", change = repeatChange(choice, weekdays))
+
+    private fun repeatChange(choice: RepeatChoice, weekdays: Int) = { e: Item ->
         val was = Triple(e.repeatRule, e.startDate, e.lastHandled)
         val set = if (choice == RepeatChoice.Weekdays) setEventRepeatWeekdays(e, weekdays) else setEventRepeat(e, choice)
-        if (!set) return@editItem false
-        // A task that is also an event counts again from today, also on the same choice again (restartRepeat).
-        if (e.has(Role.TASK)) restartRepeat(e, today())
-        if (e.repeatRule.isEmpty()) e.lastHandled = null
-        was != Triple(e.repeatRule, e.startDate, e.lastHandled)
+        if (set) {
+            // A task that is also an event counts again from today, also on the same choice again (restartRepeat).
+            if (e.has(Role.TASK)) restartRepeat(e, today())
+            if (e.repeatRule.isEmpty()) e.lastHandled = null
+        }
+        set && was != Triple(e.repeatRule, e.startDate, e.lastHandled)
     }
 
-    fun setLocation(id: RecordId, text: String, only: Int = 0, done: ((String?) -> Unit)? = null) = editEvent(id, only, "Location", done) { e ->
+    fun setLocation(id: RecordId, text: String, only: Int = 0, done: ((String?) -> Unit)? = null) =
+        editEvent(id, only, "Location", done, locationChange(text))
+
+    private fun locationChange(text: String) = { e: Item ->
         val clean = text.trim()
-        if (e.location == clean) return@editEvent false
-        e.location = clean
-        true
+        if (e.location == clean) {
+            false
+        } else {
+            e.location = clean
+            true
+        }
+    }
+
+    /** The reminders, minutes before the start (the record's alarm offsets). */
+    fun setAlarms(id: RecordId, minutes: List<Long>, only: Int = 0) = editEvent(id, only, "Reminders", change = alarmsChange(minutes))
+
+    private fun alarmsChange(minutes: List<Long>) = { e: Item ->
+        if (e.alarms == minutes) {
+            false
+        } else {
+            e.alarms = minutes.toMutableList()
+            true
+        }
+    }
+
+    /** How many days after its start the event ends (0: the same day). */
+    fun setEventSpan(id: RecordId, days: Int, only: Int = 0) = editEvent(id, only, "End date", change = spanChange(days))
+
+    private fun spanChange(days: Int) = { e: Item ->
+        when {
+            dayNumber(lastDay(e)) - dayNumber(e.startDate) == days -> false
+            !setEventSpan(e, days) -> throw Refused("the end date must not be before the start")
+            else -> true
+        }
+    }
+
+    /**
+     * OK in the event window (design D10), as one edit: each field changed
+     * against [base] (the window's baselines) is written with the same change
+     * the single calls make, in order, so a field a sync changed meanwhile
+     * that wasn't typed in stays as the sync made it; the title and note go
+     * through the text save (a note changed by a sync keeps the synced text,
+     * the typed one going to a conflict note). What would be refused (the
+     * event or the date gone, a series moved from a date it no longer gives)
+     * is checked before anything is written: then nothing is saved and the
+     * window stays open with the reason. A later refusal stops the rest and
+     * its error stays shown. [only] non-zero: the changes are for that date of
+     * the series alone; series-wide fields (repeat, private, tags, links) are
+     * never sent with it. Once saved, [openAfter] (a linked item) is opened.
+     */
+    fun saveEvent(at: EventWindowAt, base: EventDraft, d: EventDraft, only: Int, openAfter: RecordId? = null) {
+        val id = at.item.id
+        val shown = parseDate(base.date) ?: return
+        val date = parseDate(d.date) ?: return
+        val endDate = parseDate(d.endDate) ?: return
+        val baseEnd = parseDate(base.endDate) ?: return
+        val textChanged = d.title != base.title || d.body != base.body
+        val fieldsChanged = d.copy(title = base.title, body = base.body) != base
+        val text = TextEdit(
+            id, d.title.takeIf { it != base.title }, d.body.takeIf { it != base.body }, listOf(base.body),
+            d.title, d.body, at.isPrivate, at.notebook, occurrence = only,
+        )
+        // The writes, in order; each true when written or nothing needed writing.
+        val steps = ArrayList<(PimStore) -> Boolean>()
+        if (date != shown) steps += { st -> moveEventIn(st, id, shown, date, only) }
+        val span = dayNumber(endDate) - dayNumber(date)
+        if (span != dayNumber(baseEnd) - dayNumber(shown)) steps += { st -> changeEvent(st, id, only, spanChange(span)) }
+        if (d.allDay) {
+            if (!base.allDay) steps += { st -> changeEvent(st, id, only, ::allDayChange) }
+        } else {
+            val start = parseTime(d.start) ?: return
+            if (base.allDay || d.start != base.start) steps += { st -> changeEvent(st, id, only, startChange(start)) }
+            if (d.end != base.end || base.allDay) {
+                val end = if (d.end.isBlank()) null else parseTime(d.end) ?: return
+                // A cleared end on a timed event that had none stays none; an all-day event made timed gets the end shown.
+                if (end != null || base.end.isNotBlank() || base.allDay) steps += { st -> changeEvent(st, id, only, endChange(end)) }
+            }
+        }
+        if (d.location.trim() != base.location.trim()) steps += { st -> changeEvent(st, id, only, locationChange(d.location)) }
+        if (d.alarms != base.alarms) steps += { st -> changeEvent(st, id, only, alarmsChange(d.alarms)) }
+        if (only == 0) {
+            if (d.repeat != base.repeat || d.weekdays != base.weekdays) steps += { st -> changeItem(st, id, repeatChange(d.repeat, d.weekdays)) }
+            if (d.isPrivate != base.isPrivate) steps += { st -> changeItem(st, id, privateChange(id, d.isPrivate)) }
+            val (added, removed) = tagChanges(base.tags, d.tags)
+            for (name in added) typedName(name, TAG_NAME_MAX)?.let { clean -> steps += { st -> st.tagItem(id, clean) } }
+            for (name in removed) {
+                // A tag or link a sync already removed counts as removed, as adds already count.
+                at.tags.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }?.let { t ->
+                    steps += { st -> st.untagItem(id, t.id) || t.id !in st.tagsOf(id) }
+                }
+            }
+            for (other in base.links - d.links.toSet()) {
+                steps += { st -> notHidden(st, other) && (unlinkItems(st, id, other) || other !in attachedTo(st, id)) }
+            }
+            for (other in d.links - base.links.toSet()) steps += { st -> notHidden(st, other) && st.attach(id, other) }
+        }
+        eventSaving = true
+        eventSaveProblem = null
+        // Only this window's state: another window opened meanwhile keeps its own.
+        fun finish(update: () -> Unit): Boolean = Snapshot.withMutableSnapshot {
+            (eventWindow?.seq == at.seq).also { mine ->
+                if (mine) {
+                    eventSaving = false
+                    update()
+                }
+            }
+        }
+        post {
+            var finished = false
+            val run = { st: PimStore ->
+                var why: String? = null
+                // Every store write takes a new version, so the clock tells whether anything was written.
+                val before = st.clock.last
+                try {
+                    if (fieldsChanged) checkEventSave(st, id, shown, date, only)
+                    if (textChanged) {
+                        val result = writeText(st, text)
+                        afterSave(result) {}
+                        when (result) {
+                            is TextSave.Failed -> throw Refused("text: ${result.why}")
+                            is TextSave.Recreated -> if (steps.isNotEmpty()) throw Refused("the event was deleted on another copy")
+                            is TextSave.Saved -> Unit
+                        }
+                    }
+                    for (step in steps) {
+                        if (!step(st)) throw Refused(storeWhy(st))
+                    }
+                } catch (e: Refused) {
+                    why = e.message
+                } catch (e: Exception) {
+                    logError("Event not saved", e)
+                    why = e.message ?: e.toString()
+                }
+                val wrote = st.clock.last != before
+                val problem = why
+                Snapshot.withMutableSnapshot {
+                    if (problem != null) editError = "Event not saved: $problem" + if (wrote) " (the changes before it were saved)" else ""
+                    else if (!textChanged) editError = null
+                }
+                // Nothing written: the window stays open with the reason, the typing kept.
+                val mine = finish { if (problem != null && !wrote) eventSaveProblem = problem else eventWindow = null }
+                finished = true
+                if (problem != null && closing) System.err.println("CrossPDA Hub: event not saved while closing: $problem")
+                if (problem == null || wrote) {
+                    wantSearch = null
+                    // Not over another window opened while the save waited.
+                    if (problem == null && mine) openAfter?.let { openNow(it) }
+                    reload()
+                }
+            }
+            val guarded = { st: PimStore ->
+                try {
+                    run(st)
+                } finally {
+                    // Something thrown past the save's own handling (an Error): Saving… must not stay.
+                    if (!finished) finish { eventSaveProblem = "the save stopped; check the event and try again" }
+                }
+            }
+            synchronized(lock) {
+                if (sync != null) sync.edit { guarded(it) } else guarded(store)
+            }
+        }
+    }
+
+    /** What would refuse a window's save, checked before anything is written. */
+    private fun checkEventSave(st: PimStore, id: RecordId, shown: Int, date: Int, only: Int) {
+        val event = st.item(id)?.takeIf { it.trashedAt == null } ?: throw Refused("the event was deleted on another copy")
+        if (only != 0) {
+            val copy = st.changedOccurrence(id, only)
+            if (copy != null && st.item(copy)?.trashedAt != null) throw Refused("this date was deleted on another copy")
+            if (copy == null && !st.producesDate(id, only)) throw Refused("this date was changed or removed on another copy")
+        } else if (date != shown && event.repeatRule.isNotEmpty() && shown != event.startDate && !st.producesDate(id, shown)) {
+            throw Refused(STALE_DATES)
+        }
     }
 
     /**
@@ -1320,11 +1591,13 @@ class AppModel(
 
     private fun labelled(c: Item, email: Boolean): MutableList<LabelledText> = if (email) c.emails else c.phones
 
-    private fun editItem(id: RecordId, what: String, done: ((String?) -> Unit)? = null, change: (Item) -> Boolean) = edit(what, done) { st ->
-        val item = st.item(id) ?: return@edit false
+    private fun editItem(id: RecordId, what: String, done: ((String?) -> Unit)? = null, change: (Item) -> Boolean) =
+        edit(what, done) { st -> changeItem(st, id, change) }
+
+    private fun changeItem(st: PimStore, id: RecordId, change: (Item) -> Boolean): Boolean {
+        val item = st.item(id) ?: return false
         // Nothing to write is not a failure.
-        if (!change(item)) return@edit true
-        st.saveItem(item)
+        return !change(item) || st.saveItem(item)
     }
 
     /**
@@ -1392,6 +1665,7 @@ class AppModel(
         val pinSet: Boolean, val pinUnreadable: Boolean, val privateShown: Boolean,
         val restoreUnfinished: String?,
         val agendaDays: List<AgendaDayView>?, val agendaToday: Int, val agendaNow: Int,
+        val calMarks: Set<Int>, val sideTab: SideTab, val sideCategory: CategoryFilter, val sideQuery: String, val sideRows: List<SideRow>,
     )
 
     /** The messages publish() doesn't write, written again for [windowShown]. */
@@ -1404,13 +1678,28 @@ class AppModel(
     private fun publish() {
         // In the lock with the read: an edit a session queued (which runs in the lock) and that
         // selects something comes before the read, which sees it, or after, and isn't undone here.
+        // The window asked for is taken with the read, so it opens on exactly what the read saw.
+        var opening: EventWindowAt? = null
         val v = synchronized(lock) {
-            read().also {
-                wantSelected = it.selected?.id
-                wantOccurrence = it.occurrence
+            read().also { v ->
+                wantSelected = v.selected?.id
+                wantOccurrence = v.occurrence
+                val window = pendingWindow
+                pendingWindow = null
+                opening = window?.let { (id, _) ->
+                    v.selected?.takeIf { it.id == id && it.has(Role.EVENT) }?.let { e ->
+                        // The occurrence as the read checked it: 0 if the series no longer gives the date asked for.
+                        EventWindowAt(e.deepCopy(), if (e.repeatRule.isNotEmpty()) v.occurrence else 0, v.tags, v.linked, v.selectedNotebookId, v.private, ++windowSeq)
+                    }
+                }
             }
         }
         Snapshot.withMutableSnapshot {
+            if (opening != null) {
+                eventWindow = opening
+                eventSaving = false
+                eventSaveProblem = null
+            }
             if (parentOffer != null && v.selected?.id != offerShownWith) parentOffer = null
             readError = null
             section = v.section
@@ -1447,6 +1736,11 @@ class AppModel(
             if (v.section == Section.Agenda && publishedSection != Section.Agenda) agendaEntered++
             agendaToday = v.agendaToday
             agendaNow = v.agendaNow
+            calendarMarks = v.calMarks
+            sideTab = v.sideTab
+            sideCategory = v.sideCategory
+            sideQuery = v.sideQuery
+            sideRows = v.sideRows
         }
         publishedSection = v.section
     }
@@ -1484,9 +1778,21 @@ class AppModel(
         val seriesOf = item?.let { i -> store.linksOf(i.id).firstOrNull { it.type == LinkType.OccurrenceOf && it.outgoing }?.other } ?: RecordId.ZERO
         val search = wantSearch?.takeIf { item != null && it.forId == item.id }.also { if (it == null) wantSearch = null }
         val calDate = calDate()
-        val calDays = if (s != Section.Calendar) emptyList() else {
+        val titleOf = { id: RecordId -> store.item(id)?.let { displayTitle(it) }.orEmpty() }
+        val inCalendar = s == Section.Calendar
+        // The Year view lists no entries, only marks.
+        val calDays = if (!inCalendar || wantCalView == CalendarView.Year) emptyList() else {
             val (from, to) = calendarRange(wantCalView, calDate)
-            calendarDays(store, from, to, today(), wantCalMode, zone()) { id -> store.item(id)?.let { displayTitle(it) }.orEmpty() }
+            calendarDays(store, from, to, today(), wantCalMode, zone(), title = titleOf)
+        }
+        val calMarks = if (!inCalendar) emptySet() else markRange(wantCalView, calDate).let { (from, to) -> calendarMarks(store, from, to, today(), wantCalMode, zone()) }
+        val sideTab = wantSideTab
+        val sideCategory = wantSideCategory
+        val sideQuery = wantSideQuery
+        val sideRows = when {
+            !inCalendar -> emptyList()
+            sideTab == SideTab.Tasks -> sideTasks(store, calDate, today(), sideCategory, sideQuery, titleOf)
+            else -> sideContacts(store, sideCategory, sideQuery, titleOf)
         }
         val agendaToday = today()
         val agendaNow = java.time.Instant.ofEpochMilli(nowMs()).atZone(zone()).let { it.hour * 60 + it.minute }
@@ -1519,6 +1825,7 @@ class AppModel(
             pins.isNotEmpty(), pins.isNotEmpty() && pins.none { Pin.iterations(it) != 0 }, shownNow,
             store.unfinishedRestore(),
             agenda, agendaToday, agendaNow,
+            calMarks, sideTab, sideCategory, sideQuery, sideRows,
         )
     }
 
@@ -1620,6 +1927,8 @@ private fun logError(what: String, e: Throwable) {
 
 /** An edit the rules refuse; its message is shown as the reason, without a stack trace. */
 class Refused(message: String) : Exception(message)
+
+private const val STALE_DATES = "the dates were changed on another copy; open the date again"
 
 /** A contact's one-line fields, as the device's contact view edits them. */
 enum class ContactText(val label: String, val isName: Boolean, val get: (Item) -> String, val set: (Item, String) -> Unit) {

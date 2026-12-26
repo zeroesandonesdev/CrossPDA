@@ -29,6 +29,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -83,6 +84,13 @@ import org.crosspda.hub.desktop.ui.layouts.Screen
 import org.crosspda.hub.desktop.ui.layouts.ScreenLayouts
 import org.crosspda.hub.desktop.ui.panels.AgendaPanel
 import org.crosspda.hub.desktop.ui.panels.AgendaScroll
+import org.crosspda.hub.desktop.ui.panels.CalendarActions
+import org.crosspda.hub.desktop.ui.panels.CalendarData
+import org.crosspda.hub.desktop.ui.panels.CalendarPanel
+import org.crosspda.hub.desktop.ui.panels.CalendarSideActions
+import org.crosspda.hub.desktop.ui.panels.CalendarSideData
+import org.crosspda.hub.desktop.ui.panels.CalendarSidePanel
+import org.crosspda.hub.desktop.ui.panels.EventWindow
 import org.crosspda.hub.desktop.ui.panels.OptionsWindow
 import org.crosspda.hub.desktop.ui.skin.IconId
 import org.crosspda.hub.desktop.ui.skin.SkinChoice
@@ -137,8 +145,9 @@ fun HubApp(
     val section = model.section
     // The keys go to the Agenda's timeline (arrows work at once) or the frame, when a screen
     // opens and when an overlay closes; never while an overlay is open.
-    LaunchedEffect(overlay == null, section) {
-        if (overlay != null) return@LaunchedEffect
+    val modal = overlay != null || model.eventWindow != null
+    LaunchedEffect(modal, section) {
+        if (modal) return@LaunchedEffect
         runCatching { if (section == Section.Agenda) agendaFocus.requestFocus() else rootFocus.requestFocus() }
     }
     // The status bar's date, moved on at midnight on every screen; stops with the window.
@@ -166,7 +175,7 @@ fun HubApp(
 
     Box(
         Modifier.fillMaxSize().focusRequester(rootFocus).focusable()
-            .onKeyEvent { e -> overlay == null && e.type == KeyEventType.KeyDown && actions.shortcut(e) },
+            .onKeyEvent { e -> !modal && e.type == KeyEventType.KeyDown && actions.shortcut(e) },
     ) {
         FrameLayout(
             menuBar = { MenuBar(menus(model, opts, actions, onFirewallNote, onExit)) },
@@ -201,7 +210,8 @@ fun HubApp(
                     )
                     Panels.SIDE -> SideColumn(model, files, overlay is Overlay.Restore, { overlay = Overlay.Restore(it) }) { overlay = Overlay.Pin(it) }
                     Panels.LIST -> ItemList(model, Modifier.fillMaxSize())
-                    Panels.CALENDAR -> CalendarPane(model, Modifier.fillMaxSize())
+                    Panels.CALENDAR -> CalendarScreen(model)
+                    Panels.CALENDAR_SIDE -> CalendarSide(model)
                     Panels.EDITOR -> Editor(model, Modifier.fillMaxSize())
                     Panels.SYNC -> Box(Modifier.fillMaxSize().padding(16.dp)) { syncPage() }
                 }
@@ -227,11 +237,100 @@ fun HubApp(
             Overlay.About -> AboutBox(appVersion()) { overlay = null }
             null -> {}
         }
+        model.eventWindow?.let { at -> key(at.seq) { EventEditWindow(model, at) } }
     }
 }
 
 /** The hosted screens' panels with text boxes. */
-private val TYPING_PANELS = setOf(Panels.EDITOR, Panels.SIDE, Panels.SYNC)
+private val TYPING_PANELS = setOf(Panels.EDITOR, Panels.SIDE, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE)
+
+/** The Calendar's main panel, fed from the model. */
+@Composable
+private fun CalendarScreen(model: AppModel) {
+    val selected = model.selected
+    val data = CalendarData(
+        view = model.calendarView, mode = model.calendarMode, date = model.calendarDate, today = model.today(),
+        days = model.calendarDays, marks = model.calendarMarks, selected = selected?.id, occurrence = model.selectedOccurrence,
+        notice = model.editNotice, canNew = model.editable && model.calendarDate != 0,
+    )
+    val actions = CalendarActions(
+        step = { model.stepCalendar(it) },
+        today = { model.showCalendar(date = model.today()) },
+        goTo = { model.showCalendar(date = it) },
+        view = { model.showCalendar(view = it) },
+        mode = { model.showCalendar(mode = it) },
+        select = { model.selectEntry(it.item, it.occurrence) },
+        open = { e -> if (e.kind == CalEntry.Kind.Event) model.openEventWindow(e.item, e.occurrence) else model.openItem(e.item) },
+        // A repeating task is ticked as the device ticks it: whichever date is due (it is never done itself).
+        tick = { e -> if (model.editable) model.toggleDone(e.item, !e.done) },
+        pickDay = { model.showCalendar(date = it) },
+        openDay = { model.showCalendar(view = CalendarView.Day, date = it) },
+        // The day and mode as the worker has them: a click right after Today or the arrows uses the new day.
+        new = { model.createOnCalendarDay() },
+        edit = { selected?.let { model.openEventWindow(it.id, model.selectedOccurrence) } },
+        dismissNotice = { model.dismissNotice() },
+    )
+    CalendarPanel(data, actions, editEnabled = selected?.has(Role.EVENT) == true, modifier = Modifier.fillMaxSize())
+}
+
+/** The Calendar's side panel, fed from the model. */
+@Composable
+private fun CalendarSide(model: AppModel) {
+    val data = CalendarSideData(
+        date = model.calendarDate, today = model.today(), marks = model.calendarMarks, tab = model.sideTab,
+        category = model.sideCategory, categories = model.tagNames, query = model.sideQuery, rows = model.sideRows, selected = model.selected?.id,
+        canTick = model.editable,
+    )
+    val actions = CalendarSideActions(
+        pickDay = { model.showCalendar(date = it) },
+        month = { model.showCalendar(date = addMonths(model.calendarDate, it)) },
+        tab = { model.setSide(tab = it) },
+        category = { model.setSide(category = it) },
+        lookUp = { model.setSide(query = it) },
+        select = { model.select(it.id) },
+        // Tasks and contacts open in their own screens until their edit windows come (groups 5 and 6).
+        open = { model.openItem(it.id) },
+        // As the Agenda's box: a repeating task's due date is handled, else done flips.
+        tick = { row -> model.toggleDone(row.id, if (row.repeating) true else !row.done) },
+    )
+    CalendarSidePanel(data, actions, Modifier.fillMaxSize())
+}
+
+/**
+ * The event edit window open on [at]. The draft starts from the event as the
+ * window opened (the baselines); OK saves the fields changed against them
+ * ([AppModel.saveEvent]), and the model closes the window once saved.
+ */
+@Composable
+private fun EventEditWindow(model: AppModel, at: EventWindowAt) {
+    val item = at.item
+    val shown = if (at.occurrence != 0) at.occurrence else item.startDate
+    val base = remember { eventDraftOf(item, shown, at.tags.map { it.name }, at.links.map { it.id }) }
+    EventWindow(
+        base = base,
+        occurrence = at.occurrence,
+        repeatRule = item.repeatRule,
+        timeZone = item.timeZone,
+        tagNames = model.tagNames,
+        linked = at.links,
+        hits = if (model.linkSearch?.forId == item.id) model.linkHits else emptyList(),
+        editable = model.editable,
+        saving = model.eventSaving,
+        saveProblem = model.eventSaveProblem,
+        onSearch = { q, role -> model.searchLinks(item.id, q, role) },
+        onSave = { d, only, then -> model.saveEvent(at, base, d, only, then) },
+        onCancel = { model.closeEventWindow() },
+        onOpen = { model.openItem(it) },
+        onDeleteDate = {
+            model.deleteOccurrence(item.id, at.occurrence)
+            model.closeEventWindow()
+        },
+        onDeleteAll = {
+            model.trashItem(item.id)
+            model.closeEventWindow()
+        },
+    )
+}
 
 /** Milliseconds to just past the next local midnight. */
 private fun msToNextDay(): Long {
@@ -286,7 +385,7 @@ private class FrameActions(
             return
         }
         val item = model.selected ?: return
-        if (item.has(Role.EVENT) && item.repeatRule.isNotEmpty()) model.notice("Use the event's own Delete for a repeating event")
+        if (item.has(Role.EVENT) && item.repeatRule.isNotEmpty()) model.notice("Open the event to delete one date or all dates")
         else model.trashItem(item.id)
     }
 
@@ -351,9 +450,10 @@ private class FrameActions(
         }
     }
 
-    /** Enter or Ctrl+E on a hosted screen: opens the selected item again in its own screen. */
+    /** Enter or Ctrl+E: the Calendar's event in its edit window (on the date picked), else the item in its own screen. */
     fun openSelected() {
-        model.selected?.let { model.openItem(it.id) }
+        val item = model.selected ?: return
+        if (section == Section.Calendar && item.has(Role.EVENT)) model.openEventWindow(item.id, model.selectedOccurrence) else model.openItem(item.id)
     }
 
     /**
@@ -388,7 +488,6 @@ private class FrameActions(
 }
 
 private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: (() -> Unit)?, exit: (() -> Unit)?): List<Menu> {
-    val notYet = "Comes with the new Calendar"
     val inText = "In a text box"
     return listOf(
         Menu(
@@ -415,9 +514,9 @@ private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: 
             "view", "View",
             listOf(
                 MenuEntry("day", "Day", action = { model.show(Section.Calendar); model.showCalendar(view = CalendarView.Day) }),
-                MenuEntry("week", "Week", enabled = false, reason = notYet),
+                MenuEntry("week", "Week", action = { model.show(Section.Calendar); model.showCalendar(view = CalendarView.Week) }),
                 MenuEntry("month", "Month", action = { model.show(Section.Calendar); model.showCalendar(view = CalendarView.Month) }),
-                MenuEntry("year", "Year", enabled = false, reason = notYet),
+                MenuEntry("year", "Year", action = { model.show(Section.Calendar); model.showCalendar(view = CalendarView.Year) }),
                 MenuEntry("details", "Details pane", "Ctrl+D", checked = opts.settings.detailsPanes, separatorBefore = true, action = a::toggleDetails),
                 MenuEntry(
                     "private", if (model.privateShown) "Hide private" else "Show private",
@@ -595,14 +694,11 @@ private fun ItemList(model: AppModel, modifier: Modifier) {
 }
 
 /**
- * The selected item's editor, by its roles: the text (title and Markdown
- * body; a contact's name comes from its name fields), then the event, task
- * and contact fields, and the notebook and tags. Read-only while a sync runs.
- * A repeating event opened on one date first asks which dates a change is
- * for, as the device does, with every field read-only until then. "Only
- * this date" sends changes to the date alone: its own copy is made with the
- * first change and then opened. "All dates" edits the series. The choice
- * holds until the user opens something else.
+ * The selected item's editor in the hosted Notes, Tasks and Contacts
+ * screens, by its roles: the text (title and Markdown body; a contact's name
+ * comes from its name fields), then the task and contact fields, and the
+ * notebook and tags. An item that is also an event offers its event edit
+ * window. Read-only while a sync runs.
  */
 @Composable
 private fun Editor(model: AppModel, modifier: Modifier) {
@@ -612,15 +708,6 @@ private fun Editor(model: AppModel, modifier: Modifier) {
             Label("Select an item", TextRole.Body, LocalSkin.current.colors.faint)
             return@Column
         }
-        val occurrence = model.selectedOccurrence
-        val series = item.has(Role.EVENT) && item.repeatRule.isNotEmpty()
-        /** The date "Only" was chosen for; -1 for All dates; 0 not chosen yet. */
-        var scope by remember(item.id, model.opened) { mutableStateOf(0) }
-        val ask = series && occurrence != 0 && scope == 0
-        // Only for a date the series no longer gives (a sync moved it): nothing may reach the series.
-        val lost = series && scope > 0 && scope != occurrence
-        val only = if (series && scope > 0) scope else 0
-        val canEdit = !ask && !lost
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             model.parentOffer?.let { parent ->
                 FlowRow(verticalArrangement = Arrangement.spacedBy(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -635,35 +722,18 @@ private fun Editor(model: AppModel, modifier: Modifier) {
                     ActionButton("OK", "notice-ok") { model.dismissNotice() }
                 }
             }
-            if (series && occurrence != 0 || lost) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    val text = when {
-                        lost -> "This date is no longer in the series; open the event again"
-                        scope > 0 -> "Changing only ${dayTitle(scope)}"
-                        scope < 0 -> "Changing every date"
-                        else -> "Repeating event. Change:"
-                    }
-                    Box(Modifier.testTag("scope-text")) { Label(text, TextRole.Detail, LocalSkin.current.colors.secondary) }
-                    if (ask) {
-                        ActionButton("Only ${dayTitle(occurrence)}", "scope-only", model.editable) { scope = occurrence }
-                        ActionButton("All dates", "scope-all", model.editable) { scope = -1 }
-                    }
-                }
-            }
-            // Fields that would change the series itself, not this one date.
-            val seriesWide = canEdit && only == 0
             val contactOnly = item.has(Role.CONTACT) && !item.has(Role.NOTE) && !item.has(Role.TASK) && !item.has(Role.EVENT)
-            if (contactOnly) ContactFields(model, item, canEdit)
+            if (contactOnly) ContactFields(model, item, true)
             TextEditor(
-                model, item, canEdit, showTitle = !contactOnly,
-                bodyLabel = if (contactOnly || item.has(Role.EVENT) && !item.has(Role.NOTE)) "Notes" else "", occurrence = only,
+                model, item, true, showTitle = !contactOnly,
+                bodyLabel = if (contactOnly || item.has(Role.EVENT) && !item.has(Role.NOTE)) "Notes" else "",
             )
-            if (item.has(Role.EVENT)) EventFields(model, item, if (occurrence != 0) occurrence else item.startDate, only, canEdit)
-            if (item.has(Role.TASK)) TaskFields(model, item, model.today(), seriesWide)
-            if (item.has(Role.CONTACT) && !contactOnly) ContactFields(model, item, seriesWide)
-            OrganiseFields(model, item, seriesWide)
-            LinksPanel(model, item, seriesWide)
-            DetailsPanel(model, item, seriesWide)
+            if (item.has(Role.EVENT)) ActionButton("Edit event\u2026", "edit-event", model.editable) { model.openEventWindow(item.id) }
+            if (item.has(Role.TASK)) TaskFields(model, item, model.today(), true)
+            if (item.has(Role.CONTACT) && !contactOnly) ContactFields(model, item, true)
+            OrganiseFields(model, item, true)
+            LinksPanel(model, item, true)
+            DetailsPanel(model, item, true)
         }
     }
 }

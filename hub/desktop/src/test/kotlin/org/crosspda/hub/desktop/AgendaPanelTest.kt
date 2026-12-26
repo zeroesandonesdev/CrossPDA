@@ -198,7 +198,7 @@ class AgendaPanelTest {
         onNodeWithTag("status-position").assertTextContains("of", substring = true)
     }
 
-    // A double click opens an event on its day in the Calendar.
+    // A double click opens an event in its edit window, over its day in the Calendar.
     @Test
     fun doubleClickOpensInItsScreen() = runSkikoComposeUiTest(size = A_WINDOW) {
         val model = model()
@@ -209,6 +209,8 @@ class AgendaPanelTest {
         assertEquals(CalendarView.Day, model.calendarView)
         assertEquals(A_TODAY, model.calendarDate)
         assertEquals("Lunch", model.selected?.title)
+        assertEquals("Lunch", model.eventWindow?.item?.title)
+        onNodeWithTag("event-title").assertTextEquals("Lunch")
     }
 
     // Enter (and Ctrl+E) on the picked line opens it: a task in Tasks.

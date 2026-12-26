@@ -34,9 +34,12 @@ build/test`).
 
 ## 4. Calendar (design D6, D10)
 
-- [ ] 4.1 Day view: Go to..., Today, previous and next, all-day row and hour grid with event boxes, two small months with item days marked, Tasks | Contacts side list with category filter and Look up, New event and Edit event, Events / Tasks switch; verify UI tests and the scenario "Picking a day"
-- [ ] 4.2 Week, Month and Year views with click to pick and double-click to open in Day; verify UI tests and the scenario "Year view"
-- [ ] 4.3 Event edit window (fields as D10, repeat with Only this date / All dates, per-field baselines through the existing save calls); verify the existing event editing and repeat tests through the window, and "Cancel keeps the item unchanged" for an event
+- [x] 4.1 Day view: Go to..., Today, previous and next, all-day row and hour grid with event boxes, two small months with item days marked, Tasks | Contacts side list with category filter and Look up, New event and Edit event, Events / Tasks switch; verify UI tests and the scenario "Picking a day"
+  - As built (2026-12-26): `ui/panels/CalendarPanel.kt`, `CalendarSidePanel.kt`, `CalendarSide.kt`; Day is the default view; the old left column left the Calendar (its actions are in the menus). Tasks mode lists tasks untimed (the record format gives tasks no time; items that are both an event and a task stay in that list). Look up text is kept in the model.
+- [x] 4.2 Week, Month and Year views with click to pick and double-click to open in Day; verify UI tests and the scenario "Year view"
+  - As built: Week (7-day hour grid), Month (titles, "+N more"), Year (12 small months, desktop-only). A refresh on 4,950 items plus 50 daily repeats measured about 30 ms in Year view and 5-10 ms in Day after warm-up.
+- [x] 4.3 Event edit window (fields as D10, repeat with Only this date / All dates, per-field baselines through the existing save calls); verify the existing event editing and repeat tests through the window, and "Cancel keeps the item unchanged" for an event
+  - As built: `ui/panels/EventWindow.kt`, `EventEdit.kt`. OK is one edit under the store lock: checks first (deleted event or date, stale series date) write nothing and keep the window open with the reason; a later refusal stops the rest and the error stays. A typed start date keeps the length until the end date is typed; the end date is editable (multi-day events, which the device shows and keeps); time zone shown only. Links are part of the draft (D10): saved on OK, dropped on Cancel, a link change greys out Only this date; removing what a sync already removed counts as done. Opening a linked item with changes asks Save / Discard / Keep editing. Cancel and close are disabled while a save waits for a sync. New linked items are made from the item screens, not from inside the window. The old Tasks/Notes editor shows "Edit event..." instead of event fields.
 
 ## 5. Tasks (design D7, D10)
 

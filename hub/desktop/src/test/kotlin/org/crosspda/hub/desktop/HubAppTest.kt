@@ -95,8 +95,11 @@ class HubAppTest {
         onNodeWithTag("row-Order gravel").assertIsDisplayed()
         assertEquals(setOf("Order gravel", "Measure the path", "Plan the shed"), model.rows.map { it.title }.toSet())
 
-        // The Calendar opens on today's month (the fixture's today is 2027-01-05).
+        // The Calendar opens on today (the fixture's today is 2027-01-05); Month shows its month.
         onNodeWithTag("section-Calendar").performClick()
+        settle(model)
+        onNodeWithTag("cal-title").assertTextEquals("Tue 5 January 2027")
+        onNodeWithTag("cal-view-2").performClick()
         settle(model)
         onNodeWithTag("cal-title").assertTextEquals("January 2027")
         assertEquals(listOf("Builders' merchant"), model.calendarDays.first { it.date == 20270109 }.entries.map { it.title })

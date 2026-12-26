@@ -50,7 +50,7 @@ fun linkedItems(store: PimStore, id: RecordId): List<LinkedRow> {
 }
 
 /** The items [id] is attached to, either way. */
-private fun attachedTo(store: PimStore, id: RecordId): Set<RecordId> =
+fun attachedTo(store: PimStore, id: RecordId): Set<RecordId> =
     store.linksOf(id).filter { it.type == LinkType.Attached }.map { it.other }.toSet()
 
 /** Not trashed, not [id] itself, with a role and not already linked (PimLinks.cpp canLink). */

@@ -251,6 +251,10 @@ start and end, time zone, location, repeat (Only this date / All dates on
 saving a repeating event, as on the device), reminders, category and tags,
 private, links, note tab. Task window: title, done, due date and time,
 priority, repeat, subtask of, category and tags, private, links, note tab.
+Links in an edit window are part of the draft like every other field (group 4
+review, 2026-12-26): added and removed links are saved on OK and dropped on
+Cancel. They belong to the whole item, so on a repeating event a change to
+them offers only All dates, as private and tags do.
 
 ### D11. Frame: menus, toolbar, status bar, shortcuts
 

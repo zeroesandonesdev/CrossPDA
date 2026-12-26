@@ -113,6 +113,12 @@ class DetailsTest {
         settle(model)
     }
 
+    /** A click on a control outside any scrolling part (the event window's buttons). */
+    private fun ComposeUiTest.press(model: AppModel, tag: String) {
+        onNodeWithTag(tag).performClick()
+        settle(model)
+    }
+
     private fun ComposeUiTest.open(model: AppModel, section: Section, title: String) {
         click(model, "section-${section.name}")
         click(model, "row-$title")
@@ -315,15 +321,17 @@ class DetailsTest {
         show(model)
         click(model, "section-Calendar")
         val merchant = id("Builders' merchant") // Saturday 2027-01-09
-        model.selectEntry(merchant, 20270109)
+        model.openEventWindow(merchant)
         settle(model)
         click(model, "weekday-Sat")
+        press(model, "event-window-ok")
         assertEquals("FREQ=WEEKLY", store.item(merchant)!!.repeatRule) // every Saturday, as the device writes it
         assertEquals(20270109, store.item(merchant)!!.startDate)
-        model.selectEntry(merchant, 20270109)
+        model.openEventWindow(merchant, 20270109)
         settle(model)
-        click(model, "scope-all")
         click(model, "weekday-Mon")
+        press(model, "event-window-ok")
+        press(model, "scope-all") // repeat belongs to every date
         assertEquals("FREQ=WEEKLY;BYDAY=MO,SA", store.item(merchant)!!.repeatRule)
     }
 
@@ -542,9 +550,10 @@ class DetailsTest {
         show(model)
         click(model, "section-Calendar")
         val merchant = id("Builders' merchant")
-        model.selectEntry(merchant, 20270109)
+        model.openEventWindow(merchant)
         settle(model)
         click(model, "private")
+        press(model, "event-window-ok")
         assertTrue(store.item(merchant)!!.isPrivate)
         assertEquals(merchant, model.selected?.id)
         assertTrue(model.calendarDays.flatMap { it.entries }.none { it.item == merchant })
@@ -637,17 +646,31 @@ class DetailsTest {
     }
 
     @Test
-    fun detailsAndLinksWaitForTheDatesChoiceOfARepeatingEvent() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+    fun privateAndLinksOfARepeatingEventAreForEveryDate() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         val series = Item(title = "Choir", roles = Role.EVENT).also { startEvent(it, 20270105, 19 * 60); it.repeatRule = "FREQ=WEEKLY" }
         assertTrue(store.createItem(series))
         show(model)
         click(model, "section-Calendar")
-        model.selectEntry(series.id, 20270112)
+        model.openEventWindow(series.id, 20270112)
         settle(model)
-        for (tag in listOf("private", "link-existing", "link-new-Note")) node(tag).assertIsNotEnabled()
-        click(model, "scope-all")
+        // Private belongs to every date: OK asks, and Only this date isn't offered.
         click(model, "private")
+        press(model, "event-window-ok")
+        assertFalse(store.item(series.id)!!.isPrivate)
+        onNodeWithTag("scope-only").assertIsNotEnabled()
+        press(model, "scope-all")
         assertTrue(store.item(series.id)!!.isPrivate)
+        // Links belong to the series too: part of the draft, saved on OK for every date.
+        model.openEventWindow(series.id, 20270112)
+        settle(model)
+        press(model, "event-page-2")
+        click(model, "link-existing")
+        click(model, "hit-Fence posts")
+        assertFalse(attached(series.id, id("Fence posts")))
+        press(model, "event-window-ok")
+        onNodeWithTag("scope-only").assertIsNotEnabled()
+        press(model, "scope-all")
+        assertTrue(attached(series.id, id("Fence posts")))
     }
 }

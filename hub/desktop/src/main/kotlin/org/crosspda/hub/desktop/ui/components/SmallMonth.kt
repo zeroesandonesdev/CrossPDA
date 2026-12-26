@@ -36,7 +36,8 @@ fun monthGrid(month: YearMonth): List<LocalDate> {
 
 /**
  * The small month for [month], tagged [tag]; days are tagged "[tag]-<yyyy-mm-dd>".
- * [onMonth] gets -1 or +1 from the arrows; null hides them.
+ * [onMonth] gets -1 or +1 from the arrows; null hides them. A double click
+ * on a day calls [onOpen] after [onPick].
  */
 @Composable
 fun SmallMonth(
@@ -47,6 +48,7 @@ fun SmallMonth(
     tag: String,
     onPick: (LocalDate) -> Unit,
     onMonth: ((Int) -> Unit)? = null,
+    onOpen: (LocalDate) -> Unit = {},
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -79,7 +81,7 @@ fun SmallMonth(
                     }
                     Box(
                         Modifier.weight(1f).background(if (isSelected) c.accent else Color.Transparent, RoundedCornerShape(skin.metrics.cornerSmallDp))
-                            .clickable { onPick(day) }.padding(vertical = skin.metrics.xsDp).testTag("$tag-$day"),
+                            .clicks({ onPick(day) }, { onOpen(day) }).padding(vertical = skin.metrics.xsDp).testTag("$tag-$day"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Label("${day.dayOfMonth}", TextRole.Small, color, bold = day in marked || day == today)
