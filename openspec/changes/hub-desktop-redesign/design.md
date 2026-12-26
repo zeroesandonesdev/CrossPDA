@@ -1,0 +1,448 @@
+# Design: hub-desktop-redesign
+
+Owner decisions of 2026-12-26, taken screen by screen in an OpenSpec explore
+session after the owner sent three Palm Desktop screenshots (a day view with
+small months and an Address / To Do side list, a tabbed New Address window, a
+To Do table with a details pane). Each decision below names the owner's
+choice; the options offered are listed where they matter. Items marked
+*(default, owner to review)* were drafted afterwards with the defaults stated
+and can change without changing the approach. Motivation and scope:
+`proposal.md`; requirements: `specs/hub-app/spec.md` and
+`specs/pim-sync/spec.md`.
+
+## Context
+
+- **The desktop app today** (`hub/desktop`, hub-sync groups 9-10): a sidebar
+  (Notes, Tasks, Calendar, Contacts, Sync), list and editor panes, Compose
+  Multiplatform 1.13, light and dark from the system. Colours already sit in
+  one place (`LocalPalette` in `AppWindow.kt`); sizes, fonts, spacing and
+  layouts are written inside each screen. Store work runs on `AppModel`'s
+  worker under the server's `storeLock`; saves send typed fields with
+  per-field baselines (hub-sync 9.2), so a sync never loses typed text.
+- **Sync today** (`docs/pim-sync-protocol.md`): the device is the TLS-PSK
+  client and starts every session; the hub listens (TCP 47321, UDP discovery
+  47320). The hub takes its one-session lock and runs every Hello check when
+  Hello arrives (`HubSync.hello`: D10 copy ID, D16 "looks copied", Inbox
+  adoption). Keepalive every 10 s while busy, idle close after 30 s.
+- **The device during a sync** (hub-sync D12): the sync worker owns the store
+  (`PimService::holdForSync`), the Sync screen is the only screen, the loop
+  task's alarm check, learned-word saves and wake planning skip the store.
+  `PimStore` is not safe for two tasks at once.
+- **Device limits** (X4 Pro, ESP32-S3): a TLS session holds about 40 KB of
+  internal heap (`PimSyncJob.cpp` logs it after the handshake); the reader
+  needs internal heap too. Flash: `x4pro` is 6,261,582 B, 95,410 B under the
+  97% limit. USB power is visible through `HalGPIO::isUsbConnected()` and
+  `wasUsbStateChanged()` (`lib/hal/HalGPIO.h`). The battery percentage comes
+  from `HalPowerManager`.
+- **Device Agenda** (pim-apps-ui D40, 24.4, 24.5): one continuous timeline of
+  days around now; entries are alarms, timed tasks, events, birthdays and
+  anniversaries, notes and contacts at their create or edit time, books read
+  (`/CrossPDA/reading.log`), today's floating tasks at the current time, and a
+  weather line. Reach and category filters live in settings area 3. Only
+  settings areas 1 and 13 sync (hub-sync D13); alarms are area 2.
+
+## Goals / Non-Goals
+
+**Goals:**
+- One window that reads like a classic desktop organiser, on today's styling.
+- Any later change of look or arrangement touches one layer only.
+- A sync the user can start from the desktop, and automatic sync whose cost
+  the user chooses knowingly.
+- Sync safety exactly as in hub-sync: no typed text lost, per-field merge
+  unchanged.
+
+**Non-Goals:**
+- No record-format or merge changes; no new fields (Palm's name prefix,
+  middle name, suffix, photo, second address, instant messaging, web address,
+  Expense and Install are left out).
+- Skin files do not change layouts.
+- No hub-to-device connection: the device always connects.
+- No timer wakes from deep sleep for sync: an asleep device does nothing.
+- No change to device screens other than Sync and its settings.
+
+## Decisions
+
+### D1. Start screen: the Agenda, with a setting
+
+Owner: the app opens on the desktop equivalent of the device's Agenda timeline
+by default; **Tools > Options > Start in** offers Agenda, Calendar, Contacts,
+Tasks, Notes. Desktop-only setting (the device chooses its own start through
+its Home button mapping). Offered: Calendar Day (Palm's start), last used
+app, Notes (today's start).
+
+**Icon bar** order follows the device's app strip: Agenda, Calendar,
+Contacts, Tasks, Notes; below a gap, Sync, with a badge while a device is
+waiting or connected live.
+
+### D2. The Agenda: one scrolling timeline
+
+Owner: **one panel for now** (offered: timeline plus Palm's side panel;
+device-style pages). A full-width timeline that scrolls continuously through
+the reach's days and opens with now in view; **[<] / Now / [>]** jump a day,
+like the device's arrows. Each day starts with a date line; rows show time,
+an icon for the kind, the title and a short detail (events: time range and
+place; tasks: category and priority); private items show a lock and are
+hidden when private items are hidden; today's undated tasks sit under the
+"now" line, as on the device; past days are muted.
+
+Entries are the device's, from the synced store: events, birthdays and
+anniversaries, timed tasks, today's floating tasks, notes and contacts at
+their create or edit time. **Device-only, not shown:** clock alarms (settings
+area 2, not synced), books read (the card's `reading.log`), the weather line
+(until hub-sync group 14 brings weather from the hub). **Reach** (days back and
+forward) and **category filters** are desktop settings (Options > Agenda),
+because area 3 does not sync. The side panel can be added later as a
+one-line layout change (D4).
+
+### D3. Rows: single click selects, double-click opens
+
+Owner (my recommendation accepted): everywhere a list or timeline shows
+items, a single click selects (the status bar shows the item's details;
+Delete, Copy and the right-click menu act on it), double-click or Enter opens
+(an edit window for events, tasks and contacts; the Notes screen for a note),
+and a task's checkbox ticks it off at once. Offered: single click opens, as on
+the touch screen; rejected because a mouse opens things by accident and a row
+could not be selected without opening it.
+
+### D4. The interface is built in layers
+
+Owner: the app must be easy to modify and reskin later. Five layers, each
+using only the ones below it:
+
+```
+SKIN        colours (light/dark), fonts, text sizes, spacing, corners,
+            row height, icon set
+COMPONENTS  icon bar, toolbar, status bar, table, timeline row, small
+            month, edit window, tabs, buttons, alphabet strip
+PANELS      Agenda timeline, small months, side list, task table, contact
+            table, notebook tree, note list, note pane, sync log, ...
+            (each stands alone and gets its data and actions passed in)
+LAYOUTS     a screen is an arrangement of panels, written in one place
+            (Agenda = [timeline]; later [timeline | months + side list])
+MODEL       AppModel, store, sync (unchanged)
+```
+
+Components read sizes and colours only from the skin; panels and layouts
+contain no colours, font sizes or fixed sizes. A source test fails if a
+colour or a text size literal appears outside the skin and components
+packages. Packages: `ui/skin`, `ui/components`, `ui/panels`, `ui/layouts`;
+`AppModel` stays the model.
+
+**Why:** a new look edits the skin; adding the Agenda's side panel edits one
+layout line; moving the icon bar touches one component. Without the rule,
+each later change would go through every screen.
+
+### D5. Skins: built-in skins and user skin files, look only
+
+Owner: **both** (offered: in code only; files only), and skin files change
+the **look only** (offered: look and layout).
+
+- **Built-in skins** in code: Light and Dark, and "System" following the OS
+  setting as now. Type-checked; always available.
+- **User skin files:** `<skins>/<name>/skin.json` with optional SVG icons and
+  font files beside it; `<skins>` is `%APPDATA%\CrossPDA\skins` on Windows
+  and `skins/` under the store folder elsewhere. Picked in **Tools > Options
+  > Skin**. A file names a built-in **base** and lists only what it changes
+  (colours by role, font family and sizes, spacing, corner radius, row
+  height, icon files by icon name); everything else comes from the base.
+  Unknown keys are ignored; a bad value falls back to the base's for that key;
+  an unreadable or missing file falls back to the base skin with a notice in
+  the status bar, so the app always opens. Skins are read at start and when
+  picked; no live reload.
+- **Why look only:** a bad file can make the app look wrong but cannot break
+  how it works; panels never need to cope with an arrangement a file
+  invents. Layouts stay one place in code (D4), so moving them into files
+  later is contained.
+- The skin format is documented in `hub/README.md` with a sample skin.
+
+### D6. Calendar: hour grid with the side panel
+
+Owner: **A** (hour grid plus side panel; offered B, hour grid only).
+
+- **Day:** Go to... (date picker), Today, previous and next day; an all-day row
+  (all-day events, birthdays, anniversaries) over an hour grid with event
+  boxes (title, time, place); on the right two small months (the shown month
+  and the next; days with items in bold; a click shows that day) and below
+  them a **Tasks | Contacts** list with a category filter and Look up. Tasks:
+  due on the shown day plus overdue. Contacts: all, filtered by Look up. New
+  event and Edit event buttons.
+- **Week, Month, Year** tabs along the bottom; Year (twelve small months,
+  days with items marked) is desktop-only. In Week, Month and Year a click
+  picks a day and a double-click opens it in Day. *(default, owner to review)*
+  Week: seven hour-grid columns with the all-day row; Month: a grid of days
+  with titles and "+N more"; Year: as above.
+- The device's **Events / Tasks switch** stays: in Tasks the grid shows tasks
+  by due day (timed tasks at their time, the rest in the all-day row).
+
+### D7. Tasks: table and an optional details pane
+
+Owner: the details pane is **on by default and the user can turn it off**
+(Hide details, View > Details pane; remembered).
+
+Table columns: done, priority (1-5), title, due, category, private lock;
+subtasks indented under their parent and collapsible. Category filter, the
+device's Show filter, Sort by (priority then due, due then priority, title,
+manual order) and column-header sorting. Right-click: Cut, Copy, Paste,
+Delete, New task, New subtask, Edit, Change category, Mark done; on several
+selected rows where it makes sense. The details pane shows dates, repeat,
+tags, linked items and the start of the note.
+
+### D8. Contacts: sortable table, alphabet strip, optional pane
+
+Owner: column sorting and an alphabet strip on the right were the owner's own
+additions.
+
+- Table: Name ("Last, First"), Primary (the first phone, else the first
+  email, with its label), Category. Header click sorts and a second click
+  reverses; an arrow marks the sorted column. Name sorts by last name.
+- **Alphabet strip** on the table's right edge: A-Z and # (digits and
+  symbols); letters with no contact are greyed; when the window is too short
+  for 27 letters it shows groups (ABC, DEF, ...). A click jumps to the first
+  listed contact starting with that letter or group, within what the
+  category filter and Look up leave; when another column is sorted, it
+  switches back to the name sort first.
+- **Type to jump** when the table has focus ("sh" goes to Shah), as Windows
+  lists do.
+- Details pane as for Tasks (on by default, can be turned off).
+- **Edit window** (as in the mock-up): Name (first, last, company, job
+  title); Contact info (phone and email rows with label and value; the
+  radio marks the primary row, which moves it to the top, because the record
+  format has no primary marker and the device treats the first phone as
+  primary); tabs Address (one address), Dates (birthday, anniversary), Custom
+  (the four store-wide labels), Note; on the side Category, Tags..., Private,
+  Links...; buttons OK, Cancel, New, Delete.
+
+### D9. Notes: three columns, View and Edit
+
+Owner: **three columns** — notebooks on the left, the note list in the
+middle, the note on the right — and the note can be shown **rendered**.
+Notes **open in Edit by default** (owner; my recommendation was View).
+
+- **Notebook tree:** All notes on top, then the store's notebooks nested as on
+  the device; expand and collapse; right-click New notebook, New notebook
+  inside, Rename, Move, Delete; dragging notes onto a notebook moves them.
+  Selecting a notebook lists its notes and its sub-notebooks' notes.
+- **Note list:** title, changed, category; header sorting; Look up within
+  the selected notebook; the custom order (Move up / Move down, drag) as
+  hub-sync 9.2 keeps it.
+- **Note pane** with a **View | Edit** switch (and Ctrl+E). Edit is today's
+  editor (plain Markdown with light styling and the Bold / Heading / List /
+  Checkbox toolbar). View renders the Markdown the device writes: bold,
+  italic, headings, bullet and numbered lists, checkboxes, links, attachment
+  links as named links; unknown Markdown is shown as text. Checkboxes can be
+  ticked in View and save at once through the same per-field save as Edit
+  (only the changed line's state changes in the body). Double-clicking text
+  in View switches to Edit.
+- No alphabet strip in Notes (Contacts only).
+
+### D10. Edit windows for events, tasks and contacts
+
+Events, tasks and contacts open in an **edit window** with OK and Cancel;
+notes edit in place (long writing; hub-sync spec *Long writing is comfortable
+on the desktop*). Sync safety is unchanged: the window takes each field's
+baseline when it opens; OK saves only the fields changed against those
+baselines through the existing save calls, so short fields stay newest-wins
+and a body changed by a sync meanwhile keeps the synced text with the typed
+text in a conflict note (hub-sync D7). A sync never waits for an open window
+and the window does not reload under the user. Closing with changes asks
+Save or Discard. An item deleted by a sync while open is handled as the
+editors do now. *(default, owner to review)* Event window: title, all day,
+start and end, time zone, location, repeat (Only this date / All dates on
+saving a repeating event, as on the device), reminders, category and tags,
+private, links, note tab. Task window: title, done, due date and time,
+priority, repeat, subtask of, category and tags, private, links, note tab.
+
+### D11. Frame: menus, toolbar, status bar, shortcuts
+
+- **Menus:** File (New, Back up..., Restore..., Exit); Edit (Cut, Copy, Paste,
+  Delete, Select all, Find...); View (Day, Week, Month, Year in Calendar;
+  Details pane; Show / Hide private items); Tools (PIN..., Notebooks...,
+  Options...); Sync (Sync now, Pair a device..., Sync page); Help (About,
+  Firewall note).
+- **Toolbar:** New, Delete, Cut, Copy, Paste, Find, private on/off; on the
+  right Sync now with the waiting device's name, greyed with a hint when none
+  waits.
+- **Status bar:** state (Ready, Saved, "Syncing with X4 Pro: 120 of 300",
+  errors), the selected item's details, "3 of 41" for lists, the waiting or
+  live device or the last sync time, today's date.
+- *(default, owner to review)* **Shortcuts:** Ctrl+1-5 Agenda, Calendar,
+  Contacts, Tasks, Notes; Ctrl+6 Sync page; Ctrl+N new; Enter open; Ctrl+E
+  edit (the View | Edit switch in Notes); Delete; Ctrl+F find; Ctrl+T today
+  or now; Alt+Left / Alt+Right previous and next day; Ctrl+D details pane;
+  F9 Sync now.
+- *(default, owner to review)* **Options window:** General (Start in, Skin,
+  details panes); Agenda (reach back and forward 0-7 days, categories);
+  Sync (Sync automatically). Stored in `options.json` in the store folder,
+  desktop-only.
+
+### D12. Sync page and sync log
+
+Owner: a sync log, as Palm Desktop's HotSync log.
+
+- Paired devices with state (Waiting, Live, Syncing, Not connected), last
+  result, a Sync now button each, Remove; Pair a device...; a progress bar
+  while a sync runs (editing goes on; edits during a session are queued and
+  saved after it, hub-sync D12). Backup and Restore move here and stay in the
+  File menu.
+- **Sync log:** the last 100 syncs, desktop-only (`sync-log.json` in the
+  store folder): date, device, how it started (device, Sync now, automatic),
+  sent, received, conflicts, and any error in plain words. A click lists the
+  conflict notes that sync made (the hub records their IDs when it creates
+  them); a double-click opens one.
+
+### D13. Sync now: the device waits, the desktop says Go
+
+Owner: the desktop's Sync now syncs **a paired device that is waiting**; on
+the device Sync > **Wait for computer**. Offered: the device syncing itself on
+a timer (then rejected; automatic sync, D14, came later as user options).
+
+1. Wait for computer joins Wi-Fi, finds the chosen desktop as Sync does,
+   opens the normal TLS-PSK session and sends **Wait** (`0x09`, device to
+   hub) instead of Hello.
+2. The hub keeps the connection as **waiting**. It is not a session: it takes
+   neither the one-session lock nor the store lock, queues no desktop edits,
+   and other devices may sync meanwhile. Both sides send Keepalive every 10 s
+   and close after 30 s of silence.
+3. **Go** (`0x0A`, hub to device) asks the device to start: it answers with
+   its normal Hello, built at that moment, and the session runs exactly as a
+   device-started one (Abort 1 if another session runs). While waiting the
+   device may also send Hello on its own (D14). A Go that arrives after the
+   device sent Hello is ignored.
+4. After the session the device opens a new connection and waits again. Back,
+   Cancel or the device's sleep timer ends waiting: Abort 7, then close. A hub
+   that closes just closes; the device shows "Desktop not reachable" and
+   retries every 30 s.
+5. One waiting connection per pairing; a new Wait replaces the old one. Only
+   paired devices get past TLS, so the number is bounded.
+
+**Why separate Wait and Go instead of a flag in Hello** (the first draft):
+the hub takes the session lock and runs every Hello check when Hello arrives.
+A Hello held for minutes would either hold that lock the whole time,
+blocking other devices and queuing desktop edits, or move the checks to Sync
+now time on a vector minutes old. With Wait and Go, Hello and everything after
+it stay unchanged and the hub's waiting code never touches the store. An old
+hub answers Wait with Abort 8 (unexpected message), which the device shows as
+"Update the desktop app". The protocol version stays 1: Wait and Go are new
+optional messages.
+
+**Rejected:** a hub-to-device UDP nudge (the device would have to listen;
+WSL2 cannot receive from the LAN and the emulator at `127.0.0.1` would miss
+it; it would need its own authentication); the device polling the hub by UDP
+(its own HMAC, and still a new TLS session per sync).
+
+### D14. Automatic sync: four user options with warnings
+
+Owner: all of these are **user options**, each with an appropriate warning
+(offered as three levels, of which the owner took all, plus Off). Device:
+**Settings > Sync > Automatic sync**.
+
+| Option | Behaviour | Warning when chosen |
+| --- | --- | --- |
+| Off (default) | Sync, or Wait for computer, by hand | — |
+| When plugged in | Live while on USB power; nothing on battery | "Syncs only while charging." |
+| Plugged in + on battery | Live on USB power; on battery, a sync every 15, 30 or 60 minutes while awake, a few seconds after an edit, and on waking | "Uses some battery: about X% a day at 30 minutes." (X measured on the X4 Pro, task 12) |
+| Always live | Live whenever the device is awake, on battery too | "Keeps Wi-Fi on while the device is awake. The battery may last about a day instead of weeks." |
+
+The warning shows once, when the option is chosen, with OK and Cancel; the
+current mode is shown on the Sync screen. **Desktop:** Options > Sync > **Sync
+automatically**, on by default (it costs nothing unless a device is
+connected).
+
+**Mechanism.**
+- **Live** means a background Wait connection (D13) held by the sync worker
+  while the device is awake, without the Sync screen. The desktop sends Go
+  about 5 seconds after its last change (it debounces store changes; Sync
+  automatically on); the device sends Hello itself about 5 seconds after its
+  own last edit. Either way a normal session runs, then the device waits
+  again.
+- **On battery with an interval:** no held connection. The worker joins
+  Wi-Fi, syncs, and drops Wi-Fi every N minutes while awake, a few seconds
+  after an edit, and once after waking from sleep.
+- **USB power:** the mode follows `HalGPIO::isUsbConnected()` and its
+  change edge. *(default, owner to review)* While plugged in with a live mode,
+  the sleep timer does not put the device into deep sleep (deep sleep would
+  drop Wi-Fi); the power button still sleeps it and ends the connection.
+  On battery the sleep timer works as now, and sleeping ends any connection;
+  an asleep device does nothing (no timer wakes).
+- **Pauses** (all modes; owner may change): while a **book is open** the live
+  connection closes and comes back when the book is closed, because the
+  reader needs the internal heap the TLS session holds; while a News or
+  weather refresh runs it waits (one TLS session at a time, the existing
+  radio-owner guard); if internal heap after the handshake is below the
+  sync job's guard, the connection is not kept and the next trigger tries
+  again.
+- **Background syncs allow edits** (revises hub-sync D12 for these syncs):
+  see D15. A sync the user starts on the Sync screen keeps its progress
+  screen and blocks edits as now.
+
+**Why this shape:** the device stays the connecting side (works over every
+path, D13); the cost is chosen by the user knowingly; reading, the device's
+main job, is protected.
+
+### D15. Sharing the device store with a background sync
+
+A background session runs on the sync worker while the user goes on using
+organiser screens on the loop task, and `PimStore` is not safe for two tasks.
+Chosen: **a store lock**. The worker takes it for each step that touches the
+store (building an outgoing batch, applying a received batch, the ID-list
+deletions, saving the vectors) and releases it between steps; the loop task
+takes it for every store call (reads for drawing and saves). An edit or a
+redraw waits at most one step: a batch is at most 64 KB, expected to take
+well under a second on the card (not yet measured on the X4 Pro; task 11.1
+measures it). The one-entry exception (up to 1 MiB, protocol *Timing*) can
+take longer; the spike decides whether such a batch is applied in parts. `holdForSync` stays for the foreground Sync screen.
+
+**Rejected:** queuing device edits until the session ends, as the desktop
+does (the loop task still reads the store while the worker writes it:
+drawing would race the index updates); a copy of the store for drawing
+(RAM). **Risk:** this is the riskiest piece of the change (every loop-task
+store call site); task 11.1 is a spike that adds the lock, measures the
+waits, and stops for a decision if a step blocks the screen noticeably.
+
+### D16. Branding
+
+Layout inspiration only: CrossPDA's own names (Agenda, Calendar, Contacts,
+Tasks, Notes, Sync), its own icons (drawn for the app, SVG), colours and app
+icon. No Palm names, artwork, icons or trade dress.
+
+## Risks / Trade-offs
+
+- [The store lock on the device touches every store call] → spike first
+  (11.1) with measurements; automatic sync is built only after it.
+- [Background TLS memory competes with organiser screens] → heap guard after
+  the handshake; the connection closes for books, News and weather; no
+  connection when memory is short.
+- [Battery drain surprises the user] → Off by default; a warning for each
+  option; the battery figure is measured on the X4 Pro, not guessed; the
+  mode shown on the Sync screen.
+- [Staying awake while plugged in changes sleep behaviour] → only in live
+  modes and only on USB power; the power button still sleeps.
+- [A user skin makes text unreadable] → the base skin fills gaps; bad values
+  fall back per key; Options always offers the built-in skins.
+- [Rewriting most screens risks the sync-safety rules of hub-sync 9.2-9.6] →
+  panels reuse the existing save calls and baselines; the existing editing,
+  conflict and privacy tests keep passing at every task.
+- [Desktop pushes a half-typed edit] → the 5 s debounce counts from the last
+  saved change; the editors save as they do now, and per-field merge keeps
+  both sides' typing safe.
+- Flash on `x4pro`: estimated 2-4 KB for Wait for computer and 8-14 KB for
+  automatic sync (worker loop, triggers, store lock, settings, warnings,
+  strings), so 10-18 KB of the 95,410 B left; measured per task.
+
+## Migration Plan
+
+- Desktop: screens are replaced one task at a time on the new layers; the
+  app stays usable after each. New desktop files (`options.json`,
+  `sync-log.json`, `skins/`) start empty; no store change. Rolling back is
+  installing the previous MSI.
+- Device: Automatic sync defaults to Off, so a firmware update changes
+  nothing until the user chooses a mode. A device with the feature talking to
+  an old desktop app gets "Update the desktop app" for Wait; plain Sync still
+  works both ways.
+
+## Open Questions
+
+- Exact colours, fonts and spacing of the built-in skins: settled in task
+  1.2 against the mock-up; they do not change the structure.
+- The battery figure the "Plugged in + on battery" warning quotes: measured
+  in task 12.1.
