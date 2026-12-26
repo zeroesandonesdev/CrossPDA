@@ -109,7 +109,9 @@ class HubAppTest {
         settle(model)
         onNodeWithTag("row-Sam Field").performClick()
         settle(model)
-        onNodeWithTag("phone-0").assertTextEquals("+44 20 7946 0000")
+        // The details pane shows the picked contact (its edit window opens with a double click).
+        onNodeWithTag("contact-details-title").assertTextEquals("Sam Field")
+        onNodeWithText("+44 20 7946 0000").assertIsDisplayed()
 
         onNodeWithTag("section-Sync").performClick()
         settle(model)

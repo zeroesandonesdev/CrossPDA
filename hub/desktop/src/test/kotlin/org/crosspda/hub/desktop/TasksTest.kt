@@ -1,0 +1,641 @@
+package org.crosspda.hub.desktop
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ClipboardManager
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performMultiModalInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.rightClick
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.text.AnnotatedString
+import org.crosspda.hub.desktop.ui.components.SortState
+import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.store.Item
+import org.crosspda.hub.store.JvmFiles
+import org.crosspda.hub.store.LabelledText
+import org.crosspda.hub.store.Log
+import org.crosspda.hub.store.PimStore
+import org.crosspda.hub.store.RecordId
+import org.crosspda.hub.store.Role
+import org.crosspda.hub.store.SecureRandomSource
+import org.crosspda.hub.store.SyncFile
+import org.crosspda.hub.store.WallClock
+import org.crosspda.hub.sync.HubSync
+import java.io.File
+import java.nio.file.Files
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+private val TASK_FIXTURES = File(System.getProperty("pimFixtures") ?: "../../test/pim_fixtures")
+
+private class TaskClock(var now: Long = 1_798_804_800_000) : WallClock {
+    override fun nowMs() = now
+}
+
+private const val T_TODAY = 20270105
+
+/** The app window's size (Main.kt: 1100 x 720 dp, at density 1 here). */
+private val T_WINDOW = Size(1100f, 720f)
+
+/**
+ * The Tasks table, its details pane and the task edit window (redesign
+ * group 5, design D7 and D10), with the `basic` fixture: Order gravel
+ * (tagged garden, with the subtask Measure the path) and Plan the shed.
+ */
+@OptIn(ExperimentalTestApi::class)
+class TasksTest {
+    private val folders = ArrayList<File>()
+    private val models = ArrayList<AppModel>()
+    private val closing = ArrayList<AutoCloseable>()
+    private lateinit var dir: File
+    private lateinit var store: PimStore
+    private lateinit var sync: HubSync
+    private val clock = TaskClock()
+
+    @AfterTest
+    fun cleanUp() {
+        models.forEach { it.close() }
+        closing.forEach { it.close() }
+        folders.forEach { it.deleteRecursively() }
+    }
+
+    private fun model(): AppModel {
+        dir = Files.createTempDirectory("hub-tasks").toFile().also { folders += it }
+        TASK_FIXTURES.resolve("logs/basic.log").copyTo(File(dir, "records-1.log"))
+        store = PimStore(JvmFiles(), clock, SecureRandomSource, dir.path).also {
+            assertNotEquals(Log.OpenStatus.Failed, it.open().log.status)
+        }
+        val peers = SyncFile(JvmFiles(), dir.path, store.clock) { store.copyId }
+        assertTrue(peers.open())
+        sync = HubSync(store, peers) { T_TODAY }
+        return AppModel(store, Any(), sync, today = { T_TODAY }, nowMs = { clock.now }).also { models += it }
+    }
+
+    private fun id(title: String): RecordId = store.itemsWithRole(0xFF, PimStore.Hidden.Include).first { store.item(it)!!.title == title }
+
+    private fun task(title: String, due: Int? = null, category: String = "", done: Boolean = false, rule: String = "", handled: Int? = null): RecordId {
+        val t = Item(title = title, roles = Role.TASK, dueDate = due, repeatRule = rule, lastHandled = handled)
+        if (done) org.crosspda.hub.store.setDone(t, true, clock.now)
+        assertTrue(store.createItem(t))
+        if (category.isNotEmpty()) assertTrue(store.tagItem(t.id, category))
+        return t.id
+    }
+
+    private fun ComposeUiTest.settle(model: AppModel) {
+        repeat(2) {
+            model.awaitIdle()
+            waitForIdle()
+        }
+    }
+
+    private fun ComposeUiTest.press(model: AppModel, tag: String) {
+        onNodeWithTag(tag).performClick()
+        settle(model)
+    }
+
+    private fun ComposeUiTest.tasks(model: AppModel, clipboard: ClipboardManager? = null, options: AppOptions? = null) {
+        setContent {
+            HubTheme {
+                if (clipboard != null) CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubApp(model, options = options) {} }
+                else HubApp(model, options = options) {}
+            }
+        }
+        settle(model)
+        press(model, "section-Tasks")
+    }
+
+    /** Ctrl+click: adds the row to the selection. */
+    private fun ComposeUiTest.ctrlClick(model: AppModel, id: RecordId) {
+        onNodeWithTag("tasks-row-$id").performMultiModalInput { key { keyDown(Key.CtrlLeft) }; mouse { click() }; key { keyUp(Key.CtrlLeft) } }
+        settle(model)
+    }
+
+    private fun ComposeUiTest.menu(model: AppModel, title: String, entry: String) {
+        onNodeWithTag("row-$title").performMouseInput { rightClick() }
+        waitForIdle()
+        press(model, "tasks-menu-$entry")
+    }
+
+    private fun ComposeUiTest.openTask(model: AppModel, title: String) {
+        onNodeWithTag("row-$title").performMouseInput { doubleClick() }
+        settle(model)
+        onNodeWithTag("task-window").assertIsDisplayed()
+    }
+
+    private fun tagNames(id: RecordId) = store.tagsOf(id).map { store.tag(it)!!.name }.sorted()
+
+    private class Board : ClipboardManager {
+        var text: String? = null
+        override fun getText() = text?.let { AnnotatedString(it) }
+        override fun setText(annotatedString: AnnotatedString) {
+            text = annotatedString.text
+        }
+    }
+
+    // --- The rows (PimList.cpp taskRows) ---
+
+    @Test
+    fun rowsFollowTheDevicesShowRangeAndCategory() {
+        model()
+        val gravel = id("Order gravel")
+        val path = id("Measure the path")
+        val shed = id("Plan the shed")
+        // Tuesdays from 2026-12-22; the 29th was missed, today (5 January) is next.
+        val bins = task("Bins", due = 20261222, rule = "FREQ=WEEKLY;BYDAY=TU", handled = 20261222)
+        val old = task("Old", done = true)
+        val far = task("Far", due = 20270401)
+        fun keys(view: TaskView) = taskLines(store, view, T_TODAY).map { it.key }
+
+        val open = taskLines(store, TaskView(), T_TODAY)
+        assertTrue(old !in open.map { it.id })
+        // The missed row and the next row, the next waiting on the missed one.
+        val binRows = open.filter { it.id == bins }
+        assertEquals(listOf(20261229, 20270105), binRows.map { it.due })
+        assertEquals(listOf(true, false), binRows.map { it.missed })
+        assertEquals(listOf(true, false), binRows.map { it.tickable })
+        // The subtask follows its parent, one level in.
+        val g = open.indexOfFirst { it.id == gravel }
+        assertEquals(path, open[g + 1].id)
+        assertEquals(1, open[g + 1].depth)
+
+        assertTrue(old.toString() in keys(TaskView(show = TaskShow.All)))
+        assertEquals(listOf(old.toString()), keys(TaskView(show = TaskShow.Completed)))
+        assertFalse(far.toString() in keys(TaskView(range = TaskRange.Next30Days)))
+        assertTrue(shed.toString() in keys(TaskView(range = TaskRange.Next30Days))) // no due date: always in
+        // The category is the topmost parent's: the untagged subtask stays with Order gravel.
+        assertEquals(setOf(gravel, path), taskLines(store, TaskView(category = CategoryFilter.Named("garden")), T_TODAY).map { it.id }.toSet())
+        assertFalse(gravel in taskLines(store, TaskView(category = CategoryFilter.None), T_TODAY).map { it.id })
+        // Title order, and a header sort on top of it; subtasks stay under their parent.
+        val byTitle = taskLines(store, TaskView(order = TaskOrder.Title), T_TODAY).filter { it.depth == 0 }.map { it.title }
+        assertEquals(byTitle.sortedBy { it.lowercase() }, byTitle)
+        val byDueDown = taskLines(store, TaskView(header = TaskHeaderSort(TaskColumn.Due, ascending = false)), T_TODAY)
+        assertEquals(far, byDueDown.first { it.due != 0 }.id)
+        val sorted = byDueDown.indexOfFirst { it.id == gravel }
+        assertEquals(path, byDueDown[sorted + 1].id)
+    }
+
+    @Test
+    fun collapsedParentsHideTheirSubtasks() {
+        val a = RecordId.random(SecureRandomSource)
+        val b = RecordId.random(SecureRandomSource)
+        val c = RecordId.random(SecureRandomSource)
+        val d = RecordId.random(SecureRandomSource)
+        fun line(id: RecordId, depth: Int) = TaskLine(id, "x", 0, 3, false, "", false, depth)
+        val lines = listOf(line(a, 0), line(b, 1), line(c, 2), line(d, 0))
+        assertEquals(setOf(a, b), parentLines(lines))
+        assertEquals(listOf(a, d), visibleLines(lines, setOf(a)).map { it.id })
+        assertEquals(listOf(a, b, d), visibleLines(lines, setOf(b)).map { it.id })
+    }
+
+    // --- The table ---
+
+    // Spec "Changing the category of several tasks": the device's rule, subtasks follow and other tags go.
+    @Test
+    fun changingTheCategoryOfSeveralTasks() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val paint = task("Paint the fence", category = "Errands")
+        val gravel = id("Order gravel")
+        val shed = id("Plan the shed")
+        assertTrue(store.tagItem(gravel, "joplin"))
+        tasks(model)
+        press(model, "row-Order gravel")
+        ctrlClick(model, shed)
+        ctrlClick(model, paint)
+        assertEquals(3, model.taskSelection.size)
+        menu(model, "Plan the shed", "Change category")
+        onNodeWithTag("change-category").assertIsDisplayed()
+        press(model, "change-category-new")
+        onNodeWithTag("change-category-new").performTextReplacement("Home")
+        press(model, "change-category-ok")
+        for (t in listOf(gravel, shed, paint)) assertEquals(listOf("Home"), tagNames(t))
+        assertEquals(listOf("Home"), tagNames(id("Measure the path"))) // the subtask follows its parent
+        assertEquals(listOf("Home"), model.taskLines.map { it.category }.distinct())
+        // A category picked from the list, for one task.
+        press(model, "row-Plan the shed")
+        menu(model, "Plan the shed", "Change category")
+        press(model, "change-category-Errands")
+        assertEquals(listOf("Errands"), tagNames(shed))
+    }
+
+    @Test
+    fun severalRowsAreCopiedMarkedDoneAndDeleted() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val board = Board()
+        val bins = task("Bins", due = 20261222, rule = "FREQ=WEEKLY;BYDAY=TU", handled = 20261222)
+        val shed = id("Plan the shed")
+        tasks(model, board)
+        press(model, "row-Plan the shed")
+        ctrlClick(model, bins) // the next row, which waits on the missed one: it can't be ticked
+        press(model, "tool-copy")
+        assertEquals(setOf("Plan the shed", "Bins"), board.text!!.lines().toSet())
+        menu(model, "Plan the shed", "Mark done")
+        assertTrue(store.item(shed)!!.done)
+        assertEquals(20261222, store.item(bins)!!.lastHandled) // skipped, as the device (review L6)
+        // The missed row ticks its own date.
+        press(model, "task-show-1")
+        menu(model, "Bins-missed", "Mark done")
+        assertEquals(20261229, store.item(bins)!!.lastHandled)
+        assertFalse(store.item(bins)!!.done)
+        // Delete, on a selection the table still shows.
+        val gravel = id("Order gravel")
+        val path = id("Measure the path")
+        press(model, "row-Order gravel")
+        ctrlClick(model, path)
+        onRoot().performKeyInput { pressKey(Key.Delete) }
+        settle(model)
+        assertNotNull(store.item(gravel)!!.trashedAt)
+        assertNotNull(store.item(path)!!.trashedAt)
+        assertTrue(model.taskSelection.isEmpty())
+    }
+
+    @Test
+    fun cutAndPasteMakeTasksFromLines() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val board = Board()
+        tasks(model, board)
+        val shed = id("Plan the shed")
+        menu(model, "Plan the shed", "Cut")
+        assertEquals("Plan the shed", board.text)
+        assertNotNull(store.item(shed)!!.trashedAt)
+        board.text = "Buy nails\n\n  Sweep up  "
+        menu(model, "Order gravel", "Paste")
+        val titles = store.itemsWithRole(Role.TASK).map { store.item(it)!!.title }
+        assertTrue("Buy nails" in titles)
+        assertTrue("Sweep up" in titles)
+        assertEquals(1, titles.count { it == "Buy nails" })
+    }
+
+    @Test
+    fun subtasksFoldAndTheFiltersAndSortApply() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        task("Old", done = true)
+        tasks(model)
+        onNodeWithTag("row-Measure the path").assertIsDisplayed()
+        onNodeWithTag("task-fold-Order gravel", useUnmergedTree = true).performClick()
+        settle(model)
+        onNodeWithTag("row-Measure the path").assertDoesNotExist()
+        onNodeWithTag("task-fold-Order gravel", useUnmergedTree = true).performClick()
+        settle(model)
+        onNodeWithTag("row-Measure the path").assertIsDisplayed()
+
+        onNodeWithTag("row-Old").assertDoesNotExist()
+        press(model, "task-show-2") // Completed
+        onNodeWithTag("row-Old").assertIsDisplayed()
+        onNodeWithTag("row-Order gravel").assertDoesNotExist()
+        press(model, "task-show-0")
+        press(model, "task-category")
+        press(model, "task-category-garden")
+        assertEquals(setOf("Order gravel", "Measure the path"), model.taskLines.map { it.title }.toSet())
+        press(model, "task-category")
+        press(model, "task-category-all")
+        press(model, "task-sort")
+        press(model, "task-sort-Title")
+        assertEquals(TaskOrder.Title, model.taskView.order)
+        val tops = model.taskLines.filter { it.depth == 0 }.map { it.title }
+        assertEquals(tops.sortedBy { it.lowercase() }, tops)
+        // A header click sorts by that column, again the other way.
+        onNodeWithTag("tasks-head-1", useUnmergedTree = true).performClick()
+        settle(model)
+        assertEquals(TaskHeaderSort(TaskColumn.Priority, true), model.taskView.header)
+        onNodeWithTag("tasks-head-1", useUnmergedTree = true).performClick()
+        settle(model)
+        assertEquals(TaskHeaderSort(TaskColumn.Priority, false), model.taskView.header)
+    }
+
+    // hub-app privacy: with a PIN, a private task is in no row, pane or Copy.
+    @Test
+    fun withAPinAPrivateTaskLeavesTheTable() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val board = Board()
+        val secret = task("Secret gift")
+        assertTrue(store.saveItem(store.item(secret)!!.apply { isPrivate = true }))
+        tasks(model, board)
+        // No PIN: shown, with its lock.
+        onNodeWithTag("row-Secret gift").assertIsDisplayed()
+        assertTrue(model.taskLines.single { it.id == secret }.locked)
+        press(model, "row-Secret gift")
+        onNodeWithTag("task-details-title").assertIsDisplayed()
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        model.reload()
+        settle(model)
+        onNodeWithTag("row-Secret gift").assertDoesNotExist()
+        assertTrue(model.taskLines.none { it.id == secret })
+        assertTrue(model.taskSelection.isEmpty())
+        assertNull(model.selected)
+        onNodeWithTag("task-details-title").assertTextEquals("No task picked")
+    }
+
+    // Spec "Hiding the details pane": remembered across a restart.
+    @Test
+    fun hidingTheDetailsPane() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val options = Options(dir).also { closing += it }
+        var opts by mutableStateOf(AppOptions(options, readSettings(options)).also { closing += it })
+        setContent { HubTheme { HubApp(model, options = opts) {} } }
+        settle(model)
+        press(model, "section-Tasks")
+        onNodeWithTag("task-details").assertIsDisplayed()
+        press(model, "task-details-hide")
+        onNodeWithTag("task-details").assertDoesNotExist()
+        // Written on the options worker: wait for it.
+        val until = System.currentTimeMillis() + 5_000
+        while (readSettings(options).detailsPanes && System.currentTimeMillis() < until) Thread.sleep(20)
+        assertFalse(readSettings(options).detailsPanes)
+        // "Restart": the options read again.
+        opts = AppOptions(options, readSettings(options)).also { closing += it }
+        settle(model)
+        onNodeWithTag("task-details").assertDoesNotExist()
+        press(model, "section-Contacts")
+        onNodeWithTag("contact-details").assertDoesNotExist()
+        // Ctrl+D brings them back.
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
+        settle(model)
+        onNodeWithTag("contact-details").assertIsDisplayed()
+    }
+
+    // --- The task window ---
+
+    // Spec "Cancel keeps the item unchanged", for a task.
+    @Test
+    fun cancelKeepsTheTaskUnchanged() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        tasks(model)
+        val gravel = id("Order gravel")
+        val before = store.item(gravel)!!
+        val count = store.log.slots.size
+        openTask(model, "Order gravel")
+        onNodeWithTag("task-title").performTextReplacement("Order sand")
+        press(model, "priority-1")
+        press(model, "tag-remove-garden")
+        press(model, "task-window-cancel")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        val after = store.item(gravel)!!
+        assertEquals(before.title, after.title)
+        assertEquals(before.priority, after.priority)
+        assertEquals(listOf("garden"), tagNames(gravel))
+        assertEquals(count, store.log.slots.size)
+    }
+
+    // A body a sync changed while the window was open keeps the synced text; the typed one goes to a conflict note (D7).
+    @Test
+    fun aSyncedNoteBodyMakesAConflictNote() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        tasks(model)
+        val gravel = id("Order gravel")
+        openTask(model, "Order gravel")
+        press(model, "task-page-1")
+        onNodeWithTag("task-body").performTextReplacement("Mine")
+        model.awaitIdle()
+        assertTrue(store.saveItem(store.item(gravel)!!.apply { body = "Theirs"; priority = 1 }))
+        press(model, "task-page-0")
+        press(model, "priority-5")
+        press(model, "task-window-ok")
+        val g = store.item(gravel)!!
+        assertEquals("Theirs", g.body)
+        assertEquals(5, g.priority) // the typed field, newest wins
+        assertTrue(model.editNotice!!.contains("conflict note"))
+        assertTrue(store.itemsWithRole(Role.NOTE).any { store.item(it)!!.body.contains("Mine") })
+    }
+
+    // Opening a subtask or parent with changes typed asks first (design D10).
+    @Test
+    fun openingAnotherTaskWithChangesAsksFirst() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        tasks(model)
+        val gravel = id("Order gravel")
+        openTask(model, "Order gravel")
+        onNodeWithTag("task-title").performTextReplacement("Order sand")
+        onNodeWithTag("subtask-Measure the path").performScrollTo().performClick()
+        settle(model)
+        onNodeWithTag("open-ask").assertIsDisplayed()
+        press(model, "open-ask-keep")
+        onNodeWithTag("open-ask").assertDoesNotExist()
+        assertEquals(gravel, model.itemWindow?.item?.id)
+        onNodeWithTag("subtask-Measure the path").performScrollTo().performClick()
+        settle(model)
+        press(model, "open-ask-discard")
+        assertEquals("Measure the path", model.itemWindow?.item?.title)
+        assertEquals("Order gravel", store.item(gravel)!!.title)
+        // From the subtask: Save, then its parent opens.
+        onNodeWithTag("task-title").performTextReplacement("Measure the paths")
+        onNodeWithTag("parent-task").performScrollTo().performClick()
+        settle(model)
+        press(model, "open-ask-save")
+        assertEquals("Measure the paths", store.item(id("Measure the paths"))!!.title)
+        assertEquals(gravel, model.itemWindow?.item?.id)
+    }
+
+    // A refused OK writes nothing and keeps the window and its error (the item was trashed on another copy).
+    @Test
+    fun aTaskTrashedElsewhereIsNotWritten() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        tasks(model)
+        val shed = id("Plan the shed")
+        openTask(model, "Plan the shed")
+        // A field (the priority): a title alone to a deleted task is kept as a new note instead, as in the event window.
+        press(model, "priority-${if (store.item(shed)!!.priority == 5) 4 else 5}")
+        model.awaitIdle()
+        assertTrue(store.trashItem(shed))
+        val count = store.log.slots.size
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertIsDisplayed()
+        onNodeWithTag("task-problem").assertIsDisplayed()
+        assertEquals(count, store.log.slots.size)
+        press(model, "task-window-cancel")
+        onNodeWithTag("task-window").assertDoesNotExist()
+    }
+
+    // Review L4 and L5: refusals that depend on the store are checked before anything is written.
+    @Test
+    fun repeatRefusalsComeBeforeAnyWrite() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        tasks(model)
+        val shed = id("Plan the shed")
+        assertTrue(store.saveItem(store.item(shed)!!.apply { dueDate = 20270110; priority = 3 }))
+        model.reload()
+        settle(model)
+        openTask(model, "Plan the shed")
+        press(model, "priority-5")
+        press(model, "due-none")
+        model.awaitIdle()
+        // A sync makes it repeat: it can't lose its due date now.
+        assertTrue(store.saveItem(store.item(shed)!!.apply { repeatRule = "FREQ=WEEKLY" }))
+        val count = store.log.slots.size
+        press(model, "task-window-ok")
+        onNodeWithTag("task-problem").assertIsDisplayed()
+        assertTrue(model.windowSaveProblem!!.contains("needs a due date"), model.windowSaveProblem)
+        assertEquals(count, store.log.slots.size) // not even the priority
+        press(model, "task-window-cancel")
+
+        // Done unticked, but a sync made the task repeating meanwhile: refused with the reason.
+        val path = task("Sweep up", due = 20270101, done = true)
+        press(model, "task-show-1")
+        openTask(model, "Sweep up")
+        press(model, "task-done")
+        model.awaitIdle()
+        assertTrue(store.saveItem(store.item(path)!!.apply { repeatRule = "FREQ=DAILY" }))
+        val before = store.log.slots.size
+        press(model, "task-window-ok")
+        assertTrue(model.windowSaveProblem!!.contains("repeat was changed on another copy"), model.windowSaveProblem)
+        assertEquals(before, store.log.slots.size)
+    }
+
+    // Review M3: the notebook is a field of the window, and Tasks lists one notebook's tasks as the device's taskRows root.
+    @Test
+    fun theNotebookFieldAndTheTasksNotebookFilter() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val orchard = store.createNotebook("Orchard")!!
+        tasks(model)
+        openTask(model, "Plan the shed")
+        onNodeWithTag("notebook-field").performScrollTo().performClick()
+        settle(model)
+        onNodeWithTag("notebook-pick-Orchard").performScrollTo().performClick()
+        settle(model)
+        assertNotEquals(orchard, store.item(id("Plan the shed"))!!.notebook) // nothing before OK
+        press(model, "task-window-ok")
+        assertEquals(orchard, store.item(id("Plan the shed"))!!.notebook)
+        press(model, "notebook-Orchard")
+        assertEquals(listOf("Plan the shed"), model.taskLines.map { it.title })
+        // New task from Tasks goes into the notebook Tasks shows, not one left picked in Notes.
+        press(model, "tool-new")
+        onNodeWithTag("task-title").performTextReplacement("Prune")
+        press(model, "task-window-ok")
+        assertEquals(orchard, store.item(id("Prune"))!!.notebook)
+        press(model, "notebook-all")
+        assertTrue(model.taskLines.size > 2)
+        press(model, "section-Notes")
+        press(model, "notebook-Orchard")
+        press(model, "section-Tasks") // All tasks: the Notes notebook isn't used
+        press(model, "tool-new")
+        onNodeWithTag("task-title").performTextReplacement("Weed")
+        press(model, "task-window-ok")
+        assertEquals(store.defaultNotebook(), store.item(id("Weed"))!!.notebook)
+    }
+
+    // Review M3: Link, New in the window: with changes typed it asks first; Save, then the new item is made, linked and opened.
+    @Test
+    fun linkNewFromTheWindowAsksFirst() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        tasks(model)
+        val shed = id("Plan the shed")
+        openTask(model, "Plan the shed")
+        press(model, "task-page-2")
+        // Nothing typed: made and opened at once.
+        press(model, "link-new-Note")
+        onNodeWithTag("link-new-title").performTextReplacement("Shed sizes")
+        press(model, "link-new-ok")
+        val sizes = id("Shed sizes")
+        assertTrue(store.linksOf(shed).any { it.other == sizes })
+        assertEquals(sizes, model.selected?.id)
+        assertNull(model.itemWindow) // a note opens in Notes
+        // Changes typed: asked; Save writes them, then the task is made, linked and opened in its window.
+        press(model, "section-Tasks")
+        openTask(model, "Plan the shed")
+        onNodeWithTag("task-title").performTextReplacement("Plan the big shed")
+        press(model, "task-page-2")
+        press(model, "link-new-Task")
+        onNodeWithTag("link-new-title").performTextReplacement("Buy timber")
+        press(model, "link-new-ok")
+        onNodeWithTag("open-ask").assertIsDisplayed()
+        press(model, "open-ask-save")
+        assertEquals("Plan the big shed", store.item(shed)!!.title)
+        val timber = id("Buy timber")
+        assertTrue(store.linksOf(shed).any { it.other == timber })
+        assertEquals(timber, model.itemWindow?.item?.id)
+        // Discard: the typing goes, the event is made and linked.
+        press(model, "task-window-cancel")
+        openTask(model, "Plan the big shed")
+        onNodeWithTag("task-title").performTextReplacement("Plan nothing")
+        press(model, "task-page-2")
+        press(model, "link-new-Event")
+        onNodeWithTag("link-new-title").performTextReplacement("Delivery")
+        press(model, "link-new-ok")
+        press(model, "open-ask-discard")
+        assertEquals("Plan the big shed", store.item(shed)!!.title)
+        assertTrue(store.linksOf(shed).any { it.other == id("Delivery") })
+    }
+
+    // Review L8: the actions on several rows leave an item hidden as private alone.
+    @Test
+    fun severalRowActionsSkipHiddenPrivateItems() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val secret = task("Secret gift", due = T_TODAY)
+        assertTrue(store.saveItem(store.item(secret)!!.apply { isPrivate = true }))
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        tasks(model)
+        model.markDone(listOf(TaskTick(secret, null)))
+        model.changeCategory(listOf(secret), "gifts")
+        model.trashItems(listOf(secret))
+        settle(model)
+        val s = store.item(secret)!!
+        assertFalse(s.done)
+        assertNull(s.trashedAt)
+        assertTrue(store.tagsOf(secret).isEmpty())
+    }
+
+    // --- Contact data (the window's phone and email merge) ---
+
+    @Test
+    fun phonesMergeAsTheDeviceMatchesThem() {
+        val work = LabelledText(1, "0113 111")
+        val mobile = LabelledText(3, "07700 222")
+        val base = listOf(ContactEntry(0, 1, work.text, work), ContactEntry(1, 3, mobile.text, mobile))
+        // Primary: the second row moved to the top.
+        val current = mutableListOf(work, mobile)
+        val r = mergeEntries(current, base, madePrimary(base, 1))
+        assertTrue(r.changed)
+        assertEquals(listOf(mobile, work), current)
+        // A row changed where a sync changed the same phone: both kept.
+        val synced = mutableListOf(work, LabelledText(3, "07700 999"))
+        val both = mergeEntries(synced, base, listOf(base[0], base[1].copy(text = "07700 000")))
+        assertTrue(both.keptBoth)
+        assertEquals(listOf("0113 111", "07700 999", "07700 000"), synced.map { it.text })
+        // Removed here, already gone there: done; a phone a sync added stays.
+        val gone = mutableListOf(LabelledText(2, "555"))
+        assertFalse(mergeEntries(gone, base, emptyList()).changed)
+        assertEquals(listOf("555"), gone.map { it.text })
+        // Spaces alone are no change.
+        val same = mutableListOf(work, mobile)
+        assertFalse(mergeEntries(same, base, listOf(base[0].copy(text = "0113 111 "), base[1])).changed)
+    }
+
+    @Test
+    fun contactsSortEitherWayWithEmptyCellsLast() {
+        val ids = List(3) { RecordId.random(SecureRandomSource) }
+        val lines = listOf(
+            ContactLine(ids[0], "Lee, Ann", "Lee", "Ann", "", "Work", false),
+            ContactLine(ids[1], "Day, Bo", "Day", "Bo", "0207", "", false),
+            ContactLine(ids[2], "Moss, Cy", "Moss", "Cy", "0113", "Home", false),
+        )
+        assertEquals(listOf(ids[1], ids[0], ids[2]), sortContacts(lines, SortState(CONTACT_NAME_COLUMN)).map { it.id })
+        assertEquals(listOf(ids[2], ids[0], ids[1]), sortContacts(lines, SortState(CONTACT_NAME_COLUMN, false)).map { it.id })
+        assertEquals(listOf(ids[2], ids[0], ids[1]), sortContacts(lines, SortState(2)).map { it.id }) // no category last
+        assertEquals(listOf(ids[0], ids[2], ids[1]), sortContacts(lines, SortState(2, false)).map { it.id }) // ... either way
+        assertEquals(setOf('D', 'L', 'M'), stripPresent(lines))
+    }
+}

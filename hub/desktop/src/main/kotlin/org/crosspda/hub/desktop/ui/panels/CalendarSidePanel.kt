@@ -77,6 +77,39 @@ fun categoryLabel(f: CategoryFilter): String = when (f) {
     is CategoryFilter.Named -> f.name
 }
 
+/**
+ * A category filter, tagged [tag]: a click opens the list ("[tag]-list") of
+ * All, None and each of [categories] ("[tag]-all", "[tag]-none", "[tag]-<name>").
+ */
+@Composable
+fun CategoryChooser(current: CategoryFilter, categories: List<String>, tag: String, listModifier: Modifier = Modifier, onPick: (CategoryFilter) -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    var choosing by remember { mutableStateOf(false) }
+    Column {
+        ActionLink(categoryLabel(current) + "  \u25BE", tag, { choosing = !choosing })
+        if (choosing) {
+            Column(listModifier.border(1.dp, c.divider).background(c.background).testTag("$tag-list")) {
+                val choices = listOf(CategoryFilter.All, CategoryFilter.None) + categories.map { CategoryFilter.Named(it) }
+                for (f in choices) {
+                    val itemTag = when (f) {
+                        CategoryFilter.All -> "$tag-all"
+                        CategoryFilter.None -> "$tag-none"
+                        is CategoryFilter.Named -> "$tag-${f.name}"
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().background(if (f == current) c.selected else Color.Transparent)
+                            .clickable { onPick(f); choosing = false }
+                            .padding(horizontal = skin.metrics.sDp, vertical = skin.metrics.xsDp).testTag(itemTag),
+                    ) {
+                        Label(categoryLabel(f), TextRole.Detail)
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 fun CalendarSidePanel(data: CalendarSideData, actions: CalendarSideActions, modifier: Modifier = Modifier) {
     val skin = LocalSkin.current
@@ -94,27 +127,7 @@ fun CalendarSidePanel(data: CalendarSideData, actions: CalendarSideActions, modi
             SmallMonth(month.plusMonths(1), today, shown, marked, "side-month-1", onPick = { actions.pickDay(it.toDateInt()) })
         }
         Switch(SideTab.entries.map { it.label }, data.tab.ordinal, "side-tab") { actions.tab(SideTab.entries[it]) }
-        var choosing by remember { mutableStateOf(false) }
-        ActionLink(categoryLabel(data.category) + "  \u25BE", "side-category", { choosing = !choosing })
-        if (choosing) {
-            Column(Modifier.fillMaxWidth().border(1.dp, c.divider).background(c.background).testTag("side-category-list")) {
-                val choices = listOf(CategoryFilter.All, CategoryFilter.None) + data.categories.map { CategoryFilter.Named(it) }
-                for (f in choices) {
-                    val tag = when (f) {
-                        CategoryFilter.All -> "side-category-all"
-                        CategoryFilter.None -> "side-category-none"
-                        is CategoryFilter.Named -> "side-category-${f.name}"
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().background(if (f == data.category) c.selected else Color.Transparent)
-                            .clickable { actions.category(f); choosing = false }
-                            .padding(horizontal = skin.metrics.sDp, vertical = skin.metrics.xsDp).testTag(tag),
-                    ) {
-                        Label(categoryLabel(f), TextRole.Detail)
-                    }
-                }
-            }
-        }
+        CategoryChooser(data.category, data.categories, "side-category", Modifier.fillMaxWidth(), actions.category)
         // Starts from the model's text, so the box and the list agree when the panel comes back.
         var query by remember { mutableStateOf(data.query) }
         TextBox(query, { query = it; actions.lookUp(it) }, "side-lookup", Modifier.fillMaxWidth(), "Look up")

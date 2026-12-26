@@ -43,13 +43,17 @@ build/test`).
 
 ## 5. Tasks (design D7, D10)
 
-- [ ] 5.1 Tasks table panel: columns, subtasks indented and collapsible, Category and Show filters, Sort by and header sort, right-click menu with multi-select, done checkbox; verify UI tests and the scenario "Changing the category of several tasks"
-- [ ] 5.2 Task details pane (on by default, Hide details, View > Details pane, remembered) and the task edit window; verify UI tests and the scenario "Hiding the details pane", and the existing task editing tests through the window
+- [x] 5.1 Tasks table panel: columns, subtasks indented and collapsible, Category and Show filters, Sort by and header sort, right-click menu with multi-select, done checkbox; verify UI tests and the scenario "Changing the category of several tasks"
+  - As built (2026-12-26): `TasksData.kt` (rows, Show filters, notebook root and sort as the device's `taskRows`), `ui/panels/TasksPanel.kt`. Several-row Mark done ticks each row's own date and skips rows the device can't tick; Change category follows the device (the item keeps only the new tag; subtasks follow, hidden private ones included); several-row actions skip hidden private items. Delete trashes whole tasks, repeating ones included, like the hub's Delete; Paste makes one task per line. Manual order is creation order (the record format has no task order).
+- [x] 5.2 Task details pane (on by default, Hide details, View > Details pane, remembered) and the task edit window; verify UI tests and the scenario "Hiding the details pane", and the existing task editing tests through the window
+  - As built: `DetailsPanes.kt`, `ui/panels/TaskWindow.kt`, shared window machinery in `ui/panels/WindowParts.kt`. Notebook field and Remove from parent are part of the draft; Link, New note/task/event in the Links tab (asks first if anything is typed). New task and subtask open a draft window: nothing is written until OK. The Private / PIN / Backup left column stays on Tasks and Contacts until group 8.
 
 ## 6. Contacts (design D8, D10)
 
-- [ ] 6.1 Contacts table with header sort both ways, Look up, category filter, alphabet strip and type to jump, details pane; verify UI tests and the scenarios "Jumping with the alphabet strip" and "Strip while sorted by category"
-- [ ] 6.2 Contact edit window (Name, Contact info with primary radio moving the row to the top, Address / Dates / Custom / Note tabs, Category, Tags, Private, Links, OK / Cancel / New / Delete); verify UI tests and the scenarios "Making a phone primary", "Cancel keeps the item unchanged" and "A sync changes the contact while its window is open"
+- [x] 6.1 Contacts table with header sort both ways, Look up, category filter, alphabet strip and type to jump, details pane; verify UI tests and the scenarios "Jumping with the alphabet strip" and "Strip while sorted by category"
+  - As built: `ContactsData.kt`, `ui/panels/ContactsPanel.kt`; Copy gives "name - primary" per contact.
+- [x] 6.2 Contact edit window (Name, Contact info with primary radio moving the row to the top, Address / Dates / Custom / Note tabs, Category, Tags, Private, Links, OK / Cancel / New / Delete); verify UI tests and the scenarios "Making a phone primary", "Cancel keeps the item unchanged" and "A sync changes the contact while its window is open"
+  - As built: `ui/panels/ContactWindow.kt`. Phones and emails are matched label and text first, then text, place first (as the device's `sameEntry`), so a duplicate number is changed only in its own row; a sync change to the same entry keeps both with a notice. New contact opens a draft window. A window whose item becomes hidden-private closes without saving (also for events). New events are still created at once (their occurrence handling would need its own draft path).
 
 ## 7. Notes (design D9)
 

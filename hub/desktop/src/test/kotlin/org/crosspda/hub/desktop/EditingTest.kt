@@ -5,6 +5,9 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -97,6 +100,21 @@ class EditingTest {
 
     private fun id(title: String): RecordId = store.itemsWithRole(0xFF).first { store.item(it)!!.title == title }
 
+    /** Tasks, then a double click on the task's row: its edit window opens (redesign group 5). */
+    private fun ComposeUiTest.openTask(model: AppModel, title: String) {
+        onNodeWithTag("section-Tasks").performClick()
+        settle(model)
+        onNodeWithTag("row-$title").performMouseInput { doubleClick() }
+        settle(model)
+        onNodeWithTag("task-window").assertIsDisplayed()
+    }
+
+    private fun ComposeUiTest.okTask(model: AppModel) {
+        onNodeWithTag("task-window-ok").performClick()
+        settle(model)
+        onNodeWithTag("task-window").assertDoesNotExist()
+    }
+
     private fun ComposeUiTest.open(model: AppModel, section: Section, title: String) {
         onNodeWithTag("section-${section.name}").performClick()
         settle(model)
@@ -163,7 +181,7 @@ class EditingTest {
         val count = store.log.slots.size
         model.saveText(TextEdit(note.id, null, null, listOf(back.body), back.title, back.body, false, back.notebook)) {}
         model.awaitIdle()
-        model.setPriority(note.id, 1)
+        model.setPrivate(note.id, false)
         model.awaitIdle()
         assertEquals(count, store.log.slots.size)
     }
@@ -253,36 +271,38 @@ class EditingTest {
         assertEquals(listOf("fencing"), store.tagsOf(note).map { store.tag(it)!!.name })
     }
 
+    // Moved to the task window (it edited the hosted Tasks editor, each field saved at once).
     @Test
     fun taskFieldsSave() = runComposeUiTest {
         val model = basicModel()
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
-        open(model, Section.Tasks, "Order gravel")
+        openTask(model, "Order gravel")
         val task = id("Order gravel")
         val wasDone = store.item(task)!!.done
-
-        onNodeWithTag("task-done").performClick()
-        settle(model)
-        assertEquals(!wasDone, store.item(task)!!.done)
-        assertEquals(if (wasDone) null else EditClock.nowMs(), store.item(task)!!.completedAt)
+        val wasDue = store.item(task)!!.dueDate
 
         onNodeWithTag("priority-2").performClick()
-        settle(model)
+        onNodeWithTag("task-due").performTextReplacement("2027-02-03")
+        waitForIdle()
+        assertEquals(wasDue, store.item(task)!!.dueDate) // nothing before OK
+        okTask(model)
         assertEquals(2, store.item(task)!!.priority)
-
-        onNodeWithTag("due-input").performTextReplacement("2027-02-03")
-        onNodeWithTag("due-set").performClick()
-        settle(model)
         assertEquals(20270203, store.item(task)!!.dueDate)
 
+        openTask(model, "Order gravel")
         onNodeWithTag("due-tomorrow").performClick()
-        settle(model)
+        okTask(model)
         assertEquals(20270106, store.item(task)!!.dueDate)
 
+        // Done last: a done task leaves the Open list.
+        openTask(model, "Order gravel")
         onNodeWithTag("due-none").performClick()
-        settle(model)
+        onNodeWithTag("task-done").performClick()
+        okTask(model)
         assertNull(store.item(task)!!.dueDate)
+        assertEquals(!wasDone, store.item(task)!!.done)
+        assertEquals(if (wasDone) null else EditClock.nowMs(), store.item(task)!!.completedAt)
     }
 
     @Test
@@ -292,35 +312,66 @@ class EditingTest {
         assertTrue(store.createItem(bins))
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
-        open(model, Section.Tasks, "Bins")
+        openTask(model, "Bins")
         onNodeWithTag("task-done").performClick()
-        settle(model)
+        okTask(model)
         val after = store.item(bins.id)!!
         assertEquals(20270105, after.lastHandled)
         assertFalse(after.done)
         assertEquals(20270112, model.nextDue)
+        // The table's box ticks the date its row shows, the next one now.
+        onNodeWithTag("task-check-Bins").performClick()
+        settle(model)
+        assertEquals(20270112, store.item(bins.id)!!.lastHandled)
+        assertFalse(store.item(bins.id)!!.done)
     }
 
+    // New subtask is on the table's menu; the subtask is ticked in the table. (Remove from parent went with
+    // the hosted editor: the windows have no such action.)
     @Test
-    fun subtasksAreAddedTickedAndRemoved() = runComposeUiTest {
+    fun subtasksAreAddedAndTicked() = runComposeUiTest {
         val model = basicModel()
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
-        open(model, Section.Tasks, "Order gravel")
-        val parent = id("Order gravel")
-        onNodeWithTag("subtask-input").performTextInput("Buy sand")
-        onNodeWithTag("subtask-add").performClick()
+        onNodeWithTag("section-Tasks").performClick()
         settle(model)
+        val parent = id("Order gravel")
+        // Review L8: a new subtask is a draft until OK; Cancel leaves nothing.
+        val tasks = store.itemsWithRole(Role.TASK).size
+        onNodeWithTag("row-Order gravel").performMouseInput { rightClick() }
+        waitForIdle()
+        onNodeWithTag("tasks-menu-New subtask").performClick()
+        settle(model)
+        onNodeWithTag("task-window").assertIsDisplayed()
+        assertEquals(tasks, store.itemsWithRole(Role.TASK).size)
+        onNodeWithTag("task-window-cancel").performClick()
+        settle(model)
+        assertEquals(tasks, store.itemsWithRole(Role.TASK).size)
+        assertEquals(null, model.itemWindow)
+
+        onNodeWithTag("row-Order gravel").performMouseInput { rightClick() }
+        waitForIdle()
+        onNodeWithTag("tasks-menu-New subtask").performClick()
+        settle(model)
+        onNodeWithTag("task-title").performTextReplacement("Buy sand")
+        okTask(model)
         val child = store.subtasks(parent).single { store.item(it)!!.title == "Buy sand" }
-        assertEquals("Buy sand", store.item(child)!!.title)
         assertEquals(store.notebookOf(store.item(parent)!!), store.item(child)!!.notebook)
 
-        onNodeWithTag("subtask-Buy sand").performClick()
+        onNodeWithTag("task-check-Buy sand").performClick()
         settle(model)
         assertTrue(store.item(child)!!.done)
 
-        onNodeWithTag("unlink-Buy sand").performClick()
+        // Review M3: Remove from parent is part of the draft, saved on OK.
+        onNodeWithTag("task-show-1").performClick() // All: the done subtask is listed
         settle(model)
+        onNodeWithTag("row-Buy sand").performMouseInput { doubleClick() }
+        settle(model)
+        onNodeWithTag("parent-remove").performClick()
+        waitForIdle()
+        onNodeWithTag("parent-removed").assertIsDisplayed()
+        assertTrue(child in store.subtasks(parent)) // nothing before OK
+        okTask(model)
         assertFalse(child in store.subtasks(parent))
         assertTrue(store.parentOf(child).isZero)
     }
@@ -497,7 +548,6 @@ class EditingTest {
         assertNotNull(model.editNotice)
     }
 
-
     /**
      * The cause of this class's isolated-run flake (2026-12-26): a read the
      * model published while the window was first being composed was dropped by
@@ -554,15 +604,16 @@ class EditingTest {
         assertTrue(store.createItem(bins))
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
-        open(model, Section.Tasks, "Bins")
+        openTask(model, "Bins")
         onNodeWithTag("task-done").assertTextEquals("Done for 2026-12-29")
         onNodeWithTag("task-skip").performClick()
-        settle(model)
+        okTask(model)
         assertEquals(20261229, store.item(bins.id)!!.lastHandled)
         assertNull(store.item(bins.id)!!.completedAt)
+        openTask(model, "Bins")
         onNodeWithTag("task-done").assertTextEquals("Done for 2027-01-05")
         onNodeWithTag("task-done").performClick()
-        settle(model)
+        okTask(model)
         assertEquals(20270105, store.item(bins.id)!!.lastHandled)
         assertFalse(store.item(bins.id)!!.done)
     }
@@ -574,11 +625,17 @@ class EditingTest {
         assertTrue(store.createItem(once))
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
-        open(model, Section.Tasks, "Once")
-        onNodeWithTag("task-done").performClick()
+        onNodeWithTag("section-Tasks").performClick()
         settle(model)
-        assertFalse(store.item(once.id)!!.done)
+        model.openWindow(once.id, WindowKind.Task)
+        settle(model)
+        // No date left to tick: the window offers none.
+        onNodeWithTag("task-window").assertIsDisplayed()
+        onNodeWithTag("task-done").assertDoesNotExist()
+        onNodeWithTag("task-window-cancel").performClick()
+        settle(model)
         model.toggleDone(once.id, true)
+        model.markDone(listOf(TaskTick(once.id, null)))
         model.awaitIdle()
         assertFalse(store.item(once.id)!!.done)
     }
@@ -728,12 +785,13 @@ class EditingTest {
         val model = basicModel()
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
-        open(model, Section.Tasks, "Order gravel")
+        onNodeWithTag("section-Tasks").performClick()
+        settle(model)
         val task = id("Order gravel")
         val wasDone = store.item(task)!!.done
         val (begin, end) = beginSession()
         begin()
-        onNodeWithTag("task-done").performClick() // asks for !wasDone, queued
+        onNodeWithTag("task-check-Order gravel").performClick() // asks for !wasDone, queued
         settle(model)
         syncWrites(model, task) { org.crosspda.hub.store.setDone(it, !wasDone, EditClock.nowMs()) } // the device did the same
         end()
@@ -746,13 +804,18 @@ class EditingTest {
         val model = basicModel()
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
-        open(model, Section.Tasks, "Order gravel")
+        openTask(model, "Order gravel")
         val task = id("Order gravel")
-        onNodeWithTag("due-input").performTextReplacement("2027-0")
+        onNodeWithTag("task-due").performTextReplacement("2027-0")
         syncWrites(model, task) { it.dueDate = 20270301 }
         model.reload()
         settle(model)
-        onNodeWithTag("due-input").assertTextEquals("2027-0")
+        onNodeWithTag("task-due").assertTextEquals("2027-0")
+        // OK with half a date is refused before anything is written.
+        onNodeWithTag("task-window-ok").performClick()
+        settle(model)
+        onNodeWithTag("task-problem").assertIsDisplayed()
+        assertEquals(20270301, store.item(task)!!.dueDate)
     }
 
     @Test
@@ -783,15 +846,19 @@ class EditingTest {
         val model = basicModel()
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
-        open(model, Section.Tasks, "Order gravel")
+        openTask(model, "Order gravel")
         val task = id("Order gravel")
-        onNodeWithTag("due-input").performTextReplacement("2027-2-3")
-        onNodeWithTag("due-set").performClick()
+        onNodeWithTag("task-due").performTextReplacement("2027-2-3")
+        okTask(model)
+        assertEquals(20270203, store.item(task)!!.dueDate)
+        openTask(model, "Order gravel")
+        onNodeWithTag("task-due").assertTextEquals("2027-02-03")
+        onNodeWithTag("task-window-cancel").performClick()
         settle(model)
-        onNodeWithTag("due-input").assertTextEquals("2027-02-03")
         syncWrites(model, task) { it.dueDate = 20270301 }
         model.reload()
         settle(model)
-        onNodeWithTag("due-input").assertTextEquals("2027-03-01")
+        openTask(model, "Order gravel")
+        onNodeWithTag("task-due").assertTextEquals("2027-03-01")
     }
 }

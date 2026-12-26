@@ -90,7 +90,20 @@ import org.crosspda.hub.desktop.ui.panels.CalendarPanel
 import org.crosspda.hub.desktop.ui.panels.CalendarSideActions
 import org.crosspda.hub.desktop.ui.panels.CalendarSideData
 import org.crosspda.hub.desktop.ui.panels.CalendarSidePanel
+import org.crosspda.hub.desktop.ui.panels.ChangeCategoryWindow
+import org.crosspda.hub.desktop.ui.panels.ContactDetailsPane
+import org.crosspda.hub.desktop.ui.panels.ContactWindow
+import org.crosspda.hub.desktop.ui.panels.ContactsActions
+import org.crosspda.hub.desktop.ui.panels.ContactsData
+import org.crosspda.hub.desktop.ui.panels.ContactsPanel
 import org.crosspda.hub.desktop.ui.panels.EventWindow
+import org.crosspda.hub.desktop.ui.panels.PaneData
+import org.crosspda.hub.desktop.ui.panels.TaskDetailsPane
+import org.crosspda.hub.desktop.ui.panels.TaskWindow
+import org.crosspda.hub.desktop.ui.panels.TaskWindowFacts
+import org.crosspda.hub.desktop.ui.panels.TasksActions
+import org.crosspda.hub.desktop.ui.panels.TasksData
+import org.crosspda.hub.desktop.ui.panels.TasksPanel
 import org.crosspda.hub.desktop.ui.panels.OptionsWindow
 import org.crosspda.hub.desktop.ui.skin.IconId
 import org.crosspda.hub.desktop.ui.skin.SkinChoice
@@ -102,6 +115,8 @@ private sealed class Overlay {
     data class Restore(val step: RestoreStep) : Overlay()
     data object Options : Overlay()
     data object About : Overlay()
+    /** Change category for these tasks (the Tasks table's menu). */
+    data class Category(val ids: List<org.crosspda.hub.store.RecordId>) : Overlay()
 }
 
 /** The version jpackage stamps on the installed app; none when run from Gradle. */
@@ -145,7 +160,7 @@ fun HubApp(
     val section = model.section
     // The keys go to the Agenda's timeline (arrows work at once) or the frame, when a screen
     // opens and when an overlay closes; never while an overlay is open.
-    val modal = overlay != null || model.eventWindow != null
+    val modal = overlay != null || model.itemWindow != null
     LaunchedEffect(modal, section) {
         if (modal) return@LaunchedEffect
         runCatching { if (section == Section.Agenda) agendaFocus.requestFocus() else rootFocus.requestFocus() }
@@ -189,10 +204,11 @@ fun HubApp(
             },
             statusBar = { StatusBar(model, opts, skins, pickedRow, dateNow) },
         ) {
-            Screen(ScreenLayouts.of(section.key)) { panel ->
+            Screen(ScreenLayouts.of(section.key), visible = { it !in Panels.DETAILS || opts.settings.detailsPanes }) { panel ->
                 // Panels with text boxes report whether one has the focus (forgotten when the panel goes).
                 val watch = if (panel in TYPING_PANELS) Modifier.onFocusChanged { typingIn[panel] = it.hasFocus }.focusGroup() else Modifier
-                if (panel in TYPING_PANELS) DisposableEffect(panel) { onDispose { typingIn.remove(panel) } }
+                if (panel in TYPING_PANELS || panel in TABLE_PANELS) DisposableEffect(panel) { onDispose { typingIn.remove(panel) } }
+                val filters = Modifier.onFocusChanged { typingIn[panel] = it.hasFocus }.focusGroup()
                 Box(watch.fillMaxSize()) {
                 when (panel) {
                     Panels.AGENDA -> AgendaPanel(
@@ -214,6 +230,10 @@ fun HubApp(
                     Panels.CALENDAR_SIDE -> CalendarSide(model)
                     Panels.EDITOR -> Editor(model, Modifier.fillMaxSize())
                     Panels.SYNC -> Box(Modifier.fillMaxSize().padding(16.dp)) { syncPage() }
+                    Panels.TASKS -> TasksScreen(model, actions, filters) { overlay = Overlay.Category(it) }
+                    Panels.CONTACTS -> ContactsScreen(model, filters)
+                    Panels.TASK_DETAILS -> TaskDetailsPane(paneData(model, Role.TASK), { model.openItem(it) }, actions::toggleDetails)
+                    Panels.CONTACT_DETAILS -> ContactDetailsPane(paneData(model, Role.CONTACT), { model.openItem(it) }, actions::toggleDetails)
                 }
                 }
             }
@@ -235,14 +255,30 @@ fun HubApp(
                 onCancel = { overlay = null },
             )
             Overlay.About -> AboutBox(appVersion()) { overlay = null }
+            is Overlay.Category -> ChangeCategoryWindow(
+                model.tagNames,
+                onPick = { model.changeCategory(o.ids, it); overlay = null },
+                onCancel = { overlay = null },
+            )
             null -> {}
         }
-        model.eventWindow?.let { at -> key(at.seq) { EventEditWindow(model, at) } }
+        model.itemWindow?.let { at ->
+            key(at.seq) {
+                when (at.kind) {
+                    WindowKind.Event -> EventEditWindow(model, at)
+                    WindowKind.Task -> TaskEditWindow(model, at)
+                    WindowKind.Contact -> ContactEditWindow(model, at)
+                }
+            }
+        }
     }
 }
 
-/** The hosted screens' panels with text boxes. */
+/** The panels with text boxes. */
 private val TYPING_PANELS = setOf(Panels.EDITOR, Panels.SIDE, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE)
+
+/** The table screens: only their filter boxes count as typing, so the frame's keys reach the table. */
+private val TABLE_PANELS = setOf(Panels.TASKS, Panels.CONTACTS)
 
 /** The Calendar's main panel, fed from the model. */
 @Composable
@@ -260,7 +296,8 @@ private fun CalendarScreen(model: AppModel) {
         view = { model.showCalendar(view = it) },
         mode = { model.showCalendar(mode = it) },
         select = { model.selectEntry(it.item, it.occurrence) },
-        open = { e -> if (e.kind == CalEntry.Kind.Event) model.openEventWindow(e.item, e.occurrence) else model.openItem(e.item) },
+        // Tasks and birthdays open their task or contact window over the Calendar.
+        open = { e -> if (e.kind == CalEntry.Kind.Event) model.openEventWindow(e.item, e.occurrence) else model.openWindow(e.item) },
         // A repeating task is ticked as the device ticks it: whichever date is due (it is never done itself).
         tick = { e -> if (model.editable) model.toggleDone(e.item, !e.done) },
         pickDay = { model.showCalendar(date = it) },
@@ -288,8 +325,8 @@ private fun CalendarSide(model: AppModel) {
         category = { model.setSide(category = it) },
         lookUp = { model.setSide(query = it) },
         select = { model.select(it.id) },
-        // Tasks and contacts open in their own screens until their edit windows come (groups 5 and 6).
-        open = { model.openItem(it.id) },
+        // Tasks and contacts open in their edit window over the Calendar.
+        open = { model.openWindow(it.id) },
         // As the Agenda's box: a repeating task's due date is handled, else done flips.
         tick = { row -> model.toggleDone(row.id, if (row.repeating) true else !row.done) },
     )
@@ -305,22 +342,24 @@ private fun CalendarSide(model: AppModel) {
 private fun EventEditWindow(model: AppModel, at: EventWindowAt) {
     val item = at.item
     val shown = if (at.occurrence != 0) at.occurrence else item.startDate
-    val base = remember { eventDraftOf(item, shown, at.tags.map { it.name }, at.links.map { it.id }) }
+    val base = remember { eventDraftOf(item, shown, at.tags.map { it.name }, at.links.map { it.id }, at.notebook) }
     EventWindow(
         base = base,
         occurrence = at.occurrence,
         repeatRule = item.repeatRule,
         timeZone = item.timeZone,
         tagNames = model.tagNames,
+        notebooks = model.notebooks,
         linked = at.links,
         hits = if (model.linkSearch?.forId == item.id) model.linkHits else emptyList(),
         editable = model.editable,
         saving = model.eventSaving,
         saveProblem = model.eventSaveProblem,
         onSearch = { q, role -> model.searchLinks(item.id, q, role) },
-        onSave = { d, only, then -> model.saveEvent(at, base, d, only, then) },
+        onSave = { d, only, then, link -> model.saveEvent(at, base, d, only, then, link) },
         onCancel = { model.closeEventWindow() },
         onOpen = { model.openItem(it) },
+        onNew = { model.linkNew(item.id, it.role, it.title, it.start) },
         onDeleteDate = {
             model.deleteOccurrence(item.id, at.occurrence)
             model.closeEventWindow()
@@ -329,6 +368,142 @@ private fun EventEditWindow(model: AppModel, at: EventWindowAt) {
             model.trashItem(item.id)
             model.closeEventWindow()
         },
+    )
+}
+
+/** The task edit window open on [at], as [EventEditWindow]. */
+@Composable
+private fun TaskEditWindow(model: AppModel, at: ItemWindowAt) {
+    val item = at.item
+    val base = remember { taskDraftOf(item, at.tags.map { it.name }, at.links.map { it.id }, at.notebook) }
+    val facts = remember { TaskWindowFacts(item.repeatRule, at.due.missed, at.due.next, at.repeats, at.parent, at.subtasks, model.today(), at.isNew) }
+    TaskWindow(
+        base = base,
+        facts = facts,
+        tagNames = model.tagNames,
+        notebooks = model.notebooks,
+        linked = at.links,
+        hits = if (model.linkSearch?.forId == item.id) model.linkHits else emptyList(),
+        editable = model.editable,
+        saving = model.windowSaving,
+        saveProblem = model.windowSaveProblem,
+        onSearch = { q, role -> model.searchLinks(item.id, q, role) },
+        onSave = { d, then, link -> model.saveTask(at, base, d, then, link) },
+        onCancel = { model.closeWindow() },
+        onOpen = { model.openItem(it) },
+        onNew = { model.linkNew(item.id, it.role, it.title, it.start) },
+        onDelete = {
+            model.trashItem(item.id)
+            model.closeWindow()
+        },
+    )
+}
+
+/** The contact edit window open on [at], as [EventEditWindow]. */
+@Composable
+private fun ContactEditWindow(model: AppModel, at: ItemWindowAt) {
+    val item = at.item
+    val base = remember { contactDraftOf(item, at.tags.map { it.name }, at.links.map { it.id }, at.notebook) }
+    ContactWindow(
+        base = base,
+        customLabels = model.customLabels,
+        tagNames = model.tagNames,
+        notebooks = model.notebooks,
+        isNew = at.isNew,
+        linked = at.links,
+        hits = if (model.linkSearch?.forId == item.id) model.linkHits else emptyList(),
+        editable = model.editable,
+        saving = model.windowSaving,
+        saveProblem = model.windowSaveProblem,
+        onSearch = { q, role -> model.searchLinks(item.id, q, role) },
+        onSave = { d, then, newAfter, link -> model.saveContact(at, base, d, then, newAfter, link) },
+        onCancel = { model.closeWindow() },
+        onOpen = { model.openItem(it) },
+        onNew = { model.createContact() },
+        onLinkNew = { model.linkNew(item.id, it.role, it.title, it.start) },
+        onDelete = {
+            model.trashItem(item.id)
+            model.closeWindow()
+        },
+    )
+}
+
+/** The Tasks table, fed from the model; [askCategory] opens Change category for the tasks given. */
+@Composable
+private fun TasksScreen(model: AppModel, frame: FrameActions, filters: Modifier, askCategory: (List<org.crosspda.hub.store.RecordId>) -> Unit) {
+    FollowSelection(model.selected?.id?.takeIf { model.selected?.has(Role.TASK) == true }, model.taskLines.filter { it.key in model.taskSelection }.map { it.id }) { id ->
+        model.taskSelection = model.taskLines.firstOrNull { it.id == id }?.let { setOf(it.key) } ?: emptySet()
+    }
+    val data = TasksData(
+        lines = model.taskLines, view = model.taskView, categories = model.tagNames, selection = model.taskSelection,
+        editable = model.editable, notice = model.editNotice, offer = model.parentOffer,
+    )
+    val actions = TasksActions(
+        select = { keys ->
+            model.taskSelection = keys
+            // The pane and the status bar follow the first row picked.
+            model.taskLines.firstOrNull { it.key in keys }?.let { if (it.id != model.selected?.id) model.select(it.id) }
+        },
+        open = { model.openWindow(it, WindowKind.Task) },
+        // A repeating row ticks its own date (nothing if it was handled meanwhile).
+        tick = { line -> model.toggleDone(line.id, !line.done, line.due.takeIf { line.repeating }) },
+        view = { model.showTasks(it) },
+        cut = { rows -> frame.copyTasks(rows); model.trashItems(rows.map { it.id }) },
+        copy = { rows -> frame.copyTasks(rows) },
+        paste = { frame.pasteTasks() },
+        delete = { model.trashItems(it) },
+        newTask = { model.createItem(Role.TASK) },
+        newSubtask = { model.newSubtask(it) },
+        changeCategory = askCategory,
+        markDone = { rows -> model.markDone(rows.map { TaskTick(it.id, it.due.takeIf { _ -> it.repeating }) }) },
+        dismissNotice = { model.dismissNotice() },
+        offerDone = { model.markParentDone(it) },
+        offerLeave = { model.leaveParentOpen() },
+    )
+    TasksPanel(data, actions, Modifier.fillMaxSize(), filters)
+}
+
+/** The Contacts table, fed from the model. */
+@Composable
+private fun ContactsScreen(model: AppModel, filters: Modifier) {
+    FollowSelection(model.selected?.id?.takeIf { model.selected?.has(Role.CONTACT) == true }, model.contactSelection.toList()) { id ->
+        model.contactSelection = setOf(id)
+    }
+    val data = ContactsData(
+        lines = model.contactLines, category = model.contactCategory, categories = model.tagNames, query = model.contactQuery,
+        selection = model.contactSelection, editable = model.editable, notice = model.editNotice,
+    )
+    val actions = ContactsActions(
+        select = { ids ->
+            model.contactSelection = ids
+            model.contactLines.firstOrNull { it.id in ids }?.let { if (it.id != model.selected?.id) model.select(it.id) }
+        },
+        open = { model.openWindow(it, WindowKind.Contact) },
+        category = { model.setContactFilter(category = it) },
+        lookUp = { model.setContactFilter(query = it) },
+        newContact = { model.createContact() },
+        dismissNotice = { model.dismissNotice() },
+    )
+    ContactsPanel(data, actions, Modifier.fillMaxSize(), filters)
+}
+
+/**
+ * The table's selection follows an item opened elsewhere (a link, the
+ * Agenda, a new item): when the model's [selected] item isn't among the
+ * [picked] ones, [pick] makes it the selection.
+ */
+@Composable
+private fun FollowSelection(selected: org.crosspda.hub.store.RecordId?, picked: List<org.crosspda.hub.store.RecordId>, pick: (org.crosspda.hub.store.RecordId) -> Unit) {
+    LaunchedEffect(selected) { if (selected != null && selected !in picked) pick(selected) }
+}
+
+/** What a details pane shows: the model's selected item if it has [role]. */
+private fun paneData(model: AppModel, role: Int): PaneData {
+    val item = model.selected?.takeIf { it.has(role) }
+    return PaneData(
+        item, if (item != null) model.selectedTags else emptyList(), if (item != null) model.linked else emptyList(),
+        parent = model.parentTask.takeIf { item != null }, subtasks = if (item != null) model.subtasks else emptyList(),
+        nextDue = model.nextDue, missedDue = model.missedDue, repeats = item != null && model.selectedRepeats,
     )
 }
 
@@ -376,35 +551,66 @@ private class FrameActions(
         }
     }
 
-    val hasSelection: Boolean get() = if (section == Section.Agenda) picked != null else section != Section.Sync && model.selected != null
+    /** The Tasks table's selected rows, as it shows them. */
+    private val pickedTasks: List<TaskLine> get() = model.taskLines.filter { it.key in model.taskSelection }
+    private val pickedContacts: List<ContactLine> get() = model.contactLines.filter { it.id in model.contactSelection }
+
+    val hasSelection: Boolean get() = when (section) {
+        Section.Agenda -> picked != null
+        Section.Sync -> false
+        Section.Tasks -> pickedTasks.isNotEmpty()
+        Section.Contacts -> pickedContacts.isNotEmpty()
+        else -> model.selected != null
+    }
 
     fun delete() {
         if (!model.editable) return
-        if (section == Section.Agenda) {
-            picked?.let { model.deleteFromAgenda(it) }
-            return
+        when (section) {
+            Section.Agenda -> picked?.let { model.deleteFromAgenda(it) }
+            Section.Tasks -> model.trashItems(pickedTasks.map { it.id })
+            Section.Contacts -> model.trashItems(pickedContacts.map { it.id })
+            else -> {
+                val item = model.selected ?: return
+                if (item.has(Role.EVENT) && item.repeatRule.isNotEmpty()) model.notice("Open the event to delete one date or all dates")
+                else model.trashItem(item.id)
+            }
         }
-        val item = model.selected ?: return
-        if (item.has(Role.EVENT) && item.repeatRule.isNotEmpty()) model.notice("Open the event to delete one date or all dates")
-        else model.trashItem(item.id)
     }
 
     fun copy() {
-        if (section == Section.Agenda) {
-            picked?.let { copyRow(it) }
-            return
+        when (section) {
+            Section.Agenda -> picked?.let { copyRow(it) }
+            Section.Tasks -> copyTasks(pickedTasks)
+            Section.Contacts -> pickedContacts.takeIf { it.isNotEmpty() }?.let { rows ->
+                copyText(rows.joinToString("\n") { listOf(it.title, it.primary).filter { s -> s.isNotBlank() }.joinToString(" \u2014 ") }, rows.any { it.locked })
+            }
+            else -> {
+                val item = model.selected ?: return
+                copyText(displayTitle(item), model.selectedPrivate)
+            }
         }
-        val item = model.selected ?: return
-        val text = displayTitle(item)
-        clipboard.setText(AnnotatedString(text))
-        model.copied(text, model.selectedPrivate)
     }
 
-    fun copyRow(row: AgendaRow) {
-        val text = listOf(row.title, row.detail).filter { it.isNotBlank() }.joinToString(" \u2014 ")
-        clipboard.setText(AnnotatedString(text))
-        model.copied(text, row.locked)
+    /** Copy on Tasks: the titles, one a line (a task with two rows once). */
+    fun copyTasks(rows: List<TaskLine>) {
+        if (rows.isEmpty()) return
+        val tasks = rows.distinctBy { it.id }
+        copyText(tasks.joinToString("\n") { it.title }, tasks.any { it.locked })
     }
+
+    /** Paste on Tasks: a task for each line on the clipboard. */
+    fun pasteTasks() {
+        if (!model.editable) return
+        clipboard.getText()?.text?.takeIf { it.isNotBlank() }?.let { model.pasteTasks(it) }
+    }
+
+    /** Puts [text] on the clipboard; private text is taken off it when private items are hidden. */
+    private fun copyText(text: String, private: Boolean) {
+        clipboard.setText(AnnotatedString(text))
+        model.copied(text, private)
+    }
+
+    fun copyRow(row: AgendaRow) = copyText(listOf(row.title, row.detail).filter { it.isNotBlank() }.joinToString(" \u2014 "), row.locked)
 
     fun today() {
         when (section) {
@@ -450,10 +656,15 @@ private class FrameActions(
         }
     }
 
-    /** Enter or Ctrl+E: the Calendar's event in its edit window (on the date picked), else the item in its own screen. */
+    /** Enter or Ctrl+E: the Calendar's event in its edit window (on the date picked), a task or contact in its window, else the item in its own screen. */
     fun openSelected() {
         val item = model.selected ?: return
-        if (section == Section.Calendar && item.has(Role.EVENT)) model.openEventWindow(item.id, model.selectedOccurrence) else model.openItem(item.id)
+        when {
+            section == Section.Calendar && item.has(Role.EVENT) -> model.openEventWindow(item.id, model.selectedOccurrence)
+            section == Section.Tasks -> model.openWindow(item.id, WindowKind.Task)
+            section == Section.Contacts -> model.openWindow(item.id, WindowKind.Contact)
+            else -> model.openItem(item.id)
+        }
     }
 
     /**
@@ -478,8 +689,8 @@ private class FrameActions(
             ctrl && e.key == Key.D -> toggleDetails()
             e.isAltPressed && e.key == Key.DirectionLeft -> step(-1)
             e.isAltPressed && e.key == Key.DirectionRight -> step(1)
-            hosted && model.selected != null && e.key == Key.Delete -> delete()
-            hosted && model.selected != null && ctrl && e.key == Key.C -> copy()
+            hosted && hasSelection && e.key == Key.Delete -> delete()
+            hosted && hasSelection && ctrl && e.key == Key.C -> copy()
             hosted && model.selected != null && (e.key == Key.Enter || e.key == Key.NumPadEnter || (ctrl && e.key == Key.E)) -> openSelected()
             else -> return false
         }
@@ -640,8 +851,8 @@ private fun AboutBox(version: String, close: () -> Unit) {
 }
 
 /**
- * The hosted screens' left column (until redesign groups 4-8): notebooks
- * for Notes and Tasks, the Private and PIN rows, and Backup and Restore.
+ * The hosted screens' left column (until redesign groups 7-8): notebooks
+ * for Notes and Tasks (the Tasks table lists the notebook picked), the Private and PIN rows, and Backup and Restore.
  */
 @Composable
 private fun SideColumn(model: AppModel, files: FileChooser, restoreOpen: Boolean, openRestore: (RestoreStep) -> Unit, openPin: (PinDialog) -> Unit) {
@@ -655,7 +866,7 @@ private fun SideColumn(model: AppModel, files: FileChooser, restoreOpen: Boolean
                     model.show(s, nb.id)
                 }
             }
-            NotebookActions(model)
+            if (s == Section.Notes) NotebookActions(model)
             Spacer(Modifier.height(12.dp))
         }
         PrivacyRows(model, openPin)
@@ -669,10 +880,7 @@ private fun ItemList(model: AppModel, modifier: Modifier) {
     Column(modifier.padding(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Label(model.section.label, TextRole.Title, bold = true)
-            if (model.section == Section.Notes || model.section == Section.Tasks) {
-                ActionButton("+ New", "new-item", model.editable) { model.createItem(model.section.role) }
-            }
-            if (model.section == Section.Contacts) ActionButton("+ New", "new-item", model.editable) { model.createContact() }
+            if (model.section == Section.Notes) ActionButton("+ New", "new-item", model.editable) { model.createItem(Role.NOTE) }
         }
         Spacer(Modifier.height(6.dp))
         // Read here, not in the list's builder: the worker publishes from its own thread,
@@ -694,10 +902,9 @@ private fun ItemList(model: AppModel, modifier: Modifier) {
 }
 
 /**
- * The selected item's editor in the hosted Notes, Tasks and Contacts
- * screens, by its roles: the text (title and Markdown body; a contact's name
- * comes from its name fields), then the task and contact fields, and the
- * notebook and tags. An item that is also an event offers its event edit
+ * The selected note's editor in the hosted Notes screen (until redesign
+ * group 7): the title and Markdown body, the notebook and tags, links and
+ * details. A note that is also an event, task or contact offers that edit
  * window. Read-only while a sync runs.
  */
 @Composable
@@ -722,15 +929,10 @@ private fun Editor(model: AppModel, modifier: Modifier) {
                     ActionButton("OK", "notice-ok") { model.dismissNotice() }
                 }
             }
-            val contactOnly = item.has(Role.CONTACT) && !item.has(Role.NOTE) && !item.has(Role.TASK) && !item.has(Role.EVENT)
-            if (contactOnly) ContactFields(model, item, true)
-            TextEditor(
-                model, item, true, showTitle = !contactOnly,
-                bodyLabel = if (contactOnly || item.has(Role.EVENT) && !item.has(Role.NOTE)) "Notes" else "",
-            )
+            TextEditor(model, item, true, showTitle = true, bodyLabel = "")
             if (item.has(Role.EVENT)) ActionButton("Edit event\u2026", "edit-event", model.editable) { model.openEventWindow(item.id) }
-            if (item.has(Role.TASK)) TaskFields(model, item, model.today(), true)
-            if (item.has(Role.CONTACT) && !contactOnly) ContactFields(model, item, true)
+            if (item.has(Role.TASK)) ActionButton("Edit task\u2026", "edit-task", model.editable) { model.openWindow(item.id, WindowKind.Task) }
+            if (item.has(Role.CONTACT)) ActionButton("Edit contact\u2026", "edit-contact", model.editable) { model.openWindow(item.id, WindowKind.Contact) }
             OrganiseFields(model, item, true)
             LinksPanel(model, item, true)
             DetailsPanel(model, item, true)

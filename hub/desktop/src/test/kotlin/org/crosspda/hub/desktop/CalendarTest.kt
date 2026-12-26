@@ -226,8 +226,14 @@ class CalendarTest {
         pickDay(model, 20270120)
         onNodeWithTag("new-item").assertTextEquals("New to-do")
         press(model, "new-item")
+        // A draft in the task window, due that day; made by OK (review L8).
+        assertEquals(20270120, model.itemWindow!!.item.dueDate)
+        assertTrue(model.itemWindow!!.isNew)
+        onNodeWithTag("task-title").performTextReplacement("Pick up seeds")
+        press(model, "task-window-ok")
         val todo = store.item(model.selected!!.id)!!
         assertTrue(todo.has(Role.TASK))
+        assertEquals("Pick up seeds", todo.title)
         assertEquals(20270120, todo.dueDate)
         assertNull(model.eventWindow)
     }
@@ -573,17 +579,19 @@ class CalendarTest {
         press(model, "side-category")
         press(model, "side-category-none")
         assertEquals(listOf("Bo Day"), model.sideRows.map { it.title })
+        // A double click opens the contact's or task's edit window over the Calendar (groups 5 and 6).
         open(model, "side-row-Bo Day")
-        assertEquals(Section.Contacts, model.section)
-        assertEquals("Bo Day", model.selected!!.title)
-        onNodeWithTag("section-Calendar").performClick()
-        settle(model)
+        assertEquals(Section.Calendar, model.section)
+        assertEquals("Bo Day", model.itemWindow!!.item.title)
+        onNodeWithTag("contact-window").assertIsDisplayed()
+        press(model, "contact-window-cancel")
         press(model, "side-tab-0")
         press(model, "side-category")
         press(model, "side-category-all")
         open(model, "side-row-Pay rent")
-        assertEquals(Section.Tasks, model.section)
-        assertEquals("Pay rent", model.selected!!.title)
+        assertEquals(Section.Calendar, model.section)
+        assertEquals("Pay rent", model.itemWindow!!.item.title)
+        onNodeWithTag("task-window").assertIsDisplayed()
     }
 
     // Week, Month and Year: a click picks a day, a double click opens it in Day (spec "Year view").
@@ -870,215 +878,6 @@ class CalendarTest {
         assertEquals(listOf(false, 9 * 60, null), listOf(f.allDay, f.startTime, f.endTime))
     }
 
-    @Test
-    fun aContactIsEditedAndItsBirthdayShowsInTheCalendar() = runSkikoComposeUiTest(size = WINDOW) {
-        val model = model()
-        setContent { HubTheme { HubApp(model) {} } }
-        settle(model)
-        onNodeWithTag("section-Contacts").performClick()
-        settle(model)
-        onNodeWithTag("new-item").performClick()
-        settle(model)
-        val id = model.selected!!.id
-        onNodeWithTag("contact-FirstName").performTextReplacement("Ann")
-        afterPause(model)
-        assertEquals("Ann", store.item(id)!!.title)
-        onNodeWithTag("contact-LastName").performTextReplacement("Lee")
-        afterPause(model)
-        assertEquals("Ann Lee", store.item(id)!!.title)
-        onNodeWithTag("phone-new").performTextReplacement("0123 456")
-        onNodeWithTag("phone-add").performClick()
-        settle(model)
-        assertEquals(listOf(LabelledText(3, "0123 456")), store.item(id)!!.phones) // Mobile first, as on the device
-        onNodeWithTag("phone-label-0").performClick()
-        settle(model)
-        assertEquals(1, store.item(id)!!.phones[0].label) // then Work
-        set(model, "birthday", "03-14")
-        assertEquals(314, store.item(id)!!.birthday) // no year
-        onNodeWithTag("contact-City").performTextReplacement("Leeds")
-        afterPause(model)
-        val back = openStore().item(id)!!
-        assertEquals("Leeds", back.city)
-        assertEquals(314, back.birthday)
-        assertEquals("Ann Lee", back.title)
-
-        // Every year in Events mode, under the contact's name (the Calendar opens in Day view).
-        onNodeWithTag("section-Calendar").performClick()
-        settle(model)
-        model.showCalendar(date = 20270314)
-        settle(model)
-        assertEquals(listOf("Ann Lee's birthday"), entries(model, 20270314).map { it.text })
-        // A double click opens the contact in Contacts (its edit window comes with redesign group 6).
-        open(model, "entry-20270314-Ann Lee's birthday")
-        assertEquals(Section.Contacts, model.section)
-        onNodeWithTag("contact-City").assertTextEquals("Leeds")
-
-        // A contact can't lose its name.
-        onNodeWithTag("contact-FirstName").performTextReplacement("")
-        afterPause(model)
-        onNodeWithTag("contact-LastName").performTextReplacement("")
-        afterPause(model)
-        assertEquals("Lee", store.item(id)!!.title) // the last name alone still names it
-        assertTrue(model.editError!!.contains("needs a name"))
-        onNodeWithTag("contact-LastName-unsaved").assertIsDisplayed()
-    }
-
-
-    @Test
-    fun aSyncedPhoneIsKeptWhileANameIsTyped() = runSkikoComposeUiTest(size = WINDOW) {
-        val model = model("basic")
-        setContent { HubTheme { HubApp(model) {} } }
-        settle(model)
-        onNodeWithTag("section-Contacts").performClick()
-        settle(model)
-        onNodeWithTag("row-Sam Field").performClick()
-        settle(model)
-        val sam = model.selected!!.id
-        val (begin, end) = beginSession()
-        onNodeWithTag("contact-JobTitle").performTextReplacement("Surveyor")
-        begin()
-        syncWrites(model, sam) { it.phones.add(LabelledText(2, "01234 999")) }
-        afterPause(model)
-        end()
-        model.reload()
-        settle(model)
-        val c = store.item(sam)!!
-        assertEquals("Surveyor", c.jobTitle)
-        assertEquals(listOf("+44 20 7946 0000", "01234 999"), c.phones.map { it.text })
-        onNodeWithTag("phone-1").assertTextEquals("01234 999")
-
-        // A phone changed by a sync under the user's typing isn't overwritten, and the typing isn't lost: both are kept.
-        onNodeWithTag("phone-1").performTextReplacement("01234 000")
-        syncWrites(model, sam) { it.phones[1] = LabelledText(2, "01234 888") }
-        model.reload()
-        settle(model)
-        afterPause(model)
-        assertEquals(listOf("+44 20 7946 0000", "01234 888", "01234 000"), store.item(sam)!!.phones.map { it.text })
-        assertTrue(model.editNotice!!.contains("are both kept"))
-        // The typed row stays the typed one; the sync's phone gets a row of its own.
-        assertEquals(listOf("+44 20 7946 0000", "01234 888", "01234 000"), (0..2).map { textOf("phone-$it") })
-    }
-
-    private fun ComposeUiTest.textOf(tag: String): String =
-        onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
-
-    @Test
-    fun removingAPhoneKeepsTheTypingInAnother() = runSkikoComposeUiTest(size = WINDOW) {
-        val model = model("basic")
-        setContent { HubTheme { HubApp(model) {} } }
-        settle(model)
-        onNodeWithTag("section-Contacts").performClick()
-        settle(model)
-        onNodeWithTag("row-Sam Field").performClick()
-        settle(model)
-        val sam = model.selected!!.id
-        syncWrites(model, sam) { it.phones.add(LabelledText(2, "01234 999")) }
-        model.reload()
-        settle(model)
-        onNodeWithTag("phone-1").performTextReplacement("01234 555") // no pause: not saved yet
-        model.removeLabelled(sam, false, "+44 20 7946 0000") // as × does, without taking the focus
-        settle(model)
-        assertEquals(listOf("01234 999"), store.item(sam)!!.phones.map { it.text })
-        onNodeWithTag("phone-0").assertTextEquals("01234 555")
-        afterPause(model)
-        assertEquals(listOf("01234 555"), store.item(sam)!!.phones.map { it.text })
-    }
-
-    @Test
-    fun aRefusedSaveStaysVisiblyUnsavedAndIsSentAgain() = runSkikoComposeUiTest(size = WINDOW) {
-        val model = model()
-        setContent { HubTheme { HubApp(model) {} } }
-        settle(model)
-        onNodeWithTag("section-Contacts").performClick()
-        settle(model)
-        onNodeWithTag("new-item").performClick()
-        settle(model)
-        val id = model.selected!!.id
-        onNodeWithTag("contact-LastName").performTextReplacement("Lee")
-        afterPause(model)
-        onNodeWithTag("contact-LastName").performTextReplacement("")
-        afterPause(model)
-        // Refused (a contact needs a name): the field keeps what was typed, marked, and the store keeps the name.
-        assertEquals("Lee", store.item(id)!!.lastName)
-        onNodeWithTag("contact-LastName").assertTextEquals("")
-        onNodeWithTag("contact-LastName-unsaved").assertIsDisplayed()
-        // Another field's save doesn't clear the mark.
-        onNodeWithTag("contact-City").performTextReplacement("York")
-        afterPause(model)
-        assertEquals("York", store.item(id)!!.city)
-        onNodeWithTag("contact-LastName-unsaved").assertIsDisplayed()
-        // Typed back to the stored text: nothing unsaved, so no mark.
-        onNodeWithTag("contact-LastName").performTextReplacement("Lee")
-        waitForIdle()
-        onNodeWithTag("contact-LastName-unsaved").assertDoesNotExist()
-        onNodeWithTag("contact-LastName").performTextReplacement("")
-        afterPause(model)
-        onNodeWithTag("contact-LastName-unsaved").assertIsDisplayed()
-        // A first name makes the empty last name allowed; Enter sends it again.
-        onNodeWithTag("contact-FirstName").performTextReplacement("Ann")
-        afterPause(model)
-        onNodeWithTag("contact-LastName").performClick()
-        onNodeWithTag("contact-LastName").performKeyInput { pressKey(Key.Enter) }
-        settle(model)
-        assertEquals("", store.item(id)!!.lastName)
-        assertEquals("Ann", store.item(id)!!.title)
-        onNodeWithTag("contact-LastName-unsaved").assertDoesNotExist()
-    }
-
-    @Test
-    fun aRefusedTextIsNotSentAgainAsTheItemIsLeft() = runSkikoComposeUiTest(size = WINDOW) {
-        val model = model()
-        val other = Item(title = "Bo Day", roles = Role.CONTACT, firstName = "Bo", lastName = "Day")
-        assertTrue(store.createItem(other))
-        setContent { HubTheme { HubApp(model) {} } }
-        settle(model)
-        onNodeWithTag("section-Contacts").performClick()
-        settle(model)
-        onNodeWithTag("new-item").performClick()
-        settle(model)
-        onNodeWithTag("contact-LastName").performTextReplacement("Lee")
-        afterPause(model)
-        onNodeWithTag("contact-LastName").performTextReplacement("")
-        afterPause(model)
-        onNodeWithTag("contact-LastName-unsaved").assertIsDisplayed()
-        onNodeWithTag("contact-City").performTextReplacement("York") // a success clears the window's error line
-        afterPause(model)
-        assertEquals(null, model.editError)
-        onNodeWithTag("row-Bo Day").performClick()
-        settle(model)
-        // The refused text wasn't sent again on the way out, so no error shows against Bo.
-        assertEquals(null, model.editError)
-        assertEquals("Bo Day", model.selected!!.title)
-    }
-
-    @Test
-    fun spacesAloneAreNothingToSave() = runSkikoComposeUiTest(size = WINDOW) {
-        val model = model("basic")
-        setContent { HubTheme { HubApp(model) {} } }
-        settle(model)
-        onNodeWithTag("section-Contacts").performClick()
-        settle(model)
-        onNodeWithTag("row-Sam Field").performClick()
-        settle(model)
-        val sam = model.selected!!.id
-        syncWrites(model, sam) { it.phones.add(LabelledText(2, "555")) }
-        model.reload()
-        settle(model)
-        onNodeWithTag("phone-1").performTextReplacement("555 ")
-        afterPause(model)
-        onNodeWithTag("phone-1").performTextReplacement("555 1")
-        afterPause(model)
-        assertEquals(listOf("+44 20 7946 0000", "555 1"), store.item(sam)!!.phones.map { it.text })
-        assertEquals(null, model.editNotice)
-        // The same for a one-line field: a trailing space, then more.
-        onNodeWithTag("contact-City").performTextReplacement("Hull ")
-        afterPause(model)
-        onNodeWithTag("contact-City").performTextReplacement("Hull 2")
-        afterPause(model)
-        assertEquals("Hull 2", store.item(sam)!!.city)
-    }
-
-
     // The window saves only the fields typed in: a sync's change to another field is kept (design D10).
     @Test
     fun aSyncChangeToAnotherFieldKeepsBoth() = runSkikoComposeUiTest(size = WINDOW) {
@@ -1140,42 +939,6 @@ class CalendarTest {
         assertTrue(note.has(Role.NOTE))
         assertEquals(store.privateItem(store.item(series)!!), note.isPrivate)
         assertTrue(model.editNotice!!.contains("new note"))
-    }
-
-    // A field saved after a pause (the hosted Contacts editor's), typed back while a save is on its way.
-    @Test
-    fun typingBackWhileASaveIsOnItsWayIsSaved() = runSkikoComposeUiTest(size = WINDOW) {
-        val lock = Any()
-        val model = model("basic", lock = lock)
-        setContent { HubTheme { HubApp(model) {} } }
-        settle(model)
-        onNodeWithTag("section-Contacts").performClick()
-        settle(model)
-        onNodeWithTag("row-Sam Field").performClick()
-        settle(model)
-        val sam = model.selected!!.id
-        val city = store.item(sam)!!.city
-        // The store is busy (a sync holds the lock): saves wait on the worker, in order.
-        val holding = java.util.concurrent.CountDownLatch(1)
-        val release = java.util.concurrent.CountDownLatch(1)
-        val holder = Thread {
-            synchronized(lock) {
-                holding.countDown()
-                release.await()
-            }
-        }.apply { start() }
-        holding.await()
-        onNodeWithTag("contact-City").performTextReplacement("Hall")
-        mainClock.advanceTimeBy(SAVE_DELAY_MS + 200) // "Hall" is sent
-        waitForIdle()
-        onNodeWithTag("contact-City").performTextReplacement(city)
-        mainClock.advanceTimeBy(SAVE_DELAY_MS + 200) // back to the old text: sent too, counted from "Hall"
-        waitForIdle()
-        release.countDown()
-        holder.join()
-        settle(model)
-        assertEquals(city, store.item(sam)!!.city)
-        onNodeWithTag("contact-City").assertTextEquals(city)
     }
 
     @Test

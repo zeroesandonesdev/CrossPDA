@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.crosspda.hub.desktop.ui.components.DETAILS_WIDTH
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 
 // Where everything goes (design D1, D4): the frame's parts, and each
@@ -20,7 +21,7 @@ import org.crosspda.hub.desktop.ui.skin.LocalSkin
 /** Panel ids the screens use. */
 object Panels {
     const val AGENDA = "agenda"
-    /** The hosted screens' left column (notebooks, privacy, backup) until groups 4-8 replace them. */
+    /** The hosted screens' left column (notebooks, privacy, backup) until groups 7-8 replace them. */
     const val SIDE = "side"
     const val LIST = "list"
     const val EDITOR = "editor"
@@ -28,6 +29,13 @@ object Panels {
     /** The Calendar's small months and Tasks | Contacts list. */
     const val CALENDAR_SIDE = "calendar-side"
     const val SYNC = "sync"
+    const val TASKS = "tasks"
+    const val TASK_DETAILS = "task-details"
+    const val CONTACTS = "contacts"
+    const val CONTACT_DETAILS = "contact-details"
+
+    /** The details panes, which Hide details and View > Details pane turn off. */
+    val DETAILS = setOf(TASK_DETAILS, CONTACT_DETAILS)
 }
 
 /** The screens, by the icon bar entry's key. */
@@ -40,11 +48,16 @@ object ScreenLayouts {
     val calendar = listOf(Slot.Fill(Panels.CALENDAR), Slot.Fixed(Panels.CALENDAR_SIDE, CALENDAR_SIDE_WIDTH))
     val list = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fixed(Panels.LIST, LIST_WIDTH), Slot.Fill(Panels.EDITOR))
     val sync = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fill(Panels.SYNC))
+    // The hosted left column (Private, PIN, Backup) stays until group 8 moves them to the menus and toolbar.
+    val tasks = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fill(Panels.TASKS), Slot.Fixed(Panels.TASK_DETAILS, DETAILS_WIDTH))
+    val contacts = listOf(Slot.Fixed(Panels.SIDE, SIDE_WIDTH), Slot.Fill(Panels.CONTACTS), Slot.Fixed(Panels.CONTACT_DETAILS, DETAILS_WIDTH))
 
     fun of(key: String): List<Slot> = when (key) {
         "agenda" -> agenda
         "calendar" -> calendar
         "sync" -> sync
+        "tasks" -> tasks
+        "contacts" -> contacts
         else -> list
     }
 }

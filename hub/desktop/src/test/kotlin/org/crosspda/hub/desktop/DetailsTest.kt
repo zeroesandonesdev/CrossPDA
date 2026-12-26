@@ -12,6 +12,9 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -124,6 +127,26 @@ class DetailsTest {
         click(model, "row-$title")
     }
 
+    /** Tasks, then a double click on the task's row: its edit window opens (redesign group 5). */
+    private fun ComposeUiTest.openTask(model: AppModel, title: String) {
+        click(model, "section-Tasks")
+        onNodeWithTag("row-$title").performMouseInput { doubleClick() }
+        settle(model)
+        onNodeWithTag("task-window").assertIsDisplayed()
+    }
+
+    private fun ComposeUiTest.okTask(model: AppModel) {
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+    }
+
+    /** The table's menu on [title]'s row. */
+    private fun ComposeUiTest.taskMenu(model: AppModel, title: String, entry: String) {
+        onNodeWithTag("row-$title").performMouseInput { rightClick() }
+        waitForIdle()
+        press(model, "tasks-menu-$entry")
+    }
+
     private fun ComposeUiTest.show(model: AppModel) {
         setContent { HubTheme { HubApp(model) {} } }
         settle(model)
@@ -165,10 +188,11 @@ class DetailsTest {
         node("link-new-title").performTextInput("Sign the shed quote")
         click(model, "link-new-ok")
         val task = id("Sign the shed quote")
-        assertEquals(Section.Tasks, model.section) // the new task is open
+        assertEquals(Section.Tasks, model.section) // the new task is open, in its window
         assertEquals(task, model.selected?.id)
-        node("due-input").performTextReplacement("2026-12-30")
-        click(model, "due-set")
+        assertEquals(task, model.itemWindow?.item?.id)
+        node("task-due").performTextReplacement("2026-12-30")
+        okTask(model)
         model.awaitIdle()
 
         val r = runSession(hub, dev)
@@ -191,27 +215,31 @@ class DetailsTest {
 
     // --- Tags, Private, Repeat, Copy, Move ---
 
-    /** Owner 2026-12-25, "plain tags on desktop": every tag shows, and none goes unless removed. */
+    /** Owner 2026-12-25, "plain tags on desktop": every tag shows, and none goes unless removed (now in the task window). */
     @Test
     fun anItemKeepsAllItsTagsAndEachIsAddedOrRemovedAlone() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         val gravel = id("Order gravel")
         for (t in listOf("paving", "joplin")) assertTrue(store.tagItem(gravel, t))
         show(model)
-        open(model, Section.Tasks, "Order gravel")
+        openTask(model, "Order gravel")
         fun names() = store.tagsOf(gravel).map { store.tag(it)!!.name }.sorted()
         assertEquals(listOf("garden", "joplin", "paving"), model.selectedTags.map { it.name })
         // Other edits leave the tags alone.
-        node("priority-3").performClick()
-        settle(model)
+        click(model, "priority-3")
         click(model, "task-repeat-Weekly")
         click(model, "private")
+        okTask(model)
         assertEquals(listOf("garden", "joplin", "paving"), names())
+        openTask(model, "Order gravel")
         node("tag-input").performTextInput("Shed")
         node("tag-input").performKeyInput { pressKey(Key.Enter) }
         settle(model)
+        okTask(model)
         assertEquals(listOf("Shed", "garden", "joplin", "paving"), names())
-        click(model, "untag-joplin")
+        openTask(model, "Order gravel")
+        click(model, "tag-remove-joplin")
+        okTask(model)
         assertEquals(listOf("Shed", "garden", "paving"), names())
         // No cascade: the parent's tag changes don't reach its subtask.
         assertTrue(store.tagsOf(id("Measure the path")).isEmpty())
@@ -224,9 +252,10 @@ class DetailsTest {
         assertTrue(store.tagItem(gravel, "paving"))
         assertTrue(store.saveItem(store.item(gravel)!!.apply { isPrivate = true }))
         show(model)
-        open(model, Section.Tasks, "Order gravel")
-        node("subtask-input").performTextInput("Rake it")
-        click(model, "subtask-add")
+        click(model, "section-Tasks")
+        taskMenu(model, "Order gravel", "New subtask")
+        onNodeWithTag("task-title").performTextReplacement("Rake it")
+        okTask(model)
         val rake = store.item(id("Rake it"))!!
         assertEquals(listOf("garden", "paving"), store.tagsOf(rake.id).map { store.tag(it)!!.name }.sorted())
         assertTrue(rake.isPrivate)
@@ -245,9 +274,11 @@ class DetailsTest {
         node("row-Fence posts").assertIsDisplayed()
         assertEquals(fence, model.selected?.id)
         // Linked items show it too.
-        open(model, Section.Tasks, "Order gravel")
+        openTask(model, "Order gravel")
+        press(model, "task-page-2")
         node("linked-Fence posts").assertIsDisplayed()
-        click(model, "linked-Fence posts")
+        click(model, "linked-Fence posts") // nothing typed: the window closes and the note opens
+        assertEquals(Section.Notes, model.section)
         click(model, "private")
         assertFalse(store.item(fence)!!.isPrivate)
     }
@@ -273,28 +304,37 @@ class DetailsTest {
     fun aTaskRepeatIsSetOnDaysAndCleared() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         show(model)
-        open(model, Section.Tasks, "Measure the path")
+        openTask(model, "Measure the path")
         val path = id("Measure the path")
         click(model, "task-repeat-Weekly")
+        okTask(model)
         store.item(path)!!.let {
             assertEquals("FREQ=WEEKLY", it.repeatRule)
             assertEquals(DETAIL_TODAY, it.dueDate) // no due date before: today's
             assertEquals(20270104, it.lastHandled) // counts from today
         }
         // Every X day: today (Tuesday) is ticked; add Thursday.
+        openTask(model, "Measure the path")
         click(model, "task-weekday-Thu")
+        okTask(model)
         assertEquals("FREQ=WEEKLY;BYDAY=TU,TH", store.item(path)!!.repeatRule)
+        openTask(model, "Measure the path")
         click(model, "task-repeat-None")
+        okTask(model)
         store.item(path)!!.let {
             assertEquals("", it.repeatRule)
             assertNull(it.lastHandled)
         }
         // From another repeat, the due date's own day alone is every Tuesday: the device writes
         // that as plain every week (weekdaysRuleText).
+        openTask(model, "Measure the path")
         click(model, "task-repeat-Monthly")
         click(model, "task-weekday-Tue")
+        okTask(model)
         assertEquals("FREQ=WEEKLY", store.item(path)!!.repeatRule)
+        openTask(model, "Measure the path")
         click(model, "task-weekday-Fri")
+        okTask(model)
         assertEquals("FREQ=WEEKLY;BYDAY=TU,FR", store.item(path)!!.repeatRule)
     }
 
@@ -302,15 +342,18 @@ class DetailsTest {
     fun pickingTheSameTaskRepeatAgainCountsFromToday() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         show(model)
-        open(model, Section.Tasks, "Measure the path")
+        openTask(model, "Measure the path")
         val path = id("Measure the path")
         click(model, "task-repeat-Daily")
+        okTask(model)
         // A missed date: due from 2026-12-20, handled up to the 28th.
         clock.now += 1000
         assertTrue(store.saveItem(store.item(path)!!.apply { dueDate = 20261220; lastHandled = 20261228 }))
         settle(model)
         assertEquals(20270104, store.taskDue(path, DETAIL_TODAY).missed) // the latest missed date
+        openTask(model, "Measure the path")
         click(model, "task-repeat-Daily")
+        okTask(model)
         assertEquals(20270104, store.item(path)!!.lastHandled)
         assertEquals(0, store.taskDue(path, DETAIL_TODAY).missed)
     }
@@ -403,24 +446,26 @@ class DetailsTest {
 
     // --- Last subtask done ---
 
+    // The subtask is ticked in the Tasks table (it was ticked in the hosted parent's subtask list).
     @Test
     fun theLastSubtaskDoneOffersTheParent() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         show(model)
-        open(model, Section.Tasks, "Order gravel")
+        click(model, "section-Tasks")
+        press(model, "task-show-1") // All: a done subtask stays listed to be unticked
         val gravel = id("Order gravel")
-        click(model, "subtask-Measure the path")
-        node("parent-offer").assertIsDisplayed()
+        press(model, "task-check-Measure the path")
+        onNodeWithTag("parent-offer").assertIsDisplayed()
         assertEquals(gravel, model.parentOffer?.id)
         assertFalse(store.item(gravel)!!.done) // offered, never ticked
-        click(model, "parent-leave")
+        press(model, "parent-leave")
         onNodeWithTag("parent-offer").assertDoesNotExist()
         assertFalse(store.item(gravel)!!.done)
 
-        click(model, "subtask-Measure the path") // undone: no offer
+        press(model, "task-check-Measure the path") // undone: no offer
         onNodeWithTag("parent-offer").assertDoesNotExist()
-        click(model, "subtask-Measure the path")
-        click(model, "parent-done")
+        press(model, "task-check-Measure the path")
+        press(model, "parent-done")
         assertTrue(store.item(gravel)!!.done)
     }
 
@@ -428,15 +473,81 @@ class DetailsTest {
     fun theParentOfferFromTheSubtaskOpenedInTheListGoesWithTheSelection() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         show(model)
-        // The desktop's Tasks list has no tick box: the subtask is opened from the list and ticked there.
-        open(model, Section.Tasks, "Measure the path")
+        // The subtask is picked in the table and ticked in its window.
+        openTask(model, "Measure the path")
         click(model, "task-done")
-        node("parent-offer").assertIsDisplayed()
+        okTask(model)
+        assertTrue(store.item(id("Measure the path"))!!.done)
+        // Done leaves the Open list; the offer stays until another item is picked.
+        onNodeWithTag("parent-offer").assertIsDisplayed()
         assertEquals(id("Order gravel"), model.parentOffer?.id)
         click(model, "row-Plan the shed")
         onNodeWithTag("parent-offer").assertDoesNotExist()
         assertNull(model.parentOffer)
         assertFalse(store.item(id("Order gravel"))!!.done)
+    }
+
+    // Review M2: an offered parent that becomes hidden-private (a PIN set, or Hide private) is offered no more.
+    @Test
+    fun theParentOfferGoesWhenTheParentIsHiddenAsPrivate() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        val gravel = id("Order gravel")
+        assertTrue(store.saveItem(store.item(gravel)!!.apply { isPrivate = true }))
+        show(model)
+        click(model, "section-Tasks")
+        press(model, "task-show-1")
+        press(model, "task-check-Measure the path")
+        assertEquals(gravel, model.parentOffer?.id) // no PIN: private items show
+        // Hide private clears the offer.
+        model.hidePrivate()
+        settle(model)
+        assertNull(model.parentOffer)
+        press(model, "task-check-Measure the path") // undone
+        press(model, "task-check-Measure the path") // done again: offered again
+        assertEquals(gravel, model.parentOffer?.id)
+        // A PIN set elsewhere hides the parent: the offer goes with the next read.
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        model.reload()
+        settle(model)
+        assertNull(model.parentOffer)
+        onNodeWithTag("parent-offer").assertDoesNotExist()
+        // Not through the model either.
+        model.markParentDone(gravel)
+        settle(model)
+        assertFalse(store.item(gravel)!!.done)
+    }
+
+    // Review L7: a window over an item that becomes hidden-private closes without saving.
+    @Test
+    fun aWindowClosesWhenItsItemIsHiddenAsPrivate() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        val shed = id("Plan the shed")
+        assertTrue(store.saveItem(store.item(shed)!!.apply { isPrivate = true }))
+        show(model)
+        openTask(model, "Plan the shed")
+        onNodeWithTag("task-title").performTextReplacement("Plan the big shed")
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        model.reload()
+        settle(model)
+        assertNull(model.itemWindow)
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertTrue(model.editNotice!!.contains("closed without saving"), model.editNotice)
+        assertEquals("Plan the shed", store.item(shed)!!.title)
+        // An event window too.
+        val merchant = id("Builders' merchant")
+        assertTrue(store.setPin(null))
+        model.reload()
+        settle(model)
+        click(model, "section-Calendar")
+        model.openEventWindow(merchant)
+        settle(model)
+        onNodeWithTag("event-window").assertIsDisplayed()
+        assertTrue(store.saveItem(store.item(merchant)!!.apply { isPrivate = true }))
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        model.reload()
+        settle(model)
+        assertNull(model.itemWindow)
+        onNodeWithTag("event-window").assertDoesNotExist()
     }
 
     // --- Links ---
@@ -455,7 +566,9 @@ class DetailsTest {
         assertEquals(store.item(fence)!!.notebook, store.item(call)!!.notebook) // in the item's notebook
         assertEquals(Section.Tasks, model.section)
         assertEquals(call, model.selected?.id)
+        assertEquals(call, model.itemWindow?.item?.id) // in its window
         // Linked both ways: the task shows the note, and following it goes back.
+        press(model, "task-page-2")
         click(model, "linked-Fence posts")
         assertEquals(Section.Notes, model.section)
         assertEquals(fence, model.selected?.id)
@@ -475,11 +588,12 @@ class DetailsTest {
         assertFalse(attached(id("Fence posts"), call))
         assertTrue(model.editError!!.startsWith("\"Call the supplier\" made, but not linked"), model.editError)
         assertEquals(call, model.selected?.id)
+        press(model, "task-window-cancel")
 
-        open(model, Section.Tasks, "Order gravel")
-        node("subtask-input").performTextInput("Rake it")
         files.failAt = files.appends + 2 // the subtask and its link are written, its tag is not
-        click(model, "subtask-add")
+        model.newSubtask(id("Order gravel"), "Rake it") // the table menu's New subtask, with a title
+        settle(model)
+        okTask(model) // a draft until OK
         val rake = id("Rake it")
         assertEquals(id("Order gravel"), store.parentOf(rake))
         assertTrue(store.tagsOf(rake).isEmpty())
@@ -519,8 +633,11 @@ class DetailsTest {
         assertTrue(store.saveItem(store.item(fence)!!.apply { isPrivate = true }))
         assertTrue(store.setPin(ByteArray(32) { 7 }))
         show(model)
-        open(model, Section.Tasks, "Order gravel")
+        openTask(model, "Order gravel")
+        press(model, "task-page-2")
         onNodeWithTag("linked-Fence posts").assertDoesNotExist()
+        press(model, "task-window-cancel")
+        onNodeWithTag("task-details-linked-Fence posts").assertDoesNotExist()
         assertTrue(model.linked.isEmpty())
         // Not through the model either: the hidden item's link stays.
         model.unlink(gravel, fence)
@@ -534,10 +651,11 @@ class DetailsTest {
         assertTrue(store.saveItem(store.item(gravel)!!.apply { isPrivate = true }))
         model.reload()
         settle(model)
-        open(model, Section.Tasks, "Measure the path")
+        openTask(model, "Measure the path")
         assertNull(model.parentTask)
         onNodeWithTag("parent-task").assertDoesNotExist()
         click(model, "task-done")
+        okTask(model)
         assertTrue(store.item(id("Measure the path"))!!.done)
         assertNull(model.parentOffer)
         onNodeWithTag("parent-offer").assertDoesNotExist()
@@ -575,11 +693,12 @@ class DetailsTest {
         assertNull(model.editError)
     }
 
+    // From a note (Link, New stays on the hosted Notes editor; the contact window links existing items).
     @Test
     fun linkNewEventIsTodayInTheCalendar() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         show(model)
-        open(model, Section.Contacts, "Sam Field")
+        open(model, Section.Notes, "Fence posts")
         click(model, "link-new-Event")
         node("link-new-title").performTextInput("Meet Sam")
         node("link-new-start").performTextReplacement("15:45")
@@ -587,23 +706,26 @@ class DetailsTest {
         val meet = store.item(id("Meet Sam"))!!
         assertEquals(DETAIL_TODAY, meet.startDate)
         assertEquals(15 * 60 + 45, meet.startTime)
-        assertTrue(attached(id("Sam Field"), meet.id))
+        assertTrue(attached(id("Fence posts"), meet.id))
         assertEquals(Section.Calendar, model.section)
         assertEquals(meet.id, model.selected?.id)
     }
 
+    // In the contact window's Links page: the link is part of the draft, saved on OK.
     @Test
     fun linkExistingSearchesByTabAndText() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         show(model)
-        open(model, Section.Contacts, "Sam Field")
         val sam = id("Sam Field")
         // Every fixture item was changed at the same moment: make "Plan the shed" the newest,
         // against the ID order a tie falls back to.
         clock.now += 1000
         assertTrue(store.saveItem(store.item(id("Plan the shed"))!!.apply { priority = 3 }))
+        click(model, "section-Contacts")
+        onNodeWithTag("row-Sam Field").performMouseInput { doubleClick() }
+        settle(model)
+        press(model, "contact-links")
         click(model, "link-existing")
-        node("link-search-panel").assertIsDisplayed()
         // Notes first, newest changed first; not the contact itself.
         assertEquals(listOf("Plan the shed", "Fence posts"), model.linkHits.map { it.title })
         click(model, "link-tab-Tasks")
@@ -613,35 +735,39 @@ class DetailsTest {
         settle(model)
         assertEquals(listOf("Order gravel"), model.linkHits.map { it.title })
         click(model, "hit-Order gravel")
-        assertTrue(attached(sam, id("Order gravel")))
-        onNodeWithTag("link-search-panel").assertDoesNotExist()
         node("linked-Order gravel").assertIsDisplayed()
+        assertFalse(attached(sam, id("Order gravel"))) // not before OK
+        press(model, "contact-window-ok")
+        assertTrue(attached(sam, id("Order gravel")))
         // Already linked: not offered again.
+        onNodeWithTag("row-Sam Field").performMouseInput { doubleClick() }
+        settle(model)
+        press(model, "contact-links")
+        node("linked-Order gravel").assertIsDisplayed()
         click(model, "link-existing")
         click(model, "link-tab-Tasks")
         assertFalse(model.linkHits.any { it.title == "Order gravel" })
-        click(model, "link-search-close")
-        onNodeWithTag("link-search-panel").assertDoesNotExist()
     }
 
+    // On the hosted Notes editor (the task window links and unlinks in its draft).
     @Test
     fun editLinkReplacesItAndRemoveLinkKeepsBothItems() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         show(model)
-        open(model, Section.Tasks, "Order gravel")
+        open(model, Section.Notes, "Fence posts")
         val gravel = id("Order gravel")
         val fence = id("Fence posts")
-        val shed = id("Plan the shed")
-        assertTrue(attached(gravel, fence))
-        click(model, "link-change-Fence posts")
-        // Edit link opens on the linked item's tab (Notes).
-        assertTrue(model.linkHits.any { it.title == "Plan the shed" })
-        click(model, "hit-Plan the shed")
-        assertTrue(attached(gravel, shed))
-        assertFalse(attached(gravel, fence))
-        click(model, "link-remove-Plan the shed")
-        assertFalse(attached(gravel, shed))
-        assertNotNull(store.item(shed)) // both items kept
+        val path = id("Measure the path")
+        assertTrue(attached(fence, gravel))
+        click(model, "link-change-Order gravel")
+        // Edit link opens on the linked item's tab (Tasks).
+        assertTrue(model.linkHits.any { it.title == "Measure the path" })
+        click(model, "hit-Measure the path")
+        assertTrue(attached(fence, path))
+        assertFalse(attached(fence, gravel))
+        click(model, "link-remove-Measure the path")
+        assertFalse(attached(fence, path))
+        assertNotNull(store.item(path)) // both items kept
         node("link-existing").assertIsDisplayed()
     }
 

@@ -166,6 +166,8 @@ fun notebookNamed(store: PimStore, name: String): RecordId? {
 /** Bytes typed for a new tag and a new notebook (PimRecordSettings.cpp kCategoryMax, kNotebookNameMax). */
 const val TAG_NAME_MAX = 40
 const val NOTEBOOK_NAME_MAX = 60
+/** Bytes of a title typed on the device (PimNoteEdit.h kTitleEditMax); Paste cuts each line to it. */
+const val TASK_TITLE_MAX = 120
 
 /**
  * The device's day-start hour default (CalendarSettings::dayStartHour), in

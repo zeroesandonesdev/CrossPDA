@@ -273,7 +273,11 @@ class FrameTest {
         onNodeWithTag("tool-delete").assertIsNotEnabled() // nothing picked
         onNodeWithTag("tool-new").performClick()
         settle(model)
-        assertEquals(tasks + 1, store.itemsWithRole(Role.TASK).size)
+        onNodeWithTag("task-window").assertIsDisplayed() // the new task opens in its window, as a draft
+        assertEquals(tasks, store.itemsWithRole(Role.TASK).size)
+        onNodeWithTag("task-window-cancel").performClick()
+        settle(model)
+        assertEquals(tasks, store.itemsWithRole(Role.TASK).size) // Cancel leaves nothing (review L8)
         open(model, Section.Tasks, "Order gravel")
         onNodeWithTag("tool-copy").performClick()
         assertEquals("Order gravel", copied)
@@ -427,13 +431,17 @@ class FrameTest {
         settle(model)
         open(model, Section.Tasks, "Order gravel")
         val gravel = model.selected!!.id
-        val opened = model.opened
         keys(model, ctrl = true, key = Key.C)
         assertEquals("Order gravel", copied)
+        // On Tasks, Enter and Ctrl+E open the picked task's edit window (redesign group 5).
         keys(model, key = Key.Enter)
-        assertEquals(opened + 1, model.opened)
+        assertEquals(gravel, model.itemWindow?.item?.id)
+        onNodeWithTag("task-window-cancel").performClick()
+        settle(model)
         keys(model, ctrl = true, key = Key.E)
-        assertEquals(opened + 2, model.opened)
+        assertEquals(gravel, model.itemWindow?.item?.id)
+        onNodeWithTag("task-window-cancel").performClick()
+        settle(model)
         assertEquals(gravel, model.selected?.id)
         keys(model, key = Key.Delete)
         assertNotNull(store.item(gravel)!!.trashedAt)

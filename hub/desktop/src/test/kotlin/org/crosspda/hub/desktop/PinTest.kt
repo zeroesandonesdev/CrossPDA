@@ -9,6 +9,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -267,12 +270,16 @@ class PinTest {
         val model = syncedWithDevicePin("2580")
         show(model)
         enterPin(model, "2580")
-        click(model, "row-Ann Open")
-        click(model, "private") // made private while shown: still open
+        // Made private in its window while shown: still picked once saved.
+        onNodeWithTag("row-Ann Open").performMouseInput { doubleClick() }
+        settle(model)
+        click(model, "private")
+        click(model, "contact-window-ok")
         assertEquals("Ann Open", model.selected?.title)
         click(model, "private-toggle") // hide
         assertEquals(null, model.selected)
-        assertEquals(0, onAllNodesWithTag("copy").fetchSemanticsNodes().size)
+        assertEquals(emptySet(), model.contactSelection)
+        onNodeWithTag("tool-copy").assertIsNotEnabled()
         assertFalse(listed("Ann Open"))
 
         enterPin(model, "2580")
@@ -296,21 +303,21 @@ class PinTest {
         showWith(model, board)
         enterPin(model, "2580")
         click(model, "row-Dr Private")
-        click(model, "copy")
-        assertEquals("Dr Private", board.text?.lineSequence()?.first())
+        click(model, "tool-copy")
+        assertTrue(board.text!!.startsWith("Dr Private"), board.text)
         click(model, "private-toggle")
         assertEquals("", board.text)
 
         enterPin(model, "2580")
         click(model, "row-Ann Open")
-        click(model, "copy") // not private: kept
+        click(model, "tool-copy") // not private: kept
         val open = board.text
         click(model, "private-toggle")
         assertEquals(open, board.text)
 
         enterPin(model, "2580")
         click(model, "row-Dr Private")
-        click(model, "copy")
+        click(model, "tool-copy")
         board.text = "something else" // replaced since: kept
         click(model, "private-toggle")
         assertEquals("something else", board.text)

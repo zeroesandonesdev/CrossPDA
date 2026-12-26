@@ -224,6 +224,10 @@ class AgendaPanelTest {
         settle(model)
         assertEquals(Section.Tasks, model.section)
         assertEquals("Post a letter", model.selected?.title)
+        // The task opens in its edit window (redesign group 5).
+        assertEquals("Post a letter", model.itemWindow?.item?.title)
+        onNodeWithTag("task-window-cancel").performClick()
+        settle(model)
 
         onNodeWithTag("section-Agenda").performClick()
         settle(model)

@@ -116,16 +116,6 @@ class EventTimeTest {
         assertEquals(listOf(9 * H, 9 * H, 9 * H), on(20261210, 20261210).map { it.startTime })
     }
 
-    @Test
-    fun rowKeysForgetASaveThatWasNotWritten() {
-        val keys = RowKeys()
-        assertEquals(listOf(0, 1), keys.match(listOf("a", "b")))
-        keys.sent(0, "x")
-        keys.unsent(0, "x")
-        // "x" (from elsewhere) takes no row's key by a claim that never landed; "a"'s place went to "b".
-        assertEquals(listOf(1, 2), keys.match(listOf("b", "x")))
-    }
-
     /** A daily 19:30 New York event starts at 00:30 London on the 14th (the 13th's) and again at 23:30 (the 14th's). */
     @Test
     fun twoOccurrencesOnOnePcDay() {

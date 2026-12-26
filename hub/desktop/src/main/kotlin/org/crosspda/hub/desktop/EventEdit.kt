@@ -286,17 +286,18 @@ data class EventDraft(
     val tags: List<String>,
     /** The items linked to it (either way), in the order shown. */
     val links: List<RecordId> = emptyList(),
+    val notebook: RecordId = RecordId.ZERO,
 )
 
 /** The window's starting values for [event] shown on [shown] (its start date for a single event). */
-fun eventDraftOf(event: Item, shown: Int, tags: List<String>, links: List<RecordId> = emptyList()): EventDraft {
+fun eventDraftOf(event: Item, shown: Int, tags: List<String>, links: List<RecordId> = emptyList(), notebook: RecordId = RecordId.ZERO): EventDraft {
     val span = dayNumber(lastDay(event)) - dayNumber(event.startDate)
     return EventDraft(
         title = event.title, body = event.body, allDay = event.allDay,
         date = formatDate(shown), endDate = formatDate(addDays(shown, maxOf(span, 0))),
         start = event.startTime?.let { formatTime(it) }.orEmpty(), end = event.endTime?.let { formatTime(it) }.orEmpty(),
         location = event.location, repeat = eventRepeat(event), weekdays = repeatWeekdays(event.repeatRule, event.startDate),
-        alarms = event.alarms.toList(), isPrivate = event.isPrivate, tags = tags, links = links,
+        alarms = event.alarms.toList(), isPrivate = event.isPrivate, tags = tags, links = links, notebook = notebook,
     )
 }
 
@@ -331,9 +332,9 @@ fun tagChanges(base: List<String>, d: List<String>): Pair<List<String>, List<Str
     return d.filter { key(it) !in had }.distinctBy(::key) to base.filter { key(it) !in now }
 }
 
-/** Fields that belong to the whole series (repeat, private, tags, links): a change to them can't be for one date only. */
+/** Fields that belong to the whole series (repeat, private, tags, links, notebook): a change to them can't be for one date only. */
 fun seriesWideChanged(base: EventDraft, d: EventDraft): Boolean =
-    base.repeat != d.repeat || base.weekdays != d.weekdays || base.isPrivate != d.isPrivate ||
+    base.repeat != d.repeat || base.weekdays != d.weekdays || base.isPrivate != d.isPrivate || base.notebook != d.notebook ||
         tagChanges(base.tags, d.tags).let { (added, removed) -> added.isNotEmpty() || removed.isNotEmpty() } ||
         base.links.toSet() != d.links.toSet()
 

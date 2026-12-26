@@ -1,0 +1,320 @@
+package org.crosspda.hub.desktop
+
+import org.crosspda.hub.store.Item
+import org.crosspda.hub.store.PimStore
+import org.crosspda.hub.store.RecordId
+import org.crosspda.hub.store.Role
+
+// The Tasks table's rows (design D7): a port of the device's taskRows
+// (lib/PimUi PimList.cpp), with the desktop's own orders and header sort on
+// top. Built on the store's worker; hidden private tasks never appear (the
+// store's listing skips them), and a task under a hidden parent is listed at
+// the top level, as on the device.
+
+/** The device's Show filter (PimList.h TaskShow). */
+enum class TaskShow(val label: String) { Open("Open"), All("All"), Completed("Completed") }
+
+/** The device's due-date range (PimList.h TaskRange): tasks with no due date always stay. */
+enum class TaskRange(val label: String) { Any("Any date"), Last30Days("Last 30 days"), Next30Days("Next 30 days") }
+
+/** Sort by (design D7); the first two are the device's TaskSort. */
+enum class TaskOrder(val label: String) {
+    PriorityDue("Priority, then due"), DuePriority("Due, then priority"), Title("Title"), Manual("Manual order"),
+}
+
+/** The columns a header click sorts by. */
+enum class TaskColumn { Done, Priority, Title, Due, Category }
+
+data class TaskHeaderSort(val column: TaskColumn, val ascending: Boolean = true)
+
+/** The Tasks table's filters and sort, as one value. */
+data class TaskView(
+    val show: TaskShow = TaskShow.Open,
+    val range: TaskRange = TaskRange.Any,
+    val order: TaskOrder = TaskOrder.PriorityDue,
+    /** A header sort, which replaces [order] until another Sort by is picked. */
+    val header: TaskHeaderSort? = null,
+    val category: CategoryFilter = CategoryFilter.All,
+)
+
+/**
+ * One table row. A repeating task gives a row for its latest missed date and
+ * one for its next, as on the device; [key] tells them apart.
+ */
+data class TaskLine(
+    val id: RecordId,
+    val title: String,
+    /** YYYYMMDD, 0 for none; a repeating task's occurrence. */
+    val due: Int,
+    val priority: Int,
+    /** For a repeating task: its rule has ended. */
+    val done: Boolean,
+    val category: String,
+    val locked: Boolean,
+    /** 0 = top level; subtasks nest two levels, as on the device. */
+    val depth: Int,
+    val repeating: Boolean = false,
+    /** A repeating task's latest missed date. */
+    val missed: Boolean = false,
+    /** The next date, behind a missed one: it can't be ticked yet. */
+    val waitsMissed: Boolean = false,
+) {
+    val key: String get() = if (missed) "$id/missed" else id.toString()
+
+    /** The device's taskTickable: a next date waiting on a missed one, or an ended rule, can't be ticked. */
+    val tickable: Boolean get() = !repeating || (!waitsMissed && !done)
+}
+
+/** The task at the top of [id]'s parents, or [id] itself if its parents loop. */
+fun topAncestor(store: PimStore, id: RecordId): RecordId {
+    var top = id
+    var steps = store.itemCount()
+    var up = store.parentOf(top)
+    while (!up.isZero) {
+        if (up == id || steps-- == 0) return id
+        top = up
+        up = store.parentOf(up)
+    }
+    return top
+}
+
+/**
+ * The table's rows for [view] (PimList.cpp taskRows): top-level tasks
+ * sorted, each followed by its subtasks in their order, two levels deep. A
+ * subtask whose parent isn't listed (done with Open, hidden as private) is
+ * listed at the top level. The category is matched against each task's
+ * topmost parent, so subtasks stay with their tree. With a [root]
+ * notebook, only tasks in it and the notebooks below it are listed at the
+ * top level; subtasks show under their parent whatever their notebook.
+ */
+fun taskLines(store: PimStore, view: TaskView, today: Int, root: RecordId? = null): List<TaskLine> {
+    val inTree: Set<RecordId>? = root?.let { r ->
+        val tree = HashSet<RecordId>().apply { add(r) }
+        val queue = ArrayDeque(listOf(r))
+        while (queue.isNotEmpty()) for (c in store.childNotebooks(queue.removeFirst())) if (tree.add(c)) queue += c
+        tree
+    }
+    val due = HashMap<RecordId, PimStore.TaskDue>()
+    val listedIds = HashSet<RecordId>()
+    val listed = ArrayList<Item>()
+    fun dueOf(t: Item) = due.getOrPut(t.id) { store.taskDue(t.id, today) }
+    fun open(t: Item): Boolean {
+        if (!repeating(t)) return !t.done
+        return dueOf(t).let { it.missed != 0 || it.next != 0 }
+    }
+    fun inRange(date: Int) = dueInRange(date, view.range, today)
+    fun anyRowInRange(t: Item): Boolean {
+        if (!repeating(t)) return inRange(t.dueDate ?: 0)
+        val d = dueOf(t)
+        if (d.missed == 0 && d.next == 0) return true // the rule has ended: no date
+        return (d.missed != 0 && inRange(d.missed)) || (d.next != 0 && inRange(d.next))
+    }
+    fun shown(t: Item): Boolean {
+        if (!t.has(Role.TASK)) return false
+        if (view.show == TaskShow.Open && !open(t)) return false
+        if (view.show == TaskShow.Completed && open(t)) return false
+        return anyRowInRange(t)
+    }
+    store.forEachItem { if (shown(it) && (inTree == null || store.notebookOf(it) in inTree)) listed += it.also { t -> listedIds += t.id } }
+
+    val placed = HashSet<RecordId>()
+    val rows = ArrayList<TaskLine>()
+    fun add(t: Item, depth: Int) {
+        if (!placed.add(t.id)) return
+        val base = TaskLine(
+            t.id, displayTitle(t), 0, t.priority, false, categoryName(store, t.id), store.privateItem(t), depth,
+        )
+        if (repeating(t)) {
+            val d = dueOf(t)
+            // The missed row stays with a shown next row: the next waits on it.
+            if (d.missed != 0 && (inRange(d.missed) || (d.next != 0 && inRange(d.next)))) {
+                rows += base.copy(due = d.missed, repeating = true, missed = true)
+            }
+            if (d.next != 0) {
+                if (inRange(d.next)) rows += base.copy(due = d.next, repeating = true, waitsMissed = d.missed != 0)
+            } else if (d.missed == 0) {
+                rows += base.copy(repeating = true, done = true) // the rule has ended
+            }
+        } else {
+            rows += base.copy(due = t.dueDate ?: 0, done = t.done)
+        }
+        if (depth >= MAX_TASK_DEPTH) return
+        for (child in store.subtasks(t.id)) {
+            val c = store.item(child) ?: continue
+            // Subtasks show under their parent whatever their own notebook.
+            if (shown(c)) add(c, depth + 1)
+        }
+    }
+
+    val picked = view.category
+    val wanted = (picked as? CategoryFilter.Named)?.let { store.tagNamed(it.name) }
+    fun inCategory(t: Item): Boolean {
+        if (picked == CategoryFilter.All) return true
+        val cat = categoryOf(store, topAncestor(store, t.id))
+        return if (picked == CategoryFilter.None) cat.isZero else wanted != null && cat == wanted
+    }
+
+    class Group(val task: Item, val due: Int, val first: Int, val count: Int)
+    val groups = ArrayList<Group>()
+    fun addGroup(t: Item) {
+        if (!inCategory(t)) return
+        val first = rows.size
+        add(t, 0)
+        if (rows.size == first) return
+        groups += Group(t, rows[first].due.takeIf { it != 0 } ?: NO_DUE, first, rows.size - first)
+    }
+    // Top level: listed tasks whose parent is not listed.
+    for (t in listed.sortedBy { it.id }) {
+        val parent = store.parentOf(t.id)
+        if (parent.isZero || parent !in listedIds) addGroup(t)
+    }
+    // A loop of parents has no top: each loop member not yet placed goes at the top level.
+    for (t in listed.sortedBy { it.id }) {
+        if (t.id in placed) continue
+        val seen = HashSet<RecordId>()
+        var up = store.parentOf(t.id)
+        while (!up.isZero && up != t.id && seen.add(up)) up = store.parentOf(up)
+        if (up == t.id) addGroup(t)
+    }
+
+    val byOrder: Comparator<Group> = when (view.order) {
+        TaskOrder.PriorityDue -> compareBy<Group>({ it.task.priority }, { it.due })
+        TaskOrder.DuePriority -> compareBy<Group>({ it.due }, { it.task.priority })
+        TaskOrder.Title -> compareBy { displayTitle(it.task).lowercase() }
+        // The record format has no order for top-level tasks: the order they were made.
+        TaskOrder.Manual -> compareBy { it.task.created }
+    }.thenBy { it.task.title }.thenBy { it.task.id }
+    val comparator = view.header?.let { h ->
+        val key: Comparator<Group> = when (h.column) {
+            TaskColumn.Done -> compareBy { rows[it.first].done }
+            TaskColumn.Priority -> compareBy { it.task.priority }
+            TaskColumn.Title -> compareBy { displayTitle(it.task).lowercase() }
+            TaskColumn.Due -> compareBy { it.due }
+            // No category sorts after every name.
+            TaskColumn.Category -> compareBy<Group> { rows[it.first].category.isEmpty() }.thenBy { rows[it.first].category.lowercase() }
+        }
+        (if (h.ascending) key else key.reversed()).then(byOrder)
+    } ?: byOrder
+    return groups.sortedWith(comparator).flatMap { g -> rows.subList(g.first, g.first + g.count) }
+}
+
+private const val NO_DUE = Int.MAX_VALUE
+const val MAX_TASK_DEPTH = 2
+const val TASK_RANGE_DAYS = 30
+
+/** PimList.cpp dueInRange: no due date (or no today) is always in. */
+fun dueInRange(due: Int, range: TaskRange, today: Int): Boolean {
+    if (due == 0 || today == 0) return true
+    return when (range) {
+        TaskRange.Last30Days -> due >= org.crosspda.hub.store.addDays(today, -TASK_RANGE_DAYS) && due <= today
+        TaskRange.Next30Days -> due >= today && due <= org.crosspda.hub.store.addDays(today, TASK_RANGE_DAYS)
+        TaskRange.Any -> true
+    }
+}
+
+/** The rows left when [collapsed] parents hide their subtasks. */
+fun visibleLines(lines: List<TaskLine>, collapsed: Set<RecordId>): List<TaskLine> {
+    val out = ArrayList<TaskLine>(lines.size)
+    var hideBelow = -1
+    for (line in lines) {
+        if (hideBelow >= 0 && line.depth > hideBelow) continue
+        hideBelow = -1
+        out += line
+        if (line.id in collapsed) hideBelow = line.depth
+    }
+    return out
+}
+
+/** Rows that have subtasks under them (the next row is one level deeper). */
+fun parentLines(lines: List<TaskLine>): Set<RecordId> =
+    lines.zipWithNext().filter { (a, b) -> b.depth == a.depth + 1 }.mapTo(HashSet()) { it.first.id }
+
+/**
+ * Gives [item] the category [name] in place of any other, as the device's
+ * setCategory (PimCategories.cpp): the item keeps only that tag; an empty
+ * name removes them all. False if the new tag couldn't be written (nothing
+ * changed) or an old one couldn't be removed.
+ */
+fun setCategory(store: PimStore, item: RecordId, name: String): Boolean {
+    var keep = RecordId.ZERO
+    if (name.isNotEmpty()) {
+        if (!store.tagItem(item, name)) return false
+        keep = store.tagNamed(name) ?: return false
+    }
+    var ok = true
+    for (tag in store.tagsOf(item)) if (tag != keep && !store.untagItem(item, tag)) ok = false
+    return ok
+}
+
+/** setCategory for a task and every subtask below it (design D40: subtasks follow their parent's category). */
+fun setCategoryWithSubtasks(store: PimStore, task: RecordId, name: String): Boolean {
+    val queue = arrayListOf(task)
+    var ok = true
+    var i = 0
+    while (i < queue.size) {
+        val at = queue[i++]
+        if (!setCategory(store, at, name)) ok = false
+        for (child in store.subtasks(at, PimStore.Hidden.Include)) if (child !in queue) queue += child
+    }
+    return ok
+}
+
+/** Ticking a repeating task's done box: whether it is the missed date or the next one. */
+enum class TaskHandle { None, Done, Skip }
+
+/**
+ * A task as its edit window shows it (design D10). [due] is YYYY-MM-DD or
+ * empty; [handle] is what OK does to a repeating task's date due (the
+ * missed one, else the next): Done or Skip, as the device's buttons.
+ */
+data class TaskDraft(
+    val title: String,
+    val body: String,
+    val due: String,
+    val priority: Int,
+    val done: Boolean,
+    val handle: TaskHandle,
+    val repeat: RepeatChoice,
+    val weekdays: Int,
+    val isPrivate: Boolean,
+    val tags: List<String>,
+    val links: List<RecordId> = emptyList(),
+    /** A repeat was picked, even the same one: OK counts it again from today, as on the device. */
+    val restart: Boolean = false,
+    /** The notebook it is in (the store's default for none). */
+    val notebook: RecordId = RecordId.ZERO,
+    /** Remove from parent: OK makes the subtask a top-level task. */
+    val leaveParent: Boolean = false,
+)
+
+fun taskDraftOf(task: Item, tags: List<String>, links: List<RecordId>, notebook: RecordId = RecordId.ZERO): TaskDraft {
+    val start = task.dueDate ?: 0
+    return TaskDraft(
+        title = task.title, body = task.body, due = task.dueDate?.let { formatDate(it) }.orEmpty(), priority = task.priority,
+        done = task.done, handle = TaskHandle.None, repeat = repeatChoiceOf(task.repeatRule, start),
+        weekdays = repeatWeekdays(task.repeatRule, start), isPrivate = task.isPrivate, tags = tags, links = links,
+        notebook = notebook,
+    )
+}
+
+/** Why [d] can't be saved, or null. A repeating task keeps a due date: it counts from it. */
+fun taskDraftProblem(d: TaskDraft): String? {
+    if (d.due.isNotBlank() && parseDate(d.due) == null) return "Type the due date as YYYY-MM-DD"
+    if (d.due.isBlank() && d.repeat != RepeatChoice.None) return "A repeating task needs a due date"
+    return null
+}
+
+/**
+ * [d] with repeat [choice] (and [weekdays] for On days): a task with no due
+ * date gets [today]'s, and On days moves it to the first ticked day, as the
+ * device's setRepeat and setRepeatWeekdays, so the window shows what OK saves.
+ */
+fun withTaskRepeat(d: TaskDraft, choice: RepeatChoice, weekdays: Int, today: Int): TaskDraft {
+    if (choice == RepeatChoice.None) return d.copy(repeat = choice, weekdays = 0, restart = true)
+    val from = parseDate(d.due) ?: today
+    val due = if (choice == RepeatChoice.Weekdays) firstWeekdayFrom(from, weekdays) else from
+    return d.copy(repeat = choice, weekdays = if (choice == RepeatChoice.Weekdays) weekdays else 0, due = formatDate(due), restart = true)
+}
+
+/** Mark done on one row: a repeating task's row ticks its own [date] (null: a task without a repeat). */
+data class TaskTick(val id: RecordId, val date: Int?)

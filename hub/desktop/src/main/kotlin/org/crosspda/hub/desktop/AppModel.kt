@@ -64,16 +64,35 @@ data class SubtaskRow(val id: RecordId, val title: String, val done: Boolean)
 /** A tag on the selected item. */
 data class TagRow(val id: RecordId, val name: String)
 
+/** Which edit window (design D10). */
+enum class WindowKind(val noun: String) { Event("event"), Task("task"), Contact("contact") }
+
 /**
- * An event edit window (design D10) open on [item] as it was when the window
+ * An edit window (design D10) open on [item] as it was when the window
  * opened: the baselines OK compares against. [occurrence] names the date of
  * a repeating event it was opened on (0: the event itself). [seq] tells one
- * opening from the next.
+ * opening from the next. A task window also gets its subtasks, its parent
+ * and its dates due, as the read saw them.
  */
-class EventWindowAt(
-    val item: Item, val occurrence: Int, val tags: List<TagRow>, val links: List<LinkedRow>, val notebook: RecordId, val isPrivate: Boolean,
-    val seq: Int,
+class ItemWindowAt(
+    val kind: WindowKind, val item: Item, val occurrence: Int, val tags: List<TagRow>, val links: List<LinkedRow>,
+    val notebook: RecordId, val isPrivate: Boolean, val seq: Int,
+    val subtasks: List<SubtaskRow> = emptyList(), val parent: Row? = null,
+    val due: PimStore.TaskDue = PimStore.TaskDue(), val repeats: Boolean = false,
+    /** A new item's draft: nothing is in the store until OK (the item has no ID yet). */
+    val isNew: Boolean = false,
+    /** For a new subtask: the task it goes under. */
+    val newParent: RecordId = RecordId.ZERO,
 )
+
+/** Link, New from an edit window: the item to make and link once the window is saved or left. */
+data class LinkRequest(val role: Int, val title: String, val start: Int = DAY_START_MINUTES)
+
+/** An event's window is an item window of kind [WindowKind.Event]. */
+typealias EventWindowAt = ItemWindowAt
+
+/** A window to open with the next publish: the item, a repeating event's date, and which window (null: by its role). */
+private data class PendingWindow(val id: RecordId, val occurrence: Int, val kind: WindowKind?)
 
 /** Today as YYYYMMDD in the computer's time zone. */
 fun localToday(): Int = LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
@@ -125,8 +144,15 @@ class AppModel(
     @Volatile private var wantSideTab = SideTab.Tasks
     @Volatile private var wantSideCategory: CategoryFilter = CategoryFilter.All
     @Volatile private var wantSideQuery = ""
-    /** An event (and occurrence) whose edit window opens with the next publish that shows it selected. */
-    @Volatile private var pendingWindow: Pair<RecordId, Int>? = null
+    /** The Tasks table's filters and sort; the Contacts table's category filter and Look up text. */
+    @Volatile private var wantTaskView = TaskView()
+    @Volatile private var wantContactCategory: CategoryFilter = CategoryFilter.All
+    @Volatile private var wantContactQuery = ""
+    /** An item whose edit window opens with the next publish, which reads it under the same lock. */
+    @Volatile private var pendingWindow: PendingWindow? = null
+
+    /** A new item's draft window to show with the next publish. */
+    @Volatile private var pendingNew: ItemWindowAt? = null
     private var windowSeq = 0
     /** The link search open: its text and tab role, for [LinkSearch.forId]; null when closed. */
     @Volatile private var wantSearch: LinkSearch? = null
@@ -235,15 +261,34 @@ class AppModel(
     /** The side list's lines for [sideTab]. */
     var sideRows by mutableStateOf(emptyList<SideRow>(), rp.policy())
         private set
-    /** The event edit window open, or null. Set with the publish that selects its event; closed on the UI thread. */
-    var eventWindow by mutableStateOf<EventWindowAt?>(null)
+    /** The Tasks table: its filters and sort, and its rows (design D7). */
+    var taskView by mutableStateOf(TaskView(), rp.policy())
+        private set
+    var taskLines by mutableStateOf(emptyList<TaskLine>(), rp.policy())
+        private set
+    /** The Contacts table: its category filter, Look up text and rows, by name (design D8). */
+    var contactCategory by mutableStateOf<CategoryFilter>(CategoryFilter.All, rp.policy())
+        private set
+    var contactQuery by mutableStateOf("", rp.policy())
+        private set
+    var contactLines by mutableStateOf(emptyList<ContactLine>(), rp.policy())
+        private set
+    /** The Tasks table's selected rows ([TaskLine.key]) and the Contacts table's. UI thread only. */
+    var taskSelection by mutableStateOf(emptySet<String>())
+    var contactSelection by mutableStateOf(emptySet<RecordId>())
+    /** The edit window open, or null. Set with the publish that reads its item; closed on the UI thread. */
+    var itemWindow by mutableStateOf<ItemWindowAt?>(null)
         private set
     /** The window's OK is being saved (its buttons wait). */
-    var eventSaving by mutableStateOf(false)
+    var windowSaving by mutableStateOf(false)
         private set
     /** Why the window's last OK saved nothing (it stays open), or null. */
-    var eventSaveProblem by mutableStateOf<String?>(null)
+    var windowSaveProblem by mutableStateOf<String?>(null)
         private set
+    /** The event window open, or null. */
+    val eventWindow: ItemWindowAt? get() = itemWindow?.takeIf { it.kind == WindowKind.Event }
+    val eventSaving: Boolean get() = windowSaving
+    val eventSaveProblem: String? get() = windowSaveProblem
     /** The occurrence opened for a repeating event (YYYYMMDD; a date the series still gives), 0 otherwise. */
     var selectedOccurrence by mutableStateOf(0, rp.policy())
         private set
@@ -352,6 +397,14 @@ class AppModel(
         query?.let { wantSideQuery = it }
     }
 
+    fun showTasks(view: TaskView) = post { wantTaskView = view }
+
+    /** The Contacts table's category filter or Look up text; null keeps it. */
+    fun setContactFilter(category: CategoryFilter? = null, query: String? = null) = post {
+        category?.let { wantContactCategory = it }
+        query?.let { wantContactQuery = it }
+    }
+
     /**
      * Opens event [id] in its edit window, selected; [occurrence] names the
      * date of a repeating event (0: the event itself). The window opens with
@@ -362,16 +415,38 @@ class AppModel(
         post {
             wantSelected = id
             wantOccurrence = occurrence
-            pendingWindow = id to occurrence
+            pendingWindow = PendingWindow(id, occurrence, WindowKind.Event)
         }
     }
 
-    fun closeEventWindow() {
-        eventWindow = null
-        eventSaving = false
-        eventSaveProblem = null
+    /**
+     * Opens [id]'s edit window over the screen shown, selected (the
+     * Calendar's tasks and contacts): [kind], or by its main role. A note
+     * has none: it opens in Notes, as [openItem].
+     */
+    fun openWindow(id: RecordId, kind: WindowKind? = null) {
+        opened++
+        post {
+            val item = store.item(id) ?: return@post
+            val k = kind ?: windowKindOf(item.roles)
+            if (k == null) {
+                openNow(id)
+                return@post
+            }
+            wantSelected = id
+            wantOccurrence = 0
+            pendingWindow = PendingWindow(id, 0, k)
+        }
+    }
+
+    fun closeWindow() {
+        itemWindow = null
+        windowSaving = false
+        windowSaveProblem = null
         closeLinkSearch()
     }
+
+    fun closeEventWindow() = closeWindow()
 
     /** One view step back (-1) or on (1): a day, week, month or year. */
     fun stepCalendar(direction: Int) = post { wantCalDate = calendarStep(wantCalView, calDate(), direction) }
@@ -414,7 +489,7 @@ class AppModel(
                 wantCalDate = date
                 wantSelected = row.item
                 wantOccurrence = row.occurrence
-                pendingWindow = row.item to row.occurrence
+                pendingWindow = PendingWindow(row.item, row.occurrence, WindowKind.Event)
             } else {
                 openNow(row.item)
             }
@@ -502,6 +577,7 @@ class AppModel(
     fun hidePrivate() = post {
         unlockedFor = null
         keptOpen = null
+        Snapshot.withMutableSnapshot { parentOffer = null }
     }
 
     /**
@@ -764,10 +840,36 @@ class AppModel(
 
     // --- Edits (task 9.2) ---
 
-    /** A new note or task in the notebook shown (else the default one), selected for editing. */
-    fun createItem(role: Int) = edit("New item") { st ->
-        val item = Item(roles = role, notebook = wantNotebook ?: RecordId.ZERO)
-        st.createItem(item).also { if (it) wantSelected = item.id }
+    /** A new note or task in the notebook shown (else the default one), selected for editing; a task opens in its window. */
+    /**
+     * New: a task opens on a draft in its window (nothing is written until
+     * OK), in the notebook Tasks shows or the default one; a note is made at
+     * once, in the notebook Notes shows.
+     */
+    fun createItem(role: Int) {
+        if (role == Role.TASK) {
+            post {
+                synchronized(lock) {
+                    val nb = wantNotebook?.takeIf { wantSection == Section.Tasks && store.notebook(it) != null } ?: RecordId.ZERO
+                    openDraft(store, WindowKind.Task, Item(roles = Role.TASK, notebook = nb))
+                }
+            }
+            return
+        }
+        edit("New item") { st ->
+            val item = Item(roles = role, notebook = wantNotebook?.takeIf { wantSection == Section.Notes } ?: RecordId.ZERO)
+            st.createItem(item).also { if (it) wantSelected = item.id }
+        }
+    }
+
+    /** Opens [item] (not in the store) as a new item's draft window; [tagNames] and [parent] start it. Worker, in the lock. */
+    private fun openDraft(st: PimStore, kind: WindowKind, item: Item, tagNames: List<String> = emptyList(), parent: RecordId = RecordId.ZERO) {
+        val tags = tagNames.mapNotNull { n -> st.tagNamed(n)?.let { TagRow(it, n) } }
+        val p = st.item(parent)?.takeIf { !st.hiddenPrivate(it) }?.let { Row(it.id, displayTitle(it), "") }
+        pendingNew = ItemWindowAt(
+            kind, item, 0, tags, emptyList(), st.notebookOf(item), item.isPrivate, ++windowSeq,
+            parent = p, isNew = true, newParent = parent,
+        )
     }
 
     /** Saves the title and body if they changed. */
@@ -906,17 +1008,20 @@ class AppModel(
      * the button showed; null: whichever is due) is completed, as
      * PimScreen::tickTask, and nothing happens if that date was handled meanwhile.
      */
-    fun toggleDone(id: RecordId, done: Boolean, date: Int? = null) = edit("Done") { st ->
-        val item = st.item(id) ?: return@edit false
+    fun toggleDone(id: RecordId, done: Boolean, date: Int? = null) = edit("Done") { st -> doneIn(st, id, done, date) }
+
+    /** [toggleDone] inside an edit. */
+    private fun doneIn(st: PimStore, id: RecordId, done: Boolean, date: Int?): Boolean {
+        val item = st.item(id) ?: return false
         if (repeating(item)) {
             val due = st.taskDue(id, today())
             val target = if (due.missed != 0) due.missed else due.next
-            if (target == 0 || (date != null && target != date)) return@edit true
-            return@edit st.handleTaskOccurrence(id, today(), true)
+            if (target == 0 || (date != null && target != date)) return true
+            return st.handleTaskOccurrence(id, today(), true)
         }
-        if (item.done == done) return@edit true
+        if (item.done == done) return true
         setDone(item, done, nowMs())
-        st.saveItem(item).also { ok ->
+        return st.saveItem(item).also { ok ->
             // Spec "Last subtask done": offer the parent, never tick it.
             if (ok && done && lastOpenSubtask(st, id)) {
                 // A parent hidden as private is not offered (nor shown anywhere).
@@ -934,6 +1039,7 @@ class AppModel(
         parentOffer = null
         edit("Done") { st ->
             val item = st.item(parent) ?: return@edit false
+            if (st.hiddenPrivate(item)) throw Refused("that task is private")
             if (item.done || item.repeatRule.isNotEmpty()) return@edit true
             setDone(item, true, nowMs())
             st.saveItem(item)
@@ -944,24 +1050,6 @@ class AppModel(
         parentOffer = null
     }
 
-    /** Passes over the missed date without doing it (PimRecordSettings.cpp "Skip missed"). */
-    fun skipMissed(id: RecordId) = edit("Skip") { st -> st.taskDue(id, today()).missed != 0 && st.handleTaskOccurrence(id, today(), false) }
-
-    /** Sets the due date (YYYYMMDD) or clears it (null); a repeating task keeps one and counts again from today. */
-    fun setDueDate(id: RecordId, date: Int?) = editItem(id, "Due date") { item ->
-        if (date == null && item.repeatRule.isNotEmpty()) return@editItem false
-        item.dueDate = date
-        // As the device's restartRepeat: no date before today shows as missed.
-        if (date != null && item.repeatRule.isNotEmpty()) item.lastHandled = addDays(today(), -1)
-        true
-    }
-
-    fun setPriority(id: RecordId, priority: Int) = editItem(id, "Priority") { item ->
-        if (item.priority == priority) return@editItem false
-        item.priority = priority
-        true
-    }
-
     fun setNotebook(id: RecordId, notebook: RecordId) = editItem(id, "Notebook") { item ->
         if (item.notebook == notebook) return@editItem false
         // The note keeps its position, as the device's Move does.
@@ -969,27 +1057,64 @@ class AppModel(
         true
     }
 
-    /** A new task with [title] as the last subtask of [parent], in its notebook. */
-    fun addSubtask(parent: RecordId, title: String) {
-        val clean = title.trim()
-        if (clean.isEmpty()) return
-        val warning = Warning()
-        edit("Subtask", warning = warning) { st ->
-            val p = st.item(parent) ?: return@edit false
-            // A private task's new subtask is private too, and takes its tags (PimScreen::newTask copies
-            // the category; every tag is the desktop's equivalent).
-            val child = Item(title = clean, roles = Role.TASK, notebook = st.notebookOf(p), isPrivate = p.isPrivate)
-            if (!st.createItem(child)) return@edit false
-            // Made: a later step that fails is reported as what it is, not as "not saved".
-            if (!st.addSubtask(parent, child.id)) {
-                warning.text = "Task \"$clean\" made, but not as a subtask: ${storeWhy(st)}"
-                return@edit true
-            }
-            val missed = st.tagsOf(parent).mapNotNull { st.tag(it)?.name }.filterNot { st.tagItem(child.id, it) }
-            if (missed.isNotEmpty()) {
-                warning.text = "Subtask \"$clean\" made, but not tagged ${missed.joinToString(", ")}: ${storeWhy(st)}"
-            }
-            true
+    /**
+     * New subtask: a task as the last subtask of [parent], in its notebook,
+     * private if it is and with its tags (PimScreen::newTask copies the
+     * category; every tag is the desktop's equivalent), selected and opened
+     * in its window for its title.
+     */
+    fun newSubtask(parent: RecordId, title: String = "") = post {
+        synchronized(lock) {
+            val p = store.item(parent)?.takeIf { it.trashedAt == null && !store.hiddenPrivate(it) } ?: return@synchronized
+            val child = Item(title = title.trim(), roles = Role.TASK, notebook = store.notebookOf(p), isPrivate = p.isPrivate)
+            openDraft(store, WindowKind.Task, child, store.tagsOf(parent).mapNotNull { store.tag(it)?.name }, parent)
+        }
+    }
+
+    // --- The Tasks table's actions on several rows (design D7) ---
+
+    /**
+     * Mark done on each picked row, as its done box ticks it: a repeating
+     * task's row ticks its own date ([TaskTick.date]), and only if that date
+     * is still the one due (PimScreen::tickTask); the caller leaves out rows
+     * that can't be ticked. One edit; a task done, deleted or hidden as
+     * private meanwhile is left alone, and a failure doesn't stop the others.
+     */
+    fun markDone(ticks: List<TaskTick>) = edit("Done") { st ->
+        ticks.distinct().map { t ->
+            st.item(t.id)?.takeIf { it.trashedAt == null && !st.hiddenPrivate(it) }?.let { doneIn(st, t.id, true, t.date) } ?: true
+        }.all { it }
+    }
+
+    /**
+     * Moves each of [ids] to the Trash, as the device's Delete: a repeating
+     * task goes whole (it has no separate dates to delete). Already gone counts as done.
+     */
+    fun trashItems(ids: List<RecordId>) = edit("Delete") { st ->
+        ids.distinct().filter { id -> st.item(id)?.let { st.hiddenPrivate(it) } != true }.map { id ->
+            (st.trashItem(id) || st.item(id).let { it == null || it.trashedAt != null }).also { if (it && wantSelected == id) wantSelected = null }
+        }.all { it }
+    }
+
+    /**
+     * Change category: each task, and its subtasks, gets [name] in place of
+     * its category (empty: none), as the device's setCategoryWithSubtasks.
+     */
+    fun changeCategory(ids: List<RecordId>, name: String) {
+        val clean = if (name.isBlank()) "" else typedName(name, TAG_NAME_MAX) ?: return
+        edit("Category") { st ->
+            ids.distinct().map { id ->
+                st.item(id)?.takeIf { it.trashedAt == null && !st.hiddenPrivate(it) }?.let { setCategoryWithSubtasks(st, id, clean) } ?: true
+            }.all { it }
+        }
+    }
+
+    /** Paste: a new task for each line of [text], in the default notebook; the last is selected. */
+    fun pasteTasks(text: String) {
+        val titles = text.lines().mapNotNull { typedName(it, TASK_TITLE_MAX) }
+        if (titles.isEmpty()) return
+        edit("Paste") { st ->
+            titles.map { t -> Item(title = t, roles = Role.TASK).let { item -> st.createItem(item).also { ok -> if (ok) selectCreated(item.id) } } }.all { it }
         }
     }
 
@@ -1007,8 +1132,6 @@ class AppModel(
 
     /** Removes only [tag]; the item's other tags stay. */
     fun removeTag(id: RecordId, tag: RecordId) = edit("Tag") { it.untagItem(id, tag) }
-
-    fun removeFromParent(child: RecordId) = edit("Subtask") { it.removeFromParent(child) }
 
     /** Moves a note one place up or down among the notes shown (hidden private ones keep their places), as noteMoveTarget. */
     fun moveNote(id: RecordId, up: Boolean) = edit("Move") { st ->
@@ -1061,14 +1184,6 @@ class AppModel(
         }
     }
 
-    /** A task's repeat (the event's own row handles an event's); counts from today. */
-    fun setTaskRepeat(id: RecordId, choice: RepeatChoice, weekdays: Int = 0) = editItem(id, "Repeat") { t ->
-        // The same choice again counts again from today, as on the device (restartRepeat drops a missed date).
-        val was = Triple(t.repeatRule, t.dueDate, t.lastHandled)
-        val set = if (choice == RepeatChoice.Weekdays) setTaskRepeatWeekdays(t, weekdays, today()) else setTaskRepeat(t, choice, today())
-        set && was != Triple(t.repeatRule, t.dueDate, t.lastHandled)
-    }
-
     /** Move, New notebook: the notebook of that name (a new top-level one if none), then the item moved into it; a new one goes again if the move fails. */
     fun moveToNewNotebook(id: RecordId, name: String) {
         val clean = typedName(name, NOTEBOOK_NAME_MAX) ?: return
@@ -1094,15 +1209,30 @@ class AppModel(
         opened++
         val warning = Warning()
         edit("New ${roleLabel(role).lowercase()}", warning = warning) { st ->
-            val from = st.item(id) ?: return@edit false
-            val made = Item(title = clean, roles = role, notebook = st.notebookOf(from))
-            if (role == Role.EVENT) startEvent(made, today(), start)
-            if (!st.createItem(made)) return@edit false
-            // Made either way: a failed link is reported, and the new item opens on its own.
-            if (!st.attach(id, made.id)) warning.text = "\"$clean\" made, but not linked: ${storeWhy(st)}"
-            openNow(made.id)
+            linkNewIn(st, id, LinkRequest(role, clean, start))?.let { warning.text = it }
             true
         }
+    }
+
+    /**
+     * Link, New inside an edit: makes the item in [id]'s notebook, links it
+     * and opens it. Returns why the link failed (the item is made and opens
+     * anyway), or null. Also used once an edit window's save is done.
+     */
+    private fun linkNewIn(st: PimStore, id: RecordId, r: LinkRequest): String? {
+        val clean = r.title.trim()
+        val from = st.item(id)?.takeIf { it.trashedAt == null } ?: return null
+        val made = Item(title = clean, roles = r.role, notebook = st.notebookOf(from))
+        if (r.role == Role.EVENT) startEvent(made, today(), r.start)
+        if (!st.createItem(made)) {
+            val why = "New ${roleLabel(r.role).lowercase()} not saved: ${storeWhy(st)}"
+            Snapshot.withMutableSnapshot { editError = why }
+            return null
+        }
+        val failed = if (!st.attach(id, made.id)) "\"$clean\" made, but not linked: ${storeWhy(st)}" else null
+        if (failed != null) Snapshot.withMutableSnapshot { editError = failed }
+        openNow(made.id)
+        return failed
     }
 
     /** Link, Existing: attaches [chosen] to the item. */
@@ -1141,8 +1271,8 @@ class AppModel(
         wantSelected = id
         wantOccurrence = 0
         if (section == Section.Calendar && item.startDate != 0) wantCalDate = item.startDate
-        // An event opens in its edit window (spec: events, tasks and contacts open in their edit window).
-        if (section == Section.Calendar) pendingWindow = id to 0
+        // Events, tasks and contacts open in their edit window, over their screen (design D10).
+        windowKindOf(item.roles)?.let { pendingWindow = PendingWindow(id, 0, it) }
     }
 
     /** Shows the link search for [forId] on [role]'s tab, listing what [query] finds (no text: the most recently changed). */
@@ -1163,7 +1293,7 @@ class AppModel(
         return st.createItem(event).also {
             if (it) {
                 selectCreated(event.id)
-                pendingWindow = event.id to 0
+                pendingWindow = PendingWindow(event.id, 0, WindowKind.Event)
             }
         }
     }
@@ -1171,9 +1301,10 @@ class AppModel(
     /** A new to-do due on [date] (the Calendar's Tasks mode), selected. */
     fun createDatedTask(date: Int) = edit("New task") { st -> createDatedTaskNow(st, date) }
 
+    /** A new task due on [date], as a draft in its window (nothing written until OK). */
     private fun createDatedTaskNow(st: PimStore, date: Int): Boolean {
-        val task = Item(roles = Role.TASK, dueDate = date)
-        return st.createItem(task).also { if (it) selectCreated(task.id) }
+        openDraft(st, WindowKind.Task, Item(roles = Role.TASK, dueDate = date))
+        return true
     }
 
     /** The Calendar's New: an event, or a task in Tasks mode, on the day shown as the worker has it. */
@@ -1182,9 +1313,13 @@ class AppModel(
         if (wantCalMode == CalendarMode.Tasks) createDatedTaskNow(st, date) else createEventNow(st, date, 9 * 60)
     }
 
-    fun createContact() = edit("New contact") { st ->
-        val contact = Item(roles = Role.CONTACT)
-        st.createItem(contact).also { if (it) selectCreated(contact.id) }
+    /** A new contact's window, on a draft. */
+    fun createContact() = post { synchronized(lock) { createContactNow(store) } }
+
+    /** A new contact, as a draft in its window (nothing written until OK). */
+    private fun createContactNow(st: PimStore): Boolean {
+        openDraft(st, WindowKind.Contact, Item(roles = Role.CONTACT))
+        return true
     }
 
     private fun selectCreated(id: RecordId) {
@@ -1379,7 +1514,7 @@ class AppModel(
      * the series alone; series-wide fields (repeat, private, tags, links) are
      * never sent with it. Once saved, [openAfter] (a linked item) is opened.
      */
-    fun saveEvent(at: EventWindowAt, base: EventDraft, d: EventDraft, only: Int, openAfter: RecordId? = null) {
+    fun saveEvent(at: EventWindowAt, base: EventDraft, d: EventDraft, only: Int, openAfter: RecordId? = null, linkAfter: LinkRequest? = null) {
         val id = at.item.id
         val shown = parseDate(base.date) ?: return
         val date = parseDate(d.date) ?: return
@@ -1411,27 +1546,77 @@ class AppModel(
         if (d.alarms != base.alarms) steps += { st -> changeEvent(st, id, only, alarmsChange(d.alarms)) }
         if (only == 0) {
             if (d.repeat != base.repeat || d.weekdays != base.weekdays) steps += { st -> changeItem(st, id, repeatChange(d.repeat, d.weekdays)) }
-            if (d.isPrivate != base.isPrivate) steps += { st -> changeItem(st, id, privateChange(id, d.isPrivate)) }
-            val (added, removed) = tagChanges(base.tags, d.tags)
-            for (name in added) typedName(name, TAG_NAME_MAX)?.let { clean -> steps += { st -> st.tagItem(id, clean) } }
-            for (name in removed) {
-                // A tag or link a sync already removed counts as removed, as adds already count.
-                at.tags.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }?.let { t ->
-                    steps += { st -> st.untagItem(id, t.id) || t.id !in st.tagsOf(id) }
-                }
-            }
-            for (other in base.links - d.links.toSet()) {
-                steps += { st -> notHidden(st, other) && (unlinkItems(st, id, other) || other !in attachedTo(st, id)) }
-            }
-            for (other in d.links - base.links.toSet()) steps += { st -> notHidden(st, other) && st.attach(id, other) }
+            steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links, base.notebook, d.notebook)
         }
-        eventSaving = true
-        eventSaveProblem = null
+        saveWindow(
+            at, text.takeIf { textChanged }, steps, openAfter, linkAfter = linkAfter,
+            check = { st ->
+                st.item(id)?.let { if (st.hiddenPrivate(it)) throw Refused("the event is private and hidden") }
+                if (fieldsChanged) checkEventSave(st, id, shown, date, only)
+            },
+        )
+    }
+
+    /**
+     * The steps for what every window edits alike: private, tags and links,
+     * each changed against the window's baselines. A tag or link a sync
+     * already removed counts as removed, as adds already count.
+     */
+    private fun itemWideSteps(
+        at: ItemWindowAt, basePrivate: Boolean, private: Boolean, baseTags: List<String>, tags: List<String>,
+        baseLinks: List<RecordId>, links: List<RecordId>, baseNotebook: RecordId = at.notebook, notebook: RecordId = baseNotebook,
+    ): List<(PimStore) -> Boolean> {
+        val id = at.item.id
+        val steps = ArrayList<(PimStore) -> Boolean>()
+        if (notebook != baseNotebook) {
+            steps += { st ->
+                if (st.notebook(notebook) == null) throw Refused("that notebook was deleted on another copy")
+                // The item keeps its position, as the device's Move does.
+                changeItem(st, id) { item -> (item.notebook != notebook).also { if (it) item.notebook = notebook } }
+            }
+        }
+        if (private != basePrivate) steps += { st -> changeItem(st, id, privateChange(id, private)) }
+        val (added, removed) = tagChanges(baseTags, tags)
+        for (name in added) typedName(name, TAG_NAME_MAX)?.let { clean -> steps += { st -> st.tagItem(id, clean) } }
+        for (name in removed) {
+            at.tags.firstOrNull { it.name.equals(name.trim(), ignoreCase = true) }?.let { t ->
+                steps += { st -> st.untagItem(id, t.id) || t.id !in st.tagsOf(id) }
+            }
+        }
+        // Removes first, so a replaced link is never there twice.
+        for (other in baseLinks - links.toSet()) {
+            steps += { st -> notHidden(st, other) && (unlinkItems(st, id, other) || other !in attachedTo(st, id)) }
+        }
+        for (other in links - baseLinks.toSet()) steps += { st -> notHidden(st, other) && st.attach(id, other) }
+        return steps
+    }
+
+    /**
+     * Saves an edit window's OK as one edit, under the store lock and through
+     * HubSync (queued while a session runs). [check] runs first and throws
+     * [Refused] for what would refuse the save, so nothing is written then;
+     * [text] goes through the text save (typing into an item a sync deleted
+     * becomes a new note, which refuses the other [steps]); then each step, in
+     * order, true when written or when nothing needed writing; a refusal stops
+     * the rest. Nothing written: the window stays open with the reason and the
+     * typing kept. Otherwise it closes (a later refusal's error stays shown)
+     * and, once fully saved, [next] runs on the worker (opening a linked item,
+     * or a new contact), unless another window opened meanwhile.
+     */
+    private fun saveWindow(
+        at: ItemWindowAt, text: TextEdit?, steps: List<(PimStore) -> Boolean>, openAfter: RecordId?,
+        check: ((PimStore) -> Unit)? = null, next: ((PimStore) -> Unit)? = null,
+        linkAfter: LinkRequest? = null, itemId: () -> RecordId = { at.item.id }, onSaved: (() -> Unit)? = null,
+    ) {
+        val noun = at.kind.noun
+        val label = noun.replaceFirstChar { it.uppercase() }
+        windowSaving = true
+        windowSaveProblem = null
         // Only this window's state: another window opened meanwhile keeps its own.
         fun finish(update: () -> Unit): Boolean = Snapshot.withMutableSnapshot {
-            (eventWindow?.seq == at.seq).also { mine ->
+            (itemWindow?.seq == at.seq).also { mine ->
                 if (mine) {
-                    eventSaving = false
+                    windowSaving = false
                     update()
                 }
             }
@@ -1440,16 +1625,17 @@ class AppModel(
             var finished = false
             val run = { st: PimStore ->
                 var why: String? = null
+                var partly = false
                 // Every store write takes a new version, so the clock tells whether anything was written.
                 val before = st.clock.last
                 try {
-                    if (fieldsChanged) checkEventSave(st, id, shown, date, only)
-                    if (textChanged) {
+                    check?.invoke(st)
+                    if (text != null) {
                         val result = writeText(st, text)
                         afterSave(result) {}
                         when (result) {
                             is TextSave.Failed -> throw Refused("text: ${result.why}")
-                            is TextSave.Recreated -> if (steps.isNotEmpty()) throw Refused("the event was deleted on another copy")
+                            is TextSave.Recreated -> if (steps.isNotEmpty()) throw Refused("the $noun was deleted on another copy")
                             is TextSave.Saved -> Unit
                         }
                     }
@@ -1458,24 +1644,35 @@ class AppModel(
                     }
                 } catch (e: Refused) {
                     why = e.message
+                } catch (e: Made) {
+                    why = e.message
+                    partly = true
                 } catch (e: Exception) {
-                    logError("Event not saved", e)
+                    logError("$label not saved", e)
                     why = e.message ?: e.toString()
                 }
                 val wrote = st.clock.last != before
                 val problem = why
                 Snapshot.withMutableSnapshot {
-                    if (problem != null) editError = "Event not saved: $problem" + if (wrote) " (the changes before it were saved)" else ""
-                    else if (!textChanged) editError = null
+                    when {
+                        problem != null && partly -> editError = problem
+                        problem != null -> editError = "$label not saved: $problem" + if (wrote) " (the changes before it were saved)" else ""
+                        text == null -> editError = null
+                    }
                 }
+                if (problem == null) onSaved?.invoke()
                 // Nothing written: the window stays open with the reason, the typing kept.
-                val mine = finish { if (problem != null && !wrote) eventSaveProblem = problem else eventWindow = null }
+                val mine = finish { if (problem != null && !wrote) windowSaveProblem = problem else itemWindow = null }
                 finished = true
-                if (problem != null && closing) System.err.println("CrossPDA Hub: event not saved while closing: $problem")
+                if (problem != null && closing) System.err.println("CrossPDA Hub: $noun not saved while closing: $problem")
                 if (problem == null || wrote) {
                     wantSearch = null
                     // Not over another window opened while the save waited.
-                    if (problem == null && mine) openAfter?.let { openNow(it) }
+                    if (problem == null && mine) {
+                        openAfter?.let { openNow(it) }
+                        next?.invoke(st)
+                        linkAfter?.let { linkNewIn(st, itemId(), it) }
+                    }
                     reload()
                 }
             }
@@ -1484,13 +1681,256 @@ class AppModel(
                     run(st)
                 } finally {
                     // Something thrown past the save's own handling (an Error): Saving… must not stay.
-                    if (!finished) finish { eventSaveProblem = "the save stopped; check the event and try again" }
+                    if (!finished) finish { windowSaveProblem = "the save stopped; check the $noun and try again" }
                 }
             }
             synchronized(lock) {
                 if (sync != null) sync.edit { guarded(it) } else guarded(store)
             }
         }
+    }
+
+    /**
+     * OK in the task window (design D10), as [saveEvent]: each field changed
+     * against [base] is written as the single edits write it, in order: the
+     * date due ticked or skipped first (only if it is still the date the
+     * window showed), then done, repeat, due date, priority, and private,
+     * tags and links. Picking a repeat again counts it again from today.
+     */
+    fun saveTask(at: ItemWindowAt, base: TaskDraft, d: TaskDraft, openAfter: RecordId? = null, linkAfter: LinkRequest? = null) {
+        if (at.isNew) return saveNewTask(at, d, openAfter, linkAfter)
+        val id = at.item.id
+        val textChanged = d.title != base.title || d.body != base.body
+        val fieldsChanged = d.copy(title = base.title, body = base.body) != base
+        val text = TextEdit(
+            id, d.title.takeIf { it != base.title }, d.body.takeIf { it != base.body }, listOf(base.body),
+            d.title, d.body, at.isPrivate, at.notebook,
+        )
+        val steps = ArrayList<(PimStore) -> Boolean>()
+        val target = if (at.due.missed != 0) at.due.missed else at.due.next
+        when (d.handle) {
+            TaskHandle.Done -> steps += { st -> handleIn(st, id, target, true) }
+            TaskHandle.Skip -> steps += { st -> handleIn(st, id, at.due.missed, false) }
+            TaskHandle.None -> {}
+        }
+        if (d.done != base.done) steps += { st -> doneIn(st, id, d.done, null) }
+        val repeatPicked = d.repeat != base.repeat || d.weekdays != base.weekdays || d.restart
+        if (repeatPicked) steps += { st -> changeItem(st, id, taskRepeatChange(d.repeat, d.weekdays)) }
+        val dueTyped = d.due.trim() != base.due.trim()
+        val dueDate = if (d.due.isBlank()) null else parseDate(d.due) ?: return
+        if (dueTyped) steps += { st -> changeItem(st, id, dueChange(dueDate)) }
+        if (d.priority != base.priority) steps += { st -> changeItem(st, id, priorityChange(d.priority)) }
+        // Remove from parent; already a top-level task counts as done.
+        if (d.leaveParent && !base.leaveParent) steps += { st -> st.removeFromParent(id) || st.parentOf(id).isZero }
+        steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links, base.notebook, d.notebook)
+        saveWindow(
+            at, text.takeIf { textChanged }, steps, openAfter, linkAfter = linkAfter,
+            check = { st ->
+                val item = checkItemSave(st, at, deleted = fieldsChanged) ?: return@saveWindow
+                // Done and Skip were picked for the repeat the window showed.
+                if ((d.done != base.done || d.handle != TaskHandle.None) && repeating(item) != at.repeats) {
+                    throw Refused("the task's repeat was changed on another copy: check it and try again")
+                }
+                val repeatsAfter = if (repeatPicked) d.repeat != RepeatChoice.None else item.repeatRule.isNotEmpty()
+                val hasDue = if (dueTyped) dueDate != null else item.dueDate != null || repeatPicked
+                if (repeatsAfter && !hasDue) throw Refused("a repeating task needs a due date")
+            },
+        )
+    }
+
+    /**
+     * OK on a new task's draft: the task is made with every field at once,
+     * then put under its parent, tagged and linked. Made but a later part
+     * failed: that is reported as it is (the task stays).
+     */
+    private fun saveNewTask(at: ItemWindowAt, d: TaskDraft, openAfter: RecordId?, linkAfter: LinkRequest?) {
+        var made = RecordId.ZERO
+        val parent = at.newParent.takeIf { !d.leaveParent } ?: RecordId.ZERO
+        val step = { st: PimStore ->
+            if (!parent.isZero) {
+                val p = st.item(parent)
+                if (p == null || p.trashedAt != null || st.hiddenPrivate(p)) throw Refused("the parent task was deleted on another copy")
+            }
+            if (!d.notebook.isZero && st.notebook(d.notebook) == null) throw Refused("that notebook was deleted on another copy")
+            val t = Item(
+                title = d.title.trim(), body = d.body, roles = Role.TASK, notebook = d.notebook, priority = d.priority,
+                isPrivate = d.isPrivate, dueDate = if (d.due.isBlank()) null else parseDate(d.due),
+            )
+            if (d.repeat == RepeatChoice.Weekdays) setTaskRepeatWeekdays(t, d.weekdays, today())
+            else if (d.repeat != RepeatChoice.None) setTaskRepeat(t, d.repeat, today())
+            if (d.done && t.repeatRule.isEmpty()) setDone(t, true, nowMs())
+            if (!st.createItem(t)) {
+                false
+            } else {
+                made = t.id
+                selectCreated(t.id)
+                val name = displayTitle(t)
+                if (!parent.isZero && !st.addSubtask(parent, t.id)) throw Made("Task \"$name\" made, but not as a subtask: ${storeWhy(st)}")
+                val missed = d.tags.mapNotNull { typedName(it, TAG_NAME_MAX) }.filterNot { st.tagItem(t.id, it) }
+                if (missed.isNotEmpty()) {
+                    throw Made("${if (parent.isZero) "Task" else "Subtask"} \"$name\" made, but not tagged ${missed.joinToString(", ")}: ${storeWhy(st)}")
+                }
+                for (other in d.links) {
+                    if (!notHidden(st, other) || !st.attach(t.id, other)) throw Made("Task \"$name\" made, but not linked: ${storeWhy(st)}")
+                }
+                true
+            }
+        }
+        saveWindow(at, null, listOf(step), openAfter, linkAfter = linkAfter, itemId = { made })
+    }
+
+    /** Ticks ([completed]) or skips a repeating task's [date], if it is still the one due (else nothing to do). */
+    private fun handleIn(st: PimStore, id: RecordId, date: Int, completed: Boolean): Boolean {
+        val due = st.taskDue(id, today())
+        val now = if (due.missed != 0) due.missed else due.next
+        if (date == 0 || now != date || (!completed && due.missed != date)) return true
+        return st.handleTaskOccurrence(id, today(), completed)
+    }
+
+    /**
+     * OK in the contact window (design D8, D10), as [saveEvent]: each field
+     * changed against [base] is written, newest wins; the name fields
+     * together, renaming the contact as the device does (it can't be left
+     * without a name). Phones and emails are matched by the text the window
+     * started from: one a sync changed or removed meanwhile is kept and the
+     * typed one added beside it (the D7 idea); the row made primary goes to
+     * the top. [newAfter]: once saved, a new contact opens (the window's New).
+     */
+    fun saveContact(
+        at: ItemWindowAt, base: ContactDraft, d: ContactDraft, openAfter: RecordId? = null, newAfter: Boolean = false,
+        linkAfter: LinkRequest? = null,
+    ) {
+        val next: ((PimStore) -> Unit)? = if (newAfter) { st -> createContactNow(st) } else null
+        if (at.isNew) return saveNewContact(at, d, openAfter, next, linkAfter)
+        val id = at.item.id
+        val textChanged = d.body != base.body
+        val fieldsChanged = d.copy(body = base.body) != base
+        val text = TextEdit(id, null, d.body, listOf(base.body), contactTitleOf(d), d.body, at.isPrivate, at.notebook)
+        val steps = ArrayList<(PimStore) -> Boolean>()
+        val names = CONTACT_NAME_FIELDS.filter { it.get(d).trim() != it.get(base).trim() }
+        if (names.isNotEmpty()) {
+            steps += { st ->
+                changeItem(st, id) { c ->
+                    for (f in names) f.field.set(c, f.get(d).trim())
+                    c.title = contactTitle(c)
+                    true
+                }
+            }
+        }
+        for (f in CONTACT_TEXT_FIELDS) {
+            if (f.get(d).trim() == f.get(base).trim()) continue
+            steps += { st -> changeItem(st, id) { c -> (f.field.get(c) != f.get(d).trim()).also { if (it) f.field.set(c, f.get(d).trim()) } } }
+        }
+        // Both kept: said once the save is through, not before.
+        var keptBoth: String? = null
+        for (email in listOf(false, true)) {
+            val was = if (email) base.emails else base.phones
+            val now = if (email) d.emails else d.phones
+            if (now == was) continue
+            steps += { st ->
+                changeItem(st, id) { c ->
+                    val merged = mergeEntries(labelled(c, email), was, now)
+                    if (merged.keptBoth) keptBoth = "A ${if (email) "email" else "phone"} was changed on another copy: the synced one and yours are both kept."
+                    merged.changed
+                }
+            }
+        }
+        for (birthday in listOf(true, false)) {
+            val typed = if (birthday) d.birthday else d.anniversary
+            if (typed.trim() == (if (birthday) base.birthday else base.anniversary).trim()) continue
+            val date = if (typed.isBlank()) null else parseContactDate(typed) ?: return
+            steps += { st ->
+                changeItem(st, id) { c ->
+                    ((if (birthday) c.birthday else c.anniversary) != date).also { if (it) { if (birthday) c.birthday = date else c.anniversary = date } }
+                }
+            }
+        }
+        steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links, base.notebook, d.notebook)
+        saveWindow(
+            at, text.takeIf { textChanged }, steps, openAfter, next = next, linkAfter = linkAfter,
+            onSaved = { keptBoth?.let { n -> Snapshot.withMutableSnapshot { editNotice = n } } },
+            check = { st ->
+                val c = checkItemSave(st, at, deleted = fieldsChanged) ?: return@saveWindow
+                // The name as it will be: the fields typed, the others as the store has them now.
+                if (names.isNotEmpty()) {
+                    val after = c.copy()
+                    for (f in names) f.field.set(after, f.get(d).trim())
+                    if (contactTitle(after).isEmpty()) throw Refused("a contact needs a name")
+                }
+            },
+        )
+    }
+
+    /** OK on a new contact's draft: made with every field at once, then tagged and linked. */
+    private fun saveNewContact(at: ItemWindowAt, d: ContactDraft, openAfter: RecordId?, next: ((PimStore) -> Unit)?, linkAfter: LinkRequest?) {
+        var made = RecordId.ZERO
+        val step = { st: PimStore ->
+            if (!d.notebook.isZero && st.notebook(d.notebook) == null) throw Refused("that notebook was deleted on another copy")
+            val c = Item(roles = Role.CONTACT, notebook = d.notebook, body = d.body, isPrivate = d.isPrivate)
+            for (f in CONTACT_NAME_FIELDS + CONTACT_TEXT_FIELDS) f.field.set(c, f.get(d).trim())
+            c.title = contactTitle(c)
+            if (c.title.isEmpty()) throw Refused("a contact needs a name")
+            for (row in d.phones) row.text.trim().takeIf { it.isNotEmpty() }?.let { c.phones += LabelledText(row.label, it) }
+            for (row in d.emails) row.text.trim().takeIf { it.isNotEmpty() }?.let { c.emails += LabelledText(row.label, it) }
+            c.birthday = d.birthday.takeIf { it.isNotBlank() }?.let { parseContactDate(it) }
+            c.anniversary = d.anniversary.takeIf { it.isNotBlank() }?.let { parseContactDate(it) }
+            for ((i, v) in d.custom.withIndex()) if (i < c.custom.size) c.custom[i] = v.trim()
+            if (!st.createItem(c)) {
+                false
+            } else {
+                made = c.id
+                selectCreated(c.id)
+                val name = displayTitle(c)
+                val missed = d.tags.mapNotNull { typedName(it, TAG_NAME_MAX) }.filterNot { st.tagItem(c.id, it) }
+                if (missed.isNotEmpty()) throw Made("Contact \"$name\" made, but not tagged ${missed.joinToString(", ")}: ${storeWhy(st)}")
+                for (other in d.links) {
+                    if (!notHidden(st, other) || !st.attach(c.id, other)) throw Made("Contact \"$name\" made, but not linked: ${storeWhy(st)}")
+                }
+                true
+            }
+        }
+        saveWindow(at, null, listOf(step), openAfter, next = next, linkAfter = linkAfter, itemId = { made })
+    }
+
+    /**
+     * What refuses a task or contact window's save before anything is
+     * written: the item hidden as private (always), or deleted on another
+     * copy ([deleted]; a text-only save keeps the text as a new note
+     * instead). Returns the item as the store has it, or null if gone.
+     */
+    private fun checkItemSave(st: PimStore, at: ItemWindowAt, deleted: Boolean = true): Item? {
+        val item = st.item(at.item.id)
+        if (item != null && st.hiddenPrivate(item)) throw Refused("the ${at.kind.noun} is private and hidden")
+        if (item == null || item.trashedAt != null) {
+            if (deleted) throw Refused("the ${at.kind.noun} was deleted on another copy")
+            return null
+        }
+        return item
+    }
+
+    private fun dueChange(date: Int?) = { item: Item ->
+        when {
+            item.dueDate == date -> false
+            // A repeating task counts from its due date, so it keeps one.
+            date == null && item.repeatRule.isNotEmpty() -> throw Refused("a repeating task needs a due date")
+            else -> {
+                item.dueDate = date
+                // As the device's restartRepeat: no date before today shows as missed.
+                if (date != null && item.repeatRule.isNotEmpty()) item.lastHandled = addDays(today(), -1)
+                true
+            }
+        }
+    }
+
+    private fun priorityChange(priority: Int) = { item: Item ->
+        (item.priority != priority).also { if (it) item.priority = priority }
+    }
+
+    private fun taskRepeatChange(choice: RepeatChoice, weekdays: Int) = { t: Item ->
+        // The same choice again counts again from today, as on the device (restartRepeat drops a missed date).
+        val was = Triple(t.repeatRule, t.dueDate, t.lastHandled)
+        val set = if (choice == RepeatChoice.Weekdays) setTaskRepeatWeekdays(t, weekdays, today()) else setTaskRepeat(t, choice, today())
+        set && was != Triple(t.repeatRule, t.dueDate, t.lastHandled)
     }
 
     /** What would refuse a window's save, checked before anything is written. */
@@ -1503,90 +1943,6 @@ class AppModel(
         } else if (date != shown && event.repeatRule.isNotEmpty() && shown != event.startDate && !st.producesDate(id, shown)) {
             throw Refused(STALE_DATES)
         }
-    }
-
-    /**
-     * One of the contact's one-line fields (newest wins). A name field
-     * renames the contact as the device does (first and last name, one of
-     * them, or the company); a contact can't be left without a name.
-     */
-    fun setContactText(id: RecordId, field: ContactText, text: String, done: ((String?) -> Unit)? = null) = editItem(id, field.label, done) { c ->
-        val clean = text.trim()
-        if (field.get(c) == clean) return@editItem false
-        field.set(c, clean)
-        if (field.isName) {
-            val title = contactTitle(c)
-            if (title.isEmpty()) throw Refused("a contact needs a name")
-            c.title = title
-        }
-        true
-    }
-
-    fun addLabelled(id: RecordId, email: Boolean, label: Int, text: String) {
-        val clean = text.trim()
-        if (clean.isEmpty()) return
-        editItem(id, if (email) "Email" else "Phone") { c ->
-            labelled(c, email).add(LabelledText(label, clean))
-            true
-        }
-    }
-
-    /**
-     * Changes the phone or email that showed [was] to [text] (empty removes
-     * it). Entries are found by their text, not their place, as the device's
-     * sameEntry. If a sync changed or removed it meanwhile, the typed text is
-     * added as a new entry with [label], so both are kept (the D7 idea).
-     */
-    fun changeLabelled(id: RecordId, email: Boolean, was: String, label: Int, text: String, done: ((String?) -> Unit)? = null) =
-        edit(if (email) "Email" else "Phone", done) { st ->
-            val c = st.item(id) ?: return@edit false
-            val list = labelled(c, email)
-            val clean = text.trim()
-            val at = list.indexOfFirst { it.text == was }
-            var keptBoth = false
-            when {
-                at >= 0 && clean == was -> return@edit true
-                at >= 0 && clean.isEmpty() -> list.removeAt(at)
-                at >= 0 -> list[at] = list[at].copy(text = clean)
-                clean.isEmpty() -> return@edit true // gone already
-                list.any { it.text == clean } -> throw Refused("it is already in the list")
-                else -> {
-                    list.add(LabelledText(label, clean))
-                    keptBoth = true
-                }
-            }
-            st.saveItem(c).also { ok ->
-                if (ok && keptBoth) {
-                    Snapshot.withMutableSnapshot {
-                        editNotice = "This ${if (email) "email" else "phone"} was changed on another copy: the synced one and yours are both kept."
-                    }
-                }
-            }
-        }
-
-    fun relabel(id: RecordId, email: Boolean, was: String, label: Int) = editItem(id, "Label") { c ->
-        val list = labelled(c, email)
-        val at = list.indexOfFirst { it.text == was }
-        if (at < 0) throw Refused("it was changed on another copy")
-        if (list[at].label == label) return@editItem false
-        list[at] = list[at].copy(label = label)
-        true
-    }
-
-    /** Removes the phone or email that showed [was]; kept if a sync changed it meanwhile. */
-    fun removeLabelled(id: RecordId, email: Boolean, was: String) = editItem(id, if (email) "Email" else "Phone") { c ->
-        val list = labelled(c, email)
-        val at = list.indexOfFirst { it.text == was }
-        if (at < 0) throw Refused("it was changed on another copy")
-        list.removeAt(at)
-        true
-    }
-
-    /** A birthday or anniversary (YYYYMMDD, or MMDD without a year), or null to clear it. */
-    fun setContactDate(id: RecordId, birthday: Boolean, date: Int?) = editItem(id, if (birthday) "Birthday" else "Anniversary") { c ->
-        if ((if (birthday) c.birthday else c.anniversary) == date) return@editItem false
-        if (birthday) c.birthday = date else c.anniversary = date
-        true
     }
 
     private fun labelled(c: Item, email: Boolean): MutableList<LabelledText> = if (email) c.emails else c.phones
@@ -1666,6 +2022,8 @@ class AppModel(
         val restoreUnfinished: String?,
         val agendaDays: List<AgendaDayView>?, val agendaToday: Int, val agendaNow: Int,
         val calMarks: Set<Int>, val sideTab: SideTab, val sideCategory: CategoryFilter, val sideQuery: String, val sideRows: List<SideRow>,
+        val taskView: TaskView, val taskLines: List<TaskLine>?, val contactCategory: CategoryFilter, val contactQuery: String,
+        val contactLines: List<ContactLine>?,
     )
 
     /** The messages publish() doesn't write, written again for [windowShown]. */
@@ -1679,28 +2037,39 @@ class AppModel(
         // In the lock with the read: an edit a session queued (which runs in the lock) and that
         // selects something comes before the read, which sees it, or after, and isn't undone here.
         // The window asked for is taken with the read, so it opens on exactly what the read saw.
-        var opening: EventWindowAt? = null
+        var opening: ItemWindowAt? = null
+        var windowHidden = false
+        var offerHidden = false
         val v = synchronized(lock) {
             read().also { v ->
                 wantSelected = v.selected?.id
                 wantOccurrence = v.occurrence
                 val window = pendingWindow
                 pendingWindow = null
-                opening = window?.let { (id, _) ->
-                    v.selected?.takeIf { it.id == id && it.has(Role.EVENT) }?.let { e ->
-                        // The occurrence as the read checked it: 0 if the series no longer gives the date asked for.
-                        EventWindowAt(e.deepCopy(), if (e.repeatRule.isNotEmpty()) v.occurrence else 0, v.tags, v.linked, v.selectedNotebookId, v.private, ++windowSeq)
-                    }
-                }
+                opening = pendingNew ?: window?.let { readWindow(it) }
+                pendingNew = null
+                // A window over an item a sync (or hiding) made hidden-private closes; so does an offer of such a parent.
+                // A save on its way decides itself (its check refuses a hidden item).
+                windowHidden = itemWindow?.takeIf { !it.isNew && !windowSaving }?.let { w ->
+                    store.item(w.item.id)?.let { store.hiddenPrivate(it) && it.id != keptOpen }
+                } == true
+                offerHidden = parentOffer?.let { o -> store.item(o.id)?.let { it.trashedAt != null || store.hiddenPrivate(it) } ?: true } == true
             }
         }
         Snapshot.withMutableSnapshot {
             if (opening != null) {
-                eventWindow = opening
-                eventSaving = false
-                eventSaveProblem = null
+                itemWindow = opening
+                windowSaving = false
+                windowSaveProblem = null
+            } else if (windowHidden) {
+                itemWindow?.let { editNotice = "The ${it.kind.noun} was made private and is hidden: its window closed without saving." }
+                itemWindow = null
+                windowSaving = false
+                windowSaveProblem = null
             }
-            if (parentOffer != null && v.selected?.id != offerShownWith) parentOffer = null
+            if (offerHidden) parentOffer = null
+            // The offer goes when another item is picked; not when the ticked subtask merely left the list (Show: Open).
+            if (parentOffer != null && v.selected != null && v.selected.id != offerShownWith) parentOffer = null
             readError = null
             section = v.section
             notebook = v.notebook
@@ -1741,8 +2110,41 @@ class AppModel(
             sideCategory = v.sideCategory
             sideQuery = v.sideQuery
             sideRows = v.sideRows
+            taskView = v.taskView
+            v.taskLines?.let { taskLines = it }
+            contactCategory = v.contactCategory
+            contactQuery = v.contactQuery
+            v.contactLines?.let { contactLines = it }
         }
         publishedSection = v.section
+    }
+
+    /**
+     * The window [p] asks for, read under the lock with the publish: the item
+     * as the store has it now (not trashed, not hidden as private unless just
+     * made private here), if it has the window's role; a repeating event's
+     * date only if the series still gives it.
+     */
+    private fun readWindow(p: PendingWindow): ItemWindowAt? {
+        val item = store.item(p.id)?.takeIf { it.trashedAt == null && (!store.hiddenPrivate(it) || it.id == keptOpen) } ?: return null
+        val kind = p.kind ?: windowKindOf(item.roles) ?: return null
+        val role = when (kind) {
+            WindowKind.Event -> Role.EVENT
+            WindowKind.Task -> Role.TASK
+            WindowKind.Contact -> Role.CONTACT
+        }
+        if (!item.has(role)) return null
+        val occurrence = p.occurrence.takeIf { kind == WindowKind.Event && item.repeatRule.isNotEmpty() && store.producesDate(item.id, it) } ?: 0
+        val tags = store.tagsOf(item.id).mapNotNull { t -> store.tag(t)?.let { TagRow(t, it.name) } }
+            .sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
+        val task = kind == WindowKind.Task
+        return ItemWindowAt(
+            kind, item, occurrence, tags, linkedItems(store, item.id), store.notebookOf(item), store.privateItem(item), ++windowSeq,
+            subtasks = if (!task) emptyList() else store.subtasks(item.id).mapNotNull { store.item(it) }.map { SubtaskRow(it.id, displayTitle(it), it.done) },
+            parent = if (!task) null else store.item(store.parentOf(item.id))?.takeIf { !store.hiddenPrivate(it) }?.let { Row(it.id, displayTitle(it), "") },
+            due = if (task) store.taskDue(item.id, today()) else PimStore.TaskDue(),
+            repeats = task && repeating(item),
+        )
     }
 
     private fun read(): View {
@@ -1757,14 +2159,21 @@ class AppModel(
         shownBefore = shownNow
         store.privateShown = shownNow
         val s = wantSection
+        // Notes and Tasks are filtered by notebook (the device's taskRows root).
         val nb = wantNotebook?.takeIf { store.notebook(it) != null && (s == Section.Notes || s == Section.Tasks) }
-        val list = if (s.role == 0 || s == Section.Calendar) emptyList() else {
-            val ids = when {
-                nb != null && s == Section.Notes -> store.notesInNotebook(nb)
-                nb != null -> store.itemsInNotebook(nb, s.role)
-                else -> store.itemsWithRole(s.role)
+        val taskView = wantTaskView
+        val contactCategory = wantContactCategory
+        val contactQuery = wantContactQuery
+        val tasks = if (s == Section.Tasks) taskLines(store, taskView, today(), nb) else null
+        val contacts = if (s == Section.Contacts) contactLines(store, contactCategory, contactQuery) else null
+        val list = when {
+            tasks != null -> tasks.distinctBy { it.id }.map { Row(it.id, it.title, "") }
+            contacts != null -> contacts.map { Row(it.id, it.name, it.primary) }
+            s != Section.Notes -> emptyList()
+            else -> {
+                val ids = if (nb != null) store.notesInNotebook(nb) else store.itemsWithRole(s.role)
+                ids.mapNotNull { store.item(it) }.map { Row(it.id, displayTitle(it), noteDetail(it)) }
             }
-            sortFor(s, ids.mapNotNull { store.item(it) }).map { Row(it.id, displayTitle(it), detail(s, it)) }
         }
         // The calendar opens events, tasks and contacts (birthdays) alike: any listed item.
         val item = if (s == Section.Calendar) {
@@ -1826,6 +2235,7 @@ class AppModel(
             store.unfinishedRestore(),
             agenda, agendaToday, agendaNow,
             calMarks, sideTab, sideCategory, sideQuery, sideRows,
+            taskView, tasks, contactCategory, contactQuery, contacts,
         )
     }
 
@@ -1858,19 +2268,15 @@ fun displayTitle(item: Item): String = item.title.ifBlank {
     listOf(item.firstName, item.lastName).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "(untitled)" }
 }
 
-// Priority 1 is the highest, as on the device (PimList.cpp).
-private fun sortFor(section: Section, items: List<Item>): List<Item> = when (section) {
-    Section.Tasks -> items.sortedWith(compareBy<Item>({ it.done }, { it.dueDate ?: Int.MAX_VALUE }, { it.priority }, { displayTitle(it).lowercase() }))
-    Section.Calendar -> items.sortedWith(compareBy<Item>({ it.startDate }, { it.startTime ?: -1 }, { displayTitle(it).lowercase() }))
-    Section.Contacts -> items.sortedWith(compareBy<Item>({ it.lastName.ifBlank { displayTitle(it) }.lowercase() }, { it.firstName.lowercase() }))
-    else -> items
-}
+/** A note's line under its title in the list: the start of its text. */
+private fun noteDetail(item: Item): String = item.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(80)
 
-private fun detail(section: Section, item: Item): String = when (section) {
-    Section.Tasks -> listOfNotNull(item.dueDate?.let { "due ${formatDate(it)}" }, if (item.done) "done" else null).joinToString(", ")
-    Section.Calendar -> listOfNotNull(formatDate(item.startDate), item.startTime?.let { formatTime(it) }, item.location.ifBlank { null }).joinToString("  ")
-    Section.Contacts -> item.phones.firstOrNull()?.text ?: item.emails.firstOrNull()?.text ?: item.company
-    else -> item.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(80)
+/** The window an item opens in, by its main role; null for a note. */
+fun windowKindOf(roles: Int): WindowKind? = when (mainRole(roles)) {
+    Role.TASK -> WindowKind.Task
+    Role.EVENT -> WindowKind.Event
+    Role.CONTACT -> WindowKind.Contact
+    else -> null
 }
 
 /** YYYYMMDD as YYYY-MM-DD. */
@@ -1917,7 +2323,7 @@ sealed interface TextSave {
 }
 
 /** A task the device counts as repeating: a rule it reads and a start (an event's, else the due date). */
-private fun repeating(item: Item): Boolean =
+internal fun repeating(item: Item): Boolean =
     item.has(Role.TASK) && RepeatRule.parse(item.repeatRule) != null && (item.dueDate != null || (item.has(Role.EVENT) && item.startDate != 0))
 
 private fun logError(what: String, e: Throwable) {
@@ -1927,6 +2333,9 @@ private fun logError(what: String, e: Throwable) {
 
 /** An edit the rules refuse; its message is shown as the reason, without a stack trace. */
 class Refused(message: String) : Exception(message)
+
+/** A save that made the item but not every later part of it: reported as it is, not as "not saved". */
+class Made(message: String) : Exception(message)
 
 private const val STALE_DATES = "the dates were changed on another copy; open the date again"
 
