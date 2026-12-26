@@ -260,8 +260,10 @@ bool PimService::setWeather(const pim::ui::WeatherSettings& weather) {
   return true;
 }
 
+// Both refuse while a sync holds the store (a popup's Snooze between Wait for
+// computer sessions); callers log and keep the old state.
 bool PimService::setClock(const pim::ui::ClockSettings& clockSettings) {
-  if (!opened || !pim::ui::saveClock(pimStore, clockSettings)) return false;
+  if (!opened || syncHeld() || !pim::ui::saveClock(pimStore, clockSettings)) return false;
   {
     RenderLock lock;
     currentSettings.clock = clockSettings;
@@ -271,7 +273,7 @@ bool PimService::setClock(const pim::ui::ClockSettings& clockSettings) {
 }
 
 bool PimService::setClockState(const pim::ui::ClockState& state) {
-  if (!opened || !pim::ui::saveClockState(pimStore, state)) return false;
+  if (!opened || syncHeld() || !pim::ui::saveClockState(pimStore, state)) return false;
   {
     RenderLock lock;
     currentSettings.clockState = state;

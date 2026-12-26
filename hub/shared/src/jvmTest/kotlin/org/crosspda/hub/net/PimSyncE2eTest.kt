@@ -35,6 +35,7 @@ import java.io.OutputStream
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.file.Files
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.test.Test
@@ -66,7 +67,7 @@ class PimSyncE2eTest {
      * the hub's vector covers them. Not for an abort fixture: its entry must reach the hub (a copy that never
      * synced), or the hub's vector would cover it (design Risks: a level clone isn't detected).
      */
-    private class Hub(doc: JsonObject, seeded: Boolean) {
+    private class Hub(doc: JsonObject, seeded: Boolean, onEvent: (HubEvent) -> Unit = {}) {
         val t = TestStore.withLog(logWith(HUB, doc["hub"]!!.arr.map { entryOf(it) }), doc["hubWallClock"]!!.num)
         val peers: SyncFile
         val sync: HubSync
@@ -81,7 +82,7 @@ class PimSyncE2eTest {
             val fromDevice = doc["hub"]!!.arr.map { entryOf(it) }.filter { it.origin == DEV }.map { it.version }
             if (seeded && fromDevice.isNotEmpty()) check(peers.raiseVector(KnowledgeVector(mapOf(DEV to fromDevice.max()))))
             sync = HubSync(t.store, peers) { doc["localDate"]!!.num.toInt() }
-            server = HubServer(sync, "Desktop", CountingRandom(3))
+            server = HubServer(sync, "Desktop", CountingRandom(3), onEvent = onEvent)
         }
     }
 
@@ -244,6 +245,86 @@ class PimSyncE2eTest {
             assertEquals(listOf(notes[0]), dev.notesInNotebook(garden))
         } finally {
             card.deleteRecursively()
+        }
+    }
+
+    /**
+     * hub-desktop-redesign 10.1: the C++ device's Wait for computer against the
+     * Kotlin hub's waiting (plain TCP, [HubServer.serve]). Two Sync nows each
+     * run a session (a desktop edit between them reaches the device), then the
+     * device leaves with Abort 7.
+     */
+    @Test
+    fun cppDeviceWaitsAndSyncsOnEachSyncNow() {
+        val required = System.getenv("PIM_SYNC_E2E_REQUIRED") == "1"
+        if (required) check(device.canExecute()) { "no C++ device at $device" }
+        assumeTrue("C++ device not built: $device", device.canExecute())
+        val doc = fixtureJson("sync/merge/one-side-change.json")
+        val time = doc["hubWallClock"]!!.num
+        val events = LinkedBlockingQueue<HubEvent>()
+        val hub = Hub(doc, true) { events.add(it) }
+        val card = newCard(doc, true)
+        val log = File.createTempFile("pim-e2e-wait", ".txt")
+        val seen = ArrayList<HubEvent>() // every event, for the failure message
+        val pending = ArrayList<HubEvent>()
+        // The oldest unmatched event of [type]: events of other types are kept, as the device's next Wait
+        // may come before the hub reports the session that ended.
+        fun <T : HubEvent> await(type: Class<T>): T {
+            val until = System.currentTimeMillis() + 20_000
+            while (true) {
+                val at = pending.indexOfFirst { type.isInstance(it) }
+                if (at >= 0) return type.cast(pending.removeAt(at))
+                val left = until - System.currentTimeMillis()
+                check(left > 0) { "no ${type.simpleName} after $seen; device: ${log.readText()}" }
+                val e = events.poll(left, TimeUnit.MILLISECONDS) ?: continue
+                seen += e
+                pending += e
+            }
+        }
+        try {
+            ServerSocket(0, 4, loopback).use { ss ->
+                thread(isDaemon = true) {
+                    while (true) {
+                        val s = try { ss.accept() } catch (_: java.io.IOException) { break }
+                        thread(isDaemon = true) {
+                            s.use { hub.server.serve(pairingId, it.getInputStream(), it.getOutputStream(), "device") { runCatching { it.close() } } }
+                        }
+                    }
+                }
+                val p = ProcessBuilder(device.path, card.path, ss.localPort.toString(), time.toString(),
+                    pairingId.bytes().toHex(), hub.t.store.copyId.bytes().toHex(), "--wait", "2")
+                    .redirectErrorStream(true).redirectOutput(log).start()
+                lateinit var note: RecordId
+                for (i in 0 until 2) {
+                    await(HubEvent.WaitingStarted::class.java)
+                    if (i == 1) hub.sync.edit { st ->
+                        val item = Item(title = "From the desktop", roles = Role.NOTE)
+                        check(st.createItem(item))
+                        note = item.id
+                    }
+                    assertEquals(1, hub.server.syncNow(), "sync now $i")
+                    val done = await(HubEvent.SessionDone::class.java)
+                    assertTrue(done.result.ok, "session $i: ${done.result}")
+                    assertEquals(SessionStart.SyncNow, done.startedBy)
+                }
+                await(HubEvent.WaitingStarted::class.java)
+                await(HubEvent.WaitingEnded::class.java) // Abort 7
+                check(p.waitFor(30, TimeUnit.SECONDS)) { "device hung" }
+                val text = log.readText()
+                check(p.exitValue() == 0) { "device exit ${p.exitValue()}: $text" }
+                val out = Json.parseToJsonElement(text.trim().lines().last()).jsonObject
+                assertEquals(listOf("go", "go", "left"), out["waits"]!!.arr.map { it.jsonPrimitive.content }, text)
+                val sessions = out["sessions"]!!.arr
+                assertEquals(2, sessions.size, text)
+                assertTrue(sessions.all { it.jsonObject["outcome"]!!.jsonPrimitive.content == "done" }, text)
+                assertEquals(1, sessions[1].jsonObject["received"]!!.jsonPrimitive.int, text)
+                val dev = deviceStore(card)
+                assertEquals("From the desktop", dev.item(note)!!.title)
+                assertEquals(syncedState(hub.t.store), syncedState(dev), "stores differ" + diff(hub.t.store, dev))
+            }
+        } finally {
+            card.deleteRecursively()
+            log.delete()
         }
     }
 }

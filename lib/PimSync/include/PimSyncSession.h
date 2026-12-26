@@ -111,8 +111,28 @@ struct SyncResult {
 // Runs one session over a connected, authenticated transport. `pairing` is
 // the sync file's entry for this hub; `address` is stored with it at Done.
 // The caller holds edits, compaction and backups, and closes the connection.
+// `fromWaiting`: the connection waited first, so a Go that crosses this
+// device's Hello is skipped.
 SyncResult runDeviceSession(PimStore& store, const Pairing& pairing, const PString& address, SyncTransport& transport,
-                            SyncHost& host);
+                            SyncHost& host, bool fromWaiting = false);
+
+struct WaitResult {
+  enum class Outcome : uint8_t {
+    Go,             // the hub said Go: run the session on this connection
+    Left,           // Abort 7 sent: the user left, or the device sleeps
+    Lost,           // closed, broken or 30 s of silence
+    OldHub,         // Abort 8 before anything else: the hub doesn't know Wait
+    HubRefused,     // another Abort from the hub
+    DeviceRefused,  // this device sent Abort `code` (a bad or unexpected message)
+  };
+  Outcome outcome = Outcome::Lost;
+  AbortCode code = AbortCode::None;
+};
+
+// Protocol "Waiting for the desktop": sends Wait over a connected,
+// authenticated transport, then Keepalive every 10 s until the hub says Go.
+// host.cancelRequested() is polled about every 200 ms.
+WaitResult runDeviceWait(SyncTransport& transport, SyncHost& host);
 
 // PairCancel reasons (protocol "Message types", 0x25).
 namespace pair_cancel {

@@ -324,9 +324,14 @@ class HubServer(
             onEvent(HubEvent.ConnectionRefused(from, "no pairing"))
             return
         }
-        val input = proto.inputStream
-        val output = proto.outputStream
-        val close = { runCatching { proto.close() }; runCatching { sock.close() }; Unit }
+        serve(id, proto.inputStream, proto.outputStream, from) { runCatching { proto.close() }; runCatching { sock.close() } }
+    }
+
+    /**
+     * An authenticated connection for pairing [id]: waiting, then a session.
+     * Internal for the end-to-end test, which connects the C++ device over plain TCP.
+     */
+    internal fun serve(id: RecordId, input: InputStream, output: OutputStream, from: String, close: () -> Unit) {
         val writeLock = Any()
         val send = { frames: List<ByteArray> ->
             synchronized(writeLock) {

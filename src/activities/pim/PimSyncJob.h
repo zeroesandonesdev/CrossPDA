@@ -14,21 +14,27 @@
 // (typed address, remembered addresses, then a UDP broadcast) and runs a
 // session over TLS-PSK (wolfSSL, TLS 1.2, ECDHE-PSK-AES128-CBC-SHA256 with
 // encrypt-then-MAC) or pairing over plain TCP (docs/pim-sync-protocol.md).
-// It holds the store (PimService::holdForSync) from start() until finish():
-// the Sync screen shows nothing else. Loop task, except where a function says otherwise.
+// It holds the store (PimService::holdForSync) from start() until finish(),
+// or for Wait only during each session (serviceHold): the Sync screen shows
+// nothing else. Loop task, except where a function says otherwise.
 namespace pim_sync_job {
 
-enum class Kind : uint8_t { Sync, Pair };
+// Wait: Wait for computer (protocol "Waiting for the desktop"); each Go from
+// the computer runs a session, then the job waits again until cancel().
+enum class Kind : uint8_t { Sync, Pair, Wait };
 
 enum class State : uint8_t { Idle, Running, Done };
 
 enum class Stage : uint8_t {
-  Joining,     // Wi-Fi
-  Finding,     // remembered addresses and the broadcast
-  Choosing,    // pairing: found() lists hubs; choose() or chooseAddress()
-  Connecting,  // TCP and the TLS handshake
-  Exchanging,  // the session: progress() counts
-  Code,        // pairing: code() is shown; confirmCode()
+  Joining,      // Wi-Fi
+  Finding,      // remembered addresses and the broadcast
+  Choosing,     // pairing: found() lists hubs; choose() or chooseAddress()
+  Connecting,   // TCP and the TLS handshake
+  Exchanging,   // the session: progress() counts
+  Code,         // pairing: code() is shown; confirmCode()
+  Waiting,      // Wait: connected, waiting for Go; waitInfo()
+  Unreachable,  // Wait: no connection; tries again in 30 s
+  NoWifi,       // Wait: Wi-Fi not joined again; tries again in 30 s
 };
 
 // Why a job ended without a session or pairing result.
@@ -58,8 +64,13 @@ constexpr size_t kMaxFound = 4;
 struct Outcome {
   Kind kind = Kind::Sync;
   Failure failure = Failure::None;
-  bool sessionRan = false;  // sync: the result below is the session's
+  bool sessionRan = false;  // sync: the result below is the session's (Wait: the last one)
   pim::sync::SyncResult sync;
+  uint16_t syncs = 0;                                                             // Wait: sessions run
+  pim::sync::WaitResult::Outcome waitEnd = pim::sync::WaitResult::Outcome::Lost;  // Wait: why waiting ended
+  // Wait: false once a good wait followed a session that didn't finish, so
+  // leaving then shows no failure and leaves the failed mark.
+  bool lastSyncStands = true;
   pim::sync::PairResult pair;
   pim::PString hubName;
 };
@@ -76,15 +87,22 @@ size_t found(FoundHub* out, size_t max);
 // Stage Choosing: pair with found hub `index`, or a typed address.
 void choose(size_t index);
 void chooseAddress(const char* address);
+// Stages Waiting and Unreachable: the computer's name and the sessions run
+// so far; progress() keeps the last session's counts.
+uint16_t waitInfo(pim::PString& hubName);
+// Wait: grants and releases the store for each session (the worker asks);
+// the Sync screen calls it while the job runs. No grant while `mayGrant` is
+// false (a popup is open whose buttons may write the store).
+void serviceHold(bool mayGrant);
 // Stage Code: the 6-digit code and the hub's name.
 uint32_t code(pim::PString& hubName);
 void confirmCode(bool match);
 // A sync stops at the next batch boundary (Abort 7); before the session, at
-// once. Pairing sends PairCancel.
+// once. Pairing sends PairCancel. Waiting sends Abort 7 and ends.
 void cancel();
 // Sleep: breaks the connection and waits up to `waitMs`, longer while the
-// store is being written; false if the worker is still running (the store
-// stays held).
+// store is being written; a waiting connection first gets a moment to send
+// Abort 7. False if the worker is still running (the store stays held).
 bool stop(unsigned long waitMs);
 // After Done: what happened. finish() reloads PimService after a session,
 // sets the strip's failed mark, releases the store and returns to Idle;

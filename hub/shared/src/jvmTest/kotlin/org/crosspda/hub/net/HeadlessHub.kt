@@ -52,5 +52,21 @@ fun main(args: Array<String>) {
     server.openPairing()
     println("HUB ready in $folder; items (${store.itemCount()}): ${titles()}")
     System.out.flush()
-    while (true) Thread.sleep(60_000)
+    // Sync now: create a file named "go" in the store folder; it is deleted when Go is sent.
+    // A file named "edit" adds a note first, so the device has a change to receive.
+    val go = File(folder, "go")
+    val edit = File(folder, "edit")
+    var edits = 0
+    while (true) {
+        Thread.sleep(500)
+        if (edit.delete()) {
+            edits++
+            synchronized(server.storeLock) {
+                sync.edit { store.createItem(Item(title = "Hub edit $edits", body = "", roles = Role.NOTE)) }
+            }
+            println("HUB edit $edits added")
+        }
+        if (go.delete()) println("HUB Go sent to ${server.syncNow()} device(s)")
+        System.out.flush()
+    }
 }

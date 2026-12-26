@@ -13,6 +13,7 @@
 #include <random>
 
 #include "MemoryFileSystem.h"
+#include "PimSyncJobLogic.h"
 #include "PimSyncSession.h"
 #include "TestUtil.h"
 
@@ -112,6 +113,8 @@ class FakeHub final : public SyncTransport {
   bool keepalives = false;
   bool wrongAck = false;
   bool silent = false;
+  bool goOnWait = false;        // Wait for computer: Go at once
+  bool goCrossesHello = false;  // a Go just before the hub's Hello, as if it crossed the device's
 
   // What happened.
   struct Line {
@@ -124,6 +127,7 @@ class FakeHub final : public SyncTransport {
   uint32_t merged = 0;
   uint32_t sent = 0;
   uint32_t deviceBatches = 0;
+  int waits = 0;
 
   bool write(const uint8_t* data, size_t len) override {
     if (closed) return false;
@@ -183,7 +187,17 @@ class FakeHub final : public SyncTransport {
     if (silent) return;
     const Msg type = static_cast<Msg>(m[4]);
     Reader r(m.data() + 5, m.size() - 5);
-    if (type == Msg::Hello) {
+    if (type == Msg::Wait) {
+      ++waits;
+      if (goOnWait) {
+        MessageWriter go(Msg::Go);
+        queue(go);
+      }
+    } else if (type == Msg::Hello) {
+      if (goCrossesHello) {
+        MessageWriter go(Msg::Go);
+        queue(go);
+      }
       if (refuseWith != AbortCode::None) return abort(refuseWith);
       ASSERT_TRUE(readHello(r, device));
       if (device.pairing != pairing) return abort(AbortCode::NotPaired);
@@ -371,6 +385,22 @@ struct Rig {
   }
   SyncResult sync() {
     return sync([](FakeHub&) {});
+  }
+  // Wait for computer: one connection that waits, gets Go and runs the session.
+  template <typename F>
+  SyncResult waitThenSync(F setup, WaitResult* waited = nullptr, int* waits = nullptr) {
+    FakeHub fake(*hub.store, keep, pairingId, hub.clock.now);
+    fake.goOnWait = true;
+    setup(fake);
+    DevHost host(device.clock);
+    const WaitResult w = runDeviceWait(fake, host);
+    if (waited != nullptr) *waited = w;
+    SyncResult r;
+    if (w.outcome == WaitResult::Outcome::Go) r = runDeviceSession(*device.store, pairing(), address, fake, host, true);
+    if (waits != nullptr) *waits = fake.waits;
+    last = fake.deviceDone;
+    lastAbort = fake.deviceAbort;
+    return r;
   }
   bool last = false;
   int lastAbort = -1;
@@ -578,6 +608,38 @@ TEST(SyncSession, IdListLongerThanTheStoreAndAFailedAllocation) {
     EXPECT_EQ(again.outcome, SyncResult::Outcome::Done);
     EXPECT_TRUE(rig.keep.firstDone);
   }
+}
+
+TEST(SyncSession, GoStartsTheSessionAndTheNextConnectionWaitsAgain) {
+  Rig rig;
+  rig.device.add("from the device");
+  WaitResult w;
+  int waits = 0;
+  SyncResult r = rig.waitThenSync([](FakeHub&) {}, &w, &waits);
+  EXPECT_EQ(w.outcome, WaitResult::Outcome::Go);
+  EXPECT_EQ(waits, 1);
+  EXPECT_EQ(r.outcome, SyncResult::Outcome::Done);
+  EXPECT_GE(r.sent, 1u);
+  EXPECT_TRUE(rig.last);
+  EXPECT_EQ(afterWaitSession(r), AfterWait::WaitAgain);
+  rig.hub.add("from the desktop");  // a desktop edit, then Sync now again
+  r = rig.waitThenSync([](FakeHub&) {}, &w, &waits);
+  EXPECT_EQ(w.outcome, WaitResult::Outcome::Go);
+  EXPECT_EQ(r.outcome, SyncResult::Outcome::Done);
+  EXPECT_EQ(r.sent, 0u);
+  EXPECT_EQ(r.received, 1u);
+}
+
+TEST(SyncSession, AGoCrossingTheHelloIsSkippedOnlyAfterWaiting) {
+  Rig rig;
+  rig.device.add("one");
+  const SyncResult waited = rig.waitThenSync([](FakeHub& f) { f.goCrossesHello = true; });
+  EXPECT_EQ(waited.outcome, SyncResult::Outcome::Done);
+  // A session that didn't wait stays strict.
+  const SyncResult plain = rig.sync([](FakeHub& f) { f.goCrossesHello = true; });
+  EXPECT_EQ(plain.outcome, SyncResult::Outcome::DeviceRefused);
+  EXPECT_EQ(plain.code, AbortCode::ProtocolError);
+  EXPECT_EQ(rig.lastAbort, static_cast<int>(AbortCode::ProtocolError));
 }
 
 TEST(SyncSession, HubRefusals) {

@@ -32,6 +32,9 @@
 #include "PimWeatherFetch.h"
 #include "WifiCredentialStore.h"
 #include "network/SavedWifiJoin.h"
+#if !CROSSPOINT_EMULATOR
+#include "network/WifiPowerSaveGuard.h"
+#endif
 #if CROSSPDA_NEWS
 #include "activities/news/NewsFetch.h"
 #endif
@@ -70,6 +73,15 @@ std::atomic<int8_t> choice{-1};     // Choosing: a found hub, or kChoseAddress
 constexpr int8_t kChoseAddress = 100;
 std::atomic<uint32_t> codeNow{0};
 std::atomic<bool> storeWriteNow{false};  // stop() waits while set
+std::atomic<bool> waitingNow{false};     // Wait: in runDeviceWait, where a stop lets Abort 7 out first
+std::atomic<uint16_t> waitSyncsNow{0};
+std::atomic<bool> waitNameSet{false};     // waitHubName is written once, then this is set
+constexpr unsigned long kLeaveMs = 1000;  // a waiting connection's time to send Abort 7 before a sleep
+// Wait for computer's per-session store hold (acquireHold, serviceHold).
+std::atomic<bool> holdWanted{false};     // worker: a session is about to start
+std::atomic<bool> holdGranted{false};    // loop task: PimService is held for it
+std::atomic<bool> releaseWanted{false};  // worker: the session ended
+constexpr uint32_t kHoldWaitMs = 5000;   // well inside the hub's 30 s for Hello after Go
 
 // Set on the loop task before the worker starts, or by the worker before it
 // publishes the stage that lets the loop read them.
@@ -77,8 +89,10 @@ pim_sync_job::Request request;
 bool wasJoined = false;
 pim_sync_job::FoundHub foundHubs[pim_sync_job::kMaxFound];
 std::atomic<uint8_t> foundCount{0};
-char typedAddress[64] = {};  // chooseAddress(), before `choice` is stored
-pim::PString codeHubName;    // before Stage::Code is stored
+char typedAddress[64] = {};               // chooseAddress(), before `choice` is stored
+pim::PString codeHubName;                 // before Stage::Code is stored
+pim::PString waitHubName;                 // Wait: before waitNameSet
+pim::PVector<pim::Pairing> waitPairings;  // Wait: copied by start(), then by the worker under a granted hold
 
 pim_sync_job::Outcome& result() {
   static pim_sync_job::Outcome last;
@@ -417,29 +431,23 @@ size_t pairingOrder(const pim::PVector<pim::Pairing>& list, size_t* order, const
   return n;
 }
 
-void runSync(pim_sync_job::Outcome& out) {
-  pim::PimStore& store = PIM_SERVICE.store();
-  // A copy: the session saves pairings, which may move the list.
-  pim::PVector<pim::Pairing> pairings = store.syncPeers().pairings();
-  const KeyWipe wipePairings{pairings};
+// Finds a paired hub and connects to it (a typed address, the remembered
+// addresses, then the broadcast): Failure::None with `chosen` (in `pairings`)
+// and `addr`.
+Failure findHub(const pim::PVector<pim::Pairing>& pairings, Socket& sock, int& chosen, sockaddr_in& addr) {
   constexpr size_t kMaxTry = 16;
   size_t order[kMaxTry];
   const size_t count = pairingOrder(pairings, order, kMaxTry);
-  if (count == 0) {
-    out.failure = Failure::NotFound;
-    return;
-  }
+  if (count == 0) return Failure::NotFound;
   setStage(Stage::Finding);
-  Socket sock;
-  int chosen = -1;
-  sockaddr_in addr{};
+  chosen = -1;
   if (request.address[0] != '\0') {
     // The screen picks the computer first when there is more than one.
     chosen = static_cast<int>(order[0]);
     if (!resolve(request.address, pim::sync::kSyncPort, addr) || !sock.connect(addr, kConnectMs)) {
-      out.failure = cancelledOrStopped() ? Failure::Cancelled : Failure::NoConnection;
-      return;
+      return cancelledOrStopped() ? Failure::Cancelled : Failure::NoConnection;
     }
+    return Failure::None;
   }
   for (size_t i = 0; chosen < 0 && i < count && !cancelledOrStopped(); ++i) {
     const pim::Pairing& p = pairings[order[i]];
@@ -465,34 +473,42 @@ void runSync(pim_sync_job::Outcome& out) {
                                      addr = from;
                                      return true;
                                    });
-    if (sent == Failure::NoMemory) {
-      out.failure = sent;
-      return;
-    }
+    if (sent == Failure::NoMemory) return sent;
     if (chosen < 0) {
-      out.failure = cancelledOrStopped() ? Failure::Cancelled : newer ? Failure::NeedsUpdating : Failure::NotFound;
-      return;
+      return cancelledOrStopped() ? Failure::Cancelled : newer ? Failure::NeedsUpdating : Failure::NotFound;
     }
     setStage(Stage::Connecting);
-    if (!sock.connect(addr, kConnectMs)) {
-      out.failure = cancelledOrStopped() ? Failure::Cancelled : Failure::NoConnection;
-      return;
-    }
+    if (!sock.connect(addr, kConnectMs)) return cancelledOrStopped() ? Failure::Cancelled : Failure::NoConnection;
   }
-  if (chosen < 0) {
-    out.failure = Failure::Cancelled;
-    return;
-  }
-  const pim::Pairing& pairing = pairings[static_cast<size_t>(chosen)];
-  out.hubName = pairing.name;
+  return chosen < 0 ? Failure::Cancelled : Failure::None;
+}
+
+// The TLS handshake with `pairing`'s key.
+Failure secure(const pim::Pairing& pairing, TlsTransport& tls) {
   setStage(Stage::Connecting);
   PskSecret secret;
   const pim::RecordIdText id = pim::toHex(pairing.id);
   std::memcpy(secret.identity, id.data(), sizeof(secret.identity));
   const bool keyed = pim::sync::subKey(pairing.key, "CrossPDA psk", secret.key);
-  TlsTransport tls(sock);
-  out.failure = keyed ? tls.handshake(secret) : Failure::NoMemory;
+  const Failure failure = keyed ? tls.handshake(secret) : Failure::NoMemory;
   pim::sync::wipe(secret.key, sizeof(secret.key));
+  return failure;
+}
+
+void runSync(pim_sync_job::Outcome& out) {
+  pim::PimStore& store = PIM_SERVICE.store();
+  // A copy: the session saves pairings, which may move the list.
+  pim::PVector<pim::Pairing> pairings = store.syncPeers().pairings();
+  const KeyWipe wipePairings{pairings};
+  Socket sock;
+  int chosen = -1;
+  sockaddr_in addr{};
+  out.failure = findHub(pairings, sock, chosen, addr);
+  if (out.failure != Failure::None) return;
+  const pim::Pairing& pairing = pairings[static_cast<size_t>(chosen)];
+  out.hubName = pairing.name;
+  TlsTransport tls(sock);
+  out.failure = secure(pairing, tls);
   if (out.failure != Failure::None) return;
   char text[24];
   formatAddress(addr, text, sizeof(text));
@@ -501,6 +517,182 @@ void runSync(pim_sync_job::Outcome& out) {
   JobHost host;
   out.sync = pim::sync::runDeviceSession(store, pairing, address, tls, host);
   out.sessionRan = true;
+}
+
+#if !CROSSPOINT_EMULATOR
+// Wait for computer: modem sleep between DTIM beacons while nothing but
+// Keepalives (10 s apart) moves; the previous mode comes back after.
+struct ModemSleep {
+  ModemSleep() {
+    if (esp_wifi_get_ps(&previous) != ESP_OK) previous = WIFI_PS_NONE;
+    esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+  }
+  ~ModemSleep() { esp_wifi_set_ps(previous); }
+  ModemSleep(const ModemSleep&) = delete;
+  ModemSleep& operator=(const ModemSleep&) = delete;
+
+ private:
+  wifi_ps_type_t previous = WIFI_PS_NONE;
+};
+#else
+struct ModemSleep {};
+struct WifiPowerSaveGuard {};
+#endif
+
+// Waits out the retry delay showing `stage` (Unreachable, NoWifi, or Waiting
+// after a busy store); false on cancel or stop.
+bool pauseBeforeRetry(const Stage stage) {
+  setStage(stage);
+  const ModemSleep sleep;
+  const uint32_t start = millis();
+  while (millis() - start < pim::sync::kWaitRetryMs) {
+    if (cancelledOrStopped()) return false;
+    delay(kSliceMs);
+  }
+  return !cancelledOrStopped();
+}
+
+// Gives the hold back: a granted one is released by the loop task, and a
+// grant that comes after this is undone there (serviceHold).
+void releaseHold() {
+  holdWanted.store(false);
+  if (holdGranted.load()) releaseWanted.store(true);
+}
+
+// Wait for computer holds the store only for each session: after Go the
+// worker asks, the Sync screen's loop grants it (serviceHold), and after the
+// session the loop reloads PimService and releases it. False when the user
+// left, the device sleeps or no grant came within kHoldWaitMs.
+bool acquireHold() {
+  holdWanted.store(true);
+  const uint32_t start = millis();
+  while (releaseWanted.load() || !holdGranted.load()) {  // a release still due makes a grant stale
+    if (cancelledOrStopped() || millis() - start >= kHoldWaitMs) {
+      releaseHold();  // a grant that comes late is handed back
+      return false;
+    }
+    delay(20);
+  }
+  return true;
+}
+
+void sendAbort(pim::sync::SyncTransport& t, const pim::sync::AbortCode code) {
+  pim::sync::MessageWriter w(pim::sync::Msg::Abort);
+  w.u8(static_cast<uint8_t>(code));
+  w.text("", 0);
+  const pim::PVector<uint8_t>& m = w.finish();
+  t.write(m.data(), m.size());
+}
+
+// Wait for computer: each connection waits for Go and runs the session, then
+// a new connection waits again until the user leaves or the device sleeps.
+// One connection at a time: its socket and TLS objects go before the next
+// one is made. The store is read only under a granted hold: the pairings
+// were copied by start() and are copied again after each session.
+void runWait(pim_sync_job::Outcome& out) {
+  using pim::sync::AfterWait;
+  using WaitOutcome = pim::sync::WaitResult::Outcome;
+  pim::PimStore& store = PIM_SERVICE.store();
+  const KeyWipe wipePairings{waitPairings};
+  JobHost host;
+  Stage retryAt = Stage::Joining;  // Joining: no retry pending
+  for (;;) {
+    if (retryAt != Stage::Joining && !pauseBeforeRetry(retryAt)) break;
+    retryAt = Stage::Joining;
+    if (cancelledOrStopped()) break;
+    if (WiFi.status() != WL_CONNECTED) {
+      setStage(Stage::Joining);
+      if (!savedwifi::join(&cancelledOrStopped)) {
+        retryAt = Stage::NoWifi;
+        continue;
+      }
+    }
+    Socket sock;
+    int chosen = -1;
+    sockaddr_in addr{};
+    TlsTransport tls(sock);
+    Failure failure = findHub(waitPairings, sock, chosen, addr);
+    if (failure == Failure::None) {
+      const pim::Pairing& pairing = waitPairings[static_cast<size_t>(chosen)];
+      out.hubName = pairing.name;
+      request.pairing = pairing.id;  // later connections go to this computer only
+      if (!waitNameSet.load()) {
+        waitHubName = pairing.name;
+        waitNameSet.store(true);
+      }
+      failure = secure(pairing, tls);
+    }
+    if (failure == Failure::Cancelled) break;
+    if (failure == Failure::NotFound || failure == Failure::NoConnection) {
+      retryAt = Stage::Unreachable;
+      continue;
+    }
+    if (failure != Failure::None) {
+      out.failure = failure;
+      return;
+    }
+    char text[24];
+    formatAddress(addr, text, sizeof(text));
+    const pim::PString address(text);
+    // A session that ended badly stays the result only if nothing good came after it.
+    if (out.sync.outcome != pim::sync::SyncResult::Outcome::Done) out.lastSyncStands = false;
+    setStage(Stage::Waiting);
+    pim::sync::WaitResult waited;
+    {
+      const ModemSleep sleep;
+      waitingNow.store(true);
+      waited = pim::sync::runDeviceWait(tls, host);
+      waitingNow.store(false);
+    }
+    out.waitEnd = waited.outcome;
+    if (waited.outcome == WaitOutcome::Go) {
+      setStage(Stage::Exchanging);
+      if (!acquireHold()) {
+        const bool left = cancelledOrStopped();
+        sendAbort(tls, left ? pim::sync::AbortCode::Cancelled : pim::sync::AbortCode::CantStore);
+        if (left) break;
+        retryAt = Stage::Waiting;  // the store was busy, the computer is fine: the waiting text stays
+        continue;
+      }
+      sentNow.store(0);
+      receivedNow.store(0);
+      {
+        const WifiPowerSaveGuard awake;
+        out.sync =
+            pim::sync::runDeviceSession(store, waitPairings[static_cast<size_t>(chosen)], address, tls, host, true);
+      }
+      out.sessionRan = true;
+      out.lastSyncStands = true;
+      for (pim::Pairing& p : waitPairings) pim::sync::wipe(p.key, sizeof(p.key));
+      waitPairings = store.syncPeers().pairings();  // still under the hold: the session saved the address
+      releaseHold();
+      waitSyncsNow.store(++out.syncs);
+      const AfterWait next = pim::sync::afterWaitSession(out.sync);
+      if (next == AfterWait::End) return;
+      if (next == AfterWait::RetryLater) retryAt = Stage::Unreachable;
+      continue;
+    }
+    const AfterWait next = pim::sync::afterWait(waited);
+    if (next != AfterWait::End) {
+      if (next == AfterWait::RetryLater) retryAt = Stage::Unreachable;
+      continue;
+    }
+    if (waited.outcome == WaitOutcome::OldHub) {
+      out.failure = Failure::NeedsUpdating;
+      return;
+    }
+    if (waited.outcome == WaitOutcome::HubRefused || waited.outcome == WaitOutcome::DeviceRefused) {
+      out.sync = pim::sync::SyncResult();
+      out.sync.outcome = waited.outcome == WaitOutcome::HubRefused ? pim::sync::SyncResult::Outcome::HubRefused
+                                                                   : pim::sync::SyncResult::Outcome::DeviceRefused;
+      out.sync.code = waited.code;
+      out.lastSyncStands = true;
+      return;
+    }
+    break;  // Left
+  }
+  out.waitEnd = WaitOutcome::Left;  // the user left or the device sleeps
+  if (out.syncs == 0) out.failure = Failure::Cancelled;
 }
 
 void runPair(pim_sync_job::Outcome& out) {
@@ -574,6 +766,8 @@ void worker(void*) {
   if (out.failure == Failure::None) {
     if (request.kind == Kind::Sync) {
       runSync(out);
+    } else if (request.kind == Kind::Wait) {
+      runWait(out);
     } else {
       runPair(out);
     }
@@ -585,11 +779,12 @@ void worker(void*) {
   }
   LOG_INF(
       "SYNC",
-      "Job %u done in %lu ms: failure %u, outcome %u code %u, sent %u, received %u; lowest heap %u, stack %u unused",
+      "Job %u done in %lu ms: failure %u, outcome %u code %u, syncs %u, sent %u, received %u; lowest heap %u, stack %u "
+      "unused",
       static_cast<unsigned>(out.kind), millis() - started, static_cast<unsigned>(out.failure),
-      static_cast<unsigned>(out.kind == Kind::Sync ? static_cast<uint8_t>(out.sync.outcome)
+      static_cast<unsigned>(out.kind != Kind::Pair ? static_cast<uint8_t>(out.sync.outcome)
                                                    : static_cast<uint8_t>(out.pair.outcome)),
-      static_cast<unsigned>(out.sync.code), static_cast<unsigned>(out.sync.sent),
+      static_cast<unsigned>(out.sync.code), static_cast<unsigned>(out.syncs), static_cast<unsigned>(out.sync.sent),
       static_cast<unsigned>(out.sync.received), static_cast<unsigned>(ESP.getMinFreeHeap()),
       static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
   result() = std::move(out);
@@ -641,8 +836,10 @@ Refusal start(const Request& req) {
             static_cast<unsigned>(in.freeHeap), static_cast<unsigned>(in.largestBlock));
     return refusal;
   }
-  // Learned words go to the store now: the hold stops later saves.
-  PIM_SERVICE.saveLearnedWordsNow();
+  // Learned words go to the store now: the hold stops later saves. Wait
+  // holds the store per session (serviceHold), so it saves them then.
+  const bool holdNow = req.kind != Kind::Wait;
+  if (holdNow) PIM_SERVICE.saveLearnedWordsNow();
   request = req;
   wasJoined = in.wifiJoined;
   result() = Outcome();
@@ -655,9 +852,18 @@ Refusal start(const Request& req) {
   foundCount.store(0);
   codeNow.store(0);
   codeHubName.clear();
+  waitingNow.store(false);
+  waitSyncsNow.store(0);
+  waitNameSet.store(false);
+  waitHubName.clear();
+  waitPairings.clear();
+  if (req.kind == Kind::Wait) waitPairings = PIM_SERVICE.store().syncPeers().pairings();
+  holdWanted.store(false);
+  holdGranted.store(false);
+  releaseWanted.store(false);
   setStage(Stage::Joining);
   endState.store(static_cast<uint8_t>(State::Running));
-  PIM_SERVICE.holdForSync(true);
+  if (holdNow) PIM_SERVICE.holdForSync(true);
   running.store(true);
   if (xTaskCreatePinnedToCore(&worker, "PimSync", pim::sync::kWorkerStack, nullptr, 1, nullptr, ARDUINO_RUNNING_CORE) !=
       pdPASS) {
@@ -698,6 +904,31 @@ void chooseAddress(const char* address) {
   choice.store(kChoseAddress);
 }
 
+void serviceHold(const bool mayGrant) {
+  if (releaseWanted.load()) {  // nothing is granted in the same call
+    if (holdGranted.load()) {
+      PIM_SERVICE.reloadAfterStoreChange();  // settings, cursors and marks the session changed
+      PIM_SERVICE.holdForSync(false);
+      holdGranted.store(false);
+    }
+    releaseWanted.store(false);
+    return;
+  }
+  if (!mayGrant || !holdWanted.load() || holdGranted.load()) return;
+  PIM_SERVICE.saveLearnedWordsNow();  // the hold stops later saves
+  PIM_SERVICE.holdForSync(true);
+  holdGranted.store(true);
+  if (!holdWanted.load()) {  // the worker gave up meanwhile (releaseHold saw no grant)
+    PIM_SERVICE.holdForSync(false);
+    holdGranted.store(false);
+  }
+}
+
+uint16_t waitInfo(pim::PString& hubName) {
+  if (waitNameSet.load()) hubName = waitHubName;
+  return waitSyncsNow.load();
+}
+
 uint32_t code(pim::PString& hubName) {
   if (stage() != Stage::Code) return 0;
   hubName = codeHubName;
@@ -714,8 +945,10 @@ void cancel() {
 bool stop(const unsigned long waitMs) {
   if (!running.load()) return true;
   cancel();
-  hardStop.store(true);
   const unsigned long start = millis();
+  // A waiting connection sees the cancel within a slice and sends Abort 7.
+  while (running.load() && waitingNow.load() && millis() - start < kLeaveMs) delay(20);
+  hardStop.store(true);
   // Past `waitMs` only while the store is being written, so a sleep never
   // cuts a write; network waits end at once on hardStop.
   while (running.load() && (millis() - start < waitMs || storeWriteNow.load())) delay(20);
@@ -730,14 +963,19 @@ const Outcome& outcome() { return result(); }
 void finish() {
   if (running.load() || endState.load() != static_cast<uint8_t>(State::Done)) return;
   const Outcome& out = result();
-  if (out.kind == Kind::Sync) {
+  if (out.kind != Kind::Pair) {
     if (out.sessionRan) PIM_SERVICE.reloadAfterStoreChange();
     // The strip's failed mark: set by a failed sync, cleared by a good one;
-    // a cancel leaves it.
+    // a cancel leaves it, and so does leaving after a later good wait.
     using SyncOutcome = pim::sync::SyncResult::Outcome;
     const bool cancelled = out.failure == Failure::Cancelled || out.sync.outcome == SyncOutcome::Cancelled;
-    if (!cancelled) PIM_SERVICE.setStatusMark(pim::ui::StatusMark::SyncFailed, out.sync.outcome != SyncOutcome::Done);
+    if (!cancelled && out.lastSyncStands) {
+      PIM_SERVICE.setStatusMark(pim::ui::StatusMark::SyncFailed, out.sync.outcome != SyncOutcome::Done);
+    }
   }
+  holdWanted.store(false);
+  holdGranted.store(false);
+  releaseWanted.store(false);
   PIM_SERVICE.holdForSync(false);  // the store is the loop task's again
   endState.store(static_cast<uint8_t>(State::Idle));
 }
@@ -762,6 +1000,8 @@ void choose(size_t) {}
 void chooseAddress(const char*) {}
 uint32_t code(pim::PString&) { return 0; }
 void confirmCode(bool) {}
+uint16_t waitInfo(pim::PString&) { return 0; }
+void serviceHold(bool) {}
 void cancel() {}
 bool stop(unsigned long) { return true; }
 const Outcome& outcome() {

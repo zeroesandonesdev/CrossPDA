@@ -1,12 +1,16 @@
 // The device's sync session (lib/PimSync runDeviceSession) over plain TCP,
 // for the Kotlin hub's end-to-end test (hub-sync task 8.4).
 //
-//   PimSyncE2eDevice <card dir> <port> <time ms> [<pairing id hex> <hub copy ID hex>]
+//   PimSyncE2eDevice <card dir> <port> <time ms> [<pairing id hex> <hub copy ID hex> [--wait <syncs>]]
 //
 // Loads every file in <card dir> as /CrossPDA/<name>, opens the store as the
 // firmware does, adds the pairing if given and none is held, runs one
 // session against 127.0.0.1:<port>, writes the card back and prints the
 // result as one JSON line. Exit status 0 once the card is written back.
+// --wait: Wait for computer (hub-desktop-redesign 10.1) as the firmware's job
+// does it: each connection waits for Go and runs the session, then a new
+// connection waits again; after <syncs> sessions the next wait leaves with
+// Abort 7. The line then lists every session.
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <poll.h>
@@ -26,6 +30,7 @@
 #include <vector>
 
 #include "MemoryFileSystem.h"
+#include "PimSyncJobLogic.h"
 #include "PimSyncSession.h"
 
 using namespace pim;
@@ -78,6 +83,8 @@ class Tcp final : public SyncTransport {
 class Host final : public SyncHost {
  public:
   explicit Host(Clock& clock) : clock(clock) {}
+  bool leave = false;
+  bool cancelRequested() override { return leave; }
   uint32_t millis() override {
     using namespace std::chrono;
     return static_cast<uint32_t>(duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count());
@@ -129,11 +136,77 @@ const char* outcomeName(SyncResult::Outcome o) {
   return "lost";
 }
 
+const char* waitName(WaitResult::Outcome o) {
+  switch (o) {
+    case WaitResult::Outcome::Go:
+      return "go";
+    case WaitResult::Outcome::Left:
+      return "left";
+    case WaitResult::Outcome::OldHub:
+      return "oldHub";
+    case WaitResult::Outcome::HubRefused:
+      return "hubRefused";
+    case WaitResult::Outcome::DeviceRefused:
+      return "deviceRefused";
+    case WaitResult::Outcome::Lost:
+      break;
+  }
+  return "lost";
+}
+
+std::string resultJson(const SyncResult& r) {
+  char line[256];
+  std::snprintf(line, sizeof(line),
+                "{\"outcome\": \"%s\", \"code\": %u, \"sent\": %u, \"received\": %u, \"conflicts\": %u, "
+                "\"restored\": %u, \"clockSet\": %s}",
+                outcomeName(r.outcome), static_cast<unsigned>(r.code), r.sent, r.received, r.conflicts, r.restored,
+                r.clockSet ? "true" : "false");
+  return line;
+}
+
+// The firmware job's waiting loop (src/activities/pim/PimSyncJob.cpp runWait)
+// without Wi-Fi, discovery or TLS. A connection that fails is tried again
+// after 100 ms here, not 30 s.
+std::string waitLoop(PimStore& store, int port, Host& host, int syncs) {
+  std::string sessions;
+  std::string waits;
+  int ran = 0;
+  for (int tries = 0; tries < 200;) {
+    const int fd = connectTo(port);
+    if (fd < 0) {
+      ++tries;
+      ::usleep(100000);
+      continue;
+    }
+    Tcp transport(fd);
+    host.leave = ran >= syncs;
+    const WaitResult w = runDeviceWait(transport, host);
+    waits += std::string(waits.empty() ? "" : ", ") + "\"" + waitName(w.outcome) + "\"";
+    if (w.outcome == WaitResult::Outcome::Go) {
+      const PString address = "127.0.0.1";
+      const SyncResult r = runDeviceSession(store, store.syncPeers().pairings().at(0), address, transport, host, true);
+      ::close(fd);
+      sessions += (sessions.empty() ? "" : ", ") + resultJson(r);
+      ++ran;
+      if (afterWaitSession(r) == AfterWait::End) break;
+      continue;
+    }
+    ::close(fd);
+    if (afterWait(w) == AfterWait::End) break;
+    ++tries;
+    ::usleep(100000);
+  }
+  return "{\"waits\": [" + waits + "], \"sessions\": [" + sessions + "]}";
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 4 && argc != 6) {
-    std::fprintf(stderr, "usage: %s <card dir> <port> <time ms> [<pairing id hex> <hub copy ID hex>]\n", argv[0]);
+  const bool waiting = argc == 8 && std::strcmp(argv[6], "--wait") == 0;
+  if (argc != 4 && argc != 6 && !waiting) {
+    std::fprintf(stderr,
+                 "usage: %s <card dir> <port> <time ms> [<pairing id hex> <hub copy ID hex> [--wait <syncs>]]\n",
+                 argv[0]);
     return 2;
   }
   std::signal(SIGPIPE, SIG_IGN);
@@ -152,7 +225,7 @@ int main(int argc, char** argv) {
   PimStore store(card, clock, random);
   store.open();
   store.ensureDefaultNotebook("Inbox");
-  if (argc == 6 && store.syncPeers().pairings().empty()) {
+  if (argc >= 6 && store.syncPeers().pairings().empty()) {
     Pairing p;
     uint8_t copy[8];
     if (!parseBytes(argv[4], p.id.data(), 16) || !parseBytes(argv[5], copy, 8)) return 2;
@@ -163,13 +236,18 @@ int main(int argc, char** argv) {
   if (store.syncPeers().pairings().empty()) return 3;
   const Pairing pairing = store.syncPeers().pairings().at(0);
 
-  const int fd = connectTo(std::atoi(argv[2]));
-  if (fd < 0) return 4;
-  Tcp transport(fd);
   Host host(clock);
-  const PString address = "127.0.0.1";
-  const SyncResult r = runDeviceSession(store, pairing, address, transport, host);
-  ::close(fd);
+  std::string json;
+  if (waiting) {
+    json = waitLoop(store, std::atoi(argv[2]), host, std::atoi(argv[7]));
+  } else {
+    const int fd = connectTo(std::atoi(argv[2]));
+    if (fd < 0) return 4;
+    Tcp transport(fd);
+    const PString address = "127.0.0.1";
+    json = resultJson(runDeviceSession(store, pairing, address, transport, host));
+    ::close(fd);
+  }
 
   // The card back, as it is now: files the store removed are removed.
   for (const auto& f : fs::directory_iterator(dir)) {
@@ -181,10 +259,6 @@ int main(int argc, char** argv) {
     std::ofstream out(dir / name.substr(10), std::ios::binary);
     out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
   }
-  std::printf(
-      "{\"outcome\": \"%s\", \"code\": %u, \"sent\": %u, \"received\": %u, \"conflicts\": %u, \"restored\": %u, "
-      "\"clockSet\": %s}\n",
-      outcomeName(r.outcome), static_cast<unsigned>(r.code), r.sent, r.received, r.conflicts, r.restored,
-      r.clockSet ? "true" : "false");
+  std::printf("%s\n", json.c_str());
   return 0;
 }

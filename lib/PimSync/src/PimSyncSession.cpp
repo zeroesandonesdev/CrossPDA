@@ -14,9 +14,12 @@ namespace {
 
 using Got = FrameReader::Got;
 
-constexpr uint32_t kIdleMs = 30000;       // "Timing, keepalive and cancel"
-constexpr uint32_t kPairStepMs = 10000;   // pairing, per message
-constexpr uint32_t kPairUserMs = 120000;  // pairing steps 5-7
+constexpr uint32_t kIdleMs = 30000;         // "Timing, keepalive and cancel"
+constexpr uint32_t kKeepaliveMs = 10000;    // waiting: Keepalive after 10 s without sending
+constexpr uint32_t kWaitSliceMs = 200;      // waiting: how often a cancel is seen
+constexpr uint32_t kWaitMaxMessage = 1024;  // waiting: Keepalive, Go or an Abort with a short reason
+constexpr uint32_t kPairStepMs = 10000;     // pairing, per message
+constexpr uint32_t kPairUserMs = 120000;    // pairing steps 5-7
 constexpr int64_t kClockMarginMs = 120000;
 constexpr uint32_t kPairMaxMessage = 512;  // the largest pairing message is under 100 bytes
 
@@ -25,6 +28,13 @@ uint32_t le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | static_
 bool send(SyncTransport& t, MessageWriter& w) {
   const PVector<uint8_t>& m = w.finish();
   return t.write(m.data(), m.size());
+}
+
+void sendAbort(SyncTransport& t, AbortCode code) {
+  MessageWriter w(Msg::Abort);
+  w.u8(static_cast<uint8_t>(code));
+  w.text("", 0);
+  send(t, w);
 }
 
 // Waits for the next message other than Keepalive; `idleMs` restarts with
@@ -88,8 +98,16 @@ struct Owned {
 
 class Session {
  public:
-  Session(PimStore& store, const Pairing& pairing, const PString& address, SyncTransport& t, SyncHost& h)
-      : store(store), peers(store.syncPeers()), p(pairing), address(address), t(t), h(h), vector(peers.vector()) {}
+  Session(PimStore& store, const Pairing& pairing, const PString& address, SyncTransport& t, SyncHost& h,
+          bool fromWaiting)
+      : store(store),
+        peers(store.syncPeers()),
+        p(pairing),
+        address(address),
+        t(t),
+        h(h),
+        fromWaiting(fromWaiting),
+        vector(peers.vector()) {}
 
   SyncResult run() {
     if (hello() && sendChanges() && receiveChanges() && finish()) out.outcome = SyncResult::Outcome::Done;
@@ -109,10 +127,7 @@ class Session {
   }
 
   bool refuse(AbortCode code) {
-    MessageWriter w(Msg::Abort);
-    w.u8(static_cast<uint8_t>(code));
-    w.text("", 0);
-    send(t, w);
+    sendAbort(t, code);
     out.outcome = code == AbortCode::Cancelled ? SyncResult::Outcome::Cancelled : SyncResult::Outcome::DeviceRefused;
     out.code = code;
     return false;
@@ -150,6 +165,9 @@ class Session {
     MessageWriter w(Msg::Hello);
     writeHello(w, mine);
     if (!emit(w) || !receive()) return false;
+    while (fromWaiting && r.type() == Msg::Go) {  // sent before the hub saw this Hello
+      if (!receive()) return false;
+    }
     if (r.type() != Msg::Hello) return refuse(AbortCode::ProtocolError);
     Reader in(r.payload(), r.payloadSize());
     if (!readHello(in, hub)) return refuse(AbortCode::ProtocolError);
@@ -337,6 +355,7 @@ class Session {
   const PString& address;
   SyncTransport& t;
   SyncHost& h;
+  bool fromWaiting;
   KnowledgeVector vector;  // this copy's, as stored
   Hello hub;
   PVector<uint8_t> shared;
@@ -382,9 +401,69 @@ Got FrameReader::poll(SyncTransport& transport, uint32_t waitMs) {
 }
 
 SyncResult runDeviceSession(PimStore& store, const Pairing& pairing, const PString& address, SyncTransport& transport,
-                            SyncHost& host) {
-  Session session(store, pairing, address, transport, host);
+                            SyncHost& host, bool fromWaiting) {
+  Session session(store, pairing, address, transport, host, fromWaiting);
   return session.run();
+}
+
+WaitResult runDeviceWait(SyncTransport& t, SyncHost& h) {
+  using Outcome = WaitResult::Outcome;
+  WaitResult out;
+  auto refuse = [&](AbortCode code, Outcome outcome) {
+    sendAbort(t, code);
+    out.outcome = outcome;
+    out.code = code;
+    return out;
+  };
+  FrameReader r;
+  r.maxSize = kWaitMaxMessage;
+  MessageWriter wait(Msg::Wait);
+  if (!send(t, wait)) return out;
+  uint32_t heard = h.millis();  // the hub's bytes and our own Keepalives run on separate clocks
+  uint32_t sent = heard;
+  uint32_t seen = r.bytesIn;
+  bool heardAny = false;  // an Abort 8 before anything else comes from a hub without Wait
+  for (;;) {
+    if (h.cancelRequested()) return refuse(AbortCode::Cancelled, Outcome::Left);
+    const uint32_t now = h.millis();
+    if (now - heard >= kIdleMs) return out;
+    if (now - sent >= kKeepaliveMs) {
+      MessageWriter k(Msg::Keepalive);
+      if (!send(t, k)) return out;
+      sent = now;
+    }
+    const Got g = r.poll(t, kWaitSliceMs);
+    if (r.bytesIn != seen) {
+      seen = r.bytesIn;
+      heard = h.millis();
+    }
+    switch (g) {
+      case Got::Waiting:
+        continue;
+      case Got::Closed:
+        return out;
+      case Got::Bad:
+        return refuse(AbortCode::ProtocolError, Outcome::DeviceRefused);
+      case Got::NoMemory:
+        return refuse(AbortCode::CantStore, Outcome::DeviceRefused);
+      case Got::Message:
+        break;
+    }
+    switch (r.type()) {
+      case Msg::Keepalive:
+        heardAny = true;
+        continue;
+      case Msg::Go:
+        out.outcome = Outcome::Go;
+        return out;
+      case Msg::Abort:
+        out.code = static_cast<AbortCode>(r.payloadSize() > 0 ? r.payload()[0] : 0);
+        out.outcome = !heardAny && out.code == AbortCode::ProtocolError ? Outcome::OldHub : Outcome::HubRefused;
+        return out;
+      default:
+        return refuse(AbortCode::ProtocolError, Outcome::DeviceRefused);
+    }
+  }
 }
 
 namespace {

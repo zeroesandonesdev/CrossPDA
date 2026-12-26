@@ -78,5 +78,17 @@ bool splitAddress(const char* text, char* host, const size_t hostSize, uint16_t&
   return true;
 }
 
+AfterWait afterWait(const WaitResult& result) {
+  // Go never comes here: the session follows on the same connection.
+  return result.outcome == WaitResult::Outcome::Lost ? AfterWait::RetryLater : AfterWait::End;
+}
+
+AfterWait afterWaitSession(const SyncResult& result) {
+  using Outcome = SyncResult::Outcome;
+  if (result.outcome == Outcome::Done || result.outcome == Outcome::Lost) return AfterWait::WaitAgain;
+  if (result.outcome == Outcome::HubRefused && result.code == AbortCode::Busy) return AfterWait::WaitAgain;
+  return AfterWait::End;  // cancelled, or a refusal the user must see
+}
+
 }  // namespace sync
 }  // namespace pim

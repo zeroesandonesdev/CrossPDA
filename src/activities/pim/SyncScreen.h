@@ -8,7 +8,9 @@
 #include "PimSyncJob.h"
 
 // Sync (hub-sync task 7.2, spec pim-sync "The user starts a sync"): the paired
-// computers with their last sync, Sync now, Pair with a computer (found
+// computers with their last sync, Sync now, Wait for computer (each Sync now
+// on the computer syncs; Back, Cancel or the sleep timer ends waiting), Pair
+// with a computer (found
 // computers or a typed address, then the code to check), and Advanced
 // (Computer address: sync one pairing at a typed address; Reset sync
 // identity; Restore). While the job runs
@@ -37,11 +39,23 @@ class SyncScreen final : public PimScreen {
   bool appStripLive() const override { return mode != Mode::Busy && PimScreen::appStripLive(); }
   int controlCentreTapBand() const override { return mode == Mode::Busy ? 0 : PimScreen::controlCentreTapBand(); }
   bool handleHomeGesture() override { return mode == Mode::Busy || PimScreen::handleHomeGesture(); }
-  bool preventAutoSleep() override { return mode == Mode::Busy; }
+  // Waiting allows the sleep timer: the job sends Abort 7 first.
+  bool preventAutoSleep() override { return mode == Mode::Busy && !waitIdle; }
 
  private:
   enum class Mode : uint8_t { List, Advanced, Busy, Result };
-  enum class Row : uint8_t { SyncNow, Pairing, Pair, Advanced, WithAddress, ResetIdentity, Restore, Found, Address };
+  enum class Row : uint8_t {
+    SyncNow,
+    Wait,
+    Pairing,
+    Pair,
+    Advanced,
+    WithAddress,
+    ResetIdentity,
+    Restore,
+    Found,
+    Address
+  };
   struct RowInfo {
     Row row;
     uint8_t index;  // Pairing: in pairings; Found: in found
@@ -84,6 +98,9 @@ class SyncScreen final : public PimScreen {
   pim_sync_job::Stage shownStage = pim_sync_job::Stage::Joining;
   uint32_t shownSent = UINT32_MAX;
   uint32_t shownReceived = UINT32_MAX;
+  uint16_t shownSyncs = 0;
+  bool waitIdle = false;   // Wait for computer, between sessions
+  bool waitShown = false;  // Wait: a wait text is up; reconnecting keeps it
   unsigned long lastPoll = 0;
   pim::PVector<pim::RecordId> pairingIds;  // in row order
   // The open popup's title and labels: it keeps their pointers.

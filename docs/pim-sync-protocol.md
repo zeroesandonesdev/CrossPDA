@@ -608,7 +608,11 @@ Wait for computer.
    opens a new connection and sends Wait again.
 6. **Leaving:** the device ends waiting with Abort 7 and closes (Back, Cancel,
    or its sleep timer). A hub that stops just closes; the device then shows
-   "Computer not reachable" and tries again every 30 s.
+   "Computer not reachable" and tries again every 30 s (if Wi-Fi itself is
+   lost, it shows that and rejoins on the same 30 s retry). The device holds
+   its store only during a session, not while it waits. If the store can't be
+   had within 5 s of Go (busy on the device), the device answers Go with
+   Abort 6 instead of Hello and waits again after 30 s.
 7. While waiting, the hub accepts only Keepalive, Abort and Hello. Anything
    else gets Abort 8 and the connection is closed.
 

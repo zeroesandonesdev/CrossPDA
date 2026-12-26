@@ -8,6 +8,7 @@
 #include <cstdint>
 
 #include "PimSync.h"
+#include "PimSyncSession.h"
 #include "PimSyncWire.h"
 
 namespace pim {
@@ -61,6 +62,17 @@ int matchReply(const DiscoveryReply& reply, const PVector<Pairing>& pairings, co
 // hostSize - 1 bytes) and the port, `defaultPort` when none is given. False
 // for a host name, a bad address or port, or text that doesn't fit.
 bool splitAddress(const char* text, char* host, size_t hostSize, uint16_t& port, uint16_t defaultPort);
+
+// Wait for computer (protocol "Waiting for the desktop"): what the job does
+// once a wait or a Go-started session ends.
+enum class AfterWait : uint8_t {
+  WaitAgain,   // a new connection now
+  RetryLater,  // "Computer not reachable": a new connection after kWaitRetryMs
+  End,         // stop waiting and show the result
+};
+constexpr uint32_t kWaitRetryMs = 30000;  // STR_PIM_SYNC_UNREACHABLE and _RETRYING name this delay
+AfterWait afterWait(const WaitResult& result);
+AfterWait afterWaitSession(const SyncResult& result);
 
 }  // namespace sync
 }  // namespace pim

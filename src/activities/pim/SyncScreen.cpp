@@ -166,6 +166,7 @@ void SyncScreen::showList(const Mode listMode) {
     const size_t count = pairings ? pairings->size() : 0;
     RowInfo now{Row::SyncNow, 0, pim::PString(tr(STR_PIM_SYNC_NOW)), pim::PString(), count > 0};
     built.push_back(now);
+    built.push_back(RowInfo{Row::Wait, 0, pim::PString(tr(STR_PIM_SYNC_WAIT)), pim::PString(), count > 0});
     for (size_t i = 0; i < count && i < kMaxPairingRows; ++i) {
       const pim::Pairing& p = (*pairings)[i];
       char when[40];
@@ -236,6 +237,9 @@ void SyncScreen::startJob(const pim_sync_job::Request& request) {
   }
   shownStage = Stage::Joining;
   shownSent = UINT32_MAX;
+  shownSyncs = 0;
+  waitIdle = false;
+  waitShown = false;
   setLines({tr(STR_CONNECTING_SAVED_WIFI)});
   app.clearTapFlash();
   requestUpdate();
@@ -254,15 +258,27 @@ void SyncScreen::pollJob() {
     showResult();
     return;
   }
-  const Stage stage = pim_sync_job::stage();
+  pim_sync_job::serviceHold(!popupShown());  // Wait: the store for each session, never under a popup
+  Stage stage = pim_sync_job::stage();
   uint32_t sent = 0;
   uint32_t received = 0;
   pim_sync_job::progress(sent, received);
-  if (stage == shownStage && sent == shownSent && received == shownReceived) return;
+  pim::PString waitHub;
+  const uint16_t syncs = pim_sync_job::waitInfo(waitHub);
+  const bool waitJob = lastRequest.kind == Kind::Wait;
+  // Waiting lets the sleep timer run outside sessions: stop() sends Abort 7 and waits for store writes.
+  waitIdle = waitJob && stage != Stage::Exchanging;
+  const bool reconnecting = stage == Stage::Joining || stage == Stage::Finding || stage == Stage::Connecting;
+  if (waitJob && waitShown && reconnecting) stage = shownStage;  // keeps the last wait text: no repaint
+  if (stage == Stage::Waiting || stage == Stage::Unreachable || stage == Stage::NoWifi || stage == Stage::Exchanging) {
+    waitShown = waitJob;
+  }
+  if (stage == shownStage && sent == shownSent && received == shownReceived && syncs == shownSyncs) return;
   const bool stageChanged = stage != shownStage || shownSent == UINT32_MAX;
   shownStage = stage;
   shownSent = sent;
   shownReceived = received;
+  shownSyncs = syncs;
   const char* stopping = cancelling ? tr(STR_PIM_SYNC_STOPPING) : nullptr;
   switch (stage) {
     case Stage::Joining:
@@ -273,6 +289,28 @@ void SyncScreen::pollJob() {
       break;
     case Stage::Connecting:
       setLines({tr(STR_CONNECTING), stopping});
+      break;
+    case Stage::Waiting: {
+      char waiting[120];
+      char done[48];
+      char counts[48];
+      if (waitHub.empty()) {
+        std::snprintf(waiting, sizeof(waiting), "%s", tr(STR_PIM_SYNC_WAITING));
+      } else {
+        std::snprintf(waiting, sizeof(waiting), tr(STR_PIM_SYNC_WAITING_FORMAT), waitHub.c_str());
+      }
+      std::snprintf(done, sizeof(done), tr(STR_PIM_SYNC_WAIT_SYNCS_FORMAT), static_cast<unsigned>(syncs));
+      std::snprintf(counts, sizeof(counts), tr(STR_PIM_SYNC_COUNTS_FORMAT), static_cast<unsigned>(sent),
+                    static_cast<unsigned>(received));
+      setLines(
+          {waiting, tr(STR_PIM_SYNC_WAIT_HINT), syncs > 0 ? done : nullptr, syncs > 0 ? counts : nullptr, stopping});
+      break;
+    }
+    case Stage::Unreachable:
+      setLines({tr(STR_PIM_SYNC_UNREACHABLE), stopping});
+      break;
+    case Stage::NoWifi:
+      setLines({tr(STR_PIM_SYNC_NO_WIFI), tr(STR_PIM_SYNC_RETRYING), stopping});
       break;
     case Stage::Exchanging: {
       char counts[48];
@@ -328,6 +366,7 @@ void SyncScreen::pollJob() {
 bool SyncScreen::failed() const {
   const pim_sync_job::Outcome& out = pim_sync_job::outcome();
   if (out.failure != Failure::None) return out.failure != Failure::Cancelled;
+  if (out.kind == Kind::Wait && !out.lastSyncStands) return false;  // a later wait went well
   if (out.kind == Kind::Pair) {
     const pim::sync::PairResult& p = out.pair;
     const bool userCancelled =
@@ -345,8 +384,15 @@ void SyncScreen::showResult() {
   char conflicts[48];
   char restored[48];
   const char* l[kMaxLines] = {};
+  const bool leftWaiting = out.kind == Kind::Wait && out.waitEnd == pim::sync::WaitResult::Outcome::Left;
   if (out.failure == Failure::Cancelled && out.kind == Kind::Pair) {
     l[0] = tr(STR_PIM_SYNC_PAIR_CANCELLED);
+  } else if (out.failure == Failure::Cancelled && out.kind == Kind::Wait) {
+    l[0] = tr(STR_PIM_SYNC_WAIT_STOPPED);
+  } else if (leftWaiting && !out.lastSyncStands) {  // the last session failed, but waiting went on
+    l[0] = tr(STR_PIM_SYNC_WAIT_STOPPED);
+    std::snprintf(counts, sizeof(counts), tr(STR_PIM_SYNC_WAIT_SYNCS_FORMAT), static_cast<unsigned>(out.syncs));
+    l[1] = counts;
   } else if (out.failure != Failure::None) {
     l[0] = failureText(out.failure);
   } else if (out.kind == Kind::Pair) {
@@ -385,6 +431,7 @@ void SyncScreen::showResult() {
   } else {
     const pim::sync::SyncResult& r = out.sync;
     size_t n = 0;
+    if (leftWaiting) l[n++] = tr(STR_PIM_SYNC_WAIT_STOPPED);  // then the last session's result
     switch (r.outcome) {
       case SyncOutcome::Done:
         l[n++] = tr(STR_PIM_SYNC_FINISHED);
@@ -580,6 +627,12 @@ void SyncScreen::onRow(const RowInfo& row) {
     case Row::SyncNow:
       startJob(pim_sync_job::Request{});
       return;
+    case Row::Wait: {
+      pim_sync_job::Request request;
+      request.kind = Kind::Wait;
+      startJob(request);
+      return;
+    }
     case Row::Pairing:
       pairingMenu(row.index);
       return;
@@ -615,7 +668,9 @@ void SyncScreen::pairingMenu(const uint8_t index) {
   menuLabels[0] = tr(STR_PIM_SYNC_NOW);
   menuLabels[1] = tr(STR_PIM_SYNC_REMOVE_PAIRING);
   const pim::RecordId id = pairingIds[index];
-  menuTitle = rows[index + 1].label;  // the popup keeps the title's pointer
+  for (const RowInfo& row : rows) {
+    if (row.row == Row::Pairing && row.index == index) menuTitle = row.label;  // the popup keeps the title's pointer
+  }
   showOptions(menuTitle.c_str(), menuLabels, 2, 0, [this, id](const int choice) {
     if (choice == 0) {
       pim_sync_job::Request request;

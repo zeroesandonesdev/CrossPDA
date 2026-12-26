@@ -339,14 +339,36 @@ new optional messages.
 - A session started from waiting must skip a Go that arrives while it waits
   for the hub's Hello (a Go can cross the device's own Hello).
 - Waiting runs in its own mode that still allows the sleep timer: the device
-  sends Abort 7 before it sleeps. It does not block other screens the way a
-  manual sync does.
+  sends Abort 7 before it sleeps. (The first draft of this note also said
+  waiting would not block other screens; see "As built" below.)
 - The keepalive send clock is separate from the receive clock (sending a
   Keepalive must not count as hearing from the hub).
 - "Update the desktop app or the firmware." only when Abort 8 answers the
   first Wait of a connection; a later Abort 8 is a plain sync failure.
 - Measure internal heap over a long wait with several Go cycles (owner
   check, with the device).
+
+*As built (group 10, 2026-12-26):*
+- The store is held only for each session: after Go the sync worker asks the
+  Sync screen for the hold (granted within 5 s, well inside the hub's 30 s
+  for Hello), and after the session the screen reloads the organiser and
+  releases it. Between sessions alarms, timers and backups run as usual.
+  No hold is granted while a popup (an alarm, timer or event notice) is open,
+  and clock changes are refused while the store is held. If no hold comes
+  within 5 s the device answers Go with Abort 6 and waits again after 30 s.
+- The Sync screen stays in front while waiting, so other screens are still
+  blocked; Back, Cancel or the sleep timer ends waiting. Group 11 lifts this
+  with the store lock (D15).
+- The sleep timer runs everywhere in waiting except during a session,
+  including the 30 s retry while the computer is not reachable.
+- Modem sleep is on while waiting and during the retry delay, and off for the
+  handshake and the session.
+- A Wi-Fi network that can't be joined again shows "Could not connect to
+  Wi-Fi." with "Trying again in 30 seconds."; a computer that can't be
+  reached shows "Computer not reachable. Trying again in 30 seconds."
+- Leaving shows "Stopped waiting." with the last session's result, unless a
+  later wait went well after a session that didn't finish: then only the
+  number of syncs, and the failed mark is left as it was.
 
 **Rejected:** a hub-to-device UDP nudge (the device would have to listen;
 WSL2 cannot receive from the LAN and the emulator at `127.0.0.1` would miss
