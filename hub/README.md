@@ -99,6 +99,13 @@ BouncyCastle's own code, so no JDK crypto module is needed. The version is
 `hub.version` in `gradle.properties`: raise it for each release (the MSI
 needs `MAJOR.MINOR.BUILD`, MAJOR and MINOR at most 255).
 
+Third-party libraries beyond Kotlin and Compose (versions in
+`gradle/libs.versions.toml`): BouncyCastle (MIT-style BouncyCastle licence),
+kotlinx.serialization (Apache-2.0) and JNA core 5.19.1 (`net.java.dev.jna:jna`,
+Apache-2.0 or LGPL-2.1+, used under Apache-2.0; 1,950,853 B jar). JNA is used
+only on Windows, for the Native skin's registry reads, and is never loaded on
+Linux.
+
 - **Linux:** `./gradlew :desktop:packageDeb` (needs `dpkg-deb` and `fakeroot`).
 - **Windows:** jpackage can build an MSI only on Windows, with WiX 3.
   - CI: run the workflow by hand (Actions › CI › Run workflow); the
@@ -189,7 +196,11 @@ The desktop app's look comes from a skin (hub-desktop-redesign design D4,
 D5). Built in: **System** (Light or Dark, following the computer's setting;
 the default), **Light**, **Dark** and **Native**, the Windows 11 look
 (light or dark following the computer, Fluent-style controls; design D17)
-(`desktop/.../ui/skin/Skin.kt`). A skin
+(`desktop/.../ui/skin/Skin.kt`). On Windows, Native takes the accent colour,
+light or dark and the font (Segoe UI Variable Text, else Segoe UI) from the
+system, read again whenever the window is activated
+(`desktop/.../ui/skin/windows/`); anything that can't be read keeps the fixed
+blue and the default font. Skins with base `native` get the same. A skin
 changes the look only: colours, text sizes, spacing, corners, the font and
 icons. It never changes which panels a screen shows or where.
 

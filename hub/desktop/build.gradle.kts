@@ -15,6 +15,9 @@ dependencies {
     implementation(compose.desktop.currentOs)
     // skin.json and options.json (design D5); pinned in the version catalog.
     implementation(libs.kotlinx.serialization.json)
+    // Windows only (design D17): the accent colour and light or dark from the registry. JNA core
+    // (Apache-2.0 or LGPL-2.1, our choice: Apache-2.0), about 2 MB; never loaded on Linux.
+    implementation(libs.jna)
     testImplementation(kotlin("test"))
     @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
     testImplementation(compose.uiTest)

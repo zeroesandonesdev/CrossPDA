@@ -43,6 +43,8 @@ import java.io.File
 import androidx.compose.runtime.snapshots.Snapshot
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
 import javax.swing.JOptionPane
 import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
@@ -79,6 +81,14 @@ fun main() {
 
 private fun hubApplication(folder: File, options: Options, skins: SkinController) = application {
     Window(onCloseRequest = ::exitApplication, title = "CrossPDA Hub", icon = remember { appIcon() }, state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
+        // Coming back to the window: Windows' accent or light or dark may have changed (design D17).
+        DisposableEffect(window) {
+            val listener = object : WindowAdapter() {
+                override fun windowActivated(e: WindowEvent?) = skins.windowActivated()
+            }
+            window.addWindowListener(listener)
+            onDispose { window.removeWindowListener(listener) }
+        }
         MainWindow(folder, options, skins, files = remember { AwtFileChooser(window) }, onExit = ::exitApplication, onFatal = { message ->
             JOptionPane.showMessageDialog(null, message, "CrossPDA Hub", JOptionPane.ERROR_MESSAGE)
             exitApplication()
@@ -158,9 +168,11 @@ fun MainWindow(folder: File, options: Options, skins: SkinController, files: Fil
     }
 
     val m = model
-    val dark = isSystemInDarkTheme()
+    // Windows' own setting when it could be read (re-read on activation), else the toolkit's.
+    val dark = skins.look.dark ?: isSystemInDarkTheme()
     val loaded = skins.loaded
-    val skin = remember(skins.choice, loaded, dark) { skins.skin(dark) }
+    val look = skins.look
+    val skin = remember(skins.choice, loaded, dark, look) { skins.skin(dark) }
     // Once a frame with this user skin is drawn, it is safe to load at the next start.
     LaunchedEffect(loaded, skin) {
         withFrameNanos {}

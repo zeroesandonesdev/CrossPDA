@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.font.FontFamily
+import org.crosspda.hub.desktop.ui.skin.windows.SystemLook
+import org.crosspda.hub.desktop.ui.skin.windows.readSystemLook
 import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.serialization.json.JsonPrimitive
@@ -45,7 +47,7 @@ class LoadedSkin(
 ) {
     private val font: FontFamily? by lazy { fontBytes?.let { FontFamily(Font("skin:$folder:${spec.fontFile}:$fontStamp", it)) } }
 
-    fun resolve(systemDark: Boolean): Skin = resolveSkin(spec.displayName ?: folder, spec, systemDark, font, icons)
+    fun resolve(systemDark: Boolean, look: SystemLook = SystemLook.None): Skin = resolveSkin(spec.displayName ?: folder, spec, systemDark, font, icons, look)
 }
 
 /** `<store>/skins`. */
@@ -159,6 +161,8 @@ class SkinController(
     private val options: Options,
     /** Reads a skin folder; tests replace it. */
     private val load: (skins: File, folder: String) -> LoadedSkin = ::loadSkinFolder,
+    /** Reads Windows' accent, light or dark and font (design D17); tests replace it. */
+    private val readLook: () -> SystemLook = { readSystemLook() },
 ) {
     // Declared before the states that use it.
     private val rp = Republisher()
@@ -178,6 +182,13 @@ class SkinController(
     var notice by mutableStateOf<String?>(null, rp.policy())
         private set
 
+    /** What Windows gives the Native skin; [SystemLook.None] elsewhere. */
+    var look by mutableStateOf(SystemLook.None, rp.policy())
+        private set
+
+    /** The look last published; only the worker reads and writes it. */
+    private var currentLook = SystemLook.None
+
     /** The user skin last published; only the worker reads and writes it. */
     private var current: LoadedSkin? = null
 
@@ -194,6 +205,7 @@ class SkinController(
     /** Reads the saved choice and loads it. A user skin whose last start never drew is not loaded. */
     fun start() = worker.execute {
         if (closed) return@execute
+        readLookNow()
         val saved = try {
             SkinChoice.parse((options.get(OPTION_SKIN) as? JsonPrimitive)?.takeIf { it.isString }?.content)
         } catch (_: OptionsClosed) {
@@ -233,11 +245,23 @@ class SkinController(
         if (drawn != null && drawn === current) marker.delete()
     }
 
+    /** The window was activated: Windows' accent or light or dark may have changed while away. */
+    fun windowActivated() = worker.execute {
+        if (!closed) readLookNow()
+    }
+
+    private fun readLookNow() {
+        val l = runCatching { readLook() }.getOrDefault(SystemLook.None)
+        if (l == currentLook) return
+        currentLook = l
+        Snapshot.withMutableSnapshot { look = l }
+    }
+
     /** Writes every value again once the window is composed (see [Republisher]). */
     fun windowShown() = worker.execute {
         Snapshot.withMutableSnapshot {
             rp.all {
-                choice = choice; loaded = loaded; available = available; notice = notice
+                choice = choice; loaded = loaded; available = available; notice = notice; look = look
             }
         }
     }
@@ -277,7 +301,7 @@ class SkinController(
     }
 
     /** The skin to draw with when the system is [systemDark]. */
-    fun skin(systemDark: Boolean): Skin = loaded?.resolve(systemDark) ?: builtInSkin(choice, systemDark)
+    fun skin(systemDark: Boolean): Skin = loaded?.resolve(systemDark, look) ?: builtInSkin(choice, systemDark, look)
 
     /** Waits up to [timeoutMs] for queued file work; returns at once once closed. */
     fun awaitIdle(timeoutMs: Long = 5000) {

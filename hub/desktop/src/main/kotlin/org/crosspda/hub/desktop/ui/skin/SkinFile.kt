@@ -2,6 +2,7 @@ package org.crosspda.hub.desktop.ui.skin
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
+import org.crosspda.hub.desktop.ui.skin.windows.SystemLook
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -179,14 +180,14 @@ fun SkinMetrics.with(m: Map<String, Float>): SkinMetrics = if (m.isEmpty()) this
  * The skin [spec] describes when the system is [systemDark]: its base, then
  * `colors`, then `darkColors` if the result is dark, then text and metrics.
  */
-fun resolveSkin(name: String, spec: SkinSpec, systemDark: Boolean, font: FontFamily?, icons: SkinIcons): Skin {
+fun resolveSkin(name: String, spec: SkinSpec, systemDark: Boolean, font: FontFamily?, icons: SkinIcons, look: SystemLook = SystemLook.None): Skin {
     val dark = when (spec.base) {
         SkinBase.Light -> false
         SkinBase.Dark -> true
         SkinBase.System, SkinBase.Native -> systemDark
     }
     val base = when {
-        spec.base == SkinBase.Native -> if (dark) NativeDarkSkin else NativeLightSkin
+        spec.base == SkinBase.Native -> nativeSkin(dark, look)
         dark -> DarkSkin
         else -> LightSkin
     }

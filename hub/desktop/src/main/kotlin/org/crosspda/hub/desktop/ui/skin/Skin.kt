@@ -11,6 +11,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import org.crosspda.hub.desktop.ui.skin.windows.SystemLook
+import org.crosspda.hub.desktop.ui.skin.windows.systemFontFamily
+import org.crosspda.hub.desktop.ui.skin.windows.withAccent
 
 // The look of the desktop app (design D4, D5): every colour, text size, font,
 // spacing, corner and icon comes from here. Screens never hold their own.
@@ -209,11 +212,21 @@ sealed class SkinChoice {
     }
 }
 
+/** The Native skin with what [look] has from Windows: its accent and font (design D17). */
+fun nativeSkin(dark: Boolean, look: SystemLook = SystemLook.None): Skin {
+    val base = if (dark) NativeDarkSkin else NativeLightSkin
+    if (look.accent == null && look.font == null) return base
+    return base.copy(
+        colors = look.accent?.let { withAccent(base.colors, it, dark) } ?: base.colors,
+        font = look.font?.let { systemFontFamily(it) } ?: base.font,
+    )
+}
+
 /** The built-in skin for [choice] when the system is [dark]; user skins start from their own base. */
-fun builtInSkin(choice: SkinChoice, dark: Boolean): Skin = when (choice) {
+fun builtInSkin(choice: SkinChoice, dark: Boolean, look: SystemLook = SystemLook.None): Skin = when (choice) {
     SkinChoice.Light -> LightSkin
     SkinChoice.Dark -> DarkSkin
-    SkinChoice.Native -> if (dark) NativeDarkSkin else NativeLightSkin
+    SkinChoice.Native -> nativeSkin(dark, look)
     else -> if (dark) DarkSkin else LightSkin
 }
 

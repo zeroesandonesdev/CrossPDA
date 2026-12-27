@@ -3,10 +3,12 @@ kotlin = "2.5.0"
 compose-multiplatform = "1.13.0"
 kotlinx-serialization = "1.11.0"
 bouncycastle = "1.87"
+jna = "5.19.1"
 
 [libraries]
 bouncycastle-prov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 bouncycastle-tls = { module = "org.bouncycastle:bctls-jdk18on", version.ref = "bouncycastle" }
+jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
 
 [plugins]

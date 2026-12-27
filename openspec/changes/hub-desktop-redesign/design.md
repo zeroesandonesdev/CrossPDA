@@ -738,7 +738,9 @@ Windows; Light, Dark, System and user skins stay selectable.
   `RegGetValueW` (bound by us, not `jna-platform`), off the UI thread, at
   start and whenever the window is activated, so a changed accent or theme
   shows the next time the user comes back to the app. Light or dark comes
-  from `isSystemInDarkTheme()` as now, re-read at the same moments.
+  from `Themes\Personalize\AppsUseLightTheme`, read at the same moments
+  (Compose's `isSystemInDarkTheme()` is read once and not observed), with
+  `isSystemInDarkTheme()` when the value can't be read.
   The registry layout is not a documented API: any failure means the fixed
   blue, never an error.
 - **Window: Mica on the whole window, with our own title bar** (owner,
