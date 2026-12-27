@@ -1463,6 +1463,10 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   untouched. In the `[Code]` section no line may start with `#` or `[`
   (ISPP reads them). Copies of both files built 2026-12-27 are in the
   owner's Documents; the CI `hub-windows` job still builds only the MSI.
+- Sizes with JNA (14.6, 2026-12-27): MSI 67,154,528 B and Setup.exe
+  69,241,622 B (both +2.18 MB from JNA); the installed app folder is
+  124,677,267 B. `jnidispatch.dll` ships in `app\resources` and
+  `jna.boot.library.path` points there, so JNA unpacks nothing to %TEMP%.
 - Not checked yet: the Setup.exe and the MSI on Windows (owner: fresh PC,
   Keep, Remove, Remove with the app open, cancelled MSI), the CI hub jobs
   (Actions are off on the fork), anything on the X4 Pro.

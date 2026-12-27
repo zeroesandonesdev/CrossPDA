@@ -163,11 +163,13 @@ class SkinController(
     private val load: (skins: File, folder: String) -> LoadedSkin = ::loadSkinFolder,
     /** Reads Windows' accent, light or dark and font (design D17); tests replace it. */
     private val readLook: () -> SystemLook = { readSystemLook() },
+    /** Offers Native and makes it the default; tests replace it. */
+    val windows: Boolean = onWindows(),
 ) {
     // Declared before the states that use it.
     private val rp = Republisher()
 
-    var choice by mutableStateOf<SkinChoice>(SkinChoice.System, rp.policy())
+    var choice by mutableStateOf(SkinChoice.default(windows), rp.policy())
         private set
 
     /** The user skin in use, or null for a built-in one. */
@@ -207,11 +209,11 @@ class SkinController(
         if (closed) return@execute
         readLookNow()
         val saved = try {
-            SkinChoice.parse((options.get(OPTION_SKIN) as? JsonPrimitive)?.takeIf { it.isString }?.content)
+            SkinChoice.parse((options.get(OPTION_SKIN) as? JsonPrimitive)?.takeIf { it.isString }?.content, windows)
         } catch (_: OptionsClosed) {
             return@execute
         } catch (e: Exception) {
-            apply(SkinChoice.System, "${e.message}; settings won't be saved until it is fixed or removed")
+            apply(SkinChoice.default(windows), "${e.message}; settings won't be saved until it is fixed or removed")
             return@execute
         }
         if (saved is SkinChoice.User && marker.exists()) {

@@ -53,6 +53,7 @@ fun readSystemLook(
 ): SystemLook {
     if (!osName.startsWith("Windows")) return SystemLook.None
     return try {
+        useBundledJnaDispatch()
         lookFrom(read(), installed)
     } catch (_: Throwable) {
         // A missing native library or an unexpected registry layout: the skin's own values.

@@ -43,6 +43,20 @@ tasks.processResources {
     from("icons") { include("icon.png") }
 }
 
+// JNA's Windows dispatch library, unpacked from its jar at build time into the app's resources
+// folder (windows-x64 is copied only into Windows packages), so it isn't unpacked to %TEMP% at
+// each start. useBundledJnaDispatch() points JNA at it; without it JNA unpacks its own copy.
+// The packages read it as $APPDIR/resources (compose.application.resources.dir).
+val jnaWindowsResources by tasks.registering(Sync::class) {
+    val jar = configurations.runtimeClasspath.map { cp -> cp.filter { it.name.startsWith("jna-") && it.name.endsWith(".jar") } }
+    from(jar.map { files -> files.map { zipTree(it) } }) {
+        include("com/sun/jna/win32-x86-64/jnidispatch.dll")
+        eachFile { path = "windows-x64/$name" }
+        includeEmptyDirs = false
+    }
+    into(layout.buildDirectory.dir("app-resources"))
+}
+
 compose.desktop {
     application {
         mainClass = "org.crosspda.hub.desktop.MainKt"
@@ -50,6 +64,8 @@ compose.desktop {
         // forwarding (NAT mode), and the device only speaks IPv4.
         jvmArgs += "-Djava.net.preferIPv4Stack=true"
         nativeDistributions {
+            // Only Windows builds copy windows-x64; the folder is empty in the Linux package, as before.
+            appResourcesRootDir.set(jnaWindowsResources.map { layout.buildDirectory.dir("app-resources").get() })
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "CrossPDA Hub"
             packageVersion = providers.gradleProperty("hub.version").get()

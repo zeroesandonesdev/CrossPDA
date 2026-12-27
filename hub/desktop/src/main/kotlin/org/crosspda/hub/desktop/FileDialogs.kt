@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.skin.windows.useBundledJnaDispatch
 import java.awt.EventQueue
 import java.awt.Frame
 import java.awt.Toolkit
@@ -97,5 +98,6 @@ fun <T> waitWhilePainting(work: () -> T): T {
 fun systemFileChooser(frame: Frame?, osName: String = System.getProperty("os.name").orEmpty()): FileChooser {
     val awt = AwtFileChooser(frame)
     if (!osName.startsWith("Windows")) return awt
+    useBundledJnaDispatch()
     return FallbackFileChooser(WindowsFileChooser({ ComFileDialog.windowHandle(frame) }), awt)
 }

@@ -168,11 +168,11 @@ class MenuBarState {
         if (open == id) close() else openMenu(menus, i, fromKeyboard = false)
     }
 
-    /** The bar's place in the window, for [pointerPressed]; set by [MenuBar]. */
-    internal var barBounds: Rect? = null
+    /** Where the titles are in the window, for [pointerPressed]; set by [MenuBar]. The bar's empty part is outside. */
+    internal var titleBounds: Rect? = null
 
     /**
-     * A press anywhere in the window ([inBar]: on the bar). Alt held through a
+     * A press anywhere in the window ([inBar]: on a menu title). Alt held through a
      * click is not Alt on its own; a press outside the bar ends menu mode, as
      * on Windows. Presses inside an open menu never get here (it is a popup).
      */
@@ -370,44 +370,45 @@ fun MenuBar(menus: List<Menu>, modifier: Modifier = Modifier, state: MenuBarStat
     val skin = LocalSkin.current
     val c = skin.colors
     Row(
-        modifier.fillMaxWidth().onGloballyPositioned { state.barBounds = it.boundsInWindow() }
-            .background(c.header).padding(horizontal = skin.metrics.sDp).testTag("menu-bar"),
+        modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.sDp).testTag("menu-bar"),
     ) {
-        for ((i, menu) in menus.withIndex()) {
-            Box {
-                var titleHeight by remember { mutableStateOf(0) }
-                val isOpen = state.open == menu.id
-                val onTitle = state.active && state.current == i
-                val titleBack = when {
-                    isOpen || onTitle -> c.selected
-                    else -> Color.Transparent
-                }
-                val shape = if (skin.fluent) RoundedCornerShape(skin.metrics.cornerSmallDp) else null
-                Box(
-                    Modifier.onSizeChanged { titleHeight = it.height }
-                        .then(if (shape != null) Modifier.clip(shape) else Modifier)
-                        .background(titleBack)
-                        .onPointerEvent(PointerEventType.Enter) { state.hoverTitle(menus, i) }
-                        .clickable { state.click(menus, i) }
-                        .padding(horizontal = skin.metrics.mDp, vertical = skin.metrics.sDp).testTag("menu-${menu.id}"),
-                ) {
-                    BasicText(accessText(menu.title, menu.accessIndex, state.underlines), style = skin.style(TextRole.Detail))
-                }
-                if (isOpen) {
-                    // Not focusable: the keys stay with the window, which passes them to [state] first,
-                    // and the pointer still reaches the other titles to switch menus. Presses outside
-                    // are seen by menuBarWatch on the window, so a title click simply toggles.
-                    Popup(
-                        offset = IntOffset(0, titleHeight), onDismissRequest = { state.close() },
-                        properties = PopupProperties(focusable = false, dismissOnClickOutside = false),
+        Row(Modifier.onGloballyPositioned { state.titleBounds = it.boundsInWindow() }) {
+            for ((i, menu) in menus.withIndex()) {
+                Box {
+                    var titleHeight by remember { mutableStateOf(0) }
+                    val isOpen = state.open == menu.id
+                    val onTitle = state.active && state.current == i
+                    val titleBack = when {
+                        isOpen || onTitle -> c.selected
+                        else -> Color.Transparent
+                    }
+                    val shape = if (skin.fluent) RoundedCornerShape(skin.metrics.cornerSmallDp) else null
+                    Box(
+                        Modifier.onSizeChanged { titleHeight = it.height }
+                            .then(if (shape != null) Modifier.clip(shape) else Modifier)
+                            .background(titleBack)
+                            .onPointerEvent(PointerEventType.Enter) { state.hoverTitle(menus, i) }
+                            .clickable { state.click(menus, i) }
+                            .padding(horizontal = skin.metrics.mDp, vertical = skin.metrics.sDp).testTag("menu-${menu.id}"),
                     ) {
-                        // As wide as the widest line (the lines fill it), at least 220 dp; not the whole window.
-                        Column(Modifier.widthIn(min = 220.dp).width(IntrinsicSize.Max).then(menuPanel()).testTag("menu-${menu.id}-open")) {
-                            for ((j, e) in menu.entries.withIndex()) {
-                                if (e.separatorBefore) Box(Modifier.fillMaxWidth().padding(vertical = skin.metrics.xsDp).height(1.dp).background(c.divider))
-                                MenuLine(e, "menu-${menu.id}-${e.id}", state.highlight == j, state.keyboard, onHover = { state.hoverEntry(j) }) {
-                                    state.close()
-                                    e.action()
+                        BasicText(accessText(menu.title, menu.accessIndex, state.underlines), style = skin.style(TextRole.Detail))
+                    }
+                    if (isOpen) {
+                        // Not focusable: the keys stay with the window, which passes them to [state] first,
+                        // and the pointer still reaches the other titles to switch menus. Presses outside
+                        // are seen by menuBarWatch on the window, so a title click simply toggles.
+                        Popup(
+                            offset = IntOffset(0, titleHeight), onDismissRequest = { state.close() },
+                            properties = PopupProperties(focusable = false, dismissOnClickOutside = false),
+                        ) {
+                            // As wide as the widest line (the lines fill it), at least 220 dp; not the whole window.
+                            Column(Modifier.widthIn(min = 220.dp).width(IntrinsicSize.Max).then(menuPanel()).testTag("menu-${menu.id}-open")) {
+                                for ((j, e) in menu.entries.withIndex()) {
+                                    if (e.separatorBefore) Box(Modifier.fillMaxWidth().padding(vertical = skin.metrics.xsDp).height(1.dp).background(c.divider))
+                                    MenuLine(e, "menu-${menu.id}-${e.id}", state.highlight == j, state.keyboard, onHover = { state.hoverEntry(j) }) {
+                                        state.close()
+                                        e.action()
+                                    }
                                 }
                             }
                         }
@@ -518,7 +519,7 @@ fun Modifier.menuBarWatch(state: MenuBarState, windowFocused: Boolean = LocalWin
                     val e = awaitPointerEvent(PointerEventPass.Initial)
                     if (e.type != PointerEventType.Press) continue
                     val at = (e.changes.firstOrNull()?.position ?: continue) + origin
-                    state.pointerPressed(state.barBounds?.contains(at) == true)
+                    state.pointerPressed(state.titleBounds?.contains(at) == true)
                 }
             }
         }

@@ -11,6 +11,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -34,6 +39,10 @@ import androidx.compose.ui.test.performMouseInput
 import org.crosspda.hub.desktop.ui.skin.Skin
 import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
 import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.DarkSkin
+import org.crosspda.hub.desktop.ui.skin.NativeDarkSkin
+import org.crosspda.hub.desktop.ui.skin.windows.SystemLook
+import java.awt.Dimension
 import org.crosspda.hub.desktop.ui.skin.SkinChoice
 import org.crosspda.hub.desktop.ui.skin.SkinController
 import org.crosspda.hub.desktop.ui.skin.skinsFolder
@@ -395,6 +404,47 @@ class FrameTest {
         assertEquals(JsonPrimitive("user:Ocean"), json["skin"])
     }
 
+    // 14.6: on Windows the list offers Native after Dark, before the skin folders; elsewhere it doesn't.
+    @Test
+    fun nativeIsListedOnlyOnWindows() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val options = Options(folder).also { closing += it }
+        File(skinsFolder(folder), "Ocean").apply { mkdirs(); File(this, "skin.json").writeText("""{"base":"light"}""") }
+        var windows by mutableStateOf(true)
+        val make = { w: Boolean -> SkinController(folder, options, readLook = { SystemLook.None }, windows = w).also { closing += AutoCloseable { it.close() }; it.start(); it.refresh(); it.awaitIdle() } }
+        val onWindows = make(true)
+        val elsewhere = make(false)
+        setContent { HubTheme { HubApp(model, options = AppOptions(options).also { closing += it }, skins = if (windows) onWindows else elsewhere) {} } }
+        settle(model)
+        menu(model, "tools", "options")
+        // Nothing saved: Native is picked.
+        onNodeWithTag("options-skin-3").assertTextContains("Native").assertIsSelected()
+        onNodeWithTag("options-skin-4").assertTextContains("Ocean", substring = true)
+        onNodeWithTag("options-skin-5").assertDoesNotExist()
+        onNodeWithTag("options-cancel").performClick()
+        settle(model)
+
+        windows = false
+        settle(model)
+        menu(model, "tools", "options")
+        onNodeWithTag("options-skin-0").assertIsSelected()
+        onNodeWithTag("options-skin-3").assertTextContains("Ocean", substring = true)
+        onNodeWithTag("options-skin-4").assertDoesNotExist()
+        onAllNodesWithText("Native").assertCountEquals(0)
+    }
+
+    @Test
+    fun onlyTheNativeSkinHasAMinimumWindowSize() {
+        assertEquals(Dimension(960, 600), minimumWindowSize(NativeLightSkin))
+        assertEquals(Dimension(960, 600), minimumWindowSize(NativeDarkSkin))
+        assertNull(minimumWindowSize(LightSkin))
+        assertNull(minimumWindowSize(DarkSkin))
+        // A small or scaled screen (1366 x 768 at 150 %, less the taskbar) cuts the minimum down.
+        assertEquals(Dimension(910, 464), fitToScreen(Dimension(960, 600), Dimension(910, 464)))
+        assertEquals(Dimension(960, 600), fitToScreen(Dimension(960, 600), Dimension(1920, 1032)))
+        assertEquals(Dimension(960, 600), fitToScreen(Dimension(960, 600), null))
+    }
+
     // The shortcuts not covered by AgendaPanelTest (Enter, Ctrl+E, Delete, Ctrl+T, Alt+Left / Right).
     @Test
     fun shortcuts() = runSkikoComposeUiTest(size = F_WINDOW) {
@@ -731,5 +781,21 @@ class FrameTest {
         }
         waitForIdle()
         onNodeWithTag("menu-file-open").assertDoesNotExist()
+    }
+
+    // A press on the bar's empty part, right of the titles, closes the menu like any press outside it.
+    @Test
+    fun aPressOnTheEmptyBarClosesTheMenu() = frameStyles { skin ->
+        menuApp(skin)
+        onNodeWithTag("menu-file").performClick()
+        waitForIdle()
+        onNodeWithTag("menu-file-open").assertIsDisplayed()
+        onNodeWithTag("menu-bar").performMouseInput { click(centerRight - Offset(4f, 0f)) }
+        waitForIdle()
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+        // A title still opens it.
+        onNodeWithTag("menu-file").performClick()
+        waitForIdle()
+        onNodeWithTag("menu-file-open").assertIsDisplayed()
     }
 }

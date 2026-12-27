@@ -45,6 +45,8 @@ import org.crosspda.hub.desktop.ui.skin.SkinStyle
 import org.crosspda.hub.desktop.ui.skin.NativeDarkSkin
 import org.crosspda.hub.desktop.ui.skin.NativeLightColors
 import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.skin.onWindows
+import org.crosspda.hub.desktop.ui.skin.windows.SystemLook
 import org.crosspda.hub.desktop.ui.skin.NativeType
 import org.crosspda.hub.desktop.OPTIONS_LIMIT
 import org.crosspda.hub.desktop.Options
@@ -68,6 +70,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -89,8 +92,9 @@ class SkinTest {
         folders.forEach { it.deleteRecursively() }
     }
 
-    private fun controller(store: File, load: (File, String) -> LoadedSkin = ::loadSkinFolder) =
-        SkinController(store, Options(store).also { optionOwners += it }, load).also { controllers += it }
+    private fun controller(store: File, windows: Boolean = false, load: (File, String) -> LoadedSkin = ::loadSkinFolder) =
+        SkinController(store, Options(store).also { optionOwners += it }, load, readLook = { SystemLook.None }, windows = windows)
+            .also { controllers += it }
 
     private fun saveSkin(store: File, key: String) = OptionsFile(File(store, "options.json")).write("skin", JsonPrimitive(key))
 
@@ -519,6 +523,69 @@ class SkinTest {
         assertEquals(DarkSkin, skins.skin(true))
         val notice = assertNotNull(skins.notice)
         assertTrue("Bad" in notice && "can't be used" in notice, notice)
+    }
+
+    // 14.6: nothing saved gives Native on Windows and System elsewhere; a saved choice is kept.
+    @Test
+    fun nativeIsTheDefaultOnlyOnWindows() {
+        assertEquals(SkinChoice.Native, SkinChoice.parse(null, windows = true))
+        assertEquals(SkinChoice.System, SkinChoice.parse(null, windows = false))
+        for (w in listOf(true, false)) {
+            for (c in listOf(SkinChoice.System, SkinChoice.Light, SkinChoice.Dark, SkinChoice.Native, SkinChoice.User("Sea"))) {
+                assertEquals(c, SkinChoice.parse(c.key, windows = w))
+            }
+            assertEquals(SkinChoice.System, SkinChoice.parse("nonsense", windows = w))
+        }
+        assertTrue(onWindows("Windows 11"))
+        assertTrue(onWindows("Windows 10"))
+        assertFalse(onWindows("Linux"))
+        assertFalse(onWindows("Mac OS X"))
+        assertFalse(onWindows(""))
+    }
+
+    @Test
+    fun theControllerStartsInNativeOnWindowsUnlessAChoiceWasSaved() {
+        val fresh = controller(store(), windows = true)
+        assertEquals(SkinChoice.Native, fresh.choice)
+        fresh.start()
+        fresh.awaitIdle()
+        assertEquals(SkinChoice.Native, fresh.choice)
+        assertEquals(NativeLightSkin, fresh.skin(false))
+        assertEquals(NativeDarkSkin, fresh.skin(true))
+
+        val linux = controller(store(), windows = false)
+        linux.start()
+        linux.awaitIdle()
+        assertEquals(SkinChoice.System, linux.choice)
+        assertEquals(LightSkin, linux.skin(false))
+
+        for (saved in listOf(SkinChoice.System, SkinChoice.Light, SkinChoice.Dark)) {
+            val s = store()
+            saveSkin(s, saved.key)
+            val skins = controller(s, windows = true)
+            skins.start()
+            skins.awaitIdle()
+            assertEquals(saved, skins.choice)
+            assertNull(skins.notice)
+        }
+        // Native saved on Windows and the store copied to Linux: still Native.
+        val copied = store()
+        saveSkin(copied, "native")
+        val onLinux = controller(copied, windows = false)
+        onLinux.start()
+        onLinux.awaitIdle()
+        assertEquals(SkinChoice.Native, onLinux.choice)
+    }
+
+    @Test
+    fun anUnreadableOptionsFileGivesThePlatformDefault() {
+        val s = store()
+        File(s, "options.json").writeText("{oops")
+        val skins = controller(s, windows = true)
+        skins.start()
+        skins.awaitIdle()
+        assertEquals(SkinChoice.Native, skins.choice)
+        assertNotNull(skins.notice)
     }
 
     @Test

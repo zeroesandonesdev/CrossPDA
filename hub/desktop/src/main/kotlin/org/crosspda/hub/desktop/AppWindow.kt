@@ -271,6 +271,7 @@ fun HubApp(
                 settings = opts.settings,
                 skin = skins?.choice ?: SkinChoice.System,
                 skinFolders = skins?.available.orEmpty(),
+                nativeSkin = skins?.windows == true,
                 tagNames = model.tagNames,
                 onRefreshSkins = { skins?.refresh() },
                 onOk = { s, skin ->

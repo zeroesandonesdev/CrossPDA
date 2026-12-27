@@ -37,9 +37,10 @@ import org.crosspda.hub.desktop.ui.skin.TextRole
 private const val PAGE_WIDTH = 420f
 private const val PAGE_HEIGHT = 380f
 
-/** The skin choices offered: the built-in three, then each skin folder found. */
-fun skinChoices(folders: List<String>): List<SkinChoice> =
-    listOf(SkinChoice.System, SkinChoice.Light, SkinChoice.Dark) + folders.map { SkinChoice.User(it) }
+/** The skin choices offered: the built-in three, Native when [native] (Windows), then each skin folder found. */
+fun skinChoices(folders: List<String>, native: Boolean): List<SkinChoice> =
+    listOf(SkinChoice.System, SkinChoice.Light, SkinChoice.Dark) + listOfNotNull(SkinChoice.Native.takeIf { native }) +
+        folders.map { SkinChoice.User(it) }
 
 fun skinLabel(c: SkinChoice): String = when (c) {
     SkinChoice.System -> "Follow the system (light or dark)"
@@ -50,7 +51,8 @@ fun skinLabel(c: SkinChoice): String = when (c) {
 }
 
 /**
- * The Options window. [skinFolders] are the user skins found (Refresh asks
+ * The Options window. [skinFolders] are the user skins found, after Native
+ * when [nativeSkin] (Windows only) (Refresh asks
  * again through [onRefreshSkins]); [tagNames] are the categories to filter
  * the Agenda by. [onOk] gets the new settings and skin.
  */
@@ -59,6 +61,7 @@ fun OptionsWindow(
     settings: AppSettings,
     skin: SkinChoice,
     skinFolders: List<String>,
+    nativeSkin: Boolean,
     tagNames: List<String>,
     onRefreshSkins: () -> Unit,
     onOk: (AppSettings, SkinChoice) -> Unit,
@@ -80,7 +83,7 @@ fun OptionsWindow(
             verticalArrangement = Arrangement.spacedBy(LocalSkin.current.metrics.mDp),
         ) {
             when (page) {
-                0 -> GeneralPage(draft, skinDraft, skinFolders, onRefreshSkins, { draft = it }, { skinDraft = it })
+                0 -> GeneralPage(draft, skinDraft, skinFolders, nativeSkin, onRefreshSkins, { draft = it }, { skinDraft = it })
                 1 -> AgendaPage(draft, tagNames) { draft = it }
                 else -> SyncPageOptions(draft) { draft = it }
             }
@@ -90,7 +93,7 @@ fun OptionsWindow(
 
 @Composable
 private fun GeneralPage(
-    s: AppSettings, skin: SkinChoice, folders: List<String>, refresh: () -> Unit,
+    s: AppSettings, skin: SkinChoice, folders: List<String>, native: Boolean, refresh: () -> Unit,
     change: (AppSettings) -> Unit, changeSkin: (SkinChoice) -> Unit,
 ) {
     val c = LocalSkin.current.colors
@@ -102,7 +105,7 @@ private fun GeneralPage(
         Label("Skin", TextRole.Body, bold = true)
         ActionLink("Refresh", "options-skin-refresh", refresh)
     }
-    val choices = skinChoices(folders).let { if (skin in it) it else it + skin }
+    val choices = skinChoices(folders, native).let { if (skin in it) it else it + skin }
     RadioList(choices.map { skinLabel(it) }, choices.indexOf(skin), "options-skin") { changeSkin(choices[it]) }
     Label("Skins are folders in the store folder's skins folder.", TextRole.Small, c.faint)
 

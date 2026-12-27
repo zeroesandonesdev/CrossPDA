@@ -105,7 +105,11 @@ kotlinx.serialization (Apache-2.0) and JNA core 5.19.1 (`net.java.dev.jna:jna`,
 Apache-2.0 or LGPL-2.1+, used under Apache-2.0; 1,950,853 B jar). JNA is used
 only on Windows, for the Native skin's registry reads and the modern file
 dialogs (`ComFileDialog.kt`, falling back to `java.awt.FileDialog` on any
-failure), and is never loaded on Linux.
+failure), and is never loaded on Linux. Windows packages also carry JNA's
+own `jnidispatch.dll` in the app's `resources` folder (unpacked from the jar
+by the `jnaWindowsResources` task), and the app points
+`jna.boot.library.path` at it, so JNA doesn't unpack it to `%TEMP%` at each
+start; without the file JNA unpacks its copy as usual.
 
 - **Linux:** `./gradlew :desktop:packageDeb` (needs `dpkg-deb` and `fakeroot`).
 - **Windows:** jpackage can build an MSI only on Windows, with WiX 3.
@@ -194,10 +198,14 @@ supported way to move data: restore a backup instead (design D16).
 ## Skins
 
 The desktop app's look comes from a skin (hub-desktop-redesign design D4,
-D5). Built in: **System** (Light or Dark, following the computer's setting;
-the default), **Light**, **Dark** and **Native**, the Windows 11 look
+D5). Built in: **System** (Light or Dark, following the computer's setting),
+**Light**, **Dark** and, on Windows only, **Native**, the Windows 11 look
 (light or dark following the computer, Fluent-style controls; design D17)
-(`desktop/.../ui/skin/Skin.kt`). On Windows, Native takes the accent colour,
+(`desktop/.../ui/skin/Skin.kt`). With no saved choice the default is Native
+on Windows and System elsewhere; a saved choice is always kept (a `native`
+choice copied to Linux still draws Native, and Options then lists it). With
+Native the window can't be made smaller than 960 x 600 (its taller rows and
+larger text still fit there); other skins have no minimum. On Windows, Native takes the accent colour,
 light or dark and the font (Segoe UI Variable Text, else Segoe UI) from the
 system, read again whenever the window is activated
 (`desktop/.../ui/skin/windows/`); anything that can't be read keeps the fixed

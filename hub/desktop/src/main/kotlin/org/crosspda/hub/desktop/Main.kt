@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.fluent
 import org.crosspda.hub.desktop.ui.components.ModalScrim
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.Button
@@ -8,6 +9,7 @@ import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.desktop.ui.skin.Skin
 import org.crosspda.hub.desktop.ui.skin.SkinController
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -39,6 +41,7 @@ import org.crosspda.hub.net.PORT_DISCOVERY
 import org.crosspda.hub.net.PORT_PAIRING
 import org.crosspda.hub.net.PORT_SESSION
 import org.jetbrains.skia.Image
+import java.awt.Dimension
 import java.io.File
 import androidx.compose.runtime.snapshots.Snapshot
 import java.util.concurrent.atomic.AtomicBoolean
@@ -89,18 +92,40 @@ private fun hubApplication(folder: File, options: Options, skins: SkinController
             window.addWindowListener(listener)
             onDispose { window.removeWindowListener(listener) }
         }
-        MainWindow(folder, options, skins, files = remember { systemFileChooser(window) }, onExit = ::exitApplication, onFatal = { message ->
+        MainWindow(folder, options, skins, files = remember { systemFileChooser(window) }, onMinimumSize = { window.minimumSize = it?.let { m -> fitToScreen(m, usableScreen(window)) } }, onExit = ::exitApplication, onFatal = { message ->
             JOptionPane.showMessageDialog(null, message, "CrossPDA Hub", JOptionPane.ERROR_MESSAGE)
             exitApplication()
         })
     }
 }
 
+/**
+ * The smallest window for [skin]: the Native skin's taller rows and larger text
+ * still fit the toolbar, the Tasks filters and the edit windows at 960 x 600.
+ * Other skins keep having no minimum.
+ */
+fun minimumWindowSize(skin: Skin): Dimension? = if (skin.fluent) Dimension(960, 600) else null
+
+/** [minimum] cut down to [usable], so on a small or scaled screen the window still fits. */
+fun fitToScreen(minimum: Dimension, usable: Dimension?): Dimension =
+    if (usable == null) minimum else Dimension(minOf(minimum.width, usable.width), minOf(minimum.height, usable.height))
+
+/** The window's screen in logical units, less the taskbar; null if unknown. */
+private fun usableScreen(window: java.awt.Window): Dimension? = runCatching {
+    val config = window.graphicsConfiguration ?: return null
+    val b = config.bounds
+    val i = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(config)
+    Dimension(b.width - i.left - i.right, b.height - i.top - i.bottom)
+}.getOrNull()
+
 // Store and network calls run off the UI thread.
 private fun background(work: () -> Unit) = thread(isDaemon = true) { work() }
 
 @Composable
-fun MainWindow(folder: File, options: Options, skins: SkinController, files: FileChooser, onExit: () -> Unit, onFatal: (String) -> Unit) {
+fun MainWindow(
+    folder: File, options: Options, skins: SkinController, files: FileChooser,
+    onMinimumSize: (Dimension?) -> Unit = {}, onExit: () -> Unit, onFatal: (String) -> Unit,
+) {
     val sync = remember { SyncController(logFolder = folder) }
     var model by remember { mutableStateOf<AppModel?>(null) }
     var appOptions by remember { mutableStateOf<AppOptions?>(null) }
@@ -173,6 +198,8 @@ fun MainWindow(folder: File, options: Options, skins: SkinController, files: Fil
     val loaded = skins.loaded
     val look = skins.look
     val skin = remember(skins.choice, loaded, dark, look) { skins.skin(dark) }
+    val minimum = minimumWindowSize(skin)
+    LaunchedEffect(minimum) { onMinimumSize(minimum) }
     // Once a frame with this user skin is drawn, it is safe to load at the next start.
     LaunchedEffect(loaded, skin) {
         withFrameNanos {}

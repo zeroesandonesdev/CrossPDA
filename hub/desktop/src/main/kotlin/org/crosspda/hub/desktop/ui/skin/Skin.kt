@@ -201,8 +201,13 @@ sealed class SkinChoice {
     }
 
     companion object {
-        fun parse(key: String?): SkinChoice = when {
-            key == null || key == "system" -> System
+        /** With no saved choice: Native on Windows, System elsewhere. */
+        fun default(windows: Boolean): SkinChoice = if (windows) Native else System
+
+        /** The saved [key]; null (nothing saved) gives [default]. */
+        fun parse(key: String?, windows: Boolean = onWindows()): SkinChoice = when {
+            key == null -> default(windows)
+            key == "system" -> System
             key == "light" -> Light
             key == "dark" -> Dark
             key == "native" -> Native
@@ -211,6 +216,9 @@ sealed class SkinChoice {
         }
     }
 }
+
+/** True on Windows, where the Native skin is offered and is the default. */
+fun onWindows(osName: String = System.getProperty("os.name").orEmpty()): Boolean = osName.startsWith("Windows")
 
 /** The Native skin with what [look] has from Windows: its accent and font (design D17). */
 fun nativeSkin(dark: Boolean, look: SystemLook = SystemLook.None): Skin {

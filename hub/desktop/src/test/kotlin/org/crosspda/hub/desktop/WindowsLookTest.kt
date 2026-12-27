@@ -11,6 +11,7 @@ import org.crosspda.hub.desktop.ui.skin.SkinController
 import org.crosspda.hub.desktop.ui.skin.builtInSkin
 import org.crosspda.hub.desktop.ui.skin.nativeSkin
 import org.crosspda.hub.desktop.ui.skin.windows.AccentPalette
+import org.crosspda.hub.desktop.ui.skin.windows.JNA_BOOT_PATH
 import org.crosspda.hub.desktop.ui.skin.windows.RegistryValues
 import org.crosspda.hub.desktop.ui.skin.windows.SystemLook
 import org.crosspda.hub.desktop.ui.skin.windows.abgrColor
@@ -21,6 +22,7 @@ import org.crosspda.hub.desktop.ui.skin.windows.parseAccentPalette
 import org.crosspda.hub.desktop.ui.skin.windows.pickSystemFont
 import org.crosspda.hub.desktop.ui.skin.windows.readSystemLook
 import org.crosspda.hub.desktop.ui.skin.windows.shadesOf
+import org.crosspda.hub.desktop.ui.skin.windows.useBundledJnaDispatch
 import org.crosspda.hub.desktop.ui.skin.windows.withAccent
 import java.io.File
 import java.nio.file.Files
@@ -215,5 +217,28 @@ class WindowsLookTest {
         assertFalse("WindowsReader" in out)
         assertFalse("ComFileDialog" in out)
         assertTrue("org.crosspda.hub.desktop.AwtFileChooser" in out, "the probe made the file chooser")
+    }
+
+    /** 14.6: the packages' jnidispatch.dll is used when it is there; otherwise JNA keeps unpacking its own. */
+    @Test
+    fun jnaUsesTheBundledDispatchLibraryWhenPresent() {
+        val before = System.getProperty(JNA_BOOT_PATH)
+        System.clearProperty(JNA_BOOT_PATH)
+        try {
+            val dir = Files.createTempDirectory("hub-jna").toFile().also { folders += it }
+            useBundledJnaDispatch(null)
+            assertNull(System.getProperty(JNA_BOOT_PATH))
+            useBundledJnaDispatch(dir.path)
+            assertNull(System.getProperty(JNA_BOOT_PATH), "no dll, no change")
+            File(dir, "jnidispatch.dll").writeBytes(byteArrayOf(0))
+            useBundledJnaDispatch(dir.path)
+            assertEquals(dir.path, System.getProperty(JNA_BOOT_PATH))
+            // Someone's own setting wins.
+            System.setProperty(JNA_BOOT_PATH, "elsewhere")
+            useBundledJnaDispatch(dir.path)
+            assertEquals("elsewhere", System.getProperty(JNA_BOOT_PATH))
+        } finally {
+            if (before == null) System.clearProperty(JNA_BOOT_PATH) else System.setProperty(JNA_BOOT_PATH, before)
+        }
     }
 }
