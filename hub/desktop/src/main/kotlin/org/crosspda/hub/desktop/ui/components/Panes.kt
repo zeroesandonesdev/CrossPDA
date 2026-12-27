@@ -1,5 +1,9 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,8 +16,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +48,7 @@ fun DetailsPane(title: String, tag: String, onHide: () -> Unit, modifier: Modifi
         verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
     ) {
         Label(title, TextRole.Heading, tag = "$tag-title")
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) { content() }
+        ScrollPane(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) { content() }
         ActionLink("Hide details", "$tag-hide", onHide)
     }
 }
@@ -66,6 +68,7 @@ fun DetailLine(label: String, value: String) {
 fun ActionLink(label: String, tag: String, onClick: () -> Unit, enabled: Boolean = true, primary: Boolean = false) {
     val skin = LocalSkin.current
     val c = skin.colors
+    if (skin.fluent) return FluentButton(label, if (primary) ButtonKind.Accent else ButtonKind.Standard, TextRole.Detail, tag, enabled, onClick = onClick)
     Box(
         Modifier.border(1.dp, if (primary) c.accent else c.divider)
             .background(if (primary && enabled) c.accent else c.background)
@@ -116,19 +119,21 @@ fun EditWindow(
             false
         }
     }) {
-        Column(Modifier.background(c.background).border(1.dp, c.divider).testTag(tag)) {
+        Column(dialogSurface().testTag(tag)) {
             Row(
-                Modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.mDp),
+                Modifier.fillMaxWidth().background(if (skin.fluent) c.background else c.header)
+                    .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.mDp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Label(title, TextRole.Body, bold = true, modifier = Modifier.weight(1f), tag = "$tag-title")
-                Box(Modifier.clickable(enabled = cancelEnabled) { close() }.padding(horizontal = skin.metrics.sDp).testTag("$tag-close")) {
+                Box(closeMark(cancelEnabled) { close() }.padding(horizontal = skin.metrics.sDp).testTag("$tag-close")) {
                     Label("\u2715", TextRole.Body, c.secondary)
                 }
             }
             Row(Modifier.padding(skin.metrics.lDp), horizontalArrangement = Arrangement.spacedBy(skin.metrics.lDp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) { content() }
-                Column(Modifier.width(120.dp), verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
+                // Fluent buttons are wider: larger text and padding.
+                Column(Modifier.width(if (skin.fluent) 140.dp else 120.dp), verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
                     Box(Modifier.fillMaxWidth()) { ActionLink("OK", "$tag-ok", onOk, enabled = okEnabled, primary = true) }
                     ActionLink("Cancel", "$tag-cancel", onCancel, enabled = cancelEnabled)
                     extraButtons()
@@ -139,7 +144,7 @@ fun EditWindow(
         if (asking) {
             ModalScrim {
                 Column(
-                    Modifier.background(c.background).border(1.dp, c.divider).padding(skin.metrics.xlDp).testTag("$tag-ask"),
+                    dialogSurface().padding(skin.metrics.xlDp).testTag("$tag-ask"),
                     verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
                 ) {
                     Label("Save your changes?", TextRole.Body, bold = true)
@@ -152,4 +157,23 @@ fun EditWindow(
             }
         }
     }
+}
+
+/** A dialog's box: a divider border in Classic, a rounded card with a shadow in Fluent. */
+@Composable
+fun dialogSurface(): Modifier {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    if (!skin.fluent) return Modifier.background(c.background).border(1.dp, c.divider)
+    val shape = RoundedCornerShape(skin.metrics.cornerLargeDp)
+    return Modifier.shadow(skin.metrics.xlDp, shape).clip(shape).background(c.background).border(1.dp, c.divider, shape)
+}
+
+/** The close mark's click area: plain in Classic, a rounded hover tint in Fluent. */
+@Composable
+private fun closeMark(enabled: Boolean, onClick: () -> Unit): Modifier {
+    val skin = LocalSkin.current
+    if (!skin.fluent) return Modifier.clickable(enabled = enabled, onClick = onClick)
+    val source = remember { MutableInteractionSource() }
+    return fluentSurface(ButtonKind.Subtle, enabled, source).clickable(source, indication = null, enabled = enabled, onClick = onClick)
 }

@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.ScrollPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -242,7 +242,7 @@ private fun HourView(data: CalendarData, actions: CalendarActions) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 Spacer(Modifier.width(GUTTER_WIDTH.dp))
                 for (d in days) {
-                    Column(Modifier.weight(1f).fillMaxHeight().border(0.5.dp, c.divider).verticalScroll(rememberScrollState()).padding(skin.metrics.xsDp)) {
+                    ScrollPane(Modifier.weight(1f).fillMaxHeight().border(0.5.dp, c.divider), contentModifier = Modifier.padding(skin.metrics.xsDp)) {
                         if (d.entries.isEmpty() && !week) Label("No tasks due on this day", TextRole.Detail, c.faint)
                         for (i in d.entries.indices) EntryChip(data, actions, d, i, if (week) TextRole.Small else TextRole.Detail)
                     }
@@ -271,30 +271,32 @@ private fun HourGrid(data: CalendarData, actions: CalendarActions, days: List<Ca
     val hour = skin.metrics.rowHeightDp * 1.5f
     val firstHourPx = with(LocalDensity.current) { (hour * FIRST_HOUR).roundToPx() }
     val scroll = rememberScrollState(firstHourPx)
-    Row(Modifier.fillMaxSize().verticalScroll(scroll).testTag("hour-grid")) {
-        Column(Modifier.width(GUTTER_WIDTH.dp)) {
-            for (h in 0 until 24) {
-                Box(Modifier.height(hour).fillMaxWidth().padding(end = skin.metrics.sDp), contentAlignment = Alignment.TopEnd) {
-                    Label(formatTime(h * 60), TextRole.Caption, c.faint)
-                }
-            }
-        }
-        for (d in days) {
-            BoxWithConstraints(Modifier.weight(1f).height(hour * 24).border(0.5.dp, c.divider)) {
-                Column {
-                    for (h in 0 until 24) {
-                        Box(Modifier.height(hour).fillMaxWidth()) { Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.divider)) }
+    ScrollPane(Modifier.fillMaxSize(), scroll, contentModifier = Modifier.testTag("hour-grid")) {
+        Row(Modifier.fillMaxWidth()) {
+            Column(Modifier.width(GUTTER_WIDTH.dp)) {
+                for (h in 0 until 24) {
+                    Box(Modifier.height(hour).fillMaxWidth().padding(end = skin.metrics.sDp), contentAlignment = Alignment.TopEnd) {
+                        Label(formatTime(h * 60), TextRole.Caption, c.faint)
                     }
                 }
-                val width = maxWidth
-                for (p in placeTimed(d.entries)) {
-                    val index = d.entries.indexOf(p.entry)
-                    val laneWidth = width / p.lanes
-                    EventBox(
-                        data, actions, d, index,
-                        Modifier.offset(x = laneWidth * p.lane, y = hour * (p.start / 60f)).width(laneWidth)
-                            .height(hour * ((p.end - p.start) / 60f)),
-                    )
+            }
+            for (d in days) {
+                BoxWithConstraints(Modifier.weight(1f).height(hour * 24).border(0.5.dp, c.divider)) {
+                    Column {
+                        for (h in 0 until 24) {
+                            Box(Modifier.height(hour).fillMaxWidth()) { Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.divider)) }
+                        }
+                    }
+                    val width = maxWidth
+                    for (p in placeTimed(d.entries)) {
+                        val index = d.entries.indexOf(p.entry)
+                        val laneWidth = width / p.lanes
+                        EventBox(
+                            data, actions, d, index,
+                            Modifier.offset(x = laneWidth * p.lane, y = hour * (p.start / 60f)).width(laneWidth)
+                                .height(hour * ((p.end - p.start) / 60f)),
+                        )
+                    }
                 }
             }
         }
@@ -367,8 +369,8 @@ private fun YearView(data: CalendarData, actions: CalendarActions) {
     val year = data.date / 10000
     val today = data.today.takeIf { it != 0 }?.toLocalDate() ?: LocalDate.MIN
     val marked = remember(data.marks) { data.marks.mapTo(HashSet()) { it.toLocalDate() } }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(skin.metrics.lDp).testTag("year"),
+    ScrollPane(
+        Modifier.fillMaxSize(), contentModifier = Modifier.padding(skin.metrics.lDp).testTag("year"),
         verticalArrangement = Arrangement.spacedBy(skin.metrics.lDp),
     ) {
         for (row in 0 until 4) {

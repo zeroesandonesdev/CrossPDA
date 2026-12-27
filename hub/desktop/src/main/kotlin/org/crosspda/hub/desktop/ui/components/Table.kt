@@ -323,7 +323,7 @@ fun <T, K> Table(
         },
     ) {
         // Header
-        Row(Modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.mDp, vertical = skin.metrics.sDp)) {
+        Row(Modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.mDp, vertical = skin.metrics.sDp).then(scrollGutter(state))) {
             for ((i, col) in columns.withIndex()) {
                 val cellMod = (if (col.widthDp != null) Modifier.width(col.widthDp.dp) else Modifier.weight(col.weight))
                     .then(if (col.sortable) Modifier.clickable { onSort(nextSort(sort, i)) } else Modifier)
@@ -334,80 +334,82 @@ fun <T, K> Table(
                 }
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), state = state) {
-            itemsIndexed(rows, key = { _, r -> key(r) as Any }) { _, row ->
-                val k = key(row)
-                val selected = k in selection
-                val currentRow by rememberUpdatedState(row)
-                val currentDrag by rememberUpdatedState(drag)
-                val clicks = remember { DoubleClick() }
-                var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                Row(
-                    Modifier.fillMaxWidth().height(skin.metrics.rowHeightDp).onGloballyPositioned { place = it }.then(rowModifier(row))
-                        .background(if (selected) c.selected else Color.Transparent)
-                        .pointerInput(k) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val ev = awaitPointerEvent()
-                                    if (ev.type != PointerEventType.Press) continue
-                                    val double = clicks.press(ev)
-                                    // A press a cell's own control took (a checkbox) is left to it.
-                                    if (ev.changes.first().isConsumed) continue
-                                    val pos = ev.changes.first().position
-                                    focus.requestFocus()
-                                    val mods = ev.keyboardModifiers
-                                    if (ev.buttons.isSecondaryPressed) {
-                                        if (k !in currentSelection) press(k, false, false)
-                                        menuFor = currentRow to IntOffset(pos.x.toInt(), pos.y.toInt())
-                                    } else if (ev.buttons.isPrimaryPressed) {
-                                        press(k, mods.isCtrlPressed || mods.isMetaPressed, mods.isShiftPressed)
-                                        if (double) open(currentRow)
-                                    }
-                                    ev.changes.forEach { it.consume() }
-                                    val d = currentDrag
-                                    if (d != null && ev.buttons.isPrimaryPressed && !double) {
-                                        // Follows the button until it is let go: a drag once past the slop.
-                                        val slop = viewConfiguration.touchSlop
-                                        var dragging = false
-                                        var ended = false
-                                        try {
-                                            while (true) {
-                                                val next = awaitPointerEvent()
-                                                val change = next.changes.first()
-                                                val at = place?.takeIf { it.isAttached }?.localToWindow(change.position) ?: change.position
-                                                if (!change.pressed) {
-                                                    ended = true
-                                                    if (dragging) d.drop(currentRow, at)
-                                                    break
+        LazyScrollPane(state, Modifier.fillMaxSize(), scrollbarTag = "$tag-scrollbar") { gutter ->
+            LazyColumn(Modifier.fillMaxSize().then(gutter), state = state) {
+                itemsIndexed(rows, key = { _, r -> key(r) as Any }) { _, row ->
+                    val k = key(row)
+                    val selected = k in selection
+                    val currentRow by rememberUpdatedState(row)
+                    val currentDrag by rememberUpdatedState(drag)
+                    val clicks = remember { DoubleClick() }
+                    var place by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    Row(
+                        Modifier.fillMaxWidth().height(skin.metrics.rowHeightDp).onGloballyPositioned { place = it }.then(rowModifier(row))
+                            .then(rowSurface(selected))
+                            .pointerInput(k) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        if (ev.type != PointerEventType.Press) continue
+                                        val double = clicks.press(ev)
+                                        // A press a cell's own control took (a checkbox) is left to it.
+                                        if (ev.changes.first().isConsumed) continue
+                                        val pos = ev.changes.first().position
+                                        focus.requestFocus()
+                                        val mods = ev.keyboardModifiers
+                                        if (ev.buttons.isSecondaryPressed) {
+                                            if (k !in currentSelection) press(k, false, false)
+                                            menuFor = currentRow to IntOffset(pos.x.toInt(), pos.y.toInt())
+                                        } else if (ev.buttons.isPrimaryPressed) {
+                                            press(k, mods.isCtrlPressed || mods.isMetaPressed, mods.isShiftPressed)
+                                            if (double) open(currentRow)
+                                        }
+                                        ev.changes.forEach { it.consume() }
+                                        val d = currentDrag
+                                        if (d != null && ev.buttons.isPrimaryPressed && !double) {
+                                            // Follows the button until it is let go: a drag once past the slop.
+                                            val slop = viewConfiguration.touchSlop
+                                            var dragging = false
+                                            var ended = false
+                                            try {
+                                                while (true) {
+                                                    val next = awaitPointerEvent()
+                                                    val change = next.changes.first()
+                                                    val at = place?.takeIf { it.isAttached }?.localToWindow(change.position) ?: change.position
+                                                    if (!change.pressed) {
+                                                        ended = true
+                                                        if (dragging) d.drop(currentRow, at)
+                                                        break
+                                                    }
+                                                    if (!dragging && (change.position - pos).getDistance() > slop) dragging = true
+                                                    if (dragging) {
+                                                        d.move(currentRow, at)
+                                                        change.consume()
+                                                    }
                                                 }
-                                                if (!dragging && (change.position - pos).getDistance() > slop) dragging = true
-                                                if (dragging) {
-                                                    d.move(currentRow, at)
-                                                    change.consume()
-                                                }
+                                            } finally {
+                                                // The row went away mid-drag (the list changed).
+                                                if (dragging && !ended) d.cancel()
                                             }
-                                        } finally {
-                                            // The row went away mid-drag (the list changed).
-                                            if (dragging && !ended) d.cancel()
                                         }
                                     }
                                 }
                             }
-                        }
-                        .padding(horizontal = skin.metrics.mDp).testTag("$tag-row-$k"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalRowMuted provides muted(row),
+                            .padding(horizontal = skin.metrics.mDp).testTag("$tag-row-$k"),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        for (col in columns) {
-                            Box(if (col.widthDp != null) Modifier.width(col.widthDp.dp) else Modifier.weight(col.weight)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) { col.cell(this, row) }
+                        androidx.compose.runtime.CompositionLocalProvider(
+                            LocalRowMuted provides muted(row),
+                        ) {
+                            for (col in columns) {
+                                Box(if (col.widthDp != null) Modifier.width(col.widthDp.dp) else Modifier.weight(col.weight)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) { col.cell(this, row) }
+                                }
                             }
                         }
-                    }
-                    menuFor?.takeIf { key(it.first) == k }?.let { (r, at) ->
-                        PopupMenu(menu(r), at, tag) { menuFor = null }
+                        menuFor?.takeIf { key(it.first) == k }?.let { (r, at) ->
+                            PopupMenu(menu(r), at, tag) { menuFor = null }
+                        }
                     }
                 }
             }

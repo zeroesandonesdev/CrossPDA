@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -63,7 +64,7 @@ fun TimelineRow(
     val open by rememberUpdatedState(onOpen)
     val clicks = remember { DoubleClick() }
     Row(
-        Modifier.fillMaxWidth().background(if (selected) c.selected else Color.Transparent)
+        Modifier.fillMaxWidth().then(rowSurface(selected))
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -101,6 +102,11 @@ fun TimelineRow(
 fun CheckBox(checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
     val skin = LocalSkin.current
     val c = skin.colors
+    if (skin.fluent) {
+        val source = remember { MutableInteractionSource() }
+        FluentCheckMark(checked, enabled = true, source, Modifier.clickable(source, indication = null) { onChange(!checked) }.testTag(tag))
+        return
+    }
     val shape = RoundedCornerShape(skin.metrics.cornerSmallDp / 2)
     Box(
         Modifier.size(skin.metrics.iconSizeDp * 0.8f).border(1.dp, if (checked) c.accent else c.secondary, shape)

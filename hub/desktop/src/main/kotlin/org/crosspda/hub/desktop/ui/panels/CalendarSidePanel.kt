@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.ScrollPane
+import org.crosspda.hub.desktop.ui.components.rowSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,8 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -131,7 +131,7 @@ fun CalendarSidePanel(data: CalendarSideData, actions: CalendarSideActions, modi
         // Starts from the model's text, so the box and the list agree when the panel comes back.
         var query by remember { mutableStateOf(data.query) }
         TextBox(query, { query = it; actions.lookUp(it) }, "side-lookup", Modifier.fillMaxWidth(), "Look up")
-        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("side-list")) {
+        ScrollPane(Modifier.weight(1f).fillMaxWidth(), contentModifier = Modifier.testTag("side-list")) {
             if (data.rows.isEmpty()) {
                 Label(if (data.tab == SideTab.Tasks) "No tasks due" else "No contacts", TextRole.Detail, c.faint)
             }
@@ -146,7 +146,7 @@ private fun SideLine(data: CalendarSideData, actions: CalendarSideActions, row: 
     val c = skin.colors
     val tag = "side-row-${row.title}"
     Row(
-        Modifier.fillMaxWidth().background(if (row.id == data.selected) c.selected else Color.Transparent)
+        Modifier.fillMaxWidth().then(rowSurface(row.id == data.selected))
             .clicks({ actions.select(row) }, { actions.open(row) })
             .padding(horizontal = skin.metrics.xsDp, vertical = skin.metrics.xsDp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,

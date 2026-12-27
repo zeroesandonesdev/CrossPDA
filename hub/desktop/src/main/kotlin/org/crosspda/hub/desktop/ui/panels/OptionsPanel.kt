@@ -1,13 +1,12 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.ScrollPane
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,8 +75,8 @@ fun OptionsWindow(
         onCancel = onCancel,
     ) {
         Tabs(listOf("General", "Agenda", "Sync"), page, "options-page") { page = it }
-        Column(
-            Modifier.width(PAGE_WIDTH.dp).heightIn(max = PAGE_HEIGHT.dp).verticalScroll(rememberScrollState()),
+        ScrollPane(
+            Modifier.width(PAGE_WIDTH.dp).heightIn(max = PAGE_HEIGHT.dp),
             verticalArrangement = Arrangement.spacedBy(LocalSkin.current.metrics.mDp),
         ) {
             when (page) {

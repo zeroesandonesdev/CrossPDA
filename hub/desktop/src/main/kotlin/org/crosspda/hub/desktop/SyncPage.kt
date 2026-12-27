@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.ActionButton
 import org.crosspda.hub.desktop.ui.skin.SkinController
 
 import org.crosspda.hub.desktop.ui.components.BusyBar

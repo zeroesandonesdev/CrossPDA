@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.ScrollPane
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -7,8 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -148,8 +147,8 @@ fun ContactWindow(
         },
     ) {
         Tabs(listOf("Address", "Dates", "Custom", "Note"), page, "contact-page") { page = it }
-        Column(
-            Modifier.width(EDIT_PAGE_WIDTH.dp).heightIn(max = EDIT_PAGE_HEIGHT.dp).verticalScroll(rememberScrollState()),
+        ScrollPane(
+            Modifier.width(EDIT_PAGE_WIDTH.dp).heightIn(max = EDIT_PAGE_HEIGHT.dp),
             verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
         ) {
             when (page) {

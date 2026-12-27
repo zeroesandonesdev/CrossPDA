@@ -1,5 +1,14 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.background
@@ -19,9 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -139,10 +146,16 @@ fun ToolButton(
     val skin = LocalSkin.current
     val c = skin.colors
     val why = reason?.takeIf { !enabled }
-    val press = if (toggled != null) {
-        Modifier.toggleable(value = toggled, enabled = enabled, role = Role.Switch) { onClick() }
-    } else {
-        Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    val fluent = skin.fluent
+    val source = remember { MutableInteractionSource() }
+    val press = when {
+        // Fluent: no default indication; the subtle surface shows hover, press and an "on" toggle.
+        fluent && toggled != null -> fluentSurface(ButtonKind.Subtle, enabled, source, selected = toggled)
+            .toggleable(value = toggled, enabled = enabled, role = Role.Switch, interactionSource = source, indication = null) { onClick() }
+        fluent -> fluentSurface(ButtonKind.Subtle, enabled, source)
+            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+        toggled != null -> Modifier.toggleable(value = toggled, enabled = enabled, role = Role.Switch) { onClick() }
+        else -> Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     }
     val button = @Composable {
         Row(
@@ -159,9 +172,7 @@ fun ToolButton(
             Label(label, TextRole.Detail, if (enabled) c.text else c.faint)
         }
     }
-    if (why == null) button() else TooltipArea(
-        tooltip = { Label(why, TextRole.Small, c.text, modifier = Modifier.background(c.header).border(1.dp, c.divider).padding(skin.metrics.sDp)) },
-    ) { button() }
+    if (why == null) button() else TooltipArea(tooltip = { Tooltip(why) }) { button() }
 }
 
 /** A thin upright line between groups of toolbar buttons. */
@@ -176,6 +187,7 @@ fun ToolSeparator() {
 fun RailEntry(icon: IconId, label: String, tag: String, selected: Boolean, badge: Boolean = false, onClick: () -> Unit) {
     val skin = LocalSkin.current
     val c = skin.colors
+    if (skin.fluent) return FluentRailEntry(icon, label, tag, selected, badge, onClick)
     Box(
         Modifier.fillMaxWidth().background(if (selected) c.railSelected else Color.Transparent).clickable(onClick = onClick)
             .semantics { role = Role.Tab; this.selected = selected }
@@ -202,9 +214,9 @@ fun RailEntry(icon: IconId, label: String, tag: String, selected: Boolean, badge
 @Composable
 fun Rail(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val skin = LocalSkin.current
-    Column(
-        modifier.width(skin.metrics.railWidthDp).fillMaxHeight().background(skin.colors.rail)
-            .verticalScroll(rememberScrollState()).padding(vertical = skin.metrics.sDp),
+    ScrollPane(
+        modifier.width(skin.metrics.railWidthDp).fillMaxHeight().background(skin.colors.rail),
+        contentModifier = Modifier.padding(vertical = skin.metrics.sDp),
     ) { content() }
 }
 
@@ -267,6 +279,20 @@ fun RadioList(items: List<String>, selected: Int, tag: String, onSelect: (Int) -
     Column(Modifier.testTag(tag)) {
         for ((i, item) in items.withIndex()) {
             val on = i == selected
+            if (skin.fluent) {
+                val source = remember { MutableInteractionSource() }
+                Row(
+                    Modifier.fillMaxWidth().clickable(source, indication = null) { onSelect(i) }
+                        .semantics { role = Role.RadioButton; this.selected = on }
+                        .padding(vertical = skin.metrics.xsDp).testTag("$tag-$i"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
+                ) {
+                    FluentRadioMark(on, source)
+                    Label(item, TextRole.Detail)
+                }
+                continue
+            }
             Row(
                 Modifier.fillMaxWidth().clickable { onSelect(i) }.semantics { role = Role.RadioButton; this.selected = on }
                     .padding(vertical = skin.metrics.xsDp).testTag("$tag-$i"),
@@ -281,6 +307,70 @@ fun RadioList(items: List<String>, selected: Int, tag: String, onSelect: (Int) -
                 }
                 Label(item, TextRole.Detail)
             }
+        }
+    }
+}
+
+/** A tooltip's box: the header colour in Classic, a rounded card in Fluent. */
+@Composable
+fun Tooltip(text: String) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    if (!skin.fluent) return Label(text, TextRole.Small, c.text, modifier = Modifier.background(c.header).border(1.dp, c.divider).padding(skin.metrics.sDp))
+    val shape = RoundedCornerShape(skin.metrics.cornerSmallDp)
+    Label(
+        text, TextRole.Small, c.text,
+        modifier = Modifier.padding(skin.metrics.sDp).shadow(skin.metrics.sDp, shape).clip(shape).background(c.sidebar).border(1.dp, c.divider, shape)
+            .padding(horizontal = skin.metrics.mDp, vertical = skin.metrics.sDp + skin.metrics.xsDp),
+    )
+}
+
+/**
+ * The Fluent icon bar entry: a rounded item inset from the edges, tinted on
+ * hover and when selected, with a short accent bar at its start; the icon
+ * and label keep the rail's text colour.
+ */
+@Composable
+private fun FluentRailEntry(icon: IconId, label: String, tag: String, selected: Boolean, badge: Boolean, onClick: () -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val shape = RoundedCornerShape(skin.metrics.cornerSmallDp)
+    val tint = when {
+        selected -> c.railText.copy(alpha = PRESSED_TINT)
+        hovered -> c.railText.copy(alpha = HOVER_TINT)
+        else -> Color.Transparent
+    }
+    val bar = c.accent
+    val barHeight = skin.metrics.xlDp
+    Box(
+        Modifier.fillMaxWidth().padding(horizontal = skin.metrics.sDp, vertical = skin.metrics.xsDp).clip(shape).background(tint)
+            .drawWithContent {
+                drawContent()
+                if (selected) {
+                    val w = 3.dp.toPx()
+                    val h = barHeight.toPx()
+                    drawRoundRect(bar, Offset(0f, (size.height - h) / 2), Size(w, h), CornerRadius(w / 2))
+                }
+            }
+            .clickable(source, indication = null, onClick = onClick)
+            .semantics { role = Role.Tab; this.selected = selected }
+            .padding(vertical = skin.metrics.sDp + skin.metrics.xsDp).testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box {
+                SkinIcon(icon, c.railText, sizeDp = skin.metrics.iconSize * 1.3f)
+                if (badge) {
+                    Box(
+                        Modifier.align(Alignment.TopEnd).offset(skin.metrics.sDp, -skin.metrics.xsDp)
+                            .size(skin.metrics.mDp + skin.metrics.xsDp).background(c.badge, CircleShape).testTag("$tag-badge"),
+                    )
+                }
+            }
+            Spacer(Modifier.height(skin.metrics.xsDp))
+            Label(label, TextRole.Caption, c.railText, bold = selected)
         }
     }
 }

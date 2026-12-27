@@ -29,10 +29,26 @@ fun Label(
 @Composable
 fun Button(label: String, onClick: () -> Unit) {
     val skin = LocalSkin.current
+    if (skin.fluent) return FluentButton(label, ButtonKind.Standard, TextRole.Body, onClick = onClick)
     Box(
         Modifier.border(1.dp, skin.colors.secondary).clickable(onClick = onClick)
             .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp + skin.metrics.xsDp),
     ) {
         Label(label)
+    }
+}
+
+/** A Fluent button with a text label tagged [tag] (none if null). */
+@Composable
+internal fun FluentButton(
+    label: String, kind: ButtonKind, role: TextRole, tag: String? = null, enabled: Boolean = true, selected: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val surface = fluentButton(kind, enabled, onClick, selected)
+    Box(
+        surface.fluentButtonPadding().then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) {
+        Label(label, role, fluentLabelColor(kind, enabled), maxLines = 1)
     }
 }

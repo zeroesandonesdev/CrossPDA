@@ -16,6 +16,15 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.withKeyDown
 import org.crosspda.hub.desktop.ui.components.CheckBox
+import org.crosspda.hub.desktop.ui.components.ActionButton
+import org.crosspda.hub.desktop.ui.components.ToolButton
+import org.crosspda.hub.desktop.ui.components.TextInput
+import org.crosspda.hub.desktop.ui.components.TickBox
+import org.crosspda.hub.desktop.ui.components.TextBox
+import org.crosspda.hub.desktop.ui.components.ScrollPane
+import androidx.compose.foundation.ScrollState
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTextInput
 import org.crosspda.hub.desktop.ui.components.prunedSelection
 import org.crosspda.hub.desktop.ui.components.typedChar
 import org.crosspda.hub.desktop.ui.components.nextJump
@@ -60,6 +69,10 @@ import org.crosspda.hub.desktop.ui.components.stripLetter
 import org.crosspda.hub.desktop.ui.layouts.Columns
 import org.crosspda.hub.desktop.ui.layouts.Slot
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.skin.Skin
+import androidx.compose.ui.test.ComposeUiTest
 import org.crosspda.hub.desktop.ui.skin.IconId
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -143,13 +156,13 @@ class ComponentsTest {
     }
 
     @Test
-    fun theTableSelectsOpensSortsAndShowsItsMenu() = runComposeUiTest {
+    fun theTableSelectsOpensSortsAndShowsItsMenu() = bothStyles { skin ->
         var selection by mutableStateOf(emptySet<Int>())
         var sort by mutableStateOf<SortState?>(SortState(0))
         var opened: Person? = null
         var menuAction: String? = null
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 val rows = when (sort) {
                     SortState(0, false) -> PEOPLE.sortedByDescending { it.name }
                     SortState(1, true) -> PEOPLE.sortedBy { it.phone }
@@ -189,11 +202,11 @@ class ComponentsTest {
     }
 
     @Test
-    fun theTableJumpsAndMovesWithTheKeyboard() = runComposeUiTest {
+    fun theTableJumpsAndMovesWithTheKeyboard() = bothStyles { skin ->
         var selection by mutableStateOf(emptySet<Int>())
         var opened: Person? = null
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 Box(Modifier.size(600.dp, 400.dp)) {
                     Table(
                         PEOPLE, key = { it.id }, columns = listOf(TableColumn("Name") { Cell(it.name) }),
@@ -213,11 +226,11 @@ class ComponentsTest {
     }
 
     @Test
-    fun rowsFilteredOutOrDeletedDontStaySelected() = runComposeUiTest {
+    fun rowsFilteredOutOrDeletedDontStaySelected() = bothStyles { skin ->
         var rows by mutableStateOf(PEOPLE)
         var selection by mutableStateOf(emptySet<Int>())
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 Box(Modifier.size(600.dp, 400.dp)) {
                     Table(rows, key = { it.id }, columns = listOf(TableColumn("Name") { Cell(it.name) }), selection = selection, onSelectionChange = { selection = it }, tag = "t")
                 }
@@ -239,12 +252,12 @@ class ComponentsTest {
     }
 
     @Test
-    fun tickingTwiceQuicklyDoesntOpen() = runComposeUiTest {
+    fun tickingTwiceQuicklyDoesntOpen() = bothStyles { skin ->
         var opened = 0
         var checked by mutableStateOf(false)
         var selection by mutableStateOf(emptySet<Int>())
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 Column {
                     TimelineRow("", "Buy batteries", "Errands", tag = "task", checked = checked, onCheck = { checked = it }, onOpen = { opened++ })
                     Box(Modifier.size(600.dp, 300.dp)) {
@@ -270,12 +283,12 @@ class ComponentsTest {
     }
 
     @Test
-    fun theTableMovesByPageAndEndsAndExtendsWithShift() = runComposeUiTest {
+    fun theTableMovesByPageAndEndsAndExtendsWithShift() = bothStyles { skin ->
         val many = (1..40).map { Person(it, "Person %02d".format(it), "") }
         var selection by mutableStateOf(emptySet<Int>())
         lateinit var list: LazyListState
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 list = rememberLazyListState()
                 Box(Modifier.size(400.dp, 200.dp)) {
                     Table(many, key = { it.id }, columns = listOf(TableColumn("Name") { Cell(it.name) }), selection = selection, onSelectionChange = { selection = it }, tag = "t", state = list, jumpText = { it.name })
@@ -324,12 +337,12 @@ class ComponentsTest {
     }
 
     @Test
-    fun aTimelineRowSelectsOpensAndTicks() = runComposeUiTest {
+    fun aTimelineRowSelectsOpensAndTicks() = bothStyles { skin ->
         var selected = 0
         var opened = 0
         var checked by mutableStateOf(false)
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 Column {
                     NowLine("10:41")
                     TimelineRow("09:00", "Walk with Sam", "Riverside", tag = "ev", icon = IconId.Event, onSelect = { selected++ }, onOpen = { opened++ })
@@ -348,11 +361,11 @@ class ComponentsTest {
     }
 
     @Test
-    fun aSmallMonthPicksDaysAndMoves() = runComposeUiTest {
+    fun aSmallMonthPicksDaysAndMoves() = bothStyles { skin ->
         var month by mutableStateOf(YearMonth.of(2026, 12))
         var picked: LocalDate? = null
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 SmallMonth(month, today = LocalDate.of(2026, 12, 26), selected = picked, marked = setOf(LocalDate.of(2026, 12, 3)), tag = "m", onPick = { picked = it }, onMonth = { month = month.plusMonths(it.toLong()) })
             }
         }
@@ -364,11 +377,11 @@ class ComponentsTest {
     }
 
     @Test
-    fun tabsAndSwitchesSelect() = runComposeUiTest {
+    fun tabsAndSwitchesSelect() = bothStyles { skin ->
         var tab by mutableStateOf(0)
         var mode by mutableStateOf(1)
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 Column {
                     Tabs(listOf("Day", "Week", "Month", "Year"), tab, "tabs") { tab = it }
                     Switch(listOf("View", "Edit"), mode, "mode") { mode = it }
@@ -384,10 +397,10 @@ class ComponentsTest {
     }
 
     @Test
-    fun theStripJumpsAndGreysEmptyLetters() = runComposeUiTest {
+    fun theStripJumpsAndGreysEmptyLetters() = bothStyles { skin ->
         var picked: String? = null
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 Box(Modifier.height(600.dp)) { AlphabetStrip(PEOPLE.map { stripLetter(it.name) }.toSet(), "abc") { picked = it } }
             }
         }
@@ -399,10 +412,10 @@ class ComponentsTest {
     }
 
     @Test
-    fun aShortStripShowsGroups() = runComposeUiTest {
+    fun aShortStripShowsGroups() = bothStyles { skin ->
         var picked: String? = null
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 Box(Modifier.height(150.dp)) { AlphabetStrip(setOf('S'), "abc") { picked = it } }
             }
         }
@@ -413,10 +426,10 @@ class ComponentsTest {
     }
 
     @Test
-    fun theDetailsPaneHides() = runComposeUiTest {
+    fun theDetailsPaneHides() = bothStyles { skin ->
         var shown by mutableStateOf(true)
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 if (shown) DetailsPane("Priya Shah", "details", onHide = { shown = false }) { DetailLine("Mobile", "07700 900412") }
             }
         }
@@ -426,13 +439,13 @@ class ComponentsTest {
     }
 
     @Test
-    fun anEditWindowAsksBeforeDroppingChanges() = runComposeUiTest {
+    fun anEditWindowAsksBeforeDroppingChanges() = bothStyles { skin ->
         var open by mutableStateOf(true)
         var dirty by mutableStateOf(false)
         var saved = 0
         var cancelled = 0
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 Box(Modifier.size(800.dp, 600.dp)) {
                     if (open) EditWindow("Edit contact", dirty, "win", onOk = { saved++; open = false }, onCancel = { cancelled++; open = false }) {
                         Label("fields")
@@ -478,10 +491,10 @@ class ComponentsTest {
     }
 
     @Test
-    fun columnsLayOutTheirSlots() = runComposeUiTest {
+    fun columnsLayOutTheirSlots() = bothStyles { skin ->
         var paneShown by mutableStateOf(true)
         setContent {
-            HubTheme(dark = false) {
+            HubTheme(skin = skin) {
                 Box(Modifier.size(800.dp, 300.dp)) {
                     Columns(listOf(Slot.Fill("table"), Slot.Fixed("pane", 260f)), visible = { it != "pane" || paneShown }) { id ->
                         Label(id, tag = "slot-$id")
@@ -494,6 +507,104 @@ class ComponentsTest {
         paneShown = false
         waitForIdle()
         onNodeWithTag("slot-pane").assertDoesNotExistCompat()
+    }
+
+    // Task 14.2: the moved controls work the same in both styles.
+    @Test
+    fun theControlsClickTypeAndTick() = bothStyles { skin ->
+        var clicks = 0
+        var tools = 0
+        var typed by mutableStateOf("")
+        var submitted = 0
+        var ticked by mutableStateOf(false)
+        var boxed by mutableStateOf("")
+        setContent {
+            HubTheme(skin = skin) {
+                Column {
+                    ActionButton("Go", "go") { clicks++ }
+                    ActionButton("Off", "off", enabled = false) { clicks += 100 }
+                    ToolButton("Bold", "bold", enabled = true) { tools++ }
+                    TextInput(typed, { typed = it }, "input", onSubmit = { submitted++ })
+                    TickBox(ticked, "Tick", "tick") { ticked = !ticked }
+                    TextBox(boxed, { boxed = it }, "box", placeholder = "Box")
+                }
+            }
+        }
+        onNodeWithTag("go").performClick()
+        onNodeWithTag("off").performClick()
+        assertEquals(1, clicks)
+        onNodeWithTag("bold").performClick()
+        assertEquals(1, tools)
+        onNodeWithTag("input").performTextInput("abc")
+        onNodeWithTag("input").performKeyInput { pressKey(Key.Enter) }
+        assertEquals("abc", typed)
+        assertEquals(1, submitted)
+        onNodeWithTag("tick").performClick()
+        assertTrue(ticked)
+        onNodeWithTag("box").performTextInput("xy")
+        assertEquals("xy", boxed)
+    }
+
+    // Task 14.2: a scroll pane shows its bar only while the content doesn't fit, and dragging the bar scrolls.
+    @Test
+    fun theScrollbarShowsOnlyWhenNeededAndDrags() = bothStyles { skin ->
+        var count by mutableStateOf(3)
+        val state = ScrollState(0)
+        setContent {
+            HubTheme(skin = skin) {
+                ScrollPane(Modifier.size(200.dp, 200.dp), state, scrollbarTag = "bar") {
+                    for (i in 0 until count) Box(Modifier.size(100.dp, 40.dp))
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithTag("bar").assertDoesNotExistCompat()
+        count = 20
+        waitForIdle()
+        onNodeWithTag("bar").assertIsDisplayed()
+        assertEquals(0, state.value)
+        onNodeWithTag("bar").performMouseInput {
+            moveTo(Offset(width / 2f, 5f))
+            press()
+            moveTo(Offset(width / 2f, 100f))
+            release()
+        }
+        waitForIdle()
+        assertTrue(state.value > 0, "dragging the bar scrolls, at ${state.value}")
+    }
+
+    // Task 14.2: a lazy table gets the same bar.
+    @Test
+    fun aLongTableHasAScrollbar() = bothStyles { skin ->
+        val many = (1..60).map { Person(it, "P$it", "$it") }
+        var rows by mutableStateOf(PEOPLE)
+        setContent {
+            HubTheme(skin = skin) {
+                Box(Modifier.size(400.dp, 300.dp)) {
+                    Table(
+                        rows, key = { it.id }, columns = listOf(TableColumn("Name") { Cell(it.name) }),
+                        selection = emptySet(), onSelectionChange = {}, tag = "t", jumpText = { it.name },
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithTag("t-scrollbar").assertDoesNotExistCompat()
+        rows = many
+        waitForIdle()
+        onNodeWithTag("t-scrollbar").assertIsDisplayed()
+    }
+}
+
+/** Runs [block] once in the Classic skin and once in the Native (Fluent) skin, with the same tags, clicks and keys. */
+@OptIn(ExperimentalTestApi::class)
+internal fun bothStyles(block: ComposeUiTest.(Skin) -> Unit) {
+    for (skin in listOf(LightSkin, NativeLightSkin)) {
+        try {
+            runComposeUiTest { block(skin) }
+        } catch (e: Throwable) {
+            throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+        }
     }
 }
 

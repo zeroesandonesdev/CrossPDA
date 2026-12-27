@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.ToolButton
+import org.crosspda.hub.desktop.ui.components.TextBox
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.MarkdownView
 import org.crosspda.hub.desktop.ui.components.toggleCheckbox
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +28,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -120,14 +120,9 @@ fun TextEditor(
             if (dirty || d.sentTitles.isNotEmpty() || d.sentBodies.isNotEmpty()) Label("Saving…", TextRole.Caption, p.faint)
             return@Column
         }
-        if (showTitle) BasicTextField(
-            d.title, { d.title = it }, singleLine = true, readOnly = !editable,
-            textStyle = LocalSkin.current.style(TextRole.EditorTitle, p.text), cursorBrush = SolidColor(p.text),
-            modifier = Modifier.fillMaxWidth().onFocusChanged { if (!it.isFocused) save.value() }.testTag("title"),
-            decorationBox = { inner ->
-                if (d.title.text.isEmpty()) Label("Title", TextRole.EditorTitle, p.faint)
-                inner()
-            },
+        if (showTitle) TextBox(
+            d.title, { d.title = it }, "title", Modifier.fillMaxWidth(), placeholder = "Title", enabled = editable,
+            role = TextRole.EditorTitle, framed = false, fieldModifier = Modifier.onFocusChanged { if (!it.isFocused) save.value() },
         )
         if (bodyLabel.isNotEmpty()) Label(bodyLabel, TextRole.Detail, p.secondary)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -136,12 +131,10 @@ fun TextEditor(
             ToolButton("List", "tool-list", editable) { d.body = toggleLinePrefix(d.body, "- ") }
             ToolButton("Checkbox", "tool-checkbox", editable) { d.body = toggleLinePrefix(d.body, "- [ ] ") }
         }
-        BasicTextField(
-            d.body, { d.body = it }, readOnly = !editable,
-            textStyle = LocalSkin.current.style(TextRole.Editor, p.text), cursorBrush = SolidColor(p.text),
-            visualTransformation = MarkdownStyle(p.link, p.faint),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).border(1.dp, p.divider).padding(8.dp)
-                .onFocusChanged { if (!it.isFocused) save.value() }.testTag("body"),
+        TextBox(
+            d.body, { d.body = it }, "body", Modifier.fillMaxWidth(), enabled = editable, singleLine = false,
+            minHeight = 240.dp, role = TextRole.Editor, classicPadding = 8.dp, visualTransformation = MarkdownStyle(p.link, p.faint),
+            fieldModifier = Modifier.onFocusChanged { if (!it.isFocused) save.value() },
         )
         if (dirty || d.sentTitles.isNotEmpty() || d.sentBodies.isNotEmpty()) Label("Saving…", TextRole.Caption, p.faint)
     }

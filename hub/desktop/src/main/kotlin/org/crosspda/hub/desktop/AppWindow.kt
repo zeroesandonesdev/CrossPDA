@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.ScrollPane
+import org.crosspda.hub.desktop.ui.components.rowSurface
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
@@ -18,11 +20,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -240,8 +239,8 @@ fun HubApp(
                     Panels.CALENDAR -> CalendarScreen(model)
                     Panels.CALENDAR_SIDE -> CalendarSide(model)
                     // The Sync page, with Backup and Restore below it (design D12).
-                    Panels.SYNC -> Column(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+                    Panels.SYNC -> ScrollPane(
+                        Modifier.fillMaxSize(), contentModifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
                         syncPage()
@@ -887,7 +886,7 @@ private fun AboutBox(version: String, close: () -> Unit) {
 /** Tasks' notebooks: the Tasks table lists the notebook picked (and the notebooks below it). */
 @Composable
 private fun TaskNotebooks(model: AppModel) {
-    Column(Modifier.fillMaxSize().background(LocalSkin.current.colors.sidebar).padding(8.dp).verticalScroll(rememberScrollState())) {
+    ScrollPane(Modifier.fillMaxSize().background(LocalSkin.current.colors.sidebar).padding(8.dp)) {
         Label("Notebooks", TextRole.Small, LocalSkin.current.colors.secondary)
         Line("All tasks", selected = model.notebook == null, bold = true, tag = "notebook-all") { model.show(Section.Tasks) }
         for (nb in model.notebooks) {
@@ -901,7 +900,7 @@ private fun TaskNotebooks(model: AppModel) {
 @Composable
 private fun Line(text: String, selected: Boolean, bold: Boolean = false, indent: Int = 0, tag: String, onClick: () -> Unit) {
     Box(
-        Modifier.fillMaxWidth().background(if (selected) LocalSkin.current.colors.selected else Color.Transparent).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().then(rowSurface(selected)).clickable(onClick = onClick)
             .padding(start = (6 + indent).dp, top = 5.dp, bottom = 5.dp, end = 6.dp).testTag(tag),
     ) {
         Label(text, TextRole.Body, bold = bold)

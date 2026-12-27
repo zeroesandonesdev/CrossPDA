@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.LazyScrollPane
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -215,65 +216,67 @@ fun AgendaPanel(
             ActionLink("Now", "agenda-now", { scroll.now() })
             ActionLink(">", "agenda-next", { scroll.step(1) })
         }
-        LazyColumn(
-            Modifier.weight(1f).fillMaxWidth().focusRequester(focus).focusable().testTag("agenda")
-                .onKeyEvent { e ->
-                    if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
-                    val ctrl = e.isCtrlPressed || e.isMetaPressed
-                    val row = picked?.row
-                    val i = picked?.let { entries.indexOf(it) } ?: -1
-                    when {
-                        e.key == Key.DirectionDown && !e.isAltPressed -> {
-                            entries.getOrNull(i + 1)?.let { onPick(AgendaPick(it.date, it.row.key)) }
-                            true
+        LazyScrollPane(list, Modifier.weight(1f).fillMaxWidth()) { gutter ->
+            LazyColumn(
+                Modifier.fillMaxSize().then(gutter).focusRequester(focus).focusable().testTag("agenda")
+                    .onKeyEvent { e ->
+                        if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        val ctrl = e.isCtrlPressed || e.isMetaPressed
+                        val row = picked?.row
+                        val i = picked?.let { entries.indexOf(it) } ?: -1
+                        when {
+                            e.key == Key.DirectionDown && !e.isAltPressed -> {
+                                entries.getOrNull(i + 1)?.let { onPick(AgendaPick(it.date, it.row.key)) }
+                                true
+                            }
+                            e.key == Key.DirectionUp && !e.isAltPressed -> {
+                                entries.getOrNull(if (i < 0) 0 else i - 1)?.let { onPick(AgendaPick(it.date, it.row.key)) }
+                                true
+                            }
+                            row == null -> false
+                            e.key == Key.Enter || e.key == Key.NumPadEnter || (ctrl && e.key == Key.E) -> { onOpen(row, picked.date); true }
+                            e.key == Key.Delete -> { onDelete(row); true }
+                            ctrl && e.key == Key.C -> { onCopy(row); true }
+                            else -> false
                         }
-                        e.key == Key.DirectionUp && !e.isAltPressed -> {
-                            entries.getOrNull(if (i < 0) 0 else i - 1)?.let { onPick(AgendaPick(it.date, it.row.key)) }
-                            true
+                    },
+                state = list,
+            ) {
+                for (line in all) {
+                    // A day's date line stays at the top while its lines scroll under it.
+                    if (line is Line.Heading) {
+                        stickyHeader(key = line.key) { DayHeading(line.date, today) }
+                        continue
+                    }
+                    item(key = line.key) {
+                    when (line) {
+                        is Line.Heading -> {}
+                        is Line.Now -> NowLine(formatTime(now))
+                        is Line.Loading -> Box(Modifier.fillMaxWidth().padding(skin.metrics.lDp).testTag("agenda-loading-${line.date}")) {
+                            Label("\u2026", TextRole.Small, c.faint)
                         }
-                        row == null -> false
-                        e.key == Key.Enter || e.key == Key.NumPadEnter || (ctrl && e.key == Key.E) -> { onOpen(row, picked.date); true }
-                        e.key == Key.Delete -> { onDelete(row); true }
-                        ctrl && e.key == Key.C -> { onCopy(row); true }
-                        else -> false
+                        is Line.Entry -> {
+                            val r = line.row
+                            TimelineRow(
+                                time = r.time,
+                                title = r.title,
+                                detail = r.detail,
+                                tag = "agenda-row-${line.date}-${r.title}",
+                                icon = iconOf(r.kind),
+                                checked = r.checked,
+                                onCheck = { onTick(r) },
+                                muted = line.date < today,
+                                selected = picked === line,
+                                locked = r.locked,
+                                onSelect = {
+                                    onPick(AgendaPick(line.date, r.key))
+                                    focus.requestFocus()
+                                },
+                                onOpen = { onOpen(r, line.date) },
+                            )
+                        }
                     }
-                },
-            state = list,
-        ) {
-            for (line in all) {
-                // A day's date line stays at the top while its lines scroll under it.
-                if (line is Line.Heading) {
-                    stickyHeader(key = line.key) { DayHeading(line.date, today) }
-                    continue
-                }
-                item(key = line.key) {
-                when (line) {
-                    is Line.Heading -> {}
-                    is Line.Now -> NowLine(formatTime(now))
-                    is Line.Loading -> Box(Modifier.fillMaxWidth().padding(skin.metrics.lDp).testTag("agenda-loading-${line.date}")) {
-                        Label("\u2026", TextRole.Small, c.faint)
                     }
-                    is Line.Entry -> {
-                        val r = line.row
-                        TimelineRow(
-                            time = r.time,
-                            title = r.title,
-                            detail = r.detail,
-                            tag = "agenda-row-${line.date}-${r.title}",
-                            icon = iconOf(r.kind),
-                            checked = r.checked,
-                            onCheck = { onTick(r) },
-                            muted = line.date < today,
-                            selected = picked === line,
-                            locked = r.locked,
-                            onSelect = {
-                                onPick(AgendaPick(line.date, r.key))
-                                focus.requestFocus()
-                            },
-                            onOpen = { onOpen(r, line.date) },
-                        )
-                    }
-                }
                 }
             }
         }

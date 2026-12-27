@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.ActionButton
+import org.crosspda.hub.desktop.ui.components.TextBox
 import org.crosspda.hub.desktop.ui.components.ModalScrim
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
@@ -12,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,12 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -140,21 +135,11 @@ private fun PinField(label: String, value: String, onChange: (String) -> Unit, t
     val p = LocalSkin.current.colors
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Label(label, TextRole.Detail, p.secondary)
-        Box(Modifier.border(1.dp, p.divider).padding(horizontal = 6.dp, vertical = 4.dp)) {
-            BasicTextField(
-                value, { typed -> onChange(typed.filter { it in '0'..'9' }.take(Pin.MAX_DIGITS)) },
-                singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                textStyle = LocalSkin.current.style(TextRole.Body, p.text), cursorBrush = SolidColor(p.text),
-                modifier = Modifier.width(200.dp).testTag(tag).onPreviewKeyEvent {
-                    if (it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) {
-                        onSubmit()
-                        true
-                    } else {
-                        false
-                    }
-                },
-            )
-        }
+        // 200 dp of text plus the box's 6 dp padding each side.
+        TextBox(
+            value, { typed -> onChange(typed.filter { it in '0'..'9' }.take(Pin.MAX_DIGITS)) }, tag, Modifier.width(212.dp),
+            role = TextRole.Body, visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), onSubmit = onSubmit,
+        )
     }
 }

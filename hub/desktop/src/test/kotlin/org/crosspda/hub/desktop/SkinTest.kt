@@ -568,4 +568,80 @@ class SkinTest {
             assertTrue(near(px[px.width - 3, px.height - 3], skin.colors.background), "background in ${skin.name}: ${px[px.width - 3, px.height - 3]}")
         }
     }
+
+    @Composable
+    private fun NativeSampleScreen() {
+        val c = LocalSkin.current.colors
+        Column(Modifier.size(320.dp, 160.dp).background(c.canvas).testTag("native-sample")) {
+            Label("Saturday 26 December", TextRole.Title)
+            TimelineRow("09:00", "Walk with Sam", "Riverside", tag = "native-row", icon = IconId.Event, selected = true)
+            Box(Modifier.fillMaxSize())
+        }
+    }
+
+    /** Task 14.2: the Native sample screen draws on the canvas colour, and a selected row has the accent bar at its start. */
+    @Test
+    fun nativeSampleScreenDrawsInLightAndDark() = runComposeUiTest {
+        var dark by mutableStateOf(false)
+        setContent { HubTheme(skin = if (dark) NativeDarkSkin else NativeLightSkin) { NativeSampleScreen() } }
+        fun near(a: Color, b: Color) = kotlin.math.abs(a.red - b.red) < 0.02f && kotlin.math.abs(a.green - b.green) < 0.02f && kotlin.math.abs(a.blue - b.blue) < 0.02f
+        for (skin in listOf(NativeLightSkin, NativeDarkSkin)) {
+            dark = skin.dark
+            waitForIdle()
+            val px = onNodeWithTag("native-sample").captureToImage().toPixelMap()
+            val corner = px[px.width - 3, px.height - 3]
+            assertTrue(near(corner, skin.colors.canvas), "canvas in ${skin.name} dark=${skin.dark}: $corner")
+            // Down the left edge: canvas, then the selected row with the short accent bar in its middle.
+            val edge = (0 until px.height).map { px[1, it] }
+            val bar = edge.indices.filter { near(edge[it], skin.colors.accent) }
+            val fill = edge.indices.filter { near(edge[it], skin.colors.selected) }
+            assertTrue(bar.isNotEmpty(), "accent bar in ${skin.name} dark=${skin.dark}")
+            assertTrue(fill.isNotEmpty() && fill.first() < bar.first() && fill.last() > bar.last(), "the bar sits inside the selected row in ${skin.name} dark=${skin.dark}")
+            assertTrue(near(px[px.width - 3, fill.first() + 1], skin.colors.selected), "the selection fills the row in ${skin.name} dark=${skin.dark}")
+        }
+    }
+
+    /** Task 14.2: the Native skin's text colours meet 4.5:1 on the surfaces they are drawn on, hover and press tints included. */
+    @Test
+    fun nativeTextHasEnoughContrast() {
+        fun lin(v: Float) = if (v <= 0.04045f) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)
+        fun lum(c: Color) = 0.2126 * lin(c.red) + 0.7152 * lin(c.green) + 0.0722 * lin(c.blue)
+        fun over(top: Color, alpha: Float, under: Color) =
+            Color(top.red * alpha + under.red * (1 - alpha), top.green * alpha + under.green * (1 - alpha), top.blue * alpha + under.blue * (1 - alpha))
+        fun ratio(a: Color, b: Color): Double {
+            val (hi, lo) = listOf(lum(a), lum(b)).sortedDescending()
+            return (hi + 0.05) / (lo + 0.05)
+        }
+        val low = ArrayList<String>()
+        for (skin in listOf(NativeLightSkin, NativeDarkSkin)) {
+            val c = skin.colors
+            val pairs = buildList {
+                // Text on every surface; rows (on background and sidebar) also hovered, a 5% text tint.
+                for (back in listOf("background" to c.background, "sidebar" to c.sidebar, "canvas" to c.canvas, "selected" to c.selected, "header" to c.header)) {
+                    for (shade in listOf("" to back.second, "hovered " to over(c.text, 0.05f, back.second))) {
+                        if (shade.first.isNotEmpty() && back.first !in listOf("background", "sidebar")) continue
+                        add("text on ${shade.first}${back.first}" to (c.text to shade.second))
+                        add("secondary on ${shade.first}${back.first}" to (c.secondary to shade.second))
+                        add("faint on ${shade.first}${back.first}" to (c.faint to shade.second))
+                    }
+                }
+                // Buttons on their surfaces, pressed: a 9% text tint.
+                for (back in listOf("background" to c.background, "sidebar" to c.sidebar, "canvas" to c.canvas, "header" to c.header, "selected" to c.selected)) {
+                    add("text on pressed ${back.first}" to (c.text to over(c.text, 0.09f, back.second)))
+                }
+                add("link on background" to (c.link to c.background))
+                add("onAccent on accent" to (c.onAccent to c.accent))
+                add("onAccent on pressed accent" to (c.onAccent to over(c.background, 0.09f, c.accent)))
+                add("railText on rail" to (c.railText to c.rail))
+                add("railText on selected rail" to (c.railText to over(c.railText, 0.09f, c.rail)))
+                add("text on accentSoft" to (c.text to c.accentSoft))
+                add("today on background" to (c.today to c.background))
+            }
+            for ((name, pair) in pairs) {
+                val r = ratio(pair.first, pair.second)
+                if (r < 4.5) low += "${if (skin.dark) "dark" else "light"} $name: ${"%.2f".format(r)}"
+            }
+        }
+        assertTrue(low.isEmpty(), low.joinToString("; "))
+    }
 }

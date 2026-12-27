@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.ScrollPane
+import org.crosspda.hub.desktop.ui.components.ActionButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,8 +12,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,7 +95,7 @@ fun NotePane(model: AppModel, view: Boolean, onView: (Boolean) -> Unit, details:
             Switch(listOf("View", "Edit"), if (view) 0 else 1, "note-mode") { onView(it == 0) }
             ActionLink(if (details) "Hide details" else "Details", "note-details", onDetails)
         }
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = skin.metrics.mDp), verticalArrangement = Arrangement.spacedBy(skin.metrics.lDp)) {
+        ScrollPane(Modifier.weight(1f), contentModifier = Modifier.padding(top = skin.metrics.mDp), verticalArrangement = Arrangement.spacedBy(skin.metrics.lDp)) {
             model.parentOffer?.let { parent ->
                 FlowRow(verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp), horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
                     Box(Modifier.testTag("parent-offer")) { Label("All subtasks of \"${parent.title}\" are done. Mark it done too?", TextRole.Detail, c.secondary) }

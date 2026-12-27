@@ -167,7 +167,7 @@ val NativeLightColors = SkinColors(
 
 val NativeDarkColors = SkinColors(
     background = Color(0xFF2C2C2C), sidebar = Color(0xFF282828), selected = Color(0xFF26394A), text = Color(0xFFFFFFFF),
-    secondary = Color(0xFFCFCFCF), faint = Color(0xFF9C9C9C), divider = Color(0xFF3D3D3D), scrim = Color(0x4D000000),
+    secondary = Color(0xFFCFCFCF), faint = Color(0xFFA0A0A0), divider = Color(0xFF3D3D3D), scrim = Color(0x4D000000),
     link = Color(0xFF99EBFF), canvas = Color(0xFF202020), accent = Color(0xFF60CDFF), onAccent = Color(0xFF000000),
     accentSoft = Color(0xFF233545), header = Color(0xFF202020), rail = Color(0xFF202020), railText = Color(0xFFFFFFFF),
     railSelected = Color(0xFF60CDFF), event = Color(0xFF26394A), eventLine = Color(0xFF60CDFF), today = Color(0xFFFF99A4),

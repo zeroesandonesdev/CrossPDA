@@ -1,5 +1,21 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,27 +43,108 @@ import org.crosspda.hub.desktop.ui.skin.TextRole
 @Composable
 fun TextBox(
     value: String, onChange: (String) -> Unit, tag: String, modifier: Modifier = Modifier, placeholder: String = "",
-    enabled: Boolean = true, lines: Int = 1, problem: Boolean = false, onSubmit: () -> Unit = {},
+    enabled: Boolean = true, lines: Int = 1, problem: Boolean = false, role: TextRole = TextRole.Detail,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onSubmit: () -> Unit = {},
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
+    val source = remember { MutableInteractionSource() }
     val minHeight = skin.metrics.rowHeightDp * lines
-    Box(
-        modifier.border(1.dp, if (problem) c.today else c.divider).heightIn(min = if (lines > 1) minHeight else 0.dp)
+    FieldFrame(
+        modifier, source, problem, multiLine = lines > 1,
+        classic = Modifier.border(1.dp, if (problem) c.today else c.divider).heightIn(min = if (lines > 1) minHeight else 0.dp)
             .padding(horizontal = skin.metrics.sDp + skin.metrics.xsDp, vertical = skin.metrics.xsDp + skin.metrics.xsDp),
+        fluentMinHeight = minHeight,
     ) {
-        if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder, TextRole.Detail, c.faint)
+        if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder, role, c.faint)
         BasicTextField(
             value, onChange, singleLine = lines == 1, readOnly = !enabled,
-            textStyle = skin.style(TextRole.Detail, if (enabled) c.text else c.faint), cursorBrush = SolidColor(c.text),
-            modifier = Modifier.fillMaxWidth().testTag(tag).onPreviewKeyEvent {
-                if (lines == 1 && it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) {
-                    if (enabled) onSubmit()
-                    true
-                } else {
-                    false
-                }
-            },
+            textStyle = skin.style(role, if (enabled) c.text else c.faint), cursorBrush = SolidColor(c.text),
+            visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, interactionSource = source,
+            modifier = Modifier.fillMaxWidth().testTag(tag).submitOnEnter(lines == 1, enabled, onSubmit),
         )
     }
+}
+
+/**
+ * A text box over a [TextFieldValue] (the note editor's title and body),
+ * tagged [tag]. [framed] false draws no box in the Classic style (a title
+ * line); [fieldModifier] goes on the text field itself (focus listeners).
+ * Classic draws [classicPadding] inside a divider border when framed; the
+ * whole box is at least [minHeight] high.
+ */
+@Composable
+fun TextBox(
+    value: TextFieldValue, onChange: (TextFieldValue) -> Unit, tag: String, modifier: Modifier = Modifier,
+    placeholder: String = "", enabled: Boolean = true, singleLine: Boolean = true, minHeight: Dp = 0.dp,
+    role: TextRole = TextRole.Detail, framed: Boolean = true, classicPadding: Dp = 0.dp,
+    visualTransformation: VisualTransformation = VisualTransformation.None, fieldModifier: Modifier = Modifier,
+) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val source = remember { MutableInteractionSource() }
+    FieldFrame(
+        modifier, source, problem = false, multiLine = !singleLine, framed = framed,
+        classic = if (framed) Modifier.border(1.dp, c.divider).padding(classicPadding) else Modifier,
+        fluentMinHeight = skin.metrics.rowHeightDp,
+    ) {
+        if (value.text.isEmpty() && placeholder.isNotEmpty()) Label(placeholder, role, c.faint)
+        BasicTextField(
+            value, onChange, singleLine = singleLine, readOnly = !enabled,
+            textStyle = skin.style(role, c.text), cursorBrush = SolidColor(c.text),
+            visualTransformation = visualTransformation, interactionSource = source,
+            // The field itself is tall, so a click anywhere in the box puts the cursor in it.
+            modifier = Modifier.fillMaxWidth().heightIn(min = (minHeight - classicPadding * 2).coerceAtLeast(0.dp))
+                .then(fieldModifier).testTag(tag),
+        )
+    }
+}
+
+/** Enter (on a one-line box) calls [onSubmit] instead of reaching the field. */
+internal fun Modifier.submitOnEnter(singleLine: Boolean, enabled: Boolean, onSubmit: () -> Unit): Modifier = onPreviewKeyEvent {
+    if (singleLine && it.type == KeyEventType.KeyDown && (it.key == Key.Enter || it.key == Key.NumPadEnter)) {
+        if (enabled) onSubmit()
+        true
+    } else {
+        false
+    }
+}
+
+/**
+ * What surrounds a text field: [classic] as it always was, or the Fluent
+ * box (rounded, the control fill, a line along the bottom that turns into a
+ * thicker accent line while the field has the focus, the today colour for a
+ * [problem]). [framed] false keeps a Fluent title line frameless too.
+ */
+@Composable
+internal fun FieldFrame(
+    modifier: Modifier, source: MutableInteractionSource, problem: Boolean, multiLine: Boolean, classic: Modifier,
+    fluentMinHeight: Dp, framed: Boolean = true, content: @Composable BoxScope.() -> Unit,
+) {
+    val skin = LocalSkin.current
+    if (!skin.fluent) return Box(modifier.then(classic), content = content)
+    if (!framed) return Box(modifier.heightIn(min = fluentMinHeight), contentAlignment = Alignment.CenterStart, content = content)
+    val c = skin.colors
+    val focused by source.collectIsFocusedAsState()
+    val shape = RoundedCornerShape(skin.metrics.cornerSmallDp)
+    val line = when {
+        problem -> c.today
+        focused -> c.accent
+        else -> c.faint
+    }
+    val lineHeight = if (focused || problem) 2.dp else 1.dp
+    Box(
+        modifier.heightIn(min = fluentMinHeight).clip(shape).background(c.background)
+            .border(1.dp, if (problem) c.today else c.divider, shape)
+            .drawWithContent {
+                drawContent()
+                val h = lineHeight.toPx()
+                drawRect(line, Offset(0f, size.height - h), Size(size.width, h))
+            }
+            .padding(horizontal = skin.metrics.lDp - skin.metrics.xsDp, vertical = skin.metrics.sDp + skin.metrics.xsDp),
+        contentAlignment = if (multiLine) Alignment.TopStart else Alignment.CenterStart,
+        content = content,
+    )
 }
