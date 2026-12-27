@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.runtime.Composable
@@ -37,17 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import org.crosspda.hub.desktop.ui.skin.IconId
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.SkinIcon
@@ -56,81 +51,6 @@ import org.crosspda.hub.desktop.ui.skin.TextRole
 // The window's frame (design D1): menu bar, toolbar, icon bar and status bar.
 // The menus are drawn in the window, not by the system, so they take the
 // skin and can be tested without a screen.
-
-/**
- * A menu entry tagged "menu-<menu id>-<[id]>". A disabled entry shows
- * [reason] instead of its shortcut; [checked] non-null draws a tick column.
- */
-class MenuEntry(
-    val id: String,
-    val label: String,
-    val shortcut: String = "",
-    val enabled: Boolean = true,
-    val reason: String = "",
-    val checked: Boolean? = null,
-    val separatorBefore: Boolean = false,
-    val action: () -> Unit = {},
-)
-
-/** A menu on the bar: its title (tagged "menu-<[id]>") and entries. */
-class Menu(val id: String, val title: String, val entries: List<MenuEntry>)
-
-/** The menu bar: one menu open at a time, below its title; choosing an entry closes it. */
-@Composable
-fun MenuBar(menus: List<Menu>, modifier: Modifier = Modifier) {
-    val skin = LocalSkin.current
-    val c = skin.colors
-    var open by remember { mutableStateOf<String?>(null) }
-    Row(modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.sDp).testTag("menu-bar")) {
-        for (menu in menus) {
-            Box {
-                var titleHeight by remember { mutableStateOf(0) }
-                Box(
-                    Modifier.onSizeChanged { titleHeight = it.height }.background(if (open == menu.id) c.selected else Color.Transparent)
-                        .clickable { open = if (open == menu.id) null else menu.id }
-                        .padding(horizontal = skin.metrics.mDp, vertical = skin.metrics.sDp).testTag("menu-${menu.id}"),
-                ) {
-                    Label(menu.title, TextRole.Detail)
-                }
-                if (open == menu.id) {
-                    Popup(offset = IntOffset(0, titleHeight), onDismissRequest = { open = null }, properties = PopupProperties(focusable = true)) {
-                        Column(
-                            Modifier.widthIn(min = 220.dp).background(c.background).border(1.dp, c.divider)
-                                .padding(vertical = skin.metrics.sDp).testTag("menu-${menu.id}-open"),
-                        ) {
-                            for (e in menu.entries) {
-                                if (e.separatorBefore) Box(Modifier.fillMaxWidth().padding(vertical = skin.metrics.xsDp).height(1.dp).background(c.divider))
-                                MenuLine(e, "menu-${menu.id}-${e.id}") {
-                                    open = null
-                                    e.action()
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MenuLine(e: MenuEntry, tag: String, choose: () -> Unit) {
-    val skin = LocalSkin.current
-    val c = skin.colors
-    Row(
-        Modifier.fillMaxWidth().clickable(enabled = e.enabled, onClick = choose)
-            .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (e.checked != null) {
-            Box(Modifier.width(skin.metrics.lDp + skin.metrics.sDp)) { if (e.checked) Label("\u2713", TextRole.Detail, c.accent, bold = true) }
-        }
-        Label(e.label, TextRole.Detail, if (e.enabled) c.text else c.faint, modifier = Modifier.weight(1f, fill = false))
-        Spacer(Modifier.width(skin.metrics.xlDp).weight(1f))
-        val side = if (e.enabled) e.shortcut else e.reason
-        if (side.isNotEmpty()) Label(side, TextRole.Small, c.faint, maxLines = 1)
-    }
-}
 
 /**
  * A toolbar button tagged [tag]: icon and label; greyed when not [enabled],

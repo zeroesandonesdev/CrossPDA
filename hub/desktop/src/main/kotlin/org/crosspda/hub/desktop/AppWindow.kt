@@ -1,6 +1,9 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.components.ScrollPane
+import org.crosspda.hub.desktop.ui.components.MenuBarState
+import org.crosspda.hub.desktop.ui.components.menuBarWatch
+import org.crosspda.hub.desktop.ui.components.SkinMenus
 import org.crosspda.hub.desktop.ui.components.rowSurface
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
@@ -62,6 +65,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ClipboardManager
 import org.crosspda.hub.desktop.ui.components.ActionLink
@@ -196,12 +200,18 @@ fun HubApp(
     val pickedRow = model.agendaPick?.let { p -> model.agendaDays.firstOrNull { it.date == p.date }?.rows?.firstOrNull { it.key == p.key } }
     val actions = FrameActions(model, opts, files, clipboard, agendaScroll, pickedRow, { overlay = it }, typing = typingIn.values.any { it }) { noteView = !noteView }
 
+    val menuList = menus(model, opts, actions, onFirewallNote, onExit)
+    val menuState = remember { MenuBarState() }
+
+    SkinMenus {
     Box(
-        Modifier.fillMaxSize().focusRequester(rootFocus).focusable()
+        Modifier.fillMaxSize().menuBarWatch(menuState).focusRequester(rootFocus).focusable()
+            // The menu bar sees keys first (Alt, F10, Alt+letter; everything while it has the keyboard).
+            .onPreviewKeyEvent { e -> menuState.onKey(e, menuList, enabled = !modal) }
             .onKeyEvent { e -> !modal && e.type == KeyEventType.KeyDown && actions.shortcut(e) },
     ) {
         FrameLayout(
-            menuBar = { MenuBar(menus(model, opts, actions, onFirewallNote, onExit)) },
+            menuBar = { MenuBar(menuList, state = menuState) },
             toolbar = { Toolbar(model, actions) },
             rail = {
                 Rail {
@@ -287,6 +297,7 @@ fun HubApp(
                 }
             }
         }
+    }
     }
 }
 
@@ -696,7 +707,8 @@ private class FrameActions(
      * timeline's own; here they act on a hosted screen's selection.
      */
     fun shortcut(e: KeyEvent): Boolean {
-        val ctrl = e.isCtrlPressed || e.isMetaPressed
+        // Ctrl+Alt is AltGr on many keyboards (AltGr+E types €): never a shortcut.
+        val ctrl = (e.isCtrlPressed || e.isMetaPressed) && !e.isAltPressed
         val n = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six).indexOf(e.key)
         val hosted = section != Section.Agenda && section != Section.Sync && !typing
         when {

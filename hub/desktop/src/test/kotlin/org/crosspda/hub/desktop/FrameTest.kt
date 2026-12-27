@@ -25,6 +25,15 @@ import androidx.compose.ui.text.AnnotatedString
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.test.performMouseInput
+import org.crosspda.hub.desktop.ui.skin.Skin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.skin.LightSkin
 import org.crosspda.hub.desktop.ui.skin.SkinChoice
 import org.crosspda.hub.desktop.ui.skin.SkinController
 import org.crosspda.hub.desktop.ui.skin.skinsFolder
@@ -174,7 +183,7 @@ class FrameTest {
     }
 
     @Test
-    fun everyMenuItemReachesItsAction() = runSkikoComposeUiTest(size = F_WINDOW) {
+    fun everyMenuItemReachesItsAction() = frameStyles { skin ->
         val model = model()
         val files = FakeFiles()
         var exited = false
@@ -182,7 +191,7 @@ class FrameTest {
         val opts = AppOptions(null).also { closing += it }
         setContent {
             CompositionLocalProvider(LocalClipboardManager provides clipboard) {
-                HubTheme { HubApp(model, files, opts, onFirewallNote = { firewall = true }, onExit = { exited = true }) { } }
+                HubTheme(skin = skin) { HubApp(model, files, opts, onFirewallNote = { firewall = true }, onExit = { exited = true }) { } }
             }
         }
         settle(model)
@@ -532,5 +541,195 @@ class FrameTest {
         assertEquals(Section.Notes, model.section)
         assertEquals(fence, model.selected?.id)
         onNodeWithTag("title").assertIsEnabled()
+    }
+
+    /** Runs [block] in the Classic and the Native (Fluent) style. */
+    private fun frameStyles(block: ComposeUiTest.(Skin) -> Unit) {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runSkikoComposeUiTest(size = F_WINDOW) { block(skin) }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
+    }
+
+    private fun ComposeUiTest.menuApp(skin: Skin, files: FakeFiles = FakeFiles()): AppModel {
+        val model = model()
+        setContent {
+            CompositionLocalProvider(LocalClipboardManager provides clipboard) {
+                HubTheme(skin = skin) { HubApp(model, files) { } }
+            }
+        }
+        settle(model)
+        return model
+    }
+
+    /** Keys to the window ([open]: the menu expected open, for reading). */
+    private fun ComposeUiTest.menuKeys(open: String?, block: androidx.compose.ui.test.KeyInjectionScope.() -> Unit) {
+        // The menus aren't focusable: keys always go to the window, whose focus didn't move.
+        onNodeWithTag("menu-bar").performKeyInput(block)
+        waitForIdle()
+    }
+
+    // Task 14.5: Alt+F opens File; Down then Enter runs its second entry; Esc closes.
+    @Test
+    fun menusWorkFromTheKeyboard() = frameStyles { skin ->
+        val files = FakeFiles()
+        val model = menuApp(skin, files)
+        menuKeys(null) { withKeyDown(Key.AltLeft) { pressKey(Key.F) } }
+        onNodeWithTag("menu-file-open").assertIsDisplayed()
+        menuKeys("file") { pressKey(Key.DirectionDown) }
+        menuKeys("file") { pressKey(Key.Enter) }
+        settle(model)
+        assertEquals(listOf("save"), files.asked)
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+        // Esc closes the menu, then leaves the bar.
+        menuKeys(null) { withKeyDown(Key.AltLeft) { pressKey(Key.F) } }
+        menuKeys("file") { pressKey(Key.Escape) }
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+        menuKeys(null) { pressKey(Key.Escape) }
+        // The bar no longer has the keys: Ctrl+4 goes to the window again.
+        keys(model, ctrl = true, key = Key.Four)
+        assertEquals(Section.Tasks, model.section)
+    }
+
+    // Task 14.5: Right moves to the next menu; the pointer switches menus while one is open.
+    @Test
+    fun arrowsAndThePointerMoveBetweenMenus() = frameStyles { skin ->
+        menuApp(skin)
+        menuKeys(null) { withKeyDown(Key.AltLeft) { pressKey(Key.F) } }
+        menuKeys("file") { pressKey(Key.DirectionRight) }
+        onNodeWithTag("menu-edit-open").assertIsDisplayed()
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+        menuKeys("edit") { pressKey(Key.DirectionLeft) }
+        onNodeWithTag("menu-file-open").assertIsDisplayed()
+        menuKeys("file") { pressKey(Key.Escape) }
+        menuKeys(null) { pressKey(Key.Escape) }
+        // The pointer.
+        onNodeWithTag("menu-file").performClick()
+        waitForIdle()
+        onNodeWithTag("menu-view").performMouseInput { moveTo(center) }
+        waitForIdle()
+        onNodeWithTag("menu-view-open").assertIsDisplayed()
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+    }
+
+    // Task 14.5: F10, or Alt on its own, gives the bar the keyboard; Enter opens the first menu.
+    @Test
+    fun f10OrAltAloneGoesToTheBar() = frameStyles { skin ->
+        menuApp(skin)
+        menuKeys(null) { pressKey(Key.F10) }
+        menuKeys(null) { pressKey(Key.Enter) }
+        onNodeWithTag("menu-file-open").assertIsDisplayed()
+        menuKeys("file") { pressKey(Key.Escape) }
+        menuKeys(null) { pressKey(Key.Escape) }
+        menuKeys(null) { pressKey(Key.AltLeft) }
+        menuKeys(null) { pressKey(Key.DirectionRight) }
+        menuKeys(null) { pressKey(Key.DirectionDown) }
+        onNodeWithTag("menu-edit-open").assertIsDisplayed()
+        // An access key alone, with the bar active.
+        menuKeys("edit") { pressKey(Key.Escape) }
+        menuKeys(null) { pressKey(Key.V) }
+        onNodeWithTag("menu-view-open").assertIsDisplayed()
+    }
+
+    // Task 14.5: typing is untouched; Ctrl+Alt (AltGr) and Alt+arrows never reach the menus.
+    @Test
+    fun textBoxesKeepAltKeys() = frameStyles { skin ->
+        val model = menuApp(skin)
+        open(model, Section.Notes, "Fence posts")
+        onNodeWithTag("title").requestFocus()
+        onNodeWithTag("title").performKeyInput { withKeyDown(Key.CtrlLeft) { withKeyDown(Key.AltRight) { pressKey(Key.E) } } }
+        waitForIdle()
+        onNodeWithTag("menu-edit-open").assertDoesNotExist()
+        onNodeWithTag("title").performKeyInput { withKeyDown(Key.AltLeft) { pressKey(Key.DirectionRight) } }
+        waitForIdle()
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+        onNodeWithTag("title").performTextInput("!")
+        settle(model)
+        onNodeWithTag("title").assertTextContains("!", substring = true)
+    }
+
+    // Review of 14.5: menu mode ends on any press outside the bar; Alt held through a click isn't Alt alone.
+    @Test
+    fun aClickEndsMenuModeAndCancelsAlt() = frameStyles { skin ->
+        val model = menuApp(skin)
+        // Alt alone, then a click in a text field: typing reaches the field.
+        open(model, Section.Notes, "Fence posts")
+        menuKeys(null) { pressKey(Key.AltLeft) }
+        onNodeWithTag("title").performClick()
+        waitForIdle()
+        onNodeWithTag("title").performTextInput("Q")
+        settle(model)
+        onNodeWithTag("title").assertTextContains("Q", substring = true)
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+        // F10, then a click elsewhere: the access letter goes to the field, not the menus.
+        menuKeys(null) { pressKey(Key.F10) }
+        onNodeWithTag("title").performClick()
+        waitForIdle()
+        onNodeWithTag("title").performKeyInput { pressKey(Key.V) }
+        waitForIdle()
+        onNodeWithTag("menu-view-open").assertDoesNotExist()
+        // Alt down, a click, Alt up: the bar stays inactive, so Ctrl+4 still switches apps.
+        onNodeWithTag("title").performKeyInput { keyDown(Key.AltLeft) }
+        onNodeWithTag("title").performClick()
+        onNodeWithTag("title").performKeyInput { keyUp(Key.AltLeft) }
+        waitForIdle()
+        keys(model, ctrl = true, key = Key.Four)
+        assertEquals(Section.Tasks, model.section)
+        // A menu opened, then a click outside: it closes.
+        onNodeWithTag("menu-file").performClick()
+        waitForIdle()
+        onNodeWithTag("section-Notes").performClick()
+        settle(model)
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+        assertEquals(Section.Notes, model.section)
+    }
+
+    // Review of 14.5: Alt held while the window loses the focus (Alt+Tab) doesn't turn menu mode on.
+    @Test
+    fun losingTheWindowForgetsAlt() = frameStyles { skin ->
+        val model = model()
+        val window = object : WindowInfo {
+            var focused by mutableStateOf(true)
+            override val isWindowFocused: Boolean get() = focused
+        }
+        setContent {
+            CompositionLocalProvider(LocalWindowInfo provides window) { HubTheme(skin = skin) { HubApp(model) { } } }
+        }
+        settle(model)
+        menuKeys(null) { keyDown(Key.AltLeft) }
+        window.focused = false
+        waitForIdle()
+        window.focused = true
+        waitForIdle()
+        menuKeys(null) { keyUp(Key.AltLeft) }
+        keys(model, ctrl = true, key = Key.Four)
+        assertEquals(Section.Tasks, model.section)
+        // With the bar active, losing the window closes it too.
+        menuKeys(null) { pressKey(Key.F10) }
+        window.focused = false
+        waitForIdle()
+        window.focused = true
+        waitForIdle()
+        keys(model, ctrl = true, key = Key.Five)
+        assertEquals(Section.Notes, model.section)
+    }
+
+    // Review of 14.5: a slow press on an open menu's title closes it (no timing involved).
+    @Test
+    fun aSlowPressOnTheOpenTitleClosesIt() = frameStyles { skin ->
+        menuApp(skin)
+        onNodeWithTag("menu-file").performClick()
+        waitForIdle()
+        onNodeWithTag("menu-file-open").assertIsDisplayed()
+        onNodeWithTag("menu-file").performMouseInput {
+            press()
+            advanceEventTime(1500)
+            release()
+        }
+        waitForIdle()
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
     }
 }

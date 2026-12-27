@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -437,15 +438,8 @@ fun PopupMenu(items: List<MenuItem>, at: IntOffset, tag: String, onDismiss: () -
     val skin = LocalSkin.current
     val c = skin.colors
     Popup(offset = at, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column(Modifier.background(c.background).border(1.dp, c.divider).padding(vertical = skin.metrics.sDp).testTag("$tag-menu")) {
-            for (item in items) {
-                Box(
-                    Modifier.clickable(enabled = item.enabled) { onDismiss(); item.action() }
-                        .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp).testTag("$tag-menu-${item.label}"),
-                ) {
-                    Label(item.label, TextRole.Detail, if (item.enabled) c.text else c.faint)
-                }
-            }
+        Column((if (skin.fluent) Modifier.width(IntrinsicSize.Max) else Modifier).then(menuPanel()).testTag("$tag-menu")) {
+            for (item in items) ContextLine(item.label, item.enabled, "$tag-menu-${item.label}") { onDismiss(); item.action() }
         }
     }
 }

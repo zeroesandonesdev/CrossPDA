@@ -22,6 +22,7 @@ import org.crosspda.hub.desktop.ui.components.TextInput
 import org.crosspda.hub.desktop.ui.components.TickBox
 import org.crosspda.hub.desktop.ui.components.TextBox
 import org.crosspda.hub.desktop.ui.components.ScrollPane
+import org.crosspda.hub.desktop.ui.components.SkinMenus
 import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performTextInput
@@ -593,6 +594,52 @@ class ComponentsTest {
         rows = many
         waitForIdle()
         onNodeWithTag("t-scrollbar").assertIsDisplayed()
+    }
+
+    // Task 14.5: in the Native skin a text box's right-click menu is drawn by the skin, and its entries work.
+    @Test
+    fun nativeTextBoxesUseTheSkinsRightClickMenu() = runComposeUiTest {
+        var text by mutableStateOf("hello")
+        // Headless has no system clipboard: a private AWT one behind the clipboard the text field uses.
+        val awt = java.awt.datatransfer.Clipboard("test")
+        @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+        val clipboard = object : androidx.compose.ui.platform.Clipboard {
+            override suspend fun getClipEntry() = awt.getContents(null)?.let { androidx.compose.ui.platform.ClipEntry(it) }
+            override suspend fun setClipEntry(clipEntry: androidx.compose.ui.platform.ClipEntry?) {
+                awt.setContents(clipEntry?.nativeClipEntry as? java.awt.datatransfer.Transferable ?: java.awt.datatransfer.StringSelection(""), null)
+            }
+            override val nativeClipboard get() = awt
+        }
+        fun copied() = awt.getContents(null)?.getTransferData(java.awt.datatransfer.DataFlavor.stringFlavor) as? String
+        setContent {
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalClipboard provides clipboard) {
+                HubTheme(skin = NativeLightSkin) { SkinMenus { TextBox(text, { text = it }, "box") } }
+            }
+        }
+        fun menu(entry: String) {
+            onNodeWithTag("box").performMouseInput { rightClick() }
+            waitForIdle()
+            onNodeWithTag("context-menu").assertIsDisplayed()
+            onNodeWithTag("context-menu-$entry").performClick()
+            waitForIdle()
+        }
+        val labels = run {
+            onNodeWithTag("box").performMouseInput { rightClick() }
+            waitForIdle()
+            onAllNodesWithTag("context-menu", useUnmergedTree = true).fetchSemanticsNodes().size.also { assertEquals(1, it) }
+        }
+        // Esc closes it.
+        onNodeWithTag("context-menu").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("context-menu").assertDoesNotExistCompat()
+        menu("Select all")
+        menu("Copy")
+        assertEquals("hello", copied())
+        menu("Cut")
+        assertEquals("", text)
+        menu("Paste")
+        assertEquals("hello", text)
+        assertEquals(1, labels)
     }
 }
 
