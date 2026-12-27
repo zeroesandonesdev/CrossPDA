@@ -385,3 +385,31 @@ TEST(PimSettingsRows, LauncherRowsFollowTheOrder) {
   }
   EXPECT_FALSE(isLauncherAppRow(SettingRow::Launcher));
 }
+
+TEST(PimSettingsRows, TheSyncPageShowsTheIntervalOnlyForBatterySyncs) {
+  PimSettings settings;
+  SettingRow rows[kMaxSettingRows];
+  ASSERT_EQ(settingRows(SettingsPage::Sync, settings, rows), 1u);  // Off by default
+  EXPECT_EQ(rows[0], SettingRow::AutoSync);
+  EXPECT_EQ(settingChoice(SettingRow::AutoSync, settings), 0);
+  EXPECT_EQ(applySettingChoice(SettingRow::AutoSync, 2, settings), kAreaSync);
+  ASSERT_EQ(settingRows(SettingsPage::Sync, settings, rows), 2u);
+  EXPECT_EQ(rows[1], SettingRow::SyncInterval);
+  EXPECT_EQ(settingChoice(SettingRow::SyncInterval, settings), 1);  // 30 minutes
+  EXPECT_EQ(applySettingChoice(SettingRow::SyncInterval, 2, settings), kAreaSync);
+  EXPECT_EQ(settings.sync.intervalMinutes, 60);
+  for (const uint8_t live : {1, 3}) {
+    applySettingChoice(SettingRow::AutoSync, live, settings);
+    EXPECT_EQ(settingRows(SettingsPage::Sync, settings, rows), 1u);  // live modes have no interval
+  }
+  EXPECT_EQ(settings.sync.intervalMinutes, 60);  // kept for later
+}
+
+TEST(PimSettingsRows, EveryAutomaticSyncModeButOffWarnsWhenChosen) {
+  // Spec pim-sync "Warning before Always live": the mode stays until confirmed.
+  EXPECT_TRUE(autoSyncChoiceWarns(0, 3));
+  EXPECT_TRUE(autoSyncChoiceWarns(0, 1));
+  EXPECT_TRUE(autoSyncChoiceWarns(1, 2));
+  EXPECT_FALSE(autoSyncChoiceWarns(3, 0));  // turning it off costs nothing
+  EXPECT_FALSE(autoSyncChoiceWarns(3, 3));  // already chosen
+}

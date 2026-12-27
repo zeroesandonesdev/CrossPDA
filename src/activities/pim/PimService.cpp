@@ -305,7 +305,7 @@ bool PimService::setItems(const pim::ui::ItemSettings& items) {
 }
 
 bool PimService::setSync(const pim::ui::SyncSettings& sync) {
-  if (!opened || !pim::ui::saveSync(pimStore, sync)) return false;
+  if (!opened || syncHeld() || !pim::ui::saveSync(pimStore, sync)) return false;
   RenderLock lock;
   currentSettings.sync = sync;
   return true;

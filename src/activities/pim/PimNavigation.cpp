@@ -113,6 +113,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::AgendaCategories);
     case PimNavigation::kScreenLauncherSettings:
       return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Launcher);
+    case PimNavigation::kScreenSyncSettings:
+      return std::make_unique<PimSettingsScreen>(renderer, mappedInput, pim::ui::SettingsPage::Sync);
     case PimNavigation::kScreenClock:
       return std::make_unique<ClockScreen>(renderer, mappedInput, static_cast<uint8_t>(entry.anchor.time));
     case PimNavigation::kScreenCalculator:

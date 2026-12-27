@@ -25,6 +25,7 @@ enum class SettingsPage : uint8_t {
   Calendar,
   AgendaCategories,  // Agenda view > Categories: a row per AgendaKind
   Launcher,          // Organiser > Launcher: a row per LauncherApp
+  Sync,              // Settings > Sync (hub-desktop-redesign D14, area 14)
 };
 
 enum class SettingRow : uint8_t {
@@ -121,6 +122,9 @@ enum class SettingRow : uint8_t {
   // Organiser page (spec pim-clock): flash the frontlight for due notices;
   // only on boards with a frontlight.
   AlarmFlash,  // On, Off
+  // The Sync page (hub-desktop-redesign D14, area 14, kept on this device).
+  AutoSync,      // Off, When plugged in, Plugged in and on battery, Always live
+  SyncInterval,  // kSyncIntervalChoices minutes; only with Plugged in and on battery
 };
 
 constexpr size_t kMaxSettingRows = 12;
@@ -190,6 +194,16 @@ constexpr uint8_t kWeatherPercentChoiceCount = sizeof(kWeatherPercentChoices);
 constexpr uint16_t kLockMinuteChoices[] = {1, 5, 15, 30, 60, 240};
 constexpr uint8_t kLockMinuteChoiceCount = sizeof(kLockMinuteChoices) / sizeof(kLockMinuteChoices[0]);
 constexpr uint8_t kWakeLockChoiceCount = 2 + kLockMinuteChoiceCount;
+// Automatic sync: the modes (SyncSettings::mode) and the battery interval.
+constexpr uint8_t kAutoSyncChoiceCount = 4;
+constexpr uint8_t kSyncIntervalChoices[] = {15, 30, 60};
+constexpr uint8_t kSyncIntervalChoiceCount = sizeof(kSyncIntervalChoices);
+// Choosing Automatic sync mode `chosen` over `current` first shows its
+// warning (spec pim-sync "Warning before Always live"): every mode but Off,
+// unless it is already the mode.
+inline bool autoSyncChoiceWarns(const uint8_t current, const uint8_t chosen) {
+  return chosen != 0 && chosen != current;
+}
 
 // The page's rows, in order; returns how many were written (at most kMaxSettingRows).
 size_t settingRows(SettingsPage page, const PimSettings& settings, SettingRow (&out)[kMaxSettingRows]);

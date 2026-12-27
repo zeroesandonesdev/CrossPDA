@@ -106,6 +106,10 @@ const char* labelOf(const SettingRow row) {
       return tr(STR_PIM_HIGHLIGHTS_NOTEBOOK);
     case SettingRow::AlarmFlash:
       return tr(STR_PIM_FLASH_LIGHT_FOR_ALARMS);
+    case SettingRow::AutoSync:
+      return tr(STR_PIM_AUTO_SYNC);
+    case SettingRow::SyncInterval:
+      return tr(STR_PIM_AUTO_SYNC_INTERVAL);
     case SettingRow::ReadingBarPosition:
       return tr(STR_PIM_STATUS_BAR_POSITION);
     case SettingRow::WeatherPlaces: {
@@ -254,6 +258,12 @@ const char* choiceText(const SettingRow row, const uint8_t index, char (&buffer)
     }
     case SettingRow::ReadingBarPosition:
       return index == 0 ? tr(STR_BOTTOM) : tr(STR_TOP);
+    case SettingRow::AutoSync:
+      return PimSettingsScreen::autoSyncText(index);
+    case SettingRow::SyncInterval:
+      std::snprintf(buffer, sizeof(buffer), tr(STR_SLEEP_TIMER_VALUE_FORMAT),
+                    static_cast<unsigned>(pim::ui::kSyncIntervalChoices[index]));
+      return buffer;
     case SettingRow::CalendarDayStarts:
       return hourLabel(index, buffer);
     case SettingRow::CalendarDayEnds:
@@ -373,7 +383,8 @@ void PimSettingsScreen::showChoices(PimScreen& screen, const SettingRow row, std
   // the buffers only live for this call.
   constexpr uint8_t kBuilt =
       std::max({pim::ui::kRefreshEveryChoiceCount, pim::ui::kTimelineDayChoiceCount, pim::ui::kWeatherStaleChoiceCount,
-                pim::ui::kWeatherPercentChoiceCount, pim::ui::kWakeLockChoiceCount, pim::ui::kHourChoiceCount});
+                pim::ui::kWeatherPercentChoiceCount, pim::ui::kWakeLockChoiceCount, pim::ui::kHourChoiceCount,
+                pim::ui::kSyncIntervalChoiceCount});
   char buffers[kBuilt][kChoiceTextSize];
   const char* labels[std::max<size_t>(pim::ui::kMaxButtonChoices, kBuilt)];
   for (uint8_t i = 0; i < count; ++i) {
@@ -405,6 +416,8 @@ const char* PimSettingsScreen::title() const {
       return tr(STR_PIM_CATEGORIES);
     case pim::ui::SettingsPage::Launcher:
       return tr(STR_PIM_LAUNCHER);
+    case pim::ui::SettingsPage::Sync:
+      return tr(STR_PIM_SYNC);
     case pim::ui::SettingsPage::Main:
       break;
   }
@@ -545,6 +558,10 @@ void PimSettingsScreen::openRow(const SettingRow row) {
     chooseExport();
     return;
   }
+  if (row == SettingRow::AutoSync) {
+    chooseAutoSync();
+    return;
+  }
   showChoices(*this, row, [this, row](const int index) {
     saveChoice(row, index);
     requestUpdate();
@@ -577,11 +594,47 @@ void PimSettingsScreen::saveChoice(const SettingRow row, const int index) {
     case pim::ui::kAreaClock:
       saved = PIM_SERVICE.setClock(settings.clock);
       break;
+    case pim::ui::kAreaSync:
+      saved = PIM_SERVICE.setSync(settings.sync);
+      break;
     default:
       saved = PIM_SERVICE.setAppearance(settings.appearance);
       break;
   }
   if (!saved) LOG_ERR("PIM", "Setting not saved");
+}
+
+const char* PimSettingsScreen::autoSyncText(const uint8_t mode) {
+  switch (mode) {
+    case 1:
+      return tr(STR_PIM_AUTO_SYNC_PLUGGED);
+    case 2:
+      return tr(STR_PIM_AUTO_SYNC_BATTERY);
+    case 3:
+      return tr(STR_PIM_AUTO_SYNC_LIVE);
+    default:
+      return tr(STR_STATE_OFF);
+  }
+}
+
+// Spec pim-sync "Warning before Always live": a mode other than Off is
+// saved only after its warning's OK; Cancel keeps the mode as it was.
+void PimSettingsScreen::chooseAutoSync() {
+  showChoices(*this, SettingRow::AutoSync, [this](const int index) {
+    const uint8_t current = PIM_SERVICE.settings().sync.mode;
+    if (index < 0 || !pim::ui::autoSyncChoiceWarns(current, static_cast<uint8_t>(index))) {
+      saveChoice(SettingRow::AutoSync, index);
+      requestUpdate();
+      return;
+    }
+    const char* warning = index == 1   ? tr(STR_PIM_AUTO_SYNC_WARN_PLUGGED)
+                          : index == 2 ? tr(STR_PIM_AUTO_SYNC_WARN_BATTERY)
+                                       : tr(STR_PIM_AUTO_SYNC_WARN_LIVE);
+    confirmAction(autoSyncText(static_cast<uint8_t>(index)), warning, tr(STR_OK_BUTTON), [this, index]() {
+      saveChoice(SettingRow::AutoSync, index);
+      requestUpdate();
+    });
+  });
 }
 
 // A Calendar view's choices (moved from the Calendar's Show..., owner

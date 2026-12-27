@@ -15,6 +15,7 @@
 #include "PimNavigation.h"
 #include "PimRowText.h"
 #include "PimService.h"
+#include "PimSettingsScreen.h"
 #if CROSSPDA_NEWS
 #include "activities/news/NewsFetch.h"
 #include "activities/news/NewsShelf.h"
@@ -181,6 +182,8 @@ void SyncScreen::showList(const Mode listMode) {
       ids.push_back(p.id);
     }
     built.push_back(RowInfo{Row::Pair, 0, pim::PString(tr(STR_PIM_SYNC_PAIR)), pim::PString(), writable});
+    built.push_back(RowInfo{Row::AutoSync, 0, pim::PString(tr(STR_PIM_AUTO_SYNC)),
+                            pim::PString(PimSettingsScreen::autoSyncText(PIM_SERVICE.settings().sync.mode)), open});
     built.push_back(RowInfo{Row::Advanced, 0, pim::PString(tr(STR_PIM_SYNC_ADVANCED)), pim::PString(">"), true});
   } else {
     built.push_back(RowInfo{Row::WithAddress, 0, pim::PString(tr(STR_PIM_SYNC_WITH_ADDRESS)), pim::PString(),
@@ -494,7 +497,7 @@ void SyncScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const fui::ThemeTokens& theme = screen.theme();
   const int16_t lineHeight = pim::ui::kMinTouchSize;
   if (!rows.empty()) {
-    fui::ListItem items[kMaxPairingRows + 4];
+    fui::ListItem items[kMaxPairingRows + 5];
     const size_t count =
         rows.size() < sizeof(items) / sizeof(items[0]) ? rows.size() : sizeof(items) / sizeof(items[0]);
     // Found computers: the name with the address under it, so a long name fits.
@@ -648,6 +651,9 @@ void SyncScreen::onRow(const RowInfo& row) {
       startJob(request);
       return;
     }
+    case Row::AutoSync:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSyncSettings);
+      return;
     case Row::Advanced:
       showList(Mode::Advanced);
       return;

@@ -98,12 +98,13 @@ build/test`).
   - A store change counter drives `reloadAfterStoreChange` and the screen rebuild after a background session. Re-read before writing learned words, settings and clock state.
   - A short "Syncing a large item…" line while a step for an entry over 64 KB runs (owner accepted a ~1 s pause, no chunked writes).
   - Device measurements, read from the job log's `longest store step`: a 64 KB batch ×10 with 1-2k records, a 1 MiB receive and send, during a screen refresh.
-- [ ] 11.3 Settings > Sync > Automatic sync with the four options, the interval choice, a warning with OK / Cancel for each option other than Off, the mode shown on the Sync screen, strings translated; verify C++ tests and the emulator for the scenario "Warning before Always live"; report flash
+- [x] 11.3 Settings > Sync > Automatic sync with the four options, the interval choice, a warning with OK / Cancel for each option other than Off, the mode shown on the Sync screen, strings translated; verify C++ tests and the emulator for the scenario "Warning before Always live"; report flash
+  - As built (2026-12-27): Settings > Sync page (`SettingsPage::Sync`, rows `AutoSync` and `SyncInterval`), warnings before every mode but Off (`autoSyncChoiceWarns`), Automatic sync row on the Sync screen, English strings only (the repo's convention for `STR_PIM_*`). Wording in design D14 "As built (11.3)". Four firmware-handoff reviews (no bugs; fixes: `setSync` refuses during a foreground hold, two warnings shortened and softened, the battery option shown as "Plugged in + battery" because the full name was cut off in the popup). Emulator against the headless hub: the Always live warning shows with Cancel first; Cancel keeps Off; OK saves Always live and the background connection starts at once; a desktop edit arrived in the background while Notes was open; a new note on the device reached the hub about 5 s after saving with no Sync now (this also covers the 11.2 scenarios "Live while plugged in" and "Editing during a background sync" on the emulator, which counts as plugged in). ctest 2,288. x4pro 6,280,902 B (+1,976 vs 11.2), RAM +0; default +0.
 - [ ] 11.4 Desktop Sync automatically: Go to every live device about 5 s after the last saved change, on by default, off in Options; status bar and sync log show automatic syncs; verify Kotlin tests with the fake device (debounce, several devices, off) and the hub-app scenario "Edit reaches a live device"
 
 ## 12. Battery figures (owner, X4 Pro)
 
-- [ ] 12.1 **(device, owner)** Measure battery use on the X4 Pro for Plugged in and on battery at 15, 30 and 60 minutes and for Always live over a day of normal use; put the measured figure in the warning text; verify the measurements are recorded in HANDOVER and the warning shows them
+- [ ] 12.1 **(device, owner)** Measure battery use on the X4 Pro for Plugged in and on battery at 15, 30 and 60 minutes and for Always live over a day of normal use; put the measured figure in the warning text and recheck Always live's "about a day"; verify the measurements are recorded in HANDOVER and the warning shows them
 
 ## 13. Owner checks
 

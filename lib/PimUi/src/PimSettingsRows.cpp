@@ -113,6 +113,11 @@ size_t settingRows(const SettingsPage page, const PimSettings& settings, Setting
     out[count++] = SettingRow::SdNote;
     return count;
   }
+  if (page == SettingsPage::Sync) {
+    out[count++] = SettingRow::AutoSync;
+    if (settings.sync.mode == 2) out[count++] = SettingRow::SyncInterval;  // the interval is for battery syncs
+    return count;
+  }
   if (page == SettingsPage::Calendar) {
     out[count++] = SettingRow::CalendarDayStarts;
     out[count++] = SettingRow::CalendarDayEnds;
@@ -183,6 +188,10 @@ uint8_t settingChoiceCount(const SettingRow row) {
     case SettingRow::WeatherWind:
     case SettingRow::HighlightNotes:
       return 3;
+    case SettingRow::AutoSync:
+      return kAutoSyncChoiceCount;
+    case SettingRow::SyncInterval:
+      return kSyncIntervalChoiceCount;
     case SettingRow::WeatherStale:
       return kWeatherStaleChoiceCount;
     case SettingRow::WeatherAhead:
@@ -238,6 +247,10 @@ uint8_t settingChoice(const SettingRow row, const PimSettings& settings) {
       return settings.typing.doubleSpaceStop ? 0 : 1;
     case SettingRow::AlarmFlash:
       return settings.clock.flashLight ? 0 : 1;
+    case SettingRow::AutoSync:
+      return settings.sync.mode < kAutoSyncChoiceCount ? settings.sync.mode : 0;
+    case SettingRow::SyncInterval:
+      return nearestChoice(kSyncIntervalChoices, settings.sync.intervalMinutes);
     case SettingRow::HighlightNotes:
       if (!settings.items.highlightsToNotebook) return 0;
       return settings.items.highlightPerBook ? 1 : 2;
@@ -316,6 +329,12 @@ SettingsArea applySettingChoice(const SettingRow row, const uint8_t index, PimSe
     case SettingRow::AlarmFlash:
       settings.clock.flashLight = index == 0;
       return kAreaClock;
+    case SettingRow::AutoSync:
+      settings.sync.mode = index < kAutoSyncChoiceCount ? index : 0;
+      return kAreaSync;
+    case SettingRow::SyncInterval:
+      settings.sync.intervalMinutes = kSyncIntervalChoices[index < kSyncIntervalChoiceCount ? index : 1];
+      return kAreaSync;
     case SettingRow::HighlightNotes:  // Off, One per book, One per highlight
       settings.items.highlightsToNotebook = index != 0;
       if (index != 0) settings.items.highlightPerBook = index == 1;

@@ -29,6 +29,8 @@ class PimSettingsScreen final : public PimScreen {
   static void showChoices(PimScreen& screen, pim::ui::SettingRow row, std::function<void(int)> onChoice);
   // Saves choice `index` of `row` in the store (logged if it fails).
   static void saveChoice(pim::ui::SettingRow row, int index);
+  // An Automatic sync mode's name (SyncSettings::mode), for the Sync screen too.
+  static const char* autoSyncText(uint8_t mode);
 
  protected:
   const char* title() const override;
@@ -64,6 +66,8 @@ class PimSettingsScreen final : public PimScreen {
   void chooseLauncherApp(pim::ui::LauncherApp app);
   // The PIN row (spec pim-security): set, change or remove it.
   void choosePin();
+  // Automatic sync: the four modes, then a warning to confirm (D14).
+  void chooseAutoSync();
   // Loop task: the timeline notebooks' row text.
   void loadNotebooksText();
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);

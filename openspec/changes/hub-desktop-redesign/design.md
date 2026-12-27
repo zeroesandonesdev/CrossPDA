@@ -463,6 +463,29 @@ all there (owner, 2026-12-27: "everywhere but books"):
   a refused start) waits the interval on battery, 5 min in live mode.
 - A manual Sync, Pair or Wait ends a background job first (3 s).
 
+*As built (11.3, 2026-12-27):* Settings > Sync (a fourth organiser page
+after Security, `PimSettingsScreen` page `Sync`, saved in area 14 through
+`PimService::setSync`) has Automatic sync (Off, When plugged in, Plugged in
+and on battery, Always live) and, only with Plugged in and on battery, "On
+battery, sync every" 15, 30 or 60 min. The Sync screen shows the mode in an
+Automatic sync row that opens the page. Choosing a mode other than Off (and
+other than the current one) shows its warning with Cancel / OK; Cancel keeps
+the old mode. Warnings as built (each adds what the table above leaves out,
+without a number that has not been measured):
+- When plugged in: "Syncs only while plugged in. Wi-Fi then stays on, and
+  the sleep timer usually does not put the device to sleep." "Usually":
+  on the X4 Pro, once charging ends near full, live sync stays on through
+  the full-charge latch but the sleep timer runs again (it uses the
+  debounced charge signal without the latch).
+- Plugged in and on battery: "Uses some battery. On battery it joins Wi-Fi
+  to sync at the interval while awake, after edits and after waking. While
+  charging, Wi-Fi stays on." Kept short so it fits the popup at large font
+  sizes. The "about X% a day" figure waits for task 12.1.
+- Always live: the table's text.
+Strings are English only, as for every other `STR_PIM_*` key (no other
+language file has any). `CMD:PIMAUTOSYNC` stays as a test hook. `setSync`
+refuses while a foreground sync holds the store, as `setClock` does. On screen the option reads "Plugged in + battery": the full name was cut off in the choices popup on the emulator.
+
 ### D15. Sharing the device store with a background sync
 
 A background session runs on the sync worker while the user goes on using

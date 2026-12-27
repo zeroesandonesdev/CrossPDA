@@ -26,10 +26,11 @@ constexpr TopRow kRows[] = {
     {SettingsSection::End, PimNavigation::kScreenOrganiserSettings},
     {SettingsSection::End, PimNavigation::kScreenWeatherSettings},
     {SettingsSection::End, PimNavigation::kScreenSecuritySettings},
+    {SettingsSection::End, PimNavigation::kScreenSyncSettings},
     {SettingsSection::Network, PimNavigation::kScreenSettingsSection},
 };
 constexpr size_t kRowCount = sizeof(kRows) / sizeof(kRows[0]);
-static_assert(kRowCount == SETTINGS_SECTION_COUNT + 3, "every section once, then the organiser's three pages");
+static_assert(kRowCount == SETTINGS_SECTION_COUNT + 4, "every section once, then the organiser's four pages");
 
 const char* rowLabel(const TopRow& row) {
   switch (row.page) {
@@ -39,6 +40,8 @@ const char* rowLabel(const TopRow& row) {
       return tr(STR_PIM_WEATHER);
     case PimNavigation::kScreenSecuritySettings:
       return tr(STR_PIM_SECURITY);
+    case PimNavigation::kScreenSyncSettings:
+      return tr(STR_PIM_SYNC);
     default:
       return SettingsSectionScreen::sectionTitle(row.section);
   }

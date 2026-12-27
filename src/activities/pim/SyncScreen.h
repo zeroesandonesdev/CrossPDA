@@ -50,6 +50,7 @@ class SyncScreen final : public PimScreen {
     Wait,
     Pairing,
     Pair,
+    AutoSync,  // shows the mode; opens Settings > Sync
     Advanced,
     WithAddress,
     ResetIdentity,

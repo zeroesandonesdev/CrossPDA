@@ -58,6 +58,7 @@ class PimNavigation {
     kScreenNewsArticles = 38,    // anchor.time: NewsArticlesScreen::feedAnchor(), the feed or All
     kScreenSync = 39,
     kScreenRestore = 40,
+    kScreenSyncSettings = 41,  // Settings > Sync (hub-desktop-redesign D14)
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group
