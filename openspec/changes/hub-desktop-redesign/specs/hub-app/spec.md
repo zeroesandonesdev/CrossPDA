@@ -15,6 +15,14 @@ The desktop app SHALL use a classic desktop-organiser frame (owner, 2026-12-26):
 - **WHEN** a paired device starts waiting for the computer
 - **THEN** the Sync icon shows a badge and the toolbar's Sync now names the device
 
+### Requirement: The menus work from the keyboard
+The desktop app's menus SHALL work from the keyboard as desktop menus do (owner, 2026-12-27): Alt or F10 moves to the menu bar, Alt with a menu's underlined letter opens it, the arrow keys move between menus and entries, Enter runs an entry and Esc closes the menu.
+
+#### Scenario: Menus by keyboard
+- **GIVEN** the desktop app is open
+- **WHEN** the user presses `Alt+F`, then the Down arrow and Enter
+- **THEN** the File menu opens and its second entry runs
+
 ### Requirement: The app opens on the Agenda unless the user chooses another start screen
 The desktop app SHALL open on the Agenda by default. The user SHALL be able to choose Agenda, Calendar, Contacts, Tasks or Notes as the start screen; the choice SHALL be kept on the desktop only and not synced.
 
@@ -71,6 +79,37 @@ The desktop app SHALL take every colour, font, text size, spacing, corner and ic
 - **GIVEN** the chosen skin file is not valid JSON
 - **WHEN** the app starts
 - **THEN** it opens with the base skin and the status bar says the skin could not be read
+
+### Requirement: On Windows the app offers a Native skin that follows Windows
+On Windows the desktop app SHALL offer a built-in Native skin (owner, 2026-12-27) that uses the system font, the user's Windows accent colour and light or dark setting, Windows 11-style controls, scrollbars and menus, and Windows' modern file dialogs. Native SHALL be used on Windows until the user picks another skin; a picked skin SHALL be kept. A Windows value that cannot be read SHALL fall back to a fixed value without an error.
+
+#### Scenario: Native skin by default on Windows
+- **GIVEN** the desktop app has never had a skin picked, on Windows with a green accent colour and dark mode
+- **WHEN** the app starts
+- **THEN** it opens in the Native skin, dark, with green as the accent colour
+
+#### Scenario: A picked skin is kept
+- **GIVEN** the user picked the Light skin in Options
+- **WHEN** the app starts on Windows
+- **THEN** it opens in the Light skin, and Options still lists Native, Light, Dark, System and the user skins
+
+#### Scenario: Accent change shows on return
+- **GIVEN** the app is open in the Native skin
+- **WHEN** the user changes the Windows accent colour and switches back to the app
+- **THEN** the app shows the new accent colour
+
+### Requirement: On Windows 11 the Native skin shows Mica behind the whole window
+In the Native skin on Windows 11 the desktop app SHALL show the Mica material behind the whole window with its own title bar (owner, 2026-12-27). The title bar SHALL keep Windows' dragging, double-click to maximise, snapping, Snap Layouts, resizing and system menu. Where Mica cannot be used, or when the user turns it off in Options, the window SHALL be a normal window in the Native skin's solid colours.
+
+#### Scenario: Mica window with Snap Layouts
+- **GIVEN** the app is open in the Native skin on Windows 11 with transparency effects on
+- **WHEN** the user hovers over the title bar's maximise button
+- **THEN** the window shows Mica behind its content and Windows offers Snap Layouts
+
+#### Scenario: Normal window without Mica
+- **GIVEN** transparency effects are off in Windows, or Mica is turned off in the app's options
+- **WHEN** the app starts in the Native skin
+- **THEN** it opens in a normal window with Windows' own title bar and the Native skin's solid colours
 
 ### Requirement: The Calendar day view shows small months and a side list
 The Calendar SHALL offer Day, Week, Month and Year views, Year being desktop-only, and SHALL keep the device's Events / Tasks switch. The Day view SHALL show an all-day row and an hour grid with the day's events, two small months with days that have items marked, and a list switchable between Tasks (due on the shown day and overdue) and Contacts (all, filtered by Look up), with a category filter. In Week, Month and Year a click SHALL pick a day and a double-click SHALL open it in Day.

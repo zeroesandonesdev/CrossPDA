@@ -659,6 +659,195 @@ Layout inspiration only: CrossPDA's own names (Agenda, Calendar, Contacts,
 Tasks, Notes, Sync), its own icons (drawn for the app, SVG), colours and app
 icon. No Palm names, artwork, icons or trade dress.
 
+### D17. Native skin: the Windows 11 look
+
+Owner (2026-12-27): the app "doesn't feel very native to Windows"; the
+owner chose a Windows 11 skin. Keep Compose and the layout (D1-D11); add a skin that
+follows Windows: Segoe UI, the user's accent colour and light or dark
+setting, Fluent-style controls, Mica on the whole window, Windows' modern file
+dialogs and menus that behave like Windows menus. It is the default on
+Windows; Light, Dark, System and user skins stay selectable.
+
+**Why the app feels foreign today** (read from the code, 2026-12-27):
+- Fonts: every built-in skin uses `FontFamily.Default` (`ui/skin/Skin.kt`),
+  so Windows text is whatever Skia picks, not Segoe UI.
+- Colours: a fixed blue accent (`LightColors`, `DarkColors`), not the user's
+  accent.
+- Shapes: buttons and text boxes are 1 dp square outlines (`Button` in
+  `ui/components/Basics.kt`, `TextBox` in `ui/components/Fields.kt`,
+  `ActionButton` and `TextInput` in `Controls.kt`); menus are square boxes
+  with no shadow (`MenuBar` in `ui/components/Frame.kt`).
+- No scrollbars anywhere (no `VerticalScrollbar` in `hub/desktop`).
+- Menus open only by clicking: no Alt or F10, no underlined access keys, no
+  arrow keys, no moving to the next menu by hovering while one is open.
+- File dialogs: `AwtFileChooser` (`BackupPanel.kt`) uses
+  `java.awt.FileDialog`. On Windows the JDK shows it with `GetOpenFileName`
+  and a hook procedure (`OFN_ENABLEHOOK | OFN_EXPLORER`, JDK 17u
+  `awt_FileDialog.cpp` lines 329-356; the current JDK is the same), so
+  Windows shows the old-style dialog, not the modern one, and the `*.log`
+  filter becomes a file name (noted in `BackupPanel.kt`).
+- What already follows Windows: light or dark. `isSystemInDarkTheme()` reads
+  `HKCU\...\Themes\Personalize\AppsUseLightTheme` through Skiko's native code
+  (`skiko/.../windows/drawlayer.cc`).
+
+**Research (2026-12-27):**
+
+| Option | Facts | Verdict |
+| --- | --- | --- |
+| compose-fluent-ui (`io.github.compose-fluent:fluent`, was `com.konyaco:fluent`), Apache-2.0, 755 stars | Last release `v0.1.0` (2025-08-10) is built for Compose 1.8.2 / Kotlin 2.2.0 and pulls Haze 1.6.6, kotlinx-datetime 0.7.1 and Fluent icons (jar 1.7 MB). Issue #164 (open): `v0.1.0` crashes on Compose 1.12 (`NoSuchMethodError TextContextMenu$TextManager.getCut()` on any text field right-click); the maintainer says wait for 0.2.0. Compose 1.13 / Kotlin 2.5 support landed on `dev` on 2026-12-22 (PR #168), with Mica and custom window frames on 2026-12-23 (PR #170, "Experimental" API, a Zig-built native DLL). Only `0.2.0-SNAPSHOT` builds exist. README: "experimental, any API would be changed in the future without any notification." | Rejected for now: the only build that runs on Compose 1.13 is a changing snapshot, which a release with pinned, checked downloads cannot use. Its controls also bring their own look and state, which would mean rewriting our components rather than skinning them. Recheck when 0.2.0 is on Maven Central. |
+| ComposeWindowStyler (`com.mayakapps.compose:window-styler`), Apache-2.0 | Maven Central has 0.3.2 (2022-06); GitHub tag 0.4.0 (2025-02) is not on Central; built for Compose 1.7.3; last push 2025-02-26. Its README: transparency is "hacked into the window" and "can't be reverted". | Rejected: unmaintained, not published for our versions, and the transparency hack is the risky part. |
+| JetBrains Runtime custom title bar (`jbr-api` 1.9.0 is already on the classpath through Compose) | Works only when the app runs on the JetBrains Runtime. We ship Temurin 17.0.21.1 (`package-windows.ps1`). | Rejected: changing the runtime is a larger change than the look. |
+| Our own components with Fluent values | No Material in use: every control is ours, built on `BasicText`, `BasicTextField`, `clickable` and the skin. WinUI's theme resources (microsoft-ui-xaml, MIT) give the values: `ControlCornerRadius` 4, `OverlayCornerRadius` 8; Light `SolidBackgroundFillColorBase` #F3F3F3, `TextFillColorPrimary` #E4000000, `TextFillColorSecondary` #9E000000, `ControlStrokeColorDefault` #0F000000; Dark #202020, #FFFFFF, #C5FFFFFF, #12FFFFFF; accent fill = `SystemAccentColorDark1` (light) or `Light2` (dark), accent text = `Dark2` or `Light3`. | **Chosen.** |
+| compose-fluent-ui window frame (`dev`, PR #170, 2026-12-23) | Whole-window Mica on Compose 1.13 with a **normal decorated** `Window(...)`, not an undecorated transparent one: the gallery sets `sun.java2d.d3d=false` and `compose.interop.blending=true` before AWT starts (`gallery/jvmApp/.../Main.kt`), uses Mica only when the Skia layer reports `transparency == true` and `renderApi == DIRECT3D` (`WindowsBackdropEffect.kt`), subclasses the AWT frame with `SetWindowLongPtrW(GWLP_WNDPROC)`, removes the caption in `WM_NCCALCSIZE` (keeping the side and bottom sizing borders, adding `SM_CYFRAME + SM_CXPADDEDBORDER` at the window's DPI when maximised), answers `WM_NCHITTEST` with `HTMAXBUTTON` over its maximise button for Snap Layouts, calls `DwmExtendFrameIntoClientArea` with -1 margins and backdrop type 2 (`windows.c` lines 360-415, 495-545). | The recipe we follow, written by us in Kotlin. |
+| The same project's earlier JNA version (`master`, `gallery/.../jna/windows/ComposeWindowProcedure.kt`, `SkiaLayerWindowProcedure.kt`, in use 2024-2026) | The window procedure as a JNA callback, on both the frame and Skiko's canvas child window (the child answers `HTTRANSPARENT` over the caption so the frame gets the hit test). Issue #119 (2025-06): the callback threw on every mouse move because it called Compose internals by reflection during hit testing. Issue #134 (open since 2025-09): the window stops drawing after being dragged to a second monitor. PR #170 then moved the code to a JNI DLL so the window part no longer depends on JNA. | Shows JNA subclassing works from the JVM; its two failures shape our rules (no Compose calls inside the window procedure; a multi-monitor owner check). |
+| FlatLaf (Apache-2.0) `FlatWndProc.cpp` | Subclasses Swing frames with `SetWindowLongPtr(GWLP_WNDPROC)` in a JNI DLL, handles `WM_NCCALCSIZE`, `WM_NCHITTEST` (incl. `HTMAXBUTTON`), `WM_NCRBUTTONUP` (system menu) and `WM_DPICHANGED` (re-sends `WM_SIZE` when maximised, lines 291-302). | Second, long-used proof that AWT frames can be subclassed this way. |
+| Compose's `compose.interop.blending` (`ComposeFeatureFlags.desktop.kt`) | A system property; "Works only with Metal, DirectX and offscreen rendering". | Makes the Skia layer transparent on Direct3D; a feature flag, so it is checked at run time and we fall back if the layer is not transparent. |
+| JNA (`net.java.dev.jna:jna`), Apache-2.0 OR LGPL-2.1-or-later | 5.19.1 (Maven Central, 2026-06-12); core jar 1,950,853 B (native parts for every platform inside); `jna-platform` (1,416,385 B) is not needed. JDK 17 has no finished foreign-function API (final in JDK 22). | **Chosen**, core jar only, Apache-2.0 terms. |
+
+**Decisions:**
+
+- **Skin, not a new UI.** A built-in skin, shown as **Native** in Options
+  (owner, 2026-12-27), with a new skin field `style`
+  (`Classic` for Light, Dark and System as today; `Fluent` for Native).
+  Components read the style from the skin, as they read colours now, so
+  panels and layouts do not change (D4). User skin files may name `native`
+  as their base (D5).
+- **Fluent components** in `ui/components` (and `Controls.kt`'s
+  `ActionButton`, `ToolButton`, `TextInput`, `TickBox`, which move there):
+  buttons 32 dp high with 4 dp corners, a 1 dp stroke and the accent fill for
+  the default button; text boxes with 4 dp corners and an accent line under
+  the focused box; tick boxes 20 dp with 4 dp corners and an accent fill;
+  table and list selection as a soft fill with a 3 dp accent bar at the
+  start; tabs and the icon bar with the same bar; hover and pressed fills;
+  menus, the right-click menus and tooltips as 8 dp rounded panels with a
+  1 dp stroke and a soft shadow. The Classic style keeps today's drawing, so
+  Light, Dark and user skins look as now.
+- **Scrollbars** for every scrolling pane, in both styles: a thin line that
+  widens on hover (Fluent) or a plain bar (Classic), from a `ScrollPane`
+  component, through `LocalScrollbarStyle`.
+- **Font:** "Segoe UI Variable Text" when the system has it (Windows 11),
+  else "Segoe UI" (Windows 10), else `FontFamily.Default` (Linux), checked
+  with Skia's `FontMgr.matchFamily`. Text sizes follow WinUI's type ramp
+  (Caption 12, Body 14, Body Large 18, Subtitle 20, Title 28); exact mapping
+  to the `TextRole`s is settled against screenshots.
+- **Accent colour:** read from `HKCU\Software\Microsoft\Windows\
+  CurrentVersion\Explorer\Accent\AccentPalette` (eight colours, light to
+  dark, as WinUI's `SystemAccentColorLight3`..`Dark3`), falling back to
+  `HKCU\Software\Microsoft\Windows\DWM\AccentColor` (one colour, ABGR) with
+  shades worked out, then to a fixed blue. Read through JNA's `Advapi32`
+  `RegGetValueW` (bound by us, not `jna-platform`), off the UI thread, at
+  start and whenever the window is activated, so a changed accent or theme
+  shows the next time the user comes back to the app. Light or dark comes
+  from `isSystemInDarkTheme()` as now, re-read at the same moments.
+  The registry layout is not a documented API: any failure means the fixed
+  blue, never an error.
+- **Window: Mica on the whole window, with our own title bar** (owner,
+  2026-12-27, chosen over the title-bar-only Mica first proposed). Windows 11
+  build 22621+ only; see "Window frame" below.
+- **File dialogs:** a `WindowsFileChooser` behind the existing `FileChooser`
+  interface that uses the modern Common Item Dialog (`IFileOpenDialog`,
+  `IFileSaveDialog`) through JNA COM calls: owner window, title, default
+  name, a real "Backup files (*.log)" type filter. It runs on its own
+  apartment-threaded thread while the UI thread waits in an AWT
+  `SecondaryLoop`, so the window keeps painting. Any failure (COM error, no
+  JNA) falls back to `AwtFileChooser`. Linux keeps `AwtFileChooser`.
+- **Menus: drawn in the window, made to behave like Windows menus.**
+  Compose's `MenuBar` is a Swing `JMenuBar` (`Menu.desktop.kt`); it would
+  look like the Swing look-and-feel (Metal, or the classic Windows one), not
+  Windows 11, could not take the skin, and could not be tested headless
+  (`FrameTest.everyMenuItemReachesItsAction`). Instead the in-window
+  `MenuBar` gains: Alt or F10 to focus the bar, Alt+letter access keys with
+  underlines shown while Alt is held, Left / Right / Up / Down / Enter / Esc,
+  hovering over another title while a menu is open opens that menu, and the
+  Fluent panel look. Right-click menus (tables, text boxes through
+  `LocalTextContextMenu` / `LocalContextMenuRepresentation`) get the same
+  look.
+- **Default:** with no saved skin, Windows starts in Native and other systems
+  in System. A skin the user picked before is kept. Native is listed in
+  Options only on Windows; on other systems a saved `native` key opens
+  System.
+- **Where the Windows code lives:** one package `ui/skin/windows`
+  (registry, DWM, font check, file dialog, window procedure), entered only when
+  `os.name` starts with "Windows"; every JNA call is wrapped so a missing
+  library or an old Windows means the plain fallback. The colour maths and
+  the choice logic are plain Kotlin and are tested on Linux.
+- **Cost:** JNA core 1.95 MB in the installed app, less in the compressed
+  MSI and Setup.exe (measured in 14.6 and 14.10); the same jar sits unused in the
+  Linux `.deb` (56 MB today) to keep one dependency list. JNA unpacks its
+  `jnidispatch.dll` to a temp folder on first use unless it finds it on
+  `jna.boot.library.path`; packaging puts it in the app's own folder so
+  locked-down temp folders do not break it (checked in 14.6).
+
+**Window frame (whole-window Mica):**
+
+- **When:** Windows 11 build 22621+, Settings > Personalisation > Colours >
+  Transparency effects on (`HKCU\...\Themes\Personalize\EnableTransparency`
+  = 1, read at start), the Native skin chosen, `native.mica` in
+  `options.json` not false (default true), and the last start's frame drew
+  (a `mica-starting` marker in the store folder, as `skin-starting` does for
+  skins, D5). Otherwise, and on Linux, the window is the normal decorated
+  window and Native uses its solid colours. If Skiko does not report a
+  transparent Direct3D layer once the window is shown, or any native call
+  fails, the window switches back to the normal frame at once.
+- **Rendering:** in `main()`, before AWT starts and only when the frame is
+  wanted, set `sun.java2d.d3d=false` (AWT's own back buffer on GDI; Skiko
+  still draws with Direct3D) and `compose.interop.blending=true` (a
+  transparent Skia layer). The window stays a normal **decorated** Compose
+  `Window` (Compose 1.13 refuses `transparent = true` on a decorated window,
+  so we do not use that flag): Windows keeps the real frame, so resizing,
+  Snap, Win+arrow keys, the minimise and maximise animations and the
+  window shadow are Windows' own.
+- **Backdrop:** `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE = 38,
+  DWMSBT_MAINWINDOW = 2)` (Mica; Mica Alt, 4, is meant for tabbed windows),
+  `DWMWA_USE_IMMERSIVE_DARK_MODE` (20) from the skin, round corners (33),
+  `DwmExtendFrameIntoClientArea` with margins -1. The Native skin then has
+  a Mica variant: the canvas is transparent, panels use WinUI's translucent
+  layer fills (`LayerFillColorDefault` #80FFFFFF light, #4C3A3A3A dark) and
+  cards; text, tables and editors stay on opaque fills so text is drawn
+  sharply. Windows draws Mica's solid colour itself when the window is
+  inactive, in battery saver or when transparency is turned off while the
+  app runs.
+- **Title bar** (a `TitleBar` component, only when the frame is ours):
+  one 40 dp row: the app icon, the menu titles (File ... Help, moved up from
+  their own row), "CrossPDA Hub" as the title, empty space to drag, then
+  minimise, maximise / restore and close, each 46 x 40 dp, drawn by us
+  as simple lines (our own drawing, not Windows' icon font); close turns red
+  on hover as on Windows. Icon, menus and buttons take the skin.
+- **Window procedure:** a JNA `Callback` installed with
+  `SetWindowLongPtrW(GWLP_WNDPROC)` on the AWT frame and on Skiko's canvas
+  child window, held in a field for the window's whole life (a collected
+  callback crashes the process) and removed on `WM_NCDESTROY` and on
+  dispose. It runs on AWT's toolkit thread, so it never calls Compose or
+  takes an AWT lock: it reads one immutable geometry object (caption
+  height, drag areas, button rectangles, in physical pixels) that the title
+  bar publishes from its layout, and posts hover and click state back
+  through `SwingUtilities.invokeLater`. Every message it does not handle,
+  and any exception, goes to the previous procedure (`CallWindowProcW`).
+- **Messages handled:** `WM_NCCALCSIZE` removes the caption and keeps the
+  other borders; when maximised it adds the frame thickness at the window's
+  DPI (`GetDpiForWindow`, `GetSystemMetricsForDpi(SM_CYFRAME)` +
+  `SM_CXPADDEDBORDER`) so nothing is cut off, and leaves a 1 px gap when
+  the taskbar hides itself. `WM_NCHITTEST`: the top 4-8 px (DPI-scaled) are
+  `HTTOP` (with `HTTOPLEFT` / `HTTOPRIGHT` at the corners) unless maximised;
+  the drag area and title are `HTCAPTION` (so Windows itself drags,
+  double-click maximises and restores, and dragging to the screen edge
+  snaps); the maximise button is `HTMAXBUTTON` (Snap Layouts on hover);
+  everything else, including the icon, menus, minimise and close, is
+  `HTCLIENT` (Compose handles them); the canvas child answers
+  `HTTRANSPARENT` wherever the frame must decide. `WM_NCLBUTTONDOWN` /
+  `UP` and `WM_NCMOUSEMOVE` / `WM_NCMOUSELEAVE` on `HTMAXBUTTON` are
+  handled by us (hover, pressed, maximise or restore on release) and not
+  passed on, so Windows does not draw its old buttons.
+  `WM_NCRBUTTONUP` on the caption and Alt+Space open the system menu
+  (`GetSystemMenu`, `TrackPopupMenu`, then `WM_SYSCOMMAND`). After
+  `WM_DPICHANGED` a maximised window gets its size again, as FlatLaf does.
+- **DPI and monitors:** geometry is published in physical pixels from the
+  window's current scale and again whenever it changes (moving to a monitor
+  with another scale). Moving between monitors is an owner check because of
+  compose-fluent-ui issue #134.
+- **Not done:** full screen, a back button, tabs in the title bar,
+  Windows 10 support for the custom frame.
+
 ## Risks / Trade-offs
 
 - [The store lock on the device touches every store call] → spike first
@@ -682,6 +871,24 @@ icon. No Palm names, artwork, icons or trade dress.
 - Flash on `x4pro`: estimated 2-4 KB for Wait for computer and 8-14 KB for
   automatic sync (worker loop, triggers, store lock, settings, warnings,
   strings), so 10-18 KB of the 95,410 B left; measured per task.
+- [Native skin: Windows' accent registry values are not a documented API]
+  → read defensively, fixed blue on any failure, re-read on activation.
+- [Native skin: JNA native calls can crash the process] → few calls,
+  each version-checked and wrapped; the file dialog falls back to
+  `AwtFileChooser`; the window frame falls back to the normal frame.
+- [Whole-window Mica: our own window procedure on AWT's frame] → follows
+  two working projects (compose-fluent-ui, FlatLaf); the callback is kept
+  alive, never calls Compose and passes on anything unexpected; the
+  `mica-starting` marker turns the frame off after a start that crashed
+  before drawing; `native.mica: false` in `options.json` turns it off by
+  hand; built last (14.8-14.10), so the rest of the skin ships without it.
+- [Whole-window Mica: rendering flags] → `sun.java2d.d3d=false` and
+  `compose.interop.blending` are set only when the frame is used; the
+  layer's transparency is checked after the window is shown.
+- [Whole-window Mica: second monitor, DPI changes] → owner checks with two
+  monitors at different scales (14.11).
+- [Fluent components break the hub's UI tests] → test tags and semantics
+  stay; `FrameTest` and `ComponentsTest` run in both styles.
 
 ## Migration Plan
 
@@ -700,3 +907,5 @@ icon. No Palm names, artwork, icons or trade dress.
   1.2 against the mock-up; they do not change the structure.
 - The battery figure the "Plugged in + on battery" warning quotes: measured
   in task 12.1.
+- Native skin (D17): whether to switch to compose-fluent-ui once its 0.2.0
+  is released.

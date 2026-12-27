@@ -35,6 +35,11 @@ rewriting screens.
   arrangement only a layout. Built-in Light and Dark skins, plus user skin
   files that change the look (colours, fonts, sizes, icons) without a
   rebuild.
+- **Native skin on Windows** (owner, 2026-12-27): a built-in skin, the
+  default on Windows, with Segoe UI, the Windows accent colour and light or
+  dark setting, Windows 11-style controls, scrollbars and menus (keyboard
+  access too), Mica behind the whole window on Windows 11 with the app's own
+  title bar (Snap Layouts kept), and Windows' modern file dialogs. The other skins stay selectable (design D17).
 - **Sync page with a sync log** (the last 100 syncs, their results and the
   conflict notes they made).
 - **Desktop "Sync now" to a waiting device.** On the device, Sync > Wait for
