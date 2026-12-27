@@ -107,17 +107,52 @@ needs `MAJOR.MINOR.BUILD`, MAJOR and MINOR at most 255).
   - On a Windows PC, with no JDK or WiX installed: run
     `powershell -ExecutionPolicy Bypass -File hub\package-windows.ps1`
     (also from a `\\wsl.localhost\...` path; it copies the sources out first).
-    It downloads a portable Temurin JDK 17.0.21.1+2 and WiX 3.14.1 into
-    `%TEMP%\crosspda-hub-build` (or `-ToolsDir <folder>`), checks their
-    SHA-256, builds, and prints the MSI path. Nothing is installed; delete
-    that folder afterwards.
+    It downloads a portable Temurin JDK 17.0.21.1+2, WiX 3.14.1 and Inno
+    Setup 6.7.4 into `%TEMP%\crosspda-hub-build` (or `-ToolsDir <folder>`),
+    checks their SHA-256, builds the MSI and then `CrossPDA Hub Setup.exe`,
+    and prints both paths. Nothing is installed; delete that folder
+    afterwards.
 
-The pinned SHA-256 values (in `package-windows.ps1` and the CI job):
+**CrossPDA Hub Setup.exe** (`packaging/windows/setup.iss`, Inno Setup) is
+the file to give people. It carries the MSI and runs it; the MSI stays the
+installed program (Settings > Apps), and Setup.exe leaves no uninstall entry
+of its own. It needs no administrator rights.
+
+- No copy installed: it starts the MSI's own wizard straight away.
+- A copy installed (found by the MSI UpgradeCode through
+  `MsiEnumRelatedProducts`): it asks **Keep my data** (default) or **Remove
+  my data too**, then:
+  1. asks the user to close CrossPDA Hub if it is open (the process, or a
+     locked `hub.lock`);
+  2. Remove only: copies `%APPDATA%\CrossPDA` to
+     `Documents\CrossPDA backup YYYY-MM-DD HHMM` and checks that every copied
+     file exists in the backup with its original size. Junctions and symbolic
+     links are not followed or copied (they are listed at the end). If the
+     backup fails, Setup stops with nothing changed;
+  3. removes the old copy quietly (`msiexec /x {ProductCode} /qn`, log in
+     `%TEMP%\CrossPDA Hub uninstall.log`), and stops if that fails, with the
+     data untouched;
+  4. Remove only: deletes the data folder.
+- Then it runs the new MSI with its normal wizard, so the install folder can
+  still be chosen.
+
+Plain MSI upgrades still work as before: the MSI on its own never touches
+`%APPDATA%\CrossPDA`.
+
+Inno Setup comes from its own signed installer, run with `/PORTABLE=1
+/CURRENTUSER /VERYSILENT`. Inno Setup's `setup.iss` (tag `is-6_7_4` in
+`jrsoftware/issrc`) sets `Uninstallable=not PortableCheck` and has no
+`[Registry]` section, and portable mode skips its shortcuts and the `.iss`
+file association; so it only unpacks files into the tools folder (its log,
+`innosetup-unpack.log`, shows no registry or uninstall step).
+
+The pinned SHA-256 values (in `package-windows.ps1`; JDK and WiX also in the CI job):
 
 | File | SHA-256 | Checked against |
 | --- | --- | --- |
 | `OpenJDK17U-jdk_x64_windows_hotspot_17.0.21.1_2.zip` | `eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87` | Adoptium's `.sha256.txt` next to the zip, and the GitHub release asset digest |
 | `wix314-binaries.zip` (release `wix3141rtm`) | `6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31` | WiX publishes no checksum for this zip: its 220 files are byte-identical to `tools/` in the NuGet package `WiX` 3.14.1, whose SHA-512 matches the nuget.org catalog |
+| `innosetup-6.7.4.exe` (release `is-6_7_4`) | `a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c` | The GitHub release asset digest, and the `file-hash` in `innosetup-6.7.4.exe.issig` from files.jrsoftware.org (signature in it not checked); Authenticode signature valid, publisher Pyrsys B.V. |
 
 With `WIX_PATH` set, the Compose plugin uses that WiX instead of downloading
 its own (WiX 3.11.2, unchecked, without the 3.14.1 security fixes).

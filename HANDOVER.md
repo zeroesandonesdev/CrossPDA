@@ -1449,8 +1449,23 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   upgrade ID fixed in `build.gradle.kts` (never change it); raise
   `hub.version` in `hub/gradle.properties` for each release. Unsigned:
   SmartScreen asks once (More info, Run anyway).
-- Not checked yet: the script and the MSI on Windows (owner), the CI hub
-  jobs (Actions are off on the fork), anything on the X4 Pro.
+- Setup.exe (2026-12-27, owner choice): `hub/package-windows.ps1` also
+  fetches Inno Setup 6.7.4 (pinned SHA-256, unpacked with its own
+  `/PORTABLE=1`, so nothing is installed) and builds `CrossPDA Hub
+  Setup.exe` from `hub/packaging/windows/setup.iss` next to the MSI. It
+  wraps the MSI (the MSI stays the installed program; Setup leaves no
+  uninstall entry, no admin rights). If a copy is installed (found by
+  UpgradeCode via `MsiEnumRelatedProducts`) it asks Keep my data (default)
+  or Remove my data too. Order: the app must be closed; Remove backs up
+  `%APPDATA%\CrossPDA` to `Documents\CrossPDA backup <date time>` and checks
+  each file's size; quiet uninstall; Remove deletes the data folder; then
+  the MSI's own wizard. A failed backup or uninstall leaves the data
+  untouched. In the `[Code]` section no line may start with `#` or `[`
+  (ISPP reads them). Copies of both files built 2026-12-27 are in the
+  owner's Documents; the CI `hub-windows` job still builds only the MSI.
+- Not checked yet: the Setup.exe and the MSI on Windows (owner: fresh PC,
+  Keep, Remove, Remove with the app open, cancelled MSI), the CI hub jobs
+  (Actions are off on the fork), anything on the X4 Pro.
 
 ### PC sync test (owner's steps, emulator + hub, 2026-12-25)
 

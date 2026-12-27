@@ -2,6 +2,14 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-27 (loose ends and Windows Setup.exe)
+
+- Pushed 7efaa7e5: typed contact fields, record titles and event locations no longer overwrite a value a sync changed meanwhile (`pim::ui::typedFieldSave`, with a message); the hub logs a Sync now as Sync now even when the automatic Go was already out; CalendarTest closes models before deleting its folder. Four firmware-handoff reviews, no bugs. x4pro 6,282,610 B (+1,708), default unchanged.
+- Rebuilt the Windows MSI from the current code, then built `CrossPDA Hub Setup.exe` (Inno Setup wrapping the MSI): when it finds an installed copy it asks Keep my data or Remove my data too, backs up and verifies before removing anything. Two independent reviews; the first caught an unreadable folder passing as a backup, the second a Back-then-Keep path that could still delete. Both installers are in the owner's Documents.
+
+**Decisions:** Owner chose fixing loose ends, then a Setup.exe with a keep/remove choice (over a silent upgrade or MSI-only dialogs) and archiving hub-desktop-redesign after their device tests. The data folder holds the desktop's whole organiser copy and pairings, so Remove always backs up first; the backup stays in Documents (named in the finished message, which warns it holds pairing data). Inno Setup 6.7.4 is unpacked portable, so nothing is installed on the owner's PC.
+**Open:** the owner runs the Setup.exe (five cases in HANDOVER "Packaging"); typed birthday and anniversary dates are still not guarded; device tests 13.2 and battery figures 12.1; then archive hub-desktop-redesign.
+
 ## 2026-12-27 (hub-desktop-redesign: group 11, automatic sync)
 
 - Pushed 11.1 store-lock spike (0329f97c), 11.2 background sync on the device (1ea2afa5), 11.3 Settings > Sync > Automatic sync (aaf3c55f) and 11.4 desktop Sync automatically (eda9e0cc). Every buildable task in the change is done; 12.1 and 13.1-13.2 are the owner's.

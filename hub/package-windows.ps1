@@ -1,12 +1,14 @@
 <#
 .SYNOPSIS
-  Builds the CrossPDA Hub Windows installer (MSI) on this PC.
+  Builds the CrossPDA Hub Windows installers (MSI and Setup.exe) on this PC.
 
 .DESCRIPTION
-  Downloads a portable JDK 17 (Temurin) and the WiX 3.14.1 tools into one
-  folder, checks their SHA-256 before use, and runs Gradle's packageMsi.
-  Nothing is installed and no administrator rights are needed: delete the
-  tools folder to remove everything (JDK, WiX, Gradle cache, build copy).
+  Downloads a portable JDK 17 (Temurin), the WiX 3.14.1 tools and Inno Setup
+  6.7.4 into one folder, checks their SHA-256 before use, runs Gradle's
+  packageMsi, then wraps the MSI in "CrossPDA Hub Setup.exe"
+  (packaging\windows\setup.iss). Nothing is installed and no administrator
+  rights are needed: delete the tools folder to remove everything (JDK, WiX,
+  Inno Setup, Gradle cache, build copy).
 
   Run it from PowerShell, also straight from the WSL folder:
     powershell -ExecutionPolicy Bypass -File \\wsl.localhost\<distro>\home\<you>\CrossPDA\hub\package-windows.ps1
@@ -40,23 +42,57 @@ $Wix = @{
     File   = 'wix314-binaries.zip'
     Dir    = 'wix'
 }
+# Inno Setup's own signed installer. Run with /PORTABLE=1 it only unpacks
+# Inno Setup into a folder: its setup.iss then sets Uninstallable=no, and it
+# has no [Registry] entries, so no uninstall entry, Start menu folder or file
+# association is made (see hub/README.md, "Packaging").
+$Inno = @{
+    Url    = 'https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-6.7.4.exe'
+    Sha256 = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+    File   = 'innosetup-6.7.4.exe'
+    Dir    = 'innosetup-6.7.4'
+}
 
-function Get-Tool($tool) {
-    $zip = Join-Path $ToolsDir $tool.File
-    $dest = Join-Path $ToolsDir $tool.Dir
-    if (Test-Path (Join-Path $dest '.verified')) { return $dest }
-    if (-not (Test-Path $zip)) {
+# Downloads a tool once and checks its SHA-256; returns the file's path.
+function Get-Download($tool) {
+    $file = Join-Path $ToolsDir $tool.File
+    if (-not (Test-Path $file)) {
         Write-Host "Downloading $($tool.File)"
-        Invoke-WebRequest -Uri $tool.Url -OutFile "$zip.part" -UseBasicParsing
-        Move-Item "$zip.part" $zip
+        Invoke-WebRequest -Uri $tool.Url -OutFile "$file.part" -UseBasicParsing
+        Move-Item "$file.part" $file
     }
-    $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
+    $hash = (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant()
     if ($hash -ne $tool.Sha256) {
-        Remove-Item $zip
+        Remove-Item $file
         throw "SHA-256 mismatch for $($tool.File): got $hash, expected $($tool.Sha256). The download was deleted."
     }
+    return $file
+}
+
+function Get-Tool($tool) {
+    $dest = Join-Path $ToolsDir $tool.Dir
+    if (Test-Path (Join-Path $dest '.verified')) { return $dest }
+    $zip = Get-Download $tool
     if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
     Expand-Archive -Path $zip -DestinationPath $dest
+    New-Item -ItemType File (Join-Path $dest '.verified') | Out-Null
+    return $dest
+}
+
+function Get-InnoSetup($tool) {
+    $dest = Join-Path $ToolsDir $tool.Dir
+    if (Test-Path (Join-Path $dest '.verified')) { return $dest }
+    $exe = Get-Download $tool
+    if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+    Write-Host "Unpacking $($tool.File) (portable mode, nothing is installed)"
+    $log = Join-Path $ToolsDir 'innosetup-unpack.log'
+    # /CURRENTUSER: no administrator prompt. /PORTABLE=1: no uninstall entry,
+    # no shortcuts, no file association.
+    $p = Start-Process -FilePath $exe -Wait -PassThru -ArgumentList @(
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CURRENTUSER', '/PORTABLE=1',
+        '/NOICONS', "/DIR=`"$dest`"", "/LOG=`"$log`"")
+    if ($p.ExitCode -ne 0) { throw "Unpacking Inno Setup failed ($($p.ExitCode)); see $log" }
+    if (-not (Test-Path (Join-Path $dest 'ISCC.exe'))) { throw "No ISCC.exe under $dest" }
     New-Item -ItemType File (Join-Path $dest '.verified') | Out-Null
     return $dest
 }
@@ -64,6 +100,7 @@ function Get-Tool($tool) {
 New-Item -ItemType Directory -Force $ToolsDir | Out-Null
 $jdkRoot = Get-Tool $Jdk
 $wixDir = Get-Tool $Wix
+$innoDir = Get-InnoSetup $Inno
 # The JDK zip holds one folder (jdk-17.0.21.1+2).
 $javaHome = (Get-ChildItem -Directory $jdkRoot | Select-Object -First 1).FullName
 if (-not (Test-Path (Join-Path $javaHome 'bin\java.exe'))) { throw "No java.exe under $jdkRoot" }
@@ -99,5 +136,15 @@ try {
 
 $msi = Get-ChildItem (Join-Path $hubDir 'desktop\build\compose\binaries\main\msi\*.msi') | Select-Object -First 1
 if (-not $msi) { throw 'Gradle finished but no MSI was found' }
+
+# Setup.exe: the MSI plus the keep-or-remove-data choice for an installed copy.
+$version = (Select-String -Path (Join-Path $hubDir 'gradle.properties') -Pattern '^hub\.version=(.+)$').Matches[0].Groups[1].Value.Trim()
+$setupDir = Join-Path $hubDir 'desktop\build\compose\binaries\main\setup'
+& (Join-Path $innoDir 'ISCC.exe') /Qp "/DAppVersion=$version" "/DMsiPath=$($msi.FullName)" "/O$setupDir" (Join-Path $hubDir 'packaging\windows\setup.iss')
+if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed ($LASTEXITCODE)" }
+$setup = Join-Path $setupDir 'CrossPDA Hub Setup.exe'
+if (-not (Test-Path $setup)) { throw 'Inno Setup finished but no Setup.exe was found' }
+
 Write-Host ''
-Write-Host "MSI: $($msi.FullName)"
+Write-Host "MSI:       $($msi.FullName)"
+Write-Host "Setup.exe: $setup"
