@@ -936,11 +936,13 @@ building anything; they hold the agreed decisions and the reasons for them.**
 - `openspec/changes/hub-sync/`: **step 3, requirements only.** Desktop app,
   sync protocol between copies, plugin host, Share to CrossPDA (specs
   `pim-sync`, `hub-app`, `hub-plugins`, `share-to-crosspda`).
-- `openspec/changes/hub-desktop-redesign/`: **in progress (2026-12-26).**
-  Palm Desktop-style layout for the desktop app, desktop Sync now to a
-  waiting device, and automatic sync (specs `hub-app`, `pim-sync`; design
-  D1-D16). Groups 1-10 done; group 11 (automatic sync) next. See "Hub
-  desktop app" below and each task's "As built" notes.
+- `openspec/changes/hub-desktop-redesign/`: **built; owner checks left
+  (2026-12-27).** Palm Desktop-style layout for the desktop app, desktop
+  Sync now to a waiting device, and automatic sync on both sides (specs
+  `hub-app`, `pim-sync`; design D1-D16). Groups 1-11 done; left are 12.1
+  (battery figures) and 13.1-13.2 (owner reviews and X4 Pro tests). See
+  "Hub desktop app", "Automatic sync" below and each task's "As built"
+  notes.
 - `openspec/changes/joplin-plugin/`: **step 4, requirements only** (spec
   `joplin-sync`).
 - `openspec/changes/android-hub/`: **step 5, requirements only** (specs
@@ -1284,6 +1286,32 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
     "TLS ... internal heap X free, largest Y", the job's "lowest heap" and
     "stack N unused" across cycles; they should stay flat.
 
+**F. Automatic sync (`hub-desktop-redesign` 11.2-11.4, task 13.2)**
+31. Settings > Sync > Automatic sync: each mode but Off warns first; Cancel
+    keeps the old mode. The Sync screen's Automatic sync row shows the mode.
+32. When plugged in, on USB with the desktop app running: a desktop edit
+    reaches the device about 5 s later with no button pressed; a device
+    edit reaches the desktop about 5 s after saving. Unplug: the connection
+    ends within about 10 s (USB debounce).
+33. Leave it plugged in past full charge (charging stops near 100%): live
+    sync should stay on (full-charge latch); log the serial lines for USB
+    and the charge state. Unplug at 100%: it should stop once the
+    percentage drops.
+34. Plugged in + battery, 15 min, on battery: one sync per interval while
+    awake, one about 5 s after an edit (at most once a minute), one after
+    waking if the last sync is an interval old.
+35. Open a book: the live connection stops at once; close it: it comes
+    back. Open USB Drive, the web server or the OPDS catalog during a live
+    sync: the sync stops before they start (serial "Background ... stop").
+36. Open a note on the device, edit the same note on the desktop and let it
+    sync, then Edit and save on the device: both texts are kept (the typed
+    one as a new note, with a message).
+37. Serial "longest store step N ms" for a first sync and for a ~1 MB item
+    (the "Syncing a large item..." strip line should show); internal heap
+    ("lowest heap") while live on the heaviest organiser screen.
+38. Battery use per mode for task 12.1 (Plugged in + battery at 15/30/60
+    min, Always live over a day).
+
 ## Device sync store (`lib/PimStore`, hub-sync group 2, 2026-12-25)
 
 - **Field stamps** (tag 65520, `PimSync.h`, `PimStamps.cpp`): every item and
@@ -1396,6 +1424,11 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
     chooses Sync > Wait for computer; the hub holds that connection without
     the store; Sync now (toolbar, F9, Sync menu) sends Go to waiting devices
     one at a time. Private items need the PIN as before.
+  - Sync automatically (Tools > Options > Sync, on by default): about 5 s
+    after the last change saved on the desktop, Go goes to every waiting
+    device (`AutoSyncGo`); the sync log marks these "Automatic". Changes a
+    sync merges never trigger it. The headless hub runs it too (a file
+    named `auto-off` in its folder turns it off).
 - **Threading rules (break these and the UI freezes or loses data):** store
   reads and edits run on `AppModel`'s worker; edits as
   `synchronized(storeLock) { sync.edit { ... } }` (sessions take storeLock
@@ -1607,14 +1640,12 @@ folder adds a note, a file `go` sends Sync now. Checked this way on
    check; the device tests 11.2-11.3; later groups 12-14. Open owner question: an
    item that Restore from backup deletes after another copy edited it gets
    no conflict note on either side.
-3c. `hub-desktop-redesign` (2026-12-26): groups 1-10 pushed (plan 9f1bee58,
-   last b53f5d04). Next group 11, automatic sync: 11.1 is a spike on a store
-   lock shared by the loop task and the sync worker, which stops for an
-   owner decision if a step blocks the screen noticeably; 11.2 should first
-   move the wait/session/reconnect cycle into `lib/PimSync` (one loop for
-   the firmware, the e2e device and the background worker) and move the
-   after-session reload out of `SyncScreen::pollJob`. Then 12 (battery
-   figures, owner) and 13 (owner checks, device checklist section E).
+3c. `hub-desktop-redesign`: everything buildable is pushed (plan 9f1bee58;
+   groups 1-10 to b53f5d04; 11.1 0329f97c, 11.2 1ea2afa5, 11.3 aaf3c55f,
+   11.4 eda9e0cc, 2026-12-27). Left, all owner: 12.1 battery figures (they
+   go into the Settings > Sync warnings; recheck Always live's "about a
+   day"), 13.1 skin and screen review on Windows, 13.2 X4 Pro tests (device
+   checklist sections E and F). Then archive the change.
 4. Release process built (2026-12-24, see "Releases"); not yet run. Left:
    the owner publishes the first release (`crosspda-v0.1.0`), checks the
    Actions run attaches the files, flashes one and tries Check for updates
@@ -1622,14 +1653,31 @@ folder adds a note, a file `go` sends Sync now. Checked this way on
 
 ## Gotchas
 
+- **Automatic sync (2026-12-27):** device modes are stored in settings
+  area 14 (this device only, never synced), set in Settings > Sync or by
+  serial `CMD:PIMAUTOSYNC <0-3> [15|30|60]` (x4pro test-hook builds). The
+  loop task holds a store gate (recursive FreeRTOS mutex, `PimStoreGate.h`)
+  for each loop pass; a background sync takes it per store step, so never
+  call a long blocking wait inside a loop pass, and never take the gate on
+  the render task (order: gate, then RenderLock, then StorageLock).
+  Foreground syncs (Sync now, Pair, Wait for computer) keep the older hold
+  and skip the gate. Any screen that uses Wi-Fi or lends the card must
+  call `pim_sync_job::radioTaken(true)` in `onEnter` and `(false)` in
+  `onExit`. Background sync runs only for a pairing that has synced once.
+  The desktop sends Go about 5 s after its own saved edits (never after
+  merges). The emulator counts as plugged in and has no serial input, so
+  test modes there through Settings > Sync. The wait-cycle hook is named
+  `reach()`, not `connect()`: the emulator `#define`s `connect`. Sizes:
+  x4pro 6,280,902 B (about 76 KB under the 97% limit), default 5,454,925 B.
 - **Wait for computer (2026-12-26):** while the device waits, its Sync
   screen stays in front and other apps are blocked; the store is held only
   during each session (the Sync screen grants it when no popup is open, then
-  reloads `PimService`). Group 11's shared store lock (design D15) is what
-  lifts the blocking. The hub sends Go one device at a time, holds it while
+  reloads `PimService`). Background sync (group 11) runs behind other
+  screens through the store gate instead; moving Wait for computer onto the
+  gate too is a recorded follow-up (design D15). The hub sends Go one device at a time, holds it while
   any session runs, and drops a waiting device that doesn't send Hello
   within 30 s of Go. Sizes after group 10: x4pro 6,266,762 B (about 90 KB
-  under the 97% limit), default 5,454,925 B (unchanged).
+  under the 97% limit at the time), default 5,454,925 B (unchanged).
 - **Desktop UI tests and the first draw:** a value published during the
   window's first composition used to be lost; `Republish.kt` /
   `windowShown()` republishes every value once after the first frame. New
