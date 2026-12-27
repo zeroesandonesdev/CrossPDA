@@ -103,8 +103,9 @@ Third-party libraries beyond Kotlin and Compose (versions in
 `gradle/libs.versions.toml`): BouncyCastle (MIT-style BouncyCastle licence),
 kotlinx.serialization (Apache-2.0) and JNA core 5.19.1 (`net.java.dev.jna:jna`,
 Apache-2.0 or LGPL-2.1+, used under Apache-2.0; 1,950,853 B jar). JNA is used
-only on Windows, for the Native skin's registry reads, and is never loaded on
-Linux.
+only on Windows, for the Native skin's registry reads and the modern file
+dialogs (`ComFileDialog.kt`, falling back to `java.awt.FileDialog` on any
+failure), and is never loaded on Linux.
 
 - **Linux:** `./gradlew :desktop:packageDeb` (needs `dpkg-deb` and `fakeroot`).
 - **Windows:** jpackage can build an MSI only on Windows, with WiX 3.

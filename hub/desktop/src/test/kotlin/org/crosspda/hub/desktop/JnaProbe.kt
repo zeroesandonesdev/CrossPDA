@@ -8,5 +8,6 @@ import org.crosspda.hub.desktop.ui.skin.windows.readSystemLook
 fun main() {
     val look = readSystemLook()
     builtInSkin(SkinChoice.Native, false, look)
+    systemFileChooser(null)
     println("probe done")
 }

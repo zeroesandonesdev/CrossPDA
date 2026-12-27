@@ -89,7 +89,7 @@ private fun hubApplication(folder: File, options: Options, skins: SkinController
             window.addWindowListener(listener)
             onDispose { window.removeWindowListener(listener) }
         }
-        MainWindow(folder, options, skins, files = remember { AwtFileChooser(window) }, onExit = ::exitApplication, onFatal = { message ->
+        MainWindow(folder, options, skins, files = remember { systemFileChooser(window) }, onExit = ::exitApplication, onFatal = { message ->
             JOptionPane.showMessageDialog(null, message, "CrossPDA Hub", JOptionPane.ERROR_MESSAGE)
             exitApplication()
         })

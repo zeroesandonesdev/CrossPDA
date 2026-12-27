@@ -25,12 +25,13 @@ internal object WindowsReader {
     /** Room for the 32-byte palette with some to spare. */
     private const val BUFFER = 64
 
-    private val api: Advapi32 by lazy { Native.load("advapi32", Advapi32::class.java) }
+    /** advapi32, loaded once; null after a failed load, so it isn't tried at every activation. */
+    private val api: Advapi32? by lazy { runCatching { Native.load("advapi32", Advapi32::class.java) }.getOrNull() }
 
     private fun bytes(subKey: String, value: String, flags: Int): ByteArray? {
         val data = ByteArray(BUFFER)
         val size = IntByReference(BUFFER)
-        val rc = api.RegGetValueW(HKCU, WString(subKey), WString(value), flags, null, data, size)
+        val rc = (api ?: return null).RegGetValueW(HKCU, WString(subKey), WString(value), flags, null, data, size)
         return if (rc == ERROR_SUCCESS) data.copyOf(size.value.coerceIn(0, BUFFER)) else null
     }
 

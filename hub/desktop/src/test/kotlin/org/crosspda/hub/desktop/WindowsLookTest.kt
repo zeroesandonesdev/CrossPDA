@@ -213,5 +213,7 @@ class WindowsLookTest {
         assertTrue("org.crosspda.hub.desktop.ui.skin.windows.SystemLook" in out, "the probe ran the reader")
         assertFalse("com.sun.jna" in out, out.lines().filter { "jna" in it }.take(5).joinToString("\n"))
         assertFalse("WindowsReader" in out)
+        assertFalse("ComFileDialog" in out)
+        assertTrue("org.crosspda.hub.desktop.AwtFileChooser" in out, "the probe made the file chooser")
     }
 }
