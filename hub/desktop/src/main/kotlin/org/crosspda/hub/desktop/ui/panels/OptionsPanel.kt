@@ -46,6 +46,7 @@ fun skinLabel(c: SkinChoice): String = when (c) {
     SkinChoice.System -> "Follow the system (light or dark)"
     SkinChoice.Light -> "Light"
     SkinChoice.Dark -> "Dark"
+    SkinChoice.Native -> "Native"
     is SkinChoice.User -> c.folder
 }
 

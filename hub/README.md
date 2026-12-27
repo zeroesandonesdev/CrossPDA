@@ -187,7 +187,9 @@ supported way to move data: restore a backup instead (design D16).
 
 The desktop app's look comes from a skin (hub-desktop-redesign design D4,
 D5). Built in: **System** (Light or Dark, following the computer's setting;
-the default), **Light** and **Dark** (`desktop/.../ui/skin/Skin.kt`). A skin
+the default), **Light**, **Dark** and **Native**, the Windows 11 look
+(light or dark following the computer, Fluent-style controls; design D17)
+(`desktop/.../ui/skin/Skin.kt`). A skin
 changes the look only: colours, text sizes, spacing, corners, the font and
 icons. It never changes which panels a screen shows or where.
 
@@ -209,8 +211,11 @@ from the base:
 }
 ```
 
-- `base`: `light`, `dark` or `system`. `colors` apply on top of it;
-  `darkColors` apply as well whenever the result is dark.
+- `base`: `light`, `dark`, `system` or `native`. `colors` apply on top of it;
+  `darkColors` apply as well whenever the result is dark. `native` follows the
+  computer's light or dark setting, as `system` does.
+- `style`: how controls are drawn, `classic` (square outlines, as Light and
+  Dark) or `fluent` (Windows 11 shapes, as Native). Left out, the base's.
 - Colours are `#RRGGBB` or `#AARRGGBB`. Keys: `background`, `sidebar`,
   `selected`, `text`, `secondary`, `faint`, `divider`, `scrim`, `link`,
   `canvas`, `accent`, `onAccent`, `accentSoft`, `header`, `rail`, `railText`,
@@ -241,7 +246,7 @@ frame with a user skin (the `<store>/skin-starting` mark is still there), the
 next start uses the built-in skin once and says so.
 
 The chosen skin is saved in `options.json` as `"skin": "system"`, `"light"`,
-`"dark"` or `"user:<folder>"`; Tools > Options > Skin picks it (redesign task
+`"dark"`, `"native"` or `"user:<folder>"`; Tools > Options > Skin picks it (redesign task
 2.2). One worker owns `options.json` and keeps every other key and value as it
 was. If the file exists but isn't a valid JSON object or is over 64 KB, the
 app leaves it alone, says so and saves nothing until it is fixed or removed.

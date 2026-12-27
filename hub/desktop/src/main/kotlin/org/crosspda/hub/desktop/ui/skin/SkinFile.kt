@@ -15,12 +15,14 @@ import kotlinx.serialization.json.doubleOrNull
 /** Most bytes read from a skin.json. */
 const val SKIN_JSON_LIMIT = 64 * 1024
 
-enum class SkinBase { Light, Dark, System }
+enum class SkinBase { Light, Dark, System, Native }
 
 /** A parsed skin.json. */
 data class SkinSpec(
     val displayName: String?,
     val base: SkinBase,
+    /** How controls are drawn; null keeps the base's. */
+    val style: SkinStyle?,
     val colors: Map<String, Color>,
     val darkColors: Map<String, Color>,
     val text: Map<String, Float>,
@@ -86,7 +88,17 @@ fun parseSkinJson(text: String): SkinSpec {
         null, "light" -> SkinBase.Light
         "dark" -> SkinBase.Dark
         "system" -> SkinBase.System
-        else -> SkinBase.Light.also { warnings += "base \"$b\" is not light, dark or system; using light" }
+        "native" -> SkinBase.Native
+        else -> SkinBase.Light.also { warnings += "base \"$b\" is not light, dark, system or native; using light" }
+    }
+
+    val style = when (val v = root["style"]) {
+        null -> null
+        else -> when ((v as? JsonPrimitive)?.takeIf { it.isString }?.content) {
+            "classic" -> SkinStyle.Classic
+            "fluent" -> SkinStyle.Fluent
+            else -> null.also { warnings += "style $v is not classic or fluent; using the base's" }
+        }
     }
 
     fun colors(key: String): Map<String, Color> {
@@ -124,12 +136,13 @@ fun parseSkinJson(text: String): SkinSpec {
     val font = str("font")?.let { f ->
         if (isPlainFileName(f) && FONT_FILE.matches(f)) f else null.also { warnings += "font \"$f\" must be a .ttf or .otf file in the skin's folder" }
     }
-    val known = setOf("name", "base", "colors", "darkColors", "text", "metrics", "font")
+    val known = setOf("name", "base", "style", "colors", "darkColors", "text", "metrics", "font")
     for (k in root.keys) if (k !in known) warnings += "\"$k\" is not something a skin can set"
 
     return SkinSpec(
         displayName = str("name")?.take(40)?.takeIf { it.isNotBlank() },
         base = base,
+        style = style,
         colors = colors("colors"),
         darkColors = colors("darkColors"),
         text = numbers("text", TEXT_KEYS.associateWith { TEXT_RANGE }),
@@ -170,13 +183,17 @@ fun resolveSkin(name: String, spec: SkinSpec, systemDark: Boolean, font: FontFam
     val dark = when (spec.base) {
         SkinBase.Light -> false
         SkinBase.Dark -> true
-        SkinBase.System -> systemDark
+        SkinBase.System, SkinBase.Native -> systemDark
     }
-    val base = if (dark) DarkSkin else LightSkin
+    val base = when {
+        spec.base == SkinBase.Native -> if (dark) NativeDarkSkin else NativeLightSkin
+        dark -> DarkSkin
+        else -> LightSkin
+    }
     var colors = base.colors.with(spec.colors)
     if (dark) colors = colors.with(spec.darkColors)
     return base.copy(
         name = name, dark = dark, colors = colors, type = base.type.with(spec.text), metrics = base.metrics.with(spec.metrics),
-        font = font ?: base.font, icons = icons,
+        font = font ?: base.font, icons = icons, style = spec.style ?: base.style,
     )
 }

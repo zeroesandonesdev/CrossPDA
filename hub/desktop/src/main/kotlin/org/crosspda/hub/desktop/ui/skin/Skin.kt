@@ -55,6 +55,12 @@ data class SkinColors(
 /** What a piece of text is; its size and weight come from the skin. */
 enum class TextRole { Caption, Small, Detail, Body, Heading, Title, EditorTitle, Editor, Display }
 
+/**
+ * How components draw their controls. Classic: square outlines (Light, Dark,
+ * System). Fluent: the Windows 11 shapes (Native, design D17).
+ */
+enum class SkinStyle { Classic, Fluent }
+
 /** Text sizes in sp, one per [TextRole]. */
 data class SkinType(
     val caption: Float, val small: Float, val detail: Float, val body: Float,
@@ -102,6 +108,7 @@ data class Skin(
     val metrics: SkinMetrics,
     val font: FontFamily = FontFamily.Default,
     val icons: SkinIcons = SkinIcons.BuiltIn,
+    val style: SkinStyle = SkinStyle.Classic,
 ) {
     /** The text style for [role], in [color] (the text colour by default). */
     fun style(role: TextRole, color: Color = colors.text, bold: Boolean = false): TextStyle = TextStyle(
@@ -139,12 +146,45 @@ val DarkColors = SkinColors(
 val LightSkin = Skin("Light", dark = false, colors = LightColors, type = DefaultType, metrics = DefaultMetrics)
 val DarkSkin = Skin("Dark", dark = true, colors = DarkColors, type = DefaultType, metrics = DefaultMetrics)
 
+// Native (design D17): WinUI's type ramp (Caption 12, Body 14, Body Large 18,
+// Subtitle 20, Title 28), corners (controls 4, overlays 8) and theme colours
+// from microsoft-ui-xaml's Common_themeresources_any.xaml, made opaque over
+// their backgrounds. The accent is Windows' default blue until task 14.3
+// reads the user's.
+
+val NativeType = SkinType(caption = 12f, small = 12f, detail = 14f, body = 14f, heading = 18f, title = 20f, editorTitle = 28f, editor = 14f, display = 40f)
+
+val NativeMetrics = DefaultMetrics.copy(cornerSmall = 4f, cornerLarge = 8f, rowHeight = 32f, iconSize = 16f)
+
+val NativeLightColors = SkinColors(
+    background = Color(0xFFFFFFFF), sidebar = Color(0xFFF9F9F9), selected = Color(0xFFE0EEF9), text = Color(0xFF1B1B1B),
+    secondary = Color(0xFF616161), faint = Color(0xFF6B6B6B), divider = Color(0xFFE5E5E5), scrim = Color(0x4D000000),
+    link = Color(0xFF003E92), canvas = Color(0xFFF3F3F3), accent = Color(0xFF005FB8), onAccent = Color(0xFFFFFFFF),
+    accentSoft = Color(0xFFEBF3FB), header = Color(0xFFF3F3F3), rail = Color(0xFFF3F3F3), railText = Color(0xFF1B1B1B),
+    railSelected = Color(0xFF005FB8), event = Color(0xFFE0EEF9), eventLine = Color(0xFF005FB8), today = Color(0xFFC42B1C),
+    badge = Color(0xFF9D5D00),
+)
+
+val NativeDarkColors = SkinColors(
+    background = Color(0xFF2C2C2C), sidebar = Color(0xFF282828), selected = Color(0xFF26394A), text = Color(0xFFFFFFFF),
+    secondary = Color(0xFFCFCFCF), faint = Color(0xFF9C9C9C), divider = Color(0xFF3D3D3D), scrim = Color(0x4D000000),
+    link = Color(0xFF99EBFF), canvas = Color(0xFF202020), accent = Color(0xFF60CDFF), onAccent = Color(0xFF000000),
+    accentSoft = Color(0xFF233545), header = Color(0xFF202020), rail = Color(0xFF202020), railText = Color(0xFFFFFFFF),
+    railSelected = Color(0xFF60CDFF), event = Color(0xFF26394A), eventLine = Color(0xFF60CDFF), today = Color(0xFFFF99A4),
+    badge = Color(0xFFFCE100),
+)
+
+val NativeLightSkin = Skin("Native", dark = false, colors = NativeLightColors, type = NativeType, metrics = NativeMetrics, style = SkinStyle.Fluent)
+val NativeDarkSkin = Skin("Native", dark = true, colors = NativeDarkColors, type = NativeType, metrics = NativeMetrics, style = SkinStyle.Fluent)
+
 /** Which skin the user chose (Tools > Options > Skin). */
 sealed class SkinChoice {
     /** Light or Dark, following the system setting (the default). */
     data object System : SkinChoice()
     data object Light : SkinChoice()
     data object Dark : SkinChoice()
+    /** The Windows 11 look, light or dark following the system (design D17). */
+    data object Native : SkinChoice()
     /** A skin folder under `<store>/skins/`. */
     data class User(val folder: String) : SkinChoice()
 
@@ -153,6 +193,7 @@ sealed class SkinChoice {
         System -> "system"
         Light -> "light"
         Dark -> "dark"
+        Native -> "native"
         is User -> "user:$folder"
     }
 
@@ -161,6 +202,7 @@ sealed class SkinChoice {
             key == null || key == "system" -> System
             key == "light" -> Light
             key == "dark" -> Dark
+            key == "native" -> Native
             key.startsWith("user:") && isSkinFolderName(key.removePrefix("user:")) -> User(key.removePrefix("user:"))
             else -> System
         }
@@ -171,6 +213,7 @@ sealed class SkinChoice {
 fun builtInSkin(choice: SkinChoice, dark: Boolean): Skin = when (choice) {
     SkinChoice.Light -> LightSkin
     SkinChoice.Dark -> DarkSkin
+    SkinChoice.Native -> if (dark) NativeDarkSkin else NativeLightSkin
     else -> if (dark) DarkSkin else LightSkin
 }
 

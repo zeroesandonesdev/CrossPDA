@@ -41,6 +41,11 @@ import org.crosspda.hub.desktop.ui.skin.Skin
 import org.crosspda.hub.desktop.ui.skin.SkinBase
 import org.crosspda.hub.desktop.ui.skin.SkinChoice
 import org.crosspda.hub.desktop.ui.skin.SkinController
+import org.crosspda.hub.desktop.ui.skin.SkinStyle
+import org.crosspda.hub.desktop.ui.skin.NativeDarkSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightColors
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeType
 import org.crosspda.hub.desktop.OPTIONS_LIMIT
 import org.crosspda.hub.desktop.Options
 import org.crosspda.hub.desktop.OptionsFile
@@ -174,6 +179,75 @@ class SkinTest {
         for (c in listOf(SkinChoice.System, SkinChoice.Light, SkinChoice.Dark, SkinChoice.User("Sea"))) assertEquals(c, SkinChoice.parse(c.key))
         assertEquals(SkinChoice.System, SkinChoice.parse("user:../x"))
         assertEquals(SkinChoice.System, SkinChoice.parse("nonsense"))
+    }
+
+    @Test
+    fun nativeIsABuiltInSkinFollowingTheSystem() {
+        assertEquals(NativeLightSkin, builtInSkin(SkinChoice.Native, dark = false))
+        assertEquals(NativeDarkSkin, builtInSkin(SkinChoice.Native, dark = true))
+        assertEquals("native", SkinChoice.Native.key)
+        assertEquals(SkinChoice.Native, SkinChoice.parse("native"))
+        assertEquals(SkinStyle.Fluent, NativeLightSkin.style)
+        assertEquals(SkinStyle.Fluent, NativeDarkSkin.style)
+        assertTrue(NativeDarkSkin.dark)
+        // The built-in Light and Dark keep today's drawing.
+        for (s in listOf(LightSkin, DarkSkin)) assertEquals(SkinStyle.Classic, s.style)
+    }
+
+    @Test
+    fun aNativeBaseTakesNativeValuesAndFollowsTheSystem() {
+        val spec = parseSkinJson("""{"base":"native","colors":{"accent":"#112233"}}""")
+        assertEquals(emptyList(), spec.warnings)
+        assertEquals(SkinBase.Native, spec.base)
+        val light = resolveSkin("N", spec, systemDark = false, font = null, icons = SkinIcons.BuiltIn)
+        val dark = resolveSkin("N", spec, systemDark = true, font = null, icons = SkinIcons.BuiltIn)
+        assertEquals(NativeLightColors.copy(accent = Color(0xFF112233)), light.colors)
+        assertEquals(NativeType, light.type)
+        assertEquals(SkinStyle.Fluent, light.style)
+        assertEquals(false, light.dark)
+        assertTrue(dark.dark)
+        assertEquals(NativeDarkSkin.colors.background, dark.colors.background)
+        assertEquals(SkinStyle.Fluent, dark.style)
+    }
+
+    @Test
+    fun aSkinFileCanChooseTheStyle() {
+        val fluentLight = parseSkinJson("""{"base":"light","style":"fluent"}""")
+        assertEquals(emptyList(), fluentLight.warnings)
+        assertEquals(SkinStyle.Fluent, resolveSkin("F", fluentLight, false, null, SkinIcons.BuiltIn).style)
+        val classicNative = parseSkinJson("""{"base":"native","style":"classic"}""")
+        assertEquals(SkinStyle.Classic, resolveSkin("C", classicNative, false, null, SkinIcons.BuiltIn).style)
+        // No style: the base's.
+        assertEquals(SkinStyle.Classic, resolveSkin("L", parseSkinJson("""{"base":"dark"}"""), false, null, SkinIcons.BuiltIn).style)
+    }
+
+    @Test
+    fun anUnknownStyleFallsBackToTheBases() {
+        for (bad in listOf("\"round\"", "3", "{}", "\"Fluent\"")) {
+            val spec = parseSkinJson("""{"base":"native","style":$bad}""")
+            assertNull(spec.style, "style $bad")
+            assertTrue(spec.warnings.any { "style" in it }, "no style warning for $bad: ${spec.warnings}")
+            assertEquals(SkinStyle.Fluent, resolveSkin("N", spec, false, null, SkinIcons.BuiltIn).style)
+        }
+        val light = parseSkinJson("""{"base":"light","style":"round"}""")
+        assertEquals(SkinStyle.Classic, resolveSkin("L", light, false, null, SkinIcons.BuiltIn).style)
+    }
+
+    @Test
+    fun aNativeChoiceIsSavedAndUsed() {
+        val s = store()
+        val skins = controller(s)
+        skins.select(SkinChoice.Native)
+        skins.awaitIdle()
+        assertEquals(SkinChoice.Native, skins.choice)
+        assertNull(skins.loaded)
+        assertEquals(NativeDarkSkin, skins.skin(systemDark = true))
+        assertTrue("\"native\"" in File(s, "options.json").readText())
+        val again = controller(s)
+        again.start()
+        again.awaitIdle()
+        assertEquals(SkinChoice.Native, again.choice)
+        assertEquals(NativeLightSkin, again.skin(systemDark = false))
     }
 
     @Test
