@@ -7,10 +7,15 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <random>
+#include <thread>
 
 #include "MemoryFileSystem.h"
 #include "PimSyncJobLogic.h"
@@ -802,5 +807,283 @@ TEST(SyncSession, CutAtEveryMessageBoundaryResumes) {
     EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*rig.hub.store)) << cut;
     // Each of the hub's records was written on the device once.
     EXPECT_LE(first.received + second.received, hubAtStart.size()) << cut;
+  }
+}
+
+// --- A store lock shared with the loop task (design D15) ---
+
+namespace {
+
+// A host whose store steps take a lock shared with another thread, timing each step.
+struct LockedHost final : SyncHost {
+  Clock& clock;
+  std::mutex& lock;
+  std::function<void()> betweenSteps;  // runs on each progress call (outside any step)
+  int refuseStep = -1;                 // the step (counted from 0) refused, -1 for none
+  uint32_t now = 0;
+  std::chrono::steady_clock::time_point stepStart;
+  double longestStepMs = 0;
+  std::atomic<int> begun{0};  // steps begun, read by the other thread
+  int steps = 0;              // steps ended
+  int afterRefusal = 0;       // steps asked for after the refused one
+  bool refused = false;
+  int depth = 0;
+  bool nested = false;
+  LockedHost(Clock& c, std::mutex& m) : clock(c), lock(m) {}
+  uint32_t millis() override { return now += 10; }
+  int64_t trustedMs() override { return clock.now; }
+  void setTrustedMs(int64_t ms) override { clock.now = ms; }
+  void progress(uint32_t, uint32_t) override {
+    if (betweenSteps) betweenSteps();
+  }
+  bool storeStep(bool begin) override {
+    if (begin) {
+      if (refused) ++afterRefusal;
+      if (begun.load() == refuseStep) {
+        refused = true;
+        begun.fetch_add(1);
+        return false;
+      }
+      nested = nested || depth > 0;
+      ++depth;
+      lock.lock();
+      begun.fetch_add(1);
+      stepStart = std::chrono::steady_clock::now();
+      return true;
+    }
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - stepStart).count();
+    longestStepMs = std::max(longestStepMs, ms);
+    ++steps;
+    --depth;
+    lock.unlock();
+    return true;
+  }
+};
+
+bool holdsTitle(PimStore& store, const char* title) {
+  bool found = false;
+  store.forEachItem([&](const ItemSummary& s) { found = found || s.title == title; });
+  return found;
+}
+
+void retitle(PimStore& store, const RecordId& id, const char* title) {
+  Item item;
+  ASSERT_TRUE(store.getItem(id, item));
+  item.title = title;
+  ASSERT_TRUE(store.saveItem(item));
+}
+
+}  // namespace
+
+// The loop task edits between two batches the device sends. End must not
+// claim that edit (the hub would raise its vector over it and never ask for
+// it); the next session sends it.
+TEST(SyncSession, AnEditBetweenBatchesIsSentByTheNextSession) {
+  Rig rig;
+  for (int i = 0; i < 40; ++i) rig.device.add("Note");  // two batches
+  std::mutex lock;
+  LockedHost host(rig.device.clock, lock);
+  bool edited = false;
+  host.betweenSteps = [&] {
+    if (edited) return;
+    edited = true;
+    const std::lock_guard<std::mutex> g(lock);  // as the loop task would
+    rig.device.add("Typed during the sync");
+  };
+  FakeHub fake(*rig.hub.store, rig.keep, rig.pairingId, rig.hub.clock.now);
+  ASSERT_EQ(runDeviceSession(*rig.device.store, rig.pairing(), rig.address, fake, host).outcome,
+            SyncResult::Outcome::Done);
+  ASSERT_TRUE(edited);
+  EXPECT_FALSE(host.nested);
+  EXPECT_FALSE(holdsTitle(*rig.hub.store, "Typed during the sync"));
+  ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done);
+  EXPECT_TRUE(holdsTitle(*rig.hub.store, "Typed during the sync"));
+  EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*rig.hub.store));
+}
+
+// A listed record edited before its batch is read is not sent in that batch:
+// its new version is above End's vector, and a hub that acked the batch must
+// not raise its vector past the records still to come. The connection drops
+// after that batch; the next session sends the rest and the edit.
+TEST(SyncSession, AListedRecordEditedBeforeItsBatchWaitsForTheNextSession) {
+  Rig rig;
+  std::vector<RecordId> ids;
+  for (int i = 0; i < 80; ++i) ids.push_back(rig.device.add("Note"));  // batches of 32, 32, 16
+  std::mutex lock;
+  LockedHost host(rig.device.clock, lock);
+  bool edited = false;
+  host.betweenSteps = [&] {  // after batch 1
+    if (edited) return;
+    edited = true;
+    const std::lock_guard<std::mutex> g(lock);
+    retitle(*rig.device.store, ids[40], "Edited in batch 2");
+  };
+  FakeHub fake(*rig.hub.store, rig.keep, rig.pairingId, rig.hub.clock.now);
+  fake.cutAfter = 6;  // Hello, Hello, Batch, Ack, Batch, Ack
+  EXPECT_EQ(runDeviceSession(*rig.device.store, rig.pairing(), rig.address, fake, host).outcome,
+            SyncResult::Outcome::Lost);
+  ASSERT_TRUE(edited);
+  EXPECT_FALSE(holdsTitle(*rig.hub.store, "Edited in batch 2"));
+  ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done);
+  EXPECT_TRUE(holdsTitle(*rig.hub.store, "Edited in batch 2"));
+  EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*rig.hub.store));
+}
+
+// An unlisted record (the hub already had it) is edited, then a listed one:
+// sending the listed edit would claim the unlisted one, which is never sent.
+TEST(SyncSession, AnUnlistedEditThenAListedEditAreBothSentNextSession) {
+  Rig rig;
+  const RecordId old = rig.device.add("Synced before");
+  ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done);
+  std::vector<RecordId> ids;
+  for (int i = 0; i < 40; ++i) ids.push_back(rig.device.add("Note"));  // two batches
+  std::mutex lock;
+  LockedHost host(rig.device.clock, lock);
+  bool edited = false;
+  host.betweenSteps = [&] {
+    if (edited) return;
+    edited = true;
+    const std::lock_guard<std::mutex> g(lock);
+    retitle(*rig.device.store, old, "Unlisted edit");
+    retitle(*rig.device.store, ids[35], "Listed edit");
+  };
+  FakeHub fake(*rig.hub.store, rig.keep, rig.pairingId, rig.hub.clock.now);
+  ASSERT_EQ(runDeviceSession(*rig.device.store, rig.pairing(), rig.address, fake, host).outcome,
+            SyncResult::Outcome::Done);
+  ASSERT_TRUE(edited);
+  ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done);
+  EXPECT_TRUE(holdsTitle(*rig.hub.store, "Unlisted edit"));
+  EXPECT_TRUE(holdsTitle(*rig.hub.store, "Listed edit"));
+  EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*rig.hub.store));
+}
+
+// After a reset of the sync identity the records keep their old origins
+// (the device's old copy ID and the hub's), which the new vector doesn't
+// name: a fresh hub must still get every one.
+TEST(SyncSession, AFreshHubGetsEveryRecordAfterAnIdentityReset) {
+  Rig rig;
+  for (int i = 0; i < 40; ++i) rig.device.add("Device note");
+  for (int i = 0; i < 5; ++i) rig.hub.add("Hub note");
+  ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done);
+  ASSERT_TRUE(rig.device.store->resetSyncIdentity());
+  Copy fresh{33};
+  HubKeep keep;
+  keep.device = rig.device.store->copyId();
+  Pairing p;
+  p.id = rig.pairingId;
+  p.peer = fresh.store->copyId();
+  p.name = "New desktop";
+  ASSERT_TRUE(rig.device.store->syncPeers().savePairing(p));
+  FakeHub fake(*fresh.store, keep, rig.pairingId, fresh.clock.now);
+  DevHost host(rig.device.clock);
+  ASSERT_EQ(runDeviceSession(*rig.device.store, rig.device.store->syncPeers().pairings().at(0), rig.address, fake, host)
+                .outcome,
+            SyncResult::Outcome::Done);
+  EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*fresh.store));
+}
+
+// The host refuses a store step mid-session: the session asks for no more,
+// ends Cancelled, and the next session finishes the work.
+TEST(SyncSession, ARefusedStoreStepEndsTheSessionCancelled) {
+  for (const int refuse : {0, 1, 2, 3}) {
+    Rig rig;
+    for (int i = 0; i < 40; ++i) rig.device.add("Note");
+    for (int i = 0; i < 40; ++i) rig.hub.add("Hub note");
+    std::mutex lock;
+    LockedHost host(rig.device.clock, lock);
+    host.refuseStep = refuse;
+    FakeHub fake(*rig.hub.store, rig.keep, rig.pairingId, rig.hub.clock.now);
+    const SyncResult r = runDeviceSession(*rig.device.store, rig.pairing(), rig.address, fake, host);
+    EXPECT_EQ(r.outcome, SyncResult::Outcome::Cancelled) << refuse;
+    EXPECT_EQ(fake.deviceAbort, static_cast<int>(AbortCode::Cancelled)) << refuse;
+    EXPECT_EQ(host.afterRefusal, 0) << refuse;
+    EXPECT_EQ(host.steps, refuse) << refuse;
+    ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done) << refuse;
+    EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*rig.hub.store)) << refuse;
+  }
+}
+
+// A "loop task" thread reads and writes the device store under the lock while
+// a session runs on another thread with ~64 KB batches both ways. Run under
+// -fsanitize=thread to check no store access escapes the steps.
+TEST(SyncSession, ALoopTaskUsingTheStoreDuringASessionKeepsBothCopiesWhole) {
+  Rig rig;
+  for (int i = 0; i < 160; ++i) rig.device.add("Device note", kRoleNote, 1900);  // ~64 KB per 32-entry batch
+  for (int i = 0; i < 160; ++i) rig.hub.add("Hub note", kRoleNote, 1900);
+  std::mutex lock;
+  LockedHost host(rig.device.clock, lock);
+  FakeHub fake(*rig.hub.store, rig.keep, rig.pairingId, rig.hub.clock.now);
+  const Pairing pairing = rig.pairing();
+  std::atomic<bool> finished{false};
+  SyncResult result;
+  std::thread worker([&] {
+    result = runDeviceSession(*rig.device.store, pairing, rig.address, fake, host);
+    finished.store(true);
+  });
+  std::vector<int> readAt;  // steps begun when each read or write ran
+  std::vector<int> writeAt;
+  double longestWaitMs = 0;
+  while (!finished.load()) {
+    const auto asked = std::chrono::steady_clock::now();
+    {
+      const std::lock_guard<std::mutex> g(lock);
+      longestWaitMs = std::max(
+          longestWaitMs, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - asked).count());
+      size_t titles = 0;
+      rig.device.store->forEachItem([&](const ItemSummary& s) { titles += s.title.size(); });
+      EXPECT_GT(titles, 0u);
+      readAt.push_back(host.begun.load());
+      if (readAt.size() % 50 == 0) {
+        Item item;
+        item.title = "Typed while syncing";
+        item.roles = kRoleNote;
+        EXPECT_TRUE(rig.device.store->createItem(item));
+        writeAt.push_back(host.begun.load());
+      }
+    }
+    std::this_thread::yield();
+  }
+  worker.join();
+  ASSERT_EQ(result.outcome, SyncResult::Outcome::Done);
+  EXPECT_FALSE(host.nested);
+  // Only what ran after the first step began and before the last one began
+  // was really in the middle of the session.
+  const int last = host.steps;
+  const auto inside = [&](const std::vector<int>& at) {
+    return std::count_if(at.begin(), at.end(), [&](int b) { return b >= 1 && b < last; });
+  };
+  const auto reads = inside(readAt);
+  const auto writes = inside(writeAt);
+  EXPECT_GT(reads, 0);
+  EXPECT_GT(writes, 0);
+  ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done);  // carries the edits made meanwhile
+  EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*rig.hub.store));
+  std::printf(
+      "[store lock] 64 KB batches: %d steps, longest step %.2f ms, longest loop wait %.2f ms, "
+      "%ld reads and %ld writes mid-session\n",
+      host.steps, host.longestStepMs, longestWaitMs, static_cast<long>(reads), static_cast<long>(writes));
+}
+
+// Times the longest store step for one ~1 MB entry each way, with a store of
+// `fill` other items (applyBatch rebuilds the time index over all items).
+TEST(SyncSession, TimesTheLongestStoreStepForBigEntries) {
+  for (const int fill : {0, 2000}) {
+    Rig rig;
+    for (int i = 0; i < fill; ++i) rig.device.add("Filler", kRoleNote);
+    ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done);  // fillers out of the way
+    rig.hub.add("Big from the hub", kRoleNote, 1000000);
+    rig.device.add("Big from the device", kRoleNote, 1000000);
+    std::mutex lock;
+    LockedHost host(rig.device.clock, lock);
+    FakeHub fake(*rig.hub.store, rig.keep, rig.pairingId, rig.hub.clock.now);
+    fake.batchEntries = 1;
+    const auto start = std::chrono::steady_clock::now();
+    const SyncResult r = runDeviceSession(*rig.device.store, rig.pairing(), rig.address, fake, host);
+    const double totalMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    ASSERT_EQ(r.outcome, SyncResult::Outcome::Done);
+    EXPECT_TRUE(holdsTitle(*rig.device.store, "Big from the hub"));
+    EXPECT_TRUE(holdsTitle(*rig.hub.store, "Big from the device"));
+    std::printf("[store lock] 1 MB entries, %d other items: %d steps, longest step %.2f ms, session %.2f ms\n", fill,
+                host.steps, host.longestStepMs, totalMs);
   }
 }

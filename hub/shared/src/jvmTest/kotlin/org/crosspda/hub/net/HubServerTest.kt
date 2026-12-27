@@ -9,6 +9,7 @@ import org.bouncycastle.tls.crypto.impl.bc.BcTlsCrypto
 import org.crosspda.hub.store.CountingRandom
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.sha256
+import org.crosspda.hub.sync.ABORT_CANCELLED
 import org.crosspda.hub.sync.FakeDevice
 import org.crosspda.hub.sync.FrameReader
 import org.crosspda.hub.sync.Frames
@@ -242,6 +243,33 @@ class HubServerTest {
             got += reader.feed(buf, n).map { Frames.decode(it) }
         }
         return got
+    }
+
+    /** A device that refuses its first store step sends Abort 7 instead of Hello: the session ends, nothing changes. */
+    @Test
+    fun abort7BeforeHelloEndsTheSessionQuietly() {
+        val dev = FakeDevice()
+        pair(hub, dev)
+        server.start()
+        val before = syncedState(hub.store)
+        val key = hub.peers.pairings[dev.pairingId]!!.key
+        val (s, p) = connect(SyncCrypto.pskIdentity(dev.pairingId), SyncCrypto.pskKey(key))
+        p.outputStream.write(Frames.encode(Msg.Abort(ABORT_CANCELLED, "store refused")))
+        p.outputStream.flush()
+        val r = next<HubEvent.SessionDone>().result
+        assertEquals(ABORT_CANCELLED, r.abort)
+        assertTrue(!r.ok)
+        val reader = FrameReader()
+        val buf = ByteArray(1024)
+        val got = ArrayList<Msg>()
+        while (true) {
+            val n = try { p.inputStream.read(buf) } catch (_: IOException) { -1 }
+            if (n < 0) break
+            got += reader.feed(buf, n).map { Frames.decode(it) }
+        }
+        s.close()
+        assertEquals(emptyList(), got, "no answer to an Abort")
+        assertEquals(before, syncedState(hub.store))
     }
 
     @Test

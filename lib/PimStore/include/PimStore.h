@@ -356,6 +356,8 @@ class PimStore {
   // The winning entry of `id` as stored: recordSize() bytes into `dest`.
   uint32_t recordSize(const RecordId& id) const;
   bool readRecord(const RecordId& id, uint8_t* dest);
+  // The winning entry's version and origin; false if `id` isn't held.
+  bool recordVersion(const RecordId& id, uint64_t& version, CopyId& origin) const;
   // True if an entry's time part is more than 24 h past `trustedMs` (0:
   // unknown, never ahead).
   static bool clockAhead(const uint8_t* entries, size_t len, int64_t trustedMs);

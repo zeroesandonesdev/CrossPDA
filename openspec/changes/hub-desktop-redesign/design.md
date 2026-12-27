@@ -418,7 +418,11 @@ connected).
   again.
 - **Background syncs allow edits** (revises hub-sync D12 for these syncs):
   see D15. A sync the user starts on the Sync screen keeps its progress
-  screen and blocks edits as now.
+  screen and blocks edits as now. **Exception (owner, 2026-12-27):** the
+  first sync after pairing (`lastSession == 0`) is always a foreground sync,
+  as today right after pairing: it can compact the whole store (the ID-list
+  deletions) and take several seconds on the card. Background syncs start
+  only after it has completed.
 
 **Why this shape:** the device stays the connecting side (works over every
 path, D13); the cost is chosen by the user knowingly; reading, the device's
@@ -432,17 +436,67 @@ Chosen: **a store lock**. The worker takes it for each step that touches the
 store (building an outgoing batch, applying a received batch, the ID-list
 deletions, saving the vectors) and releases it between steps; the loop task
 takes it for every store call (reads for drawing and saves). An edit or a
-redraw waits at most one step: a batch is at most 64 KB, expected to take
-well under a second on the card (not yet measured on the X4 Pro; task 11.1
-measures it). The one-entry exception (up to 1 MiB, protocol *Timing*) can
-take longer; the spike decides whether such a batch is applied in parts. `holdForSync` stays for the foreground Sync screen.
+redraw waits at most one step.
+
+**Lock point (spike, done).** The session calls `SyncHost::storeStep(true)`
+before each step that reads or writes the store and `storeStep(false)` after
+it; no step spans a network send or receive (`lib/PimSync`, `StoreStep`).
+The hook is **fallible**: if `storeStep(true)` returns false, the session
+touches the store no more and ends Cancelled (an Abort goes to the hub; the
+next session finishes the work). The firmware job only times the steps for
+now (`longest store step` in the job log) and returns true; 11.2 takes the
+lock there.
+
+**What sending must not claim.** Because the store can change between
+steps, the sender takes its send list and its own vector together in one
+step, with each listed record's version and origin, and End carries that
+vector, not the vector at the end. A batch carries only the version chosen
+then: a record whose version or origin changed since is skipped and goes
+next session, and a record removed meanwhile
+(compacted, so the hub already holds it) is skipped. Otherwise an acked
+batch or End would raise the hub's vector past records never sent
+(`docs/pim-sync-protocol.md`, What to send).
+
+**Measured (host, spike run of 2026-12-27; `PimSyncTest`, wall-clock):**
+
+| Case | Steps | Longest store step | Longest loop wait |
+| --- | --- | --- | --- |
+| 160 notes each way, ~64 KB batches, a reader/writer thread under the lock | 16 | 0.47 ms | 0.49 ms |
+| one ~1 MB entry each way, 0 other items | 6 | 4.75 ms | — |
+| one ~1 MB entry each way, 2,000 other items | 6 | 4.87 ms | — |
+
+Under ThreadSanitizer, with the reader thread, no data race was reported.
+
+**Card estimates (not measured; upper bounds until the device's `longest
+store step` log line is read, which is wall-clock and includes
+preemption):** the host time is RAM-only; on the device a step's time is
+dominated by card writes and syncs.
+- Receiving a 64 KB batch: one append of up to 64 KB plus the vector and
+  pairing saves, so 2-3 card syncs at 5-30 ms each, plus 64 KB at 1-2 MB/s,
+  plus 5-15 ms CPU: **about 50-170 ms**.
+- Reading a 64 KB batch to send: up to 32 reads by ID: **about 50-120 ms**.
+- Receiving a ~1 MiB entry: **about 0.6-1.2 s**; sending one: **about
+  0.3-0.5 s**.
+- The first-session ID-list deletions compact the whole log: seconds; this
+  is why the first sync after pairing stays in the foreground (D14).
+
+**Owner decisions (2026-12-27):** a rare pause of about 1 s for a ~1 MB item
+is accepted, with no chunked writes; the screen shows a short "Syncing a
+large item…" line while such a step runs (11.2). The first sync after
+pairing stays a foreground sync (D14).
 
 **Rejected:** queuing device edits until the session ends, as the desktop
 does (the loop task still reads the store while the worker writes it:
 drawing would race the index updates); a copy of the store for drawing
-(RAM). **Risk:** this is the riskiest piece of the change (every loop-task
-store call site); task 11.1 is a spike that adds the lock, measures the
-waits, and stops for a decision if a step blocks the screen noticeably.
+(RAM); applying a large entry in parts (more format and recovery code for a
+rare case; the owner accepted the pause). **Risk:** this is the riskiest
+piece of the change: 137 `PIM_SERVICE.store()` uses in 28 screen files, 16
+in `PimService.cpp`, and `PimStore&` passed in 22 files, all on the loop
+task. No screen keeps a store pointer, and a grep of the render paths
+(`render()`, `renderUi()`, `renderOverlay()`, `buildFrame()` and every
+`buildContent()`) found no store reads: they draw from rows loaded on the
+loop task. They do read `PIM_SERVICE.settings()` and `refreshPolicy()`,
+which are memory copies changed only on the loop task.
 
 ### D16. Branding
 

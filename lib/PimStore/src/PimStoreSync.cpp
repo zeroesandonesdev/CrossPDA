@@ -55,6 +55,14 @@ uint32_t PimStore::recordSize(const RecordId& id) const {
   return slot == nullptr ? 0 : slot->size;
 }
 
+bool PimStore::recordVersion(const RecordId& id, uint64_t& version, CopyId& origin) const {
+  const LogSlot* slot = log.find(id);
+  if (slot == nullptr) return false;
+  version = slot->version;
+  origin = slot->origin;
+  return true;
+}
+
 bool PimStore::readRecord(const RecordId& id, uint8_t* dest) {
   const LogSlot* slot = log.find(id);
   return slot != nullptr && log.readRaw(*slot, dest);

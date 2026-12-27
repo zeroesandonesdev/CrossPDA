@@ -40,6 +40,33 @@ class SyncHost {
   virtual int pairChoice() { return 0; }
   // True while the session writes the store, so a sleep can wait for it.
   virtual void storeWriting(bool writing) { (void)writing; }
+  // True before each step that reads or writes the store, false after it; no
+  // step spans a network send or receive. A background sync locks the store
+  // here. Returning false from `begin` refuses the step: nothing is locked,
+  // the session touches the store no more and ends Cancelled.
+  virtual bool storeStep(bool begin) {
+    (void)begin;
+    return true;
+  }
+};
+
+// One store step for SyncHost::storeStep while in scope; check ok() first.
+class StoreStep {
+ public:
+  explicit StoreStep(SyncHost& h) : host(h), held(h.storeStep(true)) {}
+  ~StoreStep() { release(); }
+  bool ok() const { return held; }
+  // Ends the step early (before the scope ends).
+  void release() {
+    if (held) host.storeStep(false);
+    held = false;
+  }
+  StoreStep(const StoreStep&) = delete;
+  StoreStep& operator=(const StoreStep&) = delete;
+
+ private:
+  SyncHost& host;
+  bool held;
 };
 
 // Marks a store write for SyncHost::storeWriting while in scope.

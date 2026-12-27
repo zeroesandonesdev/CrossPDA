@@ -340,10 +340,11 @@ After the TLS handshake:
    its clock if needed ([Clocks](#clocks)).
 4. **Device → hub: changes.** Batches of the records the hub lacks
    ([What to send](#what-to-send)), each answered by **Ack** before the next is
-   sent. Then **End** with the device's vector.
+   sent. Then **End** with the device's vector as it was when it chose what to
+   send ([End and Done](#end-and-done-the-vectors)).
 5. **Hub → device: changes.** Batches of the records the device lacks, merge
    results included, each answered by **Ack**. Then **End** with the hub's
-   vector.
+   vector as it was when it chose what to send.
 6. **Hub → device: IdList** chunks, only when needed
    ([First session of a pairing](#first-session-of-a-pairing)).
 7. **Hub → Done** with the counts. **Device → Done.** The device then closes
@@ -389,6 +390,17 @@ entry for that entry's origin. The receiver's vector comes from its Hello.
   (design D11; layout in task 1.3).
 - The device collects the IDs to send first (from its index) and then reads
   each record from the card by ID, so nothing depends on log positions.
+- **Nothing newer than the chosen moment** (*decided here*, design D15): the
+  list, each listed record's version and origin, and the sender's vector are
+  taken together, in one store step. A batch carries only the version chosen
+  then: a record whose version or origin changed after the list was chosen (a
+  background sync lets the device edit meanwhile) is left for the next
+  session, and a record removed meanwhile is skipped. (Comparing with the
+  vector instead would wrongly skip records whose origin the vector doesn't
+  name, for example after a reset of the sync identity.) Otherwise an
+  acked batch or End could raise the receiver's vector past records that
+  were never sent. Both sides follow this; the hub queues edits during a
+  session, so on the hub nothing changes meanwhile.
 - In step 5 the hub uses the device's Hello vector. Records the device sent in
   step 4 are at or below that vector, so they don't come back; merge results
   are new hub versions, so they do.
@@ -461,9 +473,11 @@ same millisecond and counter for one field (design Risks).
 ### End and Done: the vectors
 
 - On **End**, the receiver raises each entry of its vector to at least the
-  sender's End vector (*decided here*). This is safe because, once a whole
-  direction is complete, the receiver holds every record the sender held, or
-  a newer version. Without it, a vector would never learn about versions that
+  sender's End vector (*decided here*). End carries the sender's vector from
+  the moment it chose what to send, taken in the same store step; versions
+  written later are not claimed ([What to send](#what-to-send)). This is safe
+  because, once a whole direction is complete, the receiver holds every
+  record the sender held at that moment, or a newer version. Without it, a vector would never learn about versions that
   were replaced before they were sent, and deletion markers would be kept
   longer than needed.
 - On **Done**, each side stores the other's Done vector as that pairing's

@@ -73,7 +73,9 @@ std::atomic<int8_t> choice{-1};     // Choosing: a found hub, or kChoseAddress
 constexpr int8_t kChoseAddress = 100;
 std::atomic<uint32_t> codeNow{0};
 std::atomic<bool> storeWriteNow{false};  // stop() waits while set
-std::atomic<bool> waitingNow{false};     // Wait: in runDeviceWait, where a stop lets Abort 7 out first
+// The longest store step of this job, wall-clock (preemption included), for the log. Worker only.
+uint32_t longestStoreStepMs = 0;
+std::atomic<bool> waitingNow{false};  // Wait: in runDeviceWait, where a stop lets Abort 7 out first
 std::atomic<uint16_t> waitSyncsNow{0};
 std::atomic<bool> waitNameSet{false};     // waitHubName is written once, then this is set
 constexpr unsigned long kLeaveMs = 1000;  // a waiting connection's time to send Abort 7 before a sleep
@@ -397,6 +399,15 @@ class JobHost final : public pim::sync::SyncHost, public pim::sync::PairingDispl
             static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
   }
   void storeWriting(const bool writing) override { storeWriteNow.store(writing); }
+  // Times store steps for the log; the foreground hold (holdForSync) guards the store.
+  bool storeStep(const bool begin) override {
+    if (begin) {
+      stepStart = ::millis();
+    } else {
+      longestStoreStepMs = std::max(longestStoreStepMs, ::millis() - stepStart);
+    }
+    return true;
+  }
   int pairChoice() override { return stopped() ? -1 : pairAnswer.load(); }
   void showCode(const uint32_t code, const pim::PString& hubName) override {
     codeHubName = hubName;
@@ -406,6 +417,7 @@ class JobHost final : public pim::sync::SyncHost, public pim::sync::PairingDispl
 
  private:
   uint32_t lastHeapLog = 0;
+  uint32_t stepStart = 0;
 };
 
 // Wipes the pairing keys of a worker's copy when it goes.
@@ -755,6 +767,7 @@ void runPair(pim_sync_job::Outcome& out) {
 
 void worker(void*) {
   const uint32_t started = millis();
+  longestStoreStepMs = 0;
   pim_sync_job::Outcome out;
   out.kind = request.kind;
   if (!wasJoined) {
@@ -777,16 +790,16 @@ void worker(void*) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
   }
-  LOG_INF(
-      "SYNC",
-      "Job %u done in %lu ms: failure %u, outcome %u code %u, syncs %u, sent %u, received %u; lowest heap %u, stack %u "
-      "unused",
-      static_cast<unsigned>(out.kind), millis() - started, static_cast<unsigned>(out.failure),
-      static_cast<unsigned>(out.kind != Kind::Pair ? static_cast<uint8_t>(out.sync.outcome)
-                                                   : static_cast<uint8_t>(out.pair.outcome)),
-      static_cast<unsigned>(out.sync.code), static_cast<unsigned>(out.syncs), static_cast<unsigned>(out.sync.sent),
-      static_cast<unsigned>(out.sync.received), static_cast<unsigned>(ESP.getMinFreeHeap()),
-      static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+  LOG_INF("SYNC",
+          "Job %u done in %lu ms: failure %u, outcome %u code %u, syncs %u, sent %u, received %u; longest store step "
+          "%u ms; "
+          "lowest heap %u, stack %u unused",
+          static_cast<unsigned>(out.kind), millis() - started, static_cast<unsigned>(out.failure),
+          static_cast<unsigned>(out.kind != Kind::Pair ? static_cast<uint8_t>(out.sync.outcome)
+                                                       : static_cast<uint8_t>(out.pair.outcome)),
+          static_cast<unsigned>(out.sync.code), static_cast<unsigned>(out.syncs), static_cast<unsigned>(out.sync.sent),
+          static_cast<unsigned>(out.sync.received), static_cast<unsigned>(longestStoreStepMs),
+          static_cast<unsigned>(ESP.getMinFreeHeap()), static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
   result() = std::move(out);
   endState.store(static_cast<uint8_t>(State::Done));
   running.store(false);

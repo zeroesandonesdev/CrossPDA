@@ -100,14 +100,7 @@ class Session {
  public:
   Session(PimStore& store, const Pairing& pairing, const PString& address, SyncTransport& t, SyncHost& h,
           bool fromWaiting)
-      : store(store),
-        peers(store.syncPeers()),
-        p(pairing),
-        address(address),
-        t(t),
-        h(h),
-        fromWaiting(fromWaiting),
-        vector(peers.vector()) {}
+      : store(store), peers(store.syncPeers()), p(pairing), address(address), t(t), h(h), fromWaiting(fromWaiting) {}
 
   SyncResult run() {
     if (hello() && sendChanges() && receiveChanges() && finish()) out.outcome = SyncResult::Outcome::Done;
@@ -126,7 +119,21 @@ class Session {
     return false;
   }
 
+  // A store step (SyncHost::storeStep) that refuse() ends before it sends
+  // Abort, so the store lock is never held over a network write.
+  struct Locked {
+    Session& s;
+    StoreStep step;
+    explicit Locked(Session& session) : s(session), step(session.h) { s.active = &step; }
+    ~Locked() { s.active = nullptr; }
+    bool ok() const { return step.ok(); }
+    void release() { step.release(); }
+    Locked(const Locked&) = delete;
+    Locked& operator=(const Locked&) = delete;
+  };
+
   bool refuse(AbortCode code) {
+    if (active != nullptr) active->release();
     sendAbort(t, code);
     out.outcome = code == AbortCode::Cancelled ? SyncResult::Outcome::Cancelled : SyncResult::Outcome::DeviceRefused;
     out.code = code;
@@ -157,11 +164,16 @@ class Session {
 
   bool hello() {
     Hello mine;
-    mine.copy = store.copyId();
+    {
+      Locked step(*this);
+      if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
+      vector = peers.vector();
+      mine.copy = store.copyId();
+      mine.vector = ownVector();
+    }
     mine.pairing = p.id;
     mine.timeMs = h.trustedMs();
     mine.areas.assign(kSyncAreas, kSyncAreas + sizeof(kSyncAreas));
-    mine.vector = ownVector();
     MessageWriter w(Msg::Hello);
     writeHello(w, mine);
     if (!emit(w) || !receive()) return false;
@@ -179,6 +191,8 @@ class Session {
       p.peer = hub.copy;
       p.peerVector.clear();
       p.peerOwnHighest = 0;
+      Locked step(*this);
+      if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
       const StoreWriting writing(h);
       if (!peers.savePairing(p)) return refuse(AbortCode::CantStore);
     }
@@ -195,14 +209,38 @@ class Session {
 
   bool sendChanges() {
     const PVector<uint8_t> previous = common(kSyncAreas, sizeof(kSyncAreas), p.areas);
-    const PVector<RecordId> ids = store.idsToSend(hub.vector, shared, previous);
+    PVector<RecordId> ids;
+    PVector<VectorEntry> chosen;  // each listed record's origin and version when chosen
+    KnowledgeVector sentVector;   // End claims only what was chosen to send
+    {
+      Locked step(*this);
+      if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
+      ids = store.idsToSend(hub.vector, shared, previous);
+      chosen.resize(ids.size());
+      for (size_t k = 0; k < ids.size(); ++k) store.recordVersion(ids[k], chosen[k].version, chosen[k].copy);
+      sentVector = ownVector();
+    }
     Owned small(kBatchHead + kBatchBytes);
     if (small.p == nullptr) return refuse(AbortCode::CantStore);
     uint32_t sequence = 0;
+    // A batch carries only the version chosen with sentVector, so neither a
+    // batch nor End claims more than was sent: a record changed since the
+    // list was chosen goes next session, and one removed meanwhile
+    // (compacted, so the hub already holds it) is skipped.
+    const auto stillToSend = [&](const size_t k) {
+      uint64_t version = 0;
+      CopyId origin = 0;
+      return store.recordVersion(ids[k], version, origin) && version == chosen[k].version && origin == chosen[k].copy;
+    };
     for (size_t i = 0; i < ids.size();) {
       uint8_t* batch = small.p;
       size_t fill = kBatchHead;
       uint16_t count = 0;
+      // Reading this batch; released before it is sent.
+      Locked step(*this);
+      if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
+      while (i < ids.size() && !stillToSend(i)) ++i;
+      if (i == ids.size()) break;
       const uint32_t first = store.recordSize(ids[i]);
       Owned big(first > kBatchBytes ? kBatchHead + first : 0);
       if (first > kBatchBytes) {  // sent alone
@@ -214,15 +252,18 @@ class Session {
         ++i;
       }
       while (batch == small.p && i < ids.size() && count < kBatchEntries) {
+        if (!stillToSend(i)) {
+          ++i;
+          continue;
+        }
         const uint32_t size = store.recordSize(ids[i]);
-        if (size == 0) return refuse(AbortCode::CantStore);
         if (size > kBatchBytes || fill - kBatchHead + size > kBatchBytes) break;
         if (!store.readRecord(ids[i], batch + fill)) return refuse(AbortCode::CantStore);
         fill += size;
         ++count;
         ++i;
       }
-      if (count == 0) return refuse(AbortCode::CantStore);  // a record vanished
+      step.release();
       ++sequence;
       for (int k = 0; k < 4; ++k) {
         batch[k] = static_cast<uint8_t>(fill >> (8 * k));
@@ -240,7 +281,7 @@ class Session {
       if (cancelled()) return false;
     }
     MessageWriter end(Msg::End);
-    end.vector(ownVector());
+    end.vector(sentVector);
     return emit(end);
   }
 
@@ -262,6 +303,8 @@ class Session {
     }
     PimStore::ApplyReport report;
     {
+      Locked step(*this);
+      if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
       const StoreWriting writing(h);
       switch (store.applyBatch(entries, len, h.trustedMs(), shared, vector, &report)) {
         case PimStore::ApplyStatus::Ok:
@@ -299,6 +342,8 @@ class Session {
     KnowledgeVector theirs;
     Reader in(r.payload(), r.payloadSize());
     if (!in.vector(theirs)) return refuse(AbortCode::ProtocolError);
+    Locked step(*this);
+    if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
     for (const VectorEntry& e : theirs) {
       if (e.copy != store.copyId()) vectorRaise(vector, e.copy, e.version);
     }
@@ -330,7 +375,10 @@ class Session {
       listing = true;
       nextChunk = chunk + 1;
     }
+    Done mine;
     {
+      Locked step(*this);
+      if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
       const StoreWriting writing(h);
       if (listing && !store.dropUnlisted(listed.ids, listed.count, done.vector, shared))
         return refuse(AbortCode::CantStore);
@@ -339,11 +387,10 @@ class Session {
       p.areas = hub.areas;
       p.address = address;
       if (!peers.savePairing(p)) return refuse(AbortCode::CantStore);
+      mine.vector = ownVector();
     }
     out.conflicts = done.conflicts;
     out.restored = done.restored;
-    Done mine;
-    mine.vector = ownVector();
     MessageWriter w(Msg::Done);
     writeDone(w, mine);
     return emit(w);
@@ -361,6 +408,7 @@ class Session {
   PVector<uint8_t> shared;
   FrameReader r;
   SyncResult out;
+  StoreStep* active = nullptr;
 };
 
 }  // namespace
