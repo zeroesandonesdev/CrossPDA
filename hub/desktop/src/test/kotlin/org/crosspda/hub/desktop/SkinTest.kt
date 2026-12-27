@@ -46,6 +46,7 @@ import org.crosspda.hub.desktop.ui.skin.NativeDarkSkin
 import org.crosspda.hub.desktop.ui.skin.NativeLightColors
 import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
 import org.crosspda.hub.desktop.ui.skin.onWindows
+import org.crosspda.hub.desktop.ui.skin.micaVariant
 import org.crosspda.hub.desktop.ui.skin.windows.SystemLook
 import org.crosspda.hub.desktop.ui.skin.NativeType
 import org.crosspda.hub.desktop.OPTIONS_LIMIT
@@ -668,6 +669,32 @@ class SkinTest {
         }
     }
 
+    /**
+     * Task 14.8: the Mica variant leaves the canvas clear for the material and keeps a
+     * selected row (text to read) opaque; side panes take the translucent layer fill.
+     */
+    @Test
+    fun nativeSampleScreenInTheMicaVariant() = runComposeUiTest {
+        var dark by mutableStateOf(false)
+        setContent { HubTheme(skin = micaVariant(if (dark) NativeDarkSkin else NativeLightSkin)) { NativeSampleScreen() } }
+        for (base in listOf(NativeLightSkin, NativeDarkSkin)) {
+            dark = base.dark
+            waitForIdle()
+            val skin = micaVariant(base)
+            val px = onNodeWithTag("native-sample").captureToImage().toPixelMap()
+            val corner = px[px.width - 3, px.height - 3]
+            assertTrue(corner.alpha < 0.02f, "clear canvas in dark=${base.dark}: $corner")
+            val rowY = (0 until px.height).first { px[px.width - 3, it].alpha > 0.98f }
+            val row = px[px.width - 3, rowY + 1]
+            assertEquals(1f, row.alpha, "the selected row is opaque in dark=${base.dark}")
+            assertEquals(base.colors.selected, skin.colors.selected)
+            assertEquals(base.colors.background, skin.colors.background)
+            assertEquals(base.colors.header, skin.colors.header)
+            assertTrue(skin.colors.sidebar.alpha in 0.2f..0.6f, "translucent panes in dark=${base.dark}")
+            assertEquals(SkinStyle.Fluent, skin.style)
+        }
+    }
+
     /** Task 14.2: the Native skin's text colours meet 4.5:1 on the surfaces they are drawn on, hover and press tints included. */
     @Test
     fun nativeTextHasEnoughContrast() {
@@ -703,6 +730,14 @@ class SkinTest {
                 add("railText on selected rail" to (c.railText to over(c.railText, 0.09f, c.rail)))
                 add("text on accentSoft" to (c.text to c.accentSoft))
                 add("today on background" to (c.today to c.background))
+                // 14.8, over Mica (its solid colour is about the canvas): the panes' translucent fill and the icon bar.
+                val mica = micaVariant(skin).colors
+                val pane = over(mica.sidebar.copy(alpha = 1f), mica.sidebar.alpha, c.canvas)
+                for ((n, ink) in listOf("text" to c.text, "secondary" to c.secondary, "faint" to c.faint)) {
+                    add("$n on Mica pane" to (ink to pane))
+                    add("$n on hovered Mica pane" to (ink to over(c.text, 0.05f, pane)))
+                }
+                add("railText on Mica" to (mica.railText to c.canvas))
             }
             for ((name, pair) in pairs) {
                 val r = ratio(pair.first, pair.second)

@@ -784,8 +784,9 @@ Windows; Light, Dark, System and user skins stay selectable.
 
 - **When:** Windows 11 build 22621+, Settings > Personalisation > Colours >
   Transparency effects on (`HKCU\...\Themes\Personalize\EnableTransparency`
-  = 1, read at start), the Native skin chosen, `native.mica` in
-  `options.json` not false (default true), and the last start's frame drew
+  = 1, read at start), the Native skin or a user skin with base `native`
+  chosen, `native.mica` in `options.json` not false (default true), and the
+  last start's frame drew
   (a `mica-starting` marker in the store folder, as `skin-starting` does for
   skins, D5). Otherwise, and on Linux, the window is the normal decorated
   window and Native uses its solid colours. If Skiko does not report a

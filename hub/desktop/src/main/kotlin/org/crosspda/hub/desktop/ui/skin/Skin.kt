@@ -230,6 +230,25 @@ fun nativeSkin(dark: Boolean, look: SystemLook = SystemLook.None): Skin {
     )
 }
 
+/** WinUI's `LayerFillColorDefault`: panes over Mica. */
+val MicaLayerLight = Color(0x80FFFFFF)
+val MicaLayerDark = Color(0x4C3A3A3A)
+
+/**
+ * [skin] over Mica (design "Window frame", task 14.8): the canvas, title bar
+ * and icon bar are clear so the material shows, side panes take WinUI's
+ * translucent layer fill, and everything holding text to read (the main
+ * background, tables, editors, selections) stays opaque so text is sharp.
+ * Used only with the custom frame.
+ */
+fun micaVariant(skin: Skin): Skin = skin.copy(
+    colors = skin.colors.copy(
+        canvas = Color.Transparent,
+        rail = Color.Transparent,
+        sidebar = if (skin.dark) MicaLayerDark else MicaLayerLight,
+    ),
+)
+
 /** The built-in skin for [choice] when the system is [dark]; user skins start from their own base. */
 fun builtInSkin(choice: SkinChoice, dark: Boolean, look: SystemLook = SystemLook.None): Skin = when (choice) {
     SkinChoice.Light -> LightSkin

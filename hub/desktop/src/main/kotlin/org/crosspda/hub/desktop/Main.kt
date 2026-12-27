@@ -83,7 +83,7 @@ fun main() {
 }
 
 private fun hubApplication(folder: File, options: Options, skins: SkinController) = application {
-    Window(onCloseRequest = ::exitApplication, title = "CrossPDA Hub", icon = remember { appIcon() }, state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
+    Window(onCloseRequest = ::exitApplication, title = APP_TITLE, icon = remember { appIcon() }, state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
         // Coming back to the window: Windows' accent or light or dark may have changed (design D17).
         DisposableEffect(window) {
             val listener = object : WindowAdapter() {

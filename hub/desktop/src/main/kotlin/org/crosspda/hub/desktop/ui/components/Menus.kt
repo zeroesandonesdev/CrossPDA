@@ -366,11 +366,16 @@ private fun menuItem(enabled: Boolean, highlighted: Boolean, keyboard: Boolean, 
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun MenuBar(menus: List<Menu>, modifier: Modifier = Modifier, state: MenuBarState = remember { MenuBarState() }) {
+fun MenuBar(
+    menus: List<Menu>, modifier: Modifier = Modifier, state: MenuBarState = remember { MenuBarState() },
+    /** In the custom frame's title bar: only as wide as the titles, on the bar's own background. */
+    inTitleBar: Boolean = false,
+) {
     val skin = LocalSkin.current
     val c = skin.colors
     Row(
-        modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.sDp).testTag("menu-bar"),
+        if (inTitleBar) modifier.testTag("menu-bar")
+        else modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.sDp).testTag("menu-bar"),
     ) {
         Row(Modifier.onGloballyPositioned { state.titleBounds = it.boundsInWindow() }) {
             for ((i, menu) in menus.withIndex()) {

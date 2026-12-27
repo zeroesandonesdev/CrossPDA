@@ -2,6 +2,8 @@ package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.components.ScrollPane
 import org.crosspda.hub.desktop.ui.components.MenuBarState
+import org.crosspda.hub.desktop.ui.components.CustomFrame
+import org.crosspda.hub.desktop.ui.components.TitleBar
 import org.crosspda.hub.desktop.ui.components.menuBarWatch
 import org.crosspda.hub.desktop.ui.components.SkinMenus
 import org.crosspda.hub.desktop.ui.components.rowSurface
@@ -126,6 +128,9 @@ private sealed class Overlay {
 /** The version jpackage stamps on the installed app; none when run from Gradle. */
 private fun appVersion(): String = System.getProperty("jpackage.app-version")?.let { "version $it" } ?: "development build"
 
+/** The window's title, in Windows' title bar or ours. */
+const val APP_TITLE = "CrossPDA Hub"
+
 /** Hint shown while Sync now can't run: no device is waiting. */
 const val SYNC_NOW_HINT = "No device waiting \u2014 on the device open Sync > Wait for computer"
 
@@ -135,6 +140,8 @@ const val SYNC_NOW_HINT = "No device waiting \u2014 on the device open Sync > Wa
  * Notes are today's screens, hosted until redesign groups 4-8 replace them.
  * [options] null (tests) keeps options in memory; [skins] null leaves the
  * skin list empty; [onFirewallNote] and [onExit] null grey those menu items.
+ * [frame] non-null draws our own title bar with the menus in it (the custom
+ * window frame, design "Window frame"); null keeps the menu bar row.
  */
 @Composable
 fun HubApp(
@@ -146,6 +153,7 @@ fun HubApp(
     onExit: (() -> Unit)? = null,
     /** Opens a note's web link (tests put their own in). */
     browse: (java.net.URI) -> Unit = ::desktopBrowse,
+    frame: CustomFrame? = null,
     syncPage: @Composable () -> Unit,
 ) {
     val opts = options ?: remember { AppOptions(null) }
@@ -211,7 +219,10 @@ fun HubApp(
             .onKeyEvent { e -> !modal && e.type == KeyEventType.KeyDown && actions.shortcut(e) },
     ) {
         FrameLayout(
-            menuBar = { MenuBar(menuList, state = menuState) },
+            menuBar = {
+                if (frame == null) MenuBar(menuList, state = menuState)
+                else TitleBar(APP_TITLE, frame) { MenuBar(menuList, state = menuState, inTitleBar = true) }
+            },
             toolbar = { Toolbar(model, actions) },
             rail = {
                 Rail {

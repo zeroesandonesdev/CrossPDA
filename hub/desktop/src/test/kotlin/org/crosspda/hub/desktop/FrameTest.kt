@@ -12,6 +12,12 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import org.crosspda.hub.desktop.ui.components.CustomFrame
+import org.crosspda.hub.desktop.ui.components.WindowControls
 import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertCountEquals
@@ -192,7 +198,17 @@ class FrameTest {
     }
 
     @Test
-    fun everyMenuItemReachesItsAction() = frameStyles { skin ->
+    fun everyMenuItemReachesItsAction() = frameStyles { skin -> menuActions(skin, frame = null) }
+
+    // 14.8: with the custom frame the menus sit in the title bar and still reach every action.
+    @Test
+    fun everyMenuItemReachesItsActionFromTheTitleBar() {
+        for (skin in listOf(NativeLightSkin, NativeDarkSkin)) {
+            runSkikoComposeUiTest(size = F_WINDOW) { menuActions(skin, CustomFrame(FakeControls())) }
+        }
+    }
+
+    private fun ComposeUiTest.menuActions(skin: Skin, frame: CustomFrame?) {
         val model = model()
         val files = FakeFiles()
         var exited = false
@@ -200,7 +216,7 @@ class FrameTest {
         val opts = AppOptions(null).also { closing += it }
         setContent {
             CompositionLocalProvider(LocalClipboardManager provides clipboard) {
-                HubTheme(skin = skin) { HubApp(model, files, opts, onFirewallNote = { firewall = true }, onExit = { exited = true }) { } }
+                HubTheme(skin = skin) { HubApp(model, files, opts, onFirewallNote = { firewall = true }, onExit = { exited = true }, frame = frame) { } }
             }
         }
         settle(model)
@@ -402,6 +418,48 @@ class FrameTest {
         assertEquals(SkinChoice.User("Ocean"), skins.choice)
         val json = kotlinx.serialization.json.Json.parseToJsonElement(File(folder, "options.json").readText()) as JsonObject
         assertEquals(JsonPrimitive("user:Ocean"), json["skin"])
+    }
+
+    private class FakeControls : WindowControls {
+        override var maximised by mutableStateOf(false)
+        val calls = ArrayList<String>()
+        override fun minimise() { calls += "minimise" }
+        override fun toggleMaximise() { calls += "maximise"; maximised = !maximised }
+        override fun close() { calls += "close" }
+    }
+
+    // 14.8: the custom frame puts the menus in our title bar and its buttons drive the window;
+    // the normal frame keeps the menu bar row and has no title bar.
+    @Test
+    fun theFrameDecidesWhereTheMenusGo() {
+        for (skin in listOf(NativeLightSkin, NativeDarkSkin)) runSkikoComposeUiTest(size = F_WINDOW) {
+            val model = model()
+            val controls = FakeControls()
+            var custom by mutableStateOf(true)
+            setContent { HubTheme(skin = skin) { HubApp(model, frame = if (custom) CustomFrame(controls) else null) { } } }
+            settle(model)
+            val inTitle = hasTestTag("menu-bar") and hasAnyAncestor(hasTestTag("title-bar"))
+            onNode(inTitle).assertIsDisplayed()
+            onNodeWithTag("title-bar-title").assertTextEquals(APP_TITLE)
+            for (part in listOf("drag", "minimise", "maximise", "close")) onNodeWithTag("title-bar-$part").assertIsDisplayed()
+            // The title bar is the top row, the toolbar right under it.
+            val bar = onNodeWithTag("title-bar").getBoundsInRoot()
+            assertEquals(0f, bar.top.value)
+            assertEquals(40f, (bar.bottom - bar.top).value)
+            assertTrue(onNodeWithTag("tool-new").getBoundsInRoot().top >= bar.bottom)
+            onNodeWithTag("title-bar-minimise").performClick()
+            onNodeWithTag("title-bar-maximise").assertContentDescriptionEquals("Maximise").performClick()
+            onNodeWithTag("title-bar-maximise").assertContentDescriptionEquals("Restore").performClick()
+            onNodeWithTag("title-bar-close").performClick()
+            assertEquals(listOf("minimise", "maximise", "maximise", "close"), controls.calls)
+            assertFalse(controls.maximised)
+
+            custom = false
+            settle(model)
+            onNodeWithTag("title-bar").assertDoesNotExist()
+            onNodeWithTag("menu-bar").assertIsDisplayed()
+            assertEquals(0f, onNodeWithTag("menu-bar").getBoundsInRoot().top.value)
+        }
     }
 
     // 14.6: on Windows the list offers Native after Dark, before the skin folders; elsewhere it doesn't.
