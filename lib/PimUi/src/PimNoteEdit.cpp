@@ -91,4 +91,34 @@ bool titleFromTyping(const char* text, size_t length, PString& title) {
   return true;
 }
 
+NoteSave saveNoteEdit(PimStore& store, const RecordId& id, const NoteOpened& opened, const char* text,
+                      const size_t length, Item& saved) {
+  PString title;
+  PString body;
+  const bool hasText = noteFromScreen(text, length, title, body);
+  Item stored;
+  const bool exists = store.getItem(id, stored);
+  const bool live = exists && !stored.trashedAt;
+  if (live && stored.title == opened.title && stored.body == opened.body) {
+    // As before 11.2: an emptied note is saved empty.
+    stored.title = std::move(title);
+    stored.body = std::move(body);
+    if (!store.saveItem(stored)) return NoteSave::Failed;
+    saved = std::move(stored);
+    return NoteSave::Saved;
+  }
+  if (!hasText) return NoteSave::Empty;  // nothing typed to keep beside it
+  // A plain note in the same notebook, with the same private mark: no task,
+  // event or contact fields, dates or alarms are copied.
+  Item copy;
+  copy.roles = kRoleNote;
+  copy.isPrivate = exists ? stored.isPrivate : opened.isPrivate;
+  copy.notebook = exists ? stored.notebook : opened.notebook;
+  copy.title = std::move(title);
+  copy.body = std::move(body);
+  if (!store.createItem(copy, exists ? &stored : nullptr)) return NoteSave::Failed;
+  saved = std::move(copy);
+  return live ? NoteSave::KeptBoth : NoteSave::Gone;
+}
+
 }  // namespace pim::ui

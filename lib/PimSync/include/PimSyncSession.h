@@ -38,8 +38,6 @@ class SyncHost {
   }
   // Pairing step 5: 1 the user confirmed the code, -1 cancelled, 0 not yet.
   virtual int pairChoice() { return 0; }
-  // True while the session writes the store, so a sleep can wait for it.
-  virtual void storeWriting(bool writing) { (void)writing; }
   // True before each step that reads or writes the store, false after it; no
   // step spans a network send or receive. A background sync locks the store
   // here. Returning false from `begin` refuses the step: nothing is locked,
@@ -48,7 +46,22 @@ class SyncHost {
     (void)begin;
     return true;
   }
+  // After a step that wrote records (a received batch, the dropped records),
+  // so the loop task's caches follow during the session.
+  virtual void storeChanged() {}
+  // Around a store step on kBigStepBytes or more (applying a received batch,
+  // reading an entry to send), which may take about a second: a short note
+  // on the screen.
+  virtual void bigStep(bool on) { (void)on; }
+  // Polled with cancelRequested() while waiting (runDeviceWait): true when
+  // the device has its own changes to send, so it starts without a Go.
+  virtual bool startWanted() { return false; }
 };
+
+// Not the 64 KB batch size: a full 64 KB batch step is an ordinary pause
+// (about 50-170 ms on the card, design D15), so the note only marks the rare
+// entries that pause the screen for most of a second.
+constexpr size_t kBigStepBytes = 256 * 1024;
 
 // One store step for SyncHost::storeStep while in scope; check ok() first.
 class StoreStep {
@@ -67,18 +80,6 @@ class StoreStep {
  private:
   SyncHost& host;
   bool held;
-};
-
-// Marks a store write for SyncHost::storeWriting while in scope.
-class StoreWriting {
- public:
-  explicit StoreWriting(SyncHost& h) : host(h) { host.storeWriting(true); }
-  ~StoreWriting() { host.storeWriting(false); }
-  StoreWriting(const StoreWriting&) = delete;
-  StoreWriting& operator=(const StoreWriting&) = delete;
-
- private:
-  SyncHost& host;
 };
 
 // Reads one framed message at a time into a reusable PSRAM buffer.
@@ -146,6 +147,7 @@ SyncResult runDeviceSession(PimStore& store, const Pairing& pairing, const PStri
 struct WaitResult {
   enum class Outcome : uint8_t {
     Go,             // the hub said Go: run the session on this connection
+    Started,        // host.startWanted(): run the session on this connection, no Go
     Left,           // Abort 7 sent: the user left, or the device sleeps
     Lost,           // closed, broken or 30 s of silence
     OldHub,         // Abort 8 before anything else: the hub doesn't know Wait
@@ -158,8 +160,11 @@ struct WaitResult {
 
 // Protocol "Waiting for the desktop": sends Wait over a connected,
 // authenticated transport, then Keepalive every 10 s until the hub says Go.
-// host.cancelRequested() is polled about every 200 ms.
+// host.cancelRequested() and host.startWanted() are polled about every 200 ms.
 WaitResult runDeviceWait(SyncTransport& transport, SyncHost& host);
+
+// Sends Abort `code` with no reason; the connection is not closed.
+void sendAbort(SyncTransport& transport, AbortCode code);
 
 // PairCancel reasons (protocol "Message types", 0x25).
 namespace pair_cancel {

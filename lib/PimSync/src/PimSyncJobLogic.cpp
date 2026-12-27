@@ -90,5 +90,87 @@ AfterWait afterWaitSession(const SyncResult& result) {
   return AfterWait::End;  // cancelled, or a refusal the user must see
 }
 
+bool heapAfterHandshakeOk(const uint32_t freeHeap, const uint32_t largestBlock) {
+  return freeHeap >= kMinBackgroundFreeHeap && largestBlock >= kMinBackgroundBlock;
+}
+
+uint8_t validInterval(const uint8_t minutes) {
+  return minutes == 15 || minutes == 30 || minutes == 60 ? minutes : kDefaultIntervalMinutes;
+}
+
+bool liveWanted(const AutoSync mode, const bool usb) {
+  switch (mode) {
+    case AutoSync::PluggedIn:
+    case AutoSync::PluggedInAndBattery:
+      return usb;
+    case AutoSync::AlwaysLive:
+      return true;
+    case AutoSync::Off:
+      break;
+  }
+  return false;
+}
+
+bool keepsAwake(const AutoSync mode, const bool usb) { return usb && liveWanted(mode, usb); }
+
+BackgroundAction decideBackground(const BackgroundInputs& in) {
+  const bool softStops = in.softPaused && in.nowMs - in.softSinceMs >= kPauseGraceMs;
+  if (in.mode == AutoSync::Off || !in.synced || in.paused || in.foregroundJob || softStops) {
+    return in.running ? BackgroundAction::Stop : BackgroundAction::None;
+  }
+  const bool live = liveWanted(in.mode, in.usb);
+  const bool editQuiet = in.editsPending && in.nowMs - in.lastEditMs >= kEditQuietMs;
+  if (in.running) {
+    if (in.live && !live) return BackgroundAction::Stop;  // unplugged
+    if (in.live && editQuiet) return BackgroundAction::AskToStart;
+    return BackgroundAction::None;  // a one-off sync runs to its end; a soft pause waits out its grace
+  }
+  if (in.softPaused) return BackgroundAction::None;
+  const uint32_t sinceTry = in.nowMs - in.lastTryMs;
+  if (live) return in.lastFailed && sinceTry < kLiveRetryMs ? BackgroundAction::None : BackgroundAction::StartLive;
+  if (in.mode != AutoSync::PluggedInAndBattery) return BackgroundAction::None;
+  const uint32_t intervalMs = static_cast<uint32_t>(validInterval(in.intervalMinutes)) * 60000UL;
+  const bool mayRetry = !in.lastFailed || sinceTry >= intervalMs;
+  if (in.woke && mayRetry &&
+      (in.nowUtcMs <= 0 || in.nowUtcMs - in.lastSessionUtcMs >= static_cast<int64_t>(intervalMs))) {
+    return BackgroundAction::StartOnce;
+  }
+  if (sinceTry >= intervalMs) return BackgroundAction::StartOnce;
+  // After a failure the radio waits for the interval, edits or not.
+  if (editQuiet && !in.lastFailed && sinceTry >= kOnceRetryMs) return BackgroundAction::StartOnce;
+  return BackgroundAction::None;
+}
+
+bool backgroundEndFailed(const bool failedOtherThanCancel, const bool sessionRan, const bool waitRefused,
+                         const bool lastSyncStands, const SyncResult::Outcome lastOutcome) {
+  if (failedOtherThanCancel || waitRefused) return true;
+  return sessionRan && lastSyncStands && lastOutcome != SyncResult::Outcome::Done &&
+         lastOutcome != SyncResult::Outcome::Cancelled;
+}
+
+bool UsbPower::update(const bool raw, const uint32_t nowMs, const bool inferred, const int percent) {
+  if (!started) {
+    started = true;
+    stable = last = raw;
+    since = nowMs;
+    return plugged();
+  }
+  if (raw != last) {
+    last = raw;
+    since = nowMs;
+  }
+  if (raw != stable && nowMs - since >= kUsbStableMs) {
+    // Charge termination on a full battery: still on the charger.
+    if (stable && !raw && inferred && percent >= kUsbLatchPercent) {
+      latched = true;
+      latchPercent = percent;
+    }
+    stable = raw;
+  }
+  // Charging again, or the battery draining: the latch is over.
+  if (latched && (stable || (percent >= 0 && percent < latchPercent))) latched = false;
+  return plugged();
+}
+
 }  // namespace sync
 }  // namespace pim

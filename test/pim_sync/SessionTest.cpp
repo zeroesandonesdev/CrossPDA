@@ -18,6 +18,7 @@
 #include <thread>
 
 #include "MemoryFileSystem.h"
+#include "PimStoreGate.h"
 #include "PimSyncJobLogic.h"
 #include "PimSyncSession.h"
 #include "TestUtil.h"
@@ -353,6 +354,12 @@ struct DevHost final : SyncHost {
   void setTrustedMs(int64_t ms) override { clock.now = ms; }
   bool cancelRequested() override { return cancelAfter >= 0 && progressCalls >= cancelAfter; }
   void progress(uint32_t, uint32_t) override { ++progressCalls; }
+  void bigStep(bool on) override {
+    if (on) ++bigSteps;
+    bigNow = on;
+  }
+  int bigSteps = 0;
+  bool bigNow = false;
 };
 
 // A device and a hub, paired.
@@ -383,6 +390,10 @@ struct Rig {
     DevHost host(device.clock);
     if (hostOut != nullptr) host.cancelAfter = hostOut->cancelAfter;
     const SyncResult r = runDeviceSession(*device.store, pairing(), address, fake, host);
+    if (hostOut != nullptr) {
+      hostOut->bigSteps = host.bigSteps;
+      hostOut->bigNow = host.bigNow;
+    }
     if (lines != nullptr) *lines = fake.lines;
     last = fake.deviceDone;
     lastAbort = fake.deviceAbort;
@@ -542,6 +553,21 @@ TEST(SyncSession, BatchesSplitByCountAndSizeAndABigEntryGoesAlone) {
   }
   EXPECT_GE(batches, 3u);  // 40+ small records and one alone
   EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*rig.hub.store));
+}
+
+TEST(SyncSession, AStepOnALargeEntryShowsTheNoteBothWays) {
+  Rig rig;
+  rig.device.add("Small", kRoleNote, 70000);  // sent alone, but under kBigStepBytes
+  DevHost small(rig.device.clock);
+  ASSERT_EQ(rig.sync([](FakeHub&) {}, nullptr, &small).outcome, SyncResult::Outcome::Done);
+  EXPECT_EQ(small.bigSteps, 0);
+
+  rig.device.add("Sent", kRoleNote, kBigStepBytes + 10);
+  rig.hub.add("Received", kRoleNote, kBigStepBytes + 10);
+  DevHost both(rig.device.clock);
+  ASSERT_EQ(rig.sync([](FakeHub&) {}, nullptr, &both).outcome, SyncResult::Outcome::Done);
+  EXPECT_EQ(both.bigSteps, 2);  // reading the one to send, applying the received one
+  EXPECT_FALSE(both.bigNow);    // off again after each step
 }
 
 TEST(SyncSession, IdListDropsWhatTheHubRemoved) {
@@ -1086,4 +1112,139 @@ TEST(SyncSession, TimesTheLongestStoreStepForBigEntries) {
     std::printf("[store lock] 1 MB entries, %d other items: %d steps, longest step %.2f ms, session %.2f ms\n", fill,
                 host.steps, host.longestStepMs, totalMs);
   }
+}
+
+// --- Background sync on the store gate (task 11.2, design D15) ---
+
+namespace {
+
+class HostGateLock final : public StoreLock {
+ public:
+  bool take(uint32_t waitMs) override { return m.try_lock_for(std::chrono::milliseconds(waitMs)); }
+  void give() override { m.unlock(); }
+
+ private:
+  std::recursive_timed_mutex m;
+};
+
+// The firmware's background host: timed takes of the gate, refused on a new
+// generation; the first step marks the device's edits sent.
+struct GateHost final : SyncHost {
+  Clock& clock;
+  StoreGate& gate;
+  uint32_t generation;
+  bool first = true;
+  uint32_t atHello = 0;
+  std::atomic<int> steps{0};
+  GateHost(Clock& c, StoreGate& g) : clock(c), gate(g), generation(g.generation()) {}
+  uint32_t millis() override { return 0; }
+  int64_t trustedMs() override { return clock.now; }
+  void setTrustedMs(int64_t ms) override { clock.now = ms; }
+  void storeChanged() override { gate.noteChange(); }
+  bool storeStep(bool begin) override {
+    if (!begin) {
+      gate.lock().give();
+      return true;
+    }
+    if (!takeForStep(gate, generation, [] { return false; }, 5)) return false;
+    if (first) atHello = gate.editCount();
+    first = false;
+    steps.fetch_add(1);
+    return true;
+  }
+};
+
+}  // namespace
+
+// Scenario "Editing during a background sync": a loop thread takes the gate
+// for each pass and edits now and then; each edit is saved, marked pending,
+// and reaches the hub by the next sync. Run under -fsanitize=thread too.
+TEST(SyncBackground, EditsDuringABackgroundSessionAreSavedAndSentNext) {
+  Rig rig;
+  for (int i = 0; i < 160; ++i) rig.device.add("Device note", kRoleNote, 1900);
+  for (int i = 0; i < 160; ++i) rig.hub.add("Hub note", kRoleNote, 1900);
+  HostGateLock lock;
+  StoreGate gate(lock);
+  GateHost host(rig.device.clock, gate);
+  FakeHub fake(*rig.hub.store, rig.keep, rig.pairingId, rig.hub.clock.now);
+  const Pairing pairing = rig.pairing();
+  std::atomic<bool> finished{false};
+  SyncResult result;
+  std::thread worker([&] {
+    result = runDeviceSession(*rig.device.store, pairing, rig.address, fake, host);
+    if (result.outcome == SyncResult::Outcome::Done) gate.markEditsSent(host.atHello);
+    finished.store(true);
+  });
+  int passes = 0;
+  int editsAfterHello = 0;
+  while (!finished.load()) {
+    {
+      const GateHold pass(gate);
+      const uint32_t before = rig.device.store->contentVersion();
+      if (++passes % 40 == 0) {
+        Item item;
+        item.title = "Typed during a background sync";
+        item.roles = kRoleNote;
+        EXPECT_TRUE(rig.device.store->createItem(item));
+        if (host.steps.load() > 0) ++editsAfterHello;
+      }
+      if (rig.device.store->contentVersion() != before) gate.noteEdit();
+    }
+    std::this_thread::yield();
+  }
+  worker.join();
+  ASSERT_EQ(result.outcome, SyncResult::Outcome::Done);
+  EXPECT_GE(gate.changes(), 5u);  // one per received batch: the loop task reloads during the session
+  if (editsAfterHello > 0) {
+    EXPECT_TRUE(gate.editsPending());
+  }
+  ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done);
+  EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*rig.hub.store));
+  std::printf("[background] %d loop passes, %d edits after Hello\n", passes, editsAfterHello);
+}
+
+// A restore or import (a new generation) ends a background session at its
+// next step; both copies stay whole and the next sync finishes.
+TEST(SyncBackground, ANewGenerationEndsTheSessionAtItsNextStep) {
+  Rig rig;
+  for (int i = 0; i < 100; ++i) rig.hub.add("Hub note", kRoleNote, 1900);
+  HostGateLock lock;
+  StoreGate gate(lock);
+  GateHost host(rig.device.clock, gate);
+  FakeHub fake(*rig.hub.store, rig.keep, rig.pairingId, rig.hub.clock.now);
+  fake.batchEntries = 1;
+  struct Ender final : SyncHost {
+    GateHost& inner;
+    StoreGate& gate;
+    int steps = 0;
+    Ender(GateHost& h, StoreGate& g) : inner(h), gate(g) {}
+    uint32_t millis() override { return 0; }
+    int64_t trustedMs() override { return inner.trustedMs(); }
+    void setTrustedMs(int64_t ms) override { inner.setTrustedMs(ms); }
+    bool storeStep(bool begin) override {
+      if (begin && ++steps == 5) gate.endBackgroundSessions();
+      return inner.storeStep(begin);
+    }
+  } ender(host, gate);
+  const SyncResult r = runDeviceSession(*rig.device.store, rig.pairing(), rig.address, fake, ender);
+  EXPECT_EQ(r.outcome, SyncResult::Outcome::Cancelled);
+  const GateHold free(gate, 0);
+  EXPECT_TRUE(free.ok());  // nothing left held
+  ASSERT_EQ(rig.sync().outcome, SyncResult::Outcome::Done);
+  EXPECT_EQ(syncedRecords(*rig.device.store), syncedRecords(*rig.hub.store));
+}
+
+// Edits stay pending when the session does not finish (task 11.2 review).
+TEST(SyncBackground, EditsStayPendingWhenTheSessionDoesNotFinish) {
+  Rig rig;
+  HostGateLock lock;
+  StoreGate gate(lock);
+  gate.noteEdit();
+  GateHost host(rig.device.clock, gate);
+  FakeHub fake(*rig.hub.store, rig.keep, rig.pairingId, rig.hub.clock.now);
+  fake.refuseWith = AbortCode::Busy;  // after the device's Hello step
+  const SyncResult r = runDeviceSession(*rig.device.store, rig.pairing(), rig.address, fake, host);
+  ASSERT_EQ(r.outcome, SyncResult::Outcome::HubRefused);
+  if (r.outcome == SyncResult::Outcome::Done) gate.markEditsSent(host.atHello);
+  EXPECT_TRUE(gate.editsPending());
 }

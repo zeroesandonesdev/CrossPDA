@@ -159,6 +159,10 @@ class HalGPIO {
 
   // Check if USB is connected
   bool isUsbConnected() const;
+  // True where isUsbConnected() comes from the charge state (no VBUS line and
+  // no charger IC that reports its input): a full battery then reads as
+  // unplugged.
+  bool usbInferredFromCharging() const;
 
   // Whether a cold boot with no USB detected can be trusted to mean a held
   // power button (Xteink-style button-energized rail with reliable USB

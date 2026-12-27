@@ -428,6 +428,41 @@ connected).
 path, D13); the cost is chosen by the user knowingly; reading, the device's
 main job, is protected.
 
+*As built (11.2, 2026-12-27):* the controller is
+`pim_sync_job::serviceBackground()`, once per loop pass; the pause policy is
+all there (owner, 2026-12-27: "everywhere but books"):
+- **Stops at once:** an open book, the exclusive-storage loop, the Sync
+  screen, a closed or read-only store, and any screen that takes the radio
+  or the card: USB Drive, the web server, Wi-Fi selection (also Settings >
+  Network), OTA update, font download, the OPDS catalog and the plugin hub
+  install (`CatalogActivity`), Calibre connect, KOReader sync and KOReader
+  login, and clock sync. Those screens call `pim_sync_job::radioTaken(true)`
+  in `onEnter`, which stops the job synchronously (up to 3 s, longer while a
+  store step runs) before USB Drive starts or the screen touches Wi-Fi, and
+  keeps it stopped until `onExit` (a count, so nested screens work).
+- **Stops after 45 s** (`kPauseGraceMs`): a News or weather refresh, the
+  lock screen. Nothing starts meanwhile.
+- **Radio owners** (`src/network/RadioOwner.h`): sync, News and weather
+  record that they use the radio; the last one to end turns it off, and
+  only if a job joined it (a live job that rejoins Wi-Fi itself counts). A
+  screen that takes the radio clears that.
+- **USB** (`UsbPower`): a change counts after 10 s stable. Where USB is
+  read from the charge state (`HalGPIO::usbInferredFromCharging`, the X4
+  Pro), charge termination at 95 % or more stays "plugged in" for live sync
+  until the percentage drops below where it latched or charging restarts.
+  The sleep timer uses the debounced signal without the latch. Not
+  handled: a boot or wake while full on the charger reads as unplugged on
+  the X4 Pro, whose charge status pin reads the same for "full" and
+  "unplugged" (only the Picco's charger reports "complete").
+- **Triggers on battery:** an edit, 5 s after the last one, at most once a
+  minute and not after a failure until the interval passed; the interval
+  (15, 30 or 60 min, from the last try); a wake, only when the last session
+  is an interval old by the clock and not within an interval of a failed
+  try. **Back-off:** a refused or failed session (anything but Done or
+  Cancelled once a session ran, a wait the hub refused, an unreachable hub,
+  a refused start) waits the interval on battery, 5 min in live mode.
+- A manual Sync, Pair or Wait ends a background job first (3 s).
+
 ### D15. Sharing the device store with a background sync
 
 A background session runs on the sync worker while the user goes on using
@@ -497,6 +532,71 @@ task. No screen keeps a store pointer, and a grep of the render paths
 `buildContent()`) found no store reads: they draw from rows loaded on the
 loop task. They do read `PIM_SERVICE.settings()` and `refreshPolicy()`,
 which are memory copies changed only on the loop task.
+
+*As built (11.2, 2026-12-27):*
+
+- **Gate.** `PimService` owns one FreeRTOS recursive mutex (about 80 B,
+  made once, never freed) behind `pim::sync::StoreLock`
+  (`lib/PimSync/include/PimStoreGate.h`). If it can't be made, no sync job
+  starts (`start()` refuses NoMemory). The loop task takes it once per loop
+  pass (`PimService::LoopPass` at the top of `loop()`) and gives it before
+  each delay: the exclusive-storage delays, the RenderLock retry and the
+  trailing delay, then `taskYIELD()` so a waiting worker runs first. Sleep
+  holds it with a `GateHold` across `stop()`. A background worker takes it
+  per store step in 50 ms timed slices (`takeForStep`) and gives up on
+  cancel, stop (sleep, takeover, a screen that takes the radio) or a new
+  generation; the session then ends Cancelled with Abort 7.
+- **Foreground jobs skip the gate.** Sync, Pair and Wait-for-computer
+  sessions hold the store (`holdForSync`), so the loop leaves the store
+  alone and `LoopPass` takes no gate while `syncHeld()`. `holdForSync` now
+  means only that; the gate guards the data. `serviceHold` stays for Wait
+  for computer (follow-up 2026-12-27: fold it into the gate). The session's
+  `storeWriting` hook is removed; the job instead flags each foreground
+  (ungated) store step, and `stop()` waits past its time while one runs and
+  lets no new one start, so a sleep never cuts a write. Background steps
+  need no flag: `stop()` is called holding the gate.
+- **Lock order:** store gate → `RenderLock` → `StorageLock`. The render task
+  never takes the gate and never reads the store. Grep of 2026-12-27: no
+  `PIM_SERVICE.store()`, `syncPeers()` or `lib/PimUi` store helper
+  (`notesUnder`, `taskRows`, `subtaskRows`, `notebookPickerRows`, ...) in the
+  bodies of any `render*`, `draw*`, `buildFrame`, `buildContent` or
+  `liveArea` in `src/activities/pim` and `src/activities/news` (callees not
+  traced). The one store write under `RenderLock` is `setPrivateShown`
+  (loop task, holding the gate, so the order holds).
+- **Counters** (`StoreGate`): a *generation* (restore, import and pairing
+  removal call `endBackgroundSessions()`; a background job ends at its next
+  step or wait poll); a *change* count, raised after every applied batch
+  and at the session's end (`SyncHost::storeChanged`), so the loop reloads
+  and screens refresh during a session (`PimService::checkStoreChanges` at
+  the top of each pass and after sleep's stop; `PimScreen::onStoreChanged`;
+  record and note views reload); an *edit* count, raised by a loop pass in
+  which this copy's own version and the item content both moved (real item
+  writes; settings writes, including areas 1 and 13, and `setPrivateShown`
+  do not count). Edits are marked sent only when a session ends Done, up
+  to the count read at Hello.
+- **Edit while a view was open.** A note editor saves over the stored note
+  only if it still holds the text the editor opened with (an emptied note
+  is then saved empty, as before); otherwise the typed text becomes a new
+  plain note (note role only) in the stored note's notebook with its
+  private mark, even if it was trashed, or the screen's if it was purged,
+  and the user is told (`pim::ui::saveNoteEdit`). An emptied note that
+  changed meanwhile is kept, with a message. A record title typed over a
+  title that changed meanwhile is not saved (message). **Known gap:**
+  contact fields still apply the typed value to the re-read record, so a
+  field changed by a sync while it was being typed is overwritten.
+- **Heap guard** (`heapAfterHandshakeOk`): at least 20,000 B free and a
+  10,000 B largest block after the TLS handshake, and again before a
+  session after a long wait (else Abort 6 and a retry).
+- **Big step:** a store step on an entry of 256 KB or more
+  (`kBigStepBytes`; applying, or reading one to send) sets a flag and, when
+  an organiser screen is shown, asks for a strip-only redraw
+  (`pim_strip::requestTick`); the strip shows "Syncing a large item...".
+  256 KB, not the 64 KB batch size: a full 64 KB batch step is an ordinary
+  pause (about 50-170 ms on the card), so the note marks only the rare
+  entries that pause the screen for most of a second.
+- **First sync filter:** background sync uses only pairings with
+  `lastSession != 0`. Area 14 is local (not in `kSyncAreas`).
+  `CMD:PIMAUTOSYNC` stays until 11.3 adds the setting row.
 
 ### D16. Branding
 

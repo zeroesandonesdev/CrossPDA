@@ -2,6 +2,7 @@
 
 #if CROSSPDA_PIM
 
+#include <PimNoteEdit.h>
 #include <PimNoteLayout.h>
 
 #include <string>
@@ -50,6 +51,7 @@ class NoteViewScreen final : public PimRecordScreen {
   void editBody();
   // The body editor, opened where the routed tap was.
   void editAtTap();
+  // Keeps both texts if the note changed while the editor was open (a sync).
   void saveEdit(const std::string& text);
   void turnPage(uint32_t to);
   void drawLine(const pim::ui::LaidLine& line, int16_t left, int16_t top);
@@ -65,6 +67,8 @@ class NoteViewScreen final : public PimRecordScreen {
   uint32_t page = 0;
   bool layoutDirty = true;     // set by the loop task: lay out again
   uint32_t restoreOffset = 0;  // the history's page to show first, as a source offset
+  // Loop task: what the open editor started from.
+  pim::ui::NoteOpened opened;
   // Render task: laid out page by page as pages are shown.
   pim::ui::NoteLayout layout;
   // Written by the render task: where the body's text and the page start on screen.

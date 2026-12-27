@@ -21,6 +21,9 @@
 #include "activities/news/NewsFetch.h"
 #include "activities/news/NewsShelf.h"
 #endif
+#if CROSSPDA_PIM
+#include "activities/pim/PimSyncJob.h"
+#endif
 
 namespace fui = freeink::ui;
 
@@ -93,6 +96,10 @@ void WifiSelectionActivity::onPromptEvent(const fui::ActionEvent& event, void* u
 
 void WifiSelectionActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_PIM
+  // The radio (and for USB Drive the card) is this screen's: a background sync stops first.
+  pim_sync_job::radioTaken(true);
+#endif
 #if CROSSPDA_NEWS
   // This screen takes the radio: a News refresh stops first.
   if (news_fetch::busy()) {
@@ -178,6 +185,9 @@ void WifiSelectionActivity::onEnter() {
 
 void WifiSelectionActivity::onExit() {
   Activity::onExit();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
 
   LOG_DBG("WIFI", "Free heap at onExit start: %d bytes", ESP.getFreeHeap());
 

@@ -83,6 +83,7 @@ void runImport(const GfxRenderer& renderer, const std::string& path, char* summa
   pim::ui::ImportOptions options;
   options.repeatNotImported = tr(STR_PIM_REPEAT_NOT_IMPORTED_FORMAT);
   options.rules = &pim_time::tableRule;
+  PIM_SERVICE.storeGate().endBackgroundSessions();  // a background sync ends, not pauses
   pim::ui::Importer importer(PIM_SERVICE.store(), format, local, options);
   const auto onPiece = [&] { progress.show(total(importer.counts())); };
   bool read = false;

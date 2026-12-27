@@ -26,6 +26,9 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/HttpDownloader.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimSyncJob.h"
+#endif
 
 namespace fui = freeink::ui;
 
@@ -76,6 +79,10 @@ void FontDownloadActivity::onBackButton() {
 
 void FontDownloadActivity::onEnter() {
   UiListActivity::onEnter();
+#if CROSSPDA_PIM
+  // The radio (and for USB Drive the card) is this screen's: a background sync stops first.
+  pim_sync_job::radioTaken(true);
+#endif
   WiFi.mode(WIFI_STA);
   startActivityForResult(std::make_unique<WifiSelectionActivity>(renderer, mappedInput),
                          [this](const ActivityResult& result) { onWifiSelectionComplete(!result.isCancelled); });
@@ -83,6 +90,9 @@ void FontDownloadActivity::onEnter() {
 
 void FontDownloadActivity::onExit() {
   Activity::onExit();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
 
   if (WiFi.getMode() != WIFI_MODE_NULL) {
     WiFi.disconnect(false);

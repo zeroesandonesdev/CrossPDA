@@ -142,6 +142,7 @@ SyncScreen::SyncScreen(GfxRenderer& renderer, MappedInputManager& mappedInput)
 const char* SyncScreen::title() const { return mode == Mode::Advanced ? tr(STR_PIM_SYNC_ADVANCED) : tr(STR_PIM_SYNC); }
 
 void SyncScreen::onEnterScreen() {
+  pim_sync_job::setSyncScreenOpen(true);  // a background sync stops while this shows
   app.on(kRowAction, &SyncScreen::onRowEvent, this);
   const bool syncNow = startOnOpen;
   startOnOpen = false;         // one opening only, used or not
@@ -154,6 +155,11 @@ void SyncScreen::onEnterScreen() {
   if (pim_sync_job::state() == pim_sync_job::State::Done) pim_sync_job::finish();
   showList(Mode::List);
   if (syncNow && !pairingIds.empty()) startJob(pim_sync_job::Request{});
+}
+
+void SyncScreen::onExit() {
+  pim_sync_job::setSyncScreenOpen(false);
+  PimScreen::onExit();
 }
 
 void SyncScreen::showList(const Mode listMode) {
@@ -466,7 +472,7 @@ void SyncScreen::showResult() {
     if (r.clockSet && n < kMaxLines) l[n++] = tr(STR_PIM_SYNC_CLOCK_SET);
   }
   const bool tryAgain = failed();
-  pim_sync_job::finish();  // reloads settings and cursors after a session
+  pim_sync_job::finish();  // sets the strip's mark and releases the store
   {
     RenderLock lock;
     mode = Mode::Result;
@@ -680,6 +686,7 @@ void SyncScreen::pairingMenu(const uint8_t index) {
     }
     if (choice != 1) return;
     confirmAction(menuTitle.c_str(), tr(STR_PIM_SYNC_REMOVE_CONFIRM), tr(STR_PIM_REMOVE), [this, id] {
+      PIM_SERVICE.storeGate().endBackgroundSessions();  // one still running ends at its next step
       if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().syncPeers().removePairing(id)) {
         showMessage(tr(STR_PIM_SYNC), tr(STR_PIM_SYNC_CANT_STORE));
       }

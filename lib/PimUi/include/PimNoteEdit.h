@@ -2,6 +2,7 @@
 
 // Note titles and new notes from the note editor (design D11, task 7.2).
 #include <PimItem.h>
+#include <PimStore.h>
 
 #include <cstddef>
 
@@ -25,5 +26,32 @@ bool noteFromScreen(const char* text, size_t length, PString& title, PString& bo
 // A title typed in Edit > Title, trimmed; false (and `title` unchanged) if
 // nothing is left, so a note keeps its title.
 bool titleFromTyping(const char* text, size_t length, PString& title);
+
+// The note screen's save (hub-desktop-redesign 11.2). A background sync may
+// change the note while its editor is open: then the typed text must not
+// replace what came from the other copy.
+enum class NoteSave : uint8_t {
+  Saved,     // the typed title and body replaced the note's
+  KeptBoth,  // the note changed meanwhile: the typed text is a new note beside it
+  Gone,      // the note was deleted or trashed meanwhile: the typed text is a new note
+  Empty,     // nothing typed and the note changed or went: nothing saved
+  Failed,    // a write failed (PimStore::lastError())
+};
+// What the editor opened with: the note's text, and its private mark and
+// notebook for a note that is purged meanwhile.
+struct NoteOpened {
+  PString title;
+  PString body;
+  bool isPrivate = false;
+  RecordId notebook{};
+};
+// Saves `text` (noteFromScreen's form) to note `id` if its stored title and
+// body are still the opened ones; an emptied note is then saved empty.
+// Otherwise the typed text goes to a new plain note with the stored (even
+// trashed) note's notebook and private mark, or the opened ones if it is
+// purged. `saved` gets the note as written (the new one for KeptBoth and
+// Gone).
+NoteSave saveNoteEdit(PimStore& store, const RecordId& id, const NoteOpened& opened, const char* text, size_t length,
+                      Item& saved);
 
 }  // namespace pim::ui

@@ -28,6 +28,9 @@
 #include "sync/SyncEngine.h"
 #include "util/PluginEvents.h"
 #include "util/PluginHttp.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimSyncJob.h"
+#endif
 
 namespace fui = freeink::ui;
 
@@ -338,6 +341,9 @@ void KOReaderSyncActivity::performUpload() {
 
 void KOReaderSyncActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(true);  // a background sync leaves the radio first
+#endif
   ReaderUtils::applyOrientation(renderer, SETTINGS.orientation);
 
   resetUi();
@@ -369,6 +375,9 @@ void KOReaderSyncActivity::onEnter() {
 
 void KOReaderSyncActivity::onExit() {
   Activity::onExit();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
 
   if (wifiActivated) {
     WiFi.disconnect(false);

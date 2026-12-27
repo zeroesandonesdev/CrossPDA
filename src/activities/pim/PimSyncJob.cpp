@@ -4,12 +4,15 @@
 #include "PimSyncJob.h"
 
 #include <Arduino.h>
+#include <HalGPIO.h>
 #include <HalPowerManager.h>
 #include <Logging.h>
 #include <PimDevice.h>
 #include <PimMemory.h>
 #include <PimPairing.h>
+#include <PimStoreGate.h>
 #include <PimSyncCrypto.h>
+#include <PimSyncWaitCycle.h>
 #include <TrustedTime.h>
 #include <WiFi.h>
 #include <errno.h>
@@ -27,10 +30,14 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 
 #include "PimService.h"
+#include "PimStripDraw.h"
 #include "PimWeatherFetch.h"
 #include "WifiCredentialStore.h"
+#include "activities/ActivityManager.h"
+#include "network/RadioOwner.h"
 #include "network/SavedWifiJoin.h"
 #if !CROSSPOINT_EMULATOR
 #include "network/WifiPowerSaveGuard.h"
@@ -64,6 +71,10 @@ constexpr uint32_t kHeapLogEveryMs = 5000;
 std::atomic<bool> running{false};
 std::atomic<bool> cancelFlag{false};
 std::atomic<bool> hardStop{false};  // sleep: every wait fails
+// A foreground (ungated) store step runs: stop() waits for it past its time,
+// so a sleep never cuts a write. Background steps need none: stop() runs
+// holding the gate, so no background step is running then.
+std::atomic<bool> foregroundStepNow{false};
 std::atomic<uint8_t> endState{static_cast<uint8_t>(State::Idle)};
 std::atomic<uint8_t> stageNow{static_cast<uint8_t>(Stage::Joining)};
 std::atomic<uint32_t> sentNow{0};
@@ -72,7 +83,6 @@ std::atomic<int8_t> pairAnswer{0};  // 1 match, -1 cancel
 std::atomic<int8_t> choice{-1};     // Choosing: a found hub, or kChoseAddress
 constexpr int8_t kChoseAddress = 100;
 std::atomic<uint32_t> codeNow{0};
-std::atomic<bool> storeWriteNow{false};  // stop() waits while set
 // The longest store step of this job, wall-clock (preemption included), for the log. Worker only.
 uint32_t longestStoreStepMs = 0;
 std::atomic<bool> waitingNow{false};  // Wait: in runDeviceWait, where a stop lets Abort 7 out first
@@ -84,6 +94,13 @@ std::atomic<bool> holdWanted{false};     // worker: a session is about to start
 std::atomic<bool> holdGranted{false};    // loop task: PimService is held for it
 std::atomic<bool> releaseWanted{false};  // worker: the session ended
 constexpr uint32_t kHoldWaitMs = 5000;   // well inside the hub's 30 s for Hello after Go
+// Background sync (design D14, D15).
+std::atomic<bool> backgroundNow{false};  // the running (or last, until collected) job is a background one
+std::atomic<bool> startAsked{false};     // live: send Hello without a Go (SyncHost::startWanted)
+std::atomic<bool> bigStepNow{false};     // a big received batch is being written
+std::atomic<bool> syncScreenOpen{false};
+uint32_t jobGeneration = 0;                  // the store gate's generation at start()
+constexpr unsigned long kTakeoverMs = 3000;  // a manual job stops a background one first
 
 // Set on the loop task before the worker starts, or by the worker before it
 // publishes the stage that lets the loop read them.
@@ -386,7 +403,11 @@ class JobHost final : public pim::sync::SyncHost, public pim::sync::PairingDispl
     trustedtime::adopt(ms / 1000);
     trustedtime::note();
   }
-  bool cancelRequested() override { return cancelFlag.load(); }
+  // A background job also ends once a restore, import or pairing removal
+  // moved the gate's generation on, waiting or not.
+  bool cancelRequested() override {
+    return cancelFlag.load() || (backgroundNow.load() && PIM_SERVICE.storeGate().generation() != jobGeneration);
+  }
   void progress(const uint32_t sent, const uint32_t received) override {
     sentNow.store(sent);
     receivedNow.store(received);
@@ -398,15 +419,52 @@ class JobHost final : public pim::sync::SyncHost, public pim::sync::PairingDispl
             static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
             static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)));
   }
-  void storeWriting(const bool writing) override { storeWriteNow.store(writing); }
-  // Times store steps for the log; the foreground hold (holdForSync) guards the store.
+  // A background job takes the store gate from the loop task for each step
+  // (design D15), in slices, and gives up on a cancel, a sleep or a new
+  // generation. A foreground job skips the gate: its hold (holdForSync)
+  // keeps the loop task off the store, and the loop skips the gate meanwhile.
   bool storeStep(const bool begin) override {
-    if (begin) {
-      stepStart = ::millis();
-    } else {
-      longestStoreStepMs = std::max(longestStoreStepMs, ::millis() - stepStart);
+    const bool gated = backgroundNow.load();
+    pim::sync::StoreGate& gate = PIM_SERVICE.storeGate();
+    if (!begin) {
+      longestStoreStepMs = std::max<uint32_t>(longestStoreStepMs, ::millis() - stepStart);
+      if (gated) gate.lock().give();
+      foregroundStepNow.store(false);
+      return true;
     }
+    if (gated && !pim::sync::takeForStep(gate, jobGeneration, &cancelledOrStopped)) return false;
+    if (!gated) {
+      foregroundStepNow.store(true);  // set before the check: stop() sees one or the other
+      if (hardStop.load()) {
+        foregroundStepNow.store(false);
+        return false;
+      }
+    }
+    if (firstStep) {  // the Hello: edits up to here are sent if the session ends Done
+      editsAtHello = gate.editCount();
+      startAsked.store(false);
+      firstStep = false;
+    }
+    stepStart = ::millis();
     return true;
+  }
+  void storeChanged() override { PIM_SERVICE.storeGate().noteChange(); }
+  // The strip says so while it runs (a strip-only redraw): the loop task
+  // waits for the step.
+  void bigStep(const bool on) override {
+    bigStepNow.store(on);
+    // Only organiser screens draw the strip. A background step holds the
+    // gate, so the loop task can't change the screen meanwhile; a foreground
+    // job has its Sync screen in front.
+    if (!backgroundNow.load() || activityManager.isOrganiserShown()) pim_strip::requestTick();
+  }
+  bool startWanted() override { return startAsked.load(); }
+  void sessionBegins() { firstStep = true; }
+  // After a session: edits are sent once it ended Done; a foreground one
+  // also has the loop task reload (settings, pairing, cursors).
+  void sessionEnded(const pim::sync::SyncResult& r) {
+    if (r.outcome == pim::sync::SyncResult::Outcome::Done) PIM_SERVICE.storeGate().markEditsSent(editsAtHello);
+    if (!backgroundNow.load()) PIM_SERVICE.storeGate().noteChange();
   }
   int pairChoice() override { return stopped() ? -1 : pairAnswer.load(); }
   void showCode(const uint32_t code, const pim::PString& hubName) override {
@@ -418,6 +476,8 @@ class JobHost final : public pim::sync::SyncHost, public pim::sync::PairingDispl
  private:
   uint32_t lastHeapLog = 0;
   uint32_t stepStart = 0;
+  bool firstStep = true;
+  uint32_t editsAtHello = 0;
 };
 
 // Wipes the pairing keys of a worker's copy when it goes.
@@ -433,6 +493,7 @@ size_t pairingOrder(const pim::PVector<pim::Pairing>& list, size_t* order, const
   size_t n = 0;
   for (size_t i = 0; i < list.size() && n < max; ++i) {
     if (request.pairing != pim::RecordId{} && list[i].id != request.pairing) continue;
+    if (request.kind == Kind::Background && list[i].lastSession == 0) continue;  // the first sync is a manual one
     size_t at = n++;
     while (at > 0 && list[order[at - 1]].lastSession < list[i].lastSession) {
       order[at] = order[at - 1];
@@ -509,9 +570,18 @@ Failure secure(const pim::Pairing& pairing, TlsTransport& tls) {
 
 void runSync(pim_sync_job::Outcome& out) {
   pim::PimStore& store = PIM_SERVICE.store();
+  JobHost host;
   // A copy: the session saves pairings, which may move the list.
-  pim::PVector<pim::Pairing> pairings = store.syncPeers().pairings();
+  pim::PVector<pim::Pairing> pairings;
   const KeyWipe wipePairings{pairings};
+  {
+    const pim::sync::StoreStep step(host);
+    if (!step.ok()) {
+      out.failure = Failure::Cancelled;
+      return;
+    }
+    pairings = store.syncPeers().pairings();
+  }
   Socket sock;
   int chosen = -1;
   sockaddr_in addr{};
@@ -525,29 +595,45 @@ void runSync(pim_sync_job::Outcome& out) {
   char text[24];
   formatAddress(addr, text, sizeof(text));
   const pim::PString address(text);
+  if (backgroundNow.load() && !pim::sync::heapAfterHandshakeOk(ESP.getFreeHeap(), ESP.getMaxAllocHeap())) {
+    out.failure = Failure::NoMemory;
+    return;
+  }
   setStage(Stage::Exchanging);
-  JobHost host;
+  host.sessionBegins();
   out.sync = pim::sync::runDeviceSession(store, pairing, address, tls, host);
   out.sessionRan = true;
+  host.sessionEnded(out.sync);
 }
 
 #if !CROSSPOINT_EMULATOR
 // Wait for computer: modem sleep between DTIM beacons while nothing but
 // Keepalives (10 s apart) moves; the previous mode comes back after.
 struct ModemSleep {
-  ModemSleep() {
+  ModemSleep() = default;
+  ~ModemSleep() { end(); }
+  void begin() {
+    if (on) return;
     if (esp_wifi_get_ps(&previous) != ESP_OK) previous = WIFI_PS_NONE;
     esp_wifi_set_ps(WIFI_PS_MIN_MODEM);
+    on = true;
   }
-  ~ModemSleep() { esp_wifi_set_ps(previous); }
+  void end() {
+    if (on) esp_wifi_set_ps(previous);
+    on = false;
+  }
   ModemSleep(const ModemSleep&) = delete;
   ModemSleep& operator=(const ModemSleep&) = delete;
 
  private:
   wifi_ps_type_t previous = WIFI_PS_NONE;
+  bool on = false;
 };
 #else
-struct ModemSleep {};
+struct ModemSleep {
+  void begin() {}
+  void end() {}
+};
 struct WifiPowerSaveGuard {};
 #endif
 
@@ -555,7 +641,8 @@ struct WifiPowerSaveGuard {};
 // after a busy store); false on cancel or stop.
 bool pauseBeforeRetry(const Stage stage) {
   setStage(stage);
-  const ModemSleep sleep;
+  ModemSleep sleep;
+  sleep.begin();
   const uint32_t start = millis();
   while (millis() - start < pim::sync::kWaitRetryMs) {
     if (cancelledOrStopped()) return false;
@@ -588,42 +675,27 @@ bool acquireHold() {
   return true;
 }
 
-void sendAbort(pim::sync::SyncTransport& t, const pim::sync::AbortCode code) {
-  pim::sync::MessageWriter w(pim::sync::Msg::Abort);
-  w.u8(static_cast<uint8_t>(code));
-  w.text("", 0);
-  const pim::PVector<uint8_t>& m = w.finish();
-  t.write(m.data(), m.size());
-}
+// The waiting cycle's connections (lib/PimSync runWaitCycle): Wait for
+// computer, or live background sync. One connection at a time: its socket
+// and TLS objects go before the next one is made. The pairings were copied
+// by start() and are copied again after each session, in a store step.
+class JobCycle final : public pim::sync::WaitCycleHost {
+ public:
+  JobCycle(pim_sync_job::Outcome& out, JobHost& host) : out(out), host(host), background(backgroundNow.load()) {}
 
-// Wait for computer: each connection waits for Go and runs the session, then
-// a new connection waits again until the user leaves or the device sleeps.
-// One connection at a time: its socket and TLS objects go before the next
-// one is made. The store is read only under a granted hold: the pairings
-// were copied by start() and are copied again after each session.
-void runWait(pim_sync_job::Outcome& out) {
-  using pim::sync::AfterWait;
-  using WaitOutcome = pim::sync::WaitResult::Outcome;
-  pim::PimStore& store = PIM_SERVICE.store();
-  const KeyWipe wipePairings{waitPairings};
-  JobHost host;
-  Stage retryAt = Stage::Joining;  // Joining: no retry pending
-  for (;;) {
-    if (retryAt != Stage::Joining && !pauseBeforeRetry(retryAt)) break;
-    retryAt = Stage::Joining;
-    if (cancelledOrStopped()) break;
+  pim::sync::SyncHost& syncHost() override { return host; }
+
+  pim::sync::ConnectResult reach() override {
+    using pim::sync::ConnectResult;
     if (WiFi.status() != WL_CONNECTED) {
+      // Rejoined by this job: turned off at its end (RadioOwner.h).
+      radio_owner::take(radio_owner::kSync, false);
       setStage(Stage::Joining);
-      if (!savedwifi::join(&cancelledOrStopped)) {
-        retryAt = Stage::NoWifi;
-        continue;
-      }
+      if (!savedwifi::join(&cancelledOrStopped)) return ConnectResult::NoWifi;
     }
-    Socket sock;
-    int chosen = -1;
-    sockaddr_in addr{};
-    TlsTransport tls(sock);
-    Failure failure = findHub(waitPairings, sock, chosen, addr);
+    // Made per connection (a few dozen bytes; wolfSSL's own state is far larger).
+    tls.reset(new (std::nothrow) TlsTransport(sock));
+    Failure failure = tls ? findHub(waitPairings, sock, chosen, addr) : Failure::NoMemory;
     if (failure == Failure::None) {
       const pim::Pairing& pairing = waitPairings[static_cast<size_t>(chosen)];
       out.hubName = pairing.name;
@@ -632,79 +704,118 @@ void runWait(pim_sync_job::Outcome& out) {
         waitHubName = pairing.name;
         waitNameSet.store(true);
       }
-      failure = secure(pairing, tls);
+      failure = secure(pairing, *tls);
     }
-    if (failure == Failure::Cancelled) break;
-    if (failure == Failure::NotFound || failure == Failure::NoConnection) {
-      retryAt = Stage::Unreachable;
-      continue;
+    // Background: the loop task keeps enough heap for its screens (design D15).
+    if (failure == Failure::None && background &&
+        !pim::sync::heapAfterHandshakeOk(ESP.getFreeHeap(), ESP.getMaxAllocHeap())) {
+      LOG_INF("SYNC", "Background sync ends: heap %u, largest %u", static_cast<unsigned>(ESP.getFreeHeap()),
+              static_cast<unsigned>(ESP.getMaxAllocHeap()));
+      failure = Failure::NoMemory;
     }
-    if (failure != Failure::None) {
-      out.failure = failure;
-      return;
+    if (failure == Failure::None) return ConnectResult::Connected;
+    disconnect();
+    if (failure == Failure::Cancelled) return ConnectResult::Left;
+    if (failure == Failure::NotFound || failure == Failure::NoConnection) return ConnectResult::Unreachable;
+    out.failure = failure;
+    return ConnectResult::Failed;
+  }
+
+  pim::sync::SyncTransport& transport() override { return *tls; }
+
+  void disconnect() override {
+    tls.reset();
+    sock.close();
+  }
+
+  bool pauseBeforeRetry(const pim::sync::RetryReason why) override {
+    using pim::sync::RetryReason;
+    return ::pauseBeforeRetry(why == RetryReason::NoWifi        ? Stage::NoWifi
+                              : why == RetryReason::Unreachable ? Stage::Unreachable
+                                                                : Stage::Waiting);
+  }
+
+  bool leaving() override {
+    return cancelledOrStopped() || (background && PIM_SERVICE.storeGate().generation() != jobGeneration);
+  }
+
+  void waitBegins() override {
+    setStage(Stage::Waiting);
+    modem.begin();
+    waitingNow.store(true);
+  }
+
+  void waitEnds(const pim::sync::WaitResult&) override {
+    waitingNow.store(false);
+    modem.end();
+  }
+
+  // Wait for computer asks the Sync screen for the store (serviceHold); a
+  // background session takes the gate step by step instead.
+  pim::sync::HoldResult acquire() override {
+    setStage(Stage::Exchanging);
+    if (background) {
+      // After a long wait the loop task may have used the heap meanwhile.
+      if (pim::sync::heapAfterHandshakeOk(ESP.getFreeHeap(), ESP.getMaxAllocHeap())) {
+        return pim::sync::HoldResult::Granted;
+      }
+      return cancelledOrStopped() ? pim::sync::HoldResult::Left : pim::sync::HoldResult::Busy;
     }
+    if (acquireHold()) return pim::sync::HoldResult::Granted;
+    return cancelledOrStopped() ? pim::sync::HoldResult::Left : pim::sync::HoldResult::Busy;
+  }
+
+  pim::sync::SyncResult session() override {
+    sentNow.store(0);
+    receivedNow.store(0);
     char text[24];
     formatAddress(addr, text, sizeof(text));
     const pim::PString address(text);
-    // A session that ended badly stays the result only if nothing good came after it.
-    if (out.sync.outcome != pim::sync::SyncResult::Outcome::Done) out.lastSyncStands = false;
-    setStage(Stage::Waiting);
-    pim::sync::WaitResult waited;
-    {
-      const ModemSleep sleep;
-      waitingNow.store(true);
-      waited = pim::sync::runDeviceWait(tls, host);
-      waitingNow.store(false);
-    }
-    out.waitEnd = waited.outcome;
-    if (waited.outcome == WaitOutcome::Go) {
-      setStage(Stage::Exchanging);
-      if (!acquireHold()) {
-        const bool left = cancelledOrStopped();
-        sendAbort(tls, left ? pim::sync::AbortCode::Cancelled : pim::sync::AbortCode::CantStore);
-        if (left) break;
-        retryAt = Stage::Waiting;  // the store was busy, the computer is fine: the waiting text stays
-        continue;
-      }
-      sentNow.store(0);
-      receivedNow.store(0);
-      {
-        const WifiPowerSaveGuard awake;
-        out.sync =
-            pim::sync::runDeviceSession(store, waitPairings[static_cast<size_t>(chosen)], address, tls, host, true);
-      }
-      out.sessionRan = true;
-      out.lastSyncStands = true;
-      for (pim::Pairing& p : waitPairings) pim::sync::wipe(p.key, sizeof(p.key));
-      waitPairings = store.syncPeers().pairings();  // still under the hold: the session saved the address
-      releaseHold();
-      waitSyncsNow.store(++out.syncs);
-      const AfterWait next = pim::sync::afterWaitSession(out.sync);
-      if (next == AfterWait::End) return;
-      if (next == AfterWait::RetryLater) retryAt = Stage::Unreachable;
-      continue;
-    }
-    const AfterWait next = pim::sync::afterWait(waited);
-    if (next != AfterWait::End) {
-      if (next == AfterWait::RetryLater) retryAt = Stage::Unreachable;
-      continue;
-    }
-    if (waited.outcome == WaitOutcome::OldHub) {
-      out.failure = Failure::NeedsUpdating;
-      return;
-    }
-    if (waited.outcome == WaitOutcome::HubRefused || waited.outcome == WaitOutcome::DeviceRefused) {
-      out.sync = pim::sync::SyncResult();
-      out.sync.outcome = waited.outcome == WaitOutcome::HubRefused ? pim::sync::SyncResult::Outcome::HubRefused
-                                                                   : pim::sync::SyncResult::Outcome::DeviceRefused;
-      out.sync.code = waited.code;
-      out.lastSyncStands = true;
-      return;
-    }
-    break;  // Left
+    const WifiPowerSaveGuard awake;
+    host.sessionBegins();
+    return pim::sync::runDeviceSession(PIM_SERVICE.store(), waitPairings[static_cast<size_t>(chosen)], address, *tls,
+                                       host, true);
   }
-  out.waitEnd = WaitOutcome::Left;  // the user left or the device sleeps
-  if (out.syncs == 0) out.failure = Failure::Cancelled;
+
+  void sessionEnded(const pim::sync::SyncResult& result) override {
+    {
+      const pim::sync::StoreStep step(host);  // a refused step ends the cycle (leaving())
+      if (step.ok()) {
+        for (pim::Pairing& p : waitPairings) pim::sync::wipe(p.key, sizeof(p.key));
+        waitPairings = PIM_SERVICE.store().syncPeers().pairings();  // the session saved the address
+      }
+    }
+    host.sessionEnded(result);
+    if (!background) releaseHold();
+    waitSyncsNow.store(++syncs);
+  }
+
+ private:
+  pim_sync_job::Outcome& out;
+  JobHost& host;
+  const bool background;
+  Socket sock;
+  std::unique_ptr<TlsTransport> tls;
+  ModemSleep modem;
+  int chosen = -1;
+  sockaddr_in addr{};
+  uint16_t syncs = 0;
+};
+
+void runWait(pim_sync_job::Outcome& out) {
+  using End = pim::sync::WaitCycleResult::End;
+  const KeyWipe wipePairings{waitPairings};
+  JobHost host;
+  JobCycle cycle(out, host);
+  const pim::sync::WaitCycleResult r = pim::sync::runWaitCycle(cycle);
+  out.syncs = r.syncs;
+  out.sessionRan = r.sessionRan;
+  out.lastSyncStands = r.lastSyncStands;
+  out.waitEnd = r.waitEnd;
+  if (r.sessionRan || r.end == End::Refused) out.sync = r.sync;
+  out.waitRefused = r.end == End::Refused;
+  if (r.end == End::OldHub) out.failure = Failure::NeedsUpdating;
+  if (r.end == End::Left && out.syncs == 0) out.failure = Failure::Cancelled;
 }
 
 void runPair(pim_sync_job::Outcome& out) {
@@ -770,6 +881,7 @@ void worker(void*) {
   longestStoreStepMs = 0;
   pim_sync_job::Outcome out;
   out.kind = request.kind;
+  radio_owner::take(radio_owner::kSync, wasJoined);
   if (!wasJoined) {
     setStage(Stage::Joining);
     if (!savedwifi::join(&cancelledOrStopped)) {
@@ -777,16 +889,18 @@ void worker(void*) {
     }
   }
   if (out.failure == Failure::None) {
-    if (request.kind == Kind::Sync) {
+    if (request.kind == Kind::Sync || (request.kind == Kind::Background && !request.live)) {
       runSync(out);
-    } else if (request.kind == Kind::Wait) {
+    } else if (request.kind == Kind::Wait || request.kind == Kind::Background) {
       runWait(out);
     } else {
       runPair(out);
     }
   }
-  // The hold stays until finish() has reloaded PimService from the store.
-  if (!wasJoined && !hardStop.load() && !pim_weather::busy() && WiFi.getMode() != WIFI_MODE_NULL) {
+  // The hold stays until finish(). The radio goes off if no other job uses
+  // it and a job joined it (RadioOwner.h); after a stop, sleep or the screen
+  // that stopped this job owns it.
+  if (radio_owner::release(radio_owner::kSync, !hardStop.load()) && WiFi.getMode() != WIFI_MODE_NULL) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
   }
@@ -824,6 +938,13 @@ pim::sync::RadioMode radioMode() {
 namespace pim_sync_job {
 
 Refusal start(const Request& req) {
+  if (!PIM_SERVICE.storeLockOk()) return Refusal::NoMemory;  // no gate, no worker
+  // A manual job ends a background one first (scenario "Manual sync still
+  // blocks"); the radio that one joined is turned off by this one's end.
+  if (running.load() && backgroundNow.load() && req.kind != Kind::Background) {
+    stop(kTakeoverMs);
+    collectBackground();
+  }
   pim::sync::GuardInputs in;
   in.storeWritable = PIM_SERVICE.isOpen() && PIM_SERVICE.store().writable();
   in.pairing = req.kind == Kind::Pair;
@@ -850,8 +971,9 @@ Refusal start(const Request& req) {
     return refusal;
   }
   // Learned words go to the store now: the hold stops later saves. Wait
-  // holds the store per session (serviceHold), so it saves them then.
-  const bool holdNow = req.kind != Kind::Wait;
+  // holds the store per session (serviceHold), so it saves them then; a
+  // background job never holds it (the gate guards each step).
+  const bool holdNow = req.kind == Kind::Sync || req.kind == Kind::Pair;
   if (holdNow) PIM_SERVICE.saveLearnedWordsNow();
   request = req;
   wasJoined = in.wifiJoined;
@@ -870,7 +992,13 @@ Refusal start(const Request& req) {
   waitNameSet.store(false);
   waitHubName.clear();
   waitPairings.clear();
-  if (req.kind == Kind::Wait) waitPairings = PIM_SERVICE.store().syncPeers().pairings();
+  if (req.kind == Kind::Wait || (req.kind == Kind::Background && req.live)) {
+    waitPairings = PIM_SERVICE.store().syncPeers().pairings();
+  }
+  backgroundNow.store(req.kind == Kind::Background);
+  bigStepNow.store(false);
+  startAsked.store(false);
+  jobGeneration = PIM_SERVICE.storeGate().generation();
   holdWanted.store(false);
   holdGranted.store(false);
   releaseWanted.store(false);
@@ -881,7 +1009,8 @@ Refusal start(const Request& req) {
   if (xTaskCreatePinnedToCore(&worker, "PimSync", pim::sync::kWorkerStack, nullptr, 1, nullptr, ARDUINO_RUNNING_CORE) !=
       pdPASS) {
     running.store(false);
-    PIM_SERVICE.holdForSync(false);
+    backgroundNow.store(false);
+    if (holdNow) PIM_SERVICE.holdForSync(false);
     endState.store(static_cast<uint8_t>(State::Idle));
     LOG_ERR("SYNC", "Worker not started");
     return Refusal::NoMemory;
@@ -889,9 +1018,13 @@ Refusal start(const Request& req) {
   return Refusal::None;
 }
 
-State state() { return running.load() ? State::Running : static_cast<State>(endState.load()); }
+// A background job is not shown: the screens see Idle.
+State state() {
+  if (backgroundNow.load()) return State::Idle;
+  return running.load() ? State::Running : static_cast<State>(endState.load());
+}
 
-bool busy() { return running.load(); }
+bool busy() { return running.load() && !backgroundNow.load(); }
 
 Stage stage() { return static_cast<Stage>(stageNow.load()); }
 
@@ -920,8 +1053,7 @@ void chooseAddress(const char* address) {
 void serviceHold(const bool mayGrant) {
   if (releaseWanted.load()) {  // nothing is granted in the same call
     if (holdGranted.load()) {
-      PIM_SERVICE.reloadAfterStoreChange();  // settings, cursors and marks the session changed
-      PIM_SERVICE.holdForSync(false);
+      PIM_SERVICE.holdForSync(false);  // the next loop pass reloads what the session changed
       holdGranted.store(false);
     }
     releaseWanted.store(false);
@@ -962,9 +1094,10 @@ bool stop(const unsigned long waitMs) {
   // A waiting connection sees the cancel within a slice and sends Abort 7.
   while (running.load() && waitingNow.load() && millis() - start < kLeaveMs) delay(20);
   hardStop.store(true);
-  // Past `waitMs` only while the store is being written, so a sleep never
-  // cuts a write; network waits end at once on hardStop.
-  while (running.load() && (millis() - start < waitMs || storeWriteNow.load())) delay(20);
+  // Past `waitMs` only while a foreground store step runs, so a sleep never
+  // cuts a write; network waits end at once on hardStop, and no new step
+  // starts.
+  while (running.load() && (millis() - start < waitMs || foregroundStepNow.load())) delay(20);
   if (!running.load()) return true;
   // Sleep goes ahead; PimService::nextWake asks for a recheck wake then.
   LOG_ERR("SYNC", "Sync still running after %lu ms", millis() - start);
@@ -974,10 +1107,9 @@ bool stop(const unsigned long waitMs) {
 const Outcome& outcome() { return result(); }
 
 void finish() {
-  if (running.load() || endState.load() != static_cast<uint8_t>(State::Done)) return;
+  if (running.load() || backgroundNow.load() || endState.load() != static_cast<uint8_t>(State::Done)) return;
   const Outcome& out = result();
   if (out.kind != Kind::Pair) {
-    if (out.sessionRan) PIM_SERVICE.reloadAfterStoreChange();
     // The strip's failed mark: set by a failed sync, cleared by a good one;
     // a cancel leaves it, and so does leaving after a later good wait.
     using SyncOutcome = pim::sync::SyncResult::Outcome;
@@ -992,6 +1124,126 @@ void finish() {
   PIM_SERVICE.holdForSync(false);  // the store is the loop task's again
   endState.store(static_cast<uint8_t>(State::Idle));
 }
+
+namespace {
+// The background controller's state. Loop task.
+uint32_t lastTryMs = 0;
+bool lastFailed = false;
+bool woke = false;
+bool usbPlugged = false;
+pim::sync::UsbPower usbPower;
+bool softPaused = false;
+uint32_t softSinceMs = 0;
+std::atomic<uint8_t> radioTakers{0};
+constexpr unsigned long kRadioStopMs = 3000;
+}  // namespace
+
+void collectBackground() {
+  if (running.load() || !backgroundNow.load() || endState.load() != static_cast<uint8_t>(State::Done)) return;
+  const Outcome& out = result();
+  lastTryMs = millis();
+  lastFailed = pim::sync::backgroundEndFailed(out.failure != Failure::None && out.failure != Failure::Cancelled,
+                                              out.sessionRan, out.waitRefused, out.lastSyncStands, out.sync.outcome);
+  // Only a good background sync changes the strip: an unreachable computer is normal here.
+  if (out.sessionRan && out.sync.outcome == pim::sync::SyncResult::Outcome::Done) {
+    PIM_SERVICE.setStatusMark(pim::ui::StatusMark::SyncFailed, false);
+  }
+  backgroundNow.store(false);
+  endState.store(static_cast<uint8_t>(State::Idle));
+}
+
+// The pause policy (owner, 2026-12-27) lives here: the background job keeps
+// its connection on every screen but a book, USB Drive, the web server and
+// the Wi-Fi screens (radioTaken), the Sync screen, and a closed or read-only
+// store; a News or weather refresh and the lock screen stop it after
+// kPauseGraceMs.
+void serviceBackground() {
+  collectBackground();
+  const uint32_t now = millis();
+  usbPlugged = usbPower.update(gpio.isUsbConnected(), now, gpio.usbInferredFromCharging(),
+                               static_cast<int>(powerManager.getBatteryPercentage()));
+  const pim::ui::SyncSettings& settings = PIM_SERVICE.settings().sync;
+  const bool runningBackground = running.load() && backgroundNow.load();
+  if (settings.mode == 0 && !runningBackground) return;  // Off: nothing to read
+  pim::sync::BackgroundInputs in;
+  in.mode = static_cast<pim::sync::AutoSync>(settings.mode);
+  in.intervalMinutes = settings.intervalMinutes;
+  in.nowMs = now;
+  in.usb = usbPlugged;
+  in.paused = activityManager.isReaderActivity() || activityManager.requiresExclusiveStorageLoop() ||
+              radioTakers.load() > 0 || syncScreenOpen.load() || !PIM_SERVICE.isOpen() ||
+              !PIM_SERVICE.store().writable();
+  bool soft = pim_weather::busy() || PimService::locked();
+#if CROSSPDA_NEWS
+  soft = soft || news_fetch::busy();
+#endif
+  if (soft && !softPaused) softSinceMs = now;
+  softPaused = soft;
+  in.softPaused = soft;
+  in.softSinceMs = softSinceMs;
+  in.foregroundJob = running.load() && !backgroundNow.load();
+  in.running = runningBackground;
+  in.live = runningBackground && request.live;
+  if (!in.paused) {
+    for (const pim::Pairing& p : PIM_SERVICE.store().syncPeers().pairings()) {
+      in.synced = in.synced || p.lastSession != 0;
+      in.lastSessionUtcMs = std::max(in.lastSessionUtcMs, p.lastSession);
+    }
+  }
+  in.editsPending = PIM_SERVICE.storeGate().editsPending();
+  in.lastEditMs = PIM_SERVICE.lastEditMs();
+  in.lastTryMs = lastTryMs;
+  in.lastFailed = lastFailed;
+  in.woke = woke;
+  in.nowUtcMs = PIM_SERVICE.nowMs();
+  switch (pim::sync::decideBackground(in)) {
+    case pim::sync::BackgroundAction::None:
+      return;
+    case pim::sync::BackgroundAction::Stop:
+      if (!cancelFlag.load()) LOG_INF("SYNC", "Background sync stops");
+      cancel();
+      return;
+    case pim::sync::BackgroundAction::AskToStart:
+      startAsked.store(true);
+      return;
+    case pim::sync::BackgroundAction::StartLive:
+    case pim::sync::BackgroundAction::StartOnce: {
+      Request req;
+      req.kind = Kind::Background;
+      req.live = pim::sync::liveWanted(in.mode, usbPlugged);
+      lastTryMs = now;  // a refused start waits like a failed one
+      const Refusal refusal = start(req);
+      lastFailed = refusal != Refusal::None;
+      woke = false;  // a wake is decided once
+      LOG_INF("SYNC", "Background %s: refusal %u", req.live ? "live" : "sync", static_cast<unsigned>(refusal));
+      return;
+    }
+  }
+}
+
+bool keepsAwake() {
+  const pim::ui::SyncSettings& settings = PIM_SERVICE.settings().sync;
+  return running.load() && backgroundNow.load() && request.live &&
+         pim::sync::keepsAwake(static_cast<pim::sync::AutoSync>(settings.mode), usbPower.charging());
+}
+
+void radioTaken(const bool taken) {
+  if (!taken) {
+    if (radioTakers.load() > 0) radioTakers.fetch_sub(1);
+    return;
+  }
+  radioTakers.fetch_add(1);
+  radio_owner::screenTakes();
+  if (!running.load() || !backgroundNow.load()) return;
+  LOG_INF("SYNC", "Background sync stops: a screen takes the radio or the card");
+  if (stop(kRadioStopMs)) collectBackground();
+}
+
+void setSyncScreenOpen(const bool open) { syncScreenOpen.store(open); }
+
+void noteWake() { woke = true; }
+
+bool bigStepRunning() { return bigStepNow.load() && running.load(); }
 
 }  // namespace pim_sync_job
 
@@ -1015,6 +1267,12 @@ uint32_t code(pim::PString&) { return 0; }
 void confirmCode(bool) {}
 uint16_t waitInfo(pim::PString&) { return 0; }
 void serviceHold(bool) {}
+void serviceBackground() {}
+bool keepsAwake() { return false; }
+void radioTaken(bool) {}
+void setSyncScreenOpen(bool) {}
+void noteWake() {}
+bool bigStepRunning() { return false; }
 void cancel() {}
 bool stop(unsigned long) { return true; }
 const Outcome& outcome() {

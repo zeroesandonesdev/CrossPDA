@@ -179,6 +179,7 @@ void RestoreScreen::restore(const size_t index) {
     // time is logged to measure on hardware (HANDOVER.md).
     const unsigned long started = millis();
     const auto mode = latestMode ? pim::PimStore::RestoreMode::Latest : pim::PimStore::RestoreMode::FromBackup;
+    PIM_SERVICE.storeGate().endBackgroundSessions();  // a background sync ends, not pauses
     const pim::PimStore::RestoreStatus status = PIM_SERVICE.store().restoreBackup(name, date, seconds, mode);
     LOG_INF("PIM", "Restore %s (%s): status %u in %lu ms", name.c_str(), latestMode ? "latest" : "backup",
             static_cast<unsigned>(status), millis() - started);

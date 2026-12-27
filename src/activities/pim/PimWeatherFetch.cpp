@@ -28,6 +28,7 @@
 #include "PimService.h"
 #include "WifiCredentialStore.h"
 #include "network/HttpDownloader.h"
+#include "network/RadioOwner.h"
 #include "network/SavedWifiJoin.h"
 
 #if CROSSPDA_NEWS
@@ -285,9 +286,10 @@ JobState runSearch(const Job& job) {
 void worker(void* param) {
   std::unique_ptr<Job> job(static_cast<Job*>(param));
   JobState end = job->search ? runSearch(*job) : runForecasts(*job);
-  // Wi-Fi is turned off only if this job turned it on and nobody gave up
-  // waiting for it; otherwise sleep or the next Wi-Fi screen owns the radio.
-  if (!job->wasConnected && !abandoned.load() && WiFi.getMode() != WIFI_MODE_NULL) {
+  // Wi-Fi is turned off only by the last job using it (RadioOwner.h), if a
+  // job joined it and nobody gave up waiting for it; otherwise sleep or the
+  // next Wi-Fi screen owns the radio.
+  if (radio_owner::release(radio_owner::kWeather, !abandoned.load()) && WiFi.getMode() != WIFI_MODE_NULL) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
   }
@@ -344,8 +346,11 @@ JobState start(std::unique_ptr<Job> job) {
   jobStart = millis();
   setState(JobState::Running);
   running.store(true);
+  const bool joined = job->wasConnected;
   Job* raw = job.release();
+  radio_owner::take(radio_owner::kWeather, joined);
   if (xTaskCreate(&worker, "PimWeather", kStackBytes, raw, 1, nullptr) != pdPASS) {
+    radio_owner::release(radio_owner::kWeather, false);
     delete raw;
     running.store(false);
     setState(JobState::Idle);

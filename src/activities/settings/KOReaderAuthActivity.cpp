@@ -13,6 +13,9 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "network/WifiPowerSaveGuard.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimSyncJob.h"
+#endif
 
 void KOReaderAuthActivity::onWifiSelectionComplete(const bool success) {
   if (!success) {
@@ -55,6 +58,9 @@ void KOReaderAuthActivity::performAuthentication() {
 
 void KOReaderAuthActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(true);  // a background sync leaves the radio first
+#endif
 
   // Check if already connected
   if (WiFi.status() == WL_CONNECTED) {
@@ -69,6 +75,9 @@ void KOReaderAuthActivity::onEnter() {
 
 void KOReaderAuthActivity::onExit() {
   Activity::onExit();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
 
   if (WiFi.getMode() != WIFI_MODE_NULL) {
     WiFi.disconnect(false);

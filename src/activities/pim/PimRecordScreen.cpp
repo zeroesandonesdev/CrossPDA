@@ -431,10 +431,15 @@ void PimRecordScreen::editTitle(const pim::PString& current) {
   }
   keyboard->editsItem(item, recordPrivate());
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+  startActivityForResult(std::move(keyboard), [this, opened = current](const ActivityResult& result) mutable {
     if (result.isCancelled) return;
     std::string text = std::get<KeyboardResult>(result.data).text;
-    saveShown([text = std::move(text)](pim::Item& record) {
+    // A title changed elsewhere meanwhile (a sync) is kept: the typed one is not saved.
+    saveShown([this, text = std::move(text), opened = std::move(opened)](pim::Item& record) {
+      if (record.title != opened) {
+        showMessage(tr(STR_PIM_TITLE), tr(STR_PIM_TITLE_CHANGED_NOT_SAVED));
+        return false;
+      }
       return pim::ui::titleFromTyping(text.c_str(), text.size(), record.title);
     });
   });

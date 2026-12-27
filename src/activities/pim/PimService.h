@@ -12,6 +12,7 @@
 #include <PimSettings.h>
 #include <PimStatusStrip.h>
 #include <PimStore.h>
+#include <PimStoreGate.h>
 #include <PimWake.h>
 #include <PimWords.h>
 
@@ -45,15 +46,51 @@ class PimService {
   // writable is skipped and the install proceeds, so an update can still fix it.
   const char* backupBeforeUpdate();
   bool isOpen() const { return opened; }
-  // Device sync (hub-sync 7.1, 7.2): while held, the sync worker owns the
-  // store, and the loop task's alarm check, learned-word saves and wake
-  // planning skip it. Set and cleared by the sync job; any task reads.
+  // A foreground sync (Sync, Pair, a Wait for computer session) holds the
+  // store: the loop task's alarm check, learned-word saves, wake planning
+  // and loop pass skip it, and the worker skips the gate. A background sync
+  // never holds it: the gate (storeGate()) guards the data step by step.
+  // Set and cleared by the sync job; any task reads.
   void holdForSync(bool held) { syncHold.store(held); }
   bool syncHeld() const { return syncHold.load(); }
   // After a sync wrote records or a backup was restored: settings, learned
   // words, cursors, marks and the lock state read again from the store.
-  // Loop task, with the hold released.
-  void reloadAfterStoreChange();
+  // Loop task, with the hold released. `keepLearnedWords`: words learned and
+  // not yet saved stay (a sync: area 10 is not synced); a restore drops them.
+  void reloadAfterStoreChange(bool keepLearnedWords = false);
+
+  // The store's lock between the loop task and the sync worker (design D15;
+  // PimStoreGate.h has the lock order). Any task.
+  pim::sync::StoreGate& storeGate() { return gate; }
+  // False if the gate's mutex could not be made: no sync job starts.
+  bool storeLockOk() const { return storeLock.made(); }
+  // The loop task's hold on the store for one loop pass: taken at the start,
+  // released before the pass's delay and at every return. Skipped while a
+  // foreground sync holds the store (syncHeld): the loop leaves the store
+  // alone then. A pass that wrote items counts as a device edit for
+  // background sync.
+  class LoopPass {
+   public:
+    LoopPass();
+    ~LoopPass() { release(); }
+    void release();
+    LoopPass(const LoopPass&) = delete;
+    LoopPass& operator=(const LoopPass&) = delete;
+
+   private:
+    bool held = false;
+    bool wasOpen = false;  // opening the store is not an edit
+    uint32_t versionAtStart = 0;
+    uint64_t ownAtStart = 0;
+  };
+  // millis() of the last pass that changed items. Loop task.
+  unsigned long lastEditMs() const { return lastEdit; }
+  // Reloads what this keeps from the store once a sync worker wrote it
+  // (StoreGate::changes()), and moves storeRows() so screens rebuild their
+  // rows. Loop task, holding the gate; nothing while a foreground sync holds
+  // the store (the next pass after it does it).
+  void checkStoreChanges();
+  uint32_t storeRows() const { return rowsVersion; }
   // Check isOpen() first, and writable() before offering edits.
   pim::PimStore& store() { return pimStore; }
   // Defaults until the store has opened (design D13). Change settings only
@@ -75,6 +112,7 @@ class PimService {
   bool setWeather(const pim::ui::WeatherSettings& weather);
   bool setClock(const pim::ui::ClockSettings& clockSettings);
   bool setClockState(const pim::ui::ClockState& state);
+  bool setSync(const pim::ui::SyncSettings& sync);
 
   // Word suggestions (design D12). Loop task only.
   // Up to pim::ui::kSuggestions words for the word being typed; none until it
@@ -239,6 +277,23 @@ class PimService {
   void learnName(const pim::PString& before, const pim::PString& after);
   size_t dictionaryWords(const char* typed, size_t length, pim::PString* out);
   void learnedWordsChanged();
+
+  // A FreeRTOS recursive mutex.
+  class RtosStoreLock final : public pim::sync::StoreLock {
+   public:
+    RtosStoreLock();
+    bool take(uint32_t waitMs) override;
+    void give() override;
+    bool made() const { return handle != nullptr; }
+
+   private:
+    void* handle = nullptr;  // SemaphoreHandle_t
+  };
+  RtosStoreLock storeLock;
+  pim::sync::StoreGate gate{storeLock};
+  uint32_t seenChanges = 0;
+  uint32_t rowsVersion = 0;
+  unsigned long lastEdit = 0;
 
   // Declared before pimStore, which keeps references to them.
   pim::SdFileSystem fs;

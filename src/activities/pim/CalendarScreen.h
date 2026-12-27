@@ -32,6 +32,7 @@ class CalendarScreen final : public PimScreen {
   bool actionEnabled(uint8_t index) const override;
   void onAction(uint8_t index) override;
   void onEnterScreen() override;
+  void onStoreChanged() override { show(view, date); }
   const char* pickerLabel() const override;
   void onNotebookPicker() override;
   bool titleTappable() const override { return true; }

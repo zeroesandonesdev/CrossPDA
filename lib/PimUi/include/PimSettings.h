@@ -29,6 +29,7 @@ enum SettingsArea : uint8_t {
   kAreaCalculator = 12,    // the calculator's memory and number, kept on this device (PimCalculator.h)
 
   kAreaSharedSecurity = 13,  // the PIN, synced (hub-sync design D13)
+  kAreaSync = 14,            // automatic sync, kept on this device (hub-desktop-redesign D14)
 };
 
 enum class Density : uint8_t { Small = 0, Medium = 1, Large = 2 };
@@ -324,6 +325,16 @@ struct ClockState {
 };
 bool sameClockState(const ClockState& a, const ClockState& b);  // ignoring `unknown`
 
+// Area 14, kept on this device: automatic sync (hub-desktop-redesign D14).
+// `mode` holds pim::sync::AutoSync (0 Off, 1 when plugged in, 2 plugged in
+// and on battery, 3 always live); `intervalMinutes` is 15, 30 or 60, used
+// on battery by mode 2.
+struct SyncSettings {
+  uint8_t mode = 0;
+  uint8_t intervalMinutes = 30;
+  PVector<RawField> unknown;
+};
+
 struct PimSettings {
   AppearanceSettings appearance;
   HomeSettings home;
@@ -334,6 +345,7 @@ struct PimSettings {
   WeatherSettings weather;
   ClockSettings clock;
   ClockState clockState;
+  SyncSettings sync;
 };
 
 // A missing or out-of-range field keeps its default.
@@ -367,6 +379,9 @@ PVector<RawField> encodeClock(const ClockSettings& settings);
 // Laps past kMaxLaps, negative times and a paused time over a day are dropped.
 ClockState decodeClockState(const PVector<RawField>& fields);
 PVector<RawField> encodeClockState(const ClockState& state);
+// A mode past 3 reads as Off; an interval other than 15, 30 or 60 as 30.
+SyncSettings decodeSync(const PVector<RawField>& fields);
+PVector<RawField> encodeSync(const SyncSettings& settings);
 
 // Areas with no record get the defaults.
 PimSettings loadSettings(const PimStore& store);
@@ -381,5 +396,6 @@ bool saveTyping(PimStore& store, const TypingSettings& settings);
 bool saveWeather(PimStore& store, const WeatherSettings& settings);
 bool saveClock(PimStore& store, const ClockSettings& settings);
 bool saveClockState(PimStore& store, const ClockState& state);
+bool saveSync(PimStore& store, const SyncSettings& settings);
 
 }  // namespace pim::ui

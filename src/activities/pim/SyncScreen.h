@@ -27,6 +27,7 @@ class SyncScreen final : public PimScreen {
   bool filtersByNotebook() const override { return false; }
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void onEnterScreen() override;
+  void onExit() override;
   void loop() override;
   bool showsBack() const override { return mode == Mode::List || mode == Mode::Advanced; }
   bool backEnabled() const override { return mode == Mode::Advanced || PimScreen::backEnabled(); }

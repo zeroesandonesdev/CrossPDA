@@ -3,6 +3,8 @@
 
 #include <string>
 
+#include "../pim_store/StoreFixture.h"
+
 using namespace pim;
 using namespace pim::ui;
 
@@ -105,4 +107,127 @@ TEST(PimNoteEdit, ScreenNothingTypedMakesNoNote) {
   EXPECT_FALSE(noteFromScreen(text.c_str(), text.size(), title, body));
   const std::string none;
   EXPECT_FALSE(noteFromScreen(none.c_str(), none.size(), title, body));
+}
+
+// Task 11.2 review: a background sync changes the note while its editor is
+// open; saving keeps both texts.
+TEST(PimNoteEdit, ASaveAfterTheNoteChangedElsewhereKeepsBoth) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item note;
+  note.roles = kRoleNote;
+  note.title = "Shopping";
+  note.body = "milk";
+  ASSERT_TRUE(s.store.createItem(note));
+  const NoteOpened opened{note.title, note.body, false, note.notebook};
+  Item fromDesktop;
+  ASSERT_TRUE(s.store.getItem(note.id, fromDesktop));
+  fromDesktop.body = "milk\nbread";  // the sync wrote this while the editor was open
+  ASSERT_TRUE(s.store.saveItem(fromDesktop));
+  const std::string typed = "Shopping\nmilk\neggs";
+  Item saved;
+  EXPECT_EQ(saveNoteEdit(s.store, note.id, opened, typed.c_str(), typed.size(), saved), NoteSave::KeptBoth);
+  Item stored;
+  ASSERT_TRUE(s.store.getItem(note.id, stored));
+  EXPECT_EQ(stored.body, "milk\nbread");  // the desktop's text is kept
+  EXPECT_NE(saved.id, note.id);
+  ASSERT_TRUE(s.store.getItem(saved.id, stored));
+  EXPECT_EQ(stored.body, "milk\neggs");  // and so is the typed one
+  EXPECT_EQ(stored.notebook, note.notebook);
+}
+
+TEST(PimNoteEdit, ASaveOverAnUnchangedNoteReplacesIt) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item note;
+  note.roles = kRoleNote;
+  note.title = "Plan";
+  note.body = "a";
+  ASSERT_TRUE(s.store.createItem(note));
+  const std::string typed = "Plan\nb";
+  Item saved;
+  EXPECT_EQ(saveNoteEdit(s.store, note.id, {note.title, note.body}, typed.c_str(), typed.size(), saved),
+            NoteSave::Saved);
+  EXPECT_EQ(saved.id, note.id);
+  Item stored;
+  ASSERT_TRUE(s.store.getItem(note.id, stored));
+  EXPECT_EQ(stored.body, "b");
+  ASSERT_TRUE(s.store.trashItem(note.id));
+  EXPECT_EQ(saveNoteEdit(s.store, note.id, {stored.title, stored.body}, typed.c_str(), typed.size(), saved),
+            NoteSave::Gone);
+  EXPECT_NE(saved.id, note.id);
+}
+
+TEST(PimNoteEdit, AnEmptiedUnchangedNoteIsSavedEmpty) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item note;
+  note.roles = kRoleNote;
+  note.title = "Plan";
+  note.body = "a";
+  ASSERT_TRUE(s.store.createItem(note));
+  Item saved;
+  EXPECT_EQ(saveNoteEdit(s.store, note.id, {note.title, note.body}, "", 0, saved), NoteSave::Saved);
+  Item stored;
+  ASSERT_TRUE(s.store.getItem(note.id, stored));
+  EXPECT_TRUE(stored.title.empty());
+  EXPECT_TRUE(stored.body.empty());
+  // Emptied while the note changed elsewhere: nothing to keep beside it.
+  stored.body = "from the desktop";
+  ASSERT_TRUE(s.store.saveItem(stored));
+  EXPECT_EQ(saveNoteEdit(s.store, note.id, {PString(), PString()}, "", 0, saved), NoteSave::Empty);
+}
+
+TEST(PimNoteEdit, ATrashedPrivateNoteKeepsItsMarkAndNotebookOnlyInTheCopy) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  RecordId garden;
+  ASSERT_TRUE(s.store.createNotebook("Garden", RecordId{}, garden));
+  Item note;
+  note.roles = kRoleNote | kRoleTask;
+  note.title = "Seeds";
+  note.body = "a";
+  note.isPrivate = true;
+  note.notebook = garden;
+  note.dueDate = 20261230;
+  ASSERT_TRUE(s.store.createItem(note));
+  ASSERT_TRUE(s.store.trashItem(note.id));
+  const std::string typed = "Seeds\nb";
+  Item saved;
+  // The screen's flags are wrong on purpose: the stored note's count.
+  EXPECT_EQ(saveNoteEdit(s.store, note.id, {note.title, note.body}, typed.c_str(), typed.size(), saved),
+            NoteSave::Gone);
+  Item copy;
+  ASSERT_TRUE(s.store.getItem(saved.id, copy));
+  EXPECT_TRUE(copy.isPrivate);
+  EXPECT_EQ(copy.notebook, garden);
+  EXPECT_EQ(copy.roles, kRoleNote);  // no task role or due date
+  EXPECT_FALSE(copy.dueDate);
+  EXPECT_FALSE(copy.trashedAt);
+}
+
+TEST(PimNoteEdit, APurgedPrivateNoteUsesTheScreensMarkAndNotebook) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  RecordId garden;
+  ASSERT_TRUE(s.store.createNotebook("Garden", RecordId{}, garden));
+  Item note;
+  note.roles = kRoleNote;
+  note.title = "Seeds";
+  note.body = "a";
+  note.isPrivate = true;
+  note.notebook = garden;
+  ASSERT_TRUE(s.store.createItem(note));
+  ASSERT_TRUE(s.store.trashItem(note.id));
+  ASSERT_TRUE(s.store.deleteItem(note.id));
+  Item gone;
+  ASSERT_FALSE(s.store.getItem(note.id, gone));
+  const std::string typed = "Seeds\nb";
+  Item saved;
+  EXPECT_EQ(saveNoteEdit(s.store, note.id, {note.title, note.body, true, garden}, typed.c_str(), typed.size(), saved),
+            NoteSave::Gone);
+  Item copy;
+  ASSERT_TRUE(s.store.getItem(saved.id, copy));
+  EXPECT_TRUE(copy.isPrivate);
+  EXPECT_EQ(copy.notebook, garden);
 }

@@ -13,15 +13,24 @@
 #include "activities/util/KeyboardEntryActivity.h"
 #include "components/CatalogScreens.h"
 #include "components/icons/search32.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimSyncJob.h"
+#endif
 
 void CatalogActivity::onEnter() {
   UiListActivity::onEnter();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(true);  // a background sync leaves the radio first
+#endif
   app.on(ACTION_SEARCH, &CatalogActivity::onSearchEvent, this);
   app.on(ACTION_CANCEL, &CatalogActivity::onCancelEvent, this);
 }
 
 void CatalogActivity::onExit() {
   Activity::onExit();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
   if (WiFi.getMode() != WIFI_MODE_NULL) {
     WiFi.disconnect(false);
     delay(30);

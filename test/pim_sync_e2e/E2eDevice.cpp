@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <random>
 #include <string>
 #include <vector>
@@ -32,6 +33,7 @@
 #include "MemoryFileSystem.h"
 #include "PimSyncJobLogic.h"
 #include "PimSyncSession.h"
+#include "PimSyncWaitCycle.h"
 
 using namespace pim;
 using namespace pim::sync;
@@ -140,6 +142,8 @@ const char* waitName(WaitResult::Outcome o) {
   switch (o) {
     case WaitResult::Outcome::Go:
       return "go";
+    case WaitResult::Outcome::Started:
+      return "started";
     case WaitResult::Outcome::Left:
       return "left";
     case WaitResult::Outcome::OldHub:
@@ -164,39 +168,59 @@ std::string resultJson(const SyncResult& r) {
   return line;
 }
 
-// The firmware job's waiting loop (src/activities/pim/PimSyncJob.cpp runWait)
-// without Wi-Fi, discovery or TLS. A connection that fails is tried again
-// after 100 ms here, not 30 s.
-std::string waitLoop(PimStore& store, int port, Host& host, int syncs) {
+// The firmware job's waiting cycle (lib/PimSync runWaitCycle, as
+// src/activities/pim/PimSyncJob.cpp runs it) without Wi-Fi, discovery or
+// TLS. A connection that fails is tried again after 100 ms here, not 30 s;
+// after 200 failed tries the cycle ends.
+class E2eCycle final : public WaitCycleHost {
+ public:
+  E2eCycle(PimStore& store, int port, Host& host, int syncs) : store(store), port(port), host(host), syncs(syncs) {}
+  SyncHost& syncHost() override { return host; }
+  ConnectResult reach() override {
+    host.leave = ran >= syncs;
+    fd = connectTo(port);
+    if (fd < 0) return ConnectResult::Unreachable;
+    tcp.reset(new Tcp(fd));
+    return ConnectResult::Connected;
+  }
+  SyncTransport& transport() override { return *tcp; }
+  void disconnect() override {
+    ::close(fd);
+    fd = -1;
+  }
+  bool pauseBeforeRetry(RetryReason) override {
+    ::usleep(100000);
+    return ++tries < 200;
+  }
+  bool leaving() override { return false; }
+  void waitEnds(const WaitResult& w) override {
+    waits += std::string(waits.empty() ? "" : ", ") + "\"" + waitName(w.outcome) + "\"";
+  }
+  SyncResult session() override {
+    const PString address = "127.0.0.1";
+    const SyncResult r = runDeviceSession(store, store.syncPeers().pairings().at(0), address, *tcp, host, true);
+    sessions += (sessions.empty() ? "" : ", ") + resultJson(r);
+    ++ran;
+    return r;
+  }
   std::string sessions;
   std::string waits;
+
+ private:
+  PimStore& store;
+  int port;
+  Host& host;
+  int syncs;
   int ran = 0;
-  for (int tries = 0; tries < 200;) {
-    const int fd = connectTo(port);
-    if (fd < 0) {
-      ++tries;
-      ::usleep(100000);
-      continue;
-    }
-    Tcp transport(fd);
-    host.leave = ran >= syncs;
-    const WaitResult w = runDeviceWait(transport, host);
-    waits += std::string(waits.empty() ? "" : ", ") + "\"" + waitName(w.outcome) + "\"";
-    if (w.outcome == WaitResult::Outcome::Go) {
-      const PString address = "127.0.0.1";
-      const SyncResult r = runDeviceSession(store, store.syncPeers().pairings().at(0), address, transport, host, true);
-      ::close(fd);
-      sessions += (sessions.empty() ? "" : ", ") + resultJson(r);
-      ++ran;
-      if (afterWaitSession(r) == AfterWait::End) break;
-      continue;
-    }
-    ::close(fd);
-    if (afterWait(w) == AfterWait::End) break;
-    ++tries;
-    ::usleep(100000);
-  }
-  return "{\"waits\": [" + waits + "], \"sessions\": [" + sessions + "]}";
+  int tries = 0;
+  int fd = -1;
+  std::unique_ptr<Tcp> tcp;
+};
+
+std::string waitLoop(PimStore& store, int port, Host& host, int syncs) {
+  E2eCycle cycle(store, port, host, syncs);
+  runWaitCycle(cycle);
+  return "{\"waits\": [" + cycle.waits + "], \"sessions\": [" + cycle.sessions + "]}";
 }
 
 }  // namespace

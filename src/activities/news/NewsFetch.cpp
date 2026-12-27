@@ -28,6 +28,7 @@
 #include "activities/pim/PimService.h"
 #include "activities/pim/PimWeatherFetch.h"
 #include "network/HttpDownloader.h"
+#include "network/RadioOwner.h"
 #include "network/SavedWifiJoin.h"
 #include "network/WifiPowerSaveGuard.h"
 #include "util/BookCacheUtils.h"
@@ -326,9 +327,9 @@ void worker(void*) {
              : run.error == news::RunError::None);
     if (counts) noteRefreshed(fs, host.nowMs());
   }
-  // Wi-Fi is turned off only if this job turned it on, nobody gave up
-  // waiting for it and the weather job isn't using it.
-  if (!wasConnected && !abandoned.load() && !pim_weather::busy() && WiFi.getMode() != WIFI_MODE_NULL) {
+  // Wi-Fi is turned off only by the last job using it (RadioOwner.h), if a
+  // job joined it and nobody gave up waiting for it.
+  if (radio_owner::release(radio_owner::kNews, !abandoned.load()) && WiFi.getMode() != WIFI_MODE_NULL) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
   }
@@ -387,9 +388,11 @@ State begin(const bool atSleep) {
   jobStart = millis();
   setState(State::Running);
   running.store(true);
+  radio_owner::take(radio_owner::kNews, wasConnected);
   // On the loop task's core, at its priority: the two take turns, and the
   // other core's idle task (and its watchdog) is never starved.
   if (xTaskCreatePinnedToCore(&worker, "NewsFetch", kStackBytes, nullptr, 1, nullptr, ARDUINO_RUNNING_CORE) != pdPASS) {
+    radio_owner::release(radio_owner::kNews, false);
     running.store(false);
     setState(State::Idle);
     LOG_ERR("NEWS", "Worker not started");

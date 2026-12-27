@@ -24,6 +24,9 @@
 #include "activities/news/NewsFetch.h"
 #include "activities/news/NewsShelf.h"
 #endif
+#if CROSSPDA_PIM
+#include "activities/pim/PimSyncJob.h"
+#endif
 
 namespace {
 // AP Mode configuration
@@ -69,6 +72,10 @@ int barsForRssi(int rssi, int currentBars) {
 
 void CrossPointWebServerActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_PIM
+  // The radio (and for USB Drive the card) is this screen's: a background sync stops first.
+  pim_sync_job::radioTaken(true);
+#endif
 #if CROSSPDA_NEWS
   // The web server takes the radio and edits the card: a News refresh stops first.
   if (news_fetch::busy()) {
@@ -124,6 +131,9 @@ void CrossPointWebServerActivity::onEnter() {
 
 void CrossPointWebServerActivity::onExit() {
   Activity::onExit();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
 
   LOG_DBG("WEBACT", "Free heap at onExit start: %d bytes", ESP.getFreeHeap());
 

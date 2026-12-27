@@ -119,6 +119,7 @@ void PimScreen::onEnter() {
   if (!openedOver) PimNavigation::forgetReturn();
   resetUi();
   app.on(kActionFrame, &PimScreen::onFrameEvent, this);
+  seenStoreRows = PIM_SERVICE.storeRows();
   onEnterScreen();
   // Fast; the refresh policy (design D7) decides when to clean.
   app.setScreen(&PimScreen::frameScreen, this, fui::RefreshHint::Fast);
@@ -680,6 +681,11 @@ void PimScreen::loop() {
   }
   checkStrip();
   checkClockDue();
+  if (PIM_SERVICE.storeRows() != seenStoreRows && !(popup && popup->isActive())) {
+    seenStoreRows = PIM_SERVICE.storeRows();
+    onStoreChanged();
+    requestUpdate();
+  }
   if (popup && popup->handleInput(mappedInput, [this] { requestUpdate(); })) return;
   TouchRoute route;
   if (wantsTouchFirst() && routingReady()) {
@@ -889,7 +895,7 @@ void PimScreen::render(RenderLock&&) {
   // made straight to ActivityManager carry no tick, so they redraw in full,
   // unless one lands in the same render as a tick.
   const uint32_t visit = activityManager.visit();
-  const bool tick = stripTick.exchange(false);
+  const bool tick = stripTick.exchange(false) | pim_strip::takeTick();
   const bool live = liveTick.exchange(false);
   const bool full = fullRedraw.exchange(false);
   const bool newScreen = visit != renderedVisit;

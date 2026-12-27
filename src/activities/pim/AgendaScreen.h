@@ -32,6 +32,10 @@ class AgendaScreen final : public PimScreen {
   bool highlightsAppSlot() const override { return true; }
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void onEnterScreen() override;
+  void onStoreChanged() override {
+    restart();
+    show(page);
+  }
   uint8_t actionCount() const override { return 3; }
   const char* actionLabel(uint8_t index) const override;
   bool actionEnabled(uint8_t index) const override;

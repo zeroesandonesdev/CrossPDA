@@ -11,7 +11,8 @@
 //   CMD:PIMSAMPLE CLEAR                         delete the sample data, then reopen
 //   CMD:PIMSAMPLE COMPACT                       compact the store now
 //   CMD:PIMSTATS                                items, log size, memory
-// Each prints one PIMSAMPLE_OK / PIMSTATS line, or PIMSAMPLE_ERR.
+//   CMD:PIMAUTOSYNC <mode 0-3> [15|30|60]       automatic sync (PimSettings.h area 14)
+// Each prints one PIMSAMPLE_OK / PIMSTATS / PIMAUTOSYNC_OK line, or an _ERR one.
 namespace pim_debug {
 
 enum class Result : uint8_t {

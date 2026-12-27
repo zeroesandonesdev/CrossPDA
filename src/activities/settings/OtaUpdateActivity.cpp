@@ -12,6 +12,7 @@
 #include "network/OtaUpdater.h"
 #if CROSSPDA_PIM
 #include "activities/pim/PimService.h"
+#include "activities/pim/PimSyncJob.h"
 #endif
 
 void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
@@ -77,6 +78,10 @@ void OtaUpdateActivity::onWifiSelectionComplete(const bool success) {
 
 void OtaUpdateActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_PIM
+  // The radio (and for USB Drive the card) is this screen's: a background sync stops first.
+  pim_sync_job::radioTaken(true);
+#endif
 
   // No release URL in this build: say so without turning WiFi on.
   if (!OtaUpdater::isConfigured()) {
@@ -101,6 +106,9 @@ void OtaUpdateActivity::onEnter() {
 
 void OtaUpdateActivity::onExit() {
   Activity::onExit();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
 
   // Success path reboots via the SHUTTING_DOWN state's plain ESP.restart()
   // (loop() above) so the new firmware boots normally. Back-out paths land

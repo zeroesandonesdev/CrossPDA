@@ -11,6 +11,9 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/TaskWatchdog.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimSyncJob.h"
+#endif
 
 namespace {
 constexpr const char* HOSTNAME = "crosspoint";
@@ -18,6 +21,9 @@ constexpr const char* HOSTNAME = "crosspoint";
 
 void CalibreConnectActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(true);  // a background sync leaves the radio first
+#endif
 
   requestUpdate();
   state = CalibreConnectState::WIFI_SELECTION;
@@ -51,6 +57,9 @@ void CalibreConnectActivity::onEnter() {
 
 void CalibreConnectActivity::onExit() {
   Activity::onExit();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
 
   webServer.reset();
   MDNS.end();

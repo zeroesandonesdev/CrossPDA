@@ -149,6 +149,7 @@ void NoteViewScreen::edit(const EditPart part, const uint32_t offset, const int 
   created->noteTitle(std::string(noteTitle.c_str(), noteTitle.size()), part == EditPart::Title);
   if (part == EditPart::Body && offset != UINT32_MAX) created->startAt(offset, emptyLines);
   created->editsItem(item, recordPrivate());
+  opened = {noteTitle, body, recordPrivate(), notebook};
   std::unique_ptr<Activity> editor = std::move(created);
   app.clearTapFlash();
   startActivityForResult(std::move(editor), [this](const ActivityResult& result) {
@@ -157,19 +158,27 @@ void NoteViewScreen::edit(const EditPart part, const uint32_t offset, const int 
 }
 
 void NoteViewScreen::saveEdit(const std::string& text) {
-  pim::Item note;
   pim::PimStore& store = PIM_SERVICE.store();
-  if (!store.getItem(item, note) || note.trashedAt) {
-    load();
-    return;
-  }
+  pim::Item saved;
   // An emptied title leaves the note untitled; it keeps its body.
-  pim::ui::noteFromScreen(text.c_str(), text.size(), note.title, note.body);
-  if (!store.saveItem(note)) {
-    LOG_ERR("PIM", "Note not saved: %u", static_cast<unsigned>(store.lastError()));
-    return;
+  switch (pim::ui::saveNoteEdit(store, item, opened, text.c_str(), text.size(), saved)) {
+    case pim::ui::NoteSave::Saved:
+      show(saved, true);
+      return;
+    case pim::ui::NoteSave::KeptBoth:
+    case pim::ui::NoteSave::Gone:
+      load();  // what is stored now; the typed text is the new note
+      showMessage(tr(STR_PIM_EDIT_NOTE), tr(STR_PIM_NOTE_CHANGED_KEPT_BOTH));
+      return;
+    case pim::ui::NoteSave::Failed:
+      LOG_ERR("PIM", "Note not saved: %u", static_cast<unsigned>(store.lastError()));
+      showMessage(tr(STR_PIM_EDIT_NOTE), tr(STR_PIM_NOT_SAVED));
+      return;
+    case pim::ui::NoteSave::Empty:
+      load();
+      showMessage(tr(STR_PIM_EDIT_NOTE), tr(STR_PIM_NOTE_CHANGED_NOT_EMPTIED));
+      return;
   }
-  show(note, true);
 }
 
 void NoteViewScreen::onEnterScreen() {

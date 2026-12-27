@@ -8,17 +8,21 @@
 #include <HalClock.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
+#include <I18n.h>
 #include <PimDateFormat.h>
 #include <PimSettings.h>
 #include <PimStatusStrip.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 
 #include "CrossPointSettings.h"
 #include "PimService.h"
 #include "PimStatusIcons.h"
+#include "PimSyncJob.h"
 #include "PimWeatherFetch.h"
+#include "activities/ActivityManager.h"
 
 namespace fui = freeink::ui;
 
@@ -39,6 +43,12 @@ static_assert(sizeof(kMarkIcons) / sizeof(kMarkIcons[0]) == pim::ui::kStatusMark
 
 namespace pim_strip {
 
+namespace {
+// In the redraw key while a background sync writes a big batch, so the
+// strip is drawn again once it ends.
+constexpr uint32_t kBigStepKey = 0x80000000u;
+}  // namespace
+
 uint32_t draw(fui::DrawTarget& target, const fui::DeviceContext& device, const fui::Rect strip, const uint8_t items) {
   const fui::Rect inner = strip.inset(fui::Insets{0, kStripPadding, 0, kStripPadding});
 
@@ -46,7 +56,10 @@ uint32_t draw(fui::DrawTarget& target, const fui::DeviceContext& device, const f
   uint32_t seconds = 0;
   const bool clockSet = PIM_SERVICE.localNow(date, seconds);
   const uint8_t marks = PIM_SERVICE.statusMarks();
-  const uint32_t key = clockSet ? pim::ui::statusStripKey(date, seconds, marks) : pim::ui::statusStripKey(0, 0, marks);
+  const bool bigStep = pim_sync_job::bigStepRunning();
+  const uint32_t key =
+      (clockSet ? pim::ui::statusStripKey(date, seconds, marks) : pim::ui::statusStripKey(0, 0, marks)) ^
+      (bigStep ? kBigStepKey : 0);
 
   fui::TextStyle text;
   text.font = fui::GfxRendererTarget::FONT_LABEL;  // as CrossPoint's header status
@@ -59,7 +72,12 @@ uint32_t draw(fui::DrawTarget& target, const fui::DeviceContext& device, const f
     text.align = fui::TextAlign::Left;
     target.text(inner, dateText, text);
   }
-  if (clockSet && (items & pim::ui::kStripTime)) {
+  if (bigStep) {  // about a second: the screen may not answer meanwhile
+    const char* note = tr(STR_PIM_SYNC_BIG_ITEM);
+    text.align = fui::TextAlign::Center;
+    target.text(strip, note, text);
+    timeRight = static_cast<int16_t>(strip.x + (strip.width + target.measureText(text.font, note, text).width) / 2);
+  } else if (clockSet && (items & pim::ui::kStripTime)) {
     // 12/24-hour follows SETTINGS.clockFormat.
     char timeText[pim::ui::kDateTextSize];
     pim::ui::formatTime(timeText, sizeof(timeText), static_cast<uint16_t>(seconds / 60), SETTINGS.clockFormat != 1,
@@ -111,13 +129,25 @@ uint32_t draw(fui::DrawTarget& target, const fui::DeviceContext& device, const f
   return key;
 }
 
+namespace {
+std::atomic<bool> tickWanted{false};
+}  // namespace
+
+void requestTick() {
+  tickWanted.store(true);
+  activityManager.requestUpdate(true);
+}
+
+bool takeTick() { return tickWanted.exchange(false); }
+
 uint32_t currentKey() {
   pim_weather::clearOfflineIfOnline();
   uint32_t date = 0;
   uint32_t seconds = 0;
   const uint8_t marks = PIM_SERVICE.statusMarks();
-  return PIM_SERVICE.localNow(date, seconds) ? pim::ui::statusStripKey(date, seconds, marks)
-                                             : pim::ui::statusStripKey(0, 0, marks);
+  return (PIM_SERVICE.localNow(date, seconds) ? pim::ui::statusStripKey(date, seconds, marks)
+                                              : pim::ui::statusStripKey(0, 0, marks)) ^
+         (pim_sync_job::bigStepRunning() ? kBigStepKey : 0);
 }
 
 bool dateAndTime(char* out, const size_t size, const char* time) {

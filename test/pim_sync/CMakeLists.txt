@@ -16,7 +16,8 @@ FetchContent_MakeAvailable(mbedtls)
 
 file(GLOB PIM_SYNC_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/lib/PimSync/src/*.cpp)
 file(GLOB PIM_STORE_SOURCES CONFIGURE_DEPENDS ${REPO_ROOT}/lib/PimStore/src/*.cpp)
-add_executable(PimSyncTest WireTest.cpp PairingTest.cpp SessionTest.cpp JobLogicTest.cpp WaitTest.cpp
+add_executable(PimSyncTest WireTest.cpp PairingTest.cpp SessionTest.cpp JobLogicTest.cpp WaitTest.cpp WaitCycleTest.cpp
+  BackgroundTest.cpp
   ${REPO_ROOT}/lib/PimSync/src/device/PimSyncCrypto.cpp
   ${REPO_ROOT}/test/pim_store/HostMemory.cpp ${REPO_ROOT}/test/pim_store/MemoryFileSystem.cpp
   ${PIM_SYNC_SOURCES} ${PIM_STORE_SOURCES})

@@ -10,12 +10,17 @@
 #include "components/UITheme.h"
 #if CROSSPDA_PIM
 #include "activities/pim/PimService.h"
+#include "activities/pim/PimSyncJob.h"
 #endif
 
 namespace fui = freeink::ui;
 
 void UsbDriveActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_PIM
+  // The radio (and for USB Drive the card) is this screen's: a background sync stops first.
+  pim_sync_job::radioTaken(true);
+#endif
   {
     RenderLock lock;
     sdFontSystem.releaseForStorage(renderer);
@@ -45,6 +50,9 @@ void UsbDriveActivity::onEnter() {
 }
 
 void UsbDriveActivity::onExit() {
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
   if (!restartRequested) Storage.endUsbDrive();
   Activity::onExit();
 }

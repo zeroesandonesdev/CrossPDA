@@ -322,6 +322,14 @@ bool HalGPIO::isUsbConnected() const {
   return battery.isCharging();
 }
 
+bool HalGPIO::usbInferredFromCharging() const {
+  if (!deviceIsX3() && BoardConfig::ACTIVE.usbDetect >= 0) return false;
+  static const BatteryMonitor battery;
+  bool known = false;
+  battery.isExternalPowerPresent(&known);
+  return !known;
+}
+
 bool HalGPIO::coldBootImpliesPowerButton() const {
   // Xteink-style power topology: the power button energizes the rail until
   // firmware latches it, so a no-USB POWERON can only be a still-held button

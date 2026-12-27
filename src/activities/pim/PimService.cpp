@@ -11,6 +11,8 @@
 #include <PimNotebookPicker.h>
 #include <PimReadingLog.h>
 #include <PimWakeLock.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/semphr.h>
 
 #include <algorithm>
 #include <climits>
@@ -56,6 +58,57 @@ const char* statusName(pim::Log::OpenStatus status) {
 
 PimService::PimService() : pimStore(fs, clock, random) {}
 PimService::~PimService() = default;
+
+// Made once with the service (a semaphore of about 80 bytes, never freed).
+PimService::RtosStoreLock::RtosStoreLock() : handle(xSemaphoreCreateRecursiveMutex()) {
+  if (handle == nullptr) LOG_ERR("PIM", "Store lock not made");
+}
+
+bool PimService::RtosStoreLock::take(const uint32_t waitMs) {
+  if (handle == nullptr) return true;  // no worker can start without heap either
+  const TickType_t ticks = waitMs == UINT32_MAX ? portMAX_DELAY : pdMS_TO_TICKS(waitMs);
+  return xSemaphoreTakeRecursive(static_cast<SemaphoreHandle_t>(handle), ticks) == pdTRUE;
+}
+
+void PimService::RtosStoreLock::give() {
+  if (handle != nullptr) xSemaphoreGiveRecursive(static_cast<SemaphoreHandle_t>(handle));
+}
+
+PimService::LoopPass::LoopPass() {
+  PimService& service = getInstance();
+  if (service.syncHeld()) return;  // a foreground worker has the store; the loop leaves it alone
+  held = service.gate.lock().take(UINT32_MAX);
+  wasOpen = service.opened;
+  versionAtStart = service.pimStore.contentVersion();
+  ownAtStart = service.pimStore.ownVersion();
+}
+
+void PimService::LoopPass::release() {
+  if (!held) return;
+  PimService& service = getInstance();
+  // Only the loop task writes the store while it holds the gate, so an item
+  // written in between is the user's (or a screen's) edit: this copy's own
+  // version and the item content both moved (setPrivateShown moves only the
+  // content count; settings writes only the own version).
+  if (wasOpen && service.pimStore.contentVersion() != versionAtStart && service.pimStore.ownVersion() != ownAtStart) {
+    service.lastEdit = millis();
+    service.gate.noteEdit();
+  }
+  service.gate.lock().give();
+  held = false;
+  taskYIELD();  // a worker waiting for the gate runs before the next pass takes it
+}
+
+void PimService::checkStoreChanges() {
+  if (syncHold.load()) return;
+  const uint32_t changes = gate.changes();
+  if (changes == seenChanges) return;
+  seenChanges = changes;
+  const unsigned long start = millis();
+  reloadAfterStoreChange(true);
+  ++rowsVersion;
+  LOG_INF("PIM", "Reloaded after a sync in %lu ms", millis() - start);
+}
 
 void PimService::begin(const bool backupLater) {
   const unsigned long start = millis();
@@ -103,7 +156,7 @@ void PimService::begin(const bool backupLater) {
   }
 }
 
-void PimService::reloadAfterStoreChange() {
+void PimService::reloadAfterStoreChange(const bool keepLearnedWords) {
   if (!opened) return;
   pim::ui::PimSettings loaded = pim::ui::loadSettings(pimStore);
   {
@@ -111,8 +164,10 @@ void PimService::reloadAfterStoreChange() {
     currentSettings = std::move(loaded);
   }
   commonWords.reset();  // the word list setting may have changed
-  pim::ui::loadLearnedWords(pimStore, learned);
-  learnedUnsaved = false;
+  if (!keepLearnedWords || !learnedUnsaved) {
+    pim::ui::loadLearnedWords(pimStore, learned);
+    learnedUnsaved = false;
+  }
   // Cached searches and cursors would ring or write from old values.
   nextEventUntil = 0;
   const int64_t now = clock.nowMs();
@@ -249,6 +304,13 @@ bool PimService::setItems(const pim::ui::ItemSettings& items) {
   return true;
 }
 
+bool PimService::setSync(const pim::ui::SyncSettings& sync) {
+  if (!opened || !pim::ui::saveSync(pimStore, sync)) return false;
+  RenderLock lock;
+  currentSettings.sync = sync;
+  return true;
+}
+
 bool PimService::setWeather(const pim::ui::WeatherSettings& weather) {
   if (!opened || !pim::ui::saveWeather(pimStore, weather)) return false;
   {
@@ -336,9 +398,11 @@ pim::ui::WakeTarget PimService::nextWake() {
   const int64_t nowMs = clock.nowMs();
   if (nowMs <= 0) return pim::ui::WakeTarget{};
   if (syncHold.load()) {
-    // A sync worker that did not stop may still write the store, so it is
-    // not read now. Deep sleep ends the worker; the recheck wake then works
-    // out the alarms from the store as the worker left it.
+    // A foreground sync worker that did not stop still holds the store (it
+    // skips the gate) and may write it, so it is not read now. Deep sleep
+    // ends the worker; the recheck wake then works out the alarms from the
+    // store as the worker left it. (A background worker can't write while
+    // the sleep path holds the gate.)
     LOG_ERR("PIM", "Sync still holds the store: recheck wake in %lld s", static_cast<long long>(kHeldRecheckMs / 1000));
     return pim::ui::WakeTarget{nowMs + kHeldRecheckMs, false};
   }

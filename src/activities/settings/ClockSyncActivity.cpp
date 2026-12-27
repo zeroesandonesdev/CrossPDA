@@ -14,9 +14,15 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#if CROSSPDA_PIM
+#include "activities/pim/PimSyncJob.h"
+#endif
 
 void ClockSyncActivity::onEnter() {
   Activity::onEnter();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(true);  // a background sync leaves the radio first
+#endif
   state = SYNCING;
   syncedTime[0] = '\0';
 
@@ -31,6 +37,9 @@ void ClockSyncActivity::onEnter() {
 
 void ClockSyncActivity::onExit() {
   Activity::onExit();
+#if CROSSPDA_PIM
+  pim_sync_job::radioTaken(false);
+#endif
 
   if (shouldTearDownWifiOnExit && WiFi.getMode() != WIFI_MODE_NULL) {
     WiFi.disconnect(false);

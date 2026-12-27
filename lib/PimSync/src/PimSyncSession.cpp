@@ -10,6 +10,14 @@ namespace sync {
 
 const uint8_t kSyncAreas[2] = {1, 13};
 
+void sendAbort(SyncTransport& t, AbortCode code) {
+  MessageWriter w(Msg::Abort);
+  w.u8(static_cast<uint8_t>(code));
+  w.text("", 0);
+  const PVector<uint8_t>& m = w.finish();
+  t.write(m.data(), m.size());
+}
+
 namespace {
 
 using Got = FrameReader::Got;
@@ -30,12 +38,22 @@ bool send(SyncTransport& t, MessageWriter& w) {
   return t.write(m.data(), m.size());
 }
 
-void sendAbort(SyncTransport& t, AbortCode code) {
-  MessageWriter w(Msg::Abort);
-  w.u8(static_cast<uint8_t>(code));
-  w.text("", 0);
-  send(t, w);
-}
+// SyncHost::bigStep around a step when `on`.
+class BigStep {
+ public:
+  BigStep(SyncHost& h, bool on) : h(h), on(on) {
+    if (on) h.bigStep(true);
+  }
+  ~BigStep() {
+    if (on) h.bigStep(false);
+  }
+  BigStep(const BigStep&) = delete;
+  BigStep& operator=(const BigStep&) = delete;
+
+ private:
+  SyncHost& h;
+  bool on;
+};
 
 // Waits for the next message other than Keepalive; `idleMs` restarts with
 // every byte that arrives.
@@ -193,7 +211,6 @@ class Session {
       p.peerOwnHighest = 0;
       Locked step(*this);
       if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
-      const StoreWriting writing(h);
       if (!peers.savePairing(p)) return refuse(AbortCode::CantStore);
     }
     const int64_t before = h.trustedMs();
@@ -246,6 +263,7 @@ class Session {
       if (first > kBatchBytes) {  // sent alone
         if (big.p == nullptr) return refuse(AbortCode::CantStore);
         batch = big.p;
+        const BigStep bigRead(h, first >= kBigStepBytes);
         if (!store.readRecord(ids[i], batch + fill)) return refuse(AbortCode::CantStore);
         fill += first;
         count = 1;
@@ -302,10 +320,11 @@ class Session {
       len += size;
     }
     PimStore::ApplyReport report;
+    if (cancelled()) return false;  // a pause or a stop: nothing more is written
     {
+      const BigStep big(h, len >= kBigStepBytes);
       Locked step(*this);
       if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
-      const StoreWriting writing(h);
       switch (store.applyBatch(entries, len, h.trustedMs(), shared, vector, &report)) {
         case PimStore::ApplyStatus::Ok:
           break;
@@ -323,6 +342,7 @@ class Session {
       }
     }
     out.received += report.written;
+    if (report.written > 0) h.storeChanged();
     out.settingsChanged = out.settingsChanged || report.settingsChanged;
     out.pinChanged = out.pinChanged || report.pinChanged;
     MessageWriter ack(Msg::Ack);
@@ -348,7 +368,6 @@ class Session {
       if (e.copy != store.copyId()) vectorRaise(vector, e.copy, e.version);
     }
     if (vector.size() > 256) return refuse(AbortCode::CantStore);  // as the hub does
-    const StoreWriting writing(h);
     return peers.saveVector(vector) || refuse(AbortCode::CantStore);
   }
 
@@ -379,7 +398,6 @@ class Session {
     {
       Locked step(*this);
       if (!step.ok()) return refuse(AbortCode::Cancelled);  // the store was refused
-      const StoreWriting writing(h);
       if (listing && !store.dropUnlisted(listed.ids, listed.count, done.vector, shared))
         return refuse(AbortCode::CantStore);
       p.peerVector = done.vector;
@@ -389,6 +407,7 @@ class Session {
       if (!peers.savePairing(p)) return refuse(AbortCode::CantStore);
       mine.vector = ownVector();
     }
+    if (listing) h.storeChanged();
     out.conflicts = done.conflicts;
     out.restored = done.restored;
     MessageWriter w(Msg::Done);
@@ -473,6 +492,10 @@ WaitResult runDeviceWait(SyncTransport& t, SyncHost& h) {
   bool heardAny = false;  // an Abort 8 before anything else comes from a hub without Wait
   for (;;) {
     if (h.cancelRequested()) return refuse(AbortCode::Cancelled, Outcome::Left);
+    if (h.startWanted()) {
+      out.outcome = Outcome::Started;
+      return out;
+    }
     const uint32_t now = h.millis();
     if (now - heard >= kIdleMs) return out;
     if (now - sent >= kKeepaliveMs) {
@@ -645,7 +668,6 @@ PairResult runDevicePairing(PimStore& store, RandomSource& random, const PString
   p.address = address;
   pr.out.pairingId = p.id;
   SyncPeers& peers = store.syncPeers();
-  const StoreWriting writing(host);
   pr.out.outcome = peers.savePairing(p) ? PairResult::Outcome::Paired : PairResult::Outcome::StoreFailed;
   for (size_t i = peers.pairings().size(); pr.out.outcome == PairResult::Outcome::Paired && i-- > 0;) {
     const Pairing& old = peers.pairings()[i];  // an earlier pairing with this hub is replaced

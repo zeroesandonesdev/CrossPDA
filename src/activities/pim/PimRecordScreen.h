@@ -48,6 +48,8 @@ class PimRecordScreen : public PimScreen {
   bool recordPrivate() const;
   // Reads the item again, linked items included, and redraws. Loop task.
   virtual void reload() = 0;
+  // A sync changed the store: the view shows what is stored now.
+  void onStoreChanged() override { reload(); }
 
   // Delete: asks first, naming what happens to linked items and the 30 days
   // in Trash, then moves the item to Trash and goes Back.

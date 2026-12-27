@@ -99,6 +99,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // mode instead, leaving the notebook alone.
   virtual void onNotebookPicker();
   virtual void onNotebookChanged() {}
+  // A sync worker changed the store under this screen (background sync):
+  // rebuild what was read from it. Lists rebuild as for a notebook change;
+  // editors keep what is being typed. Loop task.
+  virtual void onStoreChanged() { onNotebookChanged(); }
   // The notebook picker screen for this app (what onNotebookPicker() does
   // here). Loop task.
   void openNotebookPicker();
@@ -274,6 +278,7 @@ class PimScreen : public Activity, protected UiAppHost {
 
   pim::ui::AppSlot currentApp;
   bool historyBehind = false;  // set on entry: the history has a screen behind this one
+  uint32_t seenStoreRows = 0;  // PimService::storeRows() the screen was built from
   bool openedOver = false;     // see openOver()
   // Loop task: the UTC second of the last clock check.
   int64_t lastDueSecond = 0;

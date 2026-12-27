@@ -590,7 +590,9 @@ the messages.
 
 Wait and Go let the desktop start a sync ("Sync now") while the device stays
 the client (hub-desktop-redesign, design D13). On the device this is Sync >
-Wait for computer.
+Wait for computer, and the live mode of automatic sync (design D14), which
+holds the same waiting connection in the background. In live mode the device
+sends Hello on its own about 5 s after the user's last edit on the device.
 
 1. The device finds the hub and opens a session connection exactly as for a
    sync (discovery, TLS-PSK), then sends **Wait** instead of Hello.
@@ -624,9 +626,15 @@ Wait for computer.
    or its sleep timer). A hub that stops just closes; the device then shows
    "Computer not reachable" and tries again every 30 s (if Wi-Fi itself is
    lost, it shows that and rejoins on the same 30 s retry). The device holds
-   its store only during a session, not while it waits. If the store can't be
-   had within 5 s of Go (busy on the device), the device answers Go with
-   Abort 6 instead of Hello and waits again after 30 s.
+   its store only during a session, not while it waits. For Wait for
+   computer: if the store can't be had within 5 s of Go (busy on the device),
+   the device answers Go with Abort 6 instead of Hello and waits again after
+   30 s. A background (live) wait answers Abort 6 only when the device is low
+   on memory after the long wait, and tries again later.
+   - A background session takes the device store step by step, between
+     messages. If a step can't take it (the user opened a book, USB Drive or
+     the web server, or a restore began), the device sends Abort 7 and the
+     session ends Cancelled; the next session finishes the work.
 7. While waiting, the hub accepts only Keepalive, Abort and Hello. Anything
    else gets Abort 8 and the connection is closed.
 

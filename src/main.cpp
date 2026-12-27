@@ -641,10 +641,16 @@ void enterDeepSleep(bool fromTimeout = false) {
   const bool bluetoothStopped = bleturner::beforeSleep(2000);
   if (!bluetoothStopped) LOG_ERR("SLP", "Bluetooth did not stop; deferring sleep-event delivery");
 #if CROSSPDA_PIM
+  // The store gate for the rest of the sleep (recursive: loop() holds it
+  // already); a worker's steps give up on the stop below.
+  const pim::sync::GateHold sleepGate(PIM_SERVICE.storeGate());
   // A device sync first: its connection is cut, so it ends within seconds
   // and the store is free for the saves below (they skip it while held).
   const bool syncStopped = pim_sync_job::stop(10000);
-  if (syncStopped) pim_sync_job::finish();  // reloads and releases the store
+  if (syncStopped) {
+    pim_sync_job::finish();  // releases the store
+    PIM_SERVICE.checkStoreChanges();
+  }
   // A weather job from the places screen is cancelled first. If it does not
   // end in time, this sleep makes no requests alongside it.
 #if CROSSPDA_NEWS
@@ -916,6 +922,9 @@ void setup() {
 #endif
   const bool isSleepWake = wakeupReason == HalGPIO::WakeupReason::PowerButton || pimTimerWake;
   const bool isPersistedSleepWake = isSleepWake && !APP_STATE.showBootScreen;
+#if CROSSPDA_PIM
+  if (isSleepWake) pim_sync_job::noteWake();  // automatic sync on battery syncs after a wake
+#endif
 
   if (recoveryFirmwareMode) {
     LOG_INF("MAIN", "Recovery firmware mode (%s + POWER held at boot)",
@@ -1186,6 +1195,15 @@ void loop() {
   static unsigned long maxLoopDuration = 0;
   const unsigned long loopStartTime = millis();
   static unsigned long lastMemPrint = 0;
+#if CROSSPDA_PIM
+  // The store is the loop task's for this pass; a sync worker's store steps
+  // wait for it (design D15). Released before every delay and return.
+  PimService::LoopPass storePass;
+#else
+  struct {
+    void release() {}
+  } storePass;
+#endif
 
   gpio.setSharedConfirmPowerShortPressEmitsPower(SETTINGS.shortPwrBtn == CrossPointSettings::SHORT_PWRBTN::SLEEP);
   mappedInputManager.update();
@@ -1213,6 +1231,7 @@ void loop() {
       lastInputTime = millis();
     }
     idleDisplayWhileAwake();
+    storePass.release();
     if (activityManager.preventAutoSleep()) {
       powerManager.setPowerSaving(false);
       delay(10);
@@ -1224,6 +1243,11 @@ void loop() {
     }
     return;
   }
+
+#if CROSSPDA_PIM
+  // What a sync worker wrote since the last pass, before any screen reads it.
+  if (PIM_SERVICE.isOpen()) PIM_SERVICE.checkStoreChanges();
+#endif
 
   // After the exclusive-storage return: it saves settings to the SD card.
   handleSlideSwitch();
@@ -1400,7 +1424,17 @@ void loop() {
 #else
   const unsigned long sleepTimeoutMs = SETTINGS.getSleepTimeoutMs();
 #endif
-  if (sleepTimeoutMs > 0 && millis() - lastActivityTime >= sleepTimeoutMs) {
+#if CROSSPDA_PIM
+  // Plugged in with a live automatic sync, the sleep timer waits; once that
+  // ends it starts again from now.
+  static bool syncKeptAwake = false;
+  const bool syncKeepsAwake = pim_sync_job::keepsAwake();
+  if (syncKeptAwake && !syncKeepsAwake) lastActivityTime = millis();
+  syncKeptAwake = syncKeepsAwake;
+#else
+  constexpr bool syncKeepsAwake = false;
+#endif
+  if (sleepTimeoutMs > 0 && !syncKeepsAwake && millis() - lastActivityTime >= sleepTimeoutMs) {
     LOG_DBG("SLP", "Auto-sleep triggered after %lu ms of inactivity", sleepTimeoutMs);
     enterDeepSleep(true);
     // This should never be hit as `enterDeepSleep` calls esp_deep_sleep_start
@@ -1472,6 +1506,11 @@ void loop() {
   lastActivityTime += activityDuration;
 
 #if CROSSPDA_PIM
+  // Automatic sync (design D14); its pause policy is in serviceBackground().
+  if (PIM_SERVICE.isOpen()) pim_sync_job::serviceBackground();
+#endif
+
+#if CROSSPDA_PIM
   // Screens are painted from loop(), so the store waits for the first frame: a wake shows its page first.
   if (activityManager.renderedFrameCount() > 0) {
     static bool firstFrameLogged = false;
@@ -1514,11 +1553,13 @@ void loop() {
     RenderLock lock(RenderLock::Mode::Try);
     if (!lock.ownsLock()) {
       // Let rendering advance without treating lock contention as idle.
+      storePass.release();
       delay(10);
       return;
     }
     skipLoopDelay = activityManager.skipLoopDelay();
   }
+  storePass.release();  // a sync worker's steps run during the delay below
 
   // Add delay at the end of the loop to prevent tight spinning
   // When an activity requests skip loop delay (e.g., webserver running), use yield() for faster response

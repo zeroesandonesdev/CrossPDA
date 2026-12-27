@@ -702,3 +702,23 @@ TEST(PimSettings, LauncherReorderRoundTrips) {
   EXPECT_TRUE(sameLauncherOrder(decoded, settings.launcher));
   EXPECT_EQ(decoded.apps[9], static_cast<uint8_t>(LauncherApp::Files));  // past Sync
 }
+
+// Area 14, automatic sync (hub-desktop-redesign 11.2): Off and 30 minutes by default.
+TEST(PimSettings, AutoSyncDefaultsToOffAndRoundTrips) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  EXPECT_EQ(loadSettings(s.store).sync.mode, 0);
+  EXPECT_EQ(loadSettings(s.store).sync.intervalMinutes, 30);
+  SyncSettings sync;
+  sync.mode = 2;
+  sync.intervalMinutes = 15;
+  sync.unknown.push_back(field(9, {1}));
+  ASSERT_TRUE(saveSync(s.store, sync));
+  const SyncSettings loaded = loadSettings(s.store).sync;
+  EXPECT_EQ(loaded.mode, 2);
+  EXPECT_EQ(loaded.intervalMinutes, 15);
+  ASSERT_EQ(loaded.unknown.size(), 1u);  // a newer firmware's field is kept
+  const SyncSettings bad = decodeSync({field(1, {4}), field(2, {45})});
+  EXPECT_EQ(bad.mode, 0);
+  EXPECT_EQ(bad.intervalMinutes, 30);
+}

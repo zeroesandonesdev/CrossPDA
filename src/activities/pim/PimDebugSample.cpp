@@ -183,6 +183,23 @@ Result runCommand(const char* command) {
     printState(PIM_SERVICE.store());
     return Result::Done;
   }
+  if (std::strncmp(command, "PIMAUTOSYNC ", 12) == 0) {
+    // Settings > Sync > Automatic sync, until its screen (task 11.3).
+    unsigned mode = 0;
+    unsigned minutes = 0;
+    const int read = std::sscanf(command + 12, "%u %u", &mode, &minutes);
+    pim::ui::SyncSettings sync = PIM_SERVICE.settings().sync;
+    if (read >= 1) sync.mode = static_cast<uint8_t>(mode);
+    if (read >= 2) sync.intervalMinutes = static_cast<uint8_t>(minutes);
+    const bool valid = read >= 1 && mode <= 3 && (read < 2 || minutes == 15 || minutes == 30 || minutes == 60);
+    if (!valid || !PIM_SERVICE.setSync(sync)) {
+      logSerial.printf("PIMAUTOSYNC_ERR\n");
+    } else {
+      logSerial.printf("PIMAUTOSYNC_OK mode %u interval %u\n", static_cast<unsigned>(sync.mode),
+                       static_cast<unsigned>(sync.intervalMinutes));
+    }
+    return Result::Done;
+  }
   if (std::strncmp(command, "PIMSAMPLE", 9) != 0 || (command[9] != ' ' && command[9] != '\0')) {
     return Result::NotMine;
   }

@@ -368,7 +368,8 @@ settings (`pim-apps-ui` design D13).
 | 11 | Clock state, kept on this device (below) |
 | 12 | Calculator, kept on this device (below) |
 | 13 | Shared security: the PIN, synced (below) |
-| 14–15 | Reserved. |
+| 14 | Automatic sync, kept on this device (below) |
+| 15 | Reserved. |
 
 Settings that may need to stay on one device (buttons, security) have areas
 of their own, so sync can leave those areas out. A missing field, or a value
@@ -562,6 +563,14 @@ changes and when the Calculator closes. Both fields are always written.
 - **Hide again:** when a received area 13 record changes the PIN, the copy
   hides private items again, as at a lock, so the new PIN is needed to see
   them.
+
+**Area 14, automatic sync** (`hub-desktop-redesign` design D14), kept on
+this device: when the device syncs on its own. Both fields are always written.
+
+| Tag | Field | Type | Values |
+| --- | --- | --- | --- |
+| 1 | mode | `u8` | 0 Off (default), 1 when plugged in, 2 plugged in and on battery, 3 always live. Past 3 reads as Off. |
+| 2 | interval | `u8` | Minutes between syncs on battery for mode 2: 15, 30 (default) or 60. Any other value reads as 30. |
 
 ## Field stamps
 

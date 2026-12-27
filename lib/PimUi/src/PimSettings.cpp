@@ -621,6 +621,8 @@ PimSettings loadSettings(const PimStore& store) {
   if (store.readSettings(kAreaClock, fields)) settings.clock = decodeClock(fields);
   fields.clear();
   if (store.readSettings(kAreaClockState, fields)) settings.clockState = decodeClockState(fields);
+  fields.clear();
+  if (store.readSettings(kAreaSync, fields)) settings.sync = decodeSync(fields);
   return settings;
 }
 #if defined(__GNUC__) && !defined(__clang__)
@@ -1136,6 +1138,42 @@ bool saveClockState(PimStore& store, const ClockState& state) {
 
 bool saveWeather(PimStore& store, const WeatherSettings& settings) {
   return store.writeSettings(kAreaWeather, encodeWeather(settings));
+}
+
+// Area 14 tags (docs/pim-record-format.md).
+constexpr uint16_t kTagAutoSync = 1;
+constexpr uint16_t kTagSyncInterval = 2;
+
+SyncSettings decodeSync(const PVector<RawField>& fields) {
+  SyncSettings settings;
+  for (const RawField& field : fields) {
+    uint8_t value = 0;
+    switch (field.tag) {
+      case kTagAutoSync:
+        if (readU8(field, 0, 3, value)) settings.mode = value;
+        break;
+      case kTagSyncInterval:
+        if (readU8(field, 15, 60, value) && (value == 15 || value == 30 || value == 60)) {
+          settings.intervalMinutes = value;
+        }
+        break;
+      default:
+        settings.unknown.push_back(field);
+    }
+  }
+  return settings;
+}
+
+PVector<RawField> encodeSync(const SyncSettings& settings) {
+  PVector<RawField> fields;
+  addU8(fields, kTagAutoSync, settings.mode);
+  addU8(fields, kTagSyncInterval, settings.intervalMinutes);
+  addUnknown(fields, settings.unknown);
+  return fields;
+}
+
+bool saveSync(PimStore& store, const SyncSettings& settings) {
+  return store.writeSettings(kAreaSync, encodeSync(settings));
 }
 
 }  // namespace pim::ui
