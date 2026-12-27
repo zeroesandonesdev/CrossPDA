@@ -486,6 +486,28 @@ Strings are English only, as for every other `STR_PIM_*` key (no other
 language file has any). `CMD:PIMAUTOSYNC` stays as a test hook. `setSync`
 refuses while a foreground sync holds the store, as `setClock` does. On screen the option reads "Plugged in + battery": the full name was cut off in the choices popup on the emulator.
 
+*As built (11.4, 2026-12-27), desktop:* Tools > Options > Sync >
+"Sync automatically", on by default. `HubSync.onLocalChange` fires after an
+`edit` that wrote an entry of the desktop's own (`Log.ownWrites` moved: an
+item, setting or deletion; not a compaction, backup or read), including an
+edit queued during a session when it is written. Sessions never fire it, so
+what a sync merges can't start another sync (no ping-pong).
+`AutoSyncGo` (`hub/shared/.../net/AutoSyncGo.kt`) restarts a 5 s timer at
+each such change; when it runs, and the option is on, `HubServer.syncNow`
+queues Go for every waiting device with `SessionStart.Automatic`, under the
+Sync now rules (one device at a time, none while a session runs). A Sync now
+for a device already queued automatically counts as Sync now. The sync log
+shows "Automatic", and the status bar's last sync adds ", automatic". Gaps:
+a device that is reconnecting (between its session and its next Wait) when
+the timer runs misses that Go and gets the change at its next sync or the
+next desktop change; a change made just before a device's own session
+starts may get one extra (empty) automatic sync; a Sync now for a device
+whose automatic Go is already out is still logged "Automatic". A restore
+through the window counts as a change, so waiting devices get it in one
+automatic sync (not a loop: merges never count). The headless test hub
+(`HeadlessHub.kt`) runs the same `AutoSyncGo`; a file named `auto-off`
+in its folder turns it off.
+
 ### D15. Sharing the device store with a background sync
 
 A background session runs on the sync worker while the user goes on using

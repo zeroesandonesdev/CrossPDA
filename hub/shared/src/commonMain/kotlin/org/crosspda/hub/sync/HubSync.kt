@@ -62,6 +62,16 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
      */
     var onBusyChange: (Boolean) -> Unit = {}
 
+    /**
+     * Called after an [edit] wrote a change of this copy's own (a new item,
+     * setting or deletion version), now or from the queue after a session.
+     * Sessions never call it: what a sync merges is not a local change, so
+     * automatic sync can't answer a sync with another (hub-desktop-redesign
+     * 11.4). Same rules as [onBusyChange]: under this object's monitor, must
+     * not block or take storeLock; what it throws goes to [onEditError].
+     */
+    var onLocalChange: () -> Unit = {}
+
     private fun notifyBusy(b: Boolean) {
         try {
             onBusyChange(b)
@@ -84,10 +94,18 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
     }
 
     private fun runIsolated(change: (PimStore) -> Unit) {
+        val before = store.log.ownWrites
         try {
             change(store)
         } catch (t: Throwable) {
             onEditError(t)
+        }
+        if (store.log.ownWrites != before) {
+            try {
+                onLocalChange()
+            } catch (t: Throwable) {
+                onEditError(t)
+            }
         }
     }
 

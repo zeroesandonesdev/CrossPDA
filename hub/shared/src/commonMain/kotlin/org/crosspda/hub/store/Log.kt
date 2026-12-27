@@ -225,8 +225,16 @@ class Log(
      */
     fun append(build: (version: Long, origin: CopyId) -> Entry): Entry? {
         if (!writable) return null
-        return appendExact(build(clock.next(), copyId))
+        return appendExact(build(clock.next(), copyId))?.also { ownWrites++ }
     }
+
+    /**
+     * Entries this copy wrote with a new version of its own (items, settings,
+     * deletions; not received entries, headers or compaction marks). Counts
+     * up for as long as the log is open.
+     */
+    var ownWrites: Long = 0
+        private set
 
     /** Appends an entry unchanged (origin and version kept), e.g. one received in a sync. */
     fun appendExact(e: Entry): Entry? = if (appendAll(listOf(e))) e else null

@@ -120,6 +120,9 @@ fun MainWindow(folder: File, options: Options, skins: SkinController, files: Fil
                     )
                     // Edits HubSync ran from its queue after a session: log and show what threw.
                     svc.sync.onEditError = { e -> built.get()?.queuedEditFailed(e) ?: e.printStackTrace() }
+                    // Sync automatically (design D14): only the desktop's own saved changes start it.
+                    sync.syncAutomatically = { opts.get()?.settings?.syncAutomatically ?: true }
+                    svc.sync.onLocalChange = { sync.localChange() }
                     sync.attach(svc.server)
                 } catch (e: Exception) {
                     // Don't leave the hub listening with the folder locked behind a window that failed.

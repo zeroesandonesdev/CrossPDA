@@ -33,8 +33,8 @@ data class AppSettings(
     val startIn: Section = Section.Agenda,
     val detailsPanes: Boolean = true,
     val agenda: AgendaFilter = AgendaFilter(),
-    /** Kept now; automatic sync itself comes later (redesign 11.4). */
-    val syncAutomatically: Boolean = false,
+    /** Go to every waiting device about 5 s after a saved change (design D14); on by default. */
+    val syncAutomatically: Boolean = true,
     /** The Notes tree's collapsed notebooks (record IDs in hex). */
     val collapsedNotebooks: Set<String> = emptySet(),
 )
@@ -73,7 +73,7 @@ fun readSettings(options: Options?): AppSettings {
         startIn = Section.parse((get(OPTION_START) as? JsonPrimitive)?.takeIf { it.isString }?.content)?.takeIf { it in START_SCREENS } ?: Section.Agenda,
         detailsPanes = (get(OPTION_DETAILS) as? JsonPrimitive)?.booleanOrNull ?: true,
         agenda = agendaFromJson(get(OPTION_AGENDA)),
-        syncAutomatically = (get(OPTION_SYNC_AUTO) as? JsonPrimitive)?.booleanOrNull ?: false,
+        syncAutomatically = (get(OPTION_SYNC_AUTO) as? JsonPrimitive)?.booleanOrNull ?: true,
         collapsedNotebooks = (get(OPTION_COLLAPSED) as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.toSet(),
     )

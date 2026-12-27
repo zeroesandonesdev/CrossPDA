@@ -71,8 +71,11 @@ sealed class HubEvent {
     data class ConnectionRefused(val from: String, val why: String) : HubEvent()
 }
 
-/** What started a session: the device itself, or the hub's Go after Sync now. */
-enum class SessionStart { Device, SyncNow }
+/**
+ * What started a session: the device itself, the hub's Go after Sync now, or
+ * the hub's Go after a desktop change (Sync automatically, design D14).
+ */
+enum class SessionStart { Device, SyncNow, Automatic }
 
 /**
  * Listens for sessions (TLS-PSK), answers discovery and, while [openPairing]
@@ -133,6 +136,8 @@ class HubServer(
     /** A waiting connection; [send] and [close] act on its socket. */
     private class Waiter(val pairingId: RecordId, val send: (List<ByteArray>) -> Unit, val close: () -> Unit) {
         @Volatile var goAt = 0L
+        /** Why its Go was asked for (guarded by [goLock]); Sync now wins over Automatic. */
+        @Volatile var goFor = SessionStart.SyncNow
     }
     private val waiters = ConcurrentHashMap<RecordId, Waiter>()
     /**
@@ -352,7 +357,7 @@ class HubServer(
             // Sync now's next device gets Go once this session has ended (also when a Go crossed the Hello).
             opening.waiter?.let { goFinished(it) }
         }
-        val start = if (opening.afterGo) SessionStart.SyncNow else SessionStart.Device
+        val start = if (opening.afterGo) opening.waiter?.goFor ?: SessionStart.SyncNow else SessionStart.Device
         session.result?.let { onEvent(HubEvent.SessionDone(it, from, start)) }
     }
 
@@ -482,11 +487,17 @@ class HubServer(
      * Sync now: sends Go to each of [ids] that is waiting, one at a time; the
      * next once the previous session ended (or that device stopped waiting),
      * and none while another session runs. Returns at once with how many
-     * devices were queued; Go is sent on its own thread.
+     * devices were queued; Go is sent on its own thread. [start] says why,
+     * for the session's [HubEvent.SessionDone]: a Sync now asked for a device
+     * already queued by automatic sync makes it a Sync now.
      */
-    fun syncNow(ids: Collection<RecordId> = waiters.keys.toList()): Int {
+    fun syncNow(ids: Collection<RecordId> = waiters.keys.toList(), start: SessionStart = SessionStart.SyncNow): Int {
+        require(start != SessionStart.Device)
         val queued = synchronized(goLock) {
-            val add = ids.mapNotNull { waiters[it] }.filter { it !in goQueue && goCurrent !== it }
+            val asked = ids.mapNotNull { waiters[it] }
+            if (start == SessionStart.SyncNow) asked.filter { it in goQueue }.forEach { it.goFor = start }
+            val add = asked.filter { it !in goQueue && goCurrent !== it }
+            add.forEach { it.goFor = start }
             goQueue.addAll(add)
             add.size
         }

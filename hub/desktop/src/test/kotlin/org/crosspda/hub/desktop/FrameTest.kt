@@ -331,7 +331,7 @@ class FrameTest {
         assertEquals(5, saved.agenda.daysBack)
         assertEquals(6, saved.agenda.daysAhead)
         assertEquals(AgendaCategories(none = true), saved.agenda.categories[AgendaKind.Tasks])
-        assertTrue(saved.syncAutomatically)
+        assertFalse(saved.syncAutomatically) // on by default; the click turned it off
         assertEquals(saved, opts.settings)
         // The Agenda follows the new reach at once.
         model.show(Section.Agenda)

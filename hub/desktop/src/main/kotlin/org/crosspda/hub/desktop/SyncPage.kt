@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.crosspda.hub.net.AutoSyncGo
 import org.crosspda.hub.net.CANCEL_CODES_DIFFER
 import org.crosspda.hub.net.CANCEL_TIMEOUT
 import org.crosspda.hub.net.CANCEL_USER
@@ -184,8 +185,24 @@ class SyncController(
     var logNotice by mutableStateOf<String?>(null, rp.policy())
         private set
 
+    /** The newest session was started by Sync automatically (for the status bar). */
+    var lastAutomatic by mutableStateOf(false, rp.policy())
+        private set
+
     /** Called after a session ends, so the window reads the store again. */
     var onSessionDone: () -> Unit = {}
+
+    /** Options > Sync automatically; read on the auto-sync timer. Set by the window. */
+    @Volatile var syncAutomatically: () -> Boolean = { true }
+    private val autoGo = AutoSyncGo({ syncAutomatically() }) {
+        goWorker.execute { server?.syncNow(start = SessionStart.Automatic) }
+    }
+
+    /**
+     * A change was saved on the desktop (HubSync.onLocalChange; never a
+     * merge). About 5 s after the last one, Go goes to every waiting device.
+     */
+    fun localChange() = autoGo.changed()
 
     private val lock = Any()
     /** The pairing [pairingNote] is about, so removing another device keeps it. */
@@ -220,7 +237,7 @@ class SyncController(
         rp.all {
             server = server; status = status; stage = stage; pairingNote = pairingNote; devices = devices
             running = running; removing = removing; refused = refused; ports = ports
-            syncing = syncing; waiting = waiting; log = log; logNotice = logNotice
+            syncing = syncing; waiting = waiting; log = log; logNotice = logNotice; lastAutomatic = lastAutomatic
         }
     }
 
@@ -287,6 +304,7 @@ class SyncController(
             is HubEvent.SessionDone -> {
                 val at = nowMs()
                 val id = e.result.pairingId
+                publish { lastAutomatic = e.startedBy == SessionStart.Automatic }
                 id?.let { outcomes[it] = SessionOutcome(at, e.result.ok, describeSession(e.result), hostOf(e.from)) }
                 storeWorker.execute {
                     // Named as the pairing has it, read before a Remove asked for later can drop it.
@@ -295,6 +313,7 @@ class SyncController(
                     val by = when (e.startedBy) {
                         SessionStart.Device -> StartedBy.Device
                         SessionStart.SyncNow -> StartedBy.SyncNow
+                        SessionStart.Automatic -> StartedBy.Automatic
                     }
                     syncLog?.add(logEntryFor(e.result, name ?: hostOf(e.from), at, by))
                     readPairings()
@@ -403,6 +422,7 @@ class SyncController(
      * for finish while the store folder is still locked. Later work is dropped.
      */
     fun close() {
+        autoGo.close()
         goWorker.shutdown()
         pairWorker.shutdown()
         storeWorker.shutdown()
@@ -437,7 +457,7 @@ fun HubWindow(
     // composition isn't missed. Display only: HubSync.edit queues edits itself.
     LaunchedEffect(model, sync) { snapshotFlow { sync.running }.collect { model.syncRunning = it } }
     // The status bar's last sync.
-    LaunchedEffect(model, sync) { snapshotFlow { sync.lastSyncMs?.let(sync::shortTime) }.collect { model.lastSync = it } }
+    LaunchedEffect(model, sync) { snapshotFlow { sync.lastSyncMs?.let { sync.shortTime(it) + if (sync.lastAutomatic) ", automatic" else "" } }.collect { model.lastSync = it } }
     LaunchedEffect(model, sync) { snapshotFlow { sync.waiting.isNotEmpty() }.collect { model.deviceWaiting = it } }
     DisposableEffect(model, sync) {
         model.onSyncNow = { sync.syncNow() }

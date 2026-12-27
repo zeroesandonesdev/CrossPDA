@@ -147,7 +147,8 @@ private fun AgendaPage(s: AppSettings, tagNames: List<String>, change: (AppSetti
 private fun SyncPageOptions(s: AppSettings, change: (AppSettings) -> Unit) {
     CheckLine("Sync automatically", s.syncAutomatically, "options-sync-auto") { change(s.copy(syncAutomatically = it)) }
     Label(
-        "Not available yet: this version keeps your choice and syncs only when you start a sync.",
+        "About 5 seconds after you save a change, devices waiting for this computer sync it. " +
+            "On the device, Automatic sync or Wait for computer keeps it waiting.",
         TextRole.Small, LocalSkin.current.colors.faint,
     )
 }

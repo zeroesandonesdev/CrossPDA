@@ -48,6 +48,13 @@ fun main(args: Array<String>) {
         }
         System.out.flush()
     })
+    // Sync automatically, as the desktop app: a file named "auto-off" in the
+    // store folder turns it off.
+    val autoGo = AutoSyncGo({ !File(folder, "auto-off").exists() }) {
+        println("HUB automatic Go sent to ${server.syncNow(start = SessionStart.Automatic)} device(s)")
+        System.out.flush()
+    }
+    sync.onLocalChange = { autoGo.changed() }
     server.start()
     server.openPairing()
     println("HUB ready in $folder; items (${store.itemCount()}): ${titles()}")

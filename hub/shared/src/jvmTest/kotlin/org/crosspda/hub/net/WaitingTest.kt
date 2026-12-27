@@ -146,6 +146,85 @@ class WaitingTest {
         assertEquals(syncedState(hub.store), syncedState(b.store))
     }
 
+    // --- Sync automatically (hub-desktop-redesign 11.4) ---
+
+    private var autoOn = true
+    private val auto = AutoSyncGo({ autoOn }, delayMs = 1_500) { server.syncNow(start = SessionStart.Automatic) }
+
+    @AfterTest
+    fun stopAuto() = auto.close()
+
+    @Test
+    fun savedChangesSendOneAutomaticGoToEveryWaitingDeviceAfterTheLastOne() {
+        hub.sync.onLocalChange = { auto.changed() }
+        val a = device(1, 0xA0)
+        val b = device(2, 0x10)
+        server.start()
+        val wa = waitWith(a)
+        val wb = waitWith(b)
+        next<HubEvent.WaitingStarted>(); next<HubEvent.WaitingStarted>()
+        // Edits in quick succession: the wait starts again at each.
+        repeat(3) {
+            hub.sync.edit { st -> check(st.createItem(note("Desktop edit $it"))) }
+            Thread.sleep(100)
+        }
+        // Wide margins against a slow machine: 900 ms checked, 1.5 s delay.
+        assertNull(wa.next(400), "no Go before the last change is 1.5 s old")
+        assertNull(wb.next(400), "no Go before the last change is 1.5 s old")
+        val (first, second) = if (wa.next(5_000) is Msg.Go) wa to wb else wb to wa
+        first.session()
+        assertEquals(SessionStart.Automatic, next<HubEvent.SessionDone>().startedBy)
+        assertTrue(second.syncOnGo(), "the next device after the first session")
+        assertEquals(SessionStart.Automatic, next<HubEvent.SessionDone>().startedBy)
+        assertEquals(syncedState(hub.store), syncedState(a.store))
+        assertEquals(syncedState(hub.store), syncedState(b.store))
+    }
+
+    @Test
+    fun aSessionThatMergesDeviceChangesSendsNoGoBack() {
+        hub.sync.onLocalChange = { auto.changed() }
+        val dev = device(1, 0xA0)
+        repeat(3) { check(dev.store.createItem(note("From the device $it"))) }
+        server.start()
+        val w = waitWith(dev)
+        next<HubEvent.WaitingStarted>()
+        w.session() // the device's own Hello: its changes merge into the hub
+        assertTrue(next<HubEvent.SessionDone>().result.ok)
+        val again = waitWith(dev)
+        next<HubEvent.WaitingStarted>()
+        assertNull(again.next(3_000), "no automatic Go for what the sync merged: no ping-pong")
+    }
+
+    @Test
+    fun switchedOffSendsNoGo() {
+        hub.sync.onLocalChange = { auto.changed() }
+        autoOn = false
+        val dev = device(1, 0xA0)
+        server.start()
+        val w = waitWith(dev)
+        next<HubEvent.WaitingStarted>()
+        hub.sync.edit { st -> check(st.createItem(note("Desktop edit"))) }
+        assertNull(w.next(3_000), "Sync automatically off")
+    }
+
+    @Test
+    fun aSyncNowForADeviceQueuedAutomaticallyCountsAsSyncNow() {
+        val waiter = device(1, 0xA0)
+        val other = device(2, 0x10)
+        server.start()
+        val w = waitWith(waiter)
+        next<HubEvent.WaitingStarted>()
+        val running = DeviceTlsSession(server.sessionPort, other, hub.peers.pairings[other.pairingId]!!.key)
+        running.start()
+        next<HubEvent.SessionStarted>()
+        assertEquals(1, server.syncNow(start = SessionStart.Automatic)) // held back by the session
+        assertEquals(0, server.syncNow(), "already queued; now a Sync now")
+        running.finish()
+        next<HubEvent.SessionDone>()
+        assertTrue(w.syncOnGo())
+        assertEquals(SessionStart.SyncNow, next<HubEvent.SessionDone>().startedBy)
+    }
+
     @Test
     fun goWaitsForARunningSession() {
         val waiter = device(1, 0xA0)
