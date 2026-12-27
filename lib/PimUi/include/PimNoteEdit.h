@@ -27,6 +27,17 @@ bool noteFromScreen(const char* text, size_t length, PString& title, PString& bo
 // nothing is left, so a note keeps its title.
 bool titleFromTyping(const char* text, size_t length, PString& title);
 
+// A field typed over a record (a contact field, an event's location): the
+// record is read again when the editor closes, and a sync may have changed
+// the field meanwhile (hub-desktop-redesign 11.2). `stored` is the field now,
+// `opened` what the editor started from, `typed` the result.
+enum class FieldSave : uint8_t {
+  Write,             // stored is still what the editor opened with
+  Same,              // nothing to write: the field already holds the typed text
+  ChangedElsewhere,  // a sync changed it: keep it, don't write the typed text
+};
+FieldSave typedFieldSave(const PString& stored, const PString& opened, const PString& typed);
+
 // The note screen's save (hub-desktop-redesign 11.2). A background sync may
 // change the note while its editor is open: then the typed text must not
 // replace what came from the other copy.

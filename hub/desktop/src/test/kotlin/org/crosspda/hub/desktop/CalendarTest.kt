@@ -77,10 +77,25 @@ class CalendarTest {
     private val series = RecordId.parse("214c1ff0074a0bf4ed258c9639ff05d2")!!
     private val changed12th = RecordId.parse("ffb6a7bb1819f4574a21d811666ffc7e")!!
 
+    /**
+     * Closes every model first (its worker may still be writing a save the
+     * window queued as it closed), then deletes the folders, each whatever
+     * the others did. A file written during the delete makes the folder's
+     * own delete fail, so it is tried again for up to 5 s.
+     */
     @AfterTest
     fun cleanUp() {
-        models.forEach { it.close() }
-        folders.forEach { it.deleteRecursively() }
+        try {
+            for (m in models) runCatching { m.close() }
+        } finally {
+            for (f in folders) deleteFolder(f)
+        }
+    }
+
+    private fun deleteFolder(f: File) {
+        val until = System.currentTimeMillis() + 5_000
+        while (!f.deleteRecursively() && f.exists() && System.currentTimeMillis() < until) Thread.sleep(50)
+        check(!f.exists()) { "test folder left behind: $f" }
     }
 
     private fun openStore(): PimStore = PimStore(JvmFiles(), CalClock, SecureRandomSource, dir.path).also {

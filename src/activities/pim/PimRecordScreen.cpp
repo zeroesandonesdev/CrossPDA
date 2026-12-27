@@ -434,13 +434,21 @@ void PimRecordScreen::editTitle(const pim::PString& current) {
   startActivityForResult(std::move(keyboard), [this, opened = current](const ActivityResult& result) mutable {
     if (result.isCancelled) return;
     std::string text = std::get<KeyboardResult>(result.data).text;
-    // A title changed elsewhere meanwhile (a sync) is kept: the typed one is not saved.
-    saveShown([this, text = std::move(text), opened = std::move(opened)](pim::Item& record) {
-      if (record.title != opened) {
-        showMessage(tr(STR_PIM_TITLE), tr(STR_PIM_TITLE_CHANGED_NOT_SAVED));
-        return false;
+    pim::PString typed = opened;  // an empty title keeps the old one
+    pim::ui::titleFromTyping(text.c_str(), text.size(), typed);
+    // A title a sync changed meanwhile is kept (pim::ui::typedFieldSave).
+    saveShown([this, typed = std::move(typed), opened = std::move(opened)](pim::Item& record) {
+      switch (pim::ui::typedFieldSave(record.title, opened, typed)) {
+        case pim::ui::FieldSave::Same:
+          return false;
+        case pim::ui::FieldSave::ChangedElsewhere:
+          showMessage(tr(STR_PIM_TITLE), tr(STR_PIM_TITLE_CHANGED_NOT_SAVED));
+          return false;
+        case pim::ui::FieldSave::Write:
+          break;
       }
-      return pim::ui::titleFromTyping(text.c_str(), text.size(), record.title);
+      record.title = typed;
+      return true;
     });
   });
 }

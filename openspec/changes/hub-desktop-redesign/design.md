@@ -501,8 +501,9 @@ shows "Automatic", and the status bar's last sync adds ", automatic". Gaps:
 a device that is reconnecting (between its session and its next Wait) when
 the timer runs misses that Go and gets the change at its next sync or the
 next desktop change; a change made just before a device's own session
-starts may get one extra (empty) automatic sync; a Sync now for a device
-whose automatic Go is already out is still logged "Automatic". A restore
+starts may get one extra (empty) automatic sync. A Sync now asked for a
+device that is queued, or whose automatic Go is already out, is logged as
+Sync now (nothing is reordered; only the label changes). A restore
 through the window counts as a change, so waiting devices get it in one
 automatic sync (not a loop: merges never count). The headless test hub
 (`HeadlessHub.kt`) runs the same `AutoSyncGo`; a file named `auto-off`
@@ -626,9 +627,18 @@ which are memory copies changed only on the loop task.
   private mark, even if it was trashed, or the screen's if it was purged,
   and the user is told (`pim::ui::saveNoteEdit`). An emptied note that
   changed meanwhile is kept, with a message. A record title typed over a
-  title that changed meanwhile is not saved (message). **Known gap:**
-  contact fields still apply the typed value to the re-read record, so a
-  field changed by a sync while it was being typed is overwritten.
+  title that changed meanwhile is not saved (message). So it is for every
+  typed contact field (names, company, job title, phones and emails,
+  address parts, postcode, custom fields) and an event's location: the field
+  is written only if it still holds what the editor opened with
+  (`pim::ui::typedFieldSave`); otherwise it is kept and a message says the
+  typed text was not saved (record titles use the same rule). Phones and
+  emails are matched by position, so an entry a sync removed or moved also
+  gets the message rather than a write at the wrong place. Typing the text
+  a field already holds writes nothing (no new version, no sync). Choices
+  picked from a list (priority, labels, notebook) and dates typed on the
+  date pad (birthday, anniversary) are not guarded and still apply to the
+  re-read record.
 - **Heap guard** (`heapAfterHandshakeOk`): at least 20,000 B free and a
   10,000 B largest block after the TLS handshake, and again before a
   session after a long wait (else Abort 6 and a retry).

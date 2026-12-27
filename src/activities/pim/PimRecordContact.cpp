@@ -62,6 +62,9 @@ pim::PString& addressField(pim::Item& contact, const int part) {
   pim::PString* fields[] = {&contact.street, &contact.city, &contact.region, &contact.postcode, &contact.country};
   return *fields[part];
 }
+const pim::PString& addressField(const pim::Item& contact, const int part) {
+  return addressField(const_cast<pim::Item&>(contact), part);  // only read through
+}
 const char* addressName(const int part) {
   const char* names[] = {tr(STR_PIM_STREET), tr(STR_PIM_CITY), tr(STR_PIM_REGION), tr(STR_PIM_POSTCODE),
                          tr(STR_PIM_COUNTRY)};
@@ -140,7 +143,7 @@ void PimRecordScreen::editContactPart(const ContactPart part) {
   switch (part) {
     case ContactPart::FirstName:
       typeContactField(
-          tr(STR_PIM_FIRST_NAME), card.firstName,
+          tr(STR_PIM_FIRST_NAME), card.firstName, [](const pim::Item& c) { return c.firstName; },
           [](pim::Item& c, const pim::PString& typed) {
             c.firstName = typed;
             return true;
@@ -149,7 +152,7 @@ void PimRecordScreen::editContactPart(const ContactPart part) {
       break;
     case ContactPart::LastName:
       typeContactField(
-          tr(STR_PIM_LAST_NAME), card.lastName,
+          tr(STR_PIM_LAST_NAME), card.lastName, [](const pim::Item& c) { return c.lastName; },
           [](pim::Item& c, const pim::PString& typed) {
             c.lastName = typed;
             return true;
@@ -158,7 +161,7 @@ void PimRecordScreen::editContactPart(const ContactPart part) {
       break;
     case ContactPart::Company:
       typeContactField(
-          tr(STR_PIM_COMPANY), card.company,
+          tr(STR_PIM_COMPANY), card.company, [](const pim::Item& c) { return c.company; },
           [](pim::Item& c, const pim::PString& typed) {
             c.company = typed;
             return true;
@@ -166,10 +169,12 @@ void PimRecordScreen::editContactPart(const ContactPart part) {
           true);
       break;
     case ContactPart::JobTitle:
-      typeContactField(tr(STR_PIM_JOB_TITLE), card.jobTitle, [](pim::Item& c, const pim::PString& typed) {
-        c.jobTitle = typed;
-        return true;
-      });
+      typeContactField(
+          tr(STR_PIM_JOB_TITLE), card.jobTitle, [](const pim::Item& c) { return c.jobTitle; },
+          [](pim::Item& c, const pim::PString& typed) {
+            c.jobTitle = typed;
+            return true;
+          });
       break;
     case ContactPart::Phones:
       editLabelledList(false);
@@ -208,6 +213,7 @@ void PimRecordScreen::editContactPart(const ContactPart part) {
 }
 
 void PimRecordScreen::typeContactField(const char* title, const pim::PString& current,
+                                       std::function<pim::PString(const pim::Item&)> stored,
                                        std::function<bool(pim::Item&, const pim::PString&)> set, const bool name,
                                        const bool typingAids, const PimEditorActivity::Field field) {
   std::string start(current.c_str(), current.size());
@@ -220,12 +226,24 @@ void PimRecordScreen::typeContactField(const char* title, const pim::PString& cu
   }
   keyboard->editsItem(item, recordPrivate());
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this, set = std::move(set), name](const ActivityResult& result) {
+  startActivityForResult(std::move(keyboard), [this, set = std::move(set), stored = std::move(stored), name,
+                                               opened = current](const ActivityResult& result) {
     if (result.isCancelled) return;
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     pim::PString typed;
     pim::ui::titleFromTyping(text.c_str(), text.size(), typed);  // trimmed; empty clears the field
-    saveItem([this, set, typed, name](pim::Item& c) {
+    saveItem([this, set, stored, opened, typed, name](pim::Item& c) {
+      if (stored) {
+        switch (pim::ui::typedFieldSave(stored(c), opened, typed)) {
+          case pim::ui::FieldSave::Same:
+            return false;
+          case pim::ui::FieldSave::ChangedElsewhere:
+            showMessage(tr(STR_PIM_CONTACTS), tr(STR_PIM_FIELD_CHANGED_NOT_SAVED));
+            return false;
+          case pim::ui::FieldSave::Write:
+            break;
+        }
+      }
       if (!set(c, typed)) return false;
       if (!name || pim::ui::contactTitle(c, c.title)) return true;
       showMessage(tr(STR_PIM_CONTACTS), tr(STR_PIM_CONTACT_NEEDS_NAME));
@@ -327,7 +345,7 @@ void PimRecordScreen::editLabelledList(const bool email) {
                     email ? static_cast<uint8_t>(kEmailLabels[0]) : static_cast<uint8_t>(kPhoneLabels[0]);
                 pickContactLabel(email, first, [this, email](const uint8_t label) {
                   typeContactField(
-                      email ? emailLabel(label) : phoneLabel(label), pim::PString(),
+                      email ? emailLabel(label) : phoneLabel(label), pim::PString(), nullptr,
                       [email, label](pim::Item& c, const pim::PString& typed) {
                         if (typed.empty()) return false;
                         labelledList(c, email).push_back(pim::LabelledText{label, typed});
@@ -357,6 +375,11 @@ void PimRecordScreen::editLabelled(const bool email, const uint8_t index) {
                   const pim::PString was = shown[index].text;
                   typeContactField(
                       email ? emailLabel(label) : phoneLabel(label), was,
+                      [email, index](const pim::Item& c) {
+                        // A removed entry reads as cleared: changed elsewhere.
+                        const pim::PVector<pim::LabelledText>& items = labelledList(c, email);
+                        return index < items.size() ? items[index].text : pim::PString();
+                      },
                       [email, index, was](pim::Item& c, const pim::PString& typed) {
                         pim::PVector<pim::LabelledText>& items = labelledList(c, email);
                         if (!sameEntry(items, index, was)) return false;
@@ -434,6 +457,10 @@ void PimRecordScreen::editAddress() {
     const pim::PString& value = addressField(now, choice);
     typeContactField(
         addressName(choice), choice == 0 ? oneLineStreet(value) : value,
+        [choice](const pim::Item& c) {
+          const pim::PString& field = addressField(c, choice);
+          return choice == 0 ? oneLineStreet(field) : field;
+        },
         [choice](pim::Item& c, const pim::PString& typed) {
           pim::PString& field = addressField(c, choice);
           // OK on an imported street, unchanged, keeps its lines.
@@ -450,7 +477,7 @@ void PimRecordScreen::editPostcode() {
   pim::Item card;
   if (!loadContact(card)) return;
   typeContactField(
-      tr(STR_PIM_POSTCODE), card.postcode,
+      tr(STR_PIM_POSTCODE), card.postcode, [](const pim::Item& c) { return c.postcode; },
       [](pim::Item& c, const pim::PString& typed) {
         c.postcode = typed;
         return true;
@@ -522,11 +549,12 @@ void PimRecordScreen::editCustomField(const uint8_t index) {
   pim::Item card;
   if (!loadContact(card)) return;
   const uint8_t field = index & 3;
-  typeContactField(customLabelText(field).c_str(), card.custom[field],
-                   [field](pim::Item& c, const pim::PString& typed) {
-                     c.custom[field] = typed;
-                     return true;
-                   });
+  typeContactField(
+      customLabelText(field).c_str(), card.custom[field], [field](const pim::Item& c) { return c.custom[field]; },
+      [field](pim::Item& c, const pim::PString& typed) {
+        c.custom[field] = typed;
+        return true;
+      });
 }
 
 // The four shared labels (spec "Custom contact field labels are shared"):

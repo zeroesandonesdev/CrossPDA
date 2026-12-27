@@ -84,6 +84,11 @@ bool noteFromScreen(const char* text, const size_t length, PString& title, PStri
   return !title.empty() || bodyHasText;
 }
 
+FieldSave typedFieldSave(const PString& stored, const PString& opened, const PString& typed) {
+  if (stored == typed) return FieldSave::Same;
+  return stored == opened ? FieldSave::Write : FieldSave::ChangedElsewhere;
+}
+
 bool titleFromTyping(const char* text, size_t length, PString& title) {
   trim(text, length);
   if (length == 0) return false;

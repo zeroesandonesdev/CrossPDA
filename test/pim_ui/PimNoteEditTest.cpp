@@ -231,3 +231,13 @@ TEST(PimNoteEdit, APurgedPrivateNoteUsesTheScreensMarkAndNotebook) {
   EXPECT_TRUE(copy.isPrivate);
   EXPECT_EQ(copy.notebook, garden);
 }
+
+TEST(PimNoteEdit, ATypedFieldIsWrittenOnlyOverWhatTheEditorOpenedWith) {
+  EXPECT_EQ(typedFieldSave("Acme", "Acme", "Acme Ltd"), FieldSave::Write);
+  EXPECT_EQ(typedFieldSave("", "", "Leeds"), FieldSave::Write);                // an empty field filled
+  EXPECT_EQ(typedFieldSave("Acme", "Acme", ""), FieldSave::Write);             // cleared on purpose
+  EXPECT_EQ(typedFieldSave("Acme Ltd", "Acme", "Acme Ltd"), FieldSave::Same);  // both made the same change
+  EXPECT_EQ(typedFieldSave("Acme", "Acme", "Acme"), FieldSave::Same);
+  EXPECT_EQ(typedFieldSave("Acme Group", "Acme", "Acme Ltd"), FieldSave::ChangedElsewhere);
+  EXPECT_EQ(typedFieldSave("", "Acme", "Acme Ltd"), FieldSave::ChangedElsewhere);  // cleared by a sync
+}

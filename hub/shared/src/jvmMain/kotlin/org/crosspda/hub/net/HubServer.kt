@@ -486,16 +486,21 @@ class HubServer(
     /**
      * Sync now: sends Go to each of [ids] that is waiting, one at a time; the
      * next once the previous session ended (or that device stopped waiting),
-     * and none while another session runs. Returns at once with how many
-     * devices were queued; Go is sent on its own thread. [start] says why,
-     * for the session's [HubEvent.SessionDone]: a Sync now asked for a device
-     * already queued by automatic sync makes it a Sync now.
+     * and none while another session runs; null [ids]: every device waiting
+     * now. Returns at once with how many devices were queued; Go is sent on
+     * its own thread. [start] says why, for the session's
+     * [HubEvent.SessionDone]: a Sync now asked for a device already queued,
+     * or whose Go is already out, by automatic sync makes it a Sync now.
      */
-    fun syncNow(ids: Collection<RecordId> = waiters.keys.toList(), start: SessionStart = SessionStart.SyncNow): Int {
+    fun syncNow(ids: Collection<RecordId>? = null, start: SessionStart = SessionStart.SyncNow): Int {
         require(start != SessionStart.Device)
         val queued = synchronized(goLock) {
-            val asked = ids.mapNotNull { waiters[it] }
-            if (start == SessionStart.SyncNow) asked.filter { it in goQueue }.forEach { it.goFor = start }
+            val asked = (ids ?: waiters.keys.toList()).mapNotNull { waiters[it] }
+            if (start == SessionStart.SyncNow) {
+                asked.filter { it in goQueue }.forEach { it.goFor = start }
+                // Its Go is already out (its session may have begun): that session is the Sync now.
+                goCurrent?.takeIf { ids == null || it.pairingId in ids }?.goFor = start
+            }
             val add = asked.filter { it !in goQueue && goCurrent !== it }
             add.forEach { it.goFor = start }
             goQueue.addAll(add)

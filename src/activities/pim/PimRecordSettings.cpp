@@ -643,12 +643,23 @@ void PimRecordScreen::editLocation() {
   }
   keyboard->editsItem(item, recordPrivate());
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+  startActivityForResult(std::move(keyboard), [this, opened = event.location](const ActivityResult& result) {
     if (result.isCancelled) return;
-    std::string text = std::get<KeyboardResult>(result.data).text;
-    saveShown([text = std::move(text)](pim::Item& record) {
-      // Empty clears it.
-      if (!pim::ui::titleFromTyping(text.c_str(), text.size(), record.location)) record.location.clear();
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    pim::PString typed;  // empty clears it
+    pim::ui::titleFromTyping(text.c_str(), text.size(), typed);
+    // A location a sync changed meanwhile is kept (pim::ui::typedFieldSave).
+    saveShown([this, opened, typed](pim::Item& record) {
+      switch (pim::ui::typedFieldSave(record.location, opened, typed)) {
+        case pim::ui::FieldSave::Same:
+          return false;
+        case pim::ui::FieldSave::ChangedElsewhere:
+          showMessage(tr(STR_PIM_LOCATION), tr(STR_PIM_FIELD_CHANGED_NOT_SAVED));
+          return false;
+        case pim::ui::FieldSave::Write:
+          break;
+      }
+      record.location = typed;
       return true;
     });
   });

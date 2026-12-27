@@ -226,6 +226,19 @@ class WaitingTest {
     }
 
     @Test
+    fun aSyncNowAfterTheAutomaticGoWentOutCountsAsSyncNow() {
+        val dev = device(1, 0xA0)
+        server.start()
+        val w = waitWith(dev)
+        next<HubEvent.WaitingStarted>()
+        assertEquals(1, server.syncNow(start = SessionStart.Automatic))
+        assertIs<Msg.Go>(w.next(5_000)) // the automatic Go is out
+        assertEquals(0, server.syncNow(), "nothing new to queue")
+        w.session()
+        assertEquals(SessionStart.SyncNow, next<HubEvent.SessionDone>().startedBy)
+    }
+
+    @Test
     fun goWaitsForARunningSession() {
         val waiter = device(1, 0xA0)
         val other = device(2, 0x10)

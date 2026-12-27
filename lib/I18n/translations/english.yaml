@@ -1121,6 +1121,7 @@ STR_PIM_AUTO_SYNC_WARN_LIVE: "Keeps Wi-Fi on while the device is awake. The batt
 STR_PIM_NOTE_CHANGED_KEPT_BOTH: "The note changed on another copy while you edited it. Both are kept: your text is a new note."
 STR_PIM_TITLE_CHANGED_NOT_SAVED: "The title changed on another copy while you typed. It was kept, and your title was not saved."
 STR_PIM_NOTE_CHANGED_NOT_EMPTIED: "The note changed on another copy while you edited it. It was kept, not emptied."
+STR_PIM_FIELD_CHANGED_NOT_SAVED: "This field changed on another copy while you typed. It was kept, and your text was not saved."
 STR_PIM_SYNC_CANCELLED: "Sync cancelled. The next sync finishes the exchange."
 STR_PIM_SYNC_PAIRED_FORMAT: "Paired with %s"
 STR_PIM_SYNC_TRY_AGAIN: "Try again"

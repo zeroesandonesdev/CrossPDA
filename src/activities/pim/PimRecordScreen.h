@@ -292,7 +292,11 @@ class PimRecordScreen : public PimScreen {
   // name or company left, a message says so and nothing is saved.
   // Postcodes and phones turn `typingAids` off; `field` gives phones the
   // number pad and emails their suggestions.
+  // `stored` reads the field from the record read again on save: if it is
+  // no longer `current` (a sync changed it), nothing is saved and a message
+  // says so (pim::ui::typedFieldSave). Null for a new entry (Add phone).
   void typeContactField(const char* title, const pim::PString& current,
+                        std::function<pim::PString(const pim::Item&)> stored,
                         std::function<bool(pim::Item&, const pim::PString&)> set, bool name = false,
                         bool typingAids = true, PimEditorActivity::Field field = PimEditorActivity::Field::Text);
   void editLabelledList(bool email);
