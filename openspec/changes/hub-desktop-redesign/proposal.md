@@ -40,6 +40,17 @@ rewriting screens.
   dark setting, Windows 11-style controls, scrollbars and menus (keyboard
   access too), Mica behind the whole window on Windows 11 with the app's own
   title bar (Snap Layouts kept), and Windows' modern file dialogs. The other skins stay selectable (design D17).
+- **Item dialogs and the Notes info strip** (owner, 2026-12-27): task, event
+  and contact windows become centred dialog cards with grouped fields, a
+  date picker, dropdowns and a footer of Move to Trash, Cancel and Save; the
+  Notes screen shows notebook, tags, links and private in a slim strip above
+  the title, and the note body fills the pane (design D18).
+- **Screens aligned with both mock-ups** (owner, 2026-12-28): the frame,
+  Agenda, Calendar, Contacts, Sync page and the remaining dialogs follow the
+  first mock-up and the dialogs mock-up; where they differ the newer one and
+  the Native look win, except the toolbar, which gains Cut, Paste and Find
+  (owner's choice). Pane dividers can be dragged; Find moves to each
+  screen's search (design D19).
 - **Sync page with a sync log** (the last 100 syncs, their results and the
   conflict notes they made).
 - **Desktop "Sync now" to a waiting device.** On the device, Sync > Wait for

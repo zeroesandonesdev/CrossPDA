@@ -266,6 +266,8 @@ them offers only All dates, as private and tags do.
 - **Toolbar:** New, Delete, Cut, Copy, Paste, Find, private on/off; on the
   right Sync now with the waiting device's name, greyed with a hint when none
   waits.
+  (D19, 2026-12-28: labelled buttons New, Delete, Cut, Copy, Paste, Find,
+  Private, Today; Find as D19 describes.)
 - **Status bar:** state (Ready, Saved, "Syncing with X4 Pro: 120 of 300",
   errors), the selected item's details, "3 of 41" for lists, the waiting or
   live device or the last sync time, today's date.
@@ -853,6 +855,449 @@ Windows; Light, Dark, System and user skins stay selectable.
   compose-fluent-ui issue #134.
 - **Not done:** full screen, a back button, tabs in the title bar,
   Windows 10 support for the custom frame.
+
+### D18. Item dialogs and the Notes info strip
+
+Owner (2026-12-27, with Windows screenshots of the Native skin): "the pop
+ups for items are designed really badly, could you improve the ui in line
+with the overall design system"; for Notes, "move the related note data to
+the top and extend the size of the note below... radically improve the ui
+elements for the pop up info". The owner then chose: a centred dialog card,
+the Task / Note / Links tabs kept but restyled, a compact info strip on
+Notes, and a plan with a mock-up first
+(`CrossPDA Hub dialogs mockup.html`, views a-l). This decision changes the
+look and layout of D9 and D10. It does not change what is saved, when it is
+saved, or the sync-safety rules of D10.
+
+**What is wrong today** (read from the code, 2026-12-27):
+- The edit window is as wide as the whole window. `EditWindow`
+  (`ui/components/Panes.kt`) puts a header `Row` with `fillMaxWidth()` in a
+  `Column` with no width of its own, so the column takes all the width the
+  scrim gives it.
+- OK, Cancel and Move to Trash sit in a 120-140 dp column to the right of a
+  440 dp page (`EDIT_PAGE_WIDTH`, `WindowParts.kt`). Most of the card is
+  empty.
+- The page scrolls inside a fixed 400 dp box (`EDIT_PAGE_HEIGHT`), so the
+  subtasks at the bottom are cut off even when the window has room.
+- Every choice is a button: five priority buttons, six repeat buttons,
+  seven weekday buttons, four date buttons. Labels have different widths
+  (80 dp, 60 dp, 90 dp) in the three windows.
+- Notes: the body is a 240 dp box (`NoteEditor.kt`, `minHeight = 240.dp`)
+  and the notebook, tags, links, private, Copy and dates are stacked under
+  it, shown only while Details is on (`NotesScreen.kt`).
+
+**The item dialog** (Task, Event, Contact):
+
+- **Card.** One `DialogCard` component in `ui/components/Dialog.kt`,
+  centred over the scrim (`ModalScrim`, kept). Width 640 dp. Height fits the
+  content, up to the window height less 48 dp above and below (Native) or
+  24 dp (Classic). The header, the tabs and the footer stay in place; only
+  the body scrolls (`ScrollPane`, so it has a scrollbar in both styles).
+- **Header** (24 dp padding, Native; 16 dp, Classic): a small line with the
+  item's type ("Task", "Event", "Contact", or "New task" and so on) in
+  Caption, secondary colour; under it the title as a frameless text box in
+  the Title role (20 sp Native, 18 sp Classic), tag `task-title` as now.
+  The contact header shows the name built from the name fields (read-only,
+  `contact-shown-name`), because a contact has no single title field.
+  The close mark sits top right; it is not a Tab stop (Esc does the same).
+- **Tabs** under the header, with a divider line below them: the existing
+  `Tabs` component (accent underline in both styles). Task: Task / Note /
+  Links. Event: Event / Note / Links. Contact: Contact / Address / Dates /
+  Custom / Note / Links. The contact's hidden "Tags..." and "Links..."
+  pages become normal places: tags move into the Contact tab and Links
+  becomes a tab. A tab shows a count when it has something: "Note" gets a
+  dot when the note has text, "Links 2" shows how many links.
+- **Message bar** between the tabs and the body, only when needed: the
+  "Saving..." line, the sync note ("A sync is running: Save waits for it to
+  end."), a refused save (`saveProblem`), and the open questions that
+  exist today (Save / Discard / Keep editing before opening a linked item,
+  before Link, New, and the event's "Only this date / All dates"). One
+  `MessageBar` component: a band with a 3 dp start bar, the accent for
+  questions and information, the today colour for problems.
+- **Body:** fields in labelled groups (`FieldGroup`), each row a
+  `FieldRow` with a 112 dp label column on the left (Detail role, secondary
+  colour, top-aligned with the field) and the field on the right
+  (640 - 2 x 24 - 112 - 12 = 456 dp in Native). Rows are 8 dp apart; groups
+  are 16 dp apart. In Native each group is a card (the sidebar fill, 1 dp
+  divider stroke, 8 dp corners, 12 dp padding), as Windows Settings groups
+  its settings. In Classic each group is a bold heading over a 1 dp
+  divider line, square, with no card fill.
+- **Footer:** a band in the header colour with a 1 dp divider line on top,
+  24 dp padding (Native) or 12 dp (Classic). Destructive actions on the
+  left: Move to Trash (task, contact; the contact's "Delete" is renamed
+  "Move to Trash", which is what it does), or for an event Move to Trash,
+  or "Delete this date" and "Delete all dates" when opened on a repeating
+  date. On the right: the contact's "New" (as now: saves, then opens a new
+  contact), then Cancel, then Save. Buttons are at least 96 dp wide; Save
+  is the accent button. The primary button is renamed "OK" -> "Save"
+  (Windows dialogs name the action); test tags stay `*-ok`.
+- **Nested question:** "Save your changes?" with Save / Discard / Keep
+  editing stays a second, smaller `DialogCard` (400 dp) over the first.
+
+**Fields** (all in `ui/components`; panels call them and never read
+`skin.fluent`, as D17 requires):
+
+- **`DateField`:** a 132 dp text box (`YYYY-MM-DD` as now) with a calendar
+  button inside its end. The button opens a popup with the existing
+  `SmallMonth` component (`ui/components/SmallMonth.kt`); a picked day fills
+  the box and closes the popup; Esc closes it. Under the box, small text
+  gives the day in words ("Tuesday 30 December") when the date can be read.
+  Quick-pick chips sit after the field on the same line where they fit:
+  Today, Tomorrow, Week today, No date (the existing choices and rules,
+  design D40 of hub-sync).
+- **`TimeField`:** a 72 dp text box for `HH:MM`, no picker.
+- **Segmented control:** the existing `Switch` (`ui/components/Tabs.kt`)
+  is already one. Priority becomes `Switch(listOf("1".."5"))`. `Switch`
+  gains an `enabled` flag. No new component.
+- **`DropDown`:** a button showing the value and a chevron; a click, Enter,
+  Space or Alt+Down opens a popup list in the existing `menuPanel()` look
+  (`ui/components/Menus.kt`), Up / Down / Enter / Esc work in it, and the
+  chosen row is marked. Used for Repeat (None, Every day, Every week, Every
+  2 weeks, Every month, Every year; "Other" only shown, as today, with the
+  rule in words) and Notebook (indented by depth). It replaces the
+  inline lists that push the page down (`NotebookField`).
+- **`Chip`:** one small component, 28 dp high in Native (4 dp corners) and
+  24 dp in Classic (square, 1 dp border). Kinds: a toggle chip (weekdays,
+  reminders: filled with the accent when on), an action chip (date quick
+  picks), an input chip with a remove mark (tags, links), and an add chip
+  ("+ Tag", "+ Link"). Weekday chips are 40 dp wide (Mon ... Sun).
+- **Repeat:** the dropdown, then, only for Every week, a row of weekday
+  chips ("On"). Every week starts with the due date's weekday on. Turning
+  on more days makes the device's On days rule (`RepeatChoice.Weekdays`),
+  as the weekday buttons do today (`withTaskRepeat`, `toggledWeekdays`);
+  back to one day it is Every week again. A saved On days rule shows as
+  Every week with its days on. "On days" is no longer a choice of its own,
+  so the owner's "Every week with weekday toggles" is one control
+  (requested 2026-12-27).
+- **Subtasks:** a checklist in the Task tab's "Subtasks" group. "Subtask
+  of" row: the parent as a link, and "Remove from parent" (Undo once
+  pressed; as now). Under it, one row per subtask: a tick box, the title as
+  a link (opens it, asking first when changes are typed, as now), and the
+  last row "Add subtask" (a text box; Enter adds the row). Ticks and new
+  subtasks are **part of the draft**, like links (D10; owner, 2026-12-28):
+  kept until Save, which saves them after the task; Cancel throws them
+  away; they count as changes, so Esc or the close mark asks Save / Discard
+  / Keep editing, and opening a linked item asks first. A new subtask is made as `newSubtask` makes one today
+  (`AppModel.kt`: last subtask, the parent's notebook, privacy and tags),
+  but without opening its window. A tick on a repeating subtask is not
+  offered in the list (it ticks a date, which belongs in its own dialog).
+- **Organise group** (Task, Event, Contact tabs): Notebook (`DropDown`),
+  Category and tags (input chips, then "+ Tag" which turns into a text box
+  with suggestions, the `TagsEditor` rules), Private (a tick box with a
+  lock icon).
+- **Links tab:** one row per link: the type icon, the title as a link and a
+  remove mark. Under them "Link existing..." and "New" (a `DropDown`-style
+  menu: Note, Task, Event). The search keeps its text box and uses `Switch`
+  for Notes / Tasks / Events / Contacts.
+- **Note tab:** the text box fills the body's height (at least 240 dp).
+
+**Task tab groups:** Status (Done, or "Done for <date>" and "Skip <date>"
+for a repeating task; Priority). When (Due or "Counts from"; Repeat; the
+weekday chips for Every week; "Next due" in small text). Subtasks (only when the task has a parent,
+has subtasks, or is not new). Organise.
+**Event tab groups:** When (All day; Starts date + time; Ends date + time;
+"Times in <zone>"; Repeat; the weekday chips for Every week). Reminders (toggle chips). Where
+(Location). Organise.
+**Contact tab groups:** Name (First and Last name on one line, Company and
+Job title on the next). Phone and email (one row each: the label as a
+`DropDown` of the device's labels instead of click-to-cycle, the text box,
+a "Primary" radio and a remove mark; "Add phone", "Add email" below).
+Organise. Address, Dates and Custom keep their fields in `FieldRow`s.
+
+**Validation.** A problem belongs to a field: `taskDraftProblem`,
+`draftProblem` and `contactDraftProblem` also name the field (for example
+`due`, `date`, `end`, `birthday`). That field gets the problem border (the
+today colour, as `TextBox(problem = true)` draws now) and the text in small
+type under it; the tab holding it is shown (as `onProblem = { page = 0 }`
+does today, but for the right tab) and the field takes the focus. Problems
+are checked on Save, as now, not while typing.
+
+**New items.** "New task" (and New event, New contact) opens the same card
+with the type line "New task", an empty title with the placeholder
+"Title", the focus in the title, and no Move to Trash. Save is always
+enabled (owner, 2026-12-28, "allow untitled"): a new item with no title is
+saved as "(untitled)", as today and as on the device. The primary button
+is named Save (owner, 2026-12-28).
+
+**Keyboard and focus.**
+- The title box (a contact's First name) has the focus when the dialog
+  opens, with the cursor at the end. Today `ModalScrim` gives the focus to
+  an empty box and Tab must be pressed first.
+- Tab order: title, the tabs (one stop; Left and Right change tab), the
+  body's fields top to bottom, then the footer from left to right. The close
+  mark is not a Tab stop.
+- The focus stays in the dialog (`ModalScrim` already cancels focus leaving
+  the group); the frame's shortcuts stay off while it is open
+  (`AppWindow.kt`, `!modal`).
+- Esc: closes an open popup (dropdown, date picker, tag box) first; else
+  behaves as now: closes at once when nothing changed, asks Save / Discard
+  / Keep editing when something did; Esc in that question means Keep
+  editing.
+- Ctrl+Enter saves from anywhere in the dialog, also in the note text.
+  Nothing uses Ctrl+Enter today (checked 2026-12-27). Save shows
+  "Ctrl+Enter" as its tooltip.
+- Enter keeps its present meaning: a new line in the note, adding in the
+  tag, subtask and link boxes, nothing in other one-line boxes. It does not
+  save, so a stray Enter never closes the dialog.
+- Ctrl+Tab and Ctrl+Shift+Tab move to the next and previous tab.
+- When the dialog closes, the focus goes back to the list, as now.
+
+**Unsaved changes** (kept as built): Cancel discards at once without asking;
+Esc and the close mark ask when there are changes (any field, links,
+subtask ticks or subtasks added: the draft differs from what it opened
+with); Save with nothing changed
+just closes; opening a linked item or making a linked item asks first when
+there are changes. While a save is on its way, Cancel, Esc and close wait.
+
+**Small windows.** Native has a 960 x 600 minimum window (`Main.kt`,
+`minimumWindowSize`), so the card always fits at 640 dp wide with at least
+504 dp of height. Classic has no minimum: when the window is narrower than
+the card plus 24 dp on each side, the card is the window's width less 24 dp
+(it never gets narrower than 360 dp; under that the card is cut off on the
+right and the body scrolls sideways). The label column then moves above the
+fields when the card is under 520 dp wide. When the window is too low for
+the header, the tabs, 120 dp of body and the footer, the card fills the
+window's height with no margin, and header and footer stay.
+
+**Classic and Native.** Same structure, same sizes, same tags. Native: 8 dp
+card corners with a shadow (`dialogSurface()`, as now), group cards, Fluent
+buttons, chips with 4 dp corners, tabs with the short rounded accent bar.
+Classic: square card with a 1 dp divider border, groups as headings over a
+line, square chips and buttons as `ActionLink` draws them, tabs with the
+full-width accent line. User skins follow their base's style.
+
+**Notes: the info strip.** The note pane becomes, from the top:
+1. **Strip, row 1** (a `FlowRow`, controls 28 dp high, 8 dp apart): the
+   notebook `DropDown` (with a folder icon; its list ends with "New
+   notebook..." as the inline picker has now), the tag chips (remove mark on
+   each) and "+ Tag", the link chips (type icon, title; a click opens the
+   item, the mark removes the link, right-click offers Open, Change link...
+   and Remove) and "+ Link". At the end of the row: the Private toggle (a
+   lock icon button, on or off) and a "More" button (Copy, Move up, Move
+   down, Edit task..., Edit event..., Edit contact... as the note has those
+   roles). The chips wrap to a second line when the pane is narrow.
+2. **Strip, row 2:** "Made 2026-12-10 08:07 · Changed 2026-12-10 08:07" in
+   Small, faint colour, and "Saving..." at its end while a save is on its
+   way ("(private with its series)" joins it when that applies).
+3. The parent-done offer and the edit notice, when shown, as `MessageBar`s.
+4. The title (EditorTitle role, frameless, as now), with the View | Edit
+   switch at the right end of the title line (moved from the top row, so
+   the strip stays short).
+5. In Edit, the Bold / Heading / List / Checkbox buttons.
+6. The body, which takes **all the height left** and scrolls itself (Edit:
+   the text box; View: the rendered Markdown). The pane no longer scrolls as
+   a whole.
+
+"+ Tag" opens a small popup flyout (the `menuPanel()` look) with a text
+box and the matching tag names; Enter adds. "+ Link" opens a menu: New
+note, New task, New event, Existing...; New asks for the title (and an
+event's start) in the same flyout; Existing... opens the link search
+(today's `LinkSearchView`) in a larger flyout. When the chips do not fit on
+one line, they wrap; after two lines the rest go into a "+3 more" chip.
+Changes here still save at once, as the details section does today (notes
+edit in place, D9).
+
+The strip is **always shown**. The "Details" / "Hide details" button goes
+from the note pane, and View > Details pane (Ctrl+D) no longer changes the
+Notes screen (it still shows or hides the Tasks and Contacts panes).
+
+**Tasks details pane** (D7), restyled to match: the title in Heading, then
+the same groups as the dialog (Status, When, Subtasks, Organise) as label
+and value lines with the 112 dp label column replaced by the pane's 80 dp
+one, subtasks as a read-only checklist, tags as chips, links as links. At
+the bottom an "Edit..." button (accent) next to "Hide details". The dialog
+opens by double-click on the row, Enter, Ctrl+E, the toolbar's Edit... or
+this button, as now plus the button. The contact pane gets the same look.
+
+**Accessibility and contrast.** Every text colour keeps 4.5:1 against its
+fill in the built-in skins: labels use `secondary` (Native light #616161 on
+white is 6.2:1, on the group card #F9F9F9 5.9:1); faint text #6B6B6B on
+#F3F3F3 (footer, header colour) is 4.8:1; the accent button's text uses
+`onAccent`, already chosen by contrast (D17, `withAccent`). The on/off state
+of chips, weekdays and the private toggle is not shown by colour alone: an
+on chip also shows a tick or is filled, and each sets `selected` /
+`stateDescription` semantics. Every control keeps a test tag and a role
+(`Role.Tab`, `Role.RadioButton`, `Role.Checkbox`, `Role.DropdownList`). The
+focused control shows the Fluent focus outline (2 dp, text colour) in Native
+and a 1 dp accent outline in Classic; a `SourceRulesTest` style check makes
+sure no new colour literals appear outside `ui/skin` and `ui/components`.
+
+**Alternatives the owner did not choose:**
+- *A side panel* that slides in from the right: keeps the list visible, but
+  the Tasks screen already has a details pane there; two panels side by side
+  leave too little room on a 960 dp window.
+- *Each item in its own window*: a real desktop window per item would need
+  more window code (the custom frame, D17) and lets several drafts of one
+  item be open at once, which D10's baselines do not handle.
+- *One long form without tabs*: simpler to scan, but the Task dialog would
+  be about 1,100 dp tall with the note and links, and would scroll on every
+  screen.
+- *A collapsible info bar on Notes*: one more control for little room saved;
+  the compact strip is two slim lines, so hiding it gains almost nothing.
+
+### D19. Screens aligned with the mock-ups
+
+Owner (2026-12-28): "update the design to align to the mockup you created
+along with the second mockup for the dialogues". The whole app should match
+the first mock-up (`CrossPDA Hub mockup.html`, 2026-12-26: Agenda, Calendar,
+Contacts, Notes, Sync) and the dialogs mock-up (D18, views a-l). Where the
+two disagree, the newer dialogs mock-up and the Native look win. Group 15
+already covers the item dialogs, the Notes strip and the details panes; this
+decision covers the rest.
+
+**Gaps found** (code read 2026-12-28, with the owner's Native screenshots of
+Tasks and Notes):
+
+- **Frame.**
+  - The icon bar lists Sync straight after Notes. D1 puts it below a gap,
+    at the foot, and the mock-up does too (`Rail` in
+    `ui/components/Frame.kt` is one list).
+  - Toolbar Sync now is a plain button with "Sync now" only, and when no
+    device waits a long hint sits in the toolbar ("No device waiting — on
+    the device open Sync > Wait for computer"). The mock-up and the
+    existing spec scenario *Sync badge* want an accent button that names
+    the waiting device ("Sync now · X4 Pro waiting"), with the hint as
+    the greyed button's tooltip.
+  - The status bar says "Device waiting" or "Syncing" without the device's
+    name; the mock-up shows "● X4 Pro waiting · last sync 09:12", and D11
+    "Syncing with X4 Pro".
+- **Controls everywhere.**
+  - Two button components draw differently: `ActionButton`
+    (`ui/components/Controls.kt`, fixed 10 x 4 dp padding) on the Sync
+    page, Notes and the PIN and Backup dialogs, and `ActionLink`
+    (`Panes.kt`, skin metrics) elsewhere.
+  - The category filters (`CategoryChooser`) and Sort by (`SortChooser`)
+    open as lists inside the page and push it down; the mock-up shows
+    dropdowns.
+  - Notices ("notice-ok" rows) and the parent-done offer are loose text
+    lines on Tasks, Contacts and Calendar.
+  - Several panels still use `dp` literals (for example
+    `CalendarPanel.kt` `120.dp`), which D4 forbids. `SourceRulesTest`
+    checks only colours and text sizes.
+- **Agenda.** The header reads "Agenda", the top day, then < Now > on the
+  right. The mock-up has [◀] [Now] [▶] on the left (Now in the accent) and
+  the date on the right, with no screen name (the icon bar says it). Today's
+  badge uses the today (red) colour; the mock-up has an accent "today" pill,
+  keeping red for the now line and errors. Rows have no dividers; the
+  mock-up separates rows with thin lines, as tables do.
+- **Calendar.**
+  - The side panel is 250 dp (`ScreenLayouts.calendar`), so the two small
+    months stack and the list is short. The mock-up gives the side about
+    40 % of the width, with the months side by side.
+  - The side list has two-line rows. The mock-up shows a table: done, P,
+    Task, Due (overdue in red) for Tasks, Name and Primary for Contacts.
+    Look up is at the bottom.
+  - Go to... opens a text row inside the header; the D18 `DateField` popup
+    (a small month) fits better.
+  - The header has the title on the left and the buttons on the right. The
+    mock-up has "Go to... Today ◀ date ▶" on the left and Events | Tasks on
+    the right.
+- **Contacts.** New contact and Edit contact sit in the filter row; the
+  mock-up puts them under the table on the left, as Notes puts New note.
+  Look up is right-aligned in the mock-up.
+- **Sync page** (`SyncPage.kt`, not yet a panel).
+  - A large "Sync" title, square bordered device cards, `ActionButton`s,
+    and literal spacing.
+  - The mock-up shows headed sections, each with its button on the right:
+    Paired devices with Pair a device..., Sync log with "last 100 syncs",
+    and Backup with Back up... and Restore....
+  - The mock-up's device rows: name, a state with a dot, a last-sync line,
+    Sync now (accent when waiting) and Remove. Failed log results are in red.
+  - The Remove confirmation is an inline box.
+  - "This computer" (address, ports, store folder) is not in the mock-up
+    but is needed for pairing by address; it stays as the last section.
+- **Dialogs not in group 15.** Options, About, Change category, the PIN
+  dialogs (`PinPanel.kt`), the Restore steps (`BackupPanel.kt`) and the
+  start-up notice (`Main.kt`) draw their own boxes on `ModalScrim`. They
+  move onto `DialogCard` (D18) with `FieldGroup`s, so every pop-up looks the
+  same. Options: Start in as a `DropDown`, the skin list kept, Agenda
+  categories as toggle chips.
+
+**Already as the mock-ups, or decided otherwise, so not changed:** Tasks
+and Contacts tables, the alphabet strip, the Notes three columns and the note
+list (D9 keeps the Category column the mock-up left out), Week / Month /
+Year tabs, the Events | Tasks switch, the menus (D11, 14.5), the details
+panes (group 15, 15.10), the note pane header (D18 replaces the mock-up's
+title bar with the info strip), and the title bar (D17).
+
+**Where the mock-ups disagree (the newer one wins):**
+- *Toolbar:* the first mock-up has icon-only buttons with Cut, Paste and
+  Find; the dialogs mock-up and the built app have labelled buttons (New,
+  Delete, Copy, Private, Today). The owner chose the first mock-up's set
+  (2026-12-28, "add them"), kept with labels as Windows 11 command bars
+  have: New, Delete | Cut, Copy, Paste | Find | Private | Today, then Sync
+  now on the right. Here the first mock-up wins over the newer one.
+- *Icon bar:* the first mock-up's dark rail with a filled tile is the
+  Classic look; Native keeps the light rail with the accent bar (D17).
+- *Corners:* the first mock-up rounds Light's buttons; the dialogs
+  mock-up's Classic view (f) is square, as D17 decided. Classic stays
+  square.
+- *Status bar date:* the first mock-up's "Sat 26/12/2026" against the
+  built and newer "Monday 28 December 2026": the long date stays.
+- *Note pane header:* the first mock-up's title bar with View, Edit and
+  Details is replaced by D18's strip.
+
+**Sizes:** the Calendar side panel 380 dp by default (two 180 dp months
+side by side; under 380 dp they stack), leaving 502 dp for the hour grid at
+Native's 960 dp minimum window. The icon bar's gap is a flexible spacer, so
+Sync sits at the foot. "This computer" stays the last section of the Sync
+page (owner, 2026-12-28).
+
+**Pane dividers you can drag** (owner, 2026-12-28: "the user should be able
+to drag the divider like on most uis for windows"). Nothing like it exists
+today: `Slot.Fixed` (`ui/layouts/Layouts.kt`) is a fixed width and
+`Drag.kt` only drags rows onto notebooks. One `PaneDivider` component in
+`ui/components` serves every fixed pane, so all dividers behave the same:
+- a 1 dp line in the divider colour with an 8 dp grab area, the left-right
+  resize cursor on hover, the accent colour while hovered or dragged
+  (Native) or the secondary colour (Classic);
+- dragging changes the width live, between the pane's minimum and maximum,
+  and never leaves the screen's filling panel under 320 dp;
+- double-click puts the default width back;
+- it is a focus stop: Left and Right move it 16 dp, Home resets it;
+  semantics say "Resize <pane>" with the width as its value;
+- the width is saved when the drag ends, in `options.json` under
+  `paneWidths` (pane id to dp, through the single writer, as
+  `collapsedNotebooks` is); a saved width is clamped again on start, and
+  a too-small window shrinks the fixed panes before the filling one goes
+  under 320 dp.
+`Slot.Fixed` gains `minDp` and `maxDp`. Defaults and limits: Calendar side
+380 (300-600), Tasks notebooks 170 (140-320), Notes notebooks 200
+(150-360), note list 340 (220-560), Tasks and Contacts details panes their
+present width (240-480). Layouts stay in `Screens.kt` (D4); a skin can't
+change widths (D5).
+
+**Cut, Copy and Paste on the toolbar** work as Copy works today
+(`FrameActions.copy`, `AppWindow.kt`): on the **selected items**, not on
+text. In a text box Ctrl+X, Ctrl+C and Ctrl+V stay the text box's own, as
+now.
+- *Cut* = Copy, then Move to Trash, with Delete's rules (enabled when
+  Delete is; repeating events, repeating tasks and birthday lines on the
+  Agenda are refused as Delete refuses them). Tasks already does this from
+  its right-click menu.
+- *Paste* in Tasks makes one task per line, as its right-click Paste does
+  now. In Notes it makes one new note in the selected notebook from the
+  clipboard text (the first line is the title, the rest the body), selected
+  and opened in Edit. Elsewhere it is greyed with the reason "Paste makes
+  tasks or notes".
+- The Edit menu's Cut and Paste follow the same rules (today they are
+  greyed with "in text: Ctrl+X / Ctrl+V").
+
+**Find** (new; the simplest design that fits): Ctrl+F, the toolbar's Find
+or Edit > Find... moves the keyboard to the current screen's search box and
+selects its text, so typing replaces it.
+- Notes: the note list's Look up ("Look up in all notes" or in the
+  notebook). Contacts: its Look up. Calendar: the side list's Look up.
+  These boxes exist today and filter their lists as now.
+- Tasks: a new Look up box at the end of the filter row that filters the
+  table by title and note text (parents stay shown when a subtask matches).
+- Agenda: a slim find bar opens above the timeline. Typing jumps to the
+  first row at or after the top of the view whose title or detail contains
+  the text; Enter goes to the next match, Shift+Enter to the previous;
+  "No match" shows when none is in the loaded days; Esc closes the bar and
+  keeps the found row selected.
+- Sync page: Find is greyed ("Nothing to find here").
+- Hidden private items never match, as they never show.
 
 ## Risks / Trade-offs
 

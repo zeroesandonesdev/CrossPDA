@@ -186,6 +186,129 @@ Events, tasks and contacts SHALL open in an edit window with OK and Cancel; note
 - **WHEN** a sync brings a new company for the same contact and then OK is chosen
 - **THEN** the contact keeps the synced company and the typed job title
 
+### Requirement: Item edit windows are centred dialog cards
+The task, event and contact edit windows SHALL be centred dialog cards about 640 dp wide over the dimmed screen (owner, 2026-12-27): the item's type and title at the top, its tabs under them, the fields in labelled groups with one aligned label column, and a footer with Move to Trash on the left and Cancel and Save on the right. Only the body SHALL scroll. Classic skins SHALL keep the same structure with square corners.
+
+#### Scenario: Subtasks are not cut off
+- **GIVEN** a task with twelve subtasks
+- **WHEN** its window is opened in a 1280 x 800 window
+- **THEN** the window is a centred card, the last subtask can be reached by scrolling the card's body, and Cancel and Save stay visible
+
+#### Scenario: A new task can be saved without a title
+- **GIVEN** New task was chosen
+- **WHEN** the window opens and Save is clicked with the title left empty
+- **THEN** the title box had the focus, there was no Move to Trash, and the task is saved as "(untitled)"
+
+#### Scenario: Same structure in a Classic skin
+- **GIVEN** the Light skin is chosen
+- **WHEN** a task's window is opened
+- **THEN** it has the same header, tabs, groups and footer as in Native, drawn with square corners
+
+### Requirement: Item edit windows use pickers instead of rows of buttons
+In the item edit windows, dates SHALL be typed or picked from a small month, with Today, Tomorrow, Week today and No date as quick choices. Priority SHALL be a segmented control. Repeat SHALL be a dropdown; Every week SHALL show weekday toggles, starting with the due date's weekday. Subtasks SHALL be a checklist with Add subtask; its ticks and new rows SHALL be kept until Save, discarded by Cancel, and counted as unsaved changes.
+
+#### Scenario: Weekly on chosen days
+- **GIVEN** a task due Tuesday 30 December 2026 is open
+- **WHEN** Every week is chosen in the Repeat dropdown and Thu is turned on
+- **THEN** the weekday chips show Tue and Thu on, and Save stores the task repeating on Tuesdays and Thursdays
+
+#### Scenario: Subtask changes wait for Save
+- **GIVEN** a task's window is open
+- **WHEN** one subtask is ticked, "Order posts" is added with Add subtask, and Cancel is clicked
+- **THEN** no subtask is ticked and no subtask is added in the store
+
+#### Scenario: A subtask tick counts as a change
+- **GIVEN** a task's window is open with nothing changed
+- **WHEN** one subtask is ticked and Esc is pressed
+- **THEN** the window asks Save, Discard or Keep editing
+
+### Requirement: Item edit windows work from the keyboard
+When an item edit window opens, its title SHALL have the focus. Ctrl+Enter SHALL save. Esc SHALL close the window when nothing changed and ask Save, Discard or Keep editing when something did. A problem found on Save SHALL be shown at its field.
+
+#### Scenario: Saving from the keyboard
+- **GIVEN** a task's window is open with the priority changed
+- **WHEN** the user presses `Ctrl+Enter` while typing in the Note tab
+- **THEN** the task is saved with the new priority and the window closes
+
+#### Scenario: A bad date is shown at its field
+- **GIVEN** a task's window is open
+- **WHEN** the due date "2026-13-40" is typed and Save is clicked
+- **THEN** nothing is saved, the Task tab is shown, and "Type the due date as YYYY-MM-DD" is shown under the Due field, which has the focus
+
+#### Scenario: Esc with changes asks first
+- **GIVEN** a task's window is open and its title has been changed
+- **WHEN** the user presses Esc
+- **THEN** the window asks Save, Discard or Keep editing, and Esc again keeps editing
+
+### Requirement: The Notes screen shows the note's details in a strip above the title
+The note pane SHALL always show a compact strip above the title (owner, 2026-12-27): the notebook as a dropdown, the tags and links as chips each with a + to add, a private toggle, a More menu, and the made and changed times in small text; the View | Edit switch SHALL sit on the title line. The note's body SHALL fill the rest of the pane's height. Changes in the strip SHALL save at once, as notes do.
+
+#### Scenario: Tall note body
+- **GIVEN** a note is selected in a 1280 x 800 window
+- **WHEN** the Notes screen is shown in Edit
+- **THEN** the notebook, tags, links and private toggle are above the title, and the body below fills the rest of the pane
+
+#### Scenario: Adding a link from the strip
+- **GIVEN** a note is selected
+- **WHEN** the user clicks "+ Link", chooses New task, types "Buy timber" and presses Enter
+- **THEN** a task "Buy timber" is made, linked to the note, and shown as a chip in the strip
+
+### Requirement: The Tasks details pane opens the task's dialog
+The Tasks details pane SHALL show the picked task's details in the same groups as its dialog and SHALL offer an Edit... button that opens the dialog.
+
+#### Scenario: Editing from the details pane
+- **GIVEN** a task is picked on the Tasks screen with the details pane shown
+- **WHEN** the pane's Edit... button is clicked
+- **THEN** the task's dialog opens over the dimmed screen
+
+### Requirement: The status bar and toolbar name the waiting device
+While a paired device waits for the computer, the toolbar's Sync now SHALL be the accent button and name the device, and the status bar SHALL name it with a waiting mark. While a sync runs, the status bar SHALL name the device it is syncing with. When no device waits, Sync now SHALL be greyed with the hint as its tooltip.
+
+#### Scenario: Device waiting in the frame
+- **GIVEN** the X4 Pro waits for the computer and last synced at 09:12
+- **WHEN** the desktop window is shown
+- **THEN** the toolbar shows "Sync now · X4 Pro waiting" in the accent colour and the status bar shows "X4 Pro waiting · last sync 09:12"
+
+### Requirement: The Calendar's Go to picks a day from a small month
+The Calendar's Go to... SHALL open a small month to pick a day, where a date can also be typed.
+
+#### Scenario: Going to a day
+- **GIVEN** the Calendar shows Monday 28 December 2026
+- **WHEN** the user clicks Go to..., moves to January 2027 and clicks 15
+- **THEN** the Calendar shows Friday 15 January 2027 and the small month closes
+
+### Requirement: The Calendar side list is a table
+The Calendar's side list SHALL show tasks as a table with done, priority, title and due date (overdue dates in the today colour) and contacts with name and primary phone or email, beside two small months.
+
+#### Scenario: Overdue task in the side list
+- **GIVEN** a task due 24 December 2026 is not done
+- **WHEN** the Calendar shows 28 December 2026 with the Tasks list
+- **THEN** the task is listed with its priority and its due date in the today colour
+
+### Requirement: Pane dividers can be dragged and remember their place
+Every divider beside a fixed-width pane SHALL be draggable with a resize cursor between the pane's minimum and maximum width, SHALL return to the default width on double-click, and the width SHALL be kept for the next start.
+
+#### Scenario: Widening the Calendar side panel
+- **GIVEN** the Calendar shows the side panel at its default width
+- **WHEN** the user drags the divider 60 dp to the left and restarts the app
+- **THEN** the side panel is 60 dp wider, and double-clicking the divider returns it to the default
+
+### Requirement: Cut and Paste act on items as Copy does
+The toolbar and Edit menu SHALL offer Cut and Paste. Cut SHALL copy the selected items' text and move them to the Trash under the same rules as Delete. Paste SHALL make one task per line in Tasks and one note from the text in Notes. In a text box the keys SHALL keep acting on text.
+
+#### Scenario: Pasting a note
+- **GIVEN** the clipboard holds "Shopping" and "- eggs" on two lines and the Notes screen is shown
+- **WHEN** Paste is clicked on the toolbar
+- **THEN** a note "Shopping" with the body "- eggs" is made in the selected notebook and opened in Edit
+
+### Requirement: Find moves to the screen's search
+Ctrl+F, the toolbar's Find and Edit > Find... SHALL move the keyboard to the current screen's search box. Tasks SHALL have a Look up box; the Agenda SHALL open a find bar that jumps between matching rows.
+
+#### Scenario: Finding on the Agenda
+- **GIVEN** the Agenda is shown and "Lunch with Mum and Dad" is in the loaded days
+- **WHEN** the user presses `Ctrl+F` and types "lunch"
+- **THEN** that row is selected and in view, and Esc closes the find bar with the row still selected
+
 ### Requirement: The Sync page keeps a sync log
 The Sync page SHALL list paired devices with their state (waiting, live, syncing or not connected), last result and a Sync now button each, and SHALL keep a log of the last 100 syncs on the desktop with date, device, how the sync started, records sent and received, conflicts and any error in plain words. Choosing a log entry SHALL list the conflict notes that sync made.
 
