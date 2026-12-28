@@ -189,6 +189,9 @@ fun monthTitle(date: Int): String = "${MONTH_NAMES[date / 100 % 100 - 1]} ${date
 
 fun dayTitle(date: Int): String = "${weekdayName(date)} ${date % 100} ${MONTH_NAMES[date / 100 % 100 - 1]} ${date / 10000}"
 
+/** [date] short, as a button says it: "Tue 29 Dec". */
+fun shortDay(date: Int): String = "${weekdayName(date)} ${date % 100} ${MONTH_NAMES[date / 100 % 100 - 1].take(3)}"
+
 /** The Week view's title: "4 - 10 January 2027", or across months or years in full. */
 fun weekTitle(date: Int): String {
     val (from, to) = calendarRange(CalendarView.Week, date)

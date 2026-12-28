@@ -284,7 +284,7 @@ private fun TaskPage(
 }
 
 /** [date] (YYYYMMDD; 0: none) as a local date, or the clock's today. */
-private fun localDate(date: Int): LocalDate =
+internal fun localDate(date: Int): LocalDate =
     if (date == 0) LocalDate.now() else runCatching { LocalDate.of(date / 10000, date / 100 % 100, date % 100) }.getOrElse { LocalDate.now() }
 
 /** What is typed in the Task tab's boxes but not yet added: Save adds it. */

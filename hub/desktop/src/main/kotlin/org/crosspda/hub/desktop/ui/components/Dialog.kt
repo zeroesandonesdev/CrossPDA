@@ -322,26 +322,37 @@ internal fun problemWash(c: SkinColors): Color {
  * A band across a dialog under its tabs: a 3 dp bar at the start (the
  * accent, or the today colour for a problem), [text] in the text colour,
  * and [actions] (buttons) after it, wrapping under it when the card is
- * narrow. The text is tagged [tag], the band "[tag]-bar".
+ * narrow; [note], if given, is a small line under them ("[tag]-note"
+ * unless [noteTag]). The text is tagged [tag], the band "[tag]-bar".
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun MessageBar(text: String, tag: String, kind: MessageKind = MessageKind.Info, actions: @Composable RowScope.() -> Unit = {}) {
+fun MessageBar(
+    text: String, tag: String, kind: MessageKind = MessageKind.Info, note: String? = null, noteTag: String? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
     val skin = LocalSkin.current
     val c = skin.colors
     val bar = if (kind == MessageKind.Problem) c.today else c.accent
     val pad = dialogPadding()
     Column(Modifier.fillMaxWidth().testTag("$tag-bar")) {
-        FlowRow(
+        Column(
             Modifier.fillMaxWidth().background(messageFill(kind, c))
                 .drawBehind { drawRect(bar, Offset.Zero, Size(3.dp.toPx(), size.height)) }
                 .padding(horizontal = pad, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
             verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
-            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Label(text, TextRole.Detail, c.text, bold = kind != MessageKind.Info, tag = tag, modifier = Modifier.widthIn(max = 520.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp), verticalAlignment = Alignment.CenterVertically, content = actions)
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
+                verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Label(text, TextRole.Detail, c.text, bold = kind != MessageKind.Info, tag = tag, modifier = Modifier.widthIn(max = 520.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp), verticalAlignment = Alignment.CenterVertically, content = actions)
+            }
+            // The text colour: the soft accent band is too light behind the secondary one.
+            if (note != null) Label(note, TextRole.Small, c.text, tag = noteTag ?: "$tag-note")
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
     }

@@ -378,6 +378,9 @@ class DetailsTest {
         val merchant = id("Builders' merchant") // Saturday 2027-01-09
         model.openEventWindow(merchant)
         settle(model)
+        // The weekday chips are shown for Every week (15.7).
+        click(model, "event-repeat")
+        click(model, "repeat-Weekly")
         click(model, "weekday-Sat")
         press(model, "event-window-ok")
         assertEquals("FREQ=WEEKLY", store.item(merchant)!!.repeatRule) // every Saturday, as the device writes it

@@ -226,7 +226,7 @@ class DialogTest {
         setContent {
             HubTheme(skin = skin) {
                 org.crosspda.hub.desktop.ui.panels.EventWindow(
-                    draft, 20270112, "Every week", "Europe/London", emptyList(), emptyList(), emptyList(), emptyList(),
+                    draft, 20270112, "Every week", "Europe/London", 20270105, emptyList(), emptyList(), emptyList(), emptyList(),
                     editable = true, saving = false, saveProblem = null, onSearch = { _, _ -> }, onSave = { _, _, _, _ -> },
                     onCancel = {}, onOpen = {}, onNew = {}, onDeleteDate = {}, onDeleteAll = {},
                 )

@@ -407,6 +407,7 @@ private fun EventEditWindow(model: AppModel, at: EventWindowAt) {
         occurrence = at.occurrence,
         repeatRule = item.repeatRule,
         timeZone = item.timeZone,
+        today = model.today(),
         tagNames = model.tagNames,
         notebooks = model.notebooks,
         linked = at.links,

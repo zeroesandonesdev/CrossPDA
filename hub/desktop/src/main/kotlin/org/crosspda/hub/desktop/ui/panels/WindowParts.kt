@@ -199,6 +199,8 @@ fun <D> DraftWindow(
     scrollBody: Boolean = true,
     /** Something typed but not yet in the draft (a box's text Save adds): Esc and close ask first, as for a change. */
     typing: Boolean = false,
+    /** The window's own question, a message bar shown above the others. */
+    question: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = LocalSkin.current
@@ -233,6 +235,7 @@ fun <D> DraftWindow(
         fillHeight = fillHeight,
         scrollBody = scrollBody,
         message = {
+            question()
             state.openAsk?.let { id ->
                 MessageBar("Save your changes to this $noun before opening ${state.names[id]?.title.orEmpty()}?", "open-ask", MessageKind.Question) {
                     ActionLink("Save", "open-ask-save", { state.openAsk = null; state.openAfter = id; onOk() }, primary = true)

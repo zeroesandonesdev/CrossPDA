@@ -1,6 +1,24 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import org.crosspda.hub.desktop.ui.components.DIALOG_FILL_BODY
+import org.crosspda.hub.desktop.ui.components.MessageKind
+import org.crosspda.hub.desktop.ui.components.contrastRatio
+import org.crosspda.hub.desktop.ui.components.messageFill
+import org.crosspda.hub.desktop.ui.skin.DarkSkin
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeDarkSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.skin.Skin
+import org.crosspda.hub.desktop.ui.skin.SkinStyle
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsFocused
@@ -127,9 +145,9 @@ class CalendarTest {
         settle(model)
     }
 
-    /** The Calendar, in Month view unless [view] says otherwise. */
-    private fun ComposeUiTest.calendar(model: AppModel, view: CalendarView = CalendarView.Month) {
-        setContent { HubTheme { HubApp(model) {} } }
+    /** The Calendar, in Month view unless [view] says otherwise ([skin]: the user's skin, else the default). */
+    private fun ComposeUiTest.calendar(model: AppModel, view: CalendarView = CalendarView.Month, skin: Skin? = null) {
+        setContent { HubTheme(skin = skin) { HubApp(model) {} } }
         settle(model)
         onNodeWithTag("section-Calendar").performClick()
         settle(model)
@@ -173,6 +191,17 @@ class CalendarTest {
     private fun ComposeUiTest.ok(model: AppModel, scope: String? = null) {
         press(model, "event-window-ok")
         if (scope != null) press(model, scope)
+    }
+
+    /** [block] in the Classic and the Native style, each in its own test window. */
+    private fun calStyles(size: Size = WINDOW, block: ComposeUiTest.(Skin) -> Unit) {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runSkikoComposeUiTest(size = size) { block(skin) }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
     }
 
     private fun entries(model: AppModel, date: Int) = model.calendarDays.first { it.date == date }.entries
@@ -412,6 +441,7 @@ class CalendarTest {
         type("event-title", "Dentist")
         type("event-start", "10:30")
         type("event-end", "11:15")
+        press(model, "event-repeat")
         press(model, "repeat-Monthly")
         ok(model)
         val back = openStore().item(id)!!
@@ -511,7 +541,7 @@ class CalendarTest {
         press(model, "alarm-15")
         press(model, "private")
         type("tag-input", "Sport")
-        press(model, "tag-add")
+        onNodeWithTag("tag-input").performKeyInput { pressKey(Key.Enter) }
         press(model, "event-page-2")
         press(model, "link-existing")
         press(model, "hit-Kit list")
@@ -1063,5 +1093,178 @@ class CalendarTest {
         press(model, "link-new-ok")
         val kit = store.itemsWithRole(Role.NOTE).first { store.item(it)!!.title == "Pool kit" }
         assertTrue(store.linksOf(changed12th).any { it.other == kit })
+    }
+
+    // --- 15.7: the Event dialog on the new parts ---
+
+    // The groups, All day hiding both time fields, and the end date following the start until it is typed.
+    @Test
+    fun theEventDialogsGroupsAllDayAndTheFollowingEnd() = calStyles { skin ->
+        val model = model()
+        calendar(model, skin = skin)
+        open(model, "entry-20270112-17:00 Training")
+        onNodeWithTag("event-window-type").assertTextEquals("Event")
+        onNodeWithTag("event-title").assertTextEquals("Training")
+        onNodeWithTag("event-title").assertIsFocused()
+        for (g in listOf("event-when", "event-reminders", "event-where", "event-organise")) shown(g).assertIsDisplayed()
+        shown("event-delete").assertIsDisplayed()
+        onNodeWithTag("delete-only").assertDoesNotExist()
+        onNodeWithTag("weekday-Tue").assertDoesNotExist() // not repeating: no weekday chips
+        onNodeWithTag("event-repeat").assertTextEquals("None")
+        // All day hides both times; off again, they come back.
+        press(model, "event-allday")
+        onNodeWithTag("event-start").assertDoesNotExist()
+        onNodeWithTag("event-end").assertDoesNotExist()
+        onNodeWithTag("event-date").assertIsDisplayed()
+        onNodeWithTag("event-end-date").assertIsDisplayed()
+        press(model, "event-allday")
+        onNodeWithTag("event-start").assertTextEquals("17:00")
+        onNodeWithTag("event-end").assertTextEquals("19:00")
+        // The end date follows the start (keeping the length) until it is typed.
+        type("event-date", "2027-01-13")
+        onNodeWithTag("event-end-date").assertTextEquals("2027-01-13")
+        onNodeWithTag("event-date-words").assertTextEquals("Wednesday 13 January")
+        type("event-end-date", "2027-01-14")
+        type("event-date", "2027-01-15")
+        onNodeWithTag("event-end-date").assertTextEquals("2027-01-14")
+        // A reminder chip: on shows a tick as well as the colour.
+        press(model, "alarm-15")
+        onNodeWithTag("alarm-15").assertIsSelected()
+        onNode(hasText("\u2713") and hasAnyAncestor(hasTestTag("alarm-15")), useUnmergedTree = true).assertExists()
+        onNode(hasText("\u2713") and hasAnyAncestor(hasTestTag("alarm-30")), useUnmergedTree = true).assertDoesNotExist()
+        press(model, "event-window-cancel")
+        assertEquals(20270112, store.item(changed12th)!!.startDate)
+        assertTrue(store.item(changed12th)!!.alarms.isEmpty())
+    }
+
+    // A repeating date: the type line says so, the footer deletes this date or all, and Save asks in a bar with Save greyed.
+    @Test
+    fun aRepeatingDateAsksInTheBarAndSaveWaits() = calStyles { skin ->
+        val model = model()
+        calendar(model, skin = skin)
+        open(model, "entry-20270119-18:00 Training")
+        onNodeWithTag("event-window-type").assertTextEquals("Event \u00B7 repeats")
+        shown("delete-only").assertIsDisplayed()
+        shown("delete-all").assertIsDisplayed()
+        onNodeWithTag("event-delete").assertDoesNotExist()
+        // Tuesdays and Thursdays: Every week with both days ticked.
+        onNodeWithTag("event-repeat").assertTextEquals("Every week")
+        shown("weekday-Tue").assertIsSelected()
+        shown("weekday-Thu").assertIsSelected()
+        shown("weekday-Wed").assertIsNotSelected()
+        type("event-location", "Gym")
+        press(model, "event-window-ok")
+        onNodeWithTag("scope-text-bar").assertIsDisplayed()
+        onNodeWithTag("scope-text").assertTextEquals("This event repeats. Save the changes for:")
+        onNodeWithTag("scope-only").assertTextEquals("Only Tue 19 Jan")
+        onNodeWithTag("scope-why").assertDoesNotExist()
+        onNodeWithTag("event-window-ok").assertIsNotEnabled()
+        // The bar sits above the body, under the tabs.
+        val bar = onNodeWithTag("scope-text-bar").getBoundsInRoot()
+        assertTrue(bar.bottom <= onNodeWithTag("event-window-body").getBoundsInRoot().top)
+        assertTrue(onNodeWithTag("event-page-0").getBoundsInRoot().bottom <= bar.top)
+        assertEquals("", store.item(series)!!.location)
+        press(model, "scope-only")
+        onNodeWithTag("event-window").assertDoesNotExist()
+        assertEquals("", store.item(series)!!.location)
+        assertEquals("Gym", store.item(store.changedOccurrence(series, 20270119)!!)!!.location)
+    }
+
+    // Picking the repeat shown again changes nothing; On days, every 2 weeks and a rule made elsewhere are kept as they were.
+    @Test
+    fun theRepeatShownPickedAgainAndDeviceRulesAreKept() = runSkikoComposeUiTest(size = WINDOW) {
+        val model = model()
+        calendar(model)
+        // On days (TU,TH) shows as Every week: picked again, nothing changes and Save just closes.
+        open(model, "entry-20270119-18:00 Training")
+        press(model, "event-repeat")
+        press(model, "repeat-Weekly")
+        onNodeWithTag("event-repeat-list").assertDoesNotExist()
+        shown("weekday-Thu").assertIsSelected()
+        press(model, "event-window-ok")
+        onNodeWithTag("scope-text").assertDoesNotExist()
+        onNodeWithTag("event-window").assertDoesNotExist()
+        for ((rule, shownAs) in listOf("FREQ=WEEKLY;INTERVAL=2" to "Every 2 weeks", "FREQ=DAILY;INTERVAL=3" to "Other", "FREQ=WEEKLY;BYDAY=TU,TH" to "Every week")) {
+            syncWrites(model, series) { it.repeatRule = rule }
+            model.openEventWindow(series)
+            settle(model)
+            onNodeWithTag("event-repeat").assertTextEquals(shownAs)
+            if (shownAs == "Other") onNodeWithTag("event-rule").assertTextEquals("Repeats: $rule (made elsewhere; pick a choice to replace it)")
+            type("event-location", "Pitch $shownAs")
+            press(model, "event-window-ok")
+            onNodeWithTag("event-window").assertDoesNotExist()
+            assertEquals(rule, store.item(series)!!.repeatRule, "for $shownAs")
+            assertEquals("Pitch $shownAs", store.item(series)!!.location)
+        }
+    }
+
+    // Text left in the "+ Tag" box counts as a change (Esc asks) and Save adds it.
+    @Test
+    fun aTypedTagCountsAndIsAddedBySave() = runSkikoComposeUiTest(size = WINDOW) {
+        val model = model()
+        calendar(model)
+        open(model, "entry-20270112-17:00 Training")
+        shown("tag-input").performClick()
+        onNodeWithTag("tag-input").performTextInput("Sport")
+        onNodeWithTag("event-title").performKeyInput { pressKey(Key.Escape) }
+        settle(model)
+        onNodeWithTag("event-window-ask-save").assertIsDisplayed()
+        press(model, "event-window-ask-discard")
+        onNodeWithTag("event-window").assertDoesNotExist()
+        assertTrue(store.tagsOf(changed12th).isEmpty())
+        open(model, "entry-20270112-17:00 Training")
+        shown("tag-input").performClick()
+        onNodeWithTag("tag-input").performTextInput("Sport")
+        onNodeWithTag("event-window-ok").performClick()
+        settle(model)
+        onNodeWithTag("event-window").assertDoesNotExist()
+        assertEquals(listOf("Sport"), store.tagsOf(changed12th).map { store.tag(it)!!.name })
+    }
+
+    // The tabs sit in the header's slot; the body is capped on a tall window, one height on every tab, and the note fills it.
+    @Test
+    fun theEventDialogsTabsAndCappedBody() = calStyles(Size(1100f, 1300f)) { skin ->
+        val model = model()
+        calendar(model, skin = skin)
+        open(model, "entry-20270112-17:00 Training")
+        fun bounds(tag: String) = onNodeWithTag(tag).getBoundsInRoot()
+        fun height(tag: String) = bounds(tag).let { it.bottom - it.top }
+        assertTrue(bounds("event-title").bottom <= bounds("event-page-0").top)
+        assertTrue(bounds("event-page-0").bottom <= bounds("event-window-body").top)
+        val eventTab = height("event-window-body")
+        assertTrue(eventTab <= DIALOG_FILL_BODY.dp, "the body is $eventTab high")
+        onNodeWithTag("event-page-1-badge", useUnmergedTree = true).assertDoesNotExist()
+        press(model, "event-page-2")
+        assertEquals(eventTab, height("event-window-body"))
+        press(model, "event-page-1")
+        assertEquals(eventTab, height("event-window-body"))
+        assertTrue(height("event-body") > eventTab - 60.dp, "the note box is ${height("event-body")} of $eventTab")
+        type("event-body", "Bring the cones.")
+        onNodeWithTag("event-page-1-badge", useUnmergedTree = true).assertExists()
+        // The footer stays inside the window.
+        assertTrue(bounds("event-window-footer").bottom <= onRoot().getBoundsInRoot().bottom)
+    }
+
+    // 15.7 review: the question's short day is English, three letters each, whatever the computer's language.
+    @Test
+    fun theShortDayIsThreeLettersEach() {
+        assertEquals("Tue 19 Jan", shortDay(20270119))
+        assertEquals("Wed 1 Sep", shortDay(20270901))
+    }
+
+    // 15.7: the new text reads at 4.5:1: the question bar's note on its band, the zone and rule lines in a group, a ticked reminder.
+    @Test
+    fun theEventDialogsTextHasEnoughContrast() {
+        val problems = mutableListOf<String>()
+        for (skin in listOf(LightSkin, DarkSkin, NativeLightSkin, NativeDarkSkin)) {
+            val c = skin.colors
+            val group = if (skin.style == SkinStyle.Fluent) c.sidebar.compositeOver(c.background) else c.background
+            val pairs = mapOf(
+                "question bar text and note" to contrastRatio(c.text, messageFill(MessageKind.Question, c)),
+                "zone and rule lines in a group" to contrastRatio(c.secondary, group),
+            )
+            for ((what, r) in pairs) if (r < 4.5) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1"
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 }

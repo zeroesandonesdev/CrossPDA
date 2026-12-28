@@ -205,6 +205,8 @@ fun Chip(
     onRemove: (() -> Unit)? = null,
     /** The remove mark's tag, if not "[tag]-remove". */
     removeTag: String? = null,
+    /** A toggle chip that is on shows a tick before its label, so colour is not the only sign. */
+    tick: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     val skin = LocalSkin.current
@@ -260,6 +262,7 @@ fun Chip(
     ) {
         if (kind == ChipKind.Add) Label("+", TextRole.Detail, text)
         if (icon != null) SkinIcon(icon, if (on) c.onAccent else c.secondary, sizeDp = 14f)
+        if (tick && on) Label("\u2713", TextRole.Detail, text)
         Label(label, TextRole.Detail, text, bold = bold, maxLines = 1)
         if (onRemove != null) {
             Box(
