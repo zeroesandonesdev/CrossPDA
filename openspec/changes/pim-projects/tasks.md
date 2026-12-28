@@ -1,0 +1,117 @@
+# Tasks: pim-projects
+
+Planned 2026-12-28 and revised the same day after the owner's answers.
+Nothing is built yet. Device-only checks are marked **(device)** and are the
+owner's.
+
+**Every firmware task records**:
+- the `x4pro` flash size, against design D13's 40 KB budget and the
+  6,356,992 B limit;
+- static RAM;
+- free internal heap and the largest free block at the Launcher, before and
+  after;
+- the default X4 build size, which must not change (all code is under
+  `CROSSPDA_PIM`).
+
+The starting point is `x4pro` 6,280,902 B and default 5,454,925 B
+(`SESSIONS.md`, 2026-12-27). Measure again before 3.1, because other work
+may have moved it.
+
+The hub UI tasks (group 6) start after hub-desktop-redesign groups 15 and 16.
+Attachment bytes on the device, PDFs and the project picture are not tasks
+here (design, "Later").
+
+## 1. Record format docs
+
+- [ ] 1.1 Add to `docs/pim-record-format.md`:
+  - role bits 16 (project) and 32 (file) in item tag 5;
+  - the project fields (tags 1280-1284, with 1285 reserved) and the file fields (tags 1536-1540), with their rules (design D2, D6);
+  - the notebook rule for projects and files: tag 6 is all-zero and ignored (D4);
+  - link type 5 "in project" and type 6 "attachment of", with their from, to and refusals (D3, D6);
+  - the delete cascade from a note to its files (D6);
+  - spec coverage lines for `pim-projects` and `pim-attachments`.
+
+  No format version change, and no change to `docs/pim-sync-protocol.md` beyond a line that file items are ordinary records. Verify by review with the owner, and that `openspec validate pim-projects` passes
+
+## 2. Shared fixtures
+
+- [ ] 2.1 Extend the reference script and `test/pim_fixtures/`, and document every case in `test/pim_fixtures/README.md`:
+  - a project with every field and an all-zero notebook;
+  - a project whose notebook field names the default notebook (old firmware);
+  - a file item with its type 6 link;
+  - an "in project" link;
+  - an item with an unknown future role bit (64);
+  - a merge where two copies add one task to two projects;
+  - deleting a note that has a file (labelled markers);
+  - the orphan sweep of a file whose note was deleted by old firmware.
+
+  Verify by hand review against D2-D6
+
+## 3. Firmware store (C++, `lib/PimStore`)
+
+- [ ] 3.1 Project and file roles in `PimItem`: role bits, fields, decode and encode, and removing a role's whole range. Write tag 6 as all-zero for both and ignore it on read (D4). Refuse a target date before the start date, and any change to file fields 1536-1540. The fixtures of 2.1 load and write back byte for byte. Verify host tests; measure (D13)
+- [ ] 3.2 Link types 5 and 6:
+  - at most one per pair;
+  - for type 5, `to` must be a project and `from` a task, event, note or contact;
+  - for type 6, `from` must be a file, `to` a note, with one per file;
+  - `deleteItem` on a note deletes its files with labelled markers;
+  - helpers `projectsOf(item)`, `membersOf(project)` and `attachmentsOf(note)` over `linksOf`.
+
+  Verify host tests, including the two-projects merge fixture; measure
+- [ ] 3.3 The project target date in `ItemSummary::dueDate` for project items, and a role check in the time index and every task query, so that a project is never read as a task (D10). Add a query for the target markers in a date range. Verify host tests for each task query and the range query; measure
+- [ ] 3.4 Pass-through: receive file items and links, compact, restore from a backup, then export and compare byte for byte. Global search and the link search leave out the file role. Verify host tests; measure
+- [ ] 3.5 Project queries in `lib/PimUi`: the four groups in their order, with their counts (D9), and private members hidden until the PIN is entered. Results go in a PSRAM vector that the caller frees. Verify host tests (a task-and-event in two groups, a repeating task listed once with its next date, an empty project); measure
+
+## 4. Device UI (`src/activities/pim`, `lib/PimUi`)
+
+- [ ] 4.1 Projects on the Launcher (`LauncherApp` 13), placed after Notes in the default order and in a stored order equal to the old default, otherwise at the end; and paging in Settings > Launcher (pim-home delta). The Projects list with its rows (name, status, target date), Show... (Open, All, Done), sort and the "No projects yet" state. New project. Global search lists projects in their own group after Contacts (D11). Verify host tests for sort and filters, the emulator screens, and the i18n and clipping gates; measure
+- [ ] 4.2 The Project view:
+  - the title row;
+  - the five tabs, with widths from `fitSlots`;
+  - the Overview: summary block, then the four sections with counts in their headings, paged with Left and Right, "1/3" in the title row, "(continued)" headings and no heading alone at a page end;
+  - the empty project state;
+  - the record action bar;
+  - New (Task, Event, Note, Contact, Existing item...);
+  - Details, without Move, with the Status and Priority popups and the date picker for both dates;
+  - Delete with the confirmation that names the members kept (D11).
+
+  Verify the emulator with the longest real labels and with a project that has no members; measure
+- [ ] 4.3 The four member tabs, using each app's rows, ticking tasks in place, and paging with Left and Right. Verify the emulator; measure
+- [ ] 4.4 The Projects row on item views, Details > Projects (tick boxes, New project...), and Remove from project by a long press on a project's rows, with its confirmation (D11). Verify the emulator on a task, an event, a note and a contact; measure
+- [ ] 4.5 Target markers in the Agenda (all-day part) and the Calendar Day, Week and Month views, in both modes; tapping one opens the project (D10). Verify the emulator on each view, and that a Done project shows no marker; measure
+- [ ] 4.6 (D7, owner 2026-12-28) Attachment names on the note view, marked "On the computer". Verify the emulator with a synced note that has two files; measure
+
+## 5. Hub shared store (Kotlin, `hub/shared`)
+
+- [ ] 5.1 `Item.kt` and `Store.kt`:
+  - the two roles and their fields;
+  - the notebook rule: no "zero becomes default" step for projects and files (`Store.kt:176`), and `notebookOf` not used for them;
+  - the refusals;
+  - link types 5 and 6;
+  - the note-to-file delete cascade;
+  - the orphan sweep for files.
+
+  The fixtures of 2.1 pass. Verify `./gradlew :shared:test`
+- [ ] 5.2 A streaming file store beside `StoreFiles`: copy in with progress and cancel, SHA-256 while copying, open for reading, delete, list. Folders `files/`, `files/deleted/` and `open/`. Bytes are kept until the deletion marker is removed, and stray bytes are deleted at start (D8). Verify shared tests with large in-memory files
+
+## 6. Hub UI (`hub/desktop`)
+
+- [ ] 6.1 The Projects screen: the rail entry, the project list with Look up, Show and New project, the pane divider, and Find focusing Look up. Verify desktop tests and `SourceRulesTest`
+- [ ] 6.2 The project page: the header with chips and Edit...; the five tabs; the Overview cards with counts, Show all and Add (no Documents card, D9). Verify desktop tests at the 960 dp minimum width and with an empty project
+- [ ] 6.3 The Project dialog on the D18 dialog card: Status, a Priority segmented control, Dates, and Organise without a notebook; the Description and Links tabs; Save, Cancel and Move to Trash. Verify desktop tests for the date problem and unsaved changes
+- [ ] 6.4 Project chips in every item dialog's Organise group (part of the draft) and in the Notes info strip (saved at once), with the "+ Project" search and New project.... Add existing... on each project tab. Verify desktop tests for Cancel and Save
+- [ ] 6.5 Attachments on notes: the chip row, Attach file..., drag and drop, Open through `open/`, Save a copy..., Rename, Remove, and replacing a file. The "not on this computer" chip and panel, with Locate file... (hash check) and Remove (D8). Verify desktop tests with a fake file system, including a record without bytes
+- [ ] 6.6 Target markers in the hub's Agenda and every Calendar view (D10). Verify desktop tests
+- [ ] 6.7 An accessibility pass on the new screens: names, focus order, and contrast as in hub-desktop-redesign 15.11. Verify `A11yTest`
+
+## 7. Wrap-up
+
+- [ ] 7.1 Record the final sizes (flash, RAM, heap) against D13 in `HANDOVER.md` and `SESSIONS.md`, and update `HANDOVER.md` for Projects and attachments. Verify by review
+- [ ] 7.2 Run every check once more: `ctest`, the Kotlin shared and desktop tests (twice, as before), the i18n and clipping gates, clang-format, and `openspec validate pim-projects`
+
+## 8. Owner checks
+
+- [ ] 8.1 **(device)** Make a project in the hub with members and a target date. Sync, then check the device's Projects list, Overview, tabs and target marker in the Agenda and Calendar
+- [ ] 8.2 **(device)** Make a project on the device, add an existing task and a new note, sync, and check them in the hub
+- [ ] 8.3 **(device)** Sync a note with an attachment through the device and back, and check that the hub still opens the file
+- [ ] 8.4 Use Projects on the device and in the hub for a few days, and say what to change
