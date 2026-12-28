@@ -1,6 +1,17 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.components.fluent
+import org.crosspda.hub.desktop.ui.components.CaptionPointer
+import org.crosspda.hub.desktop.ui.components.CustomFrame
+import org.crosspda.hub.desktop.ui.components.TitleBar
+import org.crosspda.hub.desktop.ui.components.TitleBarGeometryRef
+import org.crosspda.hub.desktop.ui.components.WindowControls
+import org.crosspda.hub.desktop.ui.skin.windows.FrameInputs
+import org.crosspda.hub.desktop.ui.skin.windows.FrameKind
+import org.crosspda.hub.desktop.ui.skin.windows.FrameOverride
+import org.crosspda.hub.desktop.ui.skin.windows.chooseFrame
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 import org.crosspda.hub.desktop.ui.components.ModalScrim
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.Button
@@ -71,6 +82,23 @@ fun markFirewallNoteShown(folder: File) {
 /** Longest the saved skin may take to load before the window opens with the built-in one. */
 private const val SKIN_FIRST_FRAME_WAIT_MS = 300L
 
+/** In the store folder while the custom frame is drawing its first frame; left behind if that crashed. */
+const val FRAME_START_MARKER = "mica-starting"
+
+/**
+ * Whether this start uses the custom frame. Until the switch-over (14.10) only
+ * `-Dhub.frame=custom` asks for it. A marker left by a start whose frame never
+ * drew turns it off this once (and is removed), as the skin marker does.
+ */
+fun customFrameThisStart(override: FrameOverride, osName: String, marker: File): Boolean {
+    val crashed = marker.exists()
+    if (crashed) marker.delete()
+    if (override != FrameOverride.Custom) return false
+    val inputs = FrameInputs(osName, windowsBuild = null, transparency = null, nativeSkin = false, micaOption = true, crashedLastStart = crashed, override = override)
+    if (chooseFrame(inputs) != FrameKind.Custom) return false
+    return runCatching { marker.writeText("") }.isSuccess
+}
+
 fun main() {
     // The saved skin is read here, before the window, so the first frame is drawn with it;
     // a slow skin folder just shows the built-in skin until it's ready.
@@ -78,12 +106,57 @@ fun main() {
     val options = Options(folder)
     val skins = SkinController(folder, options)
     skins.start()
+    val marker = File(folder, FRAME_START_MARKER)
+    val custom = customFrameThisStart(FrameOverride.parse(System.getProperty("hub.frame")), System.getProperty("os.name").orEmpty(), marker)
     skins.awaitIdle(SKIN_FIRST_FRAME_WAIT_MS)
-    hubApplication(folder, options, skins)
+    hubApplication(folder, options, skins, if (custom) marker else null)
 }
 
-private fun hubApplication(folder: File, options: Options, skins: SkinController) = application {
-    Window(onCloseRequest = ::exitApplication, title = APP_TITLE, icon = remember { appIcon() }, state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
+/** The window's own state behind the title bar's buttons (clicks that reach Compose). */
+private class WindowStateControls(private val state: WindowState, private val close: () -> Unit) : WindowControls {
+    override val maximised: Boolean get() = state.placement == WindowPlacement.Maximized
+    override fun minimise() { state.isMinimized = true }
+    override fun toggleMaximise() {
+        state.placement = if (maximised) WindowPlacement.Floating else WindowPlacement.Maximized
+    }
+    override fun close() = close.invoke()
+}
+
+/** [frameMarker] non-null: install the custom frame (Windows only) and remove the marker once it drew. */
+private fun hubApplication(folder: File, options: Options, skins: SkinController, frameMarker: File?) = application {
+    val windowState = rememberWindowState(width = 1100.dp, height = 720.dp)
+    Window(onCloseRequest = ::exitApplication, title = APP_TITLE, icon = remember { appIcon() }, state = windowState) {
+        var frame by remember { mutableStateOf<CustomFrame?>(null) }
+        if (frameMarker != null) {
+            DisposableEffect(window) {
+                var procedure: WindowProcedure? = null
+                fun install() {
+                    val geometry = TitleBarGeometryRef()
+                    val pointer = CaptionPointer()
+                    procedure = WindowProcedure.install(window, geometry, pointer)
+                    if (procedure != null) {
+                        frame = CustomFrame(WindowStateControls(windowState, ::exitApplication), appIcon(), { geometry.value = it }, pointer)
+                    } else {
+                        frameMarker.delete()
+                    }
+                }
+                val opened = object : WindowAdapter() {
+                    override fun windowOpened(e: WindowEvent?) = install()
+                }
+                if (window.isShowing) install() else window.addWindowListener(opened)
+                onDispose {
+                    window.removeWindowListener(opened)
+                    procedure?.uninstall()
+                }
+            }
+            // Drawn with the custom frame: safe to use at the next start.
+            LaunchedEffect(frame) {
+                if (frame == null) return@LaunchedEffect
+                withFrameNanos {}
+                withFrameNanos {}
+                frameMarker.delete()
+            }
+        }
         // Coming back to the window: Windows' accent or light or dark may have changed (design D17).
         DisposableEffect(window) {
             val listener = object : WindowAdapter() {
@@ -92,7 +165,7 @@ private fun hubApplication(folder: File, options: Options, skins: SkinController
             window.addWindowListener(listener)
             onDispose { window.removeWindowListener(listener) }
         }
-        MainWindow(folder, options, skins, files = remember { systemFileChooser(window) }, onMinimumSize = { window.minimumSize = it?.let { m -> fitToScreen(m, usableScreen(window)) } }, onExit = ::exitApplication, onFatal = { message ->
+        MainWindow(folder, options, skins, files = remember { systemFileChooser(window) }, frame = frame, onMinimumSize = { window.minimumSize = it?.let { m -> fitToScreen(m, usableScreen(window)) } }, onExit = ::exitApplication, onFatal = { message ->
             JOptionPane.showMessageDialog(null, message, "CrossPDA Hub", JOptionPane.ERROR_MESSAGE)
             exitApplication()
         })
@@ -124,6 +197,7 @@ private fun background(work: () -> Unit) = thread(isDaemon = true) { work() }
 @Composable
 fun MainWindow(
     folder: File, options: Options, skins: SkinController, files: FileChooser,
+    frame: CustomFrame? = null,
     onMinimumSize: (Dimension?) -> Unit = {}, onExit: () -> Unit, onFatal: (String) -> Unit,
 ) {
     val sync = remember { SyncController(logFolder = folder) }
@@ -215,9 +289,13 @@ fun MainWindow(
     HubTheme(skin = skin) {
         Box(Modifier.fillMaxSize().background(LocalSkin.current.colors.background)) {
             if (m == null) {
-                Column(Modifier.padding(16.dp)) { Label(if (firewallNote) "Waiting to start" else sync.status) }
+                Column {
+                    // With the custom frame the title bar is the only way to move or close the window.
+                    if (frame != null) TitleBar(APP_TITLE, frame) {}
+                    Column(Modifier.padding(16.dp)) { Label(if (firewallNote) "Waiting to start" else sync.status) }
+                }
             } else {
-                HubWindow(m, sync, folder, files, appOptions, skins, onFirewallNote = { firewallHelp = true }, onExit = onExit)
+                HubWindow(m, sync, folder, files, appOptions, skins, onFirewallNote = { firewallHelp = true }, onExit = onExit, frame = frame)
             }
             // Before the window's status bar exists: why the chosen skin isn't fully in use.
             if (m == null) skins.notice?.let { notice -> SkinNotice(notice, Modifier.align(Alignment.BottomStart)) { skins.dismissNotice() } }

@@ -834,16 +834,19 @@ Windows; Light, Dark, System and user skins stay selectable.
   `HTTOP` (with `HTTOPLEFT` / `HTTOPRIGHT` at the corners) unless maximised;
   the drag area and title are `HTCAPTION` (so Windows itself drags,
   double-click maximises and restores, and dragging to the screen edge
-  snaps); the maximise button is `HTMAXBUTTON` (Snap Layouts on hover);
-  everything else, including the icon, menus, minimise and close, is
-  `HTCLIENT` (Compose handles them); the canvas child answers
-  `HTTRANSPARENT` wherever the frame must decide. `WM_NCLBUTTONDOWN` /
-  `UP` and `WM_NCMOUSEMOVE` / `WM_NCMOUSELEAVE` on `HTMAXBUTTON` are
-  handled by us (hover, pressed, maximise or restore on release) and not
-  passed on, so Windows does not draw its old buttons.
-  `WM_NCRBUTTONUP` on the caption and Alt+Space open the system menu
-  (`GetSystemMenu`, `TrackPopupMenu`, then `WM_SYSCOMMAND`). After
-  `WM_DPICHANGED` a maximised window gets its size again, as FlatLaf does.
+  snaps); the icon strip is `HTSYSMENU` (click for the system menu,
+  double-click to close); the buttons are Windows' own codes,
+  `HTMINBUTTON`, `HTMAXBUTTON` (Snap Layouts on hover) and `HTCLOSE`;
+  everything else, including the menus, is `HTCLIENT` (Compose handles
+  them); the canvas child answers `HTTRANSPARENT` wherever the frame must
+  decide. `WM_NCLBUTTONDOWN` / `DBLCLK` / `UP` and `WM_NCMOUSEMOVE` /
+  `WM_NCMOUSELEAVE` on the three buttons are handled by us (hover and
+  pressed drawn by the title bar, `WM_SYSCOMMAND` posted on release) and
+  not passed on, so Windows does not draw its old buttons.
+  `WM_NCRBUTTONUP` on the caption, icon or buttons and Alt+Space open the
+  system menu (`GetSystemMenu`, `TrackPopupMenu`, then `WM_SYSCOMMAND`).
+  After `WM_DPICHANGED` a maximised window gets a `WM_SIZE` with its new
+  client size, as FlatLaf does.
 - **DPI and monitors:** geometry is published in physical pixels from the
   window's current scale and again whenever it changes (moving to a monitor
   with another scale). Moving between monitors is an owner check because of

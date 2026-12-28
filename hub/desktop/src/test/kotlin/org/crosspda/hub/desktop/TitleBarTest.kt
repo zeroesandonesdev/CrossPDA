@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.ui.components.CloseHover
+import org.crosspda.hub.desktop.ui.components.CaptionPart
+import org.crosspda.hub.desktop.ui.components.CaptionPointer
 import org.crosspda.hub.desktop.ui.components.ClosePressed
 import org.crosspda.hub.desktop.ui.components.CustomFrame
 import org.crosspda.hub.desktop.ui.components.HOVER_TINT
@@ -89,8 +91,9 @@ class TitleBarTest {
         assertEquals(FrameKind.Normal, chooseFrame(ok, LayerInfo(transparent = false, renderApi = "DIRECT3D")))
         assertEquals(FrameKind.Normal, chooseFrame(ok, LayerInfo(transparent = true, renderApi = "OPENGL")))
         assertEquals(FrameKind.Normal, chooseFrame(ok, LayerInfo(transparent = true, renderApi = "SOFTWARE")))
-        // Forced custom skips the automatic checks, but not Windows or the layer.
-        val forced = FrameInputs("Windows 10", 19045, false, false, false, true, FrameOverride.Custom)
+        // Forced custom skips the automatic checks, but not Windows, a crashed start or the layer.
+        assertEquals(FrameKind.Normal, chooseFrame(FrameInputs("Windows 11", 22631, true, true, true, true, FrameOverride.Custom)))
+        val forced = FrameInputs("Windows 10", 19045, false, false, false, false, FrameOverride.Custom)
         assertEquals(FrameKind.Custom, chooseFrame(forced))
         assertEquals(FrameKind.Custom, chooseFrame(forced, d3d))
         assertEquals(FrameKind.Normal, chooseFrame(forced, LayerInfo(false, "DIRECT3D")))
@@ -241,5 +244,30 @@ class TitleBarTest {
         val t = Thread { ref.value = g }
         t.start(); t.join()
         assertEquals(g, ref.value)
+    }
+
+    /** 14.9: hover and press reported by Windows (the window procedure) draw like Compose's own. */
+    @Test
+    fun windowsPointerStateDrawsTheButtons() {
+        for (skin in listOf(NativeLightSkin, NativeDarkSkin)) runSkikoComposeUiTest(size = Size(900f, 100f)) {
+            val c = skin.colors
+            val pointer = CaptionPointer()
+            setContent { HubTheme(skin = skin) { TitleBar("CrossPDA Hub", CustomFrame(Controls(), pointer = pointer)) {} } }
+            waitForIdle()
+            fun corner(tag: String) = onNodeWithTag(tag).captureToImage().toPixelMap()[2, 2]
+            assertTrue(near(corner("title-bar-close"), c.canvas))
+            pointer.hovered = CaptionPart.Close
+            waitForIdle()
+            assertTrue(near(corner("title-bar-close"), CloseHover), "close hovered by Windows")
+            pointer.hovered = CaptionPart.Maximise
+            pointer.pressed = CaptionPart.Maximise
+            waitForIdle()
+            assertTrue(near(corner("title-bar-close"), c.canvas), "close back at rest")
+            assertTrue(near(corner("title-bar-maximise"), over(c.text.copy(alpha = PRESSED_TINT), c.canvas)), "maximise pressed by Windows")
+            pointer.hovered = null
+            pointer.pressed = null
+            waitForIdle()
+            assertTrue(near(corner("title-bar-maximise"), c.canvas))
+        }
     }
 }

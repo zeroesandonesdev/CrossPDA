@@ -205,7 +205,13 @@ D5). Built in: **System** (Light or Dark, following the computer's setting),
 on Windows and System elsewhere; a saved choice is always kept (a `native`
 choice copied to Linux still draws Native, and Options then lists it). With
 Native the window can't be made smaller than 960 x 600 (its taller rows and
-larger text still fit there); other skins have no minimum. On Windows, Native takes the accent colour,
+larger text still fit there); other skins have no minimum. Our own title bar
+(Windows only, for checking the custom frame until it is turned on for
+everyone): start the app with `-Dhub.frame=custom` (for the installed app,
+add it to `app\CrossPDA Hub.cfg` under `[JavaOptions]` as
+`java-options=-Dhub.frame=custom`); a start that crashed before the frame
+drew leaves `mica-starting` in the store folder, and the next start is normal.
+On Windows, Native takes the accent colour,
 light or dark and the font (Segoe UI Variable Text, else Segoe UI) from the
 system, read again whenever the window is activated
 (`desktop/.../ui/skin/windows/`); anything that can't be read keeps the fixed

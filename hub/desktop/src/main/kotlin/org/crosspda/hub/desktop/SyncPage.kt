@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.CustomFrame
+
 import org.crosspda.hub.desktop.ui.components.ActionButton
 import org.crosspda.hub.desktop.ui.skin.SkinController
 
@@ -453,6 +455,7 @@ class SyncController(
 fun HubWindow(
     model: AppModel, sync: SyncController, folder: File, files: FileChooser = AwtFileChooser(null),
     options: AppOptions? = null, skins: SkinController? = null, onFirewallNote: (() -> Unit)? = null, onExit: (() -> Unit)? = null,
+    frame: CustomFrame? = null,
 ) {
     // Follows sync.running from outside composition, so a change during the first
     // composition isn't missed. Display only: HubSync.edit queues edits itself.
@@ -464,7 +467,7 @@ fun HubWindow(
         model.onSyncNow = { sync.syncNow() }
         onDispose { model.onSyncNow = {} }
     }
-    HubApp(model, files, options, skins, onFirewallNote, onExit) { SyncPage(sync, folder, model) }
+    HubApp(model, files, options, skins, onFirewallNote, onExit, frame = frame) { SyncPage(sync, folder, model) }
 }
 
 /**

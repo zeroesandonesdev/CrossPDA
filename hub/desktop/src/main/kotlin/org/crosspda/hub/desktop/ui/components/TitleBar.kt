@@ -19,6 +19,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,7 +82,22 @@ class CustomFrame(
     val controls: WindowControls,
     val icon: Painter? = null,
     val onGeometry: (TitleBarGeometry) -> Unit = {},
+    val pointer: CaptionPointer = CaptionPointer(),
 )
+
+/** The three caption buttons. */
+enum class CaptionPart { Minimise, Maximise, Close }
+
+/**
+ * Hover and press on the caption buttons as Windows reports them. On the
+ * custom frame the buttons are Windows' own hit-test areas (so maximise
+ * offers Snap Layouts), and the pointer never reaches Compose there: the
+ * window procedure posts what it sees here, on the UI thread.
+ */
+class CaptionPointer {
+    var hovered by mutableStateOf<CaptionPart?>(null)
+    var pressed by mutableStateOf<CaptionPart?>(null)
+}
 
 /**
  * The latest [TitleBarGeometry], handed from the UI thread (writer) to the
@@ -195,24 +212,24 @@ fun TitleBar(title: String, frame: CustomFrame, menus: @Composable () -> Unit) {
         Row(Modifier.weight(1f).fillMaxHeight().testTag("title-bar-drag"), verticalAlignment = Alignment.CenterVertically) {
             Label(title, TextRole.Caption, ink, tag = "title-bar-title", maxLines = 1, modifier = Modifier.padding(horizontal = skin.metrics.lDp))
         }
-        CaptionButton("Minimise", "title-bar-minimise", close = false, ink, { parts.minimise = it; parts.update() }, frame.controls::minimise) { drawMinimise(it) }
+        CaptionButton("Minimise", "title-bar-minimise", close = false, ink, frame.pointer, CaptionPart.Minimise, { parts.minimise = it; parts.update() }, frame.controls::minimise) { drawMinimise(it) }
         CaptionButton(
-            if (maximised) "Restore" else "Maximise", "title-bar-maximise", close = false, ink,
+            if (maximised) "Restore" else "Maximise", "title-bar-maximise", close = false, ink, frame.pointer, CaptionPart.Maximise,
             { parts.maximise = it; parts.update() }, frame.controls::toggleMaximise,
         ) { if (maximised) drawRestore(it) else drawMaximise(it) }
-        CaptionButton("Close", "title-bar-close", close = true, ink, { parts.close = it; parts.update() }, frame.controls::close) { drawClose(it) }
+        CaptionButton("Close", "title-bar-close", close = true, ink, frame.pointer, CaptionPart.Close, { parts.close = it; parts.update() }, frame.controls::close) { drawClose(it) }
     }
 }
 
 @Composable
 private fun CaptionButton(
-    label: String, tag: String, close: Boolean, ink: Color,
+    label: String, tag: String, close: Boolean, ink: Color, pointer: CaptionPointer, part: CaptionPart,
     placed: (IntRect) -> Unit, onClick: () -> Unit, glyph: DrawScope.(Color) -> Unit,
 ) {
     val c = LocalSkin.current.colors
     val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
-    val pressed by source.collectIsPressedAsState()
+    val hovered = source.collectIsHoveredAsState().value || pointer.hovered == part
+    val pressed = source.collectIsPressedAsState().value || pointer.pressed == part
     val back = when {
         close && pressed -> ClosePressed
         close && hovered -> CloseHover

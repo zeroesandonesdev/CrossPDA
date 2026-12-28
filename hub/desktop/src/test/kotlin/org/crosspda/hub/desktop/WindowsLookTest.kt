@@ -216,6 +216,7 @@ class WindowsLookTest {
         assertFalse("com.sun.jna" in out, out.lines().filter { "jna" in it }.take(5).joinToString("\n"))
         assertFalse("WindowsReader" in out)
         assertFalse("ComFileDialog" in out)
+        assertFalse("WindowProcedure" in out, "the window procedure stays unloaded")
         assertTrue("org.crosspda.hub.desktop.AwtFileChooser" in out, "the probe made the file chooser")
     }
 
