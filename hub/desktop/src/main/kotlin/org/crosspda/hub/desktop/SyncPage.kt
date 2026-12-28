@@ -438,6 +438,8 @@ fun HubWindow(
     model: AppModel, sync: SyncController, folder: File, files: FileChooser = AwtFileChooser(null),
     options: AppOptions? = null, skins: SkinController? = null, onFirewallNote: (() -> Unit)? = null, onExit: (() -> Unit)? = null,
     frame: CustomFrame? = null,
+    /** The start-up notice, shown over the window while given. */
+    notice: PageDialog? = null,
 ) {
     // Follows sync.running from outside composition, so a change during the first
     // composition isn't missed. Display only: HubSync.edit queues edits itself.
@@ -457,6 +459,9 @@ fun HubWindow(
     HubApp(
         model, files, options, skins, onFirewallNote, onExit, frame = frame,
         syncFoot = { ThisComputerSection(sync, folder) },
-        syncDialog = PageDialog(sync.removing != null, syncFocus::restore) { SyncDialogs(sync, syncFocus) },
+        pageDialogs = listOfNotNull(
+            PageDialog(sync.removing != null, syncFocus::restore) { SyncDialogs(sync, syncFocus) },
+            notice,
+        ),
     ) { SyncPanel(sync, model, syncFocus) }
 }

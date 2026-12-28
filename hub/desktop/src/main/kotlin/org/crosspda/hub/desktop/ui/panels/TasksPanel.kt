@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.FieldGroup
+import org.crosspda.hub.desktop.ui.components.FieldRow
+import org.crosspda.hub.desktop.ui.components.Chip
 import org.crosspda.hub.desktop.ui.components.rowLegible
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -224,11 +227,17 @@ fun ChangeCategoryWindow(categories: List<String>, onPick: (String) -> Unit, onC
         onCancel = onCancel,
         okLabel = "OK",
     ) {
-        Label("Subtasks follow their task's category, as on the device. Other tags go: an item has one category.", TextRole.Small, skin.colors.faint)
-        FlowRow(Modifier.width(EDIT_PAGE_WIDTH.dp), horizontalArrangement = gap, verticalArrangement = gap) {
-            for (name in categories) ActionLink(name, "change-category-$name", { onPick(name) })
-            ActionLink("No category", "change-category-none", { onPick("") })
+        FieldGroup("Category", "change-category-chips") {
+            FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+                for (name in categories) Chip(name, "change-category-$name", onClick = { onPick(name) })
+                Chip("No category", "change-category-none", onClick = { onPick("") })
+            }
+            Label("Subtasks follow their task's category, as on the device. Other tags go: an item has one category.", TextRole.Small, skin.colors.secondary)
         }
-        TextBox(typed, { typed = it }, "change-category-new", Modifier.width(EDIT_DATE_WIDTH.dp * 2), "New category", onSubmit = { if (typed.isNotBlank()) onPick(typed.trim()) })
+        FieldGroup("New category", "change-category-new-group") {
+            FieldRow("Name") {
+                TextBox(typed, { typed = it }, "change-category-new", Modifier.width(EDIT_DATE_WIDTH.dp * 2), "New category", onSubmit = { if (typed.isNotBlank()) onPick(typed.trim()) })
+            }
+        }
     }
 }

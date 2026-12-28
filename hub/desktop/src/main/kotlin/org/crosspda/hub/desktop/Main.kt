@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.DialogWindow
+import org.crosspda.hub.desktop.ui.components.SMALL_DIALOG_WIDTH
+import org.crosspda.hub.desktop.ui.components.DIALOG_BUTTON_MIN_WIDTH
 import org.crosspda.hub.desktop.ui.components.fluent
 import org.crosspda.hub.desktop.ui.components.CaptionPointer
 import org.crosspda.hub.desktop.ui.components.CustomFrame
@@ -12,9 +15,7 @@ import org.crosspda.hub.desktop.ui.skin.windows.FrameOverride
 import org.crosspda.hub.desktop.ui.skin.windows.chooseFrame
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowState
-import org.crosspda.hub.desktop.ui.components.ModalScrim
 import org.crosspda.hub.desktop.ui.components.Label
-import org.crosspda.hub.desktop.ui.components.Button
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
 import androidx.compose.foundation.background
@@ -22,7 +23,6 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import org.crosspda.hub.desktop.ui.skin.HubTheme
 import org.crosspda.hub.desktop.ui.skin.Skin
 import org.crosspda.hub.desktop.ui.skin.SkinController
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -295,12 +295,14 @@ fun MainWindow(
                     Column(Modifier.padding(16.dp)) { Label(if (firewallNote) "Waiting to start" else sync.status) }
                 }
             } else {
-                HubWindow(m, sync, folder, files, appOptions, skins, onFirewallNote = { firewallHelp = true }, onExit = onExit, frame = frame)
+                // Help's firewall note on the window's dialog layer, so the frame's keys wait and the focus comes back.
+                val notice = if (firewallHelp) PageDialog(true, { false }) { FirewallNote { firewallHelp = false } } else null
+                HubWindow(m, sync, folder, files, appOptions, skins, onFirewallNote = { firewallHelp = true }, onExit = onExit, frame = frame, notice = notice)
             }
             // Before the window's status bar exists: why the chosen skin isn't fully in use.
             if (m == null) skins.notice?.let { notice -> SkinNotice(notice, Modifier.align(Alignment.BottomStart)) { skins.dismissNotice() } }
-            if (firewallNote) FirewallNote { markFirewallNoteShown(folder); firewallNote = false }
-            if (firewallHelp) FirewallNote { firewallHelp = false }
+            // At the first start, before the hub listens (so before the window exists).
+            if (m == null && firewallNote) FirewallNote { markFirewallNoteShown(folder); firewallNote = false }
         }
     }
 }
@@ -317,23 +319,23 @@ fun SkinNotice(notice: String, modifier: Modifier = Modifier, onDismiss: () -> U
     }
 }
 
+/** The start-up notice: why a firewall may ask about the hub, and its ports. OK, Escape or the close mark closes it. */
 @Composable
 fun FirewallNote(onOk: () -> Unit) {
     val p = LocalSkin.current.colors
-    ModalScrim {
-        Column(
-            Modifier.width(480.dp).background(p.background).border(1.dp, p.secondary).padding(20.dp).testTag("firewall-note"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Label("Allow CrossPDA Hub on your network", TextRole.Title, bold = true)
-            Label(
-                "Your CrossPDA device finds and syncs with this computer over Wi-Fi. The first time the hub " +
-                    "listens, Windows (or another firewall) may ask whether to allow Java or CrossPDA Hub. " +
-                    "Allow it on private networks, such as your home Wi-Fi.",
-            )
-            Label("It uses UDP port $PORT_DISCOVERY to be found, and TCP ports $PORT_SESSION (sync) and $PORT_PAIRING (pairing).", TextRole.Detail, p.secondary)
-            Button("OK", onOk)
-        }
+    DialogWindow(
+        title = "Allow CrossPDA Hub on your network",
+        tag = "firewall-note",
+        onClose = onOk,
+        width = SMALL_DIALOG_WIDTH.dp,
+        footerEnd = { ActionLink("OK", "firewall-ok", onOk, primary = true, minWidth = DIALOG_BUTTON_MIN_WIDTH.dp) },
+    ) {
+        Label(
+            "Your CrossPDA device finds and syncs with this computer over Wi-Fi. The first time the hub " +
+                "listens, Windows (or another firewall) may ask whether to allow Java or CrossPDA Hub. " +
+                "Allow it on private networks, such as your home Wi-Fi.",
+        )
+        Label("It uses UDP port $PORT_DISCOVERY to be found, and TCP ports $PORT_SESSION (sync) and $PORT_PAIRING (pairing).", TextRole.Detail, p.secondary)
     }
 }
 

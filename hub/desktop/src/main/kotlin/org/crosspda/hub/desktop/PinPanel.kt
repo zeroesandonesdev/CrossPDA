@@ -1,18 +1,20 @@
 package org.crosspda.hub.desktop
 
-import org.crosspda.hub.desktop.ui.components.ActionButton
+import org.crosspda.hub.desktop.ui.components.DialogWindow
+import org.crosspda.hub.desktop.ui.components.SMALL_DIALOG_WIDTH
+import org.crosspda.hub.desktop.ui.components.DIALOG_BUTTON_MIN_WIDTH
+import org.crosspda.hub.desktop.ui.components.ActionLink
+import org.crosspda.hub.desktop.ui.components.FieldRow
+import org.crosspda.hub.desktop.ui.components.MessageBar
+import org.crosspda.hub.desktop.ui.components.MessageKind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.key
 import org.crosspda.hub.desktop.ui.components.TextBox
-import org.crosspda.hub.desktop.ui.components.ModalScrim
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -22,9 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -83,63 +82,74 @@ fun PinDialogBox(model: AppModel, dialog: PinDialog, switchTo: (PinDialog) -> Un
             }
         }
     }
-    ModalScrim {
-        Column(
-            Modifier.width(360.dp).background(p.background).border(1.dp, p.secondary).padding(20.dp).testTag("pin-dialog"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+    val first_ = remember(dialog) { FocusRequester() }
+    val title = when (dialog) {
+        PinDialog.Show -> "Show private items"
+        PinDialog.New -> "New PIN"
+        PinDialog.Choose -> "PIN"
+        PinDialog.Change -> "Change PIN"
+        PinDialog.Remove -> "Remove PIN"
+    }
+    // A fresh card for each step, so the focus starts in its first field.
+    key(dialog) {
+        DialogWindow(
+            title = title,
+            tag = "pin-dialog",
+            onClose = close,
+            width = SMALL_DIALOG_WIDTH.dp,
+            initialFocus = first_.takeIf { dialog != PinDialog.Choose && (dialog != PinDialog.Remove || needsCurrent) },
+            message = { message?.let { MessageBar(it, "pin-message", MessageKind.Problem) } },
+            footerEnd = {
+                ActionLink("Cancel", "pin-cancel", close, minWidth = DIALOG_BUTTON_MIN_WIDTH.dp)
+                if (dialog != PinDialog.Choose) {
+                    // Remove is destructive, so not the accent button.
+                    ActionLink(if (dialog == PinDialog.Remove) "Remove" else "OK", "pin-ok", submit, enabled = !busy, primary = dialog != PinDialog.Remove, minWidth = DIALOG_BUTTON_MIN_WIDTH.dp)
+                }
+            },
         ) {
             when (dialog) {
                 PinDialog.Show -> {
-                    Label("Show private items", TextRole.Title, bold = true)
-                    if (model.pinUnreadable) Label("The PIN can't be read; change or remove it (Tools, PIN…)", TextRole.Detail, p.secondary, tag = "pin-unreadable")
-                    PinField("PIN", current, { current = it }, "pin-current", submit)
+                    if (model.pinUnreadable) Label("The PIN can't be read; change or remove it (Tools, PIN\u2026)", TextRole.Detail, p.secondary, tag = "pin-unreadable")
+                    PinField("PIN", current, { current = it }, "pin-current", submit, first_)
                 }
                 PinDialog.New -> {
-                    Label("New PIN", TextRole.Title, bold = true)
                     Label("Private items are then hidden until the PIN is entered, here and on every paired copy after a sync.", TextRole.Detail, p.secondary)
-                    PinField("New PIN", first, { first = it }, "pin-new", submit)
+                    PinField("New PIN", first, { first = it }, "pin-new", submit, first_)
                     PinField("Confirm", second, { second = it }, "pin-confirm", submit)
                 }
                 PinDialog.Choose -> {
-                    Label("PIN", TextRole.Title, bold = true)
                     if (model.pinUnreadable) Label("The PIN can't be read; change or remove it", TextRole.Detail, p.secondary, tag = "pin-unreadable")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionButton("Change", "pin-change") { switchTo(PinDialog.Change) }
-                        ActionButton("Remove", "pin-remove") { switchTo(PinDialog.Remove) }
+                    Row(horizontalArrangement = Arrangement.spacedBy(LocalSkin.current.metrics.mDp)) {
+                        ActionLink("Change", "pin-change", { switchTo(PinDialog.Change) })
+                        ActionLink("Remove", "pin-remove", { switchTo(PinDialog.Remove) })
                     }
                 }
                 PinDialog.Change -> {
-                    Label("Change PIN", TextRole.Title, bold = true)
-                    if (needsCurrent) PinField("Current PIN", current, { current = it }, "pin-current", submit)
-                    PinField("New PIN", first, { first = it }, "pin-new", submit)
+                    if (needsCurrent) PinField("Current PIN", current, { current = it }, "pin-current", submit, first_)
+                    PinField("New PIN", first, { first = it }, "pin-new", submit, if (needsCurrent) null else first_)
                     PinField("Confirm", second, { second = it }, "pin-confirm", submit)
                 }
                 PinDialog.Remove -> {
-                    Label("Remove PIN", TextRole.Title, bold = true)
                     Label("Private items are then shown on every paired copy after a sync.", TextRole.Detail, p.secondary)
-                    if (needsCurrent) PinField("Current PIN", current, { current = it }, "pin-current", submit)
+                    if (needsCurrent) PinField("Current PIN", current, { current = it }, "pin-current", submit, first_)
                 }
-            }
-            message?.let { Box(Modifier.testTag("pin-message").semantics(mergeDescendants = true) {}) { Label(it, TextRole.Detail, p.secondary) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (dialog != PinDialog.Choose) ActionButton(if (dialog == PinDialog.Remove) "Remove" else "OK", "pin-ok", enabled = !busy, primary = dialog != PinDialog.Remove, onClick = submit)
-                ActionButton("Cancel", "pin-cancel", onClick = close)
             }
         }
     }
 }
 
-/** A masked field taking digits only, up to [Pin.MAX_DIGITS]. */
+/** A PIN box's width: 200 dp of text plus the box's padding. */
+private const val PIN_FIELD_WIDTH = 212f
+
+/** A masked field taking digits only, up to [Pin.MAX_DIGITS], in a [FieldRow] named [label]. */
 @Composable
-private fun PinField(label: String, value: String, onChange: (String) -> Unit, tag: String, onSubmit: () -> Unit) {
-    val p = LocalSkin.current.colors
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Label(label, TextRole.Detail, p.secondary)
-        // 200 dp of text plus the box's 6 dp padding each side.
+private fun PinField(label: String, value: String, onChange: (String) -> Unit, tag: String, onSubmit: () -> Unit, focus: FocusRequester? = null) {
+    FieldRow(label) {
         TextBox(
-            value, { typed -> onChange(typed.filter { it in '0'..'9' }.take(Pin.MAX_DIGITS)) }, tag, Modifier.width(212.dp),
+            value, { typed -> onChange(typed.filter { it in '0'..'9' }.take(Pin.MAX_DIGITS)) }, tag, Modifier.width(PIN_FIELD_WIDTH.dp),
             role = TextRole.Body, visualTransformation = PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword), onSubmit = onSubmit,
+            focusRequester = focus,
         )
     }
 }

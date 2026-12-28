@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.DIALOG_WIDTH
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasAnyAncestor
 import org.crosspda.hub.desktop.ui.skin.SkinStyle
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.runtime.CompositionLocalProvider
@@ -265,6 +268,13 @@ class TasksTest {
         assertEquals(3, model.taskSelection.size)
         menu(model, "Plan the shed", "Change category")
         onNodeWithTag("change-category").assertIsDisplayed()
+        // 16.10: a 640 dp card with the categories as chips and New category in its own group.
+        val cardWidth = with(density) { onNodeWithTag("change-category").fetchSemanticsNode().size.width.toDp().value }
+        assertEquals(DIALOG_WIDTH, cardWidth, 0.5f)
+        onNode(hasTestTag("change-category-Errands") and hasAnyAncestor(hasTestTag("change-category-chips"))).assertExists()
+        onNode(hasTestTag("change-category-new") and hasAnyAncestor(hasTestTag("change-category-new-group"))).assertExists()
+        val check = controlProblems("change-category")
+        assertTrue(check.visited >= 4 && check.problems.isEmpty(), check.problems.joinToString())
         press(model, "change-category-new")
         onNodeWithTag("change-category-new").performTextReplacement("Home")
         press(model, "change-category-ok")
@@ -275,6 +285,12 @@ class TasksTest {
         press(model, "row-Plan the shed")
         menu(model, "Plan the shed", "Change category")
         press(model, "change-category-Errands")
+        assertEquals(listOf("Errands"), tagNames(shed))
+        // Escape closes it, changing nothing.
+        menu(model, "Plan the shed", "Change category")
+        onNodeWithTag("change-category").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("change-category").assertDoesNotExist()
         assertEquals(listOf("Errands"), tagNames(shed))
     }
 

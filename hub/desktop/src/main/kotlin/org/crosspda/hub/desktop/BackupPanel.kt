@@ -1,20 +1,20 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.remember
+import org.crosspda.hub.desktop.ui.components.DialogWindow
+import org.crosspda.hub.desktop.ui.components.DIALOG_BUTTON_MIN_WIDTH
 import org.crosspda.hub.desktop.ui.components.FieldGroup
 import org.crosspda.hub.desktop.ui.components.ActionLink
-import org.crosspda.hub.desktop.ui.components.ActionButton
-import org.crosspda.hub.desktop.ui.components.ModalScrim
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -85,20 +85,31 @@ fun startBackup(model: AppModel, files: FileChooser) {
 
 /** The Sync page's Backup section (design D12): Back up…, Restore…, the last backup, and the offer to finish a cut restore. */
 @Composable
-fun BackupSection(model: AppModel, files: FileChooser, enabled: Boolean, openRestore: (RestoreStep) -> Unit) {
+fun BackupSection(model: AppModel, files: FileChooser, enabled: Boolean, openRestore: (RestoreStep, refocus: () -> Boolean) -> Unit) {
     val skin = LocalSkin.current
+    // The button that opened the restore dialog gets the focus back when it closes.
+    val restoreFocus = remember { FocusRequester() }
+    val againFocus = remember { FocusRequester() }
+    fun focusOn(r: FocusRequester) = runCatching { r.requestFocus(FocusDirection.Enter) }.getOrDefault(false)
+    val backToRestore = { focusOn(restoreFocus) }
+    // Restore again is gone once the restore finishes: then Restore... has it.
+    val backToAgain = { focusOn(againFocus) || focusOn(restoreFocus) }
     val p = skin.colors
     // A section of the Sync page with its buttons at the right (redesign 16.9).
     FieldGroup("Backup", "backup-section", actions = {
         ActionLink("Back up…", "backup", { startBackup(model, files) }, enabled = enabled)
-        ActionLink("Restore…", "restore", { openRestore(RestoreStep.Choose(null)) }, enabled = enabled)
+        Box(Modifier.focusRequester(restoreFocus)) {
+            ActionLink("Restore…", "restore", { openRestore(RestoreStep.Choose(null), backToRestore) }, enabled = enabled)
+        }
     }) {
         val last = model.lastBackup
         Label(last?.let { (name, at) -> "Last backup ${model.shortTime(at)}: $name" } ?: "No backup made since the hub started", TextRole.Detail, p.secondary, tag = "last-backup")
         model.restoreUnfinished?.let { name ->
             Column(Modifier.testTag("restore-unfinished"), verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
                 Label(RESTORE_UNFINISHED, TextRole.Small, p.secondary)
-                Row { ActionLink("Restore again…", "restore-again", { openRestore(RestoreStep.Choose(model.restoreAgainFile(name).takeIf { it.isFile })) }, enabled = enabled) }
+                Row(Modifier.focusRequester(againFocus)) {
+                    ActionLink("Restore again…", "restore-again", { openRestore(RestoreStep.Choose(model.restoreAgainFile(name).takeIf { it.isFile }), backToAgain) }, enabled = enabled)
+                }
             }
         }
     }
@@ -130,44 +141,54 @@ fun RestoreDialogBox(model: AppModel, files: FileChooser, step: RestoreStep, swi
         val file = known ?: files.openFile()
         if (file != null) switchTo(RestoreStep.Confirm(file, mode))
     }
-    ModalScrim {
-        Column(
-            Modifier.width(440.dp).background(p.background).border(1.dp, p.secondary).padding(20.dp).testTag("restore-dialog"),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+    val running = step == RestoreStep.Running
+    val button = DIALOG_BUTTON_MIN_WIDTH.dp
+    val title = when (step) {
+        is RestoreStep.Confirm -> if (step.mode == RestoreMode.FromBackup) "Restore from backup" else "Restore latest"
+        else -> "Restore"
+    }
+    DialogWindow(
+        title = title,
+        tag = "restore-dialog",
+        onClose = close,
+        // A running restore can't be cancelled: the card stays until it ends.
+        closeEnabled = !running,
+        footerEnd = {
             when (step) {
-                is RestoreStep.Choose -> {
-                    Label("Restore", TextRole.Title, bold = true)
-                    step.file?.let { Label("From ${it.name}", TextRole.Detail, p.secondary) }
-                    ActionButton("Restore from backup", "restore-mode-backup") { pick(step.file, RestoreMode.FromBackup) }
-                    Label(RESTORE_BACKUP_HINT, TextRole.Detail, p.secondary)
-                    ActionButton("Restore latest", "restore-mode-latest") { pick(step.file, RestoreMode.Latest) }
-                    Label(RESTORE_LATEST_HINT, TextRole.Detail, p.secondary)
-                    ActionButton("Cancel", "restore-cancel", onClick = close)
-                }
+                is RestoreStep.Choose -> ActionLink("Cancel", "restore-cancel", close, minWidth = button)
                 is RestoreStep.Confirm -> {
-                    Label(if (step.mode == RestoreMode.FromBackup) "Restore from backup" else "Restore latest", TextRole.Title, bold = true)
-                    Label(step.file.name, TextRole.Detail, p.secondary, tag = "restore-file")
-                    Label(
-                        if (step.mode == RestoreMode.FromBackup) "Replace the organiser with this backup? The current data is saved as a backup first."
-                        else "Bring back items deleted since this backup? The current data is saved as a backup first.",
-                    )
-                    Label(RESTORE_SYNC_NOTE, TextRole.Detail, bold = true, tag = "restore-sync-note")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ActionButton("Restore", "restore-ok") {
-                            switchTo(RestoreStep.Running)
-                            model.restoreFrom(step.file, step.mode) { r -> scope.launch { switchTo(RestoreStep.Result(restoreResultText(r))) } }
-                        }
-                        ActionButton("Cancel", "restore-cancel", onClick = close)
-                    }
+                    ActionLink("Cancel", "restore-cancel", close, minWidth = button)
+                    // Replaces data, so not the accent button.
+                    ActionLink("Restore", "restore-ok", {
+                        switchTo(RestoreStep.Running)
+                        model.restoreFrom(step.file, step.mode) { r -> scope.launch { switchTo(RestoreStep.Result(restoreResultText(r))) } }
+                    }, minWidth = button)
                 }
-                RestoreStep.Running -> Label(if (model.syncRunning) "Restoring after the sync ends..." else "Restoring...")
-                is RestoreStep.Result -> {
-                    Label("Restore", TextRole.Title, bold = true)
-                    Box(Modifier.testTag("restore-result").semantics(mergeDescendants = true) {}) { Label(step.text) }
-                    ActionButton("OK", "restore-done", primary = true, onClick = close)
-                }
+                RestoreStep.Running -> {}
+                is RestoreStep.Result -> ActionLink("OK", "restore-done", close, primary = true, minWidth = button)
             }
+        },
+    ) {
+        when (step) {
+            is RestoreStep.Choose -> {
+                step.file?.let { Label("From ${it.name}", TextRole.Detail, p.secondary) }
+                FieldGroup("From a backup", "restore-group-backup", actions = {
+                    ActionLink("Restore from backup", "restore-mode-backup", { pick(step.file, RestoreMode.FromBackup) })
+                }) { Label(RESTORE_BACKUP_HINT, TextRole.Detail, p.secondary) }
+                FieldGroup("Deleted items", "restore-group-latest", actions = {
+                    ActionLink("Restore latest", "restore-mode-latest", { pick(step.file, RestoreMode.Latest) })
+                }) { Label(RESTORE_LATEST_HINT, TextRole.Detail, p.secondary) }
+            }
+            is RestoreStep.Confirm -> {
+                Label(step.file.name, TextRole.Detail, p.secondary, tag = "restore-file")
+                Label(
+                    if (step.mode == RestoreMode.FromBackup) "Replace the organiser with this backup? The current data is saved as a backup first."
+                    else "Bring back items deleted since this backup? The current data is saved as a backup first.",
+                )
+                Label(RESTORE_SYNC_NOTE, TextRole.Detail, bold = true, tag = "restore-sync-note")
+            }
+            RestoreStep.Running -> Label(if (model.syncRunning) "Restoring after the sync ends..." else "Restoring...", tag = "restore-running")
+            is RestoreStep.Result -> Box(Modifier.testTag("restore-result").semantics(mergeDescendants = true) {}) { Label(step.text) }
         }
     }
 }

@@ -1,5 +1,13 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.components.SMALL_DIALOG_WIDTH
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.skin.DarkSkin
 import org.crosspda.hub.desktop.ui.skin.HubTheme
@@ -165,6 +173,28 @@ class HubAppTest {
         assertTrue(firewallNoteNeeded(dir))
         markFirewallNoteShown(dir)
         assertFalse(firewallNoteNeeded(dir))
+    }
+
+    // 16.10: the start-up notice is a 480 dp dialog card in both styles; OK, Escape and the close mark close it.
+    @Test
+    fun theFirewallNoteIsASmallCard() {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            runSkikoComposeUiTest(size = Size(1000f, 700f)) {
+                var closed = 0
+                setContent { HubTheme(skin = skin) { FirewallNote { closed++ } } }
+                val width = with(density) { onNodeWithTag("firewall-note").fetchSemanticsNode().size.width.toDp().value }
+                assertEquals(SMALL_DIALOG_WIDTH, width, 0.5f, "${skin.style}")
+                onNodeWithTag("firewall-note-title").assertTextEquals("Allow CrossPDA Hub on your network")
+                val check = controlProblems("firewall-note")
+                assertTrue(check.visited >= 2 && check.problems.isEmpty(), check.problems.joinToString())
+                onNodeWithTag("firewall-note").performKeyInput { pressKey(Key.Escape) }
+                assertEquals(1, closed)
+                onNodeWithTag("firewall-note-close").performClick()
+                assertEquals(2, closed)
+                onNodeWithTag("firewall-ok").performClick()
+                assertEquals(3, closed)
+            }
+        }
     }
 
     @Test

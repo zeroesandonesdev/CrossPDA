@@ -270,6 +270,50 @@ fun EditWindow(
     }
 }
 
+/** A short dialog's width (About, the PIN dialogs, the start-up notice), in dp. */
+const val SMALL_DIALOG_WIDTH = 480f
+
+/**
+ * A dialog that edits nothing (About, PIN, Restore, a notice), tagged
+ * [tag]: a [DialogCard] [width] dp wide over a scrim on the window's dialog
+ * layer, [title] in the header ("[tag]-title"), the [message] bars, the
+ * [body] (which scrolls) and the footer's [footerStart] and [footerEnd].
+ * Escape and the close mark call [onClose] while [closeEnabled]. The focus
+ * starts in [initialFocus] (else on the dialog, until Tab) and Tab stays
+ * inside.
+ */
+@Composable
+fun DialogWindow(
+    title: String,
+    tag: String,
+    onClose: () -> Unit,
+    footerEnd: @Composable RowScope.() -> Unit,
+    width: Dp = DIALOG_WIDTH.dp,
+    closeEnabled: Boolean = true,
+    initialFocus: FocusRequester? = null,
+    message: @Composable ColumnScope.() -> Unit = {},
+    footerStart: @Composable RowScope.() -> Unit = {},
+    body: (@Composable ColumnScope.() -> Unit)? = null,
+) {
+    ModalScrim(initialFocus = initialFocus, onPreviewKey = {
+        val esc = it.key == Key.Escape
+        if (esc && it.type == KeyEventType.KeyDown && closeEnabled) onClose()
+        esc
+    }) {
+        DialogCard(
+            tag = tag,
+            onClose = onClose,
+            closeEnabled = closeEnabled,
+            width = width,
+            header = { Label(title, TextRole.Title, bold = true, tag = "$tag-title") },
+            message = message,
+            footerStart = footerStart,
+            footerEnd = footerEnd,
+            body = body,
+        )
+    }
+}
+
 /** A dialog's box: a divider border in Classic, a rounded card with a shadow in Fluent. */
 @Composable
 fun dialogSurface(): Modifier {

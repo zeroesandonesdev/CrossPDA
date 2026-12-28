@@ -1,5 +1,10 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.DIALOG_WIDTH
+import org.crosspda.hub.desktop.ui.components.SMALL_DIALOG_WIDTH
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.runtime.key
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
@@ -562,6 +567,7 @@ class FrameTest {
         setContent { HubTheme { HubApp(model, options = opts) {} } }
         settle(model)
         menu(model, "tools", "options")
+        onNodeWithTag("options-start").performClick()
         onNodeWithTag("options-start-3").performClick() // Tasks
         onNodeWithTag("options-details").performClick()
         onNodeWithTag("options-page-1").performClick()
@@ -605,6 +611,7 @@ class FrameTest {
         setContent { HubTheme { HubApp(model, options = opts) {} } }
         settle(model)
         menu(model, "tools", "options")
+        onNodeWithTag("options-start").performClick()
         onNodeWithTag("options-start-4").performClick()
         onNodeWithTag("options-cancel").performClick()
         settle(model)
@@ -766,8 +773,10 @@ class FrameTest {
         setContent { HubTheme { HubApp(model, options = AppOptions(options).also { closing += it }) {} } }
         settle(model)
         menu(model, "tools", "options")
+        onNodeWithTag("options-start").performClick()
         onNodeWithTag("options-start-4").assertTextEquals("Notes")
         onNodeWithTag("options-start-5").assertDoesNotExist()
+        onNodeWithTag("options-start-4").performClick()
         onNodeWithTag("options-cancel").performClick()
         settle(model)
         options.set(OPTION_START, JsonPrimitive("sync"))
@@ -881,6 +890,93 @@ class FrameTest {
     }
 
     /** Runs [block] in the Classic and the Native (Fluent) style. */
+    // 16.10: Options, About, the PIN dialogs and Restore are dialog cards on the window's dialog layer:
+    // 640 dp wide (480 dp for About and PIN), titled, every control with a role and a name, and Escape
+    // closes them.
+    @Test
+    fun theOtherDialogsAreDialogCards() = frameStyles { skin ->
+        val model = model()
+        setContent { HubTheme(skin = skin) { HubApp(model, FakeFiles()) {} } }
+        settle(model)
+        for ((path, want) in listOf(
+            listOf("tools", "options", "options") to DIALOG_WIDTH, listOf("help", "about", "about") to SMALL_DIALOG_WIDTH,
+            listOf("tools", "pin", "pin-dialog") to SMALL_DIALOG_WIDTH, listOf("file", "restore", "restore-dialog") to DIALOG_WIDTH,
+        )) {
+            val (menuId, entry, tag) = path
+            menu(model, menuId, entry)
+            onNodeWithTag(tag).assertIsDisplayed()
+            val width = with(density) { onNodeWithTag(tag).fetchSemanticsNode().size.width.toDp().value }
+            assertEquals(want, width, 0.5f, "$tag width")
+            onNodeWithTag("$tag-title").assertIsDisplayed()
+            onNodeWithTag("$tag-footer").assertIsDisplayed()
+            // No popup: the card is on the window's own layer.
+            assertEquals(1, onAllNodes(isRoot()).fetchSemanticsNodes().size, tag)
+            val pages = if (tag == "options") 3 else 1
+            for (page in 0 until pages) {
+                if (pages > 1) {
+                    onNodeWithTag("options-page-$page").performClick()
+                    waitForIdle()
+                }
+                val check = controlProblems(tag)
+                assertTrue(check.visited >= 2 && check.problems.isEmpty(), "$tag $page: " + check.problems.joinToString())
+            }
+            onNodeWithTag(tag).performKeyInput { pressKey(Key.Escape) }
+            settle(model)
+            onNodeWithTag(tag).assertDoesNotExist()
+        }
+        // The PIN dialog's focus starts in its first box.
+        menu(model, "tools", "pin")
+        waitUntil(timeoutMillis = 5_000) { focusedTag() == "pin-new" }
+        onNodeWithTag("pin-cancel").performClick()
+        settle(model)
+    }
+
+    // 16.10: Options' pages as groups: Start in a dropdown, the skins with Refresh in their header, and the
+    // Agenda's categories as toggle chips with a tick when on.
+    @Test
+    fun optionsPagesAreGroups() = frameStyles { skin ->
+        val model = model()
+        setContent { HubTheme(skin = skin) { HubApp(model, options = AppOptions(null).also { closing += it }, onFirewallNote = {}) {} } }
+        settle(model)
+        menu(model, "tools", "options")
+        for (group in listOf("options-start-group", "options-skin-group", "options-details-group")) onNodeWithTag(group).assertIsDisplayed()
+        onNodeWithTag("options-start").assertTextContains("Agenda", substring = true)
+        val title = onNodeWithTag("options-skin-group-title").getBoundsInRoot()
+        val refresh = onNodeWithTag("options-skin-refresh").getBoundsInRoot()
+        assertTrue(refresh.left > title.left && refresh.top < title.bottom, "Refresh at the right of the Skin header")
+        onNodeWithTag("options-page-1").performClick()
+        waitForIdle()
+        onNodeWithTag("options-reach").assertIsDisplayed()
+        val chip = onNodeWithTag("options-cat-tasks-none")
+        chip.assertIsOff()
+        chip.performClick()
+        waitForIdle()
+        chip.assertIsOn()
+        onNodeWithTag("options-cancel").performClick()
+        settle(model)
+    }
+
+    // 16.10: a dialog opened from a page button gives it the focus back (Restore... on the Sync page), after
+    // Cancel and after Escape.
+    @Test
+    fun restoreGivesTheFocusBackToItsButton() = frameStyles { skin ->
+        val model = model()
+        setContent { HubTheme(skin = skin) { HubApp(model, FakeFiles()) {} } }
+        settle(model)
+        model.show(Section.Sync)
+        settle(model)
+        onNodeWithTag("restore").performScrollTo().performClick()
+        settle(model)
+        onNodeWithTag("restore-dialog").assertIsDisplayed()
+        onNodeWithTag("restore-cancel").performClick()
+        waitUntil(timeoutMillis = 5_000) { focusedTag() == "restore" }
+        onNodeWithTag("restore").performClick()
+        settle(model)
+        onNodeWithTag("restore-dialog").performKeyInput { pressKey(Key.Escape) }
+        waitUntil(timeoutMillis = 5_000) { focusedTag() == "restore" }
+        onNodeWithTag("restore-dialog").assertDoesNotExist()
+    }
+
     private fun frameStyles(block: ComposeUiTest.(Skin) -> Unit) {
         for (skin in listOf(LightSkin, NativeLightSkin)) {
             try {

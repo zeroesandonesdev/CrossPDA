@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.DialogWindow
+import org.crosspda.hub.desktop.ui.components.SMALL_DIALOG_WIDTH
+import org.crosspda.hub.desktop.ui.components.DIALOG_BUTTON_MIN_WIDTH
 import kotlin.math.roundToInt
 import org.crosspda.hub.desktop.ui.components.trackInputMode
 import org.crosspda.hub.desktop.ui.components.LocalInputMode
@@ -80,7 +83,6 @@ import androidx.compose.ui.platform.ClipboardManager
 import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.DropTargets
 import org.crosspda.hub.store.RecordId
-import org.crosspda.hub.desktop.ui.components.EditWindow
 import org.crosspda.hub.desktop.ui.components.Menu
 import org.crosspda.hub.desktop.ui.components.MenuBar
 import org.crosspda.hub.desktop.ui.components.MenuEntry
@@ -163,8 +165,8 @@ fun HubApp(
     frame: CustomFrame? = null,
     /** The Sync page's last section, under Backup (This computer, redesign 16.9). */
     syncFoot: @Composable () -> Unit = {},
-    /** The Sync page's dialog, drawn on the window's dialog layer. */
-    syncDialog: PageDialog? = null,
+    /** Dialogs from outside the frame (the Sync page's Remove question, the start-up notice), drawn on the window's dialog layer. */
+    pageDialogs: List<PageDialog> = emptyList(),
     syncPage: @Composable () -> Unit,
 ) {
     val opts = options ?: remember { AppOptions(null) }
@@ -177,6 +179,8 @@ fun HubApp(
     LaunchedEffect(opts) { opts.windowShown() }
     LaunchedEffect(model, opts.settings.agenda) { model.setAgendaFilter(opts.settings.agenda) }
     var overlay by remember { mutableStateOf<Overlay?>(null) }
+    // Puts the focus back on the page button that opened [overlay] (Restore...); null: the screen's list.
+    var returnFocus by remember { mutableStateOf<(() -> Boolean)?>(null) }
     val agendaScroll = remember { AgendaScroll() }
     val rootFocus = remember { FocusRequester() }
     val agendaFocus = remember { FocusRequester() }
@@ -185,7 +189,7 @@ fun HubApp(
     val section = model.section
     // The keys go to the Agenda's timeline (arrows work at once) or the frame, when a screen
     // opens and when an overlay closes; never while an overlay is open.
-    val modal = overlay != null || model.itemWindow != null || syncDialog?.open == true
+    val modal = overlay != null || model.itemWindow != null || pageDialogs.any { it.open }
     // The screen's list (the Tasks, Contacts or Notes table), which gets the focus back when
     // a dialog closes, so its keys work at once.
     val listFocus = remember { FocusRequester() }
@@ -202,7 +206,11 @@ fun HubApp(
             // A frame first: a screen just switched to (a task opened from the Agenda) is laid out by then.
             withFrameNanos { }
             // The Sync page's dialog puts the focus where its answer says (before the Sync log's table).
-            if (syncDialog?.refocus?.invoke() == true) return@LaunchedEffect
+            returnFocus?.let { back ->
+                returnFocus = null
+                if (back()) return@LaunchedEffect
+            }
+            if (pageDialogs.any { it.refocus() }) return@LaunchedEffect
             if (runCatching { listFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return@LaunchedEffect
         }
         runCatching { rootFocus.requestFocus() }
@@ -234,7 +242,7 @@ fun HubApp(
     val links = remember(model) { LinkOpener(model::notice, browse) }
     DisposableEffect(links) { onDispose { links.close() } }
     val pickedRow = model.agendaPick?.let { p -> model.agendaDays.firstOrNull { it.date == p.date }?.rows?.firstOrNull { it.key == p.key } }
-    val actions = FrameActions(model, opts, files, clipboard, agendaScroll, pickedRow, { overlay = it }, typing = typingIn.values.any { it }) { noteView = !noteView }
+    val actions = FrameActions(model, opts, files, clipboard, agendaScroll, pickedRow, { overlay = it; returnFocus = null }, typing = typingIn.values.any { it }) { noteView = !noteView }
 
     val menuList = menus(model, opts, actions, onFirewallNote, onExit)
     val menuState = remember { MenuBarState() }
@@ -307,7 +315,10 @@ fun HubApp(
                         verticalArrangement = Arrangement.spacedBy(LocalSkin.current.metrics.xlDp),
                     ) {
                         syncPage()
-                        BackupSection(model, files, enabled = overlay !is Overlay.Restore) { overlay = Overlay.Restore(it) }
+                        BackupSection(model, files, enabled = overlay !is Overlay.Restore) { step, back ->
+                            overlay = Overlay.Restore(step)
+                            returnFocus = back
+                        }
                         syncFoot()
                     }
                     Panels.TASKS -> TasksScreen(model, actions, filters) { overlay = Overlay.Category(it) }
@@ -344,7 +355,7 @@ fun HubApp(
             )
             null -> {}
         }
-        syncDialog?.content?.invoke()
+        for (d in pageDialogs) d.content()
         model.itemWindow?.let { at ->
             key(at.seq) {
                 when (at.kind) {
@@ -360,8 +371,8 @@ fun HubApp(
 }
 
 /**
- * A page's dialog on the window's dialog layer (the Sync page's Remove
- * question): [open] while shown, so the frame's keys wait as for the other
+ * A dialog from outside the frame on the window's dialog layer (the Sync
+ * page's Remove question, the start-up notice): [open] while shown, so the frame's keys wait as for the other
  * dialogs; [refocus] puts the focus back once it closes (true if it did).
  */
 class PageDialog(val open: Boolean, val refocus: () -> Boolean, val content: @Composable () -> Unit)
@@ -984,11 +995,15 @@ private fun StatusBar(model: AppModel, opts: AppOptions, skins: SkinController?,
     }
 }
 
+/** Help > About: the name, the version and what the hub does, on a small card; OK, Escape or the close mark closes it. */
 @Composable
 private fun AboutBox(version: String, close: () -> Unit) {
     val skin = LocalSkin.current
-    EditWindow(title = "About", dirty = false, tag = "about", onOk = close, onCancel = close, okLabel = "OK") {
-        Label("CrossPDA Hub", TextRole.Title, bold = true)
+    DialogWindow(
+        title = "About", tag = "about", onClose = close, width = SMALL_DIALOG_WIDTH.dp,
+        footerEnd = { ActionLink("OK", "about-ok", close, primary = true, minWidth = DIALOG_BUTTON_MIN_WIDTH.dp) },
+    ) {
+        Label(APP_TITLE, TextRole.Body, bold = true)
         Label(version, TextRole.Detail, skin.colors.secondary, tag = "about-version")
         Label("Keeps your CrossPDA notes, tasks, calendar and contacts in step with this computer.", TextRole.Detail)
     }
