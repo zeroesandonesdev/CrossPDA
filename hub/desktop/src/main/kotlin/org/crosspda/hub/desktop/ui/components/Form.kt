@@ -785,6 +785,51 @@ fun DateField(
     }
 }
 
+/**
+ * A button tagged [tag] showing [label] that opens the [DateField] popup
+ * ("[tag]-popup"): a date box ("[tag]-date", YYYY-MM-DD, focused) where
+ * Enter on a real date goes there and anything else shows why
+ * ("[tag]-problem"), and a small month ("[tag]-month", days
+ * "[tag]-month-<yyyy-mm-dd>", the [shown] day picked) where a click goes to
+ * that day. Going calls [onGo] and closes it; Escape closes it alone.
+ */
+@Composable
+fun GoToDate(label: String, tag: String, today: LocalDate, shown: LocalDate, onGo: (LocalDate) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    var month by remember { mutableStateOf(YearMonth.from(shown)) }
+    var typed by remember { mutableStateOf("") }
+    var bad by remember { mutableStateOf(false) }
+    val buttonFocus = remember { FocusRequester() }
+    RefocusAfter(open, buttonFocus)
+    fun go(date: LocalDate) {
+        open = false
+        onGo(date)
+    }
+    Box(Modifier.focusRequester(buttonFocus)) {
+        ActionLink(label, tag, {
+            month = YearMonth.from(shown)
+            typed = ""
+            bad = false
+            open = true
+        })
+        if (open) {
+            val boxFocus = remember { FocusRequester() }
+            FieldPopup("$tag-popup", { open = false }) {
+                LaunchedEffect(Unit) { runCatching { boxFocus.requestFocus() } }
+                Column(Modifier.width(DATE_POPUP_WIDTH.dp), verticalArrangement = Arrangement.spacedBy(LocalSkin.current.metrics.sDp)) {
+                    TextBox(
+                        typed, { typed = it; bad = false }, "$tag-date", Modifier.fillMaxWidth(), "YYYY-MM-DD", problem = bad,
+                        focusRequester = boxFocus, name = "Date",
+                        onSubmit = { readDate(typed)?.let(::go) ?: run { bad = true } },
+                    )
+                    if (bad) ProblemText("Type a date as YYYY-MM-DD", "$tag-problem")
+                    SmallMonth(month, today, shown, emptySet(), "$tag-month", onPick = ::go, onMonth = { month = month.plusMonths(it.toLong()) })
+                }
+            }
+        }
+    }
+}
+
 /** "MM-DD" as that day in [year] (29 February: the next leap year), or null when it isn't MM-DD. */
 private fun readMonthDay(text: String, year: Int): LocalDate? {
     val parts = text.trim().split('-')

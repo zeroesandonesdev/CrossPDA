@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.onChild
 import org.crosspda.hub.desktop.ui.skin.LightSkin
 import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
@@ -190,17 +191,13 @@ class AgendaPanelTest {
                     onNodeWithTag("agenda-today-badge", useUnmergedTree = true).onChild().assertTextEquals("today")
                     assertTrue(share("agenda-today-badge", accent) > 0.5f, "the badge is on the accent fill")
                     assertTrue(share("agenda-today-badge", legibleFill(c.today, c.onAccent, c)) == 0f, "not the today colour")
-                    // Between the row's text and the next line down there is a pixel row in the divider colour across it.
+                    // The row's outer bottom pixel row (its whole box, wherever the tag sits in its modifiers) is the divider colour.
                     val shot = onRoot().captureToImage().toPixelMap()
-                    val r = onNodeWithTag("agenda-row-$A_TODAY-Lunch").getBoundsInRoot()
-                    val px = density.density
-                    val x0 = (r.left.value * px).toInt()
-                    val x1 = (r.right.value * px).toInt()
-                    val y0 = (r.bottom.value * px).toInt()
-                    val lined = (y0 until (y0 + (skin.metrics.lDp.value * px).toInt()).coerceAtMost(shot.height)).any { y ->
-                        (x0 until x1).count { shot[it, y] == c.divider } > (x1 - x0) * 3 / 4
-                    }
-                    assertTrue(lined, "a divider under the row")
+                    val info = onNodeWithTag("agenda-row-$A_TODAY-Lunch").fetchSemanticsNode().layoutInfo
+                    val outer = info.getModifierInfo().map { it.coordinates }.filter { it.isAttached }.maxBy { it.size.height }.boundsInRoot()
+                    val y = outer.bottom.toInt() - 1
+                    val across = (outer.left.toInt() until outer.right.toInt())
+                    assertTrue(across.count { shot[it, y] == c.divider } > across.count() * 3 / 4, "a divider under the row")
                 }
             } catch (e: Throwable) {
                 throw AssertionError("In the ${skin.style} style: ${e.message}", e)

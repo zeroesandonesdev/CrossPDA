@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,12 +55,12 @@ fun SmallMonth(
     val c = skin.colors
     Column(Modifier.border(1.dp, c.divider).padding(skin.metrics.sDp).testTag(tag)) {
         Row(Modifier.fillMaxWidth().padding(bottom = skin.metrics.sDp), verticalAlignment = Alignment.CenterVertically) {
-            if (onMonth != null) Box(Modifier.clickable { onMonth(-1) }.padding(horizontal = skin.metrics.sDp).testTag("$tag-prev")) {
+            if (onMonth != null) Box(Modifier.clickable(role = Role.Button) { onMonth(-1) }.then(described("Previous month")).padding(horizontal = skin.metrics.sDp).testTag("$tag-prev")) {
                 Label("\u25C0", TextRole.Small, c.secondary)
             }
             Label(month.month.getDisplayName(TextStyle.FULL, Locale.UK), TextRole.Detail, bold = true, modifier = Modifier.weight(1f))
             Label("${month.year}", TextRole.Small, c.secondary)
-            if (onMonth != null) Box(Modifier.clickable { onMonth(1) }.padding(horizontal = skin.metrics.sDp).testTag("$tag-next")) {
+            if (onMonth != null) Box(Modifier.clickable(role = Role.Button) { onMonth(1) }.then(described("Next month")).padding(horizontal = skin.metrics.sDp).testTag("$tag-next")) {
                 Label("\u25B6", TextRole.Small, c.secondary)
             }
         }

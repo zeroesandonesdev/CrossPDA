@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.GoToDate
 import org.crosspda.hub.desktop.ui.components.ScrollPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,10 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,7 +36,6 @@ import org.crosspda.hub.desktop.calendarRange
 import org.crosspda.hub.desktop.calendarTitle
 import org.crosspda.hub.desktop.entryTag
 import org.crosspda.hub.desktop.formatTime
-import org.crosspda.hub.desktop.parseDate
 import org.crosspda.hub.desktop.placeTimed
 import org.crosspda.hub.desktop.weekdayName
 import org.crosspda.hub.desktop.ui.components.ActionLink
@@ -48,7 +45,6 @@ import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.SmallMonth
 import org.crosspda.hub.desktop.ui.components.Switch
 import org.crosspda.hub.desktop.ui.components.Tabs
-import org.crosspda.hub.desktop.ui.components.TextBox
 import org.crosspda.hub.desktop.ui.components.clicks
 import org.crosspda.hub.desktop.ui.skin.IconId
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
@@ -139,39 +135,21 @@ fun CalendarPanel(data: CalendarData, actions: CalendarActions, editEnabled: Boo
 private fun Header(data: CalendarData, actions: CalendarActions) {
     val skin = LocalSkin.current
     val c = skin.colors
-    var goingTo by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
-            Label(calendarTitle(data.view, data.date), TextRole.Heading, bold = true, tag = "cal-title", modifier = Modifier.weight(1f))
-            ActionLink("Go to\u2026", "cal-goto", { goingTo = !goingTo })
-            ActionLink("Today", "cal-today", actions.today)
-            ActionLink("\u25C0", "cal-prev", { actions.step(-1) })
-            ActionLink("\u25B6", "cal-next", { actions.step(1) })
-            Spacer(Modifier.width(skin.metrics.mDp))
-            Switch(CalendarMode.entries.map { it.name }, data.mode.ordinal, "cal-mode") { actions.mode(CalendarMode.entries[it]) }
-        }
-        if (goingTo) {
-            var typed by remember { mutableStateOf("") }
-            var bad by remember { mutableStateOf(false) }
-            val go = {
-                val d = parseDate(typed)
-                if (d == null) {
-                    bad = true
-                } else {
-                    actions.goTo(d)
-                    goingTo = false
-                }
-            }
-            Row(
-                Modifier.padding(top = skin.metrics.sDp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
-            ) {
-                Label("Date", TextRole.Detail, c.secondary)
-                TextBox(typed, { typed = it; bad = false }, "cal-goto-date", Modifier.width(120.dp), "YYYY-MM-DD", problem = bad, onSubmit = go)
-                ActionLink("Go", "cal-goto-ok", go)
-                if (bad) Label("Type a date as YYYY-MM-DD", TextRole.Small, c.secondary)
-            }
-        }
+    // As the mock-up: "Go to... Today ◀ <title> ▶" on the left, Events | Tasks on the right.
+    Row(
+        Modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
+    ) {
+        val today = data.today.takeIf { it != 0 }?.toLocalDate() ?: LocalDate.now()
+        val shown = data.date.takeIf { it != 0 }?.toLocalDate() ?: today
+        GoToDate("Go to\u2026", "cal-goto", today, shown) { actions.goTo(it.toDateInt()) }
+        ActionLink("Today", "cal-today", actions.today)
+        val unit = data.view.label.lowercase()
+        ActionLink("\u25C0", "cal-prev", { actions.step(-1) }, description = "Previous $unit")
+        Label(calendarTitle(data.view, data.date), TextRole.Body, bold = true, tag = "cal-title", maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+        ActionLink("\u25B6", "cal-next", { actions.step(1) }, description = "Next $unit")
+        Spacer(Modifier.weight(1f))
+        Switch(CalendarMode.entries.map { it.name }, data.mode.ordinal, "cal-mode") { actions.mode(CalendarMode.entries[it]) }
     }
 }
 

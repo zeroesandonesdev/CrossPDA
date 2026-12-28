@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.requestFocus
 import org.crosspda.hub.desktop.ui.skin.HubTheme
@@ -644,6 +645,67 @@ class CalendarTest {
         press(model, "notice-ok")
         onNodeWithTag("edit-notice-bar").assertDoesNotExist()
         assertNull(model.editNotice)
+    }
+
+    // 16.5: the header as the mock-up, "Go to... Today ◀ <title> ▶" on the left and Events | Tasks on the right, the
+    // arrows named for screen readers; Go to... opens a small month and a date box in a popup: a picked day or a typed
+    // date shows that day, a bad date says why, Escape closes it without moving; in Classic and Native, at 960 x 600.
+    @Test
+    fun theHeaderAndGoToAsTheMockUp() = calStyles(Size(960f, 600f)) { skin ->
+        val model = model()
+        calendar(model, CalendarView.Day, skin = skin)
+        val goto = onNodeWithTag("cal-goto").getBoundsInRoot()
+        val today = onNodeWithTag("cal-today").getBoundsInRoot()
+        val prev = onNodeWithTag("cal-prev").getBoundsInRoot()
+        val title = onNodeWithTag("cal-title").getBoundsInRoot()
+        val next = onNodeWithTag("cal-next").getBoundsInRoot()
+        val mode = onNodeWithTag("cal-mode").getBoundsInRoot()
+        assertTrue(goto.right <= today.left && today.right <= prev.left && prev.right <= title.left && title.right <= next.left && next.right < mode.left, "Go to, Today, ◀, the title, ▶, then the switch")
+        assertTrue(mode.left - next.right > 40.dp, "Events | Tasks apart on the right")
+        onNodeWithTag("cal-prev").assertContentDescriptionEquals("Previous day")
+        onNodeWithTag("cal-next").assertContentDescriptionEquals("Next day")
+        press(model, "cal-view-2")
+        onNodeWithTag("cal-prev").assertContentDescriptionEquals("Previous month")
+        press(model, "cal-view-0")
+
+        // A day picked in the popup's month.
+        press(model, "cal-goto")
+        onNodeWithTag("cal-goto-popup").assertIsDisplayed()
+        onNodeWithTag("cal-goto-date").assertIsFocused()
+        press(model, "cal-goto-month-next")
+        press(model, "cal-goto-month-prev")
+        press(model, "cal-goto-month-2027-01-15")
+        onNodeWithTag("cal-goto-popup").assertDoesNotExist()
+        assertEquals(20270115, model.calendarDate)
+        onNodeWithTag("cal-title").assertTextEquals(calendarTitle(CalendarView.Day, 20270115))
+        // A typed date and Enter.
+        press(model, "cal-goto")
+        onNodeWithTag("cal-goto-date").performTextInput("2027-02-03")
+        onNodeWithTag("cal-goto-date").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        onNodeWithTag("cal-goto-popup").assertDoesNotExist()
+        assertEquals(20270203, model.calendarDate)
+        // A bad date says why and stays; Escape closes without moving.
+        press(model, "cal-goto")
+        onNodeWithTag("cal-goto-date").performTextInput("3 Feb")
+        onNodeWithTag("cal-goto-date").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        onNodeWithTag("cal-goto-problem").assertIsDisplayed()
+        onNodeWithTag("cal-goto-popup").performKeyInput { pressKey(Key.Escape) }
+        settle(model)
+        onNodeWithTag("cal-goto-popup").assertDoesNotExist()
+        assertEquals(20270203, model.calendarDate)
+        assertEquals(CalendarView.Day, model.calendarView)
+        onNodeWithTag("cal-goto").assertIsFocused()
+        // The popup's date box and its month's arrows have a role and a name.
+        press(model, "cal-goto")
+        for (part in listOf("cal-goto-date", "cal-goto-month")) {
+            val check = controlProblems(part)
+            assertTrue(check.visited >= 1 && check.problems.isEmpty(), "$part: " + check.problems.joinToString())
+        }
+        onNodeWithTag("cal-goto-month-prev").assertContentDescriptionEquals("Previous month")
+        onNodeWithTag("cal-goto-popup").performKeyInput { pressKey(Key.Escape) }
+        settle(model)
     }
 
     @Test
