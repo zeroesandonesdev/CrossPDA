@@ -17,6 +17,18 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.withKeyDown
 import org.crosspda.hub.desktop.ui.components.CheckBox
 import org.crosspda.hub.desktop.ui.components.ActionButton
+import org.crosspda.hub.desktop.ui.components.ActionLink
+import org.crosspda.hub.desktop.ui.components.accentFillFor
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.Role as UiRole
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import org.crosspda.hub.desktop.ui.components.ToolButton
 import org.crosspda.hub.desktop.ui.components.TextInput
 import org.crosspda.hub.desktop.ui.components.TickBox
@@ -544,6 +556,73 @@ class ComponentsTest {
         assertTrue(ticked)
         onNodeWithTag("box").performTextInput("xy")
         assertEquals("xy", boxed)
+    }
+
+    // 16.2: one button look. ActionButton and the text ToolButton have ActionLink's size and colours (the same
+    // pixels) plain, greyed and (ActionButton) selected; the primary ActionButton is the accent button; each is a
+    // button named by its label, greyed ones say so; a label too long for its room is cut with an ellipsis but read
+    // whole. In Classic a plain button's border is the secondary colour.
+    @Test
+    fun theButtonsDrawAsActionLinkDoes() = bothStyles { skin ->
+        val long = "Restore from a backup made on another computer"
+        setContent {
+            HubTheme(skin = skin) {
+                Column {
+                    ActionLink("Back up\u2026", "link", {})
+                    ActionButton("Back up\u2026", "button") {}
+                    ToolButton("Back up\u2026", "tool", enabled = true) {}
+                    ActionLink("Restore", "link-primary", {}, primary = true)
+                    ActionButton("Restore", "button-primary", primary = true) {}
+                    ActionLink("Off", "link-off", {}, enabled = false)
+                    ActionButton("Off", "button-off", enabled = false) {}
+                    ToolButton("Off", "tool-off", enabled = false) {}
+                    ActionLink("Shown", "link-selected", {}, selected = true)
+                    ActionButton("Shown", "button-selected", selected = true) {}
+                    Box(Modifier.width(120.dp)) { ActionButton(long, "button-long") {} }
+                    Box(Modifier.width(120.dp)) { ToolButton(long, "tool-long", enabled = true) {} }
+                }
+            }
+        }
+        waitForIdle()
+        fun pixels(tag: String) = onNodeWithTag(tag).captureToImage().toPixelMap().let { m ->
+            Triple(m.width, m.height, (0 until m.height).flatMap { y -> (0 until m.width).map { x -> m[x, y] } })
+        }
+        val link = pixels("link")
+        assertEquals(link, pixels("button"), "ActionButton draws as ActionLink")
+        assertEquals(link, pixels("tool"), "the text ToolButton draws as ActionLink")
+        val primary = pixels("link-primary")
+        assertEquals(primary, pixels("button-primary"), "the primary ActionButton draws as the primary ActionLink")
+        val off = pixels("link-off")
+        assertEquals(off, pixels("button-off"), "greyed alike")
+        assertEquals(off, pixels("tool-off"), "the greyed text ToolButton too")
+        val selected = pixels("link-selected")
+        assertEquals(selected, pixels("button-selected"), "selected alike")
+        val c = skin.colors
+        assertTrue(selected.third.count { it == c.selected } > selected.third.size / 2, "the selected button is on the selected fill")
+        assertTrue(link.third.none { it == c.selected }, "the plain button is not")
+        val accent = accentFillFor(c)
+        assertTrue(primary.third.count { it == accent } > primary.third.size / 2, "the primary button is on the accent fill")
+        assertTrue(link.third.none { it == accent }, "the plain button is not")
+        if (skin.style == org.crosspda.hub.desktop.ui.skin.SkinStyle.Classic) {
+            // The border: the top row of pixels, on the plain button.
+            val top = link.third.take(link.first)
+            assertTrue(top.count { it == c.secondary } > top.size / 2, "the plain border is the secondary colour")
+        }
+        // Sizes from the skin's metrics: wider than the large padding on both sides.
+        val bounds = onNodeWithTag("link").getBoundsInRoot()
+        assertTrue(bounds.right - bounds.left > skin.metrics.lDp * 2, "padded across")
+        val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, UiRole.Button)
+        for (tag in listOf("link", "button", "tool", "button-primary", "tool-off", "button-long", "tool-long")) onNodeWithTag(tag).assert(isButton)
+        onNodeWithTag("button").assertTextEquals("Back up\u2026")
+        onNodeWithTag("tool").assertTextEquals("Back up\u2026")
+        for (tag in listOf("link-off", "button-off", "tool-off")) onNodeWithTag(tag).assertIsNotEnabled()
+        onNodeWithTag("tool").assertIsEnabled()
+        // One line, cut short where there is no room, the whole label still read.
+        for (tag in listOf("button-long", "tool-long")) {
+            onNodeWithTag(tag).assertTextEquals(long)
+            assertTrue(onNodeWithTag(tag).getBoundsInRoot().let { it.bottom - it.top } <= onNodeWithTag("button").getBoundsInRoot().let { it.bottom - it.top } + 1.dp, "$tag on one line")
+        }
+        assertEquals(listOf("button-long", "tool-long"), cutButtonLabels(), "only the long labels are cut")
     }
 
     // Task 14.2: a scroll pane shows its bar only while the content doesn't fit, and dragging the bar scrolls.

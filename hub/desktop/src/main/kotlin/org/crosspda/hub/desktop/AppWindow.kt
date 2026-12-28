@@ -875,6 +875,23 @@ private fun Toolbar(model: AppModel, a: FrameActions) {
     }
 }
 
+/**
+ * A device's name as the hub shows it: without control, format, line and
+ * paragraph separator characters (Unicode Cc, Cf, Zl and Zp, bidi controls
+ * included), so a name sent by a device can't break a line or reorder the
+ * text around it; trimmed, and "Device" when nothing is left.
+ */
+internal fun shownDeviceName(raw: String): String {
+    val b = StringBuilder()
+    raw.codePoints().forEach { cp ->
+        val t = Character.getType(cp)
+        val hidden = t == Character.CONTROL.toInt() || t == Character.FORMAT.toInt() ||
+            t == Character.LINE_SEPARATOR.toInt() || t == Character.PARAGRAPH_SEPARATOR.toInt()
+        if (!hidden) b.appendCodePoint(cp)
+    }
+    return b.toString().trim().ifEmpty { "Device" }
+}
+
 /** Who waits: "X4 Pro waiting", "2 devices waiting", or null for none. */
 internal fun waitingText(names: List<String>): String? = when (names.size) {
     0 -> null

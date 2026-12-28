@@ -100,6 +100,23 @@ class A11yTest {
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 
+    // Redesign 16.2: a plain Classic button's border (the secondary colour) stands out at 3:1 on the background and
+    // in a pane, so the button's edge is seen (WCAG 1.4.11), in Light and Dark.
+    @Test
+    fun aClassicButtonsBorderStandsOut() {
+        val problems = mutableListOf<String>()
+        for (skin in skins.filter { it.style == SkinStyle.Classic }) {
+            val c = skin.colors
+            val marks = mapOf(
+                "a plain button's border on the background" to contrastRatio(c.secondary, c.background),
+                "a plain button's border in a pane" to contrastRatio(c.secondary, c.sidebar.compositeOver(c.background)),
+                "a plain button's border on a selected row" to contrastRatio(c.secondary, c.selected),
+            )
+            for ((what, r) in marks) if (r < MARK_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1 (a mark)"
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
     // The known Classic problem: white on the raw accent is 4.11:1 in Light and 2.94:1 in Dark; the fill is darkened, Native's is kept.
     @Test
     fun theClassicAccentFillIsDarkenedAndNativesKept() {

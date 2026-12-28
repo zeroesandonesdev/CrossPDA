@@ -6,6 +6,9 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithTag
@@ -79,4 +82,25 @@ fun ComposeUiTest.tabTo(tag: String, limit: Int = 40) {
         check(n++ < limit) { "Tab never reached $tag (at ${focusedTag()})" }
         tab()
     }
+}
+
+/**
+ * The buttons whose label is cut short (drawn with an ellipsis or wrapped
+ * onto a second line) or that are clipped across, by test tag or label: every button
+ * on the screen, popups included (redesign 16.2).
+ */
+@OptIn(ExperimentalTestApi::class)
+fun ComposeUiTest.cutButtonLabels(): List<String> {
+    val out = mutableListOf<String>()
+    fun texts(n: SemanticsNode): List<SemanticsNode> =
+        (if (SemanticsActions.GetTextLayoutResult in n.config) listOf(n) else emptyList()) + n.children.flatMap { texts(it) }
+    val buttons = onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button), useUnmergedTree = true).fetchSemanticsNodes()
+    for (b in buttons) {
+        val layouts = ArrayList<TextLayoutResult>()
+        for (t in texts(b)) t.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val cut = layouts.any { l -> l.lineCount > 1 || (0 until l.lineCount).any { l.isLineEllipsized(it) } } ||
+            (b.boundsInRoot.height > 0 && b.boundsInRoot.width < b.size.width - 1) // clipped across (scrolled out of view down is fine)
+        if (cut) out += b.config.getOrNull(SemanticsProperties.TestTag) ?: texts(b).flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.joinToString { it.text }.ifEmpty { "#${b.id}" }
+    }
+    return out
 }

@@ -2,9 +2,7 @@ package org.crosspda.hub.desktop.ui.components
 
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -21,32 +19,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 
 // The older screens' buttons, text box and tick box (moved here from the
-// desktop package for task 14.2, so they take the skin's style too).
+// desktop package for task 14.2, so they take the skin's style too). The
+// buttons draw as `ActionLink` does (16.2).
 
-/** A bordered button that does nothing while [enabled] is false. */
+/** A bordered button that does nothing while [enabled] is false; the accent button when [primary]. */
 @Composable
-fun ActionButton(label: String, tag: String, enabled: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
-    if (LocalSkin.current.fluent) return FluentButton(label, ButtonKind.Standard, TextRole.Detail, tag, enabled, selected, onClick = onClick)
-    val p = LocalSkin.current.colors
-    Box(
-        Modifier.focusOutline().border(1.dp, if (enabled) p.secondary else p.divider)
-            .background(if (selected) p.selected else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag),
-    ) {
-        Label(label, TextRole.Detail, if (enabled) p.text else p.faint)
-    }
-}
+fun ActionButton(label: String, tag: String, enabled: Boolean = true, selected: Boolean = false, primary: Boolean = false, onClick: () -> Unit) =
+    ActionLink(label, tag, onClick, enabled, primary, selected = selected)
 
 /**
  * A toolbar button that never takes focus, so the text field keeps its
@@ -55,10 +47,10 @@ fun ActionButton(label: String, tag: String, enabled: Boolean = true, selected: 
 @Composable
 fun ToolButton(label: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
     val skin = LocalSkin.current
-    val p = skin.colors
     val action by rememberUpdatedState(onClick)
+    // Merged, so the button is named by its label.
     val press = Modifier.pointerInput(enabled) { if (enabled) detectTapGestures { action() } }
-        .semantics { role = Role.Button; if (enabled) onClick { action(); true } }
+        .semantics(mergeDescendants = true) { role = Role.Button; if (enabled) onClick { action(); true } else disabled() }
     if (skin.fluent) {
         // Hover only: a press interaction would need a focusable clickable.
         val source = remember { MutableInteractionSource() }
@@ -67,17 +59,12 @@ fun ToolButton(label: String, tag: String, enabled: Boolean, onClick: () -> Unit
                 .fluentButtonPadding().testTag(tag),
             contentAlignment = Alignment.Center,
         ) {
-            Label(label, TextRole.Detail, fluentLabelColor(ButtonKind.Standard, enabled))
+            Label(label, TextRole.Detail, fluentLabelColor(ButtonKind.Standard, enabled), maxLines = 1)
         }
         return
     }
-    Box(
-        Modifier.border(1.dp, if (enabled) p.secondary else p.divider)
-            .then(press)
-            .padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag),
-    ) {
-        Label(label, TextRole.Detail, if (enabled) p.text else p.faint)
-    }
+    // Never focused, so no focus outline.
+    ClassicButton(label, tag, enabled, primary = false, selected = false, minWidth = Dp.Unspecified, outline = Modifier, press = press)
 }
 
 /** A one-line text box; Enter calls [onSubmit]. */

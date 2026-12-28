@@ -104,20 +104,52 @@ fun DetailLine(label: String, value: String) {
     }
 }
 
-/** A small bordered button for components (the screens' own buttons stay in Controls.kt until rebuilt). */
+/**
+ * The one button look (design D19, 16.2): a small bordered button tagged
+ * [tag], the accent button when [primary], on the selected fill when
+ * [selected]; Fluent in Native. `ActionButton` and the text `ToolButton`
+ * (Controls.kt) draw as this does.
+ */
 @Composable
 fun ActionLink(
     label: String, tag: String, onClick: () -> Unit, enabled: Boolean = true, primary: Boolean = false,
     /** At least this wide (a dialog's footer buttons); the label is centred. */
     minWidth: Dp = Dp.Unspecified,
+    selected: Boolean = false,
+) {
+    val skin = LocalSkin.current
+    if (skin.fluent) return FluentButton(label, if (primary) ButtonKind.Accent else ButtonKind.Standard, TextRole.Detail, tag, enabled, selected, minWidth = minWidth, onClick = onClick)
+    ClassicButton(
+        label, tag, enabled, primary, selected, minWidth,
+        outline = Modifier.focusOutline(), press = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+    )
+}
+
+/**
+ * [ActionLink]'s Classic look. [outline] goes outside the frame (the focus
+ * outline, or nothing for a button that never takes the focus) and [press]
+ * inside it. A plain button's border is the secondary colour, which stands
+ * out at 3:1 on the background and in a pane.
+ */
+@Composable
+internal fun ClassicButton(
+    label: String, tag: String, enabled: Boolean, primary: Boolean, selected: Boolean, minWidth: Dp,
+    outline: Modifier, press: Modifier,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
-    if (skin.fluent) return FluentButton(label, if (primary) ButtonKind.Accent else ButtonKind.Standard, TextRole.Detail, tag, enabled, minWidth = minWidth, onClick = onClick)
+    val edge = when {
+        primary -> accentFillFor(c)
+        enabled -> c.secondary
+        else -> c.divider
+    }
+    val fill = when {
+        primary && enabled -> accentFillFor(c)
+        selected -> c.selected
+        else -> c.background
+    }
     Box(
-        Modifier.focusOutline().widthIn(min = minWidth).border(1.dp, if (primary) accentFillFor(c) else c.divider)
-            .background(if (primary && enabled) accentFillFor(c) else c.background)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        outline.widthIn(min = minWidth).border(1.dp, edge).background(fill).then(press)
             .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp).testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
@@ -125,7 +157,7 @@ fun ActionLink(
             !enabled -> c.faint
             primary -> c.onAccent
             else -> c.text
-        })
+        }, maxLines = 1)
     }
 }
 

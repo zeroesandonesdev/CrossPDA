@@ -1,6 +1,11 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertTextEquals
@@ -227,6 +232,38 @@ class EditingTest {
         onNodeWithTag("tool-bold").performClick()
         afterPause(model)
         assertEquals("- [ ] **milk**\n- [ ] eggs", store.item(id("Todo"))!!.body)
+    }
+
+    // 16.2 review: the Bold tool button is clicked with the mouse while a word is selected in the note body, in
+    // Classic and Native: the body keeps the focus and its selection (now the word inside the stars), so a second
+    // click takes the stars off again rather than adding "****" at a collapsed caret.
+    @Test
+    fun theBoldToolKeepsTheBodySelection() {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runComposeUiTest {
+                    val model = basicModel()
+                    assertTrue(store.createItem(Item(title = "Shop", body = "milk eggs", roles = Role.NOTE)))
+                    setContent { HubTheme(skin = skin) { HubApp(model) {} } }
+                    settle(model)
+                    open(model, Section.Notes, "Shop")
+                    onNodeWithTag("body").performMouseInput { click() }
+                    onNodeWithTag("body").performTextInputSelection(TextRange(0, 4))
+                    waitForIdle()
+                    onNodeWithTag("tool-bold").performMouseInput { click() }
+                    waitForIdle()
+                    onNodeWithTag("body").assertIsFocused()
+                    assertEquals("**milk** eggs", onNodeWithTag("body").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+                    assertEquals(TextRange(2, 6), onNodeWithTag("body").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+                    onNodeWithTag("tool-bold").performMouseInput { click() }
+                    afterPause(model)
+                    assertEquals("milk eggs", store.item(id("Shop"))!!.body)
+                    assertEquals(TextRange(0, 4), onNodeWithTag("body").fetchSemanticsNode().config[SemanticsProperties.TextSelectionRange])
+                }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
     }
 
     @Test

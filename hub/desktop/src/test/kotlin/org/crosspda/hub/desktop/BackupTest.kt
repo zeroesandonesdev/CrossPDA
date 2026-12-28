@@ -1,6 +1,12 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.Skin
+import org.crosspda.hub.desktop.ui.components.accentFillFor
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -92,6 +98,13 @@ class BackupTest {
 
     private fun ComposeUiTest.gone(tag: String) = onAllNodesWithTag(tag).fetchSemanticsNodes().isEmpty()
 
+    /** Whether the button [tag] is mostly [skin]'s accent fill. */
+    private fun ComposeUiTest.onAccentFill(tag: String, skin: Skin): Boolean {
+        val m = onNodeWithTag(tag).captureToImage().toPixelMap()
+        val fill = accentFillFor(skin.colors)
+        return (0 until m.height).sumOf { y -> (0 until m.width).count { x -> m[x, y] == fill } } > m.width * m.height / 2
+    }
+
     /** A note made on the device and synced. */
     private fun syncedNote(): Item {
         pair(hub, dev)
@@ -101,6 +114,39 @@ class BackupTest {
         sync()
         later()
         return n
+    }
+
+    // 16.2 review: at the smallest window (960 x 600) no button label in the Backup section or the Restore steps is
+    // cut short, in Classic and Native.
+    @Test
+    fun noButtonLabelIsCutAtTheSmallestWindow() {
+        val n = syncedNote()
+        val saved = File(dir, "mine.log")
+        val files = FakeFiles(saved, saved)
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runSkikoComposeUiTest(size = Size(960f, 600f)) {
+                    val model = model()
+                    setContent { HubTheme(skin = skin) { HubApp(model, files) {} } }
+                    settle(model)
+                    click(model, "section-Sync")
+                    click(model, "backup")
+                    assertEquals(emptyList(), cutButtonLabels(), "the Backup section")
+                    click(model, "restore")
+                    assertEquals(emptyList(), cutButtonLabels(), "Restore: the two ways")
+                    click(model, "restore-mode-backup")
+                    assertEquals(emptyList(), cutButtonLabels(), "Restore: the check")
+                    assertFalse(onAccentFill("restore-ok", skin), "Restore stays a plain button")
+                    click(model, "restore-ok")
+                    assertEquals(emptyList(), cutButtonLabels(), "Restore: the result")
+                    assertTrue(onAccentFill("restore-done", skin), "OK is the accent button")
+                    click(model, "restore-done")
+                    assertNotNull(hub.store.item(n.id))
+                }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
     }
 
     /** hub-app spec "Backup" and "Restore from backup makes the backup win", through the window. */

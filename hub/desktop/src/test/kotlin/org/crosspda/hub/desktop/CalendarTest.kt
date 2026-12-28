@@ -567,6 +567,38 @@ class CalendarTest {
     }
 
     // Spec "Picking a day", the side panel's lists and filters.
+    // 16.2 review: at the smallest window (960 x 600) no button label is cut in the Event, Task and Contact windows'
+    // footers or in the repeating event's question bar, in Classic and Native.
+    @Test
+    fun noButtonLabelIsCutInTheItemWindows() = calStyles(Size(960f, 600f)) { skin ->
+        val model = model()
+        assertTrue(store.createItem(Item(title = "Old bill", roles = Role.TASK, dueDate = 20270103)))
+        assertTrue(store.createItem(Item(title = "Bo Day", roles = Role.CONTACT, firstName = "Bo", lastName = "Day")))
+        calendar(model, skin = skin)
+        open(model, "entry-20270119-18:00 Training")
+        onNodeWithTag("event-window").assertIsDisplayed()
+        onNodeWithTag("delete-all").assertExists()
+        assertEquals(emptyList(), cutButtonLabels(), "the repeating event's footer")
+        type("event-start", "07:00")
+        press(model, "event-window-ok")
+        onNodeWithTag("scope-all").assertExists()
+        assertEquals(emptyList(), cutButtonLabels(), "the repeating event's question bar")
+        press(model, "scope-back")
+        press(model, "event-window-cancel")
+        onNodeWithTag("event-window").assertDoesNotExist()
+        press(model, "side-tab-0")
+        open(model, "side-row-Old bill")
+        onNodeWithTag("task-window").assertIsDisplayed()
+        onNodeWithTag("task-delete").assertExists()
+        assertEquals(emptyList(), cutButtonLabels(), "the task's footer")
+        press(model, "task-window-cancel")
+        press(model, "side-tab-1")
+        open(model, "side-row-Bo Day")
+        onNodeWithTag("contact-window").assertIsDisplayed()
+        assertEquals(emptyList(), cutButtonLabels(), "the contact's footer")
+        press(model, "contact-window-cancel")
+    }
+
     @Test
     fun pickingADayShowsItsEventsAndTasks() = runSkikoComposeUiTest(size = WINDOW) {
         val model = model()

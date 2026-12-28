@@ -122,7 +122,7 @@ fun PinDialogBox(model: AppModel, dialog: PinDialog, switchTo: (PinDialog) -> Un
             }
             message?.let { Box(Modifier.testTag("pin-message").semantics(mergeDescendants = true) {}) { Label(it, TextRole.Detail, p.secondary) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (dialog != PinDialog.Choose) ActionButton(if (dialog == PinDialog.Remove) "Remove" else "OK", "pin-ok", enabled = !busy, onClick = submit)
+                if (dialog != PinDialog.Choose) ActionButton(if (dialog == PinDialog.Remove) "Remove" else "OK", "pin-ok", enabled = !busy, primary = dialog != PinDialog.Remove, onClick = submit)
                 ActionButton("Cancel", "pin-cancel", onClick = close)
             }
         }

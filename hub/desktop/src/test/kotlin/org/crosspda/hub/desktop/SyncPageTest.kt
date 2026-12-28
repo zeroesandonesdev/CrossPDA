@@ -1,6 +1,10 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.skin.Skin
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,6 +24,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -232,6 +237,44 @@ class SyncPageTest {
         until("the device gone") { !shown("device-X4 Pro") }
         assertTrue(hub.peers.pairings.isEmpty())
         onNodeWithTag("no-devices").assertIsDisplayed()
+    }
+
+    // 16.2 review: at the smallest window (960 x 600) no button label on the Sync page is cut short: the pairing
+    // code's row of four, the paired device's row and its Remove question, in Classic and Native.
+    @Test
+    fun noButtonLabelIsCutAtTheSmallestWindowClassic() {
+        noButtonLabelIsCut(LightSkin)
+    }
+
+    @Test
+    fun noButtonLabelIsCutAtTheSmallestWindowNative() {
+        noButtonLabelIsCut(NativeLightSkin)
+    }
+
+    private fun noButtonLabelIsCut(skin: Skin): Unit = androidx.compose.ui.test.v2.runSkikoComposeUiTest(size = Size(960f, 600f)) {
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme(skin = skin) { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("section-Sync").performClick()
+        waitForIdle()
+        assertEquals(emptyList(), cutButtonLabels(), "the Sync page")
+        click("pair-open")
+        until("the waiting step") { shown("pair-waiting") }
+        val device = DevicePairing(server.pairingPort, FakeDevice())
+        device.code.get(10, TimeUnit.SECONDS)
+        until("the code") { shown("pair-code") }
+        assertEquals(emptyList(), cutButtonLabels(), "the pairing code")
+        click("pair-confirm")
+        assertEquals(DevicePairingEnd.Paired, device.end.get(10, TimeUnit.SECONDS))
+        until("the paired device") { shown("device-X4 Pro") }
+        assertEquals(emptyList(), cutButtonLabels(), "the paired device")
+        click("remove-X4 Pro")
+        waitForIdle()
+        assertEquals(emptyList(), cutButtonLabels(), "the Remove question")
+        click("remove-no")
+        waitForIdle()
     }
 
     /** A session that starts while the window is first composed still makes the editor read-only. */
@@ -469,6 +512,39 @@ class SyncPageTest {
         }
         until("the second entry") { sync.log.size == 2 }
         assertEquals(syncedState(hub.store), syncedState(dev.store))
+    }
+
+    /** 16.2 review: a device's name has its control, format and separator characters taken out wherever it is shown. */
+    @Test
+    fun aWaitingDevicesNameIsCleaned() = runComposeUiTest {
+        val dev = FakeDevice()
+        pair(hub, dev)
+        val pairing = hub.peers.pairings[dev.pairingId]!!
+        val raw = " \u202EX4\u200B Pro\u2028"
+        check(hub.peers.putPairing(pairing.copy(peerName = raw)))
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        val w = DeviceWaiting(server.sessionPort, dev, pairing.key)
+        try {
+            until("waiting") { model.deviceWaiting }
+            assertEquals(listOf("X4 Pro"), model.waitingDevices)
+            onNodeWithTag("status-sync").assertTextEquals("X4 Pro waiting")
+            onNodeWithTag("tool-sync").assertTextEquals("Sync now", "\u00b7 X4 Pro waiting")
+        } finally {
+            w.close()
+        }
+        // The Sync page's device card and the Remove question show it cleaned too; tags keep the stored name.
+        onNodeWithTag("section-Sync").performClick()
+        until("the device") { shown("device-$raw") }
+        onNode(hasText("X4 Pro") and hasAnyAncestor(hasTestTag("device-$raw"))).assertIsDisplayed()
+        click("remove-$raw")
+        waitForIdle()
+        onNodeWithText("Remove pairing with X4 Pro?").assertIsDisplayed()
+        click("remove-no")
+        waitForIdle()
     }
 
     /** hub-app "No device waiting": Sync now is greyed and says how to make the device wait; F9 says it too. */

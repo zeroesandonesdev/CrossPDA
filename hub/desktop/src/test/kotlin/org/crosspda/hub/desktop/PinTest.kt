@@ -1,5 +1,13 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import org.crosspda.hub.desktop.ui.components.accentFillFor
+import org.crosspda.hub.desktop.ui.skin.DarkSkin
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.skin.Skin
+
 import org.crosspda.hub.desktop.ui.skin.HubTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Size
@@ -108,6 +116,14 @@ class PinTest {
         onNodeWithTag("menu-tools").performClick()
         waitForIdle()
         click(model, "menu-tools-pin")
+    }
+
+    /** Whether the button [tag] is mostly the accent fill (of the Light or Dark skin, whichever the test shows). */
+    private fun ComposeUiTest.onAccentFill(tag: String): Boolean {
+        val m = onNodeWithTag(tag).captureToImage().toPixelMap()
+        val fills = listOf(accentFillFor(LightSkin.colors), accentFillFor(DarkSkin.colors))
+        val n = (0 until m.height).sumOf { y -> (0 until m.width).count { x -> m[x, y] in fills } }
+        return n > m.width * m.height / 2
     }
 
     private fun ComposeUiTest.listed(title: String) = onAllNodesWithTag("row-$title").fetchSemanticsNodes().isNotEmpty()
@@ -232,6 +248,7 @@ class PinTest {
         val model = syncedWithDevicePin(null)
         show(model)
         pinMenu(model)
+        assertTrue(onAccentFill("pin-ok"), "16.2: OK is the accent button")
         type("pin-new", "123")
         type("pin-confirm", "123")
         click(model, "pin-ok")
@@ -248,6 +265,8 @@ class PinTest {
 
         pinMenu(model)
         click(model, "pin-remove")
+        onNodeWithTag("pin-ok").assertTextEquals("Remove")
+        assertFalse(onAccentFill("pin-ok"), "16.2: Remove stays a plain button")
         type("pin-current", "9999")
         click(model, "pin-ok")
         onNodeWithTag("pin-message").assertTextEquals("Wrong PIN")
@@ -259,6 +278,47 @@ class PinTest {
         // Removal syncs as "no PIN" (an empty area 13), which beats the device's own.
         assertEquals(true, runSession(hub, dev).hub?.ok)
         assertTrue(dev.store.pinValues().isEmpty())
+    }
+
+    // 16.2 review: at the smallest window (960 x 600) no button label is cut in the PIN dialogs (set, show, the
+    // choice, change and remove), in Classic and Native.
+    @Test
+    fun noButtonLabelIsCutInThePinDialogsClassic() {
+        noButtonLabelIsCutInThePinDialogs(LightSkin)
+    }
+
+    @Test
+    fun noButtonLabelIsCutInThePinDialogsNative() {
+        noButtonLabelIsCutInThePinDialogs(NativeLightSkin)
+    }
+
+    private fun noButtonLabelIsCutInThePinDialogs(skin: Skin): Unit = runSkikoComposeUiTest(size = Size(960f, 600f)) {
+        val model = syncedWithDevicePin(null)
+        setContent { HubTheme(skin = skin) { HubApp(model) {} } }
+        settle(model)
+        onNodeWithTag("section-Contacts").performClick()
+        settle(model)
+        pinMenu(model)
+        assertEquals(emptyList(), cutButtonLabels(), "setting a PIN")
+        type("pin-new", "1234")
+        type("pin-confirm", "1234")
+        click(model, "pin-ok")
+        assertTrue(model.pinSet)
+        click(model, "private-toggle")
+        onNodeWithTag("pin-current").assertExists()
+        assertEquals(emptyList(), cutButtonLabels(), "showing private items")
+        click(model, "pin-cancel")
+        pinMenu(model)
+        onNodeWithTag("pin-change").assertExists()
+        assertEquals(emptyList(), cutButtonLabels(), "the choice")
+        click(model, "pin-change")
+        assertEquals(emptyList(), cutButtonLabels(), "changing the PIN")
+        click(model, "pin-cancel")
+        pinMenu(model)
+        click(model, "pin-remove")
+        onNodeWithTag("pin-ok").assertTextEquals("Remove")
+        assertEquals(emptyList(), cutButtonLabels(), "removing the PIN")
+        click(model, "pin-cancel")
     }
 
     /** An unreadable PIN matches nothing; it is changed without it, as on the device (choosePin). */

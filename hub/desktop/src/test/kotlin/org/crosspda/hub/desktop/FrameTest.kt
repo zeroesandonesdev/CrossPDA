@@ -182,6 +182,22 @@ class FrameTest {
         onNodeWithTag("status-position").assertTextContains("of 3 tasks", substring = true)
     }
 
+    // 16.2 review: a device's name as the hub shows it: control, format and separator characters (Cc, Cf, Zl, Zp:
+    // bidi controls, zero-width marks, tags, line breaks) are taken out, the rest trimmed, "Device" if empty.
+    @Test
+    fun deviceNamesAreCleanedForShowing() {
+        assertEquals("X4 Pro", shownDeviceName("X4 Pro"))
+        assertEquals("X4 Pro", shownDeviceName("  X4\u200B Pro\n "))
+        assertEquals("evil.exe", shownDeviceName("\u202Eevil.exe\u202C"))
+        assertEquals("ab", shownDeviceName("a\u2066\u2067\u2068\u2069\u200E\u200F\u061Cb"))
+        assertEquals("ab", shownDeviceName("a\u0000\u0007\u001B\u007F\u0085\tb"))
+        assertEquals("X4 Pro", shownDeviceName("X4\u2028 Pro\u2029")) // line and paragraph separators (Zl, Zp)
+        assertEquals("ab", shownDeviceName("a${String(Character.toChars(0xE0041))}b")) // a tag character, outside the BMP
+        assertEquals("Café \uD83D\uDCD6", shownDeviceName("Café \uD83D\uDCD6"))
+        assertEquals("Device", shownDeviceName(""))
+        assertEquals("Device", shownDeviceName(" \u202E\u200B\t "))
+    }
+
     // Spec "Sync badge" (16.1): a waiting device marks Sync, and Sync now becomes the accent button naming it; none
     // waiting greys Sync now with the hint as its tooltip (no hint text in the toolbar). The status bar names the
     // device with a dot.

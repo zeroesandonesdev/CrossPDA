@@ -285,10 +285,10 @@ class SyncController(
             is HubEvent.PairingClosed -> publish { stage = PairStage.Closed }
             is HubEvent.PairingStep -> when (val p = e.event) {
                 is PairingEvent.Code -> publish { stage = PairStage.Code(p.code, p.deviceName) }
-                is PairingEvent.Paired -> paired(p.pairingId, "Paired with ${p.deviceName}")
+                is PairingEvent.Paired -> paired(p.pairingId, "Paired with ${shownDeviceName(p.deviceName)}")
                 is PairingEvent.Unconfirmed -> paired(
                     p.pairingId,
-                    "Saved the pairing with ${p.deviceName}, but the connection dropped before the device got the last step. " +
+                    "Saved the pairing with ${shownDeviceName(p.deviceName)}, but the connection dropped before the device got the last step. " +
                         "If the device doesn't show it as paired, pair again.",
                 )
                 is PairingEvent.Cancelled -> publish {
@@ -404,7 +404,7 @@ class SyncController(
                 outcomes.remove(r.id)
                 publish { if (noteAbout == r.id) note("") }
             } else {
-                publish { note("Couldn't remove ${r.name}: the sync file can't be written.") }
+                publish { note("Couldn't remove ${shownDeviceName(r.name)}: the sync file can't be written.") }
             }
             readPairings()
         }
@@ -464,9 +464,9 @@ fun HubWindow(
     LaunchedEffect(model, sync) { snapshotFlow { sync.lastSyncMs?.let { sync.shortTime(it) + if (sync.lastAutomatic) ", automatic" else "" } }.collect { model.lastSync = it } }
     // The waiting devices' and the running sync's names, for Sync now and the status bar.
     LaunchedEffect(model, sync) {
-        snapshotFlow { sync.waiting.map { id -> sync.devices.firstOrNull { it.id == id }?.name ?: "Device" }.sorted() }.collect { model.waitingDevices = it }
+        snapshotFlow { sync.waiting.map { id -> shownDeviceName(sync.devices.firstOrNull { it.id == id }?.name ?: "") }.sorted() }.collect { model.waitingDevices = it }
     }
-    LaunchedEffect(model, sync) { snapshotFlow { sync.devices.firstOrNull { it.id == sync.syncing }?.name }.collect { model.syncingWith = it } }
+    LaunchedEffect(model, sync) { snapshotFlow { sync.devices.firstOrNull { it.id == sync.syncing }?.name?.let(::shownDeviceName) }.collect { model.syncingWith = it } }
     DisposableEffect(model, sync) {
         model.onSyncNow = { sync.syncNow() }
         onDispose { model.onSyncNow = {} }
@@ -505,7 +505,7 @@ fun SyncPage(sync: SyncController, folder: File, model: AppModel? = null) {
         if (sync.devices.isNotEmpty() && sync.waiting.isEmpty()) Label(SYNC_NOW_HINT, TextRole.Small, p.faint, tag = "sync-page-hint")
         sync.removing?.let { r ->
             Column(Modifier.border(1.dp, p.secondary).padding(10.dp).testTag("remove-confirm"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("Remove pairing with ${r.name}?", bold = true)
+                Label("Remove pairing with ${shownDeviceName(r.name)}?", bold = true)
                 Label("This device will need pairing again to sync.", TextRole.Detail)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ActionButton("Remove pairing", "remove-yes") { sync.confirmRemove() }
@@ -533,7 +533,7 @@ fun SyncPage(sync: SyncController, folder: File, model: AppModel? = null) {
 @Composable
 private fun SyncProgress(sync: SyncController) {
     val p = LocalSkin.current.colors
-    val with = sync.devices.firstOrNull { it.id == sync.syncing }?.name
+    val with = sync.devices.firstOrNull { it.id == sync.syncing }?.name?.let(::shownDeviceName)
     Column(Modifier.fillMaxWidth().testTag("sync-progress"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Label(if (with != null) "Syncing with $with" else "Syncing", TextRole.Body, bold = true, tag = "sync-running")
         // The session reports no counts while it runs, so the bar shows only that one is under way.
@@ -570,7 +570,7 @@ private fun SyncLogSection(sync: SyncController, model: AppModel?) {
         key = { it.key },
         columns = listOf(
             TableColumn("When", widthDp = 110f, sortable = false) { Cell(sync.shortTime(it.entry.atMs)) },
-            TableColumn("Device", weight = 1f, sortable = false) { Cell(it.entry.device) },
+            TableColumn("Device", weight = 1f, sortable = false) { Cell(shownDeviceName(it.entry.device)) },
             TableColumn("Started by", widthDp = 90f, sortable = false) { Cell(it.entry.startedBy.label) },
             TableColumn("Sent", widthDp = 50f, sortable = false) { Cell(it.entry.sent.toString()) },
             TableColumn("Received", widthDp = 70f, sortable = false) { Cell(it.entry.received.toString()) },
@@ -628,7 +628,7 @@ private fun DeviceCard(sync: SyncController, d: DeviceRow) {
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label(d.name, bold = true)
+                Label(shownDeviceName(d.name), bold = true)
                 Label(state.label, TextRole.Small, if (state == DeviceState.NotConnected) p.secondary else p.accent, bold = state != DeviceState.NotConnected, tag = "state-${d.name}")
             }
             Label(d.lastSyncMs?.let { "Last sync: ${sync.time(it)}" } ?: "Never synced", TextRole.Detail, tag = "last-sync-${d.name}")
@@ -653,7 +653,7 @@ private fun PairingPanel(sync: SyncController) {
             ActionButton("Stop pairing", "pair-stop") { sync.stopPairing() }
         }
         is PairStage.Code -> {
-            Label("Pairing with ${s.deviceName}. Check the device shows this code:")
+            Label("Pairing with ${shownDeviceName(s.deviceName)}. Check the device shows this code:")
             Label(s.code.chunked(3).joinToString(" "), TextRole.Display, bold = true, tag = "pair-code")
             Label("Press Confirm only if both show the same number.", TextRole.Detail, p.secondary)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -664,7 +664,7 @@ private fun PairingPanel(sync: SyncController) {
             }
         }
         is PairStage.Confirming -> {
-            Label("Waiting for ${s.deviceName}: press Match on the device.", tag = "pair-confirming")
+            Label("Waiting for ${shownDeviceName(s.deviceName)}: press Match on the device.", tag = "pair-confirming")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ActionButton("Cancel", "pair-cancel") { sync.cancelPairing() }
                 ActionButton("Stop pairing", "pair-stop") { sync.stopPairing() }

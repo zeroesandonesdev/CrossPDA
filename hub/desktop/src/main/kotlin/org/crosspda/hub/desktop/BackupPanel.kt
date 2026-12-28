@@ -168,7 +168,7 @@ fun RestoreDialogBox(model: AppModel, files: FileChooser, step: RestoreStep, swi
                 is RestoreStep.Result -> {
                     Label("Restore", TextRole.Title, bold = true)
                     Box(Modifier.testTag("restore-result").semantics(mergeDescendants = true) {}) { Label(step.text) }
-                    ActionButton("OK", "restore-done", onClick = close)
+                    ActionButton("OK", "restore-done", primary = true, onClick = close)
                 }
             }
         }
