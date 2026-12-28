@@ -203,12 +203,13 @@ PVector<PimStore::DueTask> PimStore::tasksDueBetween(uint32_t from, uint32_t to,
   PVector<DueTask> out;
   if (from == 0 || to < from) return out;
   forEachItem([&](const ItemSummary& s) {
-    if (!s.has(kRoleTask) || s.dueDate == 0) return;
+    const uint32_t due = s.taskDueDate();
+    if (due == 0) return;
     const RepeatInfo* repeat = repeatOf(s.id);
     if (repeat == nullptr) {
-      if (s.dueDate >= from && s.dueDate <= to) out.push_back(DueTask{s.id, s.dueDate, s.dueDate, false});
-      const bool carried = !s.is(ItemSummary::kDone) && s.dueDate < today;
-      if (carried && today >= from && today <= to) out.push_back(DueTask{s.id, s.dueDate, today, false});
+      if (due >= from && due <= to) out.push_back(DueTask{s.id, due, due, false});
+      const bool carried = !s.is(ItemSummary::kDone) && due < today;
+      if (carried && today >= from && today <= to) out.push_back(DueTask{s.id, due, today, false});
       return;
     }
     uint32_t first = repeat->lastHandled >= from ? addDays(repeat->lastHandled, 1) : from;
@@ -229,7 +230,7 @@ PVector<PimStore::DueTask> PimStore::tasksDueBetween(uint32_t from, uint32_t to,
 PVector<PimStore::RepeatingTask> PimStore::repeatingTasksDue(uint32_t today) const {
   PVector<RepeatingTask> out;
   forEachItem([&](const ItemSummary& s) {
-    if (s.has(kRoleTask) && repeatOf(s.id) != nullptr) out.push_back(RepeatingTask{s.id, taskDue(s.id, today)});
+    if (s.isTask() && repeatOf(s.id) != nullptr) out.push_back(RepeatingTask{s.id, taskDue(s.id, today)});
   });
   return out;
 }

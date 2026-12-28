@@ -67,7 +67,9 @@ ItemSummary summarise(const Item& item, uint32_t bodyLength) {
   s.changed = item.changed;
   s.notePosition = item.notePosition;
   s.completedAt = item.completedAt.value_or(0);
-  s.dueDate = item.dueDate.value_or(0);
+  // A project with no task role uses the task slots (pim-projects D10).
+  const bool projectOnly = item.has(kRoleProject) && !item.has(kRoleTask);
+  s.dueDate = projectOnly ? item.projectTarget.value_or(0) : item.dueDate.value_or(0);
   s.startDate = item.has(kRoleEvent) ? item.startDate : 0;
   s.endDate = item.has(kRoleEvent) ? item.endDate.value_or(item.startDate) : 0;
   s.bodyLength = bodyLength;
@@ -87,6 +89,7 @@ ItemSummary summarise(const Item& item, uint32_t bodyLength) {
   s.roles = item.roles;
   s.priority = item.priority;
   if (item.done) s.flags |= ItemSummary::kDone;
+  if (projectOnly && item.shownProjectStatus() == ProjectStatus::Done) s.flags |= ItemSummary::kDone;
   if (item.floating) s.flags |= ItemSummary::kFloating;
   if (item.allDay) s.flags |= ItemSummary::kAllDay;
   if (item.isPrivate) s.flags |= ItemSummary::kPrivate;
@@ -594,15 +597,26 @@ PVector<RecordId> PimStore::trash(const Hidden hidden) const {
 PVector<RecordId> PimStore::tasksDueOn(uint32_t date) const {
   PVector<RecordId> out;
   forEachItem([&](const ItemSummary& s) {
-    if (!s.has(kRoleTask) || s.dueDate == 0) return;
+    const uint32_t due = s.taskDueDate();
+    if (due == 0) return;
     const RepeatInfo* repeat = repeatOf(s.id);
     if (repeat != nullptr) {
       // A repeating task is due on each date its rule gives, until handled.
       if (date > repeat->lastHandled && nextOccurrence(repeat->rule, repeat->start, date) == date) out.push_back(s.id);
       return;
     }
-    const bool carried = s.is(ItemSummary::kFloating) && !s.is(ItemSummary::kDone) && s.dueDate <= date;
-    if (carried || s.dueDate == date) out.push_back(s.id);
+    const bool carried = s.is(ItemSummary::kFloating) && !s.is(ItemSummary::kDone) && due <= date;
+    if (carried || due == date) out.push_back(s.id);
+  });
+  return out;
+}
+
+PVector<PimStore::TargetMarker> PimStore::targetsBetween(uint32_t from, uint32_t to) const {
+  PVector<TargetMarker> out;
+  if (from == 0 || to < from) return out;
+  forEachItem([&](const ItemSummary& s) {
+    const uint32_t date = s.targetDate();
+    if (date != 0 && date >= from && date <= to && !s.is(ItemSummary::kDone)) out.push_back(TargetMarker{s.id, date});
   });
   return out;
 }

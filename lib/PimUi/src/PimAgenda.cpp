@@ -197,7 +197,7 @@ class DayBuilder {
   void addUndatedTasks() {
     PVector<const ItemSummary*> undated;
     store.forEachItem([&](const ItemSummary& s) {
-      if (s.has(kRoleTask) && !s.has(kRoleEvent) && s.dueDate == 0 && !s.is(ItemSummary::kDone) && shown(&s) &&
+      if (s.isTask() && !s.has(kRoleEvent) && s.taskDueDate() == 0 && !s.is(ItemSummary::kDone) && shown(&s) &&
           inCategories(AgendaKind::Tasks, s.id)) {
         undated.push_back(&s);
       }

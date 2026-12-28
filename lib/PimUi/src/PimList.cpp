@@ -127,7 +127,7 @@ struct TaskLister {
   bool inRange(const uint32_t date) const { return dueInRange(date, range, today); }
   // At least one of its rows is in the range (see add()).
   bool anyRowInRange(const ItemSummary& task) const {
-    if (!task.is(ItemSummary::kRepeats)) return inRange(task.dueDate);
+    if (!task.is(ItemSummary::kRepeats)) return inRange(task.taskDueDate());
     if (today == 0) return true;  // one row with no date
     const auto at = due.find(task.id);
     const PimStore::TaskDue d = at != due.end() ? at->second : PimStore::TaskDue{};
@@ -183,7 +183,7 @@ struct TaskLister {
         rows.push_back(row);
       }
     } else {
-      row.due = task.dueDate;
+      row.due = task.taskDueDate();
       row.done = task.is(ItemSummary::kDone);
       rows.push_back(row);
     }

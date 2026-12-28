@@ -20,7 +20,7 @@ namespace pim {
 // and queries. The full item is read from the card by getItem().
 struct ItemSummary {
   enum Flag : uint8_t {
-    kDone = 1,
+    kDone = 1,  // also a project-only item's Done status (pim-projects D10)
     kFloating = 2,
     kAllDay = 4,
     kPrivate = 8,
@@ -38,7 +38,7 @@ struct ItemSummary {
   int64_t trashedAt = 0;  // valid when kTrashed is set; 0 = time unknown
   int64_t notePosition = 0;
   int64_t completedAt = 0;  // 0 = not done or not known
-  uint32_t dueDate = 0;     // 0 = none
+  uint32_t dueDate = 0;     // 0 = none; read it with taskDueDate() or targetDate()
   uint32_t startDate = 0;   // 0 = no event role
   uint32_t endDate = 0;     // inclusive; equals startDate for one day
   uint32_t bodyLength = 0;
@@ -57,6 +57,11 @@ struct ItemSummary {
 
   bool has(Role role) const { return (roles & role) != 0; }
   bool is(Flag flag) const { return (flags & flag) != 0; }
+  // A project with no task role keeps its target date in `dueDate` and its
+  // Done status in kDone (pim-projects D10), so task queries check the role.
+  bool isTask() const { return has(kRoleTask); }
+  uint32_t taskDueDate() const { return isTask() ? dueDate : 0; }
+  uint32_t targetDate() const { return has(kRoleProject) && !isTask() ? dueDate : 0; }
 };
 
 // The CrossPDA organiser store (openspec/changes/core-data-model): items,
@@ -440,6 +445,14 @@ class PimStore {
     bool repeating = false;
   };
   PVector<DueTask> tasksDueBetween(uint32_t from, uint32_t to, uint32_t today) const;
+  // Target markers (pim-projects D10): each listed project that is not Done,
+  // on its target date from `from` to `to` (inclusive), in no particular
+  // order. No notebook filter applies: projects have no notebook.
+  struct TargetMarker {
+    RecordId project{};
+    uint32_t date = 0;
+  };
+  PVector<TargetMarker> targetsBetween(uint32_t from, uint32_t to) const;
   // Every repeating task that isn't trashed, with its missed and next dates.
   PVector<RepeatingTask> repeatingTasksDue(uint32_t today) const;
   // Completes or skips the missed occurrence if there is one, else the next.

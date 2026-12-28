@@ -385,7 +385,8 @@ target date without growing. A project has no task role, so its unused
 `dueDate` slot holds the target date. The time-index builder and the task
 queries must check the role so that a project is never read as a task.
 The Agenda and Calendar ask for target markers in a date range from that
-index; no card reads are needed. About 4 KB of flash (D13).
+index; no card reads are needed. A Done project sets `kDone` in its
+summary (no task role). About 4 KB of flash (D13).
 
 ### D11. Device screens
 
@@ -581,6 +582,8 @@ They start after those groups are done.
   Accepted: nothing is lost, and the device and hub are updated together.
 - **Reusing `dueDate` for target dates** (D10) needs every task query to
   check the role. Host tests cover each query.
+- **Reusing `kDone` for a Done project** (D10): every reader of `kDone`
+  must check the task role.
 - **Notes placed in the default notebook when made from a project** (D11):
   the user may want them elsewhere. They can be moved as usual.
 

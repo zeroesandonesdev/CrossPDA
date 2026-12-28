@@ -64,6 +64,7 @@ PVector<PimStore::SearchHit> PimStore::search(const PString& query) {
   PVector<Candidate> onCard;
   found.reserve(64);
   forEachItem([&](const ItemSummary& s) {
+    if (s.has(kRoleFile)) return;  // shown only in its note (pim-projects D7)
     if (matchesAll(s, noBody)) {
       found.push_back(Candidate{s.id, s.changed, true});
       return;

@@ -571,3 +571,193 @@ TEST(Projects, ASeriesTakesItsChangedOccurrencesFiles) {
   ASSERT_NE(label, marker.fields.end());
   EXPECT_EQ(label->value, std::vector<uint8_t>(occurrence.id.begin(), occurrence.id.end()));
 }
+
+namespace {
+
+Item projectDue(const char* title, uint32_t target) {
+  Item p = withRoles(title, pim::kRoleProject);
+  if (target != 0) p.projectTarget = target;
+  return p;
+}
+
+std::vector<std::string> markerTitles(PimStore& store, uint32_t from, uint32_t to) {
+  std::vector<std::string> out;
+  for (const PimStore::TargetMarker& m : store.targetsBetween(from, to)) {
+    out.push_back(std::to_string(m.date) + " " + store.summary(m.project)->title.c_str());
+  }
+  std::sort(out.begin(), out.end());  // the query gives no order
+  return out;
+}
+
+}  // namespace
+
+// A project keeps its target date in the summary's due date slot (design
+// D10); no task query reads it as a task.
+TEST(Projects, AProjectIsNeverReadAsATask) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  constexpr uint32_t kDue = 20270129;
+  Item open = projectDue("Bathroom", kDue);
+  Item done = projectDue("Shed", kDue);
+  pim::setProjectStatus(done, pim::ProjectStatus::Done, d.clock.now);
+  Item undated = projectDue("Garden", 0);
+  Item task = withRoles("Order tiles", pim::kRoleTask);
+  task.dueDate = kDue;
+  for (Item* i : {&open, &done, &undated, &task}) ASSERT_TRUE(store.createItem(*i));
+
+  const pim::ItemSummary* o = store.summary(open.id);
+  EXPECT_EQ(o->targetDate(), kDue);
+  EXPECT_EQ(o->taskDueDate(), 0u);
+  EXPECT_FALSE(o->isTask());
+  EXPECT_TRUE(store.summary(done.id)->is(pim::ItemSummary::kDone));
+  EXPECT_EQ(store.summary(task.id)->targetDate(), 0u);
+
+  EXPECT_EQ(sortedHex(store.tasksDueOn(kDue)), sortedHex({task.id}));
+  for (uint32_t today : {kDue, 20270205u}) {
+    pim::PVector<RecordId> due;
+    for (const PimStore::DueTask& t : store.tasksDueBetween(20270101, 20270228, today)) due.push_back(t.task);
+    for (const RecordId& id : due) EXPECT_EQ(id, task.id);
+    EXPECT_FALSE(due.empty());
+  }
+  EXPECT_TRUE(store.repeatingTasksDue(kDue).empty());
+  // A Done project's finished time is not a task's completion.
+  EXPECT_TRUE(store.itemsByTime(PimStore::kCompletedTime, 0, INT64_MAX, false).empty());
+
+  // A project that is also a task (the format allows it) is read as the task.
+  Item both = projectDue("Both", 20270301);
+  both.roles |= pim::kRoleTask;
+  both.dueDate = kDue;
+  ASSERT_TRUE(store.createItem(both));
+  EXPECT_EQ(store.summary(both.id)->taskDueDate(), kDue);
+  EXPECT_EQ(store.summary(both.id)->targetDate(), 0u);
+}
+
+TEST(Projects, TargetMarkersInADateRange) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item bathroom = projectDue("Bathroom", 20270129);
+  Item attic = projectDue("Attic", 20270129);
+  Item kitchen = projectDue("Kitchen", 20270110);
+  Item done = projectDue("Shed", 20270115);
+  pim::setProjectStatus(done, pim::ProjectStatus::Done, d.clock.now);
+  Item trashed = projectDue("Porch", 20270116);
+  Item secret = projectDue("Surprise party", 20270120);
+  secret.isPrivate = true;
+  Item later = projectDue("Loft", 20270301);
+  Item undated = projectDue("Garden", 0);
+  Item task = withRoles("Order tiles", pim::kRoleTask);
+  task.dueDate = 20270112;
+  for (Item* i : {&bathroom, &attic, &kitchen, &done, &trashed, &secret, &later, &undated, &task}) {
+    ASSERT_TRUE(store.createItem(*i));
+  }
+  ASSERT_TRUE(store.trashItem(trashed.id));
+
+  using V = std::vector<std::string>;
+  EXPECT_EQ(markerTitles(store, 20270101, 20270131), (V{"20270110 Kitchen", "20270129 Attic", "20270129 Bathroom"}));
+  EXPECT_EQ(markerTitles(store, 20270129, 20270129), (V{"20270129 Attic", "20270129 Bathroom"}));
+  EXPECT_TRUE(markerTitles(store, 20270130, 20270228).empty());
+  EXPECT_TRUE(markerTitles(store, 20270131, 20270101).empty());  // an empty range
+  EXPECT_TRUE(markerTitles(store, 0, 20270131).empty());
+  store.setPrivateShown(true);
+  EXPECT_EQ(markerTitles(store, 20270120, 20270120), (V{"20270120 Surprise party"}));
+  store.setPrivateShown(false);
+
+  // A moved target date moves the marker.
+  Item moved = fetch(store, bathroom.id);
+  moved.projectTarget = 20270205;
+  ASSERT_TRUE(store.saveItem(moved));
+  EXPECT_EQ(markerTitles(store, 20270129, 20270205), (V{"20270129 Attic", "20270205 Bathroom"}));
+  // Done hides it; back in progress shows it again.
+  pim::setProjectStatus(moved, pim::ProjectStatus::Done, d.clock.now);
+  ASSERT_TRUE(store.saveItem(moved));
+  EXPECT_EQ(markerTitles(store, 20270205, 20270205), V{});
+  pim::setProjectStatus(moved, pim::ProjectStatus::InProgress, d.clock.now);
+  ASSERT_TRUE(store.saveItem(moved));
+  EXPECT_EQ(markerTitles(store, 20270205, 20270205), (V{"20270205 Bathroom"}));
+}
+
+TEST(Projects, StoreFixtureTargetMarkers) {
+  StoreCase c;
+  // Bathroom renovation is Done, so only Garden is marked.
+  EXPECT_EQ(markerTitles(*c.f.store, 20261201, 20271231), std::vector<std::string>{"20270301 Garden"});
+}
+
+TEST(Projects, SearchLeavesOutFiles) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item note = withRoles("Quote notes", pim::kRoleNote);
+  Item file = withRoles("Quote", pim::kRoleFile);
+  Item fileNote = withRoles("Quote copy", pim::kRoleFile | pim::kRoleNote);
+  for (Item* i : {&note, &file, &fileNote}) ASSERT_TRUE(store.createItem(*i));
+  const pim::PVector<PimStore::SearchHit> hits = store.search(pim::PString("quote"));
+  ASSERT_EQ(hits.size(), 1u);
+  EXPECT_EQ(hits[0].item, note.id);
+}
+
+namespace {
+
+// The fields of an entry, stamps left out (a restore stamps afresh).
+std::vector<std::pair<uint16_t, std::string>> fieldsBut(const std::vector<uint8_t>& e) {
+  std::vector<std::pair<uint16_t, std::string>> out;
+  pim::FieldReader reader(e.data(), static_cast<uint32_t>(e.size()));
+  pim::FieldRef ref;
+  while (reader.next(ref)) {
+    if (ref.tag != pim::kStampsTag) out.emplace_back(ref.tag, hex(e.data() + ref.offset, ref.length));
+  }
+  return out;
+}
+
+}  // namespace
+
+// File items and their links pass through untouched (design D7): received,
+// compacted, restored from a backup and sent back.
+TEST(Projects, FilesAndTheirLinksPassThrough) {
+  const Json doc = loadJson("store.json");
+  std::vector<std::vector<uint8_t>> held;
+  std::vector<std::vector<uint8_t>> received;
+  for (const std::vector<uint8_t>& e : entriesOf(doc["store"])) {
+    pim::EntryHeader header;
+    ASSERT_EQ(pim::checkEntry(e.data(), e.size(), header), pim::DecodeResult::Ok);
+    bool passes = false;
+    if (header.type == pim::kTypeItem) {
+      Item item;
+      EXPECT_EQ(pim::decodeItem(e.data(), header, true, item), 0u);
+      passes = item.has(pim::kRoleFile);
+    } else if (header.type == pim::kTypeLink) {
+      pim::Link link;
+      pim::decodeLink(e.data(), header, link);
+      passes = link.type == static_cast<uint8_t>(LinkType::AttachmentOf);
+    }
+    (passes ? received : held).push_back(e);
+  }
+  ASSERT_EQ(received.size(), 5u);  // two files, three type 6 links
+  FixtureStore f(kDev, held, kT0 + 3600 * 1000);
+  const std::vector<uint8_t> batch = joined(received);
+  pim::KnowledgeVector vector;
+  ASSERT_EQ(f.store->applyBatch(batch.data(), batch.size(), kT0 + 3600 * 1000, {1, 13}, vector),
+            PimStore::ApplyStatus::Ok);
+  for (const std::vector<uint8_t>& e : received) {
+    const std::vector<uint8_t> got = f.record(idOf(e));
+    EXPECT_EQ(hex(got.data(), got.size()), hex(e.data(), e.size()));
+  }
+  ASSERT_TRUE(f.store->compactNow());
+  for (const std::vector<uint8_t>& e : received) {
+    const std::vector<uint8_t> got = f.record(idOf(e));
+    EXPECT_EQ(hex(got.data(), got.size()), hex(e.data(), e.size()));
+  }
+
+  ASSERT_TRUE(f.store->backupNow(20270101, 12 * 3600));
+  const pim::PVector<pim::PString> names = f.store->backups();
+  ASSERT_EQ(names.size(), 1u);
+  ASSERT_EQ(f.store->restoreBackup(names[0], 20270102, 12 * 3600), PimStore::RestoreStatus::Done);
+  const pim::PVector<RecordId> sent = f.store->idsToSend(pim::KnowledgeVector{}, {1}, {1});
+  for (const std::vector<uint8_t>& e : received) {
+    const RecordId id = idOf(e);
+    EXPECT_TRUE(std::find(sent.begin(), sent.end(), id) != sent.end()) << hex(id);
+    const std::vector<uint8_t> got = f.record(id);
+    EXPECT_EQ(fieldsBut(got), fieldsBut(e)) << hex(id);
+  }
+}

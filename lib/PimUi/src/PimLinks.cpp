@@ -57,9 +57,10 @@ PVector<RecordId> attachedTo(const PimStore& store, const RecordId& id) {
   return linked;
 }
 
-// Not trashed, not `id` itself, with a role and not already linked.
+// Not trashed, not `id` itself, with a role, not a file (pim-projects D7)
+// and not already linked.
 bool canLink(const ItemSummary& summary, const RecordId& id, const PVector<RecordId>& linked) {
-  return !summary.is(ItemSummary::kTrashed) && summary.id != id && summary.roles != 0 &&
+  return !summary.is(ItemSummary::kTrashed) && summary.id != id && summary.roles != 0 && !summary.has(kRoleFile) &&
          std::find(linked.begin(), linked.end(), summary.id) == linked.end();
 }
 
