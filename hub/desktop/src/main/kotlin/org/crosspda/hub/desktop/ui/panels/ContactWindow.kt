@@ -105,7 +105,7 @@ fun ContactWindow(
         onCancel = onCancel,
         onOpen = onOpen,
         onNew = onLinkNew,
-        extraButtons = {
+        footerStart = {
             ActionLink("New", "contact-new", {
                 if (state.dirty) {
                     save(true)
@@ -115,12 +115,6 @@ fun ContactWindow(
                 }
             }, enabled = editable && !saving && state.openAsk == null && state.newAsk == null)
             if (!isNew) ActionLink("Delete", "contact-delete", onDelete, enabled = editable && !saving)
-            Label("Category", TextRole.Small, c.secondary)
-            Label(d.tags.minWithOrNull(compareBy { it.lowercase() }) ?: "None", TextRole.Detail, tag = "contact-category-shown")
-            ActionLink("Tags\u2026", "contact-tags", { page = TAGS_PAGE })
-            CheckLine("Private", d.isPrivate, "private") { change(d.copy(isPrivate = it)) }
-            ActionLink("Links\u2026", "contact-links", { page = LINKS_PAGE })
-            NotebookField(d.notebook, notebooks) { change(d.copy(notebook = it)) }
         },
         top = {
             Label(contactTitleOf(d).ifEmpty { "New contact" }, TextRole.Heading, tag = "contact-shown-name")
@@ -144,6 +138,16 @@ fun ContactWindow(
                     change(d.copy(emails = d.emails + ContactEntry(nextKey++, EMAIL_LABELS.first(), "")))
                 })
             }
+            // Here until the Contact tab's Organise group (task 15.8).
+            Label("Organise", TextRole.Detail, bold = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp), verticalAlignment = Alignment.CenterVertically) {
+                Label("Category", TextRole.Small, c.secondary)
+                Label(d.tags.minWithOrNull(compareBy { it.lowercase() }) ?: "None", TextRole.Detail, tag = "contact-category-shown")
+                ActionLink("Tags\u2026", "contact-tags", { page = TAGS_PAGE })
+                ActionLink("Links\u2026", "contact-links", { page = LINKS_PAGE })
+                CheckLine("Private", d.isPrivate, "private") { change(d.copy(isPrivate = it)) }
+            }
+            NotebookField(d.notebook, notebooks) { change(d.copy(notebook = it)) }
         },
     ) {
         Tabs(listOf("Address", "Dates", "Custom", "Note"), page, "contact-page") { page = it }

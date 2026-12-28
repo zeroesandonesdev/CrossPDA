@@ -231,6 +231,7 @@ fun ChangeCategoryWindow(categories: List<String>, onPick: (String) -> Unit, onC
         title = "Change category", dirty = false, tag = "change-category",
         onOk = { if (typed.isNotBlank()) onPick(typed.trim()) else onCancel() },
         onCancel = onCancel,
+        okLabel = "OK",
     ) {
         Label("Subtasks follow their task's category, as on the device. Other tags go: an item has one category.", TextRole.Small, skin.colors.faint)
         FlowRow(Modifier.width(EDIT_PAGE_WIDTH.dp), horizontalArrangement = gap, verticalArrangement = gap) {

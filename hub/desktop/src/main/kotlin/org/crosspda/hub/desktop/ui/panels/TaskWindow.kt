@@ -107,7 +107,7 @@ fun TaskWindow(
         onCancel = onCancel,
         onOpen = onOpen,
         onNew = onNew,
-        extraButtons = { if (!facts.isNew) ActionLink("Move to Trash", "task-delete", onDelete, enabled = editable && !saving) },
+        footerStart = { if (!facts.isNew) ActionLink("Move to Trash", "task-delete", onDelete, enabled = editable && !saving) },
         top = { TextBox(d.title, { state.d = state.d.copy(title = it) }, "task-title", Modifier.width(EDIT_PAGE_WIDTH.dp), "Title") },
     ) {
         Tabs(listOf("Task", "Note", "Links"), page, "task-page") { page = it }

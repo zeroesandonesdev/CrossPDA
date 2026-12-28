@@ -34,7 +34,7 @@ import androidx.compose.ui.unit.dp
 /** A bordered button that does nothing while [enabled] is false. */
 @Composable
 fun ActionButton(label: String, tag: String, enabled: Boolean = true, selected: Boolean = false, onClick: () -> Unit) {
-    if (LocalSkin.current.fluent) return FluentButton(label, ButtonKind.Standard, TextRole.Detail, tag, enabled, selected, onClick)
+    if (LocalSkin.current.fluent) return FluentButton(label, ButtonKind.Standard, TextRole.Detail, tag, enabled, selected, onClick = onClick)
     val p = LocalSkin.current.colors
     Box(
         Modifier.border(1.dp, if (enabled) p.secondary else p.divider)

@@ -29,6 +29,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.RowScope
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
 
@@ -65,15 +68,20 @@ fun DetailLine(label: String, value: String) {
 
 /** A small bordered button for components (the screens' own buttons stay in Controls.kt until rebuilt). */
 @Composable
-fun ActionLink(label: String, tag: String, onClick: () -> Unit, enabled: Boolean = true, primary: Boolean = false) {
+fun ActionLink(
+    label: String, tag: String, onClick: () -> Unit, enabled: Boolean = true, primary: Boolean = false,
+    /** At least this wide (a dialog's footer buttons); the label is centred. */
+    minWidth: Dp = Dp.Unspecified,
+) {
     val skin = LocalSkin.current
     val c = skin.colors
-    if (skin.fluent) return FluentButton(label, if (primary) ButtonKind.Accent else ButtonKind.Standard, TextRole.Detail, tag, enabled, onClick = onClick)
+    if (skin.fluent) return FluentButton(label, if (primary) ButtonKind.Accent else ButtonKind.Standard, TextRole.Detail, tag, enabled, minWidth = minWidth, onClick = onClick)
     Box(
-        Modifier.border(1.dp, if (primary) c.accent else c.divider)
+        Modifier.widthIn(min = minWidth).border(1.dp, if (primary) c.accent else c.divider)
             .background(if (primary && enabled) c.accent else c.background)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp).testTag(tag),
+        contentAlignment = Alignment.Center,
     ) {
         Label(label, TextRole.Detail, when {
             !enabled -> c.faint
@@ -84,10 +92,13 @@ fun ActionLink(label: String, tag: String, onClick: () -> Unit, enabled: Boolean
 }
 
 /**
- * An edit window tagged [tag]: content on the left, OK and Cancel (and
- * [extraButtons]) on the right, over a scrim that blocks the window behind.
- * Cancel discards. Escape or the close mark asks Save / Discard / Keep
- * editing when [dirty], and just closes otherwise; Escape again keeps editing.
+ * An edit window tagged [tag], on a [DialogCard] over a scrim that blocks
+ * the window behind: [title] in the header, [message] bars, then
+ * [content] (the body, which scrolls), and the footer with [footerStart]
+ * on the left and Cancel and Save on the right. Cancel discards. Escape or
+ * the close mark asks Save / Discard / Keep editing when [dirty], and just
+ * closes otherwise; Escape again keeps editing. Save ([okLabel]) is tagged
+ * "[tag]-ok".
  */
 @Composable
 fun EditWindow(
@@ -99,17 +110,21 @@ fun EditWindow(
     okEnabled: Boolean = true,
     /** False while a save is on its way: the window must stay until it ends. */
     cancelEnabled: Boolean = true,
-    extraButtons: @Composable ColumnScope.() -> Unit = {},
-    side: @Composable ColumnScope.() -> Unit = {},
+    /** Footer buttons on the left (Move to Trash and the like). */
+    footerStart: @Composable RowScope.() -> Unit = {},
+    /** Bars under the header ([MessageBar]): progress, problems, questions. */
+    message: @Composable ColumnScope.() -> Unit = {},
+    /** The primary button's name: Save, or OK in a window that saves nothing (About). */
+    okLabel: String = "Save",
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = LocalSkin.current
-    val c = skin.colors
     var asking by remember { mutableStateOf(false) }
     fun close() {
         if (!cancelEnabled) return
         if (dirty) asking = true else onCancel()
     }
+    val buttonWidth = DIALOG_BUTTON_MIN_WIDTH.dp
     // Escape in the Save / Discard question means Keep editing.
     ModalScrim(refocus = asking, onPreviewKey = {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
@@ -119,41 +134,31 @@ fun EditWindow(
             false
         }
     }) {
-        Column(dialogSurface().testTag(tag)) {
-            Row(
-                Modifier.fillMaxWidth().background(if (skin.fluent) c.background else c.header)
-                    .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.mDp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Label(title, TextRole.Body, bold = true, modifier = Modifier.weight(1f), tag = "$tag-title")
-                Box(closeMark(cancelEnabled) { close() }.padding(horizontal = skin.metrics.sDp).testTag("$tag-close")) {
-                    Label("\u2715", TextRole.Body, c.secondary)
-                }
-            }
-            Row(Modifier.padding(skin.metrics.lDp), horizontalArrangement = Arrangement.spacedBy(skin.metrics.lDp)) {
-                Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) { content() }
-                // Fluent buttons are wider: larger text and padding.
-                Column(Modifier.width(if (skin.fluent) 140.dp else 120.dp), verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
-                    Box(Modifier.fillMaxWidth()) { ActionLink("OK", "$tag-ok", onOk, enabled = okEnabled, primary = true) }
-                    ActionLink("Cancel", "$tag-cancel", onCancel, enabled = cancelEnabled)
-                    extraButtons()
-                    side()
-                }
-            }
-        }
+        DialogCard(
+            tag = tag,
+            onClose = { close() },
+            closeEnabled = cancelEnabled,
+            header = { Label(title, TextRole.Title, bold = true, tag = "$tag-title") },
+            message = message,
+            footerStart = footerStart,
+            footerEnd = {
+                ActionLink("Cancel", "$tag-cancel", onCancel, enabled = cancelEnabled, minWidth = buttonWidth)
+                ActionLink(okLabel, "$tag-ok", onOk, enabled = okEnabled, primary = true, minWidth = buttonWidth)
+            },
+        ) { content() }
         if (asking) {
             ModalScrim {
-                Column(
-                    dialogSurface().padding(skin.metrics.xlDp).testTag("$tag-ask"),
-                    verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
-                ) {
-                    Label("Save your changes?", TextRole.Body, bold = true)
-                    Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
+                DialogCard(
+                    tag = "$tag-ask",
+                    onClose = { asking = false },
+                    width = QUESTION_WIDTH.dp,
+                    header = { Label("Save your changes?", TextRole.Body, bold = true, modifier = Modifier.padding(bottom = skin.metrics.mDp)) },
+                    footerEnd = {
                         ActionLink("Save", "$tag-ask-save", { asking = false; onOk() }, enabled = okEnabled, primary = true)
                         ActionLink("Discard", "$tag-ask-discard", { asking = false; onCancel() })
                         ActionLink("Keep editing", "$tag-ask-keep", { asking = false })
-                    }
-                }
+                    },
+                )
             }
         }
     }
@@ -171,7 +176,7 @@ fun dialogSurface(): Modifier {
 
 /** The close mark's click area: plain in Classic, a rounded hover tint in Fluent. */
 @Composable
-private fun closeMark(enabled: Boolean, onClick: () -> Unit): Modifier {
+internal fun closeMark(enabled: Boolean, onClick: () -> Unit): Modifier {
     val skin = LocalSkin.current
     if (!skin.fluent) return Modifier.clickable(enabled = enabled, onClick = onClick)
     val source = remember { MutableInteractionSource() }

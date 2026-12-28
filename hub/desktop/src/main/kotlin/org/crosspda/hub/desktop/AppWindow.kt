@@ -900,7 +900,7 @@ private fun StatusBar(model: AppModel, opts: AppOptions, skins: SkinController?,
 @Composable
 private fun AboutBox(version: String, close: () -> Unit) {
     val skin = LocalSkin.current
-    EditWindow(title = "About", dirty = false, tag = "about", onOk = close, onCancel = close) {
+    EditWindow(title = "About", dirty = false, tag = "about", onOk = close, onCancel = close, okLabel = "OK") {
         Label("CrossPDA Hub", TextRole.Title, bold = true)
         Label(version, TextRole.Detail, skin.colors.secondary, tag = "about-version")
         Label("Keeps your CrossPDA notes, tasks, calendar and contacts in step with this computer.", TextRole.Detail)

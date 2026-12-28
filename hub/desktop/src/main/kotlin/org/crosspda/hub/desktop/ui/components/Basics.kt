@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -42,11 +43,12 @@ fun Button(label: String, onClick: () -> Unit) {
 @Composable
 internal fun FluentButton(
     label: String, kind: ButtonKind, role: TextRole, tag: String? = null, enabled: Boolean = true, selected: Boolean = false,
+    minWidth: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
     onClick: () -> Unit,
 ) {
     val surface = fluentButton(kind, enabled, onClick, selected)
     Box(
-        surface.fluentButtonPadding().then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        surface.widthIn(min = minWidth).fluentButtonPadding().then(if (tag != null) Modifier.testTag(tag) else Modifier),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         Label(label, role, fluentLabelColor(kind, enabled), maxLines = 1)

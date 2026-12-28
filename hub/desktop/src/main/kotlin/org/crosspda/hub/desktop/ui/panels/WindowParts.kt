@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -32,6 +33,8 @@ import org.crosspda.hub.desktop.roleLabel
 import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.EditWindow
 import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.components.MessageBar
+import org.crosspda.hub.desktop.ui.components.MessageKind
 import org.crosspda.hub.desktop.ui.components.TextBox
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
@@ -125,12 +128,13 @@ class DraftState<D>(val base: D, linked: List<LinkedRow>, val isNew: Boolean = f
 fun <D> rememberDraft(base: D, linked: List<LinkedRow>, isNew: Boolean = false): DraftState<D> = remember { DraftState(base, linked, isNew) }
 
 /**
- * An item window tagged [tag] over [state]: [top] (the title and any
- * question of the window's own), then Save / Discard / Keep editing before
- * opening a linked item, why the last OK saved nothing ("[noun]-problem"),
- * Saving… ("[noun]-saving") and the sync note, then [content]. OK waits while
- * a question is open or a save is on its way; Cancel and close wait for the
- * save. A refused save opens nothing later.
+ * An item window tagged [tag] over [state]. Its message bars: Save /
+ * Discard / Keep editing before opening a linked item ("open-ask"), why the
+ * last Save saved nothing ("[noun]-problem"), Saving… ("[noun]-saving") and
+ * the sync note. Its body: [top] (the title and any question of the
+ * window's own), then [content]. Save waits while a question is open or a
+ * save is on its way; Cancel and close wait for the save. A refused save
+ * opens nothing later.
  */
 @Composable
 fun <D> DraftWindow(
@@ -146,7 +150,7 @@ fun <D> DraftWindow(
     onOpen: (RecordId) -> Unit,
     okEnabled: Boolean = true,
     onNew: (LinkRequest) -> Unit = {},
-    extraButtons: @Composable ColumnScope.() -> Unit = {},
+    footerStart: @Composable RowScope.() -> Unit = {},
     top: @Composable ColumnScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -166,37 +170,33 @@ fun <D> DraftWindow(
         onCancel = onCancel,
         okEnabled = okEnabled && !saving && state.openAsk == null && state.newAsk == null,
         cancelEnabled = !saving,
-        extraButtons = extraButtons,
-    ) {
-        top()
-        state.openAsk?.let { id ->
-            Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
-                Label("Save your changes to this $noun before opening ${state.names[id]?.title.orEmpty()}?", TextRole.Detail, bold = true, tag = "open-ask")
-                Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
+        footerStart = footerStart,
+        message = {
+            state.openAsk?.let { id ->
+                MessageBar("Save your changes to this $noun before opening ${state.names[id]?.title.orEmpty()}?", "open-ask", MessageKind.Question) {
                     ActionLink("Save", "open-ask-save", { state.openAsk = null; state.openAfter = id; onOk() }, primary = true)
                     ActionLink("Discard", "open-ask-discard", { state.openAsk = null; onCancel(); onOpen(id) })
                     ActionLink("Keep editing", "open-ask-keep", { state.openAsk = null })
                 }
             }
-        }
-        state.newAsk?.let { r ->
-            val what = "a new ${roleLabel(r.role).lowercase()}"
-            Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
-                Label(
+            state.newAsk?.let { r ->
+                val what = "a new ${roleLabel(r.role).lowercase()}"
+                MessageBar(
                     if (state.isNew) "Save this $noun before making $what linked to it?" else "Save your changes to this $noun before making $what?",
-                    TextRole.Detail, bold = true, tag = "open-ask",
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
+                    "open-ask", MessageKind.Question,
+                ) {
                     ActionLink("Save", "open-ask-save", { state.newAsk = null; state.newAfter = r; onOk() }, primary = true)
                     // A new item discarded has nothing to link to.
                     if (!state.isNew) ActionLink("Discard", "open-ask-discard", { state.newAsk = null; onCancel(); onNew(r) })
                     ActionLink("Keep editing", "open-ask-keep", { state.newAsk = null })
                 }
             }
-        }
-        (state.problem ?: saveProblem)?.let { Label(it, TextRole.Small, c.today, tag = "$noun-problem") }
-        if (saving) Label("Saving\u2026", TextRole.Small, c.faint, tag = "$noun-saving")
-        if (!editable) Label("A sync is running: OK saves once it ends.", TextRole.Small, c.faint)
+            (state.problem ?: saveProblem)?.let { MessageBar(it, "$noun-problem", MessageKind.Problem) }
+            if (saving) MessageBar("Saving\u2026", "$noun-saving")
+            if (!editable) MessageBar("A sync is running: Save waits for it to end.", "$noun-sync")
+        },
+    ) {
+        top()
         content()
     }
 }

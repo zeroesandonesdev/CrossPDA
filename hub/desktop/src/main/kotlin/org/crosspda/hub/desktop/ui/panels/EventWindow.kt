@@ -112,7 +112,7 @@ fun EventWindow(
         onOpen = onOpen,
         onNew = onNew,
         okEnabled = !asking,
-        extraButtons = {
+        footerStart = {
             if (occurrence != 0) {
                 ActionLink("Delete this date", "delete-only", onDeleteDate, enabled = editable && !saving)
                 ActionLink("Delete all dates", "delete-all", onDeleteAll, enabled = editable && !saving)
