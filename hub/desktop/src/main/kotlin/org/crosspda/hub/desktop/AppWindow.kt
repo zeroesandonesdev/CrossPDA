@@ -249,10 +249,12 @@ fun HubApp(
             },
             toolbar = { Toolbar(model, actions) },
             rail = {
-                Rail {
-                    for (s in Section.entries) {
-                        RailEntry(iconFor(s), s.label, "section-${s.name}", section == s, badge = s == Section.Sync && model.deviceWaiting) { model.show(s) }
-                    }
+                // Sync at the foot, below a gap (design D1).
+                val entry = @Composable { s: Section ->
+                    RailEntry(iconFor(s), s.label, "section-${s.name}", section == s, badge = s == Section.Sync && model.deviceWaiting) { model.show(s) }
+                }
+                Rail(foot = { entry(Section.Sync) }) {
+                    for (s in Section.entries) if (s != Section.Sync) entry(s)
                 }
             },
             statusBar = { StatusBar(model, opts, skins, pickedRow, dateNow) },
@@ -865,9 +867,19 @@ private fun Toolbar(model: AppModel, a: FrameActions) {
         ToolSeparator()
         ToolButton(IconId.Agenda, "Today", "tool-today", model.section == Section.Agenda || model.section == Section.Calendar, onClick = a::today)
         Spacer(Modifier.weight(1f))
-        if (!model.deviceWaiting) Label(SYNC_NOW_HINT, TextRole.Small, skin.colors.faint, maxLines = 1, tag = "sync-hint")
-        ToolButton(IconId.Sync, "Sync now", "tool-sync", enabled = model.deviceWaiting, reason = SYNC_NOW_HINT, onClick = a::syncNow)
+        // The accent button naming the waiting device; greyed with the hint as its tooltip while none waits.
+        ToolButton(
+            IconId.Sync, "Sync now", "tool-sync", enabled = model.deviceWaiting, reason = SYNC_NOW_HINT,
+            primary = true, detail = waitingText(model.waitingDevices), onClick = a::syncNow,
+        )
     }
+}
+
+/** Who waits: "X4 Pro waiting", "2 devices waiting", or null for none. */
+internal fun waitingText(names: List<String>): String? = when (names.size) {
+    0 -> null
+    1 -> "${names[0]} waiting"
+    else -> "${names.size} devices waiting"
 }
 
 /** What the status bar says about the screen: the pick's details and the position in the list. */
@@ -920,11 +932,11 @@ private fun StatusBar(model: AppModel, opts: AppOptions, skins: SkinController?,
         StatusSeparator()
         StatusText(
             when {
-                model.syncRunning -> "Syncing"
-                model.deviceWaiting -> "Device waiting"
+                model.syncRunning -> model.syncingWith?.let { "Syncing with $it" } ?: "Syncing"
+                model.deviceWaiting -> waitingText(model.waitingDevices) ?: "Device waiting"
                 else -> "No device waiting"
             } + (model.lastSync?.let { " \u00b7 last sync $it" } ?: ""),
-            "status-sync",
+            "status-sync", dot = model.syncRunning || model.deviceWaiting,
         )
         StatusSeparator()
         StatusText(longDate(date), "status-date")

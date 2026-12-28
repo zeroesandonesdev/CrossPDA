@@ -226,6 +226,8 @@ class AppModel(
     var nextDue by mutableStateOf(0, rp.policy())
         private set
     var syncRunning by mutableStateOf(false)
+    /** The device the running sync is with, for the status bar; null when unknown or none. Set by the window from the Sync page. */
+    var syncingWith by mutableStateOf<String?>(null, rp.policy())
     /** Why the last read failed, or null; the lists keep their last good contents. */
     var readError by mutableStateOf<String?>(null, rp.policy())
         private set
@@ -369,10 +371,13 @@ class AppModel(
     /** The Agenda line picked (one click). UI thread only; the panel drops it when the line goes. */
     var agendaPick by mutableStateOf<AgendaPick?>(null)
     /**
-     * A device waits for this computer (Sync > Wait for computer); the icon
-     * bar badge and Sync now follow it.
+     * The names of the devices waiting for this computer (Sync > Wait for
+     * computer), set by the window from the Sync page; the icon bar badge,
+     * Sync now and the status bar follow them.
      */
-    var deviceWaiting by mutableStateOf(false)
+    var waitingDevices by mutableStateOf(emptyList<String>(), rp.policy())
+    /** A device waits for this computer. */
+    val deviceWaiting: Boolean get() = waitingDevices.isNotEmpty()
     /** Sync now: Go to every waiting device in turn (set by the window that hosts the Sync page). UI thread. */
     var onSyncNow: () -> Unit = {}
 

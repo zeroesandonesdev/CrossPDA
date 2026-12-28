@@ -8,6 +8,7 @@ import org.crosspda.hub.desktop.ui.components.contrastRatio
 import org.crosspda.hub.desktop.ui.components.legibleFill
 import org.crosspda.hub.desktop.ui.components.legibleText
 import org.crosspda.hub.desktop.ui.components.messageFill
+import org.crosspda.hub.desktop.ui.components.statusDotColor
 import org.crosspda.hub.desktop.ui.skin.DarkSkin
 import org.crosspda.hub.desktop.ui.skin.LightSkin
 import org.crosspda.hub.desktop.ui.skin.NativeDarkSkin
@@ -66,6 +67,32 @@ class A11yTest {
                 "an empty box's outline" to contrastRatio(c.secondary, c.background),
                 "tick on a ticked box" to contrastRatio(c.onAccent, accent),
                 "read-only tick" to contrastRatio(c.background, c.secondary),
+            )
+            for ((what, r) in text) if (r < TEXT_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1"
+            for ((what, r) in marks) if (r < MARK_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1 (a mark)"
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    // Redesign 16.1: the frame's new parts. Sync now's label and detail on the accent fill, the status bar's text
+    // and its dot on the bar, and the icon bar's labels and chosen mark, in all four skins.
+    @Test
+    fun theFramePartsReadInEverySkin() {
+        val problems = mutableListOf<String>()
+        for (skin in skins) {
+            val c = skin.colors
+            val bar = c.header.compositeOver(c.background)
+            val rail = c.rail.compositeOver(c.background)
+            val text = mapOf(
+                "Sync now and who waits, on the accent fill" to contrastRatio(c.onAccent, accentFillFor(c)),
+                "toolbar labels" to contrastRatio(c.text, c.background),
+                "status bar text" to contrastRatio(c.secondary, bar),
+                "icon bar labels" to contrastRatio(c.railText, rail),
+            )
+            val marks = mapOf(
+                "status bar dot" to contrastRatio(statusDotColor(c), bar),
+                "icon bar icons" to contrastRatio(c.railText, rail),
+                "icon bar badge" to contrastRatio(c.badge, rail),
             )
             for ((what, r) in text) if (r < TEXT_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1"
             for ((what, r) in marks) if (r < MARK_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1 (a mark)"

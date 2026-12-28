@@ -43,6 +43,12 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import org.crosspda.hub.desktop.ui.skin.IconId
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.SkinIcon
@@ -55,20 +61,25 @@ import org.crosspda.hub.desktop.ui.skin.TextRole
 /**
  * A toolbar button tagged [tag]: icon and label; greyed when not [enabled],
  * with [reason] as its tooltip and state then. A non-null [toggled] makes it
- * an on/off switch.
+ * an on/off switch. A [primary] button is the accent button while enabled,
+ * its label bold and [detail] after it ("Sync now · X4 Pro waiting").
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ToolButton(
     icon: IconId, label: String, tag: String, enabled: Boolean = true,
-    reason: String? = null, toggled: Boolean? = null, onClick: () -> Unit,
+    reason: String? = null, toggled: Boolean? = null, primary: Boolean = false, detail: String? = null, onClick: () -> Unit,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
     val why = reason?.takeIf { !enabled }
     val fluent = skin.fluent
     val source = remember { MutableInteractionSource() }
+    val accent = primary && enabled
     val press = when {
+        fluent && accent -> fluentSurface(ButtonKind.Accent, true, source)
+            .clickable(source, indication = null, role = Role.Button, onClick = onClick)
+        accent -> Modifier.background(accentFillFor(c)).clickable(role = Role.Button, onClick = onClick)
         // Fluent: no default indication; the subtle surface shows hover, press and an "on" toggle.
         fluent && toggled != null -> fluentSurface(ButtonKind.Subtle, enabled, source, selected = toggled)
             .toggleable(value = toggled, enabled = enabled, role = Role.Switch, interactionSource = source, indication = null) { onClick() }
@@ -88,12 +99,23 @@ fun ToolButton(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
         ) {
-            SkinIcon(icon, if (enabled) c.secondary else c.faint)
-            Label(label, TextRole.Detail, if (enabled) c.text else c.faint)
+            val ink = when {
+                accent -> c.onAccent
+                enabled -> c.text
+                else -> c.faint
+            }
+            SkinIcon(icon, if (accent) c.onAccent else if (enabled) c.secondary else c.faint)
+            Label(label, TextRole.Detail, ink, bold = accent, maxLines = 1)
+            // A long device name is cut with an ellipsis; the whole text stays in the semantics and the tooltip.
+            if (detail != null) Label("\u00b7 $detail", TextRole.Detail, ink, maxLines = 1, modifier = Modifier.widthIn(max = TOOL_DETAIL_MAX_WIDTH.dp))
         }
     }
-    if (why == null) button() else TooltipArea(tooltip = { Tooltip(why) }) { button() }
+    val tip = why ?: detail?.let { "$label \u00b7 $it" }
+    if (tip == null) button() else TooltipArea(tooltip = { Tooltip(tip) }) { button() }
 }
+
+/** The widest a toolbar button's detail ("· X4 Pro waiting") is drawn, in dp. */
+private const val TOOL_DETAIL_MAX_WIDTH = 220
 
 /** A thin upright line between groups of toolbar buttons. */
 @Composable
@@ -109,7 +131,7 @@ fun RailEntry(icon: IconId, label: String, tag: String, selected: Boolean, badge
     val c = skin.colors
     if (skin.fluent) return FluentRailEntry(icon, label, tag, selected, badge, onClick)
     Box(
-        Modifier.fillMaxWidth().background(if (selected) legibleFill(c.railSelected, c.onAccent, c) else Color.Transparent).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().background(if (selected) legibleFill(c.railSelected, c.onAccent, c) else Color.Transparent).focusOutline().clickable(onClick = onClick)
             .semantics { role = Role.Tab; this.selected = selected }
             .padding(vertical = skin.metrics.mDp).testTag(tag),
         contentAlignment = Alignment.Center,
@@ -130,22 +152,57 @@ fun RailEntry(icon: IconId, label: String, tag: String, selected: Boolean, badge
     }
 }
 
-/** The icon bar's column, in the rail colour. */
+/**
+ * The icon bar's column, in the rail colour: [content] from the top and
+ * [foot] at the bottom, with a flexible gap between (design D1); when the
+ * window is too short for both, [foot] follows straight after and the bar
+ * scrolls.
+ */
 @Composable
-fun Rail(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Rail(modifier: Modifier = Modifier, foot: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     val skin = LocalSkin.current
-    ScrollPane(
-        modifier.width(skin.metrics.railWidthDp).fillMaxHeight().background(skin.colors.rail),
-        contentModifier = Modifier.padding(vertical = skin.metrics.sDp),
-    ) { content() }
+    val pad = skin.metrics.sDp
+    BoxWithConstraints(modifier.width(skin.metrics.railWidthDp).fillMaxHeight().background(skin.colors.rail)) {
+        val least = if (constraints.hasBoundedHeight) (maxHeight - pad * 2).coerceAtLeast(0.dp) else 0.dp
+        ScrollPane(Modifier.fillMaxSize(), contentModifier = Modifier.padding(vertical = pad)) {
+            Layout(
+                content = {
+                    Column(Modifier.fillMaxWidth()) { content() }
+                    Column(Modifier.fillMaxWidth()) { foot() }
+                },
+                modifier = Modifier.fillMaxWidth().heightIn(min = least),
+            ) { (top, bottom), c ->
+                val loose = c.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+                val t = top.measure(loose)
+                val b = bottom.measure(loose)
+                val h = maxOf(c.minHeight, t.height + b.height)
+                layout(c.maxWidth, h) {
+                    t.place(0, 0)
+                    b.place(0, h - b.height)
+                }
+            }
+        }
+    }
 }
 
-/** A status bar part tagged [tag]; [weight] parts share the room left. */
+/**
+ * A status bar part tagged [tag]; [weight] parts share the room left. With
+ * [dot], a small dot in the badge colour ("[tag]-dot") stands before it.
+ */
 @Composable
-fun StatusText(text: String, tag: String, modifier: Modifier = Modifier, strong: Boolean = false) {
-    val c = LocalSkin.current.colors
-    Label(text, TextRole.Small, if (strong) c.text else c.secondary, maxLines = 1, tag = tag, modifier = modifier)
+fun StatusText(text: String, tag: String, modifier: Modifier = Modifier, strong: Boolean = false, dot: Boolean = false) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val color = if (strong) c.text else c.secondary
+    if (!dot) return Label(text, TextRole.Small, color, maxLines = 1, tag = tag, modifier = modifier)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
+        Box(Modifier.size(skin.metrics.mDp).background(statusDotColor(c), CircleShape).testTag("$tag-dot"))
+        Label(text, TextRole.Small, color, maxLines = 1, tag = tag)
+    }
 }
+
+/** The status bar's dot: the badge colour, moved towards the text colour where it wouldn't stand out on the bar. */
+fun statusDotColor(c: org.crosspda.hub.desktop.ui.skin.SkinColors): Color = legibleText(c.badge, c.header, c)
 
 /** The status bar's strip. */
 @Composable
@@ -275,7 +332,7 @@ private fun FluentRailEntry(icon: IconId, label: String, tag: String, selected: 
                     drawRoundRect(bar, Offset(0f, (size.height - h) / 2), Size(w, h), CornerRadius(w / 2))
                 }
             }
-            .clickable(source, indication = null, onClick = onClick)
+            .focusOutline(shape).clickable(source, indication = null, onClick = onClick)
             .semantics { role = Role.Tab; this.selected = selected }
             .padding(vertical = skin.metrics.sDp + skin.metrics.xsDp).testTag(tag),
         contentAlignment = Alignment.Center,

@@ -18,6 +18,14 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assert
+import org.crosspda.hub.desktop.ui.components.accentFillFor
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.semantics.Role as UiRole
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import org.crosspda.hub.desktop.ui.components.CustomFrame
 import org.crosspda.hub.desktop.ui.components.WindowControls
 import androidx.compose.ui.test.click
@@ -174,29 +182,150 @@ class FrameTest {
         onNodeWithTag("status-position").assertTextContains("of 3 tasks", substring = true)
     }
 
-    // Spec "Sync badge": a waiting device marks Sync and lifts the hint; none waiting greys Sync now with the hint.
+    // Spec "Sync badge" (16.1): a waiting device marks Sync, and Sync now becomes the accent button naming it; none
+    // waiting greys Sync now with the hint as its tooltip (no hint text in the toolbar). The status bar names the
+    // device with a dot.
     @Test
-    fun syncBadge() = runSkikoComposeUiTest(size = F_WINDOW) {
+    fun syncBadge() = frameStyles { skin ->
         val model = model()
-        setContent { HubTheme { HubApp(model) {} } }
+        setContent { HubTheme(skin = skin) { HubApp(model) {} } }
         settle(model)
         onNodeWithTag("section-Sync-badge", useUnmergedTree = true).assertDoesNotExist()
-        onNodeWithTag("sync-hint").assertTextEquals(SYNC_NOW_HINT)
+        onNodeWithTag("sync-hint").assertDoesNotExist()
         onNodeWithTag("tool-sync").assertIsNotEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, SYNC_NOW_HINT))
+            .assertTextEquals("Sync now")
         onNodeWithTag("status-sync").assertTextEquals("No device waiting")
-        model.deviceWaiting = true
+        onNodeWithTag("status-sync-dot", useUnmergedTree = true).assertDoesNotExist()
+        model.waitingDevices = listOf("X4 Pro")
         waitForIdle()
         onNodeWithTag("section-Sync-badge", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithTag("sync-hint").assertDoesNotExist()
-        onNodeWithTag("status-sync").assertTextEquals("Device waiting")
+        onNodeWithTag("tool-sync").assertIsEnabled().assertTextEquals("Sync now", "\u00b7 X4 Pro waiting")
+        onNodeWithTag("status-sync").assertTextEquals("X4 Pro waiting")
+        onNodeWithTag("status-sync-dot", useUnmergedTree = true).assertIsDisplayed()
+        model.lastSync = "09:12"
+        waitForIdle()
+        onNodeWithTag("status-sync").assertTextEquals("X4 Pro waiting \u00b7 last sync 09:12")
+        model.waitingDevices = listOf("Emulator", "X4 Pro")
+        waitForIdle()
+        onNodeWithTag("tool-sync").assertTextEquals("Sync now", "\u00b7 2 devices waiting")
+        onNodeWithTag("status-sync").assertTextEquals("2 devices waiting \u00b7 last sync 09:12")
         // Sync now runs from the toolbar, the menu and F9.
         var asked = 0
         model.onSyncNow = { asked++ }
-        onNodeWithTag("tool-sync").assertIsEnabled().performClick()
+        onNodeWithTag("tool-sync").performClick()
         assertEquals(1, asked)
+        model.syncingWith = "X4 Pro"
         model.syncRunning = true
         waitForIdle()
         onNodeWithTag("status-state").assertTextEquals("Sync running: editing waits")
+        onNodeWithTag("status-sync").assertTextEquals("Syncing with X4 Pro \u00b7 last sync 09:12")
+        model.syncingWith = null
+        waitForIdle()
+        onNodeWithTag("status-sync").assertTextEquals("Syncing \u00b7 last sync 09:12")
+        model.syncRunning = false
+        model.waitingDevices = emptyList()
+        waitForIdle()
+        onNodeWithTag("tool-sync").assertIsNotEnabled().assertTextEquals("Sync now")
+        onNodeWithTag("status-sync-dot", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    // 16.1: the accent Sync now is drawn on the accent fill only while a device waits.
+    @Test
+    fun syncNowIsTheAccentButtonOnlyWhileADeviceWaits() = frameStyles { skin ->
+        val model = model()
+        setContent { HubTheme(skin = skin) { HubApp(model) {} } }
+        settle(model)
+        val accent = accentFillFor(skin.colors)
+        fun accentPixels(): Int {
+            val m = onNodeWithTag("tool-sync").captureToImage().toPixelMap()
+            return (0 until m.width).sumOf { x -> (0 until m.height).count { y -> m[x, y] == accent } }
+        }
+        assertEquals(0, accentPixels(), "greyed: no accent fill")
+        model.waitingDevices = listOf("X4 Pro")
+        waitForIdle()
+        val m = onNodeWithTag("tool-sync").captureToImage().toPixelMap()
+        assertTrue(accentPixels() > m.width * m.height / 2, "waiting: the accent fill")
+    }
+
+    // 16.1 review: a long device name is cut short, so the toolbar stays one row with every button showing; the
+    // whole name stays in Sync now's text (what a screen reader says).
+    @Test
+    fun aLongDeviceNameKeepsTheToolbarOnOneRow() {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runSkikoComposeUiTest(size = Size(960f, 600f)) {
+                    val model = model()
+                    setContent { HubTheme(skin = skin) { HubApp(model) {} } }
+                    settle(model)
+                    val before = onNodeWithTag("toolbar").getBoundsInRoot()
+                    val name = "Living room reader with a very long name that goes on and on"
+                    assertEquals(60, name.length)
+                    model.waitingDevices = listOf(name)
+                    waitForIdle()
+                    val bar = onNodeWithTag("toolbar").getBoundsInRoot()
+                    assertEquals(before.bottom - before.top, bar.bottom - bar.top, "the toolbar's height")
+                    val sync = onNodeWithTag("tool-sync").assertIsDisplayed().assertTextEquals("Sync now", "\u00b7 $name waiting").getBoundsInRoot()
+                    assertTrue(sync.right <= bar.right, "Sync now fits")
+                    for (t in listOf("tool-new", "tool-delete", "tool-copy", "private-toggle", "tool-today")) {
+                        val b = onNodeWithTag(t).assertIsDisplayed().getBoundsInRoot()
+                        assertEquals(sync.top, b.top, "$t on the same row")
+                        assertTrue(b.right <= sync.left, "$t left of Sync now")
+                    }
+                }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
+    }
+
+    // 16.1 (D1): Sync sits at the foot of the icon bar, below Notes with space between; in a short window it
+    // follows Notes and the bar scrolls.
+    @Test
+    fun syncSitsAtTheFootOfTheIconBar() {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            for (high in listOf(800f, 420f)) {
+                try {
+                    runSkikoComposeUiTest(size = Size(1100f, high)) {
+                        val model = model()
+                        setContent { HubTheme(skin = skin) { HubApp(model) {} } }
+                        settle(model)
+                        val notes = onNodeWithTag("section-Notes").getBoundsInRoot()
+                        val sync = onNodeWithTag("section-Sync").getBoundsInRoot()
+                        val status = onNodeWithTag("status-bar").getBoundsInRoot()
+                        assertTrue(sync.top >= notes.bottom, "Sync is below Notes")
+                        if (high == 800f) {
+                            assertTrue(sync.top - notes.bottom > 100.dp, "space between: ${sync.top - notes.bottom}")
+                            assertTrue(sync.bottom <= status.top && status.top - sync.bottom < 24.dp, "at the foot: ${status.top - sync.bottom}")
+                        } else {
+                            onNodeWithTag("section-Sync").performScrollTo().performClick()
+                            settle(model)
+                            assertEquals(Section.Sync, model.section)
+                        }
+                    }
+                } catch (e: Throwable) {
+                    throw AssertionError("In the ${skin.style} style at $high high: ${e.message}", e)
+                }
+            }
+        }
+    }
+
+    // 16.1: the icon bar and Sync now have a role and a name, as the dialogs' controls do (15.11).
+    @Test
+    fun theFrameControlsHaveARoleAndAName() = frameStyles { skin ->
+        val model = model()
+        setContent { HubTheme(skin = skin) { HubApp(model) {} } }
+        settle(model)
+        model.waitingDevices = listOf("X4 Pro")
+        waitForIdle()
+        for (s in Section.entries) {
+            onNodeWithTag("section-${s.name}").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, UiRole.Tab))
+                .assertTextContains(s.label)
+        }
+        onNodeWithTag("tool-sync").assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, UiRole.Button))
+        val check = controlProblems("toolbar")
+        assertTrue(check.visited >= 6, "only ${check.visited} toolbar controls seen")
+        assertTrue(check.problems.isEmpty(), check.problems.joinToString("\n"))
     }
 
     @Test

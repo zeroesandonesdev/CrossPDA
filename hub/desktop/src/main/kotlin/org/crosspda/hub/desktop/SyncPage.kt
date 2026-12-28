@@ -462,7 +462,11 @@ fun HubWindow(
     LaunchedEffect(model, sync) { snapshotFlow { sync.running }.collect { model.syncRunning = it } }
     // The status bar's last sync.
     LaunchedEffect(model, sync) { snapshotFlow { sync.lastSyncMs?.let { sync.shortTime(it) + if (sync.lastAutomatic) ", automatic" else "" } }.collect { model.lastSync = it } }
-    LaunchedEffect(model, sync) { snapshotFlow { sync.waiting.isNotEmpty() }.collect { model.deviceWaiting = it } }
+    // The waiting devices' and the running sync's names, for Sync now and the status bar.
+    LaunchedEffect(model, sync) {
+        snapshotFlow { sync.waiting.map { id -> sync.devices.firstOrNull { it.id == id }?.name ?: "Device" }.sorted() }.collect { model.waitingDevices = it }
+    }
+    LaunchedEffect(model, sync) { snapshotFlow { sync.devices.firstOrNull { it.id == sync.syncing }?.name }.collect { model.syncingWith = it } }
     DisposableEffect(model, sync) {
         model.onSyncNow = { sync.syncNow() }
         onDispose { model.onSyncNow = {} }

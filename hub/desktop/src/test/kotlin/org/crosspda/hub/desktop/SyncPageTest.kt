@@ -437,7 +437,8 @@ class SyncPageTest {
         try {
             until("waiting") { model.deviceWaiting }
             onNodeWithTag("state-X4 Pro").assertTextEquals("Waiting")
-            onNodeWithTag("status-sync").assertTextEquals("Device waiting")
+            onNodeWithTag("status-sync").assertTextEquals("X4 Pro waiting")
+            onNodeWithTag("tool-sync").assertTextEquals("Sync now", "\u00b7 X4 Pro waiting")
             onNodeWithTag("sync-page-hint").assertDoesNotExist()
             onNodeWithTag("sync-now-X4 Pro").assertIsEnabled()
             onNodeWithTag("tool-sync").assertIsEnabled().performClick()
@@ -483,7 +484,7 @@ class SyncPageTest {
         // The greyed button's reason (its tooltip) says how to make the device wait.
         onNodeWithTag("tool-sync").assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, SYNC_NOW_HINT))
-        onNodeWithTag("sync-hint").assertTextEquals(SYNC_NOW_HINT)
+        onNodeWithTag("sync-hint").assertDoesNotExist()
         model.onSyncNow()
         assertEquals(0, server.waiting.size)
         assertFalse(synchronized(events) { events.any { it is HubEvent.SessionStarted } })
