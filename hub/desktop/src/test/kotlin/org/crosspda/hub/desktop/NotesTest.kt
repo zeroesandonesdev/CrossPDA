@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
+import org.crosspda.hub.desktop.ui.components.accentFillFor
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
@@ -118,6 +121,20 @@ class NotesTest {
 
     /** The text a rendered line shows. */
     private fun ComposeUiTest.shown(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)!!.single()
+
+    // 16.8 review: New note is a plain button, as the mock-up (it was the accent one), in Classic and Native.
+    @Test
+    fun newNoteIsAPlainButton() {
+        for (skin in listOf(LightSkin, NativeLightSkin)) runSkikoComposeUiTest(size = NOTE_WINDOW) {
+            val model = model()
+            setContent { HubTheme(skin = skin) { HubApp(model, options = AppOptions(null).also { closing += it }) {} } }
+            settle(model)
+            click(model, "section-Notes")
+            val inside = onNodeWithTag("new-item").captureToImage().toPixelMap().let { m -> m[m.width / 2, 3] }
+            assertNotEquals(skin.colors.accent, inside, "${skin.style}")
+            assertNotEquals(accentFillFor(skin.colors), inside, "${skin.style}")
+        }
+    }
 
     @Test
     fun aNoteOpensInEditAndCtrlESwitchesToTheRenderedView() = runSkikoComposeUiTest(size = NOTE_WINDOW) {

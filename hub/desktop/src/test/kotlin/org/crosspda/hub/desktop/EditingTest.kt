@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.onAllNodesWithTag
 import org.crosspda.hub.desktop.ui.skin.HubTheme
 import org.crosspda.hub.desktop.ui.skin.LightSkin
 import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
@@ -307,9 +308,12 @@ class EditingTest {
         onNodeWithTag("tag-input").performKeyInput { pressKey(Key.Enter) }
         settle(model)
         assertEquals(setOf("garden", "fencing"), store.tagsOf(note).map { store.tag(it)!!.name }.toSet())
-        // In this narrow pane the strip's two lines are full: "+n more" shows the rest.
-        onNodeWithTag("strip-more").performClick()
-        settle(model)
+        // If the strip's two lines are full, "+n more" shows the rest (since 16.8's review the notebook picker is only
+        // as wide as its name, so here both tags may fit).
+        if (onAllNodesWithTag("strip-more").fetchSemanticsNodes().isNotEmpty()) {
+            onNodeWithTag("strip-more").performClick()
+            settle(model)
+        }
         onNodeWithTag("untag-garden").performClick()
         settle(model)
         assertEquals(listOf("fencing"), store.tagsOf(note).map { store.tag(it)!!.name })

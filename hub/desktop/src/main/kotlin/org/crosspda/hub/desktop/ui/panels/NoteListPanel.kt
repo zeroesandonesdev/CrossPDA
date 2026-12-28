@@ -136,7 +136,7 @@ fun NoteListPanel(data: NoteListData, actions: NoteListActions, modifier: Modifi
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
-            ActionLink("New note", "new-item", actions.newNote, enabled = data.editable, primary = true)
+            ActionLink("New note", "new-item", actions.newNote, enabled = data.editable)
             if (!custom) ActionLink("Notebook order", "note-order", { sort = null })
         }
         if (data.lines.isEmpty()) Label(if (data.query.isBlank()) "No notes" else "No note matches", TextRole.Detail, c.faint)

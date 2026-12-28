@@ -326,6 +326,30 @@ class TasksTest {
         assertEquals(1, titles.count { it == "Buy nails" })
     }
 
+    // 16.8 review: a dropdown fits its text and never stretches to fill its line, so at 960 x 600 with the details pane
+    // the filter row keeps Sort by beside the switches; in Classic and Native.
+    @Test
+    fun theFilterDropDownsFitTheirText() = taskStyles(Size(960f, 600f)) { skin ->
+        val model = model()
+        tasks(model, skin = skin)
+        onNodeWithTag("task-details").assertIsDisplayed()
+        fun width(tag: String) = onNodeWithTag(tag).getBoundsInRoot().let { it.right - it.left }
+        // With the details pane: the dropdowns are their own width, not their line's.
+        assertTrue(width("task-category") <= 200.dp, "task-category is ${width("task-category")}")
+        assertTrue(width("task-sort") <= 200.dp, "task-sort is ${width("task-sort")}")
+        assertEquals(emptyList(), cutButtonLabels())
+        // Without it there is room: Sort by sits on the line of the date range switch, after it.
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
+        settle(model)
+        onNodeWithTag("task-details").assertDoesNotExist()
+        val range = onNodeWithTag("task-range").getBoundsInRoot()
+        val sort = onNodeWithTag("task-sort").getBoundsInRoot()
+        assertTrue(sort.top < range.bottom && range.top < sort.bottom && sort.left > range.right, "Sort by beside the switch: $range $sort")
+        val category = onNodeWithTag("task-category").getBoundsInRoot()
+        val show = onNodeWithTag("task-show").getBoundsInRoot()
+        assertTrue(show.top < category.bottom && category.top < show.bottom, "Show beside Category: $category $show")
+    }
+
     // 16.3: Category and Sort by are dropdowns. Picking a category by click and by keys filters the table, the open
     // list floats over the table without moving it, and the notice is a message bar whose OK dismisses it; in
     // Classic and Native.

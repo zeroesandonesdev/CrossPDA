@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
+import org.crosspda.hub.desktop.ui.components.accentFillFor
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.geometry.Size
@@ -560,6 +563,60 @@ class ContactsTest {
         press(model, "alpha-S")
         assertEquals(setOf(sue), model.contactSelection)
         onNodeWithTag("row-Sue Stone").assertIsDisplayed()
+    }
+
+    // 16.8: the layout as the mock-up, at 960 x 600 in Classic and Native: Category on the left and Look up at the right of
+    // the top row; New contact and Edit contact (plain buttons) under the table on the left; the alphabet strip still
+    // jumps (spec "Jumping with the alphabet strip"); "No contact matches" in the middle of the empty table.
+    @Test
+    fun theLayoutAsTheMockUp() = contactStyles(Size(960f, 600f)) { skin ->
+        val model = model()
+        contact("Ann", "Lee", "0113 496", "Work")
+        contact("Bo", "Day")
+        repeat(30) { contact("Filler", "Abbot %02d".format(it)) }
+        val sue = contact("Sue", "Stone")
+        contacts(model, skin)
+        val category = onNodeWithTag("contact-category").getBoundsInRoot()
+        val lookUp = onNodeWithTag("contact-lookup").getBoundsInRoot()
+        val table = onNodeWithTag("contacts").getBoundsInRoot()
+        val strip = onNodeWithTag("alpha").getBoundsInRoot()
+        assertTrue(category.top < lookUp.bottom && lookUp.top < category.bottom, "Category and Look up on one row: $category $lookUp $table")
+        assertTrue(lookUp.left > category.right && strip.right - lookUp.right < 16.dp, "Look up at the right (its tag is on the text inside the box): $lookUp, strip $strip")
+        assertTrue(lookUp.bottom <= table.top, "the filters above the table")
+        val new = onNodeWithTag("contact-new-item").getBoundsInRoot()
+        val edit = onNodeWithTag("contact-edit").getBoundsInRoot()
+        assertTrue(new.top >= table.bottom && edit.top >= table.bottom, "the buttons under the table")
+        assertEquals(table.left.value, new.left.value, 1f)
+        assertTrue(edit.left >= new.right && edit.top < new.bottom, "Edit beside New")
+        val check = controlProblems("contact-buttons")
+        assertTrue(check.visited == 2 && check.problems.isEmpty(), check.problems.joinToString())
+        assertEquals(emptyList(), cutButtonLabels())
+        // Edit is greyed until one contact is picked, then opens it.
+        onNodeWithTag("contact-edit").assertIsNotEnabled()
+        press(model, "alpha-S")
+        assertEquals(setOf(sue), model.contactSelection)
+        onNodeWithTag("row-Sue Stone").assertIsDisplayed()
+        press(model, "contact-edit")
+        onNodeWithTag("contact-window").assertIsDisplayed()
+        assertEquals("Sue Stone", model.itemWindow!!.item.title)
+        press(model, "contact-window-cancel")
+        press(model, "contact-new-item")
+        onNodeWithTag("contact-window").assertIsDisplayed()
+        press(model, "contact-window-cancel")
+        // New contact is a plain button, as the mock-up: no accent fill inside its border.
+        val inside = onNodeWithTag("contact-new-item").captureToImage().toPixelMap().let { m -> m[m.width / 2, 3] }
+        assertNotEquals(skin.colors.accent, inside)
+        assertNotEquals(accentFillFor(skin.colors), inside)
+        // With nothing to show, "No contact matches" sits in the middle of the empty table, the buttons still under it.
+        type("contact-lookup", "zzz")
+        settle(model)
+        val empty = onNodeWithTag("contacts-empty").assertIsDisplayed().getBoundsInRoot()
+        val emptyTable = onNodeWithTag("contacts").getBoundsInRoot()
+        assertTrue(empty.top > emptyTable.top && empty.bottom < emptyTable.bottom, "inside the table: $empty $emptyTable")
+        assertEquals(((emptyTable.left + emptyTable.right) / 2).value, ((empty.left + empty.right) / 2).value, 2f)
+        assertEquals(((emptyTable.top + emptyTable.bottom) / 2).value, ((empty.top + empty.bottom) / 2).value, 2f)
+        onNodeWithTag("contacts-empty").assertTextEquals("No contact matches")
+        assertTrue(onNodeWithTag("contact-new-item").getBoundsInRoot().top >= emptyTable.bottom)
     }
 
     // 16.3: the category filter is a dropdown. Picking by click and by keys filters the table, the open list floats

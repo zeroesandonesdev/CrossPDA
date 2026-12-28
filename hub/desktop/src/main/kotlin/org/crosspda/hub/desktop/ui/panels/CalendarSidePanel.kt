@@ -3,7 +3,6 @@ package org.crosspda.hub.desktop.ui.panels
 import org.crosspda.hub.desktop.ui.components.described
 import org.crosspda.hub.desktop.ui.components.rowLegible
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
@@ -89,11 +88,10 @@ fun categoryLabel(f: CategoryFilter): String = when (f) {
 
 /**
  * A category filter, tagged [tag]: a dropdown listing ("[tag]-list") All,
- * None and each of [categories] ("[tag]-all", "[tag]-none", "[tag]-<name>");
- * [width] fixes its width (the name cut at the end), else it fits the name.
+ * None and each of [categories] ("[tag]-all", "[tag]-none", "[tag]-<name>").
  */
 @Composable
-fun CategoryChooser(current: CategoryFilter, categories: List<String>, tag: String, width: Dp = Dp.Unspecified, onPick: (CategoryFilter) -> Unit) {
+fun CategoryChooser(current: CategoryFilter, categories: List<String>, tag: String, onPick: (CategoryFilter) -> Unit) {
     val choices = listOf(CategoryFilter.All, CategoryFilter.None) + categories.map { CategoryFilter.Named(it) }
     val tags = choices.map { f ->
         when (f) {
@@ -105,14 +103,12 @@ fun CategoryChooser(current: CategoryFilter, categories: List<String>, tag: Stri
     DropDown(
         choices.map(::categoryLabel), choices.indexOf(current), tag, { onPick(choices[it]) },
         // A filter whose category has gone still names it.
-        shown = categoryLabel(current), itemTags = tags, width = width,
+        shown = categoryLabel(current), itemTags = tags,
     )
 }
 
 /** The side panel's width from which the two small months sit side by side (design D19). */
 private const val MONTHS_SIDE_BY_SIDE = 380f
-/** The category dropdown's width beside Tasks | Contacts. */
-private const val SIDE_CATEGORY_WIDTH = 180f
 private const val CHECK_COLUMN = 32f
 private const val PRIORITY_COLUMN = 32f
 private const val DUE_COLUMN = 80f
@@ -175,7 +171,7 @@ fun CalendarSidePanel(data: CalendarSideData, actions: CalendarSideActions, modi
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Switch(SideTab.entries.map { it.label }, data.tab.ordinal, "side-tab") { actions.tab(SideTab.entries[it]) }
-                CategoryChooser(data.category, data.categories, "side-category", SIDE_CATEGORY_WIDTH.dp, actions.category)
+                CategoryChooser(data.category, data.categories, "side-category", actions.category)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 SideTable(data, actions)

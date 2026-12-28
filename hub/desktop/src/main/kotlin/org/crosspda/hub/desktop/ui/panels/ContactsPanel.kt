@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -81,14 +84,18 @@ fun ContactsPanel(data: ContactsData, actions: ContactsActions, modifier: Modifi
     val scope = rememberCoroutineScope()
     Column(modifier.fillMaxSize().padding(skin.metrics.mDp), verticalArrangement = gap) {
         // [filters] reports a focused filter box as typing, so the frame's keys leave it alone.
-        FlowRow(filters, horizontalArrangement = gap, verticalArrangement = gap, itemVerticalAlignment = Alignment.CenterVertically) {
-            Label("Category", TextRole.Detail, c.secondary)
-            CategoryChooser(data.category, data.categories, "contact-category", onPick = actions.category)
+        // Category on the left, Look up at the right (under it when there's no room), as the mock-up.
+        FlowRow(
+            filters.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = gap,
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+                Label("Category", TextRole.Detail, c.secondary)
+                CategoryChooser(data.category, data.categories, "contact-category", actions.category)
+            }
             // Starts from the model's text, so the box and the table agree when the screen comes back.
             var query by remember { mutableStateOf(data.query) }
             TextBox(query, { query = it; actions.lookUp(it) }, "contact-lookup", Modifier.width(LOOKUP_WIDTH.dp), "Look up")
-            ActionLink("New contact", "contact-new-item", actions.newContact, enabled = data.editable)
-            ActionLink("Edit contact", "contact-edit", { data.selection.singleOrNull()?.let(actions.open) }, enabled = data.selection.size == 1)
         }
         data.notice?.let { NoticeBar(it, actions.dismissNotice) }
         Row(Modifier.weight(1f)) {
@@ -100,20 +107,29 @@ fun ContactsPanel(data: ContactsData, actions: ContactsActions, modifier: Modifi
                     if (line.locked) SkinIcon(IconId.Private, c.faint, sizeDp = skin.type.small)
                 },
             )
-            Table(
-                rows = rows,
-                key = { it.id },
-                columns = columns,
-                selection = data.selection,
-                onSelectionChange = actions.select,
-                tag = "contacts",
-                modifier = Modifier.weight(1f).fillMaxHeight(),
-                sort = sort,
-                onSort = { sort = it },
-                onOpen = { actions.open(it.id) },
-                jumpText = { it.name },
-                state = list,
-            )
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                Table(
+                    rows = rows,
+                    key = { it.id },
+                    columns = columns,
+                    selection = data.selection,
+                    onSelectionChange = actions.select,
+                    tag = "contacts",
+                    modifier = Modifier.fillMaxSize(),
+                    sort = sort,
+                    onSort = { sort = it },
+                    onOpen = { actions.open(it.id) },
+                    jumpText = { it.name },
+                    state = list,
+                )
+                // Over the empty table, as the Calendar side panel's.
+                if (data.lines.isEmpty()) {
+                    Label(
+                        if (data.query.isBlank()) "No contacts" else "No contact matches", TextRole.Detail, c.secondary,
+                        modifier = Modifier.align(Alignment.Center), tag = "contacts-empty",
+                    )
+                }
+            }
             // Jumps within what the filter and Look up leave, in name order (another sort goes back to it first).
             AlphabetStrip(stripPresent(data.lines), "alpha") { group ->
                 val byName = SortState(CONTACT_NAME_COLUMN)
@@ -126,6 +142,10 @@ fun ContactsPanel(data: ContactsData, actions: ContactsActions, modifier: Modifi
                 }
             }
         }
-        if (data.lines.isEmpty()) Label(if (data.query.isBlank()) "No contacts" else "No contact matches", TextRole.Detail, c.faint)
+        // New and Edit under the table on the left, as Notes puts New note.
+        Row(Modifier.testTag("contact-buttons"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
+            ActionLink("New contact", "contact-new-item", actions.newContact, enabled = data.editable)
+            ActionLink("Edit contact", "contact-edit", { data.selection.singleOrNull()?.let(actions.open) }, enabled = data.selection.size == 1)
+        }
     }
 }

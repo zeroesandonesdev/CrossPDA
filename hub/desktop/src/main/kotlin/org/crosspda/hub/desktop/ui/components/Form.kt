@@ -538,20 +538,17 @@ fun DropDown(
     val text = if (enabled) c.text else c.faint
     Box {
         Row(
-            Modifier.focusOutline().then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier.widthIn(min = minWidth)).onSizeChanged { buttonWidth = it.width }
+            Modifier.focusOutline()
+                // Fixed, or as wide as its text and chevron (at least [minWidth], at most the room): it never stretches to fill a row.
+                .then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier.widthIn(min = minWidth).width(IntrinsicSize.Max)).onSizeChanged { buttonWidth = it.width }
                 .focusRequester(buttonFocus).then(keys).then(surface)
                 .padding(horizontal = 10.dp).testTag(tag),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
         ) {
             if (icon != null) SkinIcon(icon, if (enabled) c.secondary else c.faint, sizeDp = 16f)
-            if (width != Dp.Unspecified) {
-                // A fixed width: the text takes all the room before the chevron.
-                Label(shown ?: items.getOrElse(selected) { "" }, TextRole.Detail, text, maxLines = 1, modifier = Modifier.weight(1f))
-            } else {
-                Label(shown ?: items.getOrElse(selected) { "" }, TextRole.Detail, text, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                Spacer(Modifier.weight(1f))
-            }
+            // The text takes the room before the chevron (one weight only: the row's intrinsic width is then the text's).
+            Label(shown ?: items.getOrElse(selected) { "" }, TextRole.Detail, text, maxLines = 1, modifier = Modifier.weight(1f))
             Chevron(if (enabled) c.secondary else c.faint)
         }
         if (open) {
