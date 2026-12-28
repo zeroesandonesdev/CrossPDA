@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.LinkRequest
 import org.crosspda.hub.desktop.LinkedRow
@@ -93,9 +94,11 @@ fun TaskWindow(
         .map { (id, title) -> LinkedRow(id, title, Role.TASK) }, facts.isNew)
     val d = state.d
     var page by remember { mutableStateOf(0) }
+    val titleFocus = remember { FocusRequester() }
     fun ok() = state.ok(saving, ::taskDraftProblem, onCancel, onOpen, onProblem = { page = 0 }) { onSave(state.d, state.openAfter, state.newAfter) }
     val open = { id: RecordId -> state.requestOpen(id, onCancel, onOpen) }
     DraftWindow(
+        initialFocus = titleFocus,
         title = "Task",
         tag = "task-window",
         noun = "task",
@@ -108,7 +111,7 @@ fun TaskWindow(
         onOpen = onOpen,
         onNew = onNew,
         footerStart = { if (!facts.isNew) ActionLink("Move to Trash", "task-delete", onDelete, enabled = editable && !saving) },
-        top = { TextBox(d.title, { state.d = state.d.copy(title = it) }, "task-title", Modifier.width(EDIT_PAGE_WIDTH.dp), "Title") },
+        top = { TextBox(d.title, { state.d = state.d.copy(title = it) }, "task-title", Modifier.width(EDIT_PAGE_WIDTH.dp), "Title", focusRequester = titleFocus) },
     ) {
         Tabs(listOf("Task", "Note", "Links"), page, "task-page") { page = it }
         ScrollPane(

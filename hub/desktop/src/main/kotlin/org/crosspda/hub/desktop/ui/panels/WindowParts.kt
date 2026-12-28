@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.DAY_START_MINUTES
 import org.crosspda.hub.desktop.LinkRequest
@@ -149,6 +150,8 @@ fun <D> DraftWindow(
     onCancel: () -> Unit,
     onOpen: (RecordId) -> Unit,
     okEnabled: Boolean = true,
+    /** The window's title box: it has the focus first. */
+    initialFocus: FocusRequester? = null,
     onNew: (LinkRequest) -> Unit = {},
     footerStart: @Composable RowScope.() -> Unit = {},
     top: @Composable ColumnScope.() -> Unit = {},
@@ -170,6 +173,7 @@ fun <D> DraftWindow(
         onCancel = onCancel,
         okEnabled = okEnabled && !saving && state.openAsk == null && state.newAsk == null,
         cancelEnabled = !saving,
+        initialFocus = initialFocus,
         footerStart = footerStart,
         message = {
             state.openAsk?.let { id ->

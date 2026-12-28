@@ -21,7 +21,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
@@ -98,7 +107,7 @@ fun DialogCard(
     closeEnabled: Boolean = true,
     width: Dp = DIALOG_WIDTH.dp,
     typeLine: String? = null,
-    tabs: (@Composable () -> Unit)? = null,
+    tabs: DialogTabs? = null,
     message: @Composable ColumnScope.() -> Unit = {},
     footerStart: @Composable RowScope.() -> Unit = {},
     /** Null for a card with no body (a short question: the header says it all). */
@@ -131,7 +140,7 @@ fun DialogCard(
                 {
                     if (tabs != null) {
                         Column(Modifier.fillMaxWidth()) {
-                            Box(Modifier.padding(horizontal = if (skin.fluent) 16.dp else 8.dp)) { tabs() }
+                            Box(Modifier.padding(horizontal = if (skin.fluent) 16.dp else 8.dp)) { Tabs(tabs.items, tabs.selected, tabs.tag, oneStop = true, onSelect = tabs.onSelect) }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
                         }
                     }
@@ -224,11 +233,46 @@ private fun DialogFooter(modifier: Modifier, start: @Composable RowScope.() -> U
     }
 }
 
+/** A dialog's tabs: [items] tagged "[tag]-<n>", [selected] shown; Ctrl+Tab and Ctrl+Shift+Tab move through them. */
+data class DialogTabs(val items: List<String>, val selected: Int, val tag: String, val onSelect: (Int) -> Unit)
+
+/** What [dialogKey] remembers between key events: Ctrl+Enter held down (its repeats don't save again). */
+class DialogKeyState {
+    var saveHeld = false
+}
+
+/**
+ * The keys every dialog handles wherever its focus is (seen before the
+ * focused control): Ctrl+Enter calls [onSave] once per press (also in a
+ * multi-line box, which gets no new line), Ctrl+Tab and Ctrl+Shift+Tab move
+ * through [tabs] (wrapping). True when [e] was used. Escape is the caller's.
+ */
+fun dialogKey(e: KeyEvent, state: DialogKeyState, onSave: () -> Unit, tabs: DialogTabs? = null): Boolean {
+    val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
+    val tab = e.key == Key.Tab
+    // Enter let go, with or without Ctrl: the next Ctrl+Enter saves again.
+    if (enter && e.type == KeyEventType.KeyUp) state.saveHeld = false
+    if (!e.isCtrlPressed || e.isAltPressed || !(enter || tab)) return false
+    // The key-up and typed events of a used chord go too, so nothing types or moves.
+    if (e.type != KeyEventType.KeyDown) return true
+    if (enter) {
+        if (!state.saveHeld) {
+            state.saveHeld = true
+            onSave()
+        }
+    } else if (tabs != null && tabs.items.isNotEmpty()) {
+        val n = tabs.items.size
+        tabs.onSelect(((tabs.selected + if (e.isShiftPressed) -1 else 1) % n + n) % n)
+    }
+    return true
+}
+
 /** The close mark at a dialog's top right: 32 x 32 dp, the secondary colour. */
 @Composable
 private fun DialogCloseMark(enabled: Boolean, tag: String, onClose: () -> Unit, modifier: Modifier) {
     val c = LocalSkin.current.colors
-    Box(modifier.then(closeMark(enabled, onClose)).size(32.dp).testTag(tag), contentAlignment = Alignment.Center) {
+    // Not a Tab stop: Esc does the same.
+    Box(modifier.focusProperties { canFocus = false }.then(closeMark(enabled, onClose)).size(32.dp).testTag(tag), contentAlignment = Alignment.Center) {
         Label("\u2715", TextRole.Body, if (enabled) c.secondary else c.faint)
     }
 }

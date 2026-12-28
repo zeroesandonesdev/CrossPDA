@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.ALARM_CHOICES
 import org.crosspda.hub.desktop.LinkRequest
@@ -87,6 +88,7 @@ fun EventWindow(
     val state = rememberDraft(base, linked)
     val d = state.d
     var page by remember { mutableStateOf(0) }
+    val titleFocus = remember { FocusRequester() }
     /** The end date was typed: it no longer follows the start date. */
     var endTyped by remember { mutableStateOf(false) }
     /** OK was pressed on a repeating event's date: which dates? */
@@ -100,6 +102,7 @@ fun EventWindow(
         if (occurrence != 0) asking = true else save(0)
     }
     DraftWindow(
+        initialFocus = titleFocus,
         title = "Event",
         tag = "event-window",
         noun = "event",
@@ -121,7 +124,7 @@ fun EventWindow(
             }
         },
         top = {
-            TextBox(d.title, { state.d = state.d.copy(title = it) }, "event-title", Modifier.width(EDIT_PAGE_WIDTH.dp), "Title")
+            TextBox(d.title, { state.d = state.d.copy(title = it) }, "event-title", Modifier.width(EDIT_PAGE_WIDTH.dp), "Title", focusRequester = titleFocus)
             if (asking) {
                 Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
                     Label("This event repeats. Save the changes for:", TextRole.Detail, bold = true, tag = "scope-text")

@@ -7,9 +7,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -28,22 +34,51 @@ fun ModalScrim(
     onPreviewKey: (androidx.compose.ui.input.key.KeyEvent) -> Boolean = { false },
     /** A change takes the focus back to the dialog (after a nested question closes). */
     refocus: Any? = Unit,
+    /**
+     * Where the focus goes when the dialog opens and comes back (the title
+     * box), and where Tab past the last control goes. Null: an empty box
+     * holds the focus until Tab moves it to a control.
+     */
+    initialFocus: FocusRequester? = null,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
-    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(refocus) { focus.requestFocus() }
+    val focus = remember { FocusRequester() }
+    // The empty box is a stop only while it holds the focus in place of [initialFocus].
+    var boxStop by remember { mutableStateOf(initialFocus == null) }
+    LaunchedEffect(refocus) {
+        if (initialFocus == null) {
+            focus.requestFocus()
+            return@LaunchedEffect
+        }
+        // A frame first: a dialog's body is laid out (and its title box attached) after this composition.
+        withFrameNanos { }
+        if (initialFocus.requestFocus(FocusDirection.Enter)) return@LaunchedEffect
+        // Not attached (a tab not shown): the empty box.
+        boxStop = true
+        withFrameNanos { }
+        focus.requestFocus()
+    }
     Box(
         Modifier.fillMaxSize().background(LocalSkin.current.colors.scrim)
             // A pointer target over the whole window: hit first, so nothing under it gets the event.
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } }
-            // Focus never leaves the group: Tab past the last control stays in the dialog.
-            .focusProperties { onExit = { cancelFocusChange() } }.focusGroup()
+            // Focus never leaves the group: Tab past the last control goes back to the first
+            // one ([initialFocus]), or stays in the dialog.
+            .focusProperties {
+                onExit = {
+                    cancelFocusChange()
+                    if (initialFocus != null && requestedFocusDirection == FocusDirection.Next) runCatching { initialFocus.requestFocus() }
+                }
+            }.focusGroup()
             // Keys the dialog handles (Escape) wherever the focus is inside it.
             .onPreviewKeyEvent(onPreviewKey),
         contentAlignment = Alignment.Center,
     ) {
-        // Holds the focus taken from the editor until Tab moves it to a control.
-        Box(Modifier.matchParentSize().focusRequester(focus).focusable().testTag("modal-focus"))
+        // Holds the focus taken from the editor until Tab moves it to a control (no Tab stop with [initialFocus]).
+        Box(
+            Modifier.matchParentSize().focusRequester(focus).focusProperties { canFocus = boxStop }
+                .focusable().testTag("modal-focus"),
+        )
         content()
     }
 }

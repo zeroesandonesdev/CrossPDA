@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.TextRange
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -47,6 +51,8 @@ fun TextBox(
     visualTransformation: VisualTransformation = VisualTransformation.None,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     onSubmit: () -> Unit = {},
+    /** Lets a dialog put the focus here (its title box). */
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -59,12 +65,26 @@ fun TextBox(
         fluentMinHeight = minHeight,
     ) {
         if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder, role, c.faint)
-        BasicTextField(
-            value, onChange, singleLine = lines == 1, readOnly = !enabled,
-            textStyle = skin.style(role, if (enabled) c.text else c.faint), cursorBrush = SolidColor(c.text),
-            visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, interactionSource = source,
-            modifier = Modifier.fillMaxWidth().testTag(tag).submitOnEnter(lines == 1, enabled, onSubmit),
-        )
+        val fieldModifier = Modifier.fillMaxWidth().testTag(tag).submitOnEnter(lines == 1, enabled, onSubmit)
+        val textStyle = skin.style(role, if (enabled) c.text else c.faint)
+        if (focusRequester == null) {
+            BasicTextField(
+                value, onChange, singleLine = lines == 1, readOnly = !enabled,
+                textStyle = textStyle, cursorBrush = SolidColor(c.text),
+                visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, interactionSource = source,
+                modifier = fieldModifier,
+            )
+        } else {
+            // A box the dialog focuses first: the cursor starts at the end of the text.
+            var state by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+            val shown = if (state.text == value) state else state.copy(text = value)
+            BasicTextField(
+                shown, { state = it; if (it.text != value) onChange(it.text) }, singleLine = lines == 1, readOnly = !enabled,
+                textStyle = textStyle, cursorBrush = SolidColor(c.text),
+                visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, interactionSource = source,
+                modifier = Modifier.focusRequester(focusRequester).then(fieldModifier),
+            )
+        }
     }
 }
 

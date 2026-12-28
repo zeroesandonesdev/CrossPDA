@@ -1,6 +1,26 @@
 package org.crosspda.hub.desktop
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.withKeyDown
+import org.crosspda.hub.desktop.ui.components.DialogTabs
+import org.crosspda.hub.desktop.ui.components.dialogKey
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
+import org.crosspda.hub.desktop.ui.components.TextBox
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
@@ -219,5 +239,179 @@ class DialogTest {
         }
         // Save stays last, at the footer's right.
         assertTrue(onNodeWithTag("event-window-cancel").getBoundsInRoot().right < onNodeWithTag("event-window-ok").getBoundsInRoot().left)
+    }
+
+    // Task 15.2: keyboard and focus.
+    private fun ComposeUiTest.keyWindow(
+        skin: Skin, onOk: () -> Unit = {}, onCancel: () -> Unit = {}, tabs: Boolean = false, dirty: () -> Boolean = { false },
+        body: @androidx.compose.runtime.Composable () -> Unit = {},
+    ): () -> String {
+        var title by mutableStateOf("Fix fence")
+        var page by mutableStateOf(0)
+        setContent {
+            HubTheme(skin = skin) {
+                val focus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+                EditWindow(
+                    "Task", dirty(), "win", onOk = onOk, onCancel = onCancel, initialFocus = focus,
+                    tabs = if (tabs) DialogTabs(listOf("Task", "Note", "Links"), page, "pages") { page = it } else null,
+                    footerStart = { ActionLink("Move to Trash", "win-trash", {}) },
+                ) {
+                    TextBox(title, { title = it }, "title", focusRequester = focus)
+                    Label("page $page", tag = "page")
+                    body()
+                }
+            }
+        }
+        waitForIdle()
+        return { title }
+    }
+
+    @Test
+    fun theTitleHasTheFocusFirst() = inWindow(1280f, 800f) { skin ->
+        val title = keyWindow(skin)
+        onNode(isFocused()).assert(hasTestTag("title"))
+        onNodeWithTag("title").performTextInput("!")
+        assertEquals("Fix fence!", title())
+    }
+
+    @Test
+    fun tabPastTheLastButtonGoesBackToTheTitle() = inWindow(1280f, 800f) { skin ->
+        keyWindow(skin)
+        onNodeWithTag("win-ok").requestFocus()
+        onNodeWithTag("win-ok").performKeyInput { pressKey(Key.Tab) }
+        waitForIdle()
+        onNode(isFocused()).assert(hasTestTag("title"))
+        // The close mark is not a stop: Shift+Tab from the title stays in the dialog, not on it.
+        onNodeWithTag("title").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        waitForIdle()
+        onNodeWithTag("win-close").assertIsNotFocused()
+        onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("win")))
+    }
+
+    @Test
+    fun ctrlEnterSavesFromAMultiLineBoxAndEnterInTheTitleDoesNot() = inWindow(1280f, 800f) { skin ->
+        var saved = 0
+        var note by mutableStateOf("Posts")
+        keyWindow(skin, onOk = { saved++ }) { TextBox(note, { note = it }, "note", lines = 4) }
+        onNodeWithTag("title").performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        assertEquals(0, saved)
+        onNodeWithTag("note").requestFocus()
+        onNodeWithTag("note").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
+        waitForIdle()
+        assertEquals(1, saved)
+        assertEquals("Posts", note)
+        onNodeWithTag("title").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
+        waitForIdle()
+        assertEquals(2, saved)
+    }
+
+    @Test
+    fun ctrlTabAndTheArrowsChangeTab() = inWindow(1280f, 800f) { skin ->
+        keyWindow(skin, tabs = true)
+        onNodeWithTag("title").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) } }
+        waitForIdle()
+        onNodeWithTag("page").assertTextEquals("page 1")
+        onNode(isFocused()).assert(hasTestTag("title"))
+        onNodeWithTag("title").performKeyInput { withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } } }
+        onNodeWithTag("title").performKeyInput { withKeyDown(Key.CtrlLeft) { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } } }
+        waitForIdle()
+        onNodeWithTag("page").assertTextEquals("page 2")
+        // The tabs are one stop: Left and Right on it change tab.
+        onNodeWithTag("pages").requestFocus()
+        onNodeWithTag("pages").performKeyInput { pressKey(Key.DirectionLeft) }
+        waitForIdle()
+        onNodeWithTag("page").assertTextEquals("page 1")
+        onNodeWithTag("pages").performKeyInput { pressKey(Key.DirectionRight); pressKey(Key.DirectionRight); pressKey(Key.DirectionRight) }
+        waitForIdle()
+        onNodeWithTag("page").assertTextEquals("page 2")
+        onNodeWithTag("pages-0").assertIsNotFocused()
+        onNodeWithTag("pages").performKeyInput { pressKey(Key.Tab) }
+        waitForIdle()
+        onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("pages")).not() and hasTestTag("pages").not())
+    }
+
+    @Test
+    fun escapeClosesAnOpenPopupFirst() = inWindow(1280f, 800f) { skin ->
+        var cancelled = 0
+        var open by mutableStateOf(false)
+        keyWindow(skin, onCancel = { cancelled++ }) {
+            ActionLink("Repeat", "repeat", { open = true })
+            if (open) {
+                androidx.compose.ui.window.Popup(
+                    onDismissRequest = { open = false },
+                    properties = androidx.compose.ui.window.PopupProperties(focusable = true),
+                ) {
+                    val f = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { f.requestFocus() }
+                    // As a dropdown's list: it has the focus and closes on Escape itself.
+                    Box(
+                        Modifier.width(100.dp).height(60.dp).focusRequester(f)
+                            .onPreviewKeyEvent { e -> (e.key == Key.Escape).also { if (it && e.type == KeyEventType.KeyDown) open = false } }
+                            .focusable().testTag("list"),
+                    )
+                }
+            }
+        }
+        onNodeWithTag("repeat").performClick()
+        waitForIdle()
+        onNodeWithTag("list").assertIsFocused()
+        onNodeWithTag("list").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("list").assertDoesNotExist()
+        onNodeWithTag("win").assertIsDisplayed()
+        assertEquals(0, cancelled)
+        onNodeWithTag("title").requestFocus()
+        onNodeWithTag("title").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertEquals(1, cancelled)
+    }
+
+    // Review of 15.2: the question keeps the focus while open; Keep editing gives it back to the title.
+    @Test
+    fun theQuestionKeepsTheFocus() = inWindow(1280f, 800f) { skin ->
+        val title = keyWindow(skin, dirty = { true })
+        onNodeWithTag("title").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        onNodeWithTag("win-ask").assertIsDisplayed()
+        onNodeWithTag("title").assertIsNotFocused()
+        onNode(isFocused()).assert(hasAnyAncestor(hasTestTag("win")).not())
+        onNode(isFocused()).performKeyInput { pressKey(Key.A) }
+        waitForIdle()
+        assertEquals("Fix fence", title())
+        onNodeWithTag("win-ask-keep").performClick()
+        waitForIdle()
+        onNodeWithTag("win-ask").assertDoesNotExist()
+        onNodeWithTag("title").assertIsFocused()
+    }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    @Test
+    fun ctrlEnterHeldDownSavesOnce() {
+        var saved = 0
+        val state = org.crosspda.hub.desktop.ui.components.DialogKeyState()
+        fun send(type: KeyEventType, ctrl: Boolean = true) =
+            dialogKey(androidx.compose.ui.input.key.KeyEvent(Key.Enter, type, isCtrlPressed = ctrl), state, onSave = { saved++ })
+        assertTrue(send(KeyEventType.KeyDown))
+        assertTrue(send(KeyEventType.KeyDown))
+        assertTrue(send(KeyEventType.KeyDown))
+        assertEquals(1, saved)
+        // Ctrl let go first, then Enter: the next press saves again.
+        send(KeyEventType.KeyUp, ctrl = false)
+        send(KeyEventType.KeyDown)
+        assertEquals(2, saved)
+        send(KeyEventType.KeyUp)
+        send(KeyEventType.KeyDown)
+        assertEquals(3, saved)
+    }
+
+    @Test
+    fun theFocusedTabRowMarksTheSelectedTab() = inWindow(1280f, 800f) { skin ->
+        keyWindow(skin, tabs = true)
+        val before = onNodeWithTag("pages-0").captureToImage().toPixelMap().let { m -> (0 until m.width).flatMap { x -> (0 until m.height).map { y -> m[x, y] } } }
+        onNodeWithTag("pages").requestFocus()
+        waitForIdle()
+        val after = onNodeWithTag("pages-0").captureToImage().toPixelMap().let { m -> (0 until m.width).flatMap { x -> (0 until m.height).map { y -> m[x, y] } } }
+        assertTrue(before != after, "no focus mark")
     }
 }

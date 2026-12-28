@@ -201,6 +201,9 @@ fun <K> prunedSelection(selection: Set<K>, keys: Collection<K>): Set<K> {
     return if (selection.all { it in present }) selection else selection.filterTo(LinkedHashSet()) { it in present }
 }
 
+/** The screen's main list: a table inside gets this requester too, so the frame can give it the focus. */
+val LocalListFocus = androidx.compose.runtime.staticCompositionLocalOf<FocusRequester?> { null }
+
 /**
  * A table of [rows]. Selection and sort are held by the caller, so a screen
  * can keep them across reloads. Rows are tagged "[tag]-row-<key>", headers
@@ -286,7 +289,9 @@ fun <T, K> Table(
     }
 
     Column(
-        modifier.border(1.dp, c.divider).focusRequester(focus).focusable().testTag(tag).onKeyEvent { e ->
+        modifier.border(1.dp, c.divider).focusRequester(focus)
+            .then(LocalListFocus.current?.let { Modifier.focusRequester(it) } ?: Modifier)
+            .focusable().testTag(tag).onKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
             val at = lead?.let { keys.indexOf(it) }?.takeIf { it >= 0 } ?: keys.indexOfFirst { it in currentSelection }
             val page = (state.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)

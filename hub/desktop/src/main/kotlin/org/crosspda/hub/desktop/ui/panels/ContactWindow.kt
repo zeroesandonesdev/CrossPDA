@@ -16,6 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.ContactDraft
@@ -85,6 +86,7 @@ fun ContactWindow(
     val state = rememberDraft(base, linked, isNew)
     val d = state.d
     var page by remember { mutableStateOf(0) }
+    val titleFocus = remember { FocusRequester() }
     /** The next key for a row added here (rows from the contact use the keys below it). */
     var nextKey by remember { mutableStateOf(base.phones.size + base.emails.size) }
     val problemOf = { draft: ContactDraft -> contactDraftProblem(base, draft) }
@@ -94,6 +96,7 @@ fun ContactWindow(
         state.problem = null
     }
     DraftWindow(
+        initialFocus = titleFocus,
         title = "Contact",
         tag = "contact-window",
         noun = "contact",
@@ -120,7 +123,7 @@ fun ContactWindow(
             Label(contactTitleOf(d).ifEmpty { "New contact" }, TextRole.Heading, tag = "contact-shown-name")
             Label("Name", TextRole.Detail, bold = true)
             Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
-                TextBox(d.firstName, { change(d.copy(firstName = it)) }, "contact-FirstName", Modifier.width(NAME_WIDTH.dp), "First name")
+                TextBox(d.firstName, { change(d.copy(firstName = it)) }, "contact-FirstName", Modifier.width(NAME_WIDTH.dp), "First name", focusRequester = titleFocus)
                 TextBox(d.lastName, { change(d.copy(lastName = it)) }, "contact-LastName", Modifier.width(NAME_WIDTH.dp), "Last name")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {

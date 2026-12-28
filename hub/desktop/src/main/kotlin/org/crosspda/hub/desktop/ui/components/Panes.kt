@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -98,7 +99,10 @@ fun ActionLink(
  * on the left and Cancel and Save on the right. Cancel discards. Escape or
  * the close mark asks Save / Discard / Keep editing when [dirty], and just
  * closes otherwise; Escape again keeps editing. Save ([okLabel]) is tagged
- * "[tag]-ok".
+ * "[tag]-ok". Keys: Ctrl+Enter saves, Ctrl+Tab and Ctrl+Shift+Tab change
+ * [tabs] ([dialogKey]); the focus starts in [initialFocus] and Tab past the
+ * last control goes back to it. A popup inside (a dropdown) takes the focus
+ * while open, so Escape closes it first.
  */
 @Composable
 fun EditWindow(
@@ -116,22 +120,35 @@ fun EditWindow(
     message: @Composable ColumnScope.() -> Unit = {},
     /** The primary button's name: Save, or OK in a window that saves nothing (About). */
     okLabel: String = "Save",
+    /** The box that has the focus when the window opens (the title). */
+    initialFocus: FocusRequester? = null,
+    tabs: DialogTabs? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = LocalSkin.current
     var asking by remember { mutableStateOf(false) }
+    // Counts closed questions: the focus goes back into the window (its title) only when one closes.
+    var answered by remember { mutableStateOf(0) }
+    fun stopAsking() {
+        asking = false
+        answered++
+    }
+    val keys = remember { DialogKeyState() }
     fun close() {
         if (!cancelEnabled) return
         if (dirty) asking = true else onCancel()
     }
     val buttonWidth = DIALOG_BUTTON_MIN_WIDTH.dp
     // Escape in the Save / Discard question means Keep editing.
-    ModalScrim(refocus = asking, onPreviewKey = {
+    ModalScrim(refocus = answered, initialFocus = initialFocus, onPreviewKey = {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
-            if (asking) asking = false else close()
+            if (asking) stopAsking() else close()
             true
+        } else if (asking) {
+            // The question's own keys: Ctrl+Enter and Ctrl+Tab do nothing there.
+            dialogKey(it, keys, onSave = {})
         } else {
-            false
+            dialogKey(it, keys, onSave = { if (okEnabled) onOk() }, tabs = tabs)
         }
     }) {
         DialogCard(
@@ -139,6 +156,7 @@ fun EditWindow(
             onClose = { close() },
             closeEnabled = cancelEnabled,
             header = { Label(title, TextRole.Title, bold = true, tag = "$tag-title") },
+            tabs = tabs,
             message = message,
             footerStart = footerStart,
             footerEnd = {
@@ -150,13 +168,13 @@ fun EditWindow(
             ModalScrim {
                 DialogCard(
                     tag = "$tag-ask",
-                    onClose = { asking = false },
+                    onClose = { stopAsking() },
                     width = QUESTION_WIDTH.dp,
                     header = { Label("Save your changes?", TextRole.Body, bold = true, modifier = Modifier.padding(bottom = skin.metrics.mDp)) },
                     footerEnd = {
-                        ActionLink("Save", "$tag-ask-save", { asking = false; onOk() }, enabled = okEnabled, primary = true)
-                        ActionLink("Discard", "$tag-ask-discard", { asking = false; onCancel() })
-                        ActionLink("Keep editing", "$tag-ask-keep", { asking = false })
+                        ActionLink("Save", "$tag-ask-save", { stopAsking(); onOk() }, enabled = okEnabled, primary = true)
+                        ActionLink("Discard", "$tag-ask-discard", { stopAsking(); onCancel() })
+                        ActionLink("Keep editing", "$tag-ask-keep", { stopAsking() })
                     },
                 )
             }

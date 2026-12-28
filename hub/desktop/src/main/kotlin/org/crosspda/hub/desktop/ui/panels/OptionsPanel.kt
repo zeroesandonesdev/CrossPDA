@@ -22,11 +22,11 @@ import org.crosspda.hub.desktop.MAX_AGENDA_REACH
 import org.crosspda.hub.desktop.START_SCREENS
 import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.CheckLine
+import org.crosspda.hub.desktop.ui.components.DialogTabs
 import org.crosspda.hub.desktop.ui.components.EditWindow
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.RadioList
 import org.crosspda.hub.desktop.ui.components.Stepper
-import org.crosspda.hub.desktop.ui.components.Tabs
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.SkinChoice
 import org.crosspda.hub.desktop.ui.skin.TextRole
@@ -76,8 +76,8 @@ fun OptionsWindow(
         tag = "options",
         onOk = { onOk(draft, skinDraft) },
         onCancel = onCancel,
+        tabs = DialogTabs(listOf("General", "Agenda", "Sync"), page, "options-page") { page = it },
     ) {
-        Tabs(listOf("General", "Agenda", "Sync"), page, "options-page") { page = it }
         ScrollPane(
             Modifier.width(PAGE_WIDTH.dp).heightIn(max = PAGE_HEIGHT.dp),
             verticalArrangement = Arrangement.spacedBy(LocalSkin.current.metrics.mDp),

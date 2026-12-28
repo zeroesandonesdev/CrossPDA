@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.assert
 import org.crosspda.hub.desktop.ui.components.CustomFrame
 import org.crosspda.hub.desktop.ui.components.WindowControls
 import androidx.compose.ui.test.click
@@ -740,6 +742,78 @@ class FrameTest {
         menuKeys("edit") { pressKey(Key.Escape) }
         menuKeys(null) { pressKey(Key.V) }
         onNodeWithTag("menu-view-open").assertIsDisplayed()
+    }
+
+    // Task 15.2: in an item window the title has the focus, the menus never take Alt, F10 or
+    // Escape, Ctrl+Enter saves, and once it closes the frame's keys work again.
+    @Test
+    fun itemWindowKeysDontReachTheMenus() = frameStyles { skin ->
+        val model = menuApp(skin)
+        val gravel = store.itemsWithRole(Role.TASK).first { store.item(it)!!.title == "Order gravel" }
+        model.openItem(gravel)
+        settle(model)
+        onNode(androidx.compose.ui.test.isFocused()).assert(hasTestTag("task-title"))
+        onNodeWithTag("task-title").performKeyInput { pressKey(Key.AltLeft) }
+        onNodeWithTag("task-title").performKeyInput { pressKey(Key.F) }
+        onNodeWithTag("task-title").performKeyInput { pressKey(Key.F10) }
+        onNodeWithTag("task-title").performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+        assertNotNull(model.itemWindow)
+        onNodeWithTag("task-title").performTextReplacement("Order sand")
+        onNodeWithTag("task-title").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
+        settle(model)
+        assertNull(model.itemWindow)
+        assertEquals("Order sand", store.item(gravel)!!.title)
+        onNodeWithTag("menu-file-open").assertDoesNotExist()
+        // The frame's keys again.
+        keys(model, ctrl = true, key = Key.Two)
+        assertEquals(Section.Calendar, model.section)
+        menuKeys(null) { withKeyDown(Key.AltLeft) { pressKey(Key.F) } }
+        onNodeWithTag("menu-file-open").assertIsDisplayed()
+    }
+
+    // Review of 15.2: after Esc closes an item window, the arrows still move in the list that opened it.
+    @Test
+    fun arrowsWorkAfterAnItemWindowCloses() = frameStyles { skin ->
+        val model = menuApp(skin)
+        open(model, Section.Tasks, "Order gravel")
+        val first = model.selected!!.id
+        keys(model, key = Key.Enter)
+        assertNotNull(model.itemWindow)
+        onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(Key.Escape) }
+        settle(model)
+        assertNull(model.itemWindow)
+        onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        settle(model)
+        assertNotEquals(first, model.selected?.id)
+        // From the Agenda: Enter on a picked task opens it in Tasks; after Esc the Tasks table has the keys.
+        onNodeWithTag("section-Agenda").performClick()
+        settle(model)
+        val tasks = store.itemsWithRole(Role.TASK).mapNotNull { store.item(it)?.title }.toSet()
+        val tag = androidx.compose.ui.semantics.SemanticsProperties.TestTag
+        val row = onAllNodes(androidx.compose.ui.test.SemanticsMatcher("an Agenda row") { tag in it.config && it.config[tag].startsWith("agenda-row-") })
+            .fetchSemanticsNodes().map { it.config[tag] }
+            .first { t -> tasks.any { t.endsWith("-$it") } }
+        onNodeWithTag(row).performClick()
+        settle(model)
+        onNodeWithTag("agenda").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        assertEquals(Section.Tasks, model.section)
+        assertNotNull(model.itemWindow)
+        val opened = model.selected!!.id
+        onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(Key.Escape) }
+        settle(model)
+        assertNull(model.itemWindow)
+        onNode(androidx.compose.ui.test.isFocused()).assert(hasTestTag("tasks"))
+        // Down, or Up at the last row: the table moves either way.
+        onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(Key.DirectionDown) }
+        settle(model)
+        if (model.selected?.id == opened) {
+            onNode(androidx.compose.ui.test.isFocused()).performKeyInput { pressKey(Key.DirectionUp) }
+            settle(model)
+        }
+        assertNotEquals(opened, model.selected?.id)
     }
 
     // Task 14.5: typing is untouched; Ctrl+Alt (AltGr) and Alt+arrows never reach the menus.

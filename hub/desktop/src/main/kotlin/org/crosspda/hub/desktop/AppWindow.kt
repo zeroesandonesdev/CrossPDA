@@ -58,6 +58,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.focusable
 import androidx.compose.ui.focus.FocusRequester
+import org.crosspda.hub.desktop.ui.components.LocalListFocus
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -175,9 +178,24 @@ fun HubApp(
     // The keys go to the Agenda's timeline (arrows work at once) or the frame, when a screen
     // opens and when an overlay closes; never while an overlay is open.
     val modal = overlay != null || model.itemWindow != null
+    // The screen's list (the Tasks, Contacts or Notes table), which gets the focus back when
+    // a dialog closes, so its keys work at once.
+    val listFocus = remember { FocusRequester() }
+    val wasModal = remember { booleanArrayOf(false) }
     LaunchedEffect(modal, section) {
+        val closed = wasModal[0] && !modal
+        wasModal[0] = modal
         if (modal) return@LaunchedEffect
-        runCatching { if (section == Section.Agenda) agendaFocus.requestFocus() else rootFocus.requestFocus() }
+        if (section == Section.Agenda) {
+            runCatching { agendaFocus.requestFocus() }
+            return@LaunchedEffect
+        }
+        if (closed) {
+            // A frame first: a screen just switched to (a task opened from the Agenda) is laid out by then.
+            withFrameNanos { }
+            if (runCatching { listFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return@LaunchedEffect
+        }
+        runCatching { rootFocus.requestFocus() }
     }
     // The status bar's date, moved on at midnight on every screen; stops with the window.
     var dateNow by remember { mutableStateOf(model.today()) }
@@ -233,6 +251,7 @@ fun HubApp(
             },
             statusBar = { StatusBar(model, opts, skins, pickedRow, dateNow) },
         ) {
+            CompositionLocalProvider(LocalListFocus provides listFocus) {
             Screen(ScreenLayouts.of(section.key), visible = { it !in Panels.DETAILS || opts.settings.detailsPanes }) { panel ->
                 // Panels with text boxes report whether one has the focus (forgotten when the panel goes).
                 val watch = if (panel in TYPING_PANELS) Modifier.onFocusChanged { typingIn[panel] = it.hasFocus }.focusGroup() else Modifier
@@ -273,6 +292,7 @@ fun HubApp(
                     Panels.CONTACT_DETAILS -> ContactDetailsPane(paneData(model, Role.CONTACT), { model.openItem(it) }, actions::toggleDetails)
                 }
                 }
+            }
             }
         }
         when (val o = overlay) {
