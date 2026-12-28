@@ -1,5 +1,21 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.onChild
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.components.accentFillFor
+import org.crosspda.hub.desktop.ui.components.legibleFill
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.Role as UiRole
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
@@ -132,6 +148,64 @@ class AgendaPanelTest {
         val today = rows(model)
         assertEquals("Post a letter", today[nowLineIndex(today, model.agendaNow)].title)
         onNodeWithTag("status-date").assertTextEquals(longDate(A_TODAY))
+    }
+
+    // 16.4: the header as the mock-up: ◀ Now ▶ on the left (Now the accent button, the arrows named for screen
+    // readers), the top day's long date on the right, no "Agenda" heading; today's badge "today" on the accent fill;
+    // a thin divider under each row; in Classic and Native.
+    @Test
+    fun theHeaderBadgeAndRowsAsTheMockUp() {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runSkikoComposeUiTest(size = A_WINDOW) {
+                    val model = model()
+                    setContent { CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubTheme(skin = skin) { HubApp(model) {} } } }
+                    settle(model)
+                    val c = skin.colors
+                    val accent = accentFillFor(c)
+                    onAllNodesWithText("Agenda").fetchSemanticsNodes().forEach { n ->
+                        assertNull(n.config.getOrNull(SemanticsProperties.TestTag)?.takeIf { it.startsWith("agenda") }, "no Agenda heading")
+                    }
+                    assertEquals(1, onAllNodesWithText("Agenda").fetchSemanticsNodes().size, "only the icon bar says Agenda")
+                    val prev = onNodeWithTag("agenda-prev").getBoundsInRoot()
+                    val now = onNodeWithTag("agenda-now").getBoundsInRoot()
+                    val next = onNodeWithTag("agenda-next").getBoundsInRoot()
+                    val top = onNodeWithTag("agenda-top").getBoundsInRoot()
+                    assertTrue(prev.right <= now.left && now.right <= next.left && next.right < top.left, "◀ Now ▶ then the date")
+                    val panel = onNodeWithTag("agenda").getBoundsInRoot()
+                    assertTrue(panel.right - top.right < 40.dp, "the date on the right")
+                    onNodeWithTag("agenda-top").assertTextEquals(longDate(A_TODAY))
+                    val isButton = SemanticsMatcher.expectValue(SemanticsProperties.Role, UiRole.Button)
+                    onNodeWithTag("agenda-prev").assert(isButton).assertContentDescriptionEquals("Previous day")
+                    onNodeWithTag("agenda-next").assert(isButton).assertContentDescriptionEquals("Next day")
+                    onNodeWithTag("agenda-now").assert(isButton).assertTextEquals("Now")
+                    fun share(tag: String, color: androidx.compose.ui.graphics.Color): Float {
+                        val m = onNodeWithTag(tag).captureToImage().toPixelMap()
+                        var n = 0
+                        for (y in 0 until m.height) for (x in 0 until m.width) if (m[x, y] == color) n++
+                        return n.toFloat() / (m.width * m.height)
+                    }
+                    assertTrue(share("agenda-now", accent) > 0.5f, "Now is the accent button")
+                    assertTrue(share("agenda-prev", accent) == 0f, "the arrows are plain")
+                    onNodeWithTag("agenda-today-badge", useUnmergedTree = true).onChild().assertTextEquals("today")
+                    assertTrue(share("agenda-today-badge", accent) > 0.5f, "the badge is on the accent fill")
+                    assertTrue(share("agenda-today-badge", legibleFill(c.today, c.onAccent, c)) == 0f, "not the today colour")
+                    // Between the row's text and the next line down there is a pixel row in the divider colour across it.
+                    val shot = onRoot().captureToImage().toPixelMap()
+                    val r = onNodeWithTag("agenda-row-$A_TODAY-Lunch").getBoundsInRoot()
+                    val px = density.density
+                    val x0 = (r.left.value * px).toInt()
+                    val x1 = (r.right.value * px).toInt()
+                    val y0 = (r.bottom.value * px).toInt()
+                    val lined = (y0 until (y0 + (skin.metrics.lDp.value * px).toInt()).coerceAtMost(shot.height)).any { y ->
+                        (x0 until x1).count { shot[it, y] == c.divider } > (x1 - x0) * 3 / 4
+                    }
+                    assertTrue(lined, "a divider under the row")
+                }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
     }
 
     // Spec "Moving a day": [>] shows tomorrow at the top, Now comes back to now.

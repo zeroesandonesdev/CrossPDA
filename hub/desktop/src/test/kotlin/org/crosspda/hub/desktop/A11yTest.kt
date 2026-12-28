@@ -38,7 +38,7 @@ class A11yTest {
             val text = mapOf(
                 "accent button, on chip, chosen segment and day: label on the accent fill" to contrastRatio(c.onAccent, accent),
                 "icon bar's chosen entry" to contrastRatio(c.onAccent, legibleFill(c.railSelected, c.onAccent, c)),
-                "Agenda's Today badge" to contrastRatio(c.onAccent, legibleFill(c.today, c.onAccent, c)),
+                "Agenda's today badge (16.4: the accent fill)" to contrastRatio(c.onAccent, accentFillFor(c)),
                 "text on the background" to contrastRatio(c.text, c.background),
                 "text in a group" to contrastRatio(c.text, group),
                 "text in a pane" to contrastRatio(c.text, pane),

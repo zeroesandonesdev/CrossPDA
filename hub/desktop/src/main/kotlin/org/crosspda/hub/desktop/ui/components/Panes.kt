@@ -116,12 +116,16 @@ fun ActionLink(
     /** At least this wide (a dialog's footer buttons); the label is centred. */
     minWidth: Dp = Dp.Unspecified,
     selected: Boolean = false,
+    /** The name a screen reader says in place of [label], for a symbol ("Previous day" for ◀). */
+    description: String? = null,
 ) {
     val skin = LocalSkin.current
-    if (skin.fluent) return FluentButton(label, if (primary) ButtonKind.Accent else ButtonKind.Standard, TextRole.Detail, tag, enabled, selected, minWidth = minWidth, onClick = onClick)
+    if (skin.fluent) {
+        return FluentButton(label, if (primary) ButtonKind.Accent else ButtonKind.Standard, TextRole.Detail, tag, enabled, selected, minWidth = minWidth, description = description, onClick = onClick)
+    }
     ClassicButton(
         label, tag, enabled, primary, selected, minWidth,
-        outline = Modifier.focusOutline(), press = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        outline = Modifier.focusOutline(), press = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick).then(described(description)),
     )
 }
 

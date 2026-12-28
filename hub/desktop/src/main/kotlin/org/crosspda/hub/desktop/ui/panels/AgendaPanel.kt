@@ -1,6 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
-import org.crosspda.hub.desktop.ui.components.legibleFill
+import org.crosspda.hub.desktop.ui.components.accentFillFor
 import org.crosspda.hub.desktop.ui.components.LazyScrollPane
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -209,13 +209,13 @@ fun AgendaPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
         ) {
-            Label("Agenda", TextRole.Heading)
-            Spacer(Modifier.width(skin.metrics.mDp))
-            // The day at the top of the view: the one [<] and [>] move from.
-            Label(if (scroll.topDay != 0) longDate(scroll.topDay) else "", TextRole.Detail, c.secondary, tag = "agenda-top", modifier = Modifier.weight(1f))
-            ActionLink("<", "agenda-prev", { scroll.step(-1) })
-            ActionLink("Now", "agenda-now", { scroll.now() })
-            ActionLink(">", "agenda-next", { scroll.step(1) })
+            // No screen name: the icon bar says it (design D19).
+            ActionLink("\u25C0", "agenda-prev", { scroll.step(-1) }, description = "Previous day")
+            ActionLink("Now", "agenda-now", { scroll.now() }, primary = true)
+            ActionLink("\u25B6", "agenda-next", { scroll.step(1) }, description = "Next day")
+            Spacer(Modifier.weight(1f))
+            // The day at the top of the view: the one ◀ and ▶ move from.
+            Label(if (scroll.topDay != 0) longDate(scroll.topDay) else "", TextRole.Body, c.text, bold = true, tag = "agenda-top", maxLines = 1)
         }
         LazyScrollPane(list, Modifier.weight(1f).fillMaxWidth()) { gutter ->
             LazyColumn(
@@ -274,6 +274,7 @@ fun AgendaPanel(
                                     focus.requestFocus()
                                 },
                                 onOpen = { onOpen(r, line.date) },
+                                divider = true,
                             )
                         }
                     }
@@ -299,7 +300,7 @@ private fun iconOf(kind: AgendaEntry.Kind): IconId = when (kind) {
     AgendaEntry.Kind.Contact -> IconId.Contact
 }
 
-/** A day's date line: past days muted, today with its badge. */
+/** A day's date line: past days muted, today with its accent "today" badge. */
 @Composable
 private fun DayHeading(date: Int, today: Int) {
     val skin = LocalSkin.current
@@ -313,11 +314,12 @@ private fun DayHeading(date: Int, today: Int) {
             Label(longDate(date), TextRole.Body, if (date < today) c.faint else c.text, bold = date == today)
             if (date == today) {
                 Spacer(Modifier.width(skin.metrics.mDp))
+                // The accent, as the mock-up's "today" tag; the today colour stays for the now line and problems.
                 Box(
-                    Modifier.background(legibleFill(c.today, c.onAccent, c), RoundedCornerShape(skin.metrics.cornerSmallDp))
+                    Modifier.background(accentFillFor(c), RoundedCornerShape(skin.metrics.cornerSmallDp))
                         .padding(horizontal = skin.metrics.sDp, vertical = skin.metrics.xsDp).testTag("agenda-today-badge"),
                 ) {
-                    Label("Today", TextRole.Caption, c.onAccent, bold = true)
+                    Label("today", TextRole.Caption, c.onAccent, bold = true)
                 }
             }
         }

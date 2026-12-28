@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -39,16 +41,22 @@ fun Button(label: String, onClick: () -> Unit) {
     }
 }
 
+/** [description] as the control's screen reader name, or nothing when null. */
+internal fun described(description: String?): Modifier =
+    if (description == null) Modifier else Modifier.semantics { contentDescription = description }
+
 /** A Fluent button with a text label tagged [tag] (none if null). */
 @Composable
 internal fun FluentButton(
     label: String, kind: ButtonKind, role: TextRole, tag: String? = null, enabled: Boolean = true, selected: Boolean = false,
     minWidth: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp.Unspecified,
+    /** The name a screen reader says, when the label is a symbol. */
+    description: String? = null,
     onClick: () -> Unit,
 ) {
     val surface = fluentButton(kind, enabled, onClick, selected)
     Box(
-        Modifier.focusOutline().then(surface).widthIn(min = minWidth).fluentButtonPadding().then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        Modifier.focusOutline().then(surface).then(described(description)).widthIn(min = minWidth).fluentButtonPadding().then(if (tag != null) Modifier.testTag(tag) else Modifier),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         Label(label, role, fluentLabelColor(kind, enabled), maxLines = 1)

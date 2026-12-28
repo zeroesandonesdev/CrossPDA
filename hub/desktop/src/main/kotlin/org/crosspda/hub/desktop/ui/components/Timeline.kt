@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -52,7 +55,8 @@ private const val TIME_WIDTH = 56f
 
 /**
  * One timeline row, tagged [tag]. [checked] null means no checkbox (the kind
- * [icon] shows instead); [muted] draws a past day's row softer.
+ * [icon] shows instead); [muted] draws a past day's row softer; [divider]
+ * draws a thin line in the divider colour under it, as table rows have.
  */
 @Composable
 fun TimelineRow(
@@ -68,6 +72,7 @@ fun TimelineRow(
     locked: Boolean = false,
     onSelect: () -> Unit = {},
     onOpen: () -> Unit = {},
+    divider: Boolean = false,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -77,6 +82,7 @@ fun TimelineRow(
     val clicks = remember { DoubleClick() }
     Row(
         Modifier.fillMaxWidth().then(rowSurface(selected))
+            .then(if (divider) Modifier.drawBehind { drawRect(c.divider, Offset(0f, size.height - 1.dp.toPx()), Size(size.width, 1.dp.toPx())) } else Modifier)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
