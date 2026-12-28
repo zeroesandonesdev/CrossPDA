@@ -1,22 +1,17 @@
 package org.crosspda.hub.desktop
 
-import org.crosspda.hub.desktop.ui.components.ScrollPane
 import org.crosspda.hub.desktop.ui.components.ActionButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.DropTargets
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.Switch
@@ -74,14 +69,14 @@ fun NoteList(model: AppModel, drop: DropTargets<RecordId>, filters: Modifier, on
 }
 
 /**
- * The selected note: View | Edit (Edit when a note is picked; Ctrl+E
- * switches) and Details, which shows the notebook, tags, links and dates
- * (View > Details pane). A note that is also an event, task or contact
- * offers its edit window. Read-only while a sync runs.
+ * The selected note (design D9, mock-up views e and l): the info strip
+ * ([NoteStrip]) and its line of dates, any notices, the title with View |
+ * Edit at its right (Edit when a note is picked; Ctrl+E switches), the
+ * Markdown buttons and the body filling the rest of the height. Read-only
+ * while a sync runs.
  */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun NotePane(model: AppModel, view: Boolean, onView: (Boolean) -> Unit, details: Boolean, onDetails: () -> Unit, onLink: (String) -> Unit) {
+fun NotePane(model: AppModel, view: Boolean, onView: (Boolean) -> Unit, onLink: (String) -> Unit) {
     val skin = LocalSkin.current
     val c = skin.colors
     val item = model.selected
@@ -90,34 +85,34 @@ fun NotePane(model: AppModel, view: Boolean, onView: (Boolean) -> Unit, details:
             Label("Select a note", TextRole.Body, c.faint)
             return@Column
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
-            Spacer(Modifier.weight(1f))
-            Switch(listOf("View", "Edit"), if (view) 0 else 1, "note-mode") { onView(it == 0) }
-            ActionLink(if (details) "Hide details" else "Details", "note-details", onDetails)
+        TextEditor(
+            model, item, true, view = view, onEditRequest = { onView(false) }, onLink = onLink,
+            header = { saving ->
+                NoteStrip(model, item, saving)
+                Notices(model)
+            },
+            titleEnd = { Switch(listOf("View", "Edit"), if (view) 0 else 1, "note-mode") { onView(it == 0) } },
+        )
+    }
+}
+
+/** The pane's notices: a parent whose subtasks are all done, and the last edit's note. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun Notices(model: AppModel) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    model.parentOffer?.let { parent ->
+        FlowRow(verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp), horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
+            Box(Modifier.testTag("parent-offer")) { Label("All subtasks of \"${parent.title}\" are done. Mark it done too?", TextRole.Detail, c.secondary) }
+            ActionButton("Mark done", "parent-done", model.editable) { model.markParentDone(parent.id) }
+            ActionButton("Leave open", "parent-leave") { model.leaveParentOpen() }
         }
-        ScrollPane(Modifier.weight(1f), contentModifier = Modifier.padding(top = skin.metrics.mDp), verticalArrangement = Arrangement.spacedBy(skin.metrics.lDp)) {
-            model.parentOffer?.let { parent ->
-                FlowRow(verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp), horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
-                    Box(Modifier.testTag("parent-offer")) { Label("All subtasks of \"${parent.title}\" are done. Mark it done too?", TextRole.Detail, c.secondary) }
-                    ActionButton("Mark done", "parent-done", model.editable) { model.markParentDone(parent.id) }
-                    ActionButton("Leave open", "parent-leave") { model.leaveParentOpen() }
-                }
-            }
-            model.editNotice?.let { notice ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
-                    Box(Modifier.testTag("edit-notice")) { Label(notice, TextRole.Detail, c.secondary) }
-                    ActionButton("OK", "notice-ok") { model.dismissNotice() }
-                }
-            }
-            TextEditor(model, item, true, showTitle = true, bodyLabel = "", view = view, onEditRequest = { onView(false) }, onLink = onLink)
-            if (details) {
-                if (item.has(Role.EVENT)) ActionButton("Edit event\u2026", "edit-event", model.editable) { model.openEventWindow(item.id) }
-                if (item.has(Role.TASK)) ActionButton("Edit task\u2026", "edit-task", model.editable) { model.openWindow(item.id, WindowKind.Task) }
-                if (item.has(Role.CONTACT)) ActionButton("Edit contact\u2026", "edit-contact", model.editable) { model.openWindow(item.id, WindowKind.Contact) }
-                OrganiseFields(model, item, true)
-                LinksPanel(model, item, true)
-                DetailsPanel(model, item, true)
-            }
+    }
+    model.editNotice?.let { notice ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
+            Box(Modifier.testTag("edit-notice")) { Label(notice, TextRole.Detail, c.secondary) }
+            ActionButton("OK", "notice-ok") { model.dismissNotice() }
         }
     }
 }

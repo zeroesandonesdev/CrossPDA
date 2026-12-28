@@ -12,9 +12,19 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import org.crosspda.hub.desktop.ui.components.contrastRatio
+import org.crosspda.hub.desktop.ui.skin.DarkSkin
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeDarkSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.skin.Skin
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -404,5 +414,234 @@ class NotesTest {
         onNodeWithTag("note-view-check-1").performMouseInput { doubleClick() }
         settle(model)
         onNodeWithTag("note-mode-0").assertIsSelected()
+    }
+
+    // 15.9 (design D9, mock-up views e and l): the info strip over the note, the body filling the rest.
+
+    private val STYLES = listOf(LightSkin, NativeLightSkin)
+
+    private fun ComposeUiTest.showIn(model: AppModel, skin: Skin) {
+        val opts = AppOptions(null).also { closing += it }
+        setContent { HubTheme(skin = skin) { HubApp(model, options = opts) {} } }
+        settle(model)
+        click(model, "section-Notes")
+    }
+
+    private fun ComposeUiTest.height(tag: String): Dp = onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.bottom - it.top }
+
+    @Test
+    fun theBodyFillsTheHeightUnderTheStrip() {
+        for (skin in STYLES) runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            val model = model()
+            showIn(model, skin)
+            click(model, "row-Fence posts")
+            // The strip is above the title, the body under it takes the rest.
+            assertTrue(onNodeWithTag("notebook-picker").getUnclippedBoundsInRoot().bottom < onNodeWithTag("title").getUnclippedBoundsInRoot().top, skin.name)
+            assertTrue(height("body") > 500.dp, "${skin.name}: body ${height("body")}")
+            click(model, "note-mode-0")
+            assertTrue(height("note-view-pane") > 500.dp, "${skin.name}: view ${height("note-view-pane")}")
+            onNodeWithTag("note-details").assertDoesNotExist() // the Details button went from Notes
+            // Ctrl+D (Details pane) no longer changes Notes.
+            onNodeWithTag("item-list").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
+            settle(model)
+            onNodeWithTag("notebook-picker").assertIsDisplayed()
+            assertTrue(height("note-view-pane") > 500.dp, skin.name)
+            onNodeWithTag("note-stamps").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun aTagFromTheFlyoutAndItsMarkSaveAtOnce() {
+        for (skin in STYLES) runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            val model = model()
+            showIn(model, skin)
+            click(model, "row-Fence posts")
+            val fence = id("Fence posts")
+            fun tags() = store.tagsOf(fence).map { store.tag(it)!!.name }.sorted()
+            click(model, "tag-add")
+            onNodeWithTag("tag-input").performTextInput("ga")
+            settle(model)
+            onNodeWithTag("hint-garden").assertDoesNotExist() // it has that tag already
+            onNodeWithTag("tag-input").performTextReplacement("posts")
+            onNodeWithTag("tag-input").performKeyInput { pressKey(Key.Enter) }
+            settle(model)
+            assertEquals(listOf("garden", "posts"), tags(), skin.name) // no pause and no Save
+            onNodeWithTag("tag-popup").assertDoesNotExist()
+            click(model, "untag-posts")
+            assertEquals(listOf("garden"), tags(), skin.name)
+            // A name in use is offered as it is typed.
+            click(model, "row-Kitchen fixes")
+            click(model, "tag-add")
+            onNodeWithTag("tag-input").performTextInput("gar")
+            settle(model)
+            click(model, "hint-garden")
+            assertEquals(listOf("garden"), store.tagsOf(id("Kitchen fixes")).map { store.tag(it)!!.name })
+        }
+    }
+
+    @Test
+    fun plusLinkNewTaskMakesAndLinksIt() {
+        for (skin in STYLES) runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            val model = model()
+            showIn(model, skin)
+            click(model, "row-Kitchen fixes")
+            val kitchen = id("Kitchen fixes")
+            click(model, "link-add")
+            click(model, "link-new-Task")
+            onNodeWithTag("link-new-title").performTextInput("Buy a washer")
+            onNodeWithTag("link-new-title").performKeyInput { pressKey(Key.Enter) }
+            settle(model)
+            val washer = id("Buy a washer")
+            assertTrue(store.item(washer)!!.has(Role.TASK), skin.name)
+            assertTrue(washer in attachedTo(store, kitchen), skin.name)
+            assertEquals(washer, model.selected?.id) // opened, as the device's Link, New
+            model.closeWindow()
+            settle(model)
+        }
+    }
+
+    @Test
+    fun aLinkChipOpensItsItem() {
+        for (skin in STYLES) runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            val model = model()
+            showIn(model, skin)
+            click(model, "row-Fence posts")
+            click(model, "linked-Order gravel")
+            assertEquals(id("Order gravel"), model.selected?.id, skin.name)
+            assertEquals(Section.Tasks, model.section, skin.name)
+            model.closeWindow()
+            settle(model)
+        }
+    }
+
+    @Test
+    fun moveUpAndCopyAreInMore() {
+        for (skin in STYLES) runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            val model = model()
+            assertTrue(store.createItem(Item(title = "Gate", roles = Role.NOTE, notebook = nb("Fence"))))
+            model.reload()
+            showIn(model, skin)
+            click(model, "notebook-Fence")
+            assertEquals(listOf("Fence posts", "Gate"), model.rows.map { it.title })
+            click(model, "row-Gate")
+            click(model, "note-more")
+            click(model, "note-up")
+            assertEquals(listOf("Gate", "Fence posts"), model.rows.map { it.title }, skin.name)
+            // While a sync runs the rows that edit are greyed, Copy isn't.
+            model.syncRunning = true
+            settle(model)
+            click(model, "note-more")
+            onNodeWithTag("note-up").assertIsNotEnabled()
+            onNodeWithTag("note-down").assertIsNotEnabled()
+            onNodeWithTag("note-up").performClick()
+            settle(model)
+            assertEquals(listOf("Gate", "Fence posts"), model.rows.map { it.title }, skin.name)
+            onNodeWithTag("note-more").performClick() // closes the menu
+            settle(model)
+            model.syncRunning = false
+            settle(model)
+            click(model, "note-more")
+            click(model, "copy")
+            onNodeWithTag("copied").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun theStripIsGreyedWhileASyncRuns() {
+        for (skin in STYLES) runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            val model = model()
+            showIn(model, skin)
+            click(model, "row-Fence posts")
+            model.syncRunning = true
+            settle(model)
+            for (tag in listOf("notebook-picker", "tag-add", "link-add", "private", "untag-garden", "link-remove-Order gravel")) {
+                onNodeWithTag(tag).assertIsNotEnabled()
+            }
+            // Reading isn't editing (15.9 review): Copy works, and a link chip still opens its item.
+            click(model, "note-more")
+            onNodeWithTag("edit-event").assertDoesNotExist()
+            click(model, "copy")
+            onNodeWithTag("copied").assertIsDisplayed()
+            click(model, "linked-Order gravel")
+            assertEquals(id("Order gravel"), model.selected?.id, skin.name)
+            model.closeWindow()
+            model.syncRunning = false
+            settle(model)
+        }
+    }
+
+    @Test
+    fun chipsWrapAndSayHowManyMoreAfterTwoLines() {
+        for (skin in STYLES) runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            val model = model()
+            val fence = id("Fence posts")
+            val names = (1..14).map { "tag-number-$it" }
+            for (n in names) assertTrue(store.tagItem(fence, n))
+            model.reload()
+            showIn(model, skin)
+            click(model, "row-Fence posts")
+            onNodeWithTag("strip-more").assertIsDisplayed()
+            val shown = names.count { onAllNodes(androidx.compose.ui.test.hasTestTag("tag-$it")).fetchSemanticsNodes().isNotEmpty() }
+            assertTrue(shown in 1 until names.size, "${skin.name}: $shown shown")
+            // Two lines at most: the strip ends above the dates line, which is above the title.
+            val top = onNodeWithTag("notebook-picker").getUnclippedBoundsInRoot().top
+            val stamps = onNodeWithTag("note-stamps").getUnclippedBoundsInRoot().top
+            assertTrue(stamps - top < 100.dp, "${skin.name}: strip ${stamps - top}")
+            onNodeWithTag("tag-add").assertIsDisplayed()
+            onNodeWithTag("link-add").assertIsDisplayed()
+            click(model, "strip-more")
+            onNodeWithTag("strip-more").assertDoesNotExist()
+            for (n in names) onNodeWithTag("tag-$n").assertExists()
+        }
+    }
+
+    @Test
+    fun theStripsTextHasEnoughContrast() {
+        val problems = mutableListOf<String>()
+        for (skin in listOf(LightSkin, DarkSkin, NativeLightSkin, NativeDarkSkin)) {
+            val c = skin.colors
+            val pairs = mapOf(
+                "dates, Saving..., Copied" to contrastRatio(c.secondary, c.background),
+                "flyout hint" to contrastRatio(c.secondary, c.background),
+                "title and menu rows" to contrastRatio(c.text, c.background),
+            )
+            for ((what, r) in pairs) if (r < 4.5) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1"
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    // 15.9 review: the header scrolls past its share, so a long link search or many tags never squeeze the body away.
+    @Test
+    fun manyHitsOrTagsLeaveTheBodyItsHeight() {
+        for (skin in STYLES) runSkikoComposeUiTest(size = Size(1280f, 800f)) {
+            val model = model()
+            for (n in 1..30) assertTrue(store.createItem(Item(title = "Hit %02d".format(n), roles = Role.NOTE, notebook = nb("Inbox"))))
+            val fence = id("Fence posts")
+            for (n in 1..40) assertTrue(store.tagItem(fence, "many-tag-$n"))
+            model.reload()
+            showIn(model, skin)
+            click(model, "notebook-Fence") // the list is long otherwise
+            click(model, "row-Fence posts")
+            click(model, "link-add")
+            click(model, "link-existing")
+            onNodeWithTag("link-search").performTextInput("Hit")
+            settle(model)
+            assertEquals(30, model.linkHits.count { it.title.startsWith("Hit ") }, skin.name)
+            assertTrue(height("body") > 200.dp, "${skin.name}: body ${height("body")}")
+            // The hits scroll in their own pane, inside the header's.
+            onNodeWithTag("link-hits").performScrollTo()
+            onNodeWithTag("hit-Hit 30").performScrollTo()
+            onNodeWithTag("hit-Hit 30").assertIsDisplayed()
+            click(model, "hit-Hit 30")
+            assertTrue(id("Hit 30") in attachedTo(store, fence), skin.name)
+            onNodeWithTag("link-search-panel").assertDoesNotExist() // linking closes the search
+            click(model, "strip-more")
+            assertTrue(height("body") > 200.dp, "${skin.name}: body ${height("body")} with every tag shown")
+            onNodeWithTag("strip-chips").performScrollTo()
+            onNodeWithTag("tag-many-tag-40").performScrollTo()
+            onNodeWithTag("tag-many-tag-40").assertIsDisplayed()
+            click(model, "untag-many-tag-40")
+            assertFalse(store.tagsOf(fence).any { store.tag(it)!!.name == "many-tag-40" }, skin.name)
+        }
     }
 }

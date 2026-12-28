@@ -142,6 +142,8 @@ fun TextBox(
     placeholder: String = "", enabled: Boolean = true, singleLine: Boolean = true, minHeight: Dp = 0.dp,
     role: TextRole = TextRole.Detail, framed: Boolean = true, classicPadding: Dp = 0.dp,
     visualTransformation: VisualTransformation = VisualTransformation.None, fieldModifier: Modifier = Modifier,
+    /** Fills the height [modifier] gives (the Notes body): the text scrolls inside it. */
+    fillHeight: Boolean = false,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -158,6 +160,7 @@ fun TextBox(
             visualTransformation = visualTransformation, interactionSource = source,
             // The field itself is tall, so a click anywhere in the box puts the cursor in it.
             modifier = Modifier.fillMaxWidth().heightIn(min = (minHeight - classicPadding * 2).coerceAtLeast(0.dp))
+                .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
                 .then(fieldModifier).testTag(tag),
         )
     }

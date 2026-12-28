@@ -16,6 +16,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.rightClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
@@ -109,7 +110,7 @@ class DetailsTest {
         waitForIdle()
     }
 
-    private fun ComposeUiTest.node(tag: String): SemanticsNodeInteraction = onNodeWithTag(tag).performScrollTo()
+    private fun ComposeUiTest.node(tag: String): SemanticsNodeInteraction = onNodeWithTag(tag).also { n -> runCatching { n.performScrollTo() } }
 
     private fun ComposeUiTest.click(model: AppModel, tag: String) {
         node(tag).performClick()
@@ -184,6 +185,7 @@ class DetailsTest {
         val model = AppModel(hub.store, Any(), hub.sync, today = { 20261224 }, nowMs = { hub.clock.now }).also { models += it }
         show(model)
         open(model, Section.Notes, "Shed quote")
+        click(model, "link-add") // 15.9: the strip's "+ Link" menu
         click(model, "link-new-Task")
         node("link-new-title").performTextInput("Sign the shed quote")
         click(model, "link-new-ok")
@@ -406,6 +408,7 @@ class DetailsTest {
         setContent { CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubTheme { HubApp(model) {} } } }
         settle(model)
         open(model, Section.Notes, "Fence posts")
+        click(model, "note-more") // 15.9: Copy is in the strip's More menu
         click(model, "copy")
         assertEquals("Fence posts\n\nNeed 12 posts.\nTreated, 2.4 m.", copied)
     }
@@ -416,6 +419,7 @@ class DetailsTest {
         show(model)
         open(model, Section.Notes, "Fence posts")
         click(model, "notebook-picker")
+        click(model, "pick-new") // 15.9: New notebook... at the end of the dropdown
         node("move-new-notebook").performTextInput("Shed")
         click(model, "move-new-ok")
         val shed = notebookNamed(store, "Shed")
@@ -423,6 +427,7 @@ class DetailsTest {
         assertEquals(shed, store.item(id("Fence posts"))!!.notebook)
         // A name that exists (case ignored) is that notebook, not a second one.
         click(model, "notebook-picker")
+        click(model, "pick-new") // 15.9: New notebook... at the end of the dropdown
         node("move-new-notebook").performTextInput("garden")
         click(model, "move-new-ok")
         assertEquals(notebookNamed(store, "Garden"), store.item(id("Fence posts"))!!.notebook)
@@ -437,6 +442,7 @@ class DetailsTest {
         val fence = id("Fence posts")
         val was = store.item(fence)!!.notebook
         click(model, "notebook-picker")
+        click(model, "pick-new") // 15.9: New notebook... at the end of the dropdown
         node("move-new-notebook").performTextInput("Shed")
         files.failAt = files.appends + 1 // the notebook is written, the moved note is not
         click(model, "move-new-ok")
@@ -573,6 +579,7 @@ class DetailsTest {
         show(model)
         open(model, Section.Notes, "Fence posts")
         val fence = id("Fence posts")
+        click(model, "link-add") // 15.9: the strip's "+ Link" menu
         click(model, "link-new-Task")
         node("link-new-title").performTextInput("Call the supplier")
         click(model, "link-new-ok")
@@ -595,6 +602,7 @@ class DetailsTest {
         val model = basicModel()
         show(model)
         open(model, Section.Notes, "Fence posts")
+        click(model, "link-add") // 15.9: the strip's "+ Link" menu
         click(model, "link-new-Task")
         node("link-new-title").performTextInput("Call the supplier")
         files.failAt = files.appends + 1 // the task is written, its link is not
@@ -620,6 +628,7 @@ class DetailsTest {
         val model = basicModel()
         show(model)
         open(model, Section.Notes, "Fence posts")
+        click(model, "link-add") // 15.9: the strip's "+ Link" menu
         click(model, "link-new-Task")
         node("link-new-title").performTextInput("Call the supplier")
         // A session holds the store (HubSync.begin/end are internal to the shared module).
@@ -700,6 +709,7 @@ class DetailsTest {
         val before = store.item(id("Fence posts"))!!.changed
         clock.now += 1000
         click(model, "notebook-picker")
+        click(model, "pick-new") // 15.9: New notebook... at the end of the dropdown
         node("move-new-notebook").performTextInput("fence")
         val appends = files.appends
         click(model, "move-new-ok")
@@ -714,6 +724,7 @@ class DetailsTest {
         val model = basicModel()
         show(model)
         open(model, Section.Notes, "Fence posts")
+        click(model, "link-add") // 15.9: the strip's "+ Link" menu
         click(model, "link-new-Event")
         node("link-new-title").performTextInput("Meet Sam")
         node("link-new-start").performTextReplacement("15:45")
@@ -774,7 +785,11 @@ class DetailsTest {
         val fence = id("Fence posts")
         val path = id("Measure the path")
         assertTrue(attached(fence, gravel))
-        click(model, "link-change-Order gravel")
+        // 15.9: Edit link is on the link chip's right-click menu.
+        node("linked-Order gravel").performMouseInput { rightClick() }
+        settle(model)
+        onNodeWithText("Edit link\u2026").performClick()
+        settle(model)
         // Edit link opens on the linked item's tab (Tasks).
         assertTrue(model.linkHits.any { it.title == "Measure the path" })
         click(model, "hit-Measure the path")
@@ -783,7 +798,7 @@ class DetailsTest {
         click(model, "link-remove-Measure the path")
         assertFalse(attached(fence, path))
         assertNotNull(store.item(path)) // both items kept
-        node("link-existing").assertIsDisplayed()
+        node("link-add").assertIsDisplayed()
     }
 
     @Test

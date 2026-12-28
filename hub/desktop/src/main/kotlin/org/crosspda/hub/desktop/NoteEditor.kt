@@ -7,12 +7,19 @@ import org.crosspda.hub.desktop.ui.components.MarkdownView
 import org.crosspda.hub.desktop.ui.components.toggleCheckbox
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
-import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import org.crosspda.hub.desktop.ui.components.ScrollPane
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -28,9 +35,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -52,7 +56,7 @@ const val SAVE_DELAY_MS = 1500L
  */
 @Composable
 fun TextEditor(
-    model: AppModel, item: Item, canEdit: Boolean = true, showTitle: Boolean = true, bodyLabel: String = "",
+    model: AppModel, item: Item, canEdit: Boolean = true,
     /** Non-zero: [item] is a series and the text is for only this date (saved to its changed copy). */
     occurrence: Int = 0,
     /**
@@ -65,6 +69,11 @@ fun TextEditor(
     onEditRequest: () -> Unit = {},
     /** A web link clicked in View. */
     onLink: (String) -> Unit = {},
+    /** Above the title: the Notes info strip, told whether typing is still being saved. */
+    header: @Composable ColumnScope.(saving: Boolean) -> Unit = {},
+    /** At the title's right (View | Edit). */
+    titleEnd: @Composable RowScope.() -> Unit = {},
+    modifier: Modifier = Modifier,
 ) = key(item.id) {
     val p = LocalSkin.current.colors
     val scope = rememberCoroutineScope()
@@ -104,41 +113,60 @@ fun TextEditor(
     LaunchedEffect(view) { if (view) save.value() }
 
     val editable = model.editable && canEdit
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (view) {
-            if (showTitle) Label(d.title.text.ifEmpty { "(untitled)" }, TextRole.EditorTitle, if (d.title.text.isEmpty()) p.faint else p.text, tag = "view-title")
-            MarkdownView(
-                d.body.text, "note-view",
-                onToggle = if (!editable) null else { at ->
-                    d.body = TextFieldValue(toggleCheckbox(d.body.text, at))
-                    save.value()
-                },
-                onDoubleClick = onEditRequest,
-                onLink = onLink,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 240.dp).padding(8.dp),
+    val saving = dirty || d.sentTitles.isNotEmpty() || d.sentBodies.isNotEmpty()
+    // The body takes the height the strip, the title and the Markdown buttons leave, and scrolls by itself.
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // The header (strip, notices, link search) takes at most this share of the height and scrolls past it, so the body keeps the rest.
+        val headerMax = maxHeight * HEADER_SHARE
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScrollPane(Modifier.fillMaxWidth().heightIn(max = headerMax).testTag("note-header"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                header(saving)
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) {
+                    if (view) {
+                        Label(d.title.text.ifEmpty { "(untitled)" }, TextRole.EditorTitle, if (d.title.text.isEmpty()) p.faint else p.text, tag = "view-title")
+                    } else {
+                        TextBox(
+                            d.title, { d.title = it }, "title", Modifier.fillMaxWidth(), placeholder = "Title", enabled = editable,
+                            role = TextRole.EditorTitle, framed = false, fieldModifier = Modifier.onFocusChanged { if (!it.isFocused) save.value() },
+                        )
+                    }
+                }
+                titleEnd()
+            }
+            if (view) {
+                ScrollPane(Modifier.weight(1f).fillMaxWidth().testTag("note-view-pane")) {
+                    MarkdownView(
+                        d.body.text, "note-view",
+                        onToggle = if (!editable) null else { at ->
+                            d.body = TextFieldValue(toggleCheckbox(d.body.text, at))
+                            save.value()
+                        },
+                        onDoubleClick = onEditRequest,
+                        onLink = onLink,
+                        modifier = Modifier.fillMaxWidth().padding(8.dp),
+                    )
+                }
+                return@Column
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ToolButton("Bold", "tool-bold", editable) { d.body = toggleBold(d.body) }
+                ToolButton("Heading", "tool-heading", editable) { d.body = toggleLinePrefix(d.body, "# ") }
+                ToolButton("List", "tool-list", editable) { d.body = toggleLinePrefix(d.body, "- ") }
+                ToolButton("Checkbox", "tool-checkbox", editable) { d.body = toggleLinePrefix(d.body, "- [ ] ") }
+            }
+            TextBox(
+                d.body, { d.body = it }, "body", Modifier.fillMaxWidth().weight(1f), enabled = editable, singleLine = false,
+                role = TextRole.Editor, classicPadding = 8.dp, visualTransformation = MarkdownStyle(p.link, p.faint),
+                fieldModifier = Modifier.onFocusChanged { if (!it.isFocused) save.value() }, fillHeight = true,
             )
-            if (dirty || d.sentTitles.isNotEmpty() || d.sentBodies.isNotEmpty()) Label("Saving…", TextRole.Caption, p.faint)
-            return@Column
         }
-        if (showTitle) TextBox(
-            d.title, { d.title = it }, "title", Modifier.fillMaxWidth(), placeholder = "Title", enabled = editable,
-            role = TextRole.EditorTitle, framed = false, fieldModifier = Modifier.onFocusChanged { if (!it.isFocused) save.value() },
-        )
-        if (bodyLabel.isNotEmpty()) Label(bodyLabel, TextRole.Detail, p.secondary)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            ToolButton("Bold", "tool-bold", editable) { d.body = toggleBold(d.body) }
-            ToolButton("Heading", "tool-heading", editable) { d.body = toggleLinePrefix(d.body, "# ") }
-            ToolButton("List", "tool-list", editable) { d.body = toggleLinePrefix(d.body, "- ") }
-            ToolButton("Checkbox", "tool-checkbox", editable) { d.body = toggleLinePrefix(d.body, "- [ ] ") }
-        }
-        TextBox(
-            d.body, { d.body = it }, "body", Modifier.fillMaxWidth(), enabled = editable, singleLine = false,
-            minHeight = 240.dp, role = TextRole.Editor, classicPadding = 8.dp, visualTransformation = MarkdownStyle(p.link, p.faint),
-            fieldModifier = Modifier.onFocusChanged { if (!it.isFocused) save.value() },
-        )
-        if (dirty || d.sentTitles.isNotEmpty() || d.sentBodies.isNotEmpty()) Label("Saving…", TextRole.Caption, p.faint)
     }
 }
+
+/** The most of the editor's height its header (the Notes strip) takes before it scrolls. */
+private const val HEADER_SHARE = 0.5f
 
 /**
  * The editor's text and what it knows of the store's: [confirmedTitle] /

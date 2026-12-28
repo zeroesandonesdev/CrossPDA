@@ -275,7 +275,7 @@ fun HubApp(
                     Panels.TASK_NOTEBOOKS -> TaskNotebooks(model)
                     Panels.NOTEBOOKS -> NotebookColumn(model, opts, notebookDrop)
                     Panels.NOTE_LIST -> NoteList(model, notebookDrop, filters) { noteView = false }
-                    Panels.NOTE -> NotePane(model, noteView, { noteView = it }, opts.settings.detailsPanes, actions::toggleDetails, links::open)
+                    Panels.NOTE -> NotePane(model, noteView, { noteView = it }, links::open)
                     Panels.CALENDAR -> CalendarScreen(model)
                     Panels.CALENDAR_SIDE -> CalendarSide(model)
                     // The Sync page, with Backup and Restore below it (design D12).
@@ -754,7 +754,8 @@ private class FrameActions(
             // Also while typing in the note: Ctrl+E is View | Edit there.
             section == Section.Notes && ctrl && e.key == Key.E -> if (model.selected != null) toggleNoteView() else return false
             typing -> return false
-            ctrl && e.key == Key.D -> toggleDetails()
+            // Only Tasks and Contacts have a details pane (Notes has its strip, 15.9).
+            ctrl && e.key == Key.D -> if (section in DETAILS_SECTIONS) toggleDetails() else return false
             e.isAltPressed && e.key == Key.DirectionLeft -> step(-1)
             e.isAltPressed && e.key == Key.DirectionRight -> step(1)
             hosted && hasSelection && e.key == Key.Delete -> delete()
@@ -800,7 +801,10 @@ private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: 
                 MenuEntry("week", "Week", action = { model.show(Section.Calendar); model.showCalendar(view = CalendarView.Week) }),
                 MenuEntry("month", "Month", action = { model.show(Section.Calendar); model.showCalendar(view = CalendarView.Month) }),
                 MenuEntry("year", "Year", action = { model.show(Section.Calendar); model.showCalendar(view = CalendarView.Year) }),
-                MenuEntry("details", "Details pane", "Ctrl+D", checked = opts.settings.detailsPanes, separatorBefore = true, action = a::toggleDetails),
+                MenuEntry(
+                    "details", "Details pane", "Ctrl+D", enabled = model.section in DETAILS_SECTIONS, reason = "Tasks and Contacts only",
+                    checked = opts.settings.detailsPanes, separatorBefore = true, action = a::toggleDetails,
+                ),
                 MenuEntry(
                     "private", if (model.privateShown) "Hide private" else "Show private",
                     enabled = model.pinSet, reason = "Set a PIN first", action = a::togglePrivate,
@@ -953,3 +957,5 @@ private fun Line(text: String, selected: Boolean, bold: Boolean = false, indent:
     }
 }
 
+/** The screens with a details pane, which View > Details pane and Ctrl+D show and hide. */
+private val DETAILS_SECTIONS = setOf(Section.Tasks, Section.Contacts)

@@ -110,7 +110,7 @@ private fun GeneralPage(
     Label("Skins are folders in the store folder's skins folder.", TextRole.Small, c.faint)
 
     Label("Details panes", TextRole.Body, bold = true)
-    CheckLine("Show the details pane beside lists", s.detailsPanes, "options-details") { change(s.copy(detailsPanes = it)) }
+    CheckLine("Show the details pane beside the Tasks and Contacts lists", s.detailsPanes, "options-details") { change(s.copy(detailsPanes = it)) }
 }
 
 @Composable

@@ -205,6 +205,8 @@ class EditingTest {
         assertEquals(listOf("Fence posts", "Gate hinges"), model.rows.map { it.title })
 
         // Move up puts it before "Fence posts" in the notebook's order.
+        onNodeWithTag("note-more").performClick() // 15.9: Move up is in the strip's More menu
+        settle(model)
         onNodeWithTag("note-up").performClick()
         settle(model)
         assertEquals(listOf("Gate hinges", "Fence posts"), model.rows.map { it.title })
@@ -262,10 +264,15 @@ class EditingTest {
         settle(model)
         open(model, Section.Notes, "Fence posts")
         val note = id("Fence posts")
+        onNodeWithTag("tag-add").performClick() // 15.9: "+ Tag" opens the box
+        settle(model)
         onNodeWithTag("tag-input").performTextInput("fencing")
         onNodeWithTag("tag-input").performKeyInput { pressKey(Key.Enter) }
         settle(model)
         assertEquals(setOf("garden", "fencing"), store.tagsOf(note).map { store.tag(it)!!.name }.toSet())
+        // In this narrow pane the strip's two lines are full: "+n more" shows the rest.
+        onNodeWithTag("strip-more").performClick()
+        settle(model)
         onNodeWithTag("untag-garden").performClick()
         settle(model)
         assertEquals(listOf("fencing"), store.tagsOf(note).map { store.tag(it)!!.name })
@@ -589,6 +596,8 @@ class EditingTest {
         settle(model)
         assertEquals(listOf("Apples", "Bees"), model.rows.map { it.title })
         onNodeWithTag("row-Bees").performClick()
+        settle(model)
+        onNodeWithTag("note-more").performClick() // 15.9: Move up is in the strip's More menu
         settle(model)
         onNodeWithTag("note-up").performClick()
         settle(model)

@@ -208,6 +208,8 @@ fun Chip(
     removeTag: String? = null,
     /** A toggle chip that is on shows a tick before its label, so colour is not the only sign. */
     tick: Boolean = false,
+    /** Whether the remove mark works, when the chip itself does ([enabled]): a link opens while it can't be removed. */
+    removeEnabled: Boolean = enabled,
     onClick: (() -> Unit)? = null,
 ) {
     val skin = LocalSkin.current
@@ -267,11 +269,11 @@ fun Chip(
         Label(label, TextRole.Detail, text, bold = bold, maxLines = 1)
         if (onRemove != null) {
             Box(
-                Modifier.size(20.dp).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onRemove)
+                Modifier.size(20.dp).clip(shape).clickable(enabled = removeEnabled, role = Role.Button, onClick = onRemove)
                     .semantics { contentDescription = "Remove $label" }.testTag(removeTag ?: "$tag-remove"),
                 contentAlignment = Alignment.Center,
             ) {
-                Label("\u2715", TextRole.Caption, if (enabled) c.secondary else c.faint)
+                Label("\u2715", TextRole.Caption, if (removeEnabled) c.secondary else c.faint)
             }
         }
     }
@@ -402,7 +404,7 @@ private object WholeWindow : PopupPositionProvider {
  * further, so it never also presses what is under it (as the menus, 14.5).
  */
 @Composable
-private fun BoxScope.FieldPopup(tag: String, onClose: () -> Unit, onKey: (KeyEvent) -> Boolean = { false }, content: @Composable ColumnScope.() -> Unit) {
+internal fun BoxScope.FieldPopup(tag: String, onClose: () -> Unit, onKey: (KeyEvent) -> Boolean = { false }, content: @Composable ColumnScope.() -> Unit) {
     val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
     // The box's place in the window, measured where the popup is called.
     var anchor by remember { mutableStateOf(IntRect.Zero) }
@@ -555,7 +557,7 @@ fun DropDown(
 @Composable
 private fun BoxScope.ListPopup(
     tag: String, items: List<String>, chosen: Int, itemTag: (Int) -> String, indents: List<Int>, minList: Dp,
-    onPick: (Int) -> Unit, onClose: () -> Unit,
+    onPick: (Int) -> Unit, onClose: () -> Unit, rowEnabled: (Int) -> Boolean = { true },
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -569,7 +571,7 @@ private fun BoxScope.ListPopup(
                 Key.DirectionUp -> { highlight = (highlight - 1).coerceAtLeast(0); true }
                 Key.MoveHome -> { highlight = 0; true }
                 Key.MoveEnd -> { highlight = items.size - 1; true }
-                Key.Enter, Key.NumPadEnter, Key.Spacebar -> { onPick(highlight); true }
+                Key.Enter, Key.NumPadEnter, Key.Spacebar -> { if (rowEnabled(highlight)) onPick(highlight); true }
                 Key.Tab -> { onClose(); true }
                 else -> false
             }
@@ -585,7 +587,7 @@ private fun BoxScope.ListPopup(
             for ((i, item) in items.withIndex()) {
                 val isChosen = i == chosen
                 Row(
-                    menuItem(enabled = true, highlighted = i == highlight, keyboard = true) { onPick(i) }
+                    menuItem(enabled = rowEnabled(i), highlighted = i == highlight, keyboard = true) { onPick(i) }
                         .bringIntoViewRequester(reveal[i])
                         .onPointerEvent(PointerEventType.Enter) { highlight = i }
                         // One choice of several: a radio button to screen readers (Compose has no list-option role); a menu's rows are buttons.
@@ -596,7 +598,7 @@ private fun BoxScope.ListPopup(
                     // The chosen row: a short accent bar at its start, as WinUI's lists.
                     Box(Modifier.width(3.dp).height(16.dp).background(if (isChosen) c.accent else Color.Transparent, RoundedCornerShape(50)))
                     Spacer(Modifier.width(skin.metrics.mDp + (indents.getOrElse(i) { 0 } * 12).dp))
-                    Label(item, TextRole.Detail, c.text, bold = isChosen, maxLines = 1)
+                    Label(item, TextRole.Detail, if (rowEnabled(i)) c.text else c.faint, bold = isChosen, maxLines = 1)
                 }
             }
         }
@@ -606,10 +608,14 @@ private fun BoxScope.ListPopup(
 /**
  * A button tagged [tag] showing [label] and a chevron that opens a menu of
  * [items] (rows tagged [itemTags]) in the [DropDown] look; a row picked calls
- * [onPick]. Keys as the dropdown's.
+ * [onPick]. Keys as the dropdown's. A row [itemEnabled] says no to is
+ * greyed and can't be picked.
  */
 @Composable
-fun MenuButton(label: String, tag: String, items: List<String>, itemTags: List<String>, enabled: Boolean = true, onPick: (Int) -> Unit) {
+fun MenuButton(
+    label: String, tag: String, items: List<String>, itemTags: List<String>, enabled: Boolean = true,
+    itemEnabled: (Int) -> Boolean = { true }, onPick: (Int) -> Unit,
+) {
     val skin = LocalSkin.current
     val c = skin.colors
     var open by remember { mutableStateOf(false) }
@@ -643,7 +649,7 @@ fun MenuButton(label: String, tag: String, items: List<String>, itemTags: List<S
         }
         if (open) {
             val minList = with(LocalDensity.current) { buttonWidth.toDp() }
-            ListPopup("$tag-list", items, -1, { i -> itemTags.getOrElse(i) { "$tag-item-$i" } }, emptyList(), minList, { i -> open = false; onPick(i) }, { open = false })
+            ListPopup("$tag-list", items, -1, { i -> itemTags.getOrElse(i) { "$tag-item-$i" } }, emptyList(), minList, { i -> open = false; onPick(i) }, { open = false }, itemEnabled)
         }
     }
 }
