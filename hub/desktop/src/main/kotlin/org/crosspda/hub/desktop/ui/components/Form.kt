@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
@@ -117,31 +119,49 @@ const val DROPDOWN_MAX_HEIGHT = 320f
  * A group of [FieldRow]s headed [title], tagged [tag]: in Native a card
  * (the sidebar fill, a divider line, 8 dp corners, 12 dp inside), as Windows
  * Settings groups settings; in Classic a bold heading over a divider line.
+ * [actions] go at the right of the title (the Sync page's section buttons).
  */
 @Composable
-fun FieldGroup(title: String, tag: String? = null, content: @Composable ColumnScope.() -> Unit) {
+fun FieldGroup(
+    title: String, tag: String? = null, actions: (@Composable RowScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val skin = LocalSkin.current
     val c = skin.colors
     val gap = Arrangement.spacedBy(skin.metrics.mDp)
     val tagged = if (tag != null) Modifier.testTag(tag) else Modifier
+    val heading = @Composable {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+            Label(title, TextRole.Detail, c.text, bold = true, tag = tag?.let { "$it-title" }, modifier = Modifier.weight(1f))
+            actions?.invoke(this)
+        }
+    }
     if (skin.fluent) {
         val shape = RoundedCornerShape(skin.metrics.cornerLargeDp)
         Column(
             Modifier.fillMaxWidth().clip(shape).background(c.sidebar).border(1.dp, c.divider, shape).padding(12.dp).then(tagged),
             verticalArrangement = gap,
         ) {
-            Label(title, TextRole.Detail, c.text, bold = true, tag = tag?.let { "$it-title" })
+            heading()
             content()
         }
     } else {
         Column(Modifier.fillMaxWidth().then(tagged), verticalArrangement = gap) {
             Column {
-                Label(title, TextRole.Detail, c.text, bold = true, tag = tag?.let { "$it-title" })
+                heading()
                 Box(Modifier.padding(top = skin.metrics.xsDp).fillMaxWidth().height(1.dp).background(c.divider))
             }
             content()
         }
     }
+}
+
+/** What a [FieldGroup]'s content lies on: the card's fill in Native, the background in Classic. */
+@Composable
+fun fieldGroupFill(): Color {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    return if (skin.fluent) c.sidebar.compositeOver(c.background) else c.background
 }
 
 /**

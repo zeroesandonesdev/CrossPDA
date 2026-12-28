@@ -1,5 +1,9 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -85,4 +89,20 @@ fun ModalScrim(
         )
         content()
     }
+}
+
+/** A device's or a job's state as a small round mark in [color] (the text beside it says the state). */
+@Composable
+fun StatusDot(color: androidx.compose.ui.graphics.Color, tag: String? = null) {
+    val size = LocalSkin.current.metrics.mDp
+    Box(
+        Modifier.size(size).background(color, androidx.compose.foundation.shape.CircleShape)
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier),
+    )
+}
+
+/** A 1 dp line across, in the divider colour, between rows of a section. */
+@Composable
+fun RowRule() {
+    Box(Modifier.fillMaxWidth().height(1.dp).background(LocalSkin.current.colors.divider))
 }

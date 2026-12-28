@@ -161,6 +161,10 @@ fun HubApp(
     /** Opens a note's web link (tests put their own in). */
     browse: (java.net.URI) -> Unit = ::desktopBrowse,
     frame: CustomFrame? = null,
+    /** The Sync page's last section, under Backup (This computer, redesign 16.9). */
+    syncFoot: @Composable () -> Unit = {},
+    /** The Sync page's dialog, drawn on the window's dialog layer. */
+    syncDialog: PageDialog? = null,
     syncPage: @Composable () -> Unit,
 ) {
     val opts = options ?: remember { AppOptions(null) }
@@ -181,7 +185,7 @@ fun HubApp(
     val section = model.section
     // The keys go to the Agenda's timeline (arrows work at once) or the frame, when a screen
     // opens and when an overlay closes; never while an overlay is open.
-    val modal = overlay != null || model.itemWindow != null
+    val modal = overlay != null || model.itemWindow != null || syncDialog?.open == true
     // The screen's list (the Tasks, Contacts or Notes table), which gets the focus back when
     // a dialog closes, so its keys work at once.
     val listFocus = remember { FocusRequester() }
@@ -197,6 +201,8 @@ fun HubApp(
         if (closed) {
             // A frame first: a screen just switched to (a task opened from the Agenda) is laid out by then.
             withFrameNanos { }
+            // The Sync page's dialog puts the focus where its answer says (before the Sync log's table).
+            if (syncDialog?.refocus?.invoke() == true) return@LaunchedEffect
             if (runCatching { listFocus.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return@LaunchedEffect
         }
         runCatching { rootFocus.requestFocus() }
@@ -295,13 +301,14 @@ fun HubApp(
                     Panels.NOTE -> NotePane(model, noteView, { noteView = it }, links::open)
                     Panels.CALENDAR -> CalendarScreen(model)
                     Panels.CALENDAR_SIDE -> CalendarSide(model)
-                    // The Sync page, with Backup and Restore below it (design D12).
+                    // The Sync page, with Backup and Restore, then This computer, below it (design D12, D19).
                     Panels.SYNC -> ScrollPane(
-                        Modifier.fillMaxSize(), contentModifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        Modifier.fillMaxSize(), contentModifier = Modifier.padding(LocalSkin.current.metrics.xlDp),
+                        verticalArrangement = Arrangement.spacedBy(LocalSkin.current.metrics.xlDp),
                     ) {
                         syncPage()
                         BackupSection(model, files, enabled = overlay !is Overlay.Restore) { overlay = Overlay.Restore(it) }
+                        syncFoot()
                     }
                     Panels.TASKS -> TasksScreen(model, actions, filters) { overlay = Overlay.Category(it) }
                     Panels.CONTACTS -> ContactsScreen(model, filters)
@@ -337,6 +344,7 @@ fun HubApp(
             )
             null -> {}
         }
+        syncDialog?.content?.invoke()
         model.itemWindow?.let { at ->
             key(at.seq) {
                 when (at.kind) {
@@ -350,6 +358,13 @@ fun HubApp(
     }
     }
 }
+
+/**
+ * A page's dialog on the window's dialog layer (the Sync page's Remove
+ * question): [open] while shown, so the frame's keys wait as for the other
+ * dialogs; [refocus] puts the focus back once it closes (true if it did).
+ */
+class PageDialog(val open: Boolean, val refocus: () -> Boolean, val content: @Composable () -> Unit)
 
 /** The panels with text boxes. */
 private val TYPING_PANELS = setOf(Panels.NOTE, Panels.NOTEBOOKS, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE)

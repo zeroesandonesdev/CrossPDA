@@ -1,41 +1,22 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.panels.SyncFocus
+import org.crosspda.hub.desktop.ui.panels.SyncDialogs
+import androidx.compose.runtime.remember
+import org.crosspda.hub.desktop.ui.panels.SyncPanel
+import org.crosspda.hub.desktop.ui.panels.ThisComputerSection
 import org.crosspda.hub.desktop.ui.components.CustomFrame
 
-import org.crosspda.hub.desktop.ui.components.ActionButton
 import org.crosspda.hub.desktop.ui.skin.SkinController
 
-import org.crosspda.hub.desktop.ui.components.BusyBar
-import org.crosspda.hub.desktop.ui.components.Cell
-import org.crosspda.hub.desktop.ui.components.Label
-import org.crosspda.hub.desktop.ui.components.Table
-import org.crosspda.hub.desktop.ui.components.TableColumn
-import org.crosspda.hub.desktop.ui.skin.LocalSkin
-import org.crosspda.hub.desktop.ui.skin.TextRole
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import org.crosspda.hub.net.AutoSyncGo
 import org.crosspda.hub.net.CANCEL_CODES_DIFFER
 import org.crosspda.hub.net.CANCEL_TIMEOUT
@@ -67,9 +48,10 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-// The Sync page (hub-sync task 9.6): paired devices with their last sync,
-// pairing with the code, removing a pairing, and the "sync running" state.
-// Wording follows the device's Sync screens (STR_PIM_SYNC_*).
+// The Sync page's state (hub-sync task 9.6): paired devices with their last
+// sync, pairing with the code, removing a pairing, and the "sync running"
+// state; ui/panels/SyncPanel.kt draws it (redesign 16.9). Wording follows
+// the device's Sync screens (STR_PIM_SYNC_*).
 
 /** Where pairing stands, as the page shows it. */
 sealed class PairStage {
@@ -471,204 +453,10 @@ fun HubWindow(
         model.onSyncNow = { sync.syncNow() }
         onDispose { model.onSyncNow = {} }
     }
-    HubApp(model, files, options, skins, onFirewallNote, onExit, frame = frame) { SyncPage(sync, folder, model) }
-}
-
-/**
- * The Sync page (design D12): paired devices with their state, pairing, the
- * sync log and this computer's address. The window adds the Backup section
- * below and scrolls the page. [model] lists a log entry's conflict notes and
- * opens one; without it (tests) the log shows no notes.
- */
-@Composable
-fun SyncPage(sync: SyncController, folder: File, model: AppModel? = null) {
-    val p = LocalSkin.current.colors
-    // Asks the network interfaces off the UI thread.
-    val addresses by produceState<List<String>?>(null) {
-        value = withContext(Dispatchers.IO) { runCatching { localAddresses() }.getOrDefault(emptyList()) }
-    }
-    // Reads the pairings once composed: a read published during the first
-    // composition can be missed, and later equal reads wouldn't redraw.
-    LaunchedEffect(sync, sync.server) { sync.refresh() }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Label("Sync", TextRole.EditorTitle, bold = true)
-        Label(sync.status, TextRole.Detail, p.secondary)
-        if (sync.running) SyncProgress(sync)
-
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Label("Paired devices", TextRole.Heading)
-            Spacer(Modifier.weight(1f))
-            if (sync.stage == PairStage.Closed) ActionButton("Pair a device…", "pair-open", sync.server != null) { sync.openPairing() }
-        }
-        if (sync.devices.isEmpty()) Label("None yet. Use Pair a device.", TextRole.Detail, p.secondary, tag = "no-devices")
-        for (d in sync.devices) DeviceCard(sync, d)
-        if (sync.devices.isNotEmpty() && sync.waiting.isEmpty()) Label(SYNC_NOW_HINT, TextRole.Small, p.faint, tag = "sync-page-hint")
-        sync.removing?.let { r ->
-            Column(Modifier.border(1.dp, p.secondary).padding(10.dp).testTag("remove-confirm"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Label("Remove pairing with ${shownDeviceName(r.name)}?", bold = true)
-                Label("This device will need pairing again to sync.", TextRole.Detail)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ActionButton("Remove pairing", "remove-yes") { sync.confirmRemove() }
-                    ActionButton("Cancel", "remove-no") { sync.cancelRemove() }
-                }
-            }
-        }
-        if (sync.refused.isNotEmpty()) Label(sync.refused, TextRole.Detail, p.secondary, tag = "refused")
-
-        PairingPanel(sync)
-        if (sync.pairingNote.isNotEmpty()) Label(sync.pairingNote, tag = "pairing-note")
-
-        SyncLogSection(sync, model)
-
-        Label("This computer", TextRole.Heading)
-        val shown = addresses?.ifEmpty { listOf("no network address") }?.joinToString(", ") ?: "…"
-        Label("Address: $shown", tag = "addresses")
-        val (discovery, session, pairing) = sync.ports
-        Label("Ports: UDP $discovery (finding), TCP $session (sync), TCP $pairing (pairing)", TextRole.Detail, p.secondary)
-        Label("Store folder: ${folder.path}", TextRole.Detail, p.secondary)
-    }
-}
-
-/** While a session runs: who with, and that editing waits (hub-sync D12). */
-@Composable
-private fun SyncProgress(sync: SyncController) {
-    val p = LocalSkin.current.colors
-    val with = sync.devices.firstOrNull { it.id == sync.syncing }?.name?.let(::shownDeviceName)
-    Column(Modifier.fillMaxWidth().testTag("sync-progress"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Label(if (with != null) "Syncing with $with" else "Syncing", TextRole.Body, bold = true, tag = "sync-running")
-        // The session reports no counts while it runs, so the bar shows only that one is under way.
-        BusyBar(Modifier.fillMaxWidth())
-        Label("Editing waits until it ends.", TextRole.Small, p.secondary)
-    }
-}
-
-/** Heights of the log tables. */
-private const val LOG_HEIGHT_DP = 220
-private const val LOG_NOTES_HEIGHT_DP = 120
-
-@Composable
-private fun SyncLogSection(sync: SyncController, model: AppModel?) {
-    val p = LocalSkin.current.colors
-    // Keyed per entry, so a new entry (or the oldest dropping off) doesn't move the selection.
-    val keyed = sync.log
-    var picked by remember { mutableStateOf(emptySet<Long>()) }
-    val entry = keyed.firstOrNull { it.key in picked }?.entry
-    LaunchedEffect(model, entry) { model?.showLogNotes(entry?.conflictNotes?.takeIf { it.isNotEmpty() }) }
-    if (model != null) DisposableEffect(model) { onDispose { model.showLogNotes(null) } }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Label("Sync log", TextRole.Heading)
-        Spacer(Modifier.weight(1f))
-        Label("last $SYNC_LOG_MAX syncs", TextRole.Small, p.secondary)
-    }
-    sync.logNotice?.let { Label(it, TextRole.Detail, p.secondary, tag = "sync-log-notice") }
-    if (keyed.isEmpty()) {
-        Label("No syncs yet.", TextRole.Detail, p.secondary, tag = "sync-log-empty")
-        return
-    }
-    Table(
-        rows = keyed,
-        key = { it.key },
-        columns = listOf(
-            TableColumn("When", widthDp = 110f, sortable = false) { Cell(sync.shortTime(it.entry.atMs)) },
-            TableColumn("Device", weight = 1f, sortable = false) { Cell(shownDeviceName(it.entry.device)) },
-            TableColumn("Started by", widthDp = 90f, sortable = false) { Cell(it.entry.startedBy.label) },
-            TableColumn("Sent", widthDp = 50f, sortable = false) { Cell(it.entry.sent.toString()) },
-            TableColumn("Received", widthDp = 70f, sortable = false) { Cell(it.entry.received.toString()) },
-            TableColumn("Conflicts", widthDp = 70f, sortable = false) { Cell(it.entry.conflicts.toString()) },
-            TableColumn("Result", weight = 2f, sortable = false) { Cell(resultText(it.entry), if (it.entry.ok) null else p.today) },
-        ),
-        selection = picked,
-        onSelectionChange = { picked = it.take(1).toSet() },
-        tag = "sync-log",
-        modifier = Modifier.fillMaxWidth().height(LOG_HEIGHT_DP.dp).border(1.dp, p.divider),
-    )
-    if (entry != null && entry.conflicts > 0) LogNotes(entry, model)
-}
-
-/** "Done", with what else the sync did; or the error. */
-private fun resultText(e: SyncLogEntry): String = if (!e.ok) e.result else buildList {
-    add(e.result)
-    if (e.conflicts > 0) add(if (e.conflicts == 1) "1 conflict note" else "${e.conflicts} conflict notes")
-    if (e.restored > 0) add("${e.restored} restored")
-}.joinToString(" \u00b7 ")
-
-/** The chosen entry's conflict notes that still exist and aren't hidden as private; double-click opens one in Notes. */
-@Composable
-private fun LogNotes(entry: SyncLogEntry, model: AppModel?) {
-    val p = LocalSkin.current.colors
-    val notes = model?.logNotes.orEmpty().filter { it.id in entry.conflictNotes }
-    Label("Conflict notes from this sync", TextRole.Small, p.secondary)
-    if (entry.conflictNotes.size < entry.conflicts) {
-        Label("The log keeps the first ${entry.conflictNotes.size} of ${entry.conflicts}; all are in the Conflicts notebook.", TextRole.Small, p.secondary, tag = "log-notes-capped")
-    }
-    if (notes.isEmpty()) {
-        Label("None left to show: deleted, or private and hidden.", TextRole.Detail, p.secondary, tag = "log-notes-none")
-        return
-    }
-    var picked by remember(entry) { mutableStateOf(emptySet<RecordId>()) }
-    Table(
-        rows = notes,
-        key = { it.id },
-        columns = listOf(TableColumn<NoteRef>("Note", sortable = false) { Cell(it.title) }),
-        selection = picked,
-        onSelectionChange = { picked = it },
-        tag = "log-notes",
-        modifier = Modifier.fillMaxWidth().height(LOG_NOTES_HEIGHT_DP.dp).border(1.dp, p.divider),
-        onOpen = { model?.openItem(it.id) },
-    )
-}
-
-@Composable
-private fun DeviceCard(sync: SyncController, d: DeviceRow) {
-    val p = LocalSkin.current.colors
-    val state = sync.stateOf(d)
-    Row(
-        Modifier.fillMaxWidth().border(1.dp, p.divider).padding(10.dp).testTag("device-${d.name}"),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Label(shownDeviceName(d.name), bold = true)
-                Label(state.label, TextRole.Small, if (state == DeviceState.NotConnected) p.secondary else p.accent, bold = state != DeviceState.NotConnected, tag = "state-${d.name}")
-            }
-            Label(d.lastSyncMs?.let { "Last sync: ${sync.time(it)}" } ?: "Never synced", TextRole.Detail, tag = "last-sync-${d.name}")
-            d.outcome?.let { o ->
-                Label("${sync.time(o.atMs)}: ${o.text}", TextRole.Detail, tag = "outcome-${d.name}")
-                if (o.from.isNotEmpty()) Label("From ${o.from}", TextRole.Small, p.secondary)
-            }
-        }
-        ActionButton("Sync now", "sync-now-${d.name}", enabled = state == DeviceState.Waiting) { sync.syncNow(d.id) }
-        ActionButton("Remove pairing", "remove-${d.name}", sync.removing == null) { sync.askRemove(d) }
-    }
-}
-
-@Composable
-private fun PairingPanel(sync: SyncController) {
-    val p = LocalSkin.current.colors
-    when (val s = sync.stage) {
-        PairStage.Closed -> Label("To pair: press Pair a device…, then on the device choose Sync, Pair with a computer...", TextRole.Detail, p.secondary)
-        PairStage.Waiting -> {
-            Label("Waiting for the device. On the device choose Sync, Pair with a computer...", tag = "pair-waiting")
-            Label("If it finds no computer, choose Enter address... and type this computer's address shown below.", TextRole.Detail, p.secondary)
-            ActionButton("Stop pairing", "pair-stop") { sync.stopPairing() }
-        }
-        is PairStage.Code -> {
-            Label("Pairing with ${shownDeviceName(s.deviceName)}. Check the device shows this code:")
-            Label(s.code.chunked(3).joinToString(" "), TextRole.Display, bold = true, tag = "pair-code")
-            Label("Press Confirm only if both show the same number.", TextRole.Detail, p.secondary)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
-                ActionButton("Confirm", "pair-confirm") { sync.confirmCode() }
-                ActionButton("Codes differ", "pair-differ") { sync.codesDiffer() }
-                ActionButton("Cancel", "pair-cancel") { sync.cancelPairing() }
-                ActionButton("Stop pairing", "pair-stop") { sync.stopPairing() }
-            }
-        }
-        is PairStage.Confirming -> {
-            Label("Waiting for ${shownDeviceName(s.deviceName)}: press Match on the device.", tag = "pair-confirming")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionButton("Cancel", "pair-cancel") { sync.cancelPairing() }
-                ActionButton("Stop pairing", "pair-stop") { sync.stopPairing() }
-            }
-        }
-    }
+    val syncFocus = remember { SyncFocus() }
+    HubApp(
+        model, files, options, skins, onFirewallNote, onExit, frame = frame,
+        syncFoot = { ThisComputerSection(sync, folder) },
+        syncDialog = PageDialog(sync.removing != null, syncFocus::restore) { SyncDialogs(sync, syncFocus) },
+    ) { SyncPanel(sync, model, syncFocus) }
 }

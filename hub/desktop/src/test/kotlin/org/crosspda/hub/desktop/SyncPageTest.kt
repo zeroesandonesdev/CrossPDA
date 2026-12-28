@@ -1,5 +1,25 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.test.isRoot
+import org.crosspda.hub.desktop.ui.panels.SyncFocus
+import org.crosspda.hub.desktop.ui.panels.SyncDialogs
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.semantics.SemanticsActions
+import org.crosspda.hub.desktop.ui.components.accentFillFor
+import org.crosspda.hub.desktop.ui.components.legibleText
+import org.crosspda.hub.desktop.ui.skin.SkinStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.getBoundsInRoot
+import org.crosspda.hub.desktop.ui.panels.SyncPanel
 import org.crosspda.hub.desktop.ui.skin.HubTheme
 import org.crosspda.hub.desktop.ui.skin.LightSkin
 import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
@@ -103,7 +123,8 @@ class SyncPageTest {
 
     private fun ComposeUiTest.shown(tag: String) = onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
 
-    private fun ComposeUiTest.click(tag: String) = onNodeWithTag(tag).performScrollTo().performClick()
+    // Scrolled into view first when on the page (a dialog over the window has nothing to scroll).
+    private fun ComposeUiTest.click(tag: String) = onNodeWithTag(tag).also { n -> runCatching { n.performScrollTo() } }.performClick()
 
     /** New, untitled notes; read under the store lock, as a session may be merging. */
     private fun untitled(): Int = synchronized(server.storeLock) {
@@ -111,7 +132,18 @@ class SyncPageTest {
     }
 
     // The window scrolls the page (HubApp's Sync panel).
-    private fun ComposeUiTest.showPage() = setContent { HubTheme { Column(Modifier.verticalScroll(rememberScrollState())) { SyncPage(sync, folder) } } }
+    /** The page alone, with its dialog over it as the window draws it. */
+    private fun ComposeUiTest.showPage() = setContent {
+        HubTheme {
+            // As Main does once the window is composed: a read published during the first composition is drawn.
+            LaunchedEffect(sync) { sync.windowShown() }
+            val focus = remember { SyncFocus() }
+            Box(Modifier.fillMaxSize()) {
+                Column(Modifier.verticalScroll(rememberScrollState())) { SyncPanel(sync, focus = focus) }
+                SyncDialogs(sync, focus)
+            }
+        }
+    }
 
     @Test
     fun pairingWithMatchingCodesListsTheDevice() = runComposeUiTest {
@@ -239,6 +271,41 @@ class SyncPageTest {
         onNodeWithTag("no-devices").assertIsDisplayed()
     }
 
+    // 16.9 review: the Remove question is on the window's dialog layer (the frame's keys wait while it is
+    // open); Cancel or Escape gives the focus back to that device's Remove button, Remove pairing to
+    // Pair a device...
+    @Test
+    fun theRemoveQuestionGivesTheFocusBack() = runComposeUiTest {
+        val dev = FakeDevice()
+        pair(hub, dev)
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("section-Sync").performClick()
+        until("the device") { shown("device-X4 Pro") }
+
+        click("remove-X4 Pro")
+        onNodeWithTag("remove-confirm").assertIsDisplayed()
+        // One dialog layer: no popup over the window.
+        assertEquals(1, onAllNodes(isRoot()).fetchSemanticsNodes().size)
+        click("remove-no")
+        until("the focus on Remove") { focusedTag() == "remove-X4 Pro" }
+
+        click("remove-X4 Pro")
+        onNodeWithTag("remove-confirm").performKeyInput { pressKey(Key.Escape) }
+        until("the focus on Remove after Escape") { focusedTag() == "remove-X4 Pro" }
+        assertFalse(shown("remove-confirm"))
+        assertEquals(1, hub.peers.pairings.size)
+
+        click("remove-X4 Pro")
+        click("remove-yes")
+        until("the device gone") { !shown("device-X4 Pro") }
+        until("the focus on Pair a device") { focusedTag() == "pair-open" }
+        assertTrue(hub.peers.pairings.isEmpty())
+    }
+
     // 16.2 review: at the smallest window (960 x 600) no button label on the Sync page is cut short: the pairing
     // code's row of four, the paired device's row and its Remove question, in Classic and Native.
     @Test
@@ -275,6 +342,109 @@ class SyncPageTest {
         assertEquals(emptyList(), cutButtonLabels(), "the Remove question")
         click("remove-no")
         waitForIdle()
+    }
+
+    // 16.9: the Sync page's sections as the mock-up, at 960 x 600 in Classic and Native: Paired devices (Pair a device...
+    // at the right), Sync log ("last 100 syncs" at the right), Backup (Back up... and Restore... at the right), then This
+    // computer last; a device row's dot and Sync now (the accent only while it waits); Remove asks in a dialog, and
+    // Cancel or Escape keeps the pairing; a failed log result is in the today colour.
+    @Test
+    fun theSectionsAsTheMockUpClassic() = sectionsAsTheMockUp(LightSkin)
+
+    @Test
+    fun theSectionsAsTheMockUpNative() = sectionsAsTheMockUp(NativeLightSkin)
+
+    private fun sectionsAsTheMockUp(skin: Skin): Unit = androidx.compose.ui.test.v2.runSkikoComposeUiTest(size = Size(960f, 600f)) {
+        val c = skin.colors
+        val dev = FakeDevice()
+        pair(hub, dev)
+        SyncLogFile(File(logDir, SYNC_LOG_FILE)).write(
+            listOf(
+                SyncLogEntry(2000L, "X4 Pro", StartedBy.Device, 0, 0, 0, 0, false, "The connection was lost. Sync again to finish.", emptyList()),
+                SyncLogEntry(1000L, "X4 Pro", StartedBy.Device, 1, 2, 0, 0, true, "Done", emptyList()),
+            ),
+        )
+        start()
+        val model = AppModel(hub.store, server.storeLock, hub.sync).also { models += it }
+        setContent { HubTheme(skin = skin) { HubWindow(model, sync, folder) } }
+        model.awaitIdle()
+        waitForIdle()
+        onNodeWithTag("section-Sync").performClick()
+        until("the device and the log") { shown("device-X4 Pro") && sync.log.size == 2 }
+        fun box(tag: String) = onNodeWithTag(tag).getBoundsInRoot()
+        // The sections in order, This computer last.
+        // (Unclipped: the page scrolls, and This computer may be below the window.)
+        val order = listOf("sync-devices", "sync-log-section", "backup-section", "this-computer").map { tag ->
+            onNodeWithTag(tag).fetchSemanticsNode().let { n -> n.positionInRoot.y to n.positionInRoot.y + n.size.height }
+        }
+        for (i in 1 until order.size) assertTrue(order[i].first >= order[i - 1].second, "section $i after the one before: $order")
+        // Each header's button or note at its right, on the title's line.
+        for ((section, right) in listOf("sync-devices" to "pair-open", "sync-log-section" to "sync-log-reach", "backup-section" to "restore")) {
+            val title = box("$section-title")
+            val at = box(right)
+            assertTrue(at.left > title.left && at.top < title.bottom + 8.dp && box(section).right - at.right < 16.dp, "$right at the right of $section: $title $at")
+        }
+        assertTrue(box("backup").right <= box("restore").left, "Back up... then Restore...")
+        // Not connected: a faint dot, Sync now greyed and not the accent.
+        onNodeWithTag("state-X4 Pro").assertTextEquals("Not connected")
+        fun centre(tag: String) = onNodeWithTag(tag).captureToImage().toPixelMap().let { m -> m[m.width / 2, m.height / 2] }
+        fun inside(tag: String) = onNodeWithTag(tag).captureToImage().toPixelMap().let { m -> m[m.width / 2, 3] }
+        assertEquals(c.faint, centre("dot-X4 Pro"))
+        onNodeWithTag("sync-now-X4 Pro").assertIsNotEnabled()
+        assertTrue(inside("sync-now-X4 Pro") !in setOf(c.accent, accentFillFor(c)), "Sync now is plain while nothing waits")
+        // Waiting: the accent dot, and Sync now the accent button.
+        val w = DeviceWaiting(server.sessionPort, dev, hub.peers.pairings[dev.pairingId]!!.key)
+        try {
+            until("waiting") { model.deviceWaiting }
+            onNodeWithTag("state-X4 Pro").assertTextEquals("Waiting")
+            assertEquals(c.accent, centre("dot-X4 Pro"))
+            onNodeWithTag("sync-now-X4 Pro").assertIsEnabled()
+            assertTrue(inside("sync-now-X4 Pro") in setOf(c.accent, accentFillFor(c)), "Sync now is the accent button while the device waits")
+        } finally {
+            w.close()
+        }
+        until("not waiting") { !model.deviceWaiting }
+        assertTrue(inside("sync-now-X4 Pro") !in setOf(c.accent, accentFillFor(c)), "plain again")
+        // The failed entry's result in the today colour (legible on the section's fill), the other in the text colour.
+        fun color(tag: String): androidx.compose.ui.graphics.Color {
+            val out = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+            onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(out)
+            return out.single().layoutInput.style.color
+        }
+        val failed = sync.log.single { !it.entry.ok }.key
+        val done = sync.log.single { it.entry.ok }.key
+        val fill = if (skin.style == SkinStyle.Fluent) c.sidebar.compositeOver(c.background) else c.background
+        assertEquals(legibleText(c.today, fill, c), color("sync-log-result-$failed"))
+        assertEquals(c.text, color("sync-log-result-$done"))
+        // Remove asks in a dialog over the window; Cancel keeps the pairing, and so does Escape.
+        click("remove-X4 Pro")
+        onNodeWithTag("remove-confirm").assertIsDisplayed()
+        onNodeWithTag("remove-confirm-title").assertTextEquals("Remove pairing with X4 Pro?")
+        val check = controlProblems("remove-confirm")
+        assertTrue(check.visited >= 2 && check.problems.isEmpty(), check.problems.joinToString())
+        assertEquals(emptyList(), cutButtonLabels())
+        click("remove-no")
+        waitForIdle()
+        assertFalse(shown("remove-confirm"))
+        click("remove-X4 Pro")
+        onNodeWithTag("remove-confirm").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertFalse(shown("remove-confirm"))
+        sync.awaitIdle()
+        assertEquals(1, hub.peers.pairings.size)
+        onNodeWithTag("device-X4 Pro").assertExists()
+        // This computer: the ports the hub listens on and the store folder.
+        val (discovery, session, pairing) = sync.ports
+        onNodeWithTag("ports").assertTextEquals("Ports: UDP $discovery (finding), TCP $session (sync), TCP $pairing (pairing)")
+        onNodeWithTag("store-folder").assertTextEquals("Store folder: ${folder.path}")
+        for (line in listOf("addresses", "ports", "store-folder")) {
+            onNode(hasTestTag(line) and hasAnyAncestor(hasTestTag("this-computer"))).assertExists()
+        }
+        // The page's controls have a role and a name.
+        for (part in listOf("sync-devices", "backup-section")) {
+            val p = controlProblems(part)
+            assertTrue(p.visited >= 2 && p.problems.isEmpty(), "$part: " + p.problems.joinToString())
+        }
     }
 
     /** A session that starts while the window is first composed still makes the editor read-only. */

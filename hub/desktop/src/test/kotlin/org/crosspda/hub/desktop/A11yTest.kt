@@ -72,6 +72,11 @@ class A11yTest {
                 "an empty box's outline" to contrastRatio(c.secondary, c.background),
                 "tick on a ticked box" to contrastRatio(c.onAccent, accent),
                 "read-only tick" to contrastRatio(c.background, c.secondary),
+                // 16.9: a paired device's state dot in a Sync page section (the text beside it says the state).
+                "device dot, waiting or live, on the background" to contrastRatio(c.accent, c.background),
+                "device dot, waiting or live, in a section card" to contrastRatio(c.accent, pane),
+                "device dot, not connected, on the background" to contrastRatio(c.faint, c.background),
+                "device dot, not connected, in a section card" to contrastRatio(c.faint, pane),
             )
             for ((what, r) in text) if (r < TEXT_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1"
             for ((what, r) in marks) if (r < MARK_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1 (a mark)"

@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.FieldGroup
+import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.ActionButton
 import org.crosspda.hub.desktop.ui.components.ModalScrim
 import org.crosspda.hub.desktop.ui.components.Label
@@ -11,12 +13,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -86,22 +86,19 @@ fun startBackup(model: AppModel, files: FileChooser) {
 /** The Sync page's Backup section (design D12): Back up…, Restore…, the last backup, and the offer to finish a cut restore. */
 @Composable
 fun BackupSection(model: AppModel, files: FileChooser, enabled: Boolean, openRestore: (RestoreStep) -> Unit) {
-    val p = LocalSkin.current.colors
-    Column(Modifier.testTag("backup-section"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Label("Backup", TextRole.Heading)
-            Spacer(Modifier.weight(1f))
-            ActionButton("Back up…", "backup", enabled = enabled) { startBackup(model, files) }
-            ActionButton("Restore…", "restore", enabled = enabled) { openRestore(RestoreStep.Choose(null)) }
-        }
+    val skin = LocalSkin.current
+    val p = skin.colors
+    // A section of the Sync page with its buttons at the right (redesign 16.9).
+    FieldGroup("Backup", "backup-section", actions = {
+        ActionLink("Back up…", "backup", { startBackup(model, files) }, enabled = enabled)
+        ActionLink("Restore…", "restore", { openRestore(RestoreStep.Choose(null)) }, enabled = enabled)
+    }) {
         val last = model.lastBackup
         Label(last?.let { (name, at) -> "Last backup ${model.shortTime(at)}: $name" } ?: "No backup made since the hub started", TextRole.Detail, p.secondary, tag = "last-backup")
         model.restoreUnfinished?.let { name ->
-            Column(Modifier.padding(vertical = 4.dp).testTag("restore-unfinished"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.testTag("restore-unfinished"), verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
                 Label(RESTORE_UNFINISHED, TextRole.Small, p.secondary)
-                ActionButton("Restore again…", "restore-again", enabled = enabled) {
-                    openRestore(RestoreStep.Choose(model.restoreAgainFile(name).takeIf { it.isFile }))
-                }
+                Row { ActionLink("Restore again…", "restore-again", { openRestore(RestoreStep.Choose(model.restoreAgainFile(name).takeIf { it.isFile })) }, enabled = enabled) }
             }
         }
     }
