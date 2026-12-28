@@ -3,6 +3,9 @@ package org.crosspda.hub.desktop
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -537,5 +540,52 @@ class ContactsTest {
         settle(model)
         assertEquals(cy, model.itemWindow?.item?.id)
         assertFalse(model.itemWindow!!.isPrivate)
+    }
+
+    // 15.4: a bad birthday switches to the Dates tab, with the focus in it and the problem under it.
+    @Test
+    fun aBadBirthdaySwitchesToTheDatesTab() = runSkikoComposeUiTest(size = C_WINDOW) {
+        val model = model()
+        contacts(model)
+        press(model, "contact-new-item")
+        type("contact-FirstName", "Ann")
+        press(model, "contact-page-1")
+        type("birthday", "1990-02-31")
+        press(model, "contact-page-0")
+        val contacts = store.itemsWithRole(Role.CONTACT).size
+        ok(model)
+        onNodeWithTag("contact-window").assertIsDisplayed()
+        onNodeWithTag("contact-page-1").assertIsSelected()
+        onNodeWithTag("contact-problem").assertTextEquals("Type the birthday as YYYY-MM-DD, or MM-DD for no year")
+        assertTrue(onNodeWithTag("contact-problem").getBoundsInRoot().top >= onNodeWithTag("birthday").getBoundsInRoot().bottom)
+        onNodeWithTag("birthday").assertIsFocused()
+        assertEquals(contacts, store.itemsWithRole(Role.CONTACT).size)
+        press(model, "contact-window-cancel")
+
+        // A name cleared: the tab shown stays, the problem goes under First name, which gets the focus.
+        contact("Bo", "Ek")
+        model.reload()
+        settle(model)
+        openRow(model, "Bo Ek")
+        press(model, "contact-page-1")
+        type("contact-FirstName", "")
+        type("contact-LastName", "")
+        ok(model)
+        onNodeWithTag("contact-page-1").assertIsSelected()
+        onNodeWithTag("contact-problem").assertTextEquals("A contact needs a name")
+        onNodeWithTag("contact-FirstName").assertIsFocused()
+        assertEquals(contacts, store.itemsWithRole(Role.CONTACT).size - 1)
+        press(model, "contact-window-cancel")
+
+        // A new contact with no name is refused at First name (the model would refuse it too).
+        val now = store.itemsWithRole(Role.CONTACT).size
+        press(model, "contact-new-item")
+        type("contact-City", "Leeds")
+        ok(model)
+        onNodeWithTag("contact-window").assertIsDisplayed()
+        onNodeWithTag("contact-problem").assertTextEquals("A contact needs a name")
+        assertTrue(onNodeWithTag("contact-problem").getBoundsInRoot().top >= onNodeWithTag("contact-FirstName").getBoundsInRoot().bottom)
+        onNodeWithTag("contact-FirstName").assertIsFocused()
+        assertEquals(now, store.itemsWithRole(Role.CONTACT).size)
     }
 }

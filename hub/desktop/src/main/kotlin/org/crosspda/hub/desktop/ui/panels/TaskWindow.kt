@@ -30,6 +30,8 @@ import org.crosspda.hub.desktop.WEEKDAY_SHORT
 import org.crosspda.hub.desktop.formatDate
 import org.crosspda.hub.desktop.parseDate
 import org.crosspda.hub.desktop.taskDraftProblem
+import org.crosspda.hub.desktop.TASK_DUE_FIELD
+import org.crosspda.hub.desktop.DraftProblem
 import org.crosspda.hub.desktop.withTaskRepeat
 import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.CheckLine
@@ -119,7 +121,7 @@ fun TaskWindow(
             verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
         ) {
             when (page) {
-                0 -> TaskPage(d, facts, tagNames, notebooks, open) { state.d = it; state.problem = null }
+                0 -> TaskPage(d, facts, tagNames, notebooks, open, state.problem, state.focusOf(TASK_DUE_FIELD)) { state.d = it; state.problem = null }
                 1 -> TextBox(d.body, { state.d = state.d.copy(body = it) }, "task-body", Modifier.width(EDIT_PAGE_WIDTH.dp), "Note", lines = 12)
                 else -> LinksEditor(d.links, state.names, hits, onSearch, open, { state.requestNew(it, onCancel, onNew) }) { row, add ->
                     state.d = state.d.copy(links = changedLinks(state.d.links, state.names, row, add))
@@ -132,7 +134,8 @@ fun TaskWindow(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TaskPage(
-    d: TaskDraft, facts: TaskWindowFacts, tagNames: List<String>, notebooks: List<NotebookRow>, open: (RecordId) -> Unit, change: (TaskDraft) -> Unit,
+    d: TaskDraft, facts: TaskWindowFacts, tagNames: List<String>, notebooks: List<NotebookRow>, open: (RecordId) -> Unit,
+    problem: DraftProblem?, dueFocus: FocusRequester, change: (TaskDraft) -> Unit,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -159,8 +162,12 @@ private fun TaskPage(
 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
         Label(if (facts.repeats) "Counts from" else "Due", TextRole.Detail, c.secondary, modifier = Modifier.width(80.dp))
-        TextBox(d.due, { change(d.copy(due = it)) }, "task-due", Modifier.width(EDIT_DATE_WIDTH.dp), "YYYY-MM-DD")
+        TextBox(
+            d.due, { change(d.copy(due = it)) }, "task-due", Modifier.width(EDIT_DATE_WIDTH.dp), "YYYY-MM-DD",
+            problem = problem?.field == TASK_DUE_FIELD, focusRequester = dueFocus,
+        )
     }
+    FieldProblem(problem, TASK_DUE_FIELD, "task", indent = 80.dp + skin.metrics.sDp)
     FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
         // The device's quick choices (design D40): Week today is the same weekday next week.
         ActionLink("Today", "due-today", { change(d.copy(due = formatDate(today))) }, enabled = today != 0)

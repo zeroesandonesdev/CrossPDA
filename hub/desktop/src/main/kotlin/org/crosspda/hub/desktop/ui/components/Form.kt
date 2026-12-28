@@ -530,6 +530,8 @@ fun DateField(
     enabled: Boolean = true,
     placeholder: String = "YYYY-MM-DD",
     focusRequester: FocusRequester? = null,
+    /** The problem text's tag, if not "[tag]-problem". */
+    problemTag: String? = null,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -573,7 +575,7 @@ fun DateField(
             }
         }
         when {
-            problem != null -> Label(problem, TextRole.Small, legibleText(c.today, c.background, c), bold = true, tag = "$tag-problem")
+            problem != null -> ProblemText(problem, problemTag ?: "$tag-problem")
             date != null -> Label(dateInWords(date), TextRole.Small, c.secondary, tag = "$tag-words")
         }
     }
@@ -603,10 +605,23 @@ private fun CalendarButton(enabled: Boolean, tag: String, focus: FocusRequester,
  * it in the today colour ("[tag]-problem").
  */
 @Composable
-fun TimeField(value: String, onChange: (String) -> Unit, tag: String, problem: String? = null, enabled: Boolean = true, placeholder: String = "HH:MM") {
+fun TimeField(
+    value: String, onChange: (String) -> Unit, tag: String, problem: String? = null, enabled: Boolean = true, placeholder: String = "HH:MM",
+    focusRequester: FocusRequester? = null, problemTag: String? = null,
+) {
     val skin = LocalSkin.current
     Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp)) {
-        TextBox(value, onChange, tag, Modifier.width(TIME_FIELD_WIDTH.dp), placeholder, enabled = enabled, problem = problem != null)
-        if (problem != null) Label(problem, TextRole.Small, legibleText(skin.colors.today, skin.colors.background, skin.colors), bold = true, tag = "$tag-problem")
+        TextBox(value, onChange, tag, Modifier.width(TIME_FIELD_WIDTH.dp), placeholder, enabled = enabled, problem = problem != null, focusRequester = focusRequester)
+        if (problem != null) ProblemText(problem, problemTag ?: "$tag-problem")
     }
+}
+
+/**
+ * Why a field can't be saved, in small bold type under it, tagged [tag]:
+ * the today colour, moved towards the text colour where it wouldn't read.
+ */
+@Composable
+fun ProblemText(text: String, tag: String, modifier: Modifier = Modifier) {
+    val c = LocalSkin.current.colors
+    Label(text, TextRole.Small, legibleText(c.today, c.background, c), bold = true, tag = tag, modifier = modifier)
 }

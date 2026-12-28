@@ -66,9 +66,12 @@ class CalendarViewsTest {
         assertEquals("18:00", base.start)
         assertEquals(listOf(15L), base.alarms)
         assertNull(draftProblem(base))
-        assertEquals("The end must be after the start", draftProblem(base.copy(end = "17:00")))
-        assertEquals("Type the start as HH:MM", draftProblem(base.copy(start = "6pm")))
-        assertEquals("The end date must not be before the start date", draftProblem(base.copy(endDate = "2027-01-11")))
+        assertEquals("The end must be after the start", draftProblem(base.copy(end = "17:00"))?.text)
+        assertEquals("end", draftProblem(base.copy(end = "17:00"))?.field)
+        assertEquals("start", draftProblem(base.copy(start = "6pm"))?.field)
+        assertEquals("endDate", draftProblem(base.copy(endDate = "2027-01-11"))?.field)
+        assertEquals("Type the start as HH:MM", draftProblem(base.copy(start = "6pm"))?.text)
+        assertEquals("The end date must not be before the start date", draftProblem(base.copy(endDate = "2027-01-11"))?.text)
         assertNull(draftProblem(base.copy(endDate = "2027-01-13", end = "09:00"))) // ends the next morning
         assertNull(draftProblem(base.copy(allDay = true, start = "", end = "")))
         assertNull(draftProblem(base.copy(end = ""))) // no end: it keeps its length

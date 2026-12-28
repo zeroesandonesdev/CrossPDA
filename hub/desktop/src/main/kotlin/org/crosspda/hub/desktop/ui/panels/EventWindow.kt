@@ -29,6 +29,7 @@ import org.crosspda.hub.desktop.WEEKDAY_SHORT
 import org.crosspda.hub.desktop.alarmLabel
 import org.crosspda.hub.desktop.dayTitle
 import org.crosspda.hub.desktop.draftProblem
+import org.crosspda.hub.desktop.EventField
 import org.crosspda.hub.desktop.timedDraft
 import org.crosspda.hub.desktop.parseDate
 import org.crosspda.hub.desktop.seriesWideChanged
@@ -145,7 +146,7 @@ fun EventWindow(
         ) {
             when (page) {
                 0 -> {
-                    EventPage(d, base, repeatRule, timeZone, tagNames, endTyped, { endTyped = true }) { state.d = it; state.problem = null }
+                    EventPage(d, base, repeatRule, timeZone, tagNames, endTyped, { endTyped = true }, state) { state.d = it; state.problem = null }
                     NotebookField(d.notebook, notebooks) { state.d = state.d.copy(notebook = it); state.problem = null }
                 }
                 1 -> TextBox(d.body, { state.d = state.d.copy(body = it) }, "event-body", Modifier.width(EDIT_PAGE_WIDTH.dp), "Note", lines = 12)
@@ -161,7 +162,7 @@ fun EventWindow(
 @Composable
 private fun EventPage(
     d: EventDraft, base: EventDraft, repeatRule: String, timeZone: String, tagNames: List<String>,
-    endTyped: Boolean, onEndTyped: () -> Unit, change: (EventDraft) -> Unit,
+    endTyped: Boolean, onEndTyped: () -> Unit, state: DraftState<EventDraft>, change: (EventDraft) -> Unit,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -172,14 +173,35 @@ private fun EventPage(
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
         Label("Starts", TextRole.Detail, c.secondary, modifier = Modifier.width(60.dp))
         // The end date follows the start, keeping the length, until it is typed itself.
-        TextBox(d.date, { change(withStartDate(d, base, it, endTyped)) }, "event-date", Modifier.width(EDIT_DATE_WIDTH.dp), "YYYY-MM-DD")
-        if (!d.allDay) TextBox(d.start, { change(d.copy(start = it)) }, "event-start", Modifier.width(TIME_WIDTH.dp), "HH:MM")
+        TextBox(
+            d.date, { change(withStartDate(d, base, it, endTyped)) }, "event-date", Modifier.width(EDIT_DATE_WIDTH.dp), "YYYY-MM-DD",
+            problem = state.problemAt(EventField.DATE), focusRequester = state.focusOf(EventField.DATE),
+        )
+        if (!d.allDay) {
+            TextBox(
+                d.start, { change(d.copy(start = it)) }, "event-start", Modifier.width(TIME_WIDTH.dp), "HH:MM",
+                problem = state.problemAt(EventField.START), focusRequester = state.focusOf(EventField.START),
+            )
+        }
     }
+    val indent = 60.dp + skin.metrics.sDp
+    FieldProblem(state.problem, EventField.DATE, "event", indent)
+    FieldProblem(state.problem, EventField.START, "event", indent)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
         Label("Ends", TextRole.Detail, c.secondary, modifier = Modifier.width(60.dp))
-        TextBox(d.endDate, { onEndTyped(); change(d.copy(endDate = it)) }, "event-end-date", Modifier.width(EDIT_DATE_WIDTH.dp), "YYYY-MM-DD")
-        if (!d.allDay) TextBox(d.end, { change(d.copy(end = it)) }, "event-end", Modifier.width(TIME_WIDTH.dp), "HH:MM")
+        TextBox(
+            d.endDate, { onEndTyped(); change(d.copy(endDate = it)) }, "event-end-date", Modifier.width(EDIT_DATE_WIDTH.dp), "YYYY-MM-DD",
+            problem = state.problemAt(EventField.END_DATE), focusRequester = state.focusOf(EventField.END_DATE),
+        )
+        if (!d.allDay) {
+            TextBox(
+                d.end, { change(d.copy(end = it)) }, "event-end", Modifier.width(TIME_WIDTH.dp), "HH:MM",
+                problem = state.problemAt(EventField.END), focusRequester = state.focusOf(EventField.END),
+            )
+        }
     }
+    FieldProblem(state.problem, EventField.END_DATE, "event", indent)
+    FieldProblem(state.problem, EventField.END, "event", indent)
     if (timeZone.isNotEmpty() && !d.allDay) Label("Times in $timeZone", TextRole.Small, c.faint, tag = "event-zone")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
         Label("Location", TextRole.Detail, c.secondary, modifier = Modifier.width(60.dp))

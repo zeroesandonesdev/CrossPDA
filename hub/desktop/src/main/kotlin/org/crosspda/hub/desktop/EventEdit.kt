@@ -301,16 +301,31 @@ fun eventDraftOf(event: Item, shown: Int, tags: List<String>, links: List<Record
     )
 }
 
+/**
+ * Why a draft can't be saved: [text], shown under the [field] it is about
+ * (a key such as `due`, `date`, `end` or `birthday`), whose tab the window
+ * shows and puts the focus in.
+ */
+data class DraftProblem(val field: String, val text: String)
+
+/** The event fields a [DraftProblem] names. */
+object EventField {
+    const val DATE = "date"
+    const val END_DATE = "endDate"
+    const val START = "start"
+    const val END = "end"
+}
+
 /** Why [d] can't be saved, or null. */
-fun draftProblem(d: EventDraft): String? {
-    val date = parseDate(d.date) ?: return "Type the date as YYYY-MM-DD"
-    val endDate = parseDate(d.endDate) ?: return "Type the end date as YYYY-MM-DD"
-    if (endDate < date) return "The end date must not be before the start date"
+fun draftProblem(d: EventDraft): DraftProblem? {
+    val date = parseDate(d.date) ?: return DraftProblem(EventField.DATE, "Type the date as YYYY-MM-DD")
+    val endDate = parseDate(d.endDate) ?: return DraftProblem(EventField.END_DATE, "Type the end date as YYYY-MM-DD")
+    if (endDate < date) return DraftProblem(EventField.END_DATE, "The end date must not be before the start date")
     if (d.allDay) return null
-    val start = parseTime(d.start) ?: return "Type the start as HH:MM"
+    val start = parseTime(d.start) ?: return DraftProblem(EventField.START, "Type the start as HH:MM")
     if (d.end.isBlank()) return null
-    val end = parseTime(d.end) ?: return "Type the end as HH:MM"
-    if (endDate == date && end <= start) return "The end must be after the start"
+    val end = parseTime(d.end) ?: return DraftProblem(EventField.END, "Type the end as HH:MM")
+    if (endDate == date && end <= start) return DraftProblem(EventField.END, "The end must be after the start")
     return null
 }
 

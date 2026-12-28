@@ -40,6 +40,8 @@ fun ModalScrim(
      * holds the focus until Tab moves it to a control.
      */
     initialFocus: FocusRequester? = null,
+    /** A box that takes the focus in place of [initialFocus] when given (a field with a problem). */
+    focusFirst: () -> FocusRequester? = { null },
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     val focus = remember { FocusRequester() }
@@ -52,6 +54,8 @@ fun ModalScrim(
         }
         // A frame first: a dialog's body is laid out (and its title box attached) after this composition.
         withFrameNanos { }
+        val first = focusFirst()
+        if (first != null && runCatching { first.requestFocus(FocusDirection.Enter) }.getOrDefault(false)) return@LaunchedEffect
         if (initialFocus.requestFocus(FocusDirection.Enter)) return@LaunchedEffect
         // Not attached (a tab not shown): the empty box.
         boxStop = true

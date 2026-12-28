@@ -297,10 +297,13 @@ fun taskDraftOf(task: Item, tags: List<String>, links: List<RecordId>, notebook:
     )
 }
 
+/** The task field a [DraftProblem] names (a task has no title problem: untitled tasks are allowed). */
+const val TASK_DUE_FIELD = "due"
+
 /** Why [d] can't be saved, or null. A repeating task keeps a due date: it counts from it. */
-fun taskDraftProblem(d: TaskDraft): String? {
-    if (d.due.isNotBlank() && parseDate(d.due) == null) return "Type the due date as YYYY-MM-DD"
-    if (d.due.isBlank() && d.repeat != RepeatChoice.None) return "A repeating task needs a due date"
+fun taskDraftProblem(d: TaskDraft): DraftProblem? {
+    if (d.due.isNotBlank() && parseDate(d.due) == null) return DraftProblem(TASK_DUE_FIELD, "Type the due date as YYYY-MM-DD")
+    if (d.due.isBlank() && d.repeat != RepeatChoice.None) return DraftProblem(TASK_DUE_FIELD, "A repeating task needs a due date")
     return null
 }
 

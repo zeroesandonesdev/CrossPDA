@@ -27,6 +27,7 @@ import org.crosspda.hub.desktop.LinkedRow
 import org.crosspda.hub.desktop.NotebookRow
 import org.crosspda.hub.desktop.PHONE_LABELS
 import org.crosspda.hub.desktop.contactDraftProblem
+import org.crosspda.hub.desktop.ContactField
 import org.crosspda.hub.desktop.contactTitleOf
 import org.crosspda.hub.desktop.emailLabel
 import org.crosspda.hub.desktop.madePrimary
@@ -50,6 +51,8 @@ import org.crosspda.hub.store.RecordId
 private const val NAME_WIDTH = 200f
 private const val FIELD_WIDTH = 300f
 private const val LABEL_WIDTH = 90f
+/** The Dates tab (birthday, anniversary). */
+private const val DATES_PAGE = 1
 
 private const val TAGS_PAGE = 4
 private const val LINKS_PAGE = 5
@@ -86,11 +89,15 @@ fun ContactWindow(
     val state = rememberDraft(base, linked, isNew)
     val d = state.d
     var page by remember { mutableStateOf(0) }
-    val titleFocus = remember { FocusRequester() }
+    // First name has the focus first, and when the names' problem is shown.
+    val titleFocus = state.focusOf(ContactField.FIRST_NAME)
     /** The next key for a row added here (rows from the contact use the keys below it). */
     var nextKey by remember { mutableStateOf(base.phones.size + base.emails.size) }
-    val problemOf = { draft: ContactDraft -> contactDraftProblem(base, draft) }
-    fun save(newAfter: Boolean) = state.ok(saving, problemOf, onCancel, onOpen, onProblem = { page = 0 }) { onSave(state.d, state.openAfter, newAfter, state.newAfter) }
+    val problemOf = { draft: ContactDraft -> contactDraftProblem(base, draft, isNew) }
+    fun save(newAfter: Boolean) = state.ok(saving, problemOf, onCancel, onOpen, onProblem = { p ->
+        // The dates are on the Dates tab; the names are always shown.
+        if (p.field == ContactField.BIRTHDAY || p.field == ContactField.ANNIVERSARY) page = DATES_PAGE
+    }) { onSave(state.d, state.openAfter, newAfter, state.newAfter) }
     val change = { next: ContactDraft ->
         state.d = next
         state.problem = null
@@ -123,9 +130,13 @@ fun ContactWindow(
             Label(contactTitleOf(d).ifEmpty { "New contact" }, TextRole.Heading, tag = "contact-shown-name")
             Label("Name", TextRole.Detail, bold = true)
             Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
-                TextBox(d.firstName, { change(d.copy(firstName = it)) }, "contact-FirstName", Modifier.width(NAME_WIDTH.dp), "First name", focusRequester = titleFocus)
+                TextBox(
+                    d.firstName, { change(d.copy(firstName = it)) }, "contact-FirstName", Modifier.width(NAME_WIDTH.dp), "First name",
+                    problem = state.problemAt(ContactField.FIRST_NAME), focusRequester = titleFocus,
+                )
                 TextBox(d.lastName, { change(d.copy(lastName = it)) }, "contact-LastName", Modifier.width(NAME_WIDTH.dp), "Last name")
             }
+            FieldProblem(state.problem, ContactField.FIRST_NAME, "contact")
             Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
                 TextBox(d.company, { change(d.copy(company = it)) }, "contact-Company", Modifier.width(NAME_WIDTH.dp), "Company")
                 TextBox(d.jobTitle, { change(d.copy(jobTitle = it)) }, "contact-JobTitle", Modifier.width(NAME_WIDTH.dp), "Job title")
@@ -166,9 +177,14 @@ fun ContactWindow(
                     Field("Postcode", d.postcode, "contact-Postcode") { change(d.copy(postcode = it)) }
                     Field("Country", d.country, "contact-Country") { change(d.copy(country = it)) }
                 }
-                1 -> {
-                    Field("Birthday", d.birthday, "birthday", "YYYY-MM-DD or MM-DD") { change(d.copy(birthday = it)) }
-                    Field("Anniversary", d.anniversary, "anniversary", "YYYY-MM-DD or MM-DD") { change(d.copy(anniversary = it)) }
+                DATES_PAGE -> {
+                    for ((field, label) in listOf(ContactField.BIRTHDAY to "Birthday", ContactField.ANNIVERSARY to "Anniversary")) {
+                        Field(
+                            label, if (field == ContactField.BIRTHDAY) d.birthday else d.anniversary, field, "YYYY-MM-DD or MM-DD",
+                            problem = state.problemAt(field), focus = state.focusOf(field),
+                        ) { change(if (field == ContactField.BIRTHDAY) d.copy(birthday = it) else d.copy(anniversary = it)) }
+                        FieldProblem(state.problem, field, "contact", (LABEL_WIDTH.dp + skin.metrics.sDp))
+                    }
                     Label("A date without a year (MM-DD) comes every year.", TextRole.Small, c.faint)
                 }
                 2 -> for (i in 0 until 4) {
@@ -187,11 +203,14 @@ fun ContactWindow(
 }
 
 @Composable
-private fun Field(label: String, value: String, tag: String, placeholder: String = "", change: (String) -> Unit) {
+private fun Field(
+    label: String, value: String, tag: String, placeholder: String = "", problem: Boolean = false, focus: FocusRequester? = null,
+    change: (String) -> Unit,
+) {
     val skin = LocalSkin.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
         Label(label, TextRole.Detail, skin.colors.secondary, modifier = Modifier.width(LABEL_WIDTH.dp))
-        TextBox(value, change, tag, Modifier.width(FIELD_WIDTH.dp), placeholder)
+        TextBox(value, change, tag, Modifier.width(FIELD_WIDTH.dp), placeholder, problem = problem, focusRequester = focus)
     }
 }
 

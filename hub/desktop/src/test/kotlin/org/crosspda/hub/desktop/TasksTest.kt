@@ -8,6 +8,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -637,5 +639,46 @@ class TasksTest {
         assertEquals(listOf(ids[2], ids[0], ids[1]), sortContacts(lines, SortState(2)).map { it.id }) // no category last
         assertEquals(listOf(ids[0], ids[2], ids[1]), sortContacts(lines, SortState(2, false)).map { it.id }) // ... either way
         assertEquals(setOf('D', 'L', 'M'), stripPresent(lines))
+    }
+
+    // 15.4: a problem is shown under its field, with the focus in it; untitled tasks are allowed.
+    @Test
+    fun aProblemIsShownUnderItsFieldAndUntitledTasksSave() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        tasks(model)
+        val shed = id("Plan the shed")
+        openTask(model, "Plan the shed")
+        val count = store.log.slots.size
+        onNodeWithTag("task-due").performTextReplacement("2026-13-40")
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertIsDisplayed()
+        onNodeWithTag("task-problem").assertTextEquals("Type the due date as YYYY-MM-DD")
+        assertTrue(onNodeWithTag("task-problem").getBoundsInRoot().top >= onNodeWithTag("task-due").getBoundsInRoot().bottom)
+        onNodeWithTag("task-due").assertIsFocused()
+        assertEquals(count, store.log.slots.size)
+        // Typing clears it.
+        onNodeWithTag("task-due").performTextReplacement("2027-01-20")
+        waitForIdle()
+        onNodeWithTag("task-problem").assertDoesNotExist()
+        press(model, "task-window-cancel")
+
+        // A new task with no title is made as "(untitled)".
+        val before = store.itemsWithRole(Role.TASK).toSet()
+        press(model, "tool-new")
+        onNodeWithTag("task-title").performTextReplacement("")
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        val made = store.itemsWithRole(Role.TASK).filter { it !in before }
+        assertEquals(1, made.size)
+        assertEquals("", store.item(made[0])!!.title)
+        assertEquals("(untitled)", displayTitle(store.item(made[0])!!))
+        onNodeWithTag("row-(untitled)").assertIsDisplayed()
+
+        // An existing task whose title is cleared still saves.
+        openTask(model, "Plan the shed")
+        onNodeWithTag("task-title").performTextReplacement("")
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertEquals("", store.item(shed)!!.title)
     }
 }

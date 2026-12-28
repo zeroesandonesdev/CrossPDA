@@ -1,6 +1,9 @@
 package org.crosspda.hub.desktop
 
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -1001,5 +1004,46 @@ class CalendarTest {
         val b = onNodeWithTag("entry-20270120-07:00 Swim#1").fetchSemanticsNode().boundsInRoot
         assertEquals(a.top, b.top)
         assertTrue(a.right <= b.left || b.right <= a.left)
+    }
+
+    // 15.4: a bad end time typed, then Save from the Note tab: the Event tab comes back with the problem under End.
+    @Test
+    fun aProblemShowsItsTabAndField() = runSkikoComposeUiTest(size = WINDOW) {
+        val model = model()
+        calendar(model)
+        pickDay(model, 20270120)
+        press(model, "new-item")
+        val id = model.eventWindow!!.item.id
+        val end = store.item(id)!!.endTime
+        type("event-end", "25:99")
+        press(model, "event-page-1")
+        press(model, "event-window-ok")
+        onNodeWithTag("event-window").assertIsDisplayed()
+        onNodeWithTag("event-page-0").assertIsSelected()
+        onNodeWithTag("event-problem").assertTextEquals("Type the end as HH:MM")
+        assertTrue(onNodeWithTag("event-problem").getBoundsInRoot().top >= onNodeWithTag("event-end").getBoundsInRoot().bottom)
+        onNodeWithTag("event-end").assertIsFocused()
+        assertEquals(end, store.item(id)!!.endTime)
+        // A bad date is shown under the Starts row instead.
+        type("event-end", "")
+        type("event-date", "2027-02-30")
+        press(model, "event-window-ok")
+        onNodeWithTag("event-problem").assertTextEquals("Type the date as YYYY-MM-DD")
+        assertTrue(onNodeWithTag("event-problem").getBoundsInRoot().bottom <= onNodeWithTag("event-end-date").getBoundsInRoot().top)
+        onNodeWithTag("event-date").assertIsFocused()
+        assertEquals(20270120, store.item(id)!!.startDate)
+        // Save in the Save your changes? question: the problem's field keeps the focus, not the title.
+        onNodeWithTag("event-title").performClick()
+        settle(model)
+        onNodeWithTag("event-title").assertIsFocused()
+        onNodeWithTag("event-title").performKeyInput { pressKey(Key.Escape) }
+        settle(model)
+        onNodeWithTag("event-window-ask-save").assertIsDisplayed()
+        press(model, "event-window-ask-save")
+        settle(model)
+        onNodeWithTag("event-window-ask-save").assertDoesNotExist()
+        onNodeWithTag("event-problem").assertTextEquals("Type the date as YYYY-MM-DD")
+        onNodeWithTag("event-date").assertIsFocused()
+        assertEquals(20270120, store.item(id)!!.startDate)
     }
 }

@@ -123,6 +123,8 @@ fun EditWindow(
     /** The box that has the focus when the window opens (the title). */
     initialFocus: FocusRequester? = null,
     tabs: DialogTabs? = null,
+    /** A box that gets the focus in place of [initialFocus] when the question closes (a field with a problem). */
+    focusFirst: () -> FocusRequester? = { null },
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = LocalSkin.current
@@ -140,7 +142,7 @@ fun EditWindow(
     }
     val buttonWidth = DIALOG_BUTTON_MIN_WIDTH.dp
     // Escape in the Save / Discard question means Keep editing.
-    ModalScrim(refocus = answered, initialFocus = initialFocus, onPreviewKey = {
+    ModalScrim(refocus = answered, initialFocus = initialFocus, focusFirst = focusFirst, onPreviewKey = {
         if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
             if (asking) stopAsking() else close()
             true

@@ -202,12 +202,27 @@ val CONTACT_TEXT_FIELDS = listOf(
 fun contactTitleOf(d: ContactDraft): String =
     contactTitle(Item(firstName = d.firstName.trim(), lastName = d.lastName.trim(), company = d.company.trim()))
 
-/** Why [d] can't be saved, or null. [base] tells whether a name was changed. */
-fun contactDraftProblem(base: ContactDraft, d: ContactDraft): String? {
+/** The contact fields a [DraftProblem] names. */
+object ContactField {
+    /** The names' problem is shown under First name. */
+    const val FIRST_NAME = "firstName"
+    const val BIRTHDAY = "birthday"
+    const val ANNIVERSARY = "anniversary"
+}
+
+/**
+ * Why [d] can't be saved, or null. [base] tells whether a name was changed;
+ * a new contact ([isNew]) always needs one (the model refuses it too).
+ */
+fun contactDraftProblem(base: ContactDraft, d: ContactDraft, isNew: Boolean = false): DraftProblem? {
     val namesTyped = CONTACT_NAME_FIELDS.any { it.get(d).trim() != it.get(base).trim() }
-    if (namesTyped && contactTitleOf(d).isEmpty()) return "A contact needs a name"
-    if (d.birthday.isNotBlank() && parseContactDate(d.birthday) == null) return "Type the birthday as YYYY-MM-DD, or MM-DD for no year"
-    if (d.anniversary.isNotBlank() && parseContactDate(d.anniversary) == null) return "Type the anniversary as YYYY-MM-DD, or MM-DD for no year"
+    if ((namesTyped || isNew) && contactTitleOf(d).isEmpty()) return DraftProblem(ContactField.FIRST_NAME, "A contact needs a name")
+    if (d.birthday.isNotBlank() && parseContactDate(d.birthday) == null) {
+        return DraftProblem(ContactField.BIRTHDAY, "Type the birthday as YYYY-MM-DD, or MM-DD for no year")
+    }
+    if (d.anniversary.isNotBlank() && parseContactDate(d.anniversary) == null) {
+        return DraftProblem(ContactField.ANNIVERSARY, "Type the anniversary as YYYY-MM-DD, or MM-DD for no year")
+    }
     return null
 }
 

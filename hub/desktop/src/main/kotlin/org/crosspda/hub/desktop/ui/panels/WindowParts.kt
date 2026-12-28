@@ -21,6 +21,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
+import org.crosspda.hub.desktop.ui.components.ProblemText
+import androidx.compose.runtime.withFrameNanos
+import org.crosspda.hub.desktop.DraftProblem
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.DAY_START_MINUTES
@@ -69,7 +73,11 @@ private val LINK_TABS = listOf(Role.NOTE to "Notes", Role.TASK to "Tasks", Role.
 @Stable
 class DraftState<D>(val base: D, linked: List<LinkedRow>, val isNew: Boolean = false) {
     var d by mutableStateOf(base)
-    var problem by mutableStateOf<String?>(null)
+    /** Why the last Save stopped, shown under its field; cleared by the next change. */
+    var problem by mutableStateOf<DraftProblem?>(null)
+    /** Counts Saves stopped by a problem: each one puts the focus in the problem's field again. */
+    var problemShown by mutableStateOf(0)
+    private val fieldFocus = HashMap<String, FocusRequester>()
     var openAsk by mutableStateOf<RecordId?>(null)
     var openAfter by mutableStateOf<RecordId?>(null)
     var newAsk by mutableStateOf<LinkRequest?>(null)
@@ -78,16 +86,28 @@ class DraftState<D>(val base: D, linked: List<LinkedRow>, val isNew: Boolean = f
     val names: SnapshotStateMap<RecordId, LinkedRow> = mutableStateMapOf<RecordId, LinkedRow>().apply { linked.forEach { put(it.id, it) } }
     val dirty: Boolean get() = d != base
 
+    /** The requester for [field]'s box: the window puts the focus there when a problem names it. */
+    fun focusOf(field: String): FocusRequester = fieldFocus.getOrPut(field) { FocusRequester() }
+
+    /** True when the problem shown is about [field]. */
+    fun problemAt(field: String): Boolean = problem?.field == field
+
     /**
-     * OK: [problemOf] the draft stops it (shown, and [onProblem]); nothing
-     * changed closes the window (opening [openAfter]); otherwise [save].
+     * Save: a problem [problemOf] finds in the draft stops it (kept, its tab
+     * shown by [onProblem], the focus put in its field); nothing changed
+     * closes the window (opening [openAfter]); otherwise [save].
      */
-    fun ok(saving: Boolean, problemOf: (D) -> String?, onCancel: () -> Unit, onOpen: (RecordId) -> Unit, onProblem: () -> Unit = {}, save: () -> Unit) {
+    fun ok(
+        saving: Boolean, problemOf: (D) -> DraftProblem?, onCancel: () -> Unit, onOpen: (RecordId) -> Unit,
+        onProblem: (DraftProblem) -> Unit = {}, save: () -> Unit,
+    ) {
         if (saving) return
-        problem = problemOf(d)
+        val found = problemOf(d)
+        problem = found
         when {
-            problem != null -> {
-                onProblem()
+            found != null -> {
+                onProblem(found)
+                problemShown++
                 openAfter = null
                 newAfter = null
             }
@@ -125,6 +145,12 @@ class DraftState<D>(val base: D, linked: List<LinkedRow>, val isNew: Boolean = f
     }
 }
 
+/** [problem]'s text under its field when it is about [field], tagged "[noun]-problem", [indent] in (past the field's label). */
+@Composable
+fun FieldProblem(problem: DraftProblem?, field: String, noun: String, indent: Dp = 0.dp) {
+    if (problem?.field == field) ProblemText(problem.text, "$noun-problem", Modifier.padding(start = indent))
+}
+
 @Composable
 fun <D> rememberDraft(base: D, linked: List<LinkedRow>, isNew: Boolean = false): DraftState<D> = remember { DraftState(base, linked, isNew) }
 
@@ -159,6 +185,12 @@ fun <D> DraftWindow(
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
+    // A Save stopped by a problem: the focus goes to its field once its tab is shown.
+    LaunchedEffect(state.problemShown) {
+        val field = state.problem?.field ?: return@LaunchedEffect
+        withFrameNanos { }
+        runCatching { state.focusOf(field).requestFocus() }
+    }
     LaunchedEffect(saveProblem) {
         if (saveProblem != null) {
             state.openAfter = null
@@ -174,6 +206,8 @@ fun <D> DraftWindow(
         okEnabled = okEnabled && !saving && state.openAsk == null && state.newAsk == null,
         cancelEnabled = !saving,
         initialFocus = initialFocus,
+        // Save in the question with a problem: its field keeps the focus, not the title.
+        focusFirst = { state.problem?.let { state.focusOf(it.field) } },
         footerStart = footerStart,
         message = {
             state.openAsk?.let { id ->
@@ -195,7 +229,8 @@ fun <D> DraftWindow(
                     ActionLink("Keep editing", "open-ask-keep", { state.newAsk = null })
                 }
             }
-            (state.problem ?: saveProblem)?.let { MessageBar(it, "$noun-problem", MessageKind.Problem) }
+            // A draft's problem is shown under its field; this is a save the model refused.
+            if (state.problem == null) saveProblem?.let { MessageBar(it, "$noun-problem", MessageKind.Problem) }
             if (saving) MessageBar("Saving\u2026", "$noun-saving")
             if (!editable) MessageBar("A sync is running: Save waits for it to end.", "$noun-sync")
         },
