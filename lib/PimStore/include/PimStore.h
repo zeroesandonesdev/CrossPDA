@@ -142,7 +142,8 @@ class PimStore {
   size_t cachedBodyBytes() const { return bodyBytes; }
   bool bodyIsCached(const RecordId& id) const { return bodies.count(id) != 0; }
 
-  // Creating sets the ID, the times and (if unset) the default notebook.
+  // Creating sets the ID, the times and (if unset) the default notebook
+  // (none for a project or file).
   // Saving keeps the created time and sets the changed time; edit an item
   // read with getItem(), since every field is written. Both normalise the
   // item (normaliseItem) and validate it; lastError() says why a save failed.
@@ -261,7 +262,7 @@ class PimStore {
   // Items in a notebook and, unless `onlyThis`, every notebook below it.
   PVector<RecordId> itemsInNotebook(const RecordId& id, uint8_t roleMask = 0xFF, bool onlyThis = false,
                                     Hidden hidden = Hidden::Skip) const;
-  RecordId notebookOf(const ItemSummary& item) const;
+  RecordId notebookOf(const ItemSummary& item) const;  // none for a project or file
 
   // Links (spec pim-links, design D6). Queries leave out links whose other
   // end is missing or trashed, and links of unknown types. Where synced
@@ -280,6 +281,21 @@ class PimStore {
   PVector<RecordId> subtasks(const RecordId& parent, Hidden hidden = Hidden::Skip) const;  // in order
   RecordId parentOf(const RecordId& child) const;                                          // all zeros if none
   Progress progress(const RecordId& parent) const;
+
+  // Projects and attachments (pim-projects D3, D6). A member is a task,
+  // event, note or contact, never a project or a file; at most one
+  // InProject link per pair, though synced copies may make two, which count
+  // once and are removed together. A file has one AttachmentOf link to a
+  // note; if synced copies made several, the lowest link ID counts. Deleting
+  // a note deletes its files (deleteItem). The queries give visible items
+  // in no particular order. attachFile has no device caller in v1 (the hub
+  // attaches files); it keeps the format's rule and serves the tests.
+  bool addToProject(const RecordId& member, const RecordId& project);
+  bool removeFromProject(const RecordId& member, const RecordId& project);
+  bool attachFile(const RecordId& file, const RecordId& note);
+  PVector<RecordId> projectsOf(const RecordId& member) const;
+  PVector<RecordId> membersOf(const RecordId& project) const;
+  PVector<RecordId> attachmentsOf(const RecordId& note) const;
 
   // Tags (spec pim-organisation): names are unique ignoring ASCII case.
   bool tagItem(const RecordId& item, const PString& name);
@@ -478,6 +494,8 @@ class PimStore {
   bool visible(const RecordId& id, Hidden hidden = Hidden::Skip) const;
   const Link* linkBetween(const RecordId& from, const RecordId& to, LinkType type) const;
   const Link* parentLink(const RecordId& child) const;
+  // The file's AttachmentOf link that counts (lowest ID), or null.
+  const Link* attachmentLink(const RecordId& file) const;
   RecordId notebookOf(const ItemSummary& item, const RecordId& fallback) const;
   // What the store keeps for a repeating item whose rule parses.
   struct RepeatInfo {
@@ -506,7 +524,8 @@ class PimStore {
   PVector<PString> backupFiles(bool completeOnly);
   const RepeatInfo* repeatOf(const RecordId& id) const;
   // Takes the ID by value: callers often pass a field of a link this deletes.
-  // `takenBy`: the series whose deletion takes this changed occurrence.
+  // `takenBy`: the series or note whose deletion takes this item. An item
+  // taken this way takes no occurrences; a taken note still takes its files.
   bool deleteItem(RecordId id, bool seriesGoing, const RecordId* takenBy = nullptr);
   const Link* occurrenceLinkOf(const RecordId& changed) const;
   bool producesDate(const RecordId& series, uint32_t date) const;

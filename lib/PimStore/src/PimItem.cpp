@@ -55,6 +55,11 @@ enum ItemTag : uint16_t {
   kBirthday = 1035,
   kAnniversary = 1036,
   kCustom1 = 1037,  // to kCustom1 + 3
+  kProjectStatus = 1280,
+  kProjectPriority = 1281,
+  kProjectStart = 1282,
+  kProjectTarget = 1283,
+  kFinishedAt = 1284,
 };
 
 struct RoleRange {
@@ -62,8 +67,8 @@ struct RoleRange {
   uint16_t first;
   uint16_t last;
 };
-constexpr RoleRange kRoleRanges[] = {
-    {kRoleNote, 256, 511}, {kRoleTask, 512, 767}, {kRoleEvent, 768, 1023}, {kRoleContact, 1024, 1279}};
+constexpr RoleRange kRoleRanges[] = {{kRoleNote, 256, 511},      {kRoleTask, 512, 767},      {kRoleEvent, 768, 1023},
+                                     {kRoleContact, 1024, 1279}, {kRoleProject, 1280, 1535}, {kRoleFile, 1536, 1791}};
 
 struct Writer {
   std::vector<Field>& fields;
@@ -156,6 +161,15 @@ void clearRoleFields(Item& item, Role role) {
       item.anniversary.reset();
       for (PString& c : item.custom) c.clear();
       break;
+    case kRoleProject:
+      item.projectStatus.reset();
+      item.projectPriority.reset();
+      item.projectStart.reset();
+      item.projectTarget.reset();
+      item.projectFinishedAt.reset();
+      break;
+    case kRoleFile:  // only raw fields, cleared below
+      break;
   }
   for (const RoleRange& r : kRoleRanges) {
     if (r.role != role) continue;
@@ -191,6 +205,7 @@ void normaliseItem(Item& item) {
     item.repeatRule.clear();
     item.excludedDates.clear();
   }
+  if ((item.roles & kNoNotebookRoles) != 0) item.notebook = RecordId{};
 }
 
 void setDone(Item& item, bool done, int64_t now) {
@@ -200,6 +215,24 @@ void setDone(Item& item, bool done, int64_t now) {
   } else {
     item.completedAt.reset();
   }
+}
+
+void setProjectStatus(Item& item, ProjectStatus status, int64_t now) {
+  const bool wasDone = item.shownProjectStatus() == ProjectStatus::Done;
+  item.projectStatus = static_cast<uint8_t>(status);
+  if (status != ProjectStatus::Done) {
+    item.projectFinishedAt.reset();
+  } else if (!wasDone) {
+    item.projectFinishedAt = now;
+  }
+}
+
+const RawField* rawField(const Item& item, uint16_t tag) {
+  const RawField* found = nullptr;
+  for (const RawField& f : item.unknown) {
+    if (f.tag == tag) found = &f;
+  }
+  return found;
 }
 
 ItemError validateItem(const Item& item) {
@@ -234,6 +267,15 @@ ItemError validateItem(const Item& item) {
   if (item.has(kRoleContact)) {
     if (item.birthday && !isValidDate(*item.birthday, true)) return ItemError::BadDate;
     if (item.anniversary && !isValidDate(*item.anniversary, true)) return ItemError::BadDate;
+  }
+  if (item.has(kRoleProject)) {
+    if ((item.projectStart && !isValidDate(*item.projectStart)) ||
+        (item.projectTarget && !isValidDate(*item.projectTarget))) {
+      return ItemError::BadDate;
+    }
+    if (item.projectStart && item.projectTarget && *item.projectTarget < *item.projectStart) {
+      return ItemError::TargetBeforeStart;
+    }
   }
   return ItemError::None;
 }
@@ -296,6 +338,13 @@ bool encodeItem(const Item& item, Entry& out) {
     if (item.birthday) w.uint(kBirthday, *item.birthday, 4);
     if (item.anniversary) w.uint(kAnniversary, *item.anniversary, 4);
     for (int i = 0; i < 4; ++i) w.text(static_cast<uint16_t>(kCustom1 + i), item.custom[i]);
+  }
+  if (item.has(kRoleProject)) {
+    if (item.projectStatus) w.uint(kProjectStatus, *item.projectStatus, 1);
+    if (item.projectPriority) w.uint(kProjectPriority, *item.projectPriority, 1);
+    if (item.projectStart) w.uint(kProjectStart, *item.projectStart, 4);
+    if (item.projectTarget) w.uint(kProjectTarget, *item.projectTarget, 4);
+    if (item.projectFinishedAt) w.uint(kFinishedAt, static_cast<uint64_t>(*item.projectFinishedAt), 8);
   }
   for (const RawField& f : item.unknown) w.bytes(f.tag, f.value.data(), f.value.size());
 
@@ -483,6 +532,21 @@ uint32_t decodeItem(const uint8_t* entry, const EntryHeader& header, bool withBo
         break;
       case kAnniversary:
         optional(4, out.anniversary);
+        break;
+      case kProjectStatus:
+        optional(1, out.projectStatus);
+        break;
+      case kProjectPriority:
+        optional(1, out.projectPriority);
+        break;
+      case kProjectStart:
+        optional(4, out.projectStart);
+        break;
+      case kProjectTarget:
+        optional(4, out.projectTarget);
+        break;
+      case kFinishedAt:
+        optional(8, out.projectFinishedAt);
         break;
       default:
         if (ref.tag >= kCustom1 && ref.tag < kCustom1 + 4) {

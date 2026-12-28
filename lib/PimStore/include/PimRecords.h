@@ -23,7 +23,14 @@ struct Tag {
   PVector<RawField> unknown;
 };
 
-enum class LinkType : uint8_t { Attached = 1, SubtaskOf = 2, OccurrenceOf = 3, HasTag = 4 };
+enum class LinkType : uint8_t {
+  Attached = 1,
+  SubtaskOf = 2,
+  OccurrenceOf = 3,
+  HasTag = 4,
+  InProject = 5,     // from a member to its project (pim-projects D3)
+  AttachmentOf = 6,  // from a file item to its note (D6)
+};
 
 // docs/pim-record-format.md, "0x13 Link".
 struct Link {

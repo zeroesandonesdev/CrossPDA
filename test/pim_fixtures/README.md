@@ -155,12 +155,13 @@ link types 5 and 6). `sync/make_sync_fixtures.py` writes them with the sync
 cases (`write_projects`), so records use the same hex entries, summaries,
 copies (`D`, `H`, `P`) and versions as `sync/`.
 
-**No test reads this folder yet.** Today's stores don't know roles 16 and
-32 or link types 5 and 6, and the hub turns an all-zero notebook into the
-default one when it creates an item. So the cases are kept out of the
-folders today's tests scan (`logs/` and everything under `sync/`). The
-firmware's tests start reading them in pim-projects tasks 3.1 and 3.2, the
-hub's in task 5.1.
+The firmware's `test/pim_store/ProjectsTest.cpp` reads `store.json`,
+`delete/note-with-file.json` and the device's side of `merge/two-projects`
+(pim-projects tasks 3.1 and 3.2). The hub reads the folder from task 5.1.
+The cases sit outside `logs/` and `sync/` because the hub's tests scan those
+folders, and until task 5.1 the hub's store doesn't know roles 16 and 32 or
+link types 5 and 6, and turns an all-zero notebook into the default one when
+it creates an item.
 
 - `store.json`: cases 1-5, and the two rules for repeated links, in one
   store. `store` is every entry, oldest

@@ -21,7 +21,27 @@ constexpr uint8_t kTypeTag = 0x12;
 constexpr uint8_t kTypeLink = 0x13;
 constexpr uint8_t kTypeSettings = 0x14;
 
-enum Role : uint8_t { kRoleNote = 1, kRoleTask = 2, kRoleEvent = 4, kRoleContact = 8 };
+enum Role : uint8_t {
+  kRoleNote = 1,
+  kRoleTask = 2,
+  kRoleEvent = 4,
+  kRoleContact = 8,
+  kRoleProject = 16,  // a project (pim-projects design D1)
+  kRoleFile = 32,     // an attachment of a note (design D6)
+};
+// Items with these roles are in no notebook: tag 6 is written as zeros and
+// ignored when read (design D4).
+constexpr uint8_t kNoNotebookRoles = kRoleProject | kRoleFile;
+// A file item's fields (tags 1536-1540) are written once by the hub and kept
+// here as raw fields; the device never reads the hash, media type or added on.
+constexpr uint16_t kFileNameTag = 1536;
+constexpr uint16_t kFileSizeTag = 1537;
+constexpr uint16_t kFileLastTag = 1540;
+
+// docs/pim-record-format.md, "Project role": stored values; any other value
+// is kept and shown as the default.
+enum class ProjectStatus : uint8_t { NotStarted = 1, InProgress = 2, Done = 3 };
+enum class ProjectPriority : uint8_t { High = 1, Medium = 2, Low = 3 };
 
 // docs/pim-record-format.md, "0x10 Item": phone and email labels.
 enum class PhoneLabel : uint8_t { Other = 0, Work, Home, Mobile, Main, Fax, Pager };
@@ -96,9 +116,25 @@ struct Item {
   std::optional<uint32_t> anniversary;
   PString custom[4];
 
+  // Project role. Absent status reads as not started, absent priority as
+  // medium; stored values are kept as they are.
+  std::optional<uint8_t> projectStatus;
+  std::optional<uint8_t> projectPriority;
+  std::optional<uint32_t> projectStart;      // YYYYMMDD
+  std::optional<uint32_t> projectTarget;     // not before projectStart
+  std::optional<int64_t> projectFinishedAt;  // set while the status is done
+
   PVector<RawField> unknown;
 
   bool has(Role role) const { return (roles & role) != 0; }
+  ProjectStatus shownProjectStatus() const {
+    const uint8_t v = projectStatus.value_or(1);
+    return v >= 1 && v <= 3 ? static_cast<ProjectStatus>(v) : ProjectStatus::NotStarted;
+  }
+  ProjectPriority shownProjectPriority() const {
+    const uint8_t v = projectPriority.value_or(2);
+    return v >= 1 && v <= 3 ? static_cast<ProjectPriority>(v) : ProjectPriority::Medium;
+  }
 };
 
 // Adds a role in place; its fields start empty.
@@ -110,6 +146,11 @@ void removeRole(Item& item, Role role);
 void normaliseItem(Item& item);
 // Marks a task done (completion time `now`) or not done (time cleared).
 void setDone(Item& item, bool done, int64_t now);
+// Sets a project's status; projectFinishedAt is set to `now` when it becomes done
+// and cleared when it changes from done.
+void setProjectStatus(Item& item, ProjectStatus status, int64_t now);
+// The item's last raw field with `tag`, or null (file fields, for example).
+const RawField* rawField(const Item& item, uint16_t tag);
 
 enum class ItemError : uint8_t {
   None,
@@ -120,6 +161,8 @@ enum class ItemError : uint8_t {
   RepeatWithoutStart,
   BadRepeatRule,  // outside the subset of spec pim-recurrence
   TooLarge,
+  TargetBeforeStart,  // a project's target date before its start date
+  FileChanged,        // file items are made by the hub; fields 1536-1540 and the role never change (D6)
 };
 // Checks the rules a saved item must meet (spec pim-items).
 ItemError validateItem(const Item& item);

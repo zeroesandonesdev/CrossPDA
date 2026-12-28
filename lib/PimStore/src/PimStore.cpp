@@ -42,6 +42,22 @@ void setField(PVector<RawField>& fields, uint16_t tag, const uint8_t* data, size
   fields.push_back(std::move(f));
 }
 
+// The file role and fields 1536-1540, which never change once written (D6).
+bool sameFileFields(const Item& a, const Item& b) {
+  if (a.has(kRoleFile) != b.has(kRoleFile)) return false;
+  const auto fileField = [](const RawField& f) { return f.tag >= kFileNameTag && f.tag <= kFileLastTag; };
+  auto i = a.unknown.begin();
+  auto j = b.unknown.begin();
+  while (true) {
+    i = std::find_if(i, a.unknown.end(), fileField);
+    j = std::find_if(j, b.unknown.end(), fileField);
+    if (i == a.unknown.end() || j == b.unknown.end()) return i == a.unknown.end() && j == b.unknown.end();
+    if (i->tag != j->tag || i->value != j->value) return false;
+    ++i;
+    ++j;
+  }
+}
+
 ItemSummary summarise(const Item& item, uint32_t bodyLength) {
   ItemSummary s;
   s.id = item.id;
@@ -308,7 +324,16 @@ bool PimStore::saveItem(Item& item) {
     item.trashedAt.reset();
   }
   Item before;
-  const bool hasBefore = itemSaved && readItem(item.id, true, before);
+  const bool fileInvolved = current->has(kRoleFile) || item.has(kRoleFile);
+  const bool hasBefore = (itemSaved || fileInvolved) && readItem(item.id, true, before);
+  if (fileInvolved && !hasBefore) {  // the read failed; nothing to compare with
+    error = ItemError::None;
+    return false;
+  }
+  if (fileInvolved && !sameFileFields(before, item)) {
+    error = ItemError::FileChanged;
+    return false;
+  }
   if (!writeItem(item, true)) return false;
   if (itemSaved) itemSaved(hasBefore ? &before : nullptr, item);
   return true;
@@ -433,23 +458,41 @@ bool PimStore::deleteRecord(uint8_t type, const RecordId& id, const RecordId* de
 }
 
 // Links at either end go first, so a cut part way never leaves a link to a
-// deleted item; other items are never deleted (spec pim-links).
+// deleted item. Other items go only as a series' changed occurrences or a
+// note's files (spec pim-links, pim-projects D6).
 bool PimStore::deleteItem(const RecordId& id) { return deleteItem(id, false); }
 
 bool PimStore::deleteItem(RecordId id, bool seriesGoing, const RecordId* takenBy) {
   if (summary(id) == nullptr || !writable()) return false;
-  // A series takes its changed occurrences with it (spec pim-recurrence).
-  {
+  // A series takes its changed occurrences (spec pim-recurrence) and a note
+  // its files (pim-projects D6). A taken occurrence still takes its files,
+  // but takes no occurrences, and a file takes nothing: at most series,
+  // occurrence, file, so links in a cycle can't recurse without end.
+  const bool takesOccurrences = takenBy == nullptr;
+  const bool takesFiles = summary(id)->has(kRoleNote) && !summary(id)->has(kRoleFile);
+  if (takesOccurrences || takesFiles) {
     PVector<RecordId> changed;
+    PVector<RecordId> files;
     auto incoming = linksTo.find(id);
     if (incoming != linksTo.end()) {
       for (const RecordId& linkId : incoming->second) {
         const Link& link = links.at(linkId);
-        if (link.type == static_cast<uint8_t>(LinkType::OccurrenceOf)) changed.push_back(link.from);
+        if (link.from == id) continue;
+        const ItemSummary* from = summary(link.from);
+        if (takesOccurrences && link.type == static_cast<uint8_t>(LinkType::OccurrenceOf)) {
+          changed.push_back(link.from);
+        } else if (takesFiles && link.type == static_cast<uint8_t>(LinkType::AttachmentOf) && from != nullptr &&
+                   from->has(kRoleFile) && attachmentLink(link.from) == &link) {
+          files.push_back(link.from);
+        }
       }
     }
     for (const RecordId& occurrence : changed) {
       if (summary(occurrence) != nullptr && !deleteItem(occurrence, true, &id)) return false;
+    }
+    // seriesGoing true: a file has no series date to keep free.
+    for (const RecordId& file : files) {
+      if (summary(file) != nullptr && !deleteItem(file, true, &id)) return false;
     }
   }
   // A deleted changed occurrence must not bring the series' date back.

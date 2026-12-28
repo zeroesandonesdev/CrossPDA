@@ -1,0 +1,573 @@
+// Projects and attachments in the store (pim-projects tasks 3.1 and 3.2):
+// the project and file roles, link types 5 and 6, the note-to-file delete
+// cascade and the queries. Shared cases: test/pim_fixtures/README.md,
+// "projects/".
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <fstream>
+#include <memory>
+#include <sstream>
+
+#include "FixtureJson.h"
+#include "StoreFixture.h"
+
+using fixture::Json;
+using pim::CopyId;
+using pim::Entry;
+using pim::LinkType;
+
+namespace {
+
+const std::string kDir = PIM_FIXTURES_DIR;
+const char* const kLog = "/CrossPDA/records-1.log";
+constexpr int64_t kT0 = 1798113600000;  // the fixtures' time 0, 2026-12-24T12:00:00Z
+
+Json loadJson(const std::string& name) {
+  std::ifstream in(kDir + "/projects/" + name, std::ios::binary);
+  std::stringstream s;
+  s << in.rdbuf();
+  Json doc;
+  EXPECT_TRUE(fixture::parseJson(s.str(), doc)) << name;
+  return doc;
+}
+
+std::vector<uint8_t> unhex(const std::string& text) {
+  std::vector<uint8_t> out;
+  for (size_t i = 0; i + 1 < text.size(); i += 2)
+    out.push_back(static_cast<uint8_t>(std::stoi(text.substr(i, 2), nullptr, 16)));
+  return out;
+}
+
+std::string hex(const uint8_t* data, size_t len) {
+  std::string out;
+  char b[3];
+  for (size_t i = 0; i < len; ++i) {
+    std::snprintf(b, sizeof(b), "%02x", data[i]);
+    out += b;
+  }
+  return out;
+}
+
+std::string hex(const RecordId& id) { return hex(id.data(), id.size()); }
+
+RecordId idFrom(const std::string& text) {
+  const std::vector<uint8_t> b = unhex(text);
+  RecordId id{};
+  std::copy(b.begin(), b.end(), id.begin());
+  return id;
+}
+
+RecordId idOf(const std::vector<uint8_t>& entry) {
+  RecordId id;
+  std::copy(entry.begin() + 8, entry.begin() + 24, id.begin());
+  return id;
+}
+
+CopyId copyOf(const std::string& text) {
+  const std::vector<uint8_t> b = unhex(text);
+  CopyId c = 0;
+  for (int i = 7; i >= 0; --i) c = c << 8 | b[i];
+  return c;
+}
+
+const CopyId kDev = copyOf("1122334455667788");
+const CopyId kHub = copyOf("99aabbccddeeff00");
+
+std::vector<std::vector<uint8_t>> entriesOf(const Json& list) {
+  std::vector<std::vector<uint8_t>> out;
+  for (const Json& e : list.items) out.push_back(unhex(e["hex"].text));
+  return out;
+}
+
+std::vector<uint8_t> joined(const std::vector<std::vector<uint8_t>>& entries) {
+  std::vector<uint8_t> out;
+  for (const auto& e : entries) out.insert(out.end(), e.begin(), e.end());
+  return out;
+}
+
+// A generation 1 log written by `copy`, holding `entries`.
+std::vector<uint8_t> logWith(CopyId copy, const std::vector<std::vector<uint8_t>>& entries) {
+  Entry h;
+  h.type = 0x01;
+  h.origin = copy;
+  h.version = 1;
+  h.fields.push_back(pim::Field{1, {1, 0}});
+  h.fields.push_back(pim::Field{2, {1, 0, 0, 0}});
+  std::vector<uint8_t> out;
+  EXPECT_TRUE(pim::encodeEntry(h, out));
+  const std::vector<uint8_t> rest = joined(entries);
+  out.insert(out.end(), rest.begin(), rest.end());
+  return out;
+}
+
+struct FixtureStore {
+  MemoryFileSystem card;
+  SetClock clock;
+  SeededRandom random;
+  std::unique_ptr<PimStore> store;
+
+  FixtureStore(CopyId copy, const std::vector<std::vector<uint8_t>>& entries, int64_t now) {
+    clock.now = now;
+    EXPECT_TRUE(card.makeDirs("/CrossPDA/backups"));
+    card.putFile(kLog, logWith(copy, entries));
+    store = std::make_unique<PimStore>(card, clock, random);
+    EXPECT_NE(store->open().log.status, pim::Log::OpenStatus::Failed);
+  }
+  std::vector<uint8_t> record(const RecordId& id) const {
+    std::vector<uint8_t> bytes(store->recordSize(id));
+    if (!bytes.empty()) {
+      EXPECT_TRUE(store->readRecord(id, bytes.data()));
+    }
+    return bytes;
+  }
+};
+
+std::vector<std::string> sortedHex(const pim::PVector<RecordId>& ids) {
+  std::vector<std::string> out;
+  for (const RecordId& id : ids) out.push_back(hex(id));
+  std::sort(out.begin(), out.end());
+  return out;
+}
+
+std::vector<std::string> texts(const Json& list) {
+  std::vector<std::string> out;
+  for (const Json& e : list.items) out.push_back(e.text);
+  return out;
+}
+
+uint64_t le(const pim::PVector<uint8_t>& v) {
+  uint64_t n = 0;
+  for (size_t i = v.size(); i-- > 0;) n = n << 8 | v[i];
+  return n;
+}
+
+std::string rawText(const Item& item, uint16_t tag) {
+  const pim::RawField* f = pim::rawField(item, tag);
+  return f == nullptr ? std::string() : std::string(f->value.begin(), f->value.end());
+}
+
+// The store fixture's entries, opened by the device (kDev).
+struct StoreCase {
+  Json doc = loadJson("store.json");
+  std::vector<std::vector<uint8_t>> entries = entriesOf(doc["store"]);
+  FixtureStore f{kDev, entries, kT0 + 3600 * 1000};
+};
+
+}  // namespace
+
+TEST(Projects, StoreFixtureReadsAsExpected) {
+  StoreCase c;
+  PimStore& store = *c.f.store;
+  const Json& expect = c.doc["expect"];
+  for (const Json& e : expect["items"].items) {
+    SCOPED_TRACE(e["name"].text);
+    const RecordId id = idFrom(e["id"].text);
+    const pim::ItemSummary* s = store.summary(id);
+    ASSERT_NE(s, nullptr);
+    EXPECT_EQ(s->roles, e["roles"].number);
+    const RecordId nb = store.notebookOf(*s);
+    if (e["notebook"].kind == Json::Kind::Null) {
+      EXPECT_TRUE(pim::isZeroId(nb));
+    } else {
+      EXPECT_EQ(hex(nb), e["notebook"].text);
+    }
+    const Item item = fetch(store, id);
+    EXPECT_EQ(item.title, e["title"].text.c_str());
+    if (e.has("project")) {
+      const Json& p = e["project"];
+      EXPECT_EQ(static_cast<int>(item.shownProjectStatus()), p["status"].number);
+      EXPECT_EQ(static_cast<int>(item.shownProjectPriority()), p["priority"].number);
+      EXPECT_EQ(item.projectStart.value_or(0), p.has("startDate") ? p["startDate"].number : 0);
+      EXPECT_EQ(item.projectTarget.value_or(0), p.has("targetDate") ? p["targetDate"].number : 0);
+      EXPECT_EQ(item.projectFinishedAt.value_or(0), p.has("finishedAt") ? p["finishedAt"].number : 0);
+    }
+    if (e.has("file")) {
+      const Json& file = e["file"];
+      EXPECT_EQ(rawText(item, pim::kFileNameTag), file["name"].text);
+      ASSERT_NE(pim::rawField(item, pim::kFileSizeTag), nullptr);
+      EXPECT_EQ(le(pim::rawField(item, pim::kFileSizeTag)->value), static_cast<uint64_t>(file["size"].number));
+      const pim::RawField* hash = pim::rawField(item, 1538);
+      ASSERT_NE(hash, nullptr);
+      EXPECT_EQ(hex(hash->value.data(), hash->value.size()), file["sha256"].text);
+      EXPECT_EQ(rawText(item, 1539), file["mediaType"].text);
+      EXPECT_EQ(rawText(item, 1540), file["addedOn"].text);
+    }
+    // File fields are kept raw on the device; any other raw tag is unknown.
+    std::vector<int64_t> unknown;
+    for (const pim::RawField& raw : item.unknown) {
+      if (raw.tag < pim::kFileNameTag || raw.tag > pim::kFileLastTag) unknown.push_back(raw.tag);
+    }
+    std::vector<int64_t> want;
+    if (e.has("unknownFields")) {
+      for (const Json& t : e["unknownFields"].items) want.push_back(t.number);
+    }
+    EXPECT_EQ(unknown, want);
+  }
+  for (const Json& l : expect["links"].items) {
+    const RecordId from = idFrom(l["from"].text);
+    bool found = false;
+    for (const PimStore::LinkView& view : store.linksOf(from)) {
+      if (hex(view.link) == l["id"].text) {
+        found = view.outgoing && hex(view.other) == l["to"].text && static_cast<int>(view.type) == l["type"].number;
+      }
+    }
+    EXPECT_TRUE(found) << l["id"].text;
+  }
+  for (const auto& nb : expect["inNotebook"].fields) {
+    EXPECT_EQ(sortedHex(store.itemsInNotebook(idFrom(nb.first), 0xFF, true, PimStore::Hidden::Include)),
+              texts(nb.second))
+        << nb.first;
+  }
+  for (const auto& m : expect["projectsOf"].fields) {
+    EXPECT_EQ(sortedHex(store.projectsOf(idFrom(m.first))), texts(m.second)) << m.first;
+  }
+  for (const auto& p : expect["membersOf"].fields) {
+    EXPECT_EQ(sortedHex(store.membersOf(idFrom(p.first))), texts(p.second)) << p.first;
+  }
+  for (const auto& n : expect["attachmentsOf"].fields) {
+    EXPECT_EQ(sortedHex(store.attachmentsOf(idFrom(n.first))), texts(n.second)) << n.first;
+  }
+}
+
+TEST(Projects, RemovingAMembershipDeletesEveryLinkOfThePair) {
+  StoreCase c;
+  PimStore& store = *c.f.store;
+  for (const Json& r : c.doc["expect"]["removeMembership"].items) {
+    const RecordId member = idFrom(r["member"].text);
+    const RecordId project = idFrom(r["project"].text);
+    ASSERT_TRUE(store.removeFromProject(member, project));
+    for (const Json& gone : r["deletes"].items) {
+      const std::vector<uint8_t> held = c.f.record(idFrom(gone.text));
+      ASSERT_GT(held.size(), 7u);
+      EXPECT_EQ(held[7] & pim::kFlagDeleted, pim::kFlagDeleted) << gone.text;  // a deletion marker
+    }
+    EXPECT_TRUE(store.projectsOf(member).empty());
+    EXPECT_FALSE(store.removeFromProject(member, project));
+  }
+}
+
+// Pass-through: every item decodes and encodes to the same fields, and every
+// entry survives compaction byte for byte and is sent unchanged.
+TEST(Projects, StoreFixtureWritesBackByteForByte) {
+  StoreCase c;
+  for (const std::vector<uint8_t>& e : c.entries) {
+    pim::EntryHeader header;
+    ASSERT_EQ(pim::checkEntry(e.data(), e.size(), header), pim::DecodeResult::Ok);
+    if (header.type != pim::kTypeItem) continue;
+    Item item;
+    EXPECT_EQ(pim::decodeItem(e.data(), header, true, item), 0u);
+    Entry encoded;
+    ASSERT_TRUE(pim::encodeItem(item, encoded));
+    // encodeItem always writes the changed time and a note's position, which
+    // the fixtures leave out; the stamps are the store's, not the codec's.
+    std::vector<std::pair<uint16_t, std::string>> want;
+    pim::FieldReader reader(e.data(), static_cast<uint32_t>(e.size()));
+    pim::FieldRef ref;
+    while (reader.next(ref)) {
+      if (ref.tag != pim::kStampsTag) want.emplace_back(ref.tag, hex(e.data() + ref.offset, ref.length));
+    }
+    std::vector<std::pair<uint16_t, std::string>> got;
+    for (const pim::Field& f : encoded.fields) {
+      if (f.tag != 4 && f.tag != 256) got.emplace_back(f.tag, hex(f.value.data(), f.value.size()));
+    }
+    EXPECT_EQ(got, want) << hex(header.id);
+  }
+  ASSERT_TRUE(c.f.store->compactNow());
+  for (const std::vector<uint8_t>& e : c.entries) {
+    const std::vector<uint8_t> held = c.f.record(idOf(e));
+    EXPECT_EQ(hex(held.data(), held.size()), hex(e.data(), e.size()));
+  }
+  const pim::PVector<RecordId> sent = c.f.store->idsToSend(pim::KnowledgeVector{}, {1}, {1});
+  EXPECT_EQ(sent.size(), c.entries.size());
+}
+
+TEST(Projects, SavingAProjectWritesNoNotebook) {
+  StoreCase c;
+  PimStore& store = *c.f.store;
+  const RecordId garden = idFrom("551e49f2ab0326cfd498d90dbb115a5b");  // tag 6 names the default notebook
+  Item item = fetch(store, garden);
+  EXPECT_FALSE(pim::isZeroId(item.notebook));
+  item.title = "Garden and shed";
+  ASSERT_TRUE(store.saveItem(item));
+  EXPECT_TRUE(pim::isZeroId(fetch(store, garden).notebook));
+  EXPECT_TRUE(pim::isZeroId(store.notebookOf(*store.summary(garden))));
+  EXPECT_EQ(fetch(store, garden).projectTarget.value_or(0), 20270301u);
+}
+
+TEST(Projects, DeleteNoteWithFileFixture) {
+  const Json doc = loadJson("delete/note-with-file.json");
+  FixtureStore f(copyOf(doc["copyId"].text), entriesOf(doc["store"]), doc["wallClock"].number);
+  const size_t before = f.card.contents(kLog).size();
+  ASSERT_TRUE(f.store->deleteItem(idFrom(doc["deleteItem"].text)));
+  const std::vector<uint8_t>& log = f.card.contents(kLog);
+  const std::vector<uint8_t> want = joined(entriesOf(doc["expectWritten"]));
+  EXPECT_EQ(hex(log.data() + before, log.size() - before), hex(want.data(), want.size()));
+}
+
+// The device applies records newest-wins, so memberships from two copies
+// both stay (merge/two-projects from the device's side).
+TEST(Projects, TwoProjectsFromTwoCopiesBothStay) {
+  const Json doc = loadJson("merge/two-projects.json");
+  std::vector<std::vector<uint8_t>> held;
+  std::vector<std::vector<uint8_t>> fromHub;
+  // The device holds what the hub held, except the hub's own link, plus the
+  // link it made itself (the batch); the hub's link then arrives.
+  for (const std::vector<uint8_t>& e : entriesOf(doc["hub"])) (e[6] == pim::kTypeLink ? fromHub : held).push_back(e);
+  for (const std::vector<uint8_t>& e : entriesOf(doc["batches"].items[0])) held.push_back(e);
+  FixtureStore f(kDev, held, kT0 + 3600 * 1000);
+  const std::vector<uint8_t> batch = joined(fromHub);
+  pim::KnowledgeVector vector;
+  ASSERT_EQ(f.store->applyBatch(batch.data(), batch.size(), kT0 + 3600 * 1000, {1, 13}, vector),
+            PimStore::ApplyStatus::Ok);
+  const RecordId task = idOf(entriesOf(doc["hub"])[0]);
+  EXPECT_EQ(f.store->projectsOf(task).size(), 2u);
+}
+
+TEST(Projects, LinksAreRefusedOutsideTheirRoles) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item project = withRoles("Bathroom renovation", pim::kRoleProject);
+  Item other = withRoles("Kitchen", pim::kRoleProject);
+  Item task = withRoles("Order tiles", pim::kRoleTask);
+  Item note = withRoles("Tile sizes", pim::kRoleNote);
+  Item file = withRoles("Quote", pim::kRoleFile);
+  for (Item* i : {&project, &other, &task, &note, &file}) ASSERT_TRUE(store.createItem(*i));
+  EXPECT_TRUE(pim::isZeroId(fetch(store, project.id).notebook));
+
+  EXPECT_FALSE(store.addToProject(other.id, project.id));  // no sub-projects
+  EXPECT_FALSE(store.addToProject(file.id, project.id));   // a file joins through its note
+  EXPECT_FALSE(store.addToProject(task.id, note.id));      // `to` must be a project
+  ASSERT_TRUE(store.addToProject(task.id, project.id));
+  ASSERT_TRUE(store.addToProject(task.id, project.id));  // at most one per pair
+  EXPECT_EQ(store.linksOf(task.id).size(), 1u);
+  ASSERT_TRUE(store.addToProject(task.id, other.id));
+  EXPECT_EQ(store.projectsOf(task.id).size(), 2u);
+
+  EXPECT_FALSE(store.attachFile(note.id, note.id));
+  EXPECT_FALSE(store.attachFile(task.id, note.id));  // `from` must be a file
+  EXPECT_FALSE(store.attachFile(file.id, task.id));  // `to` must be a note
+  ASSERT_TRUE(store.attachFile(file.id, note.id));
+  Item second = withRoles("Second note", pim::kRoleNote);
+  ASSERT_TRUE(store.createItem(second));
+  EXPECT_FALSE(store.attachFile(file.id, second.id));  // one note per file
+  EXPECT_EQ(store.attachmentsOf(note.id).size(), 1u);
+}
+
+TEST(Projects, ProjectFieldsAndRules) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item project = withRoles("Garden", pim::kRoleProject);
+  EXPECT_EQ(project.shownProjectStatus(), pim::ProjectStatus::NotStarted);
+  EXPECT_EQ(project.shownProjectPriority(), pim::ProjectPriority::Medium);
+  project.projectStart = 20270112;
+  project.projectTarget = 20270105;
+  EXPECT_FALSE(store.createItem(project));
+  EXPECT_EQ(store.lastError(), pim::ItemError::TargetBeforeStart);
+  project.projectTarget = 20270129;
+  project.projectStatus = 9;  // unknown: shown as not started, kept
+  ASSERT_TRUE(store.createItem(project));
+  Item read = fetch(store, project.id);
+  EXPECT_EQ(read.shownProjectStatus(), pim::ProjectStatus::NotStarted);
+  EXPECT_EQ(read.projectStatus.value_or(0), 9);
+
+  pim::setProjectStatus(read, pim::ProjectStatus::Done, 1000);
+  EXPECT_EQ(read.projectFinishedAt.value_or(0), 1000);
+  pim::setProjectStatus(read, pim::ProjectStatus::Done, 2000);  // already done: time kept
+  EXPECT_EQ(read.projectFinishedAt.value_or(0), 1000);
+  pim::setProjectStatus(read, pim::ProjectStatus::InProgress, 3000);
+  EXPECT_FALSE(read.projectFinishedAt.has_value());
+
+  // Removing the role removes its whole range, the reserved tag 1285 too.
+  read.unknown.push_back(pim::RawField{1285, {1}});
+  read.roles |= pim::kRoleNote;
+  pim::removeRole(read, pim::kRoleProject);
+  EXPECT_FALSE(read.projectTarget.has_value());
+  EXPECT_EQ(pim::rawField(read, 1285), nullptr);
+}
+
+TEST(Projects, FileFieldsNeverChange) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item file = withRoles("Quote - tiler", pim::kRoleFile);
+  file.unknown.push_back(pim::RawField{pim::kFileNameTag, {'Q', '.', 'p', 'd', 'f'}});
+  ASSERT_TRUE(store.createItem(file));
+  Item edited = fetch(store, file.id);
+  edited.title = "Tiler's quote";  // the title can change
+  ASSERT_TRUE(store.saveItem(edited));
+  edited.unknown.back().value = {'X', '.', 'p', 'd', 'f'};
+  EXPECT_FALSE(store.saveItem(edited));
+  EXPECT_EQ(store.lastError(), pim::ItemError::FileChanged);
+  Item dropped = fetch(store, file.id);
+  dropped.roles = pim::kRoleNote;  // removing the role would remove the fields
+  EXPECT_FALSE(store.saveItem(dropped));
+  EXPECT_EQ(rawText(fetch(store, file.id), pim::kFileNameTag), "Q.pdf");
+}
+
+TEST(Projects, AProjectNeverStopsANotebookBeingDeleted) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  RecordId garden;
+  ASSERT_TRUE(store.createNotebook("Garden", RecordId{}, garden));
+  // As older firmware may write it: a project whose tag 6 names the notebook.
+  Item project = withRoles("Shed", pim::kRoleProject);
+  project.id = RecordId{{9}};
+  project.notebook = garden;
+  Entry e;
+  ASSERT_TRUE(pim::encodeItem(project, e));
+  e.origin = kHub;
+  e.version = static_cast<uint64_t>(d.clock.now) << 16;
+  std::vector<uint8_t> bytes;
+  ASSERT_TRUE(pim::encodeEntry(e, bytes));
+  pim::KnowledgeVector vector;
+  ASSERT_EQ(store.applyBatch(bytes.data(), bytes.size(), d.clock.now, {1, 13}, vector), PimStore::ApplyStatus::Ok);
+  ASSERT_NE(store.summary(project.id), nullptr);
+  EXPECT_TRUE(store.itemsInNotebook(garden, 0xFF, true, PimStore::Hidden::Include).empty());
+  EXPECT_TRUE(store.deleteNotebook(garden));
+}
+
+TEST(Projects, DeletingAProjectKeepsItsMembers) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item project = withRoles("Bathroom renovation", pim::kRoleProject);
+  Item task = withRoles("Fit shower", pim::kRoleTask);
+  ASSERT_TRUE(store.createItem(project));
+  ASSERT_TRUE(store.createItem(task));
+  ASSERT_TRUE(store.addToProject(task.id, project.id));
+  ASSERT_TRUE(store.trashItem(project.id));
+  EXPECT_TRUE(store.projectsOf(task.id).empty());  // hidden while in the trash
+  ASSERT_TRUE(store.restoreItem(project.id));
+  EXPECT_EQ(store.projectsOf(task.id).size(), 1u);
+  ASSERT_TRUE(store.deleteItem(project.id));
+  ASSERT_NE(store.summary(task.id), nullptr);
+  EXPECT_TRUE(store.linksOf(task.id).empty());
+}
+
+namespace {
+
+// Writes links as received from the hub, so they skip the store's refusals.
+void receiveLinks(Device& d, PimStore& store, const std::vector<pim::Link>& links) {
+  std::vector<uint8_t> batch;
+  uint64_t version = static_cast<uint64_t>(d.clock.now) << 16;
+  for (const pim::Link& link : links) {
+    Entry e;
+    ASSERT_TRUE(pim::encodeLink(link, e));
+    e.origin = kHub;
+    e.version = ++version;
+    std::vector<uint8_t> bytes;
+    ASSERT_TRUE(pim::encodeEntry(e, bytes));
+    batch.insert(batch.end(), bytes.begin(), bytes.end());
+  }
+  pim::KnowledgeVector vector;
+  ASSERT_EQ(store.applyBatch(batch.data(), batch.size(), d.clock.now, {1, 13}, vector), PimStore::ApplyStatus::Ok);
+}
+
+pim::Link linkOf(uint8_t n, const RecordId& from, const RecordId& to, LinkType type) {
+  pim::Link link;
+  link.id = RecordId{{0xEE, n}};
+  link.from = from;
+  link.to = to;
+  link.type = static_cast<uint8_t>(type);
+  return link;
+}
+
+// The record is held as a deletion marker.
+bool deleted(PimStore& store, const RecordId& id) {
+  std::vector<uint8_t> bytes(store.recordSize(id));
+  return bytes.size() > 7 && store.readRecord(id, bytes.data()) && (bytes[7] & pim::kFlagDeleted) != 0;
+}
+
+}  // namespace
+
+// A file takes nothing, so links in a cycle can't recurse without end. B stays,
+// with no live link, for the hub's sweep.
+TEST(Projects, FileNotesAttachedToEachOtherDelete) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item a = withRoles("A", pim::kRoleFile | pim::kRoleNote);
+  Item b = withRoles("B", pim::kRoleFile | pim::kRoleNote);
+  ASSERT_TRUE(store.createItem(a));
+  ASSERT_TRUE(store.createItem(b));
+  EXPECT_FALSE(store.attachFile(a.id, b.id));  // a file that is also a note is refused
+  const pim::Link ab = linkOf(1, a.id, b.id, LinkType::AttachmentOf);
+  const pim::Link ba = linkOf(2, b.id, a.id, LinkType::AttachmentOf);
+  receiveLinks(d, store, {ab, ba});
+  ASSERT_TRUE(store.deleteItem(a.id));
+  for (const RecordId& id : {a.id, ab.id, ba.id}) EXPECT_TRUE(deleted(store, id)) << hex(id);
+  EXPECT_FALSE(deleted(store, b.id));
+}
+
+TEST(Projects, AFileNoteAttachedToItselfDeletes) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item a = withRoles("A", pim::kRoleFile | pim::kRoleNote);
+  ASSERT_TRUE(store.createItem(a));
+  EXPECT_FALSE(store.attachFile(a.id, a.id));
+  const pim::Link self = linkOf(1, a.id, a.id, LinkType::AttachmentOf);
+  receiveLinks(d, store, {self});
+  ASSERT_TRUE(store.deleteItem(a.id));
+  EXPECT_TRUE(deleted(store, a.id));
+  EXPECT_TRUE(deleted(store, self.id));
+}
+
+TEST(Projects, OccurrenceCyclesDelete) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item a = withRoles("A", pim::kRoleEvent);
+  a.allDay = true;
+  a.startDate = 20270104;
+  Item b = a;
+  b.title = "B";
+  Item c = a;
+  c.title = "C";
+  for (Item* i : {&a, &b, &c}) ASSERT_TRUE(store.createItem(*i));
+  const pim::Link ab = linkOf(1, a.id, b.id, LinkType::OccurrenceOf);
+  const pim::Link ba = linkOf(2, b.id, a.id, LinkType::OccurrenceOf);
+  const pim::Link cc = linkOf(3, c.id, c.id, LinkType::OccurrenceOf);
+  receiveLinks(d, store, {ab, ba, cc});
+  ASSERT_TRUE(store.deleteItem(a.id));
+  for (const RecordId& id : {a.id, b.id, ab.id, ba.id}) EXPECT_TRUE(deleted(store, id)) << hex(id);
+  ASSERT_TRUE(store.deleteItem(c.id));
+  EXPECT_TRUE(deleted(store, c.id));
+  EXPECT_TRUE(deleted(store, cc.id));
+}
+
+// A series takes its changed occurrence, which still takes its file.
+TEST(Projects, ASeriesTakesItsChangedOccurrencesFiles) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item series = withRoles("Series", pim::kRoleEvent);
+  series.allDay = true;
+  series.startDate = 20270104;
+  series.repeatRule = "FREQ=WEEKLY";
+  Item occurrence = withRoles("Changed", pim::kRoleEvent | pim::kRoleNote);
+  occurrence.allDay = true;
+  occurrence.startDate = 20270112;
+  Item file = withRoles("photo.jpg", pim::kRoleFile);
+  for (Item* i : {&series, &occurrence, &file}) ASSERT_TRUE(store.createItem(*i));
+  const pim::Link of = linkOf(1, occurrence.id, series.id, LinkType::OccurrenceOf);
+  const pim::Link attached = linkOf(2, file.id, occurrence.id, LinkType::AttachmentOf);
+  receiveLinks(d, store, {of, attached});
+  ASSERT_TRUE(store.deleteItem(series.id));
+  for (const RecordId& id : {series.id, occurrence.id, file.id, of.id, attached.id}) {
+    EXPECT_TRUE(deleted(store, id)) << hex(id);
+  }
+  std::vector<uint8_t> bytes(store.recordSize(file.id));
+  ASSERT_TRUE(store.readRecord(file.id, bytes.data()));
+  Entry marker;
+  ASSERT_EQ(pim::decodeEntry(bytes.data(), bytes.size(), marker), pim::DecodeResult::Ok);
+  const auto label = std::find_if(marker.fields.begin(), marker.fields.end(),
+                                  [](const pim::Field& f) { return f.tag == pim::kDeletedWithTag; });
+  ASSERT_NE(label, marker.fields.end());
+  EXPECT_EQ(label->value, std::vector<uint8_t>(occurrence.id.begin(), occurrence.id.end()));
+}

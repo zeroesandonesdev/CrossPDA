@@ -37,7 +37,11 @@ void removeId(PVector<RecordId>& list, const RecordId& id) {
   list.erase(std::remove(list.begin(), list.end(), id), list.end());
 }
 
-bool knownLinkType(uint8_t type) { return type >= 1 && type <= 4; }
+bool knownLinkType(uint8_t type) { return type >= 1 && type <= 6; }
+
+constexpr uint8_t kMemberRoles = kRoleNote | kRoleTask | kRoleEvent | kRoleContact;
+
+bool canBeMember(const ItemSummary& s) { return (s.roles & kMemberRoles) != 0 && (s.roles & kNoNotebookRoles) == 0; }
 
 }  // namespace
 
@@ -51,6 +55,7 @@ const Notebook* PimStore::notebook(const RecordId& id) const {
 RecordId PimStore::notebookOf(const ItemSummary& item) const { return notebookOf(item, defaultNotebook()); }
 
 RecordId PimStore::notebookOf(const ItemSummary& item, const RecordId& fallback) const {
+  if ((item.roles & kNoNotebookRoles) != 0) return RecordId{};
   return notebooks.count(item.notebook) != 0 ? item.notebook : fallback;
 }
 
@@ -173,7 +178,7 @@ PVector<RecordId> PimStore::itemsInNotebook(const RecordId& id, uint8_t roleMask
   PVector<RecordId> out;
   forEachItem(
       [&](const ItemSummary& s) {
-        if ((s.roles & roleMask) == 0) return;
+        if ((s.roles & roleMask) == 0 || (s.roles & kNoNotebookRoles) != 0) return;
         if (std::find(wanted.begin(), wanted.end(), notebookOf(s, fallback)) != wanted.end()) out.push_back(s.id);
       },
       hidden);
@@ -370,6 +375,103 @@ bool PimStore::addSubtask(const RecordId& parent, const RecordId& child, const R
 bool PimStore::removeFromParent(const RecordId& child) {
   const Link* link = parentLink(child);
   return link != nullptr && deleteLink(link->id);
+}
+
+// --- Projects and attachments ---
+
+bool PimStore::addToProject(const RecordId& member, const RecordId& project) {
+  const ItemSummary* m = summary(member);
+  const ItemSummary* p = summary(project);
+  if (m == nullptr || p == nullptr || !canBeMember(*m) || !p->has(kRoleProject) || !visible(member, Hidden::Include) ||
+      !visible(project, Hidden::Include)) {
+    return false;
+  }
+  if (linkBetween(member, project, LinkType::InProject) != nullptr) return true;
+  Link link;
+  link.id = newRecordId(random);
+  link.from = member;
+  link.to = project;
+  link.type = static_cast<uint8_t>(LinkType::InProject);
+  return writeLink(link);
+}
+
+bool PimStore::removeFromProject(const RecordId& member, const RecordId& project) {
+  PVector<RecordId> found;
+  auto list = linksFrom.find(member);
+  if (list != linksFrom.end()) {
+    for (const RecordId& id : list->second) {
+      const Link& link = links.at(id);
+      if (link.to == project && link.type == static_cast<uint8_t>(LinkType::InProject)) found.push_back(id);
+    }
+  }
+  for (const RecordId& id : found) {
+    if (!deleteLink(id)) return false;
+  }
+  return !found.empty();
+}
+
+const Link* PimStore::attachmentLink(const RecordId& file) const {
+  auto list = linksFrom.find(file);
+  if (list == linksFrom.end()) return nullptr;
+  const Link* chosen = nullptr;
+  for (const RecordId& id : list->second) {
+    const Link& link = links.at(id);
+    if (link.type == static_cast<uint8_t>(LinkType::AttachmentOf) && (chosen == nullptr || link.id < chosen->id)) {
+      chosen = &link;
+    }
+  }
+  return chosen;
+}
+
+bool PimStore::attachFile(const RecordId& file, const RecordId& note) {
+  const ItemSummary* f = summary(file);
+  const ItemSummary* n = summary(note);
+  if (f == nullptr || n == nullptr || file == note || !f->has(kRoleFile) || f->has(kRoleNote) || !n->has(kRoleNote) ||
+      !visible(file, Hidden::Include) || !visible(note, Hidden::Include)) {
+    return false;
+  }
+  const Link* existing = attachmentLink(file);
+  if (existing != nullptr) return existing->to == note;  // a file has one note
+  Link link;
+  link.id = newRecordId(random);
+  link.from = file;
+  link.to = note;
+  link.type = static_cast<uint8_t>(LinkType::AttachmentOf);
+  return writeLink(link);
+}
+
+PVector<RecordId> PimStore::projectsOf(const RecordId& member) const {
+  PVector<RecordId> out;
+  for (const LinkView& view : linksOf(member)) {
+    const ItemSummary* p = summary(view.other);
+    if (view.type == LinkType::InProject && view.outgoing && p != nullptr && p->has(kRoleProject) &&
+        std::find(out.begin(), out.end(), view.other) == out.end()) {
+      out.push_back(view.other);
+    }
+  }
+  return out;
+}
+
+PVector<RecordId> PimStore::membersOf(const RecordId& project) const {
+  PVector<RecordId> out;
+  for (const LinkView& view : linksOf(project)) {
+    const ItemSummary* m = summary(view.other);
+    if (view.type == LinkType::InProject && !view.outgoing && m != nullptr && canBeMember(*m) &&
+        std::find(out.begin(), out.end(), view.other) == out.end()) {
+      out.push_back(view.other);
+    }
+  }
+  return out;
+}
+
+PVector<RecordId> PimStore::attachmentsOf(const RecordId& note) const {
+  PVector<RecordId> out;
+  for (const LinkView& view : linksOf(note)) {
+    const ItemSummary* f = summary(view.other);
+    const Link* chosen = view.type == LinkType::AttachmentOf && !view.outgoing ? attachmentLink(view.other) : nullptr;
+    if (chosen != nullptr && chosen->id == view.link && f != nullptr && f->has(kRoleFile)) out.push_back(view.other);
+  }
+  return out;
 }
 
 // --- Tags ---
