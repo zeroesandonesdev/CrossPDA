@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import kotlin.math.roundToInt
 import org.crosspda.hub.desktop.ui.components.trackInputMode
 import org.crosspda.hub.desktop.ui.components.LocalInputMode
 import org.crosspda.hub.desktop.ui.components.InputMode
@@ -260,7 +261,15 @@ fun HubApp(
             statusBar = { StatusBar(model, opts, skins, pickedRow, dateNow) },
         ) {
             CompositionLocalProvider(LocalListFocus provides listFocus) {
-            Screen(ScreenLayouts.of(section.key), visible = { it !in Panels.DETAILS || opts.settings.detailsPanes }) { panel ->
+            Screen(
+                ScreenLayouts.of(section.key), visible = { it !in Panels.DETAILS || opts.settings.detailsPanes },
+                widths = opts.settings.paneWidths.mapValues { it.value.toFloat() },
+                // Saved through the options' one writer (design D19).
+                onWidth = { id, w ->
+                    val now = opts.settings.paneWidths
+                    opts.save(opts.settings.copy(paneWidths = if (w == null) now - id else now + (id to w.roundToInt())))
+                },
+            ) { panel ->
                 // Panels with text boxes report whether one has the focus (forgotten when the panel goes).
                 val watch = if (panel in TYPING_PANELS) Modifier.onFocusChanged { typingIn[panel] = it.hasFocus }.focusGroup() else Modifier
                 if (panel in TYPING_PANELS || panel in TABLE_PANELS) DisposableEffect(panel) { onDispose { typingIn.remove(panel) } }

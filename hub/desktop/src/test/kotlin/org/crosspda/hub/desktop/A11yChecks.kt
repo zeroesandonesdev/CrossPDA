@@ -25,7 +25,7 @@ class ControlCheck(val visited: Int, val problems: List<String>)
  * Every control under [root] (something that can be clicked, typed in,
  * ticked or focused): those with no role (one-stop groups excepted: they
  * are named, their items carry the roles; text boxes are known by their
- * text) or no name, as "tag: what is missing".
+ * text; sliders by their range) or no name, as "tag: what is missing".
  */
 @OptIn(ExperimentalTestApi::class)
 fun ComposeUiTest.controlProblems(root: String): ControlCheck {
@@ -47,7 +47,9 @@ fun ComposeUiTest.controlProblems(root: String): ControlCheck {
                 if (typed) cfg.getOrNull(SemanticsProperties.EditableText)?.text else null,
             ).joinToString().trim()
             val group = SemanticsProperties.SelectableGroup in cfg
-            if (role == null && !typed && !group) out += "$tag: no role"
+            // A slider (a pane divider, 16.6): Compose has no slider role; its range and setProgress say it.
+            val slider = SemanticsProperties.ProgressBarRangeInfo in cfg && SemanticsActions.SetProgress in cfg
+            if (role == null && !typed && !group && !slider) out += "$tag: no role"
             if (name.isEmpty()) out += "$tag: no name"
         }
         for (k in n.children) walk(k)

@@ -42,17 +42,39 @@ object Panels {
 
 /** The screens, by the icon bar entry's key. */
 object ScreenLayouts {
+    // Default widths and the limits a divider drags between (design D19).
     private const val TASK_NOTEBOOKS_WIDTH = 170f
+    private const val TASK_NOTEBOOKS_MIN = 140f
+    private const val TASK_NOTEBOOKS_MAX = 320f
     private const val NOTEBOOKS_WIDTH = 200f
+    private const val NOTEBOOKS_MIN = 150f
+    private const val NOTEBOOKS_MAX = 360f
     private const val NOTE_LIST_WIDTH = 340f
-    private const val CALENDAR_SIDE_WIDTH = 250f
+    private const val NOTE_LIST_MIN = 220f
+    private const val NOTE_LIST_MAX = 560f
+    private const val CALENDAR_SIDE_WIDTH = 380f
+    private const val CALENDAR_SIDE_MIN = 300f
+    private const val CALENDAR_SIDE_MAX = 600f
+    private const val DETAILS_MIN = 240f
+    private const val DETAILS_MAX = 480f
 
     val agenda = listOf(Slot.Fill(Panels.AGENDA))
-    val calendar = listOf(Slot.Fill(Panels.CALENDAR), Slot.Fixed(Panels.CALENDAR_SIDE, CALENDAR_SIDE_WIDTH))
-    val notes = listOf(Slot.Fixed(Panels.NOTEBOOKS, NOTEBOOKS_WIDTH), Slot.Fixed(Panels.NOTE_LIST, NOTE_LIST_WIDTH), Slot.Fill(Panels.NOTE))
+    val calendar = listOf(
+        Slot.Fill(Panels.CALENDAR),
+        Slot.Fixed(Panels.CALENDAR_SIDE, CALENDAR_SIDE_WIDTH, CALENDAR_SIDE_MIN, CALENDAR_SIDE_MAX, "Calendar side panel"),
+    )
+    val notes = listOf(
+        Slot.Fixed(Panels.NOTEBOOKS, NOTEBOOKS_WIDTH, NOTEBOOKS_MIN, NOTEBOOKS_MAX, "Notebooks"),
+        Slot.Fixed(Panels.NOTE_LIST, NOTE_LIST_WIDTH, NOTE_LIST_MIN, NOTE_LIST_MAX, "Note list"),
+        Slot.Fill(Panels.NOTE),
+    )
     val sync = listOf(Slot.Fill(Panels.SYNC))
-    val tasks = listOf(Slot.Fixed(Panels.TASK_NOTEBOOKS, TASK_NOTEBOOKS_WIDTH), Slot.Fill(Panels.TASKS), Slot.Fixed(Panels.TASK_DETAILS, DETAILS_WIDTH))
-    val contacts = listOf(Slot.Fill(Panels.CONTACTS), Slot.Fixed(Panels.CONTACT_DETAILS, DETAILS_WIDTH))
+    val tasks = listOf(
+        Slot.Fixed(Panels.TASK_NOTEBOOKS, TASK_NOTEBOOKS_WIDTH, TASK_NOTEBOOKS_MIN, TASK_NOTEBOOKS_MAX, "Notebooks"),
+        Slot.Fill(Panels.TASKS),
+        Slot.Fixed(Panels.TASK_DETAILS, DETAILS_WIDTH, DETAILS_MIN, DETAILS_MAX, "Details pane"),
+    )
+    val contacts = listOf(Slot.Fill(Panels.CONTACTS), Slot.Fixed(Panels.CONTACT_DETAILS, DETAILS_WIDTH, DETAILS_MIN, DETAILS_MAX, "Details pane"))
 
     fun of(key: String): List<Slot> = when (key) {
         "agenda" -> agenda
@@ -92,15 +114,16 @@ fun FrameLayout(
     }
 }
 
-/** A screen's panels per [slots], with a divider between neighbours. */
+/**
+ * A screen's panels per [slots], with a line between neighbours; a
+ * resizable pane's line is its divider, its width from [widths] and a
+ * picked one sent to [onWidth], null for the default (design D19).
+ */
 @Composable
-fun Screen(slots: List<Slot>, visible: (String) -> Boolean = { true }, panel: @Composable (String) -> Unit) {
-    val c = LocalSkin.current.colors
-    val shown = slots.filter { visible(it.id) }
-    Columns(shown, Modifier.fillMaxSize()) { id ->
-        Row(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxHeight()) { panel(id) }
-            if (id != shown.last().id) Box(Modifier.width(1.dp).fillMaxHeight().background(c.divider))
-        }
-    }
+fun Screen(
+    slots: List<Slot>, visible: (String) -> Boolean = { true },
+    widths: Map<String, Float> = emptyMap(), onWidth: (String, Float?) -> Unit = { _, _ -> },
+    panel: @Composable (String) -> Unit,
+) {
+    Columns(slots, Modifier.fillMaxSize(), visible, widths, onWidth) { id -> panel(id) }
 }

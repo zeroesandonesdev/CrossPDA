@@ -1,5 +1,9 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.runtime.key
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import org.crosspda.hub.desktop.ui.layouts.Panels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
@@ -180,6 +184,69 @@ class FrameTest {
         open(model, Section.Tasks, "Order gravel")
         onNodeWithTag("status-selection").assertTextEquals("Order gravel")
         onNodeWithTag("status-position").assertTextContains("of 3 tasks", substring = true)
+    }
+
+    // 16.6: pane widths in options.json "paneWidths". A width set in one run is used in the next; a hand-edited
+    // too-large width is clamped to the pane's maximum; an unknown pane id is ignored and kept when others are saved.
+    @Test
+    fun paneWidthsAreSavedClampedAndKept() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val first = model(start = Section.Calendar)
+        val options = Options(folder).also { closing += it }
+        val file = File(folder, "options.json")
+        var app by mutableStateOf(first to AppOptions(options, readSettings(options)).also { closing += it })
+        setContent { HubTheme { key(app) { HubApp(app.first, options = app.second) {} } } }
+        settle(first)
+        fun width(id: String) = onNodeWithTag("divider-$id").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+        fun saved() = readSettings(options).paneWidths
+        fun waitSaved(want: (Map<String, Int>) -> Boolean) = waitUntil(timeoutMillis = 5_000) { want(saved()) }
+        assertEquals(380f, width(Panels.CALENDAR_SIDE), 0.5f) // the default
+        // The side panel is right of the calendar: Left widens it, 16 dp a press.
+        onNodeWithTag("divider-${Panels.CALENDAR_SIDE}").requestFocus()
+        onNodeWithTag("divider-${Panels.CALENDAR_SIDE}").performKeyInput { repeat(4) { pressKey(Key.DirectionLeft) } }
+        settle(first)
+        assertEquals(444f, width(Panels.CALENDAR_SIDE), 0.5f)
+        waitSaved { it[Panels.CALENDAR_SIDE] == 444 }
+        assertEquals(mapOf(Panels.CALENDAR_SIDE to 444), saved())
+
+        // Hand-edited: the notebooks far too wide, and a pane this version doesn't know.
+        val edited = Json.parseToJsonElement(file.readText()).jsonObject.toMutableMap()
+        edited[OPTION_PANE_WIDTHS] = Json.parseToJsonElement("""{"calendar-side": 444, "notebooks": 5000, "mystery": 123}""")
+        file.writeText(JsonObject(edited).toString())
+
+        // The next run: the saved width is used, the too-large one clamped to 360, the unknown one ignored.
+        val next = AppModel(store, Any(), today = { 20270105 }, start = Section.Calendar).also { models += it }
+        app = next to AppOptions(options, readSettings(options)).also { closing += it }
+        next.windowShown()
+        settle(next)
+        assertEquals(444f, width(Panels.CALENDAR_SIDE), 0.5f)
+        next.show(Section.Notes)
+        settle(next)
+        assertEquals(360f, width(Panels.NOTEBOOKS), 0.5f)
+        onNodeWithTag("divider-${Panels.NOTEBOOKS}").requestFocus()
+        onNodeWithTag("divider-${Panels.NOTEBOOKS}").performKeyInput { pressKey(Key.MoveHome) }
+        settle(next)
+        assertEquals(200f, width(Panels.NOTEBOOKS), 0.5f)
+        // Home takes the saved width out (the default is used); saving keeps the unknown id.
+        waitSaved { Panels.NOTEBOOKS !in it }
+        assertEquals(mapOf(Panels.CALENDAR_SIDE to 444, "mystery" to 123), saved())
+        onNodeWithTag("divider-${Panels.NOTEBOOKS}").performKeyInput { pressKey(Key.DirectionRight) }
+        settle(next)
+        waitSaved { it[Panels.NOTEBOOKS] == 216 }
+        assertEquals(mapOf(Panels.CALENDAR_SIDE to 444, Panels.NOTEBOOKS to 216, "mystery" to 123), saved())
+    }
+
+    // 16.6: an options.json from before pane widths, or with bad ones, reads cleanly: what can't be read is left out.
+    @Test
+    fun oldOrBadPaneWidthsReadCleanly() {
+        val dir = Files.createTempDirectory("hub-frame").toFile().also { folders += it }
+        val file = File(dir, "options.json")
+        val options = Options(dir).also { closing += it }
+        file.writeText("""{"startIn": "tasks", "collapsedNotebooks": ["0a"]}""")
+        assertEquals(AppSettings(startIn = Section.Tasks, collapsedNotebooks = setOf("0a")), readSettings(options))
+        file.writeText("""{"startIn": "tasks", "paneWidths": "wide"}""")
+        assertEquals(AppSettings(startIn = Section.Tasks), readSettings(options))
+        file.writeText("""{"paneWidths": {"a": "300", "b": -5, "c": 300.4, "d": null, "e": [1], "f": 1e9, "g": true, "h": 0}}""")
+        assertEquals(mapOf("c" to 300), readSettings(options).paneWidths)
     }
 
     // 16.2 review: a device's name as the hub shows it: control, format and separator characters (Cc, Cf, Zl, Zp:
@@ -672,10 +739,14 @@ class FrameTest {
         assertTrue(opts.settings.detailsPanes)
         model.show(Section.Contacts)
         settle(model)
+        onNodeWithTag("divider-${Panels.CONTACT_DETAILS}").assertExists()
         keys(model, ctrl = true, key = Key.D)
         assertFalse(opts.settings.detailsPanes)
+        // The details pane's divider goes with it, and comes back (16.6 review).
+        onNodeWithTag("divider-${Panels.CONTACT_DETAILS}").assertDoesNotExist()
         keys(model, ctrl = true, key = Key.D)
         assertTrue(opts.settings.detailsPanes)
+        onNodeWithTag("divider-${Panels.CONTACT_DETAILS}").assertExists()
         model.show(Section.Notes)
         settle(model)
         keys(model, ctrl = true, key = Key.F)

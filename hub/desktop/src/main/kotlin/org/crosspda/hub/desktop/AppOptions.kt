@@ -10,13 +10,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlin.math.roundToInt
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
 // Tools > Options (design D11): the start screen, details panes, what the
-// Agenda shows, Sync automatically and the Notes tree's collapsed notebooks,
-// kept in options.json beside the skin.
+// Agenda shows, Sync automatically, the Notes tree's collapsed notebooks and
+// the dragged pane widths, kept in options.json beside the skin.
 // Desktop-only: none of it syncs.
 
 const val OPTION_START = "startIn"
@@ -24,6 +26,10 @@ const val OPTION_DETAILS = "detailsPanes"
 const val OPTION_AGENDA = "agenda"
 const val OPTION_SYNC_AUTO = "syncAutomatically"
 const val OPTION_COLLAPSED = "collapsedNotebooks"
+const val OPTION_PANE_WIDTHS = "paneWidths"
+
+/** A saved pane width past this is a mistake, not a width: it is dropped as unreadable. */
+private const val PANE_WIDTH_LIMIT = 10_000
 
 /** The screens Start in offers: the apps, not the Sync page. */
 val START_SCREENS: List<Section> = Section.entries - Section.Sync
@@ -37,7 +43,22 @@ data class AppSettings(
     val syncAutomatically: Boolean = true,
     /** The Notes tree's collapsed notebooks (record IDs in hex). */
     val collapsedNotebooks: Set<String> = emptySet(),
+    /**
+     * Pane widths in dp the user dragged, by pane id (design D19): clamped
+     * to each pane's limits where used; ids this version doesn't know are
+     * kept, so an older or newer hub's widths survive.
+     */
+    val paneWidths: Map<String, Int> = emptyMap(),
 )
+
+fun paneWidthsToJson(w: Map<String, Int>): JsonElement = JsonObject(w.toSortedMap().mapValues { JsonPrimitive(it.value) })
+
+/** The saved pane widths: whole positive numbers by id; anything else (or no object) is left out. */
+fun paneWidthsFromJson(e: JsonElement?): Map<String, Int> =
+    (e as? JsonObject).orEmpty().mapNotNull { (id, v) ->
+        val n = (v as? JsonPrimitive)?.takeIf { !it.isString }?.doubleOrNull ?: return@mapNotNull null
+        if (n.isNaN() || n < 1 || n > PANE_WIDTH_LIMIT) null else id to n.roundToInt()
+    }.toMap()
 
 fun agendaToJson(f: AgendaFilter): JsonElement = JsonObject(
     mapOf(
@@ -76,6 +97,7 @@ fun readSettings(options: Options?): AppSettings {
         syncAutomatically = (get(OPTION_SYNC_AUTO) as? JsonPrimitive)?.booleanOrNull ?: true,
         collapsedNotebooks = (get(OPTION_COLLAPSED) as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonPrimitive)?.takeIf { p -> p.isString }?.content }.toSet(),
+        paneWidths = paneWidthsFromJson(get(OPTION_PANE_WIDTHS)),
     )
 }
 
@@ -105,6 +127,7 @@ class AppOptions(private val options: Options?, initial: AppSettings = AppSettin
             if (old.agenda != new.agenda) add(OPTION_AGENDA to agendaToJson(new.agenda))
             if (old.syncAutomatically != new.syncAutomatically) add(OPTION_SYNC_AUTO to JsonPrimitive(new.syncAutomatically))
             if (old.collapsedNotebooks != new.collapsedNotebooks) add(OPTION_COLLAPSED to JsonArray(new.collapsedNotebooks.sorted().map { JsonPrimitive(it) }))
+            if (old.paneWidths != new.paneWidths) add(OPTION_PANE_WIDTHS to paneWidthsToJson(new.paneWidths))
         }
         try {
             worker.execute {

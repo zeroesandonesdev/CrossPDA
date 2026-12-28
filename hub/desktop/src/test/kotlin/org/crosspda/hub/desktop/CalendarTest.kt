@@ -649,7 +649,8 @@ class CalendarTest {
 
     // 16.5: the header as the mock-up, "Go to... Today ◀ <title> ▶" on the left and Events | Tasks on the right, the
     // arrows named for screen readers; Go to... opens a small month and a date box in a popup: a picked day or a typed
-    // date shows that day, a bad date says why, Escape closes it without moving; in Classic and Native, at 960 x 600.
+    // date shows that day, a bad date says why, Escape or a press outside closes it without moving; in Classic and
+    // Native, at 960 x 600.
     @Test
     fun theHeaderAndGoToAsTheMockUp() = calStyles(Size(960f, 600f)) { skin ->
         val model = model()
@@ -697,6 +698,14 @@ class CalendarTest {
         assertEquals(20270203, model.calendarDate)
         assertEquals(CalendarView.Day, model.calendarView)
         onNodeWithTag("cal-goto").assertIsFocused()
+        // A press outside the popup closes it without moving the date, and presses nothing under it (16.6).
+        press(model, "cal-goto")
+        press(model, "cal-goto-month-next")
+        onNodeWithTag("cal-goto-popup-outside").performMouseInput { click(bottomRight - Offset(8f, 8f)) }
+        settle(model)
+        onNodeWithTag("cal-goto-popup").assertDoesNotExist()
+        assertEquals(20270203, model.calendarDate)
+        assertEquals(CalendarView.Day, model.calendarView)
         // The popup's date box and its month's arrows have a role and a name.
         press(model, "cal-goto")
         for (part in listOf("cal-goto-date", "cal-goto-month")) {

@@ -1,5 +1,17 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import kotlin.test.assertFalse
+import androidx.compose.ui.test.onRoot
+import org.crosspda.hub.desktop.ui.skin.SkinStyle
+import org.crosspda.hub.desktop.ui.layouts.fitPanes
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.test.v2.runSkikoComposeUiTest
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.height
@@ -623,6 +635,173 @@ class ComponentsTest {
             assertTrue(onNodeWithTag(tag).getBoundsInRoot().let { it.bottom - it.top } <= onNodeWithTag("button").getBoundsInRoot().let { it.bottom - it.top } + 1.dp, "$tag on one line")
         }
         assertEquals(listOf("button-long", "tool-long"), cutButtonLabels(), "only the long labels are cut")
+    }
+
+    // 16.6: pane dividers. A drag of 60 dp widens the pane by 60 dp (from inside the 8 dp grab area, off the line);
+    // a drag past the maximum stops there; the filling panel never goes under 320 dp; double-click puts the default
+    // back; Left, Right and Home move it; it is a slider "Resize <pane>"; a saved width too large is clamped; the
+    // window shrinking takes the fixed panes down first and growing gives their widths back; a reset saves nothing;
+    // a drag saves only at its end; the neighbour's scrollbar beside the line wins a press; in Classic and Native.
+    @Test
+    fun paneDividersResizeWithinTheirLimits() {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runSkikoComposeUiTest(size = Size(1280f, 600f), density = Density(1f)) {
+                    var window by mutableStateOf(1280f)
+                    var saved by mutableStateOf(mapOf("right" to 9999f, "elsewhere" to 50f))
+                    val leftScroll = ScrollState(0)
+                    val slots = listOf(
+                        Slot.Fixed("left", 200f, 150f, 360f, "Left pane"),
+                        Slot.Fill("fill"),
+                        Slot.Fixed("right", 380f, 300f, 600f, "Right pane"),
+                    )
+                    setContent {
+                        HubTheme(skin = skin) {
+                            Box(Modifier.width(window.dp).testTag("cols")) {
+                                Columns(slots, widths = saved, onWidth = { id, w -> saved = if (w == null) saved - id else saved + (id to w) }) { id ->
+                                    Box(Modifier.fillMaxSize().testTag("pane-$id")) {
+                                        // The left pane scrolls: its scrollbar is at its right edge, beside the divider.
+                                        if (id == "left") ScrollPane(Modifier.fillMaxSize(), leftScroll, scrollbarTag = "left-bar") {
+                                            Box(Modifier.fillMaxWidth().height(2000.dp))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    waitForIdle()
+                    fun width(id: String) = onNodeWithTag("pane-$id").getBoundsInRoot().let { (it.right - it.left).value }
+                    fun drag(id: String, dx: Float, from: Float = 0f) {
+                        onNodeWithTag("divider-$id").performMouseInput {
+                            moveTo(center + Offset(from, 0f)); press(); moveBy(Offset(dx / 2, 0f)); moveBy(Offset(dx / 2, 0f)); release()
+                        }
+                        waitForIdle()
+                    }
+                    // The saved 9999 is clamped to the maximum, 600; an unknown id changes nothing.
+                    assertEquals(600f, width("right"), 0.5f)
+                    assertEquals(200f, width("left"), 0.5f)
+                    // The line: the divider colour, and while hovered the accent in Native, the secondary colour in Classic.
+                    fun line() = onRoot().captureToImage().toPixelMap()[200, 300]
+                    assertEquals(skin.colors.divider, line())
+                    onNodeWithTag("divider-left").performMouseInput { moveTo(center + Offset(3f, 0f)) }
+                    waitForIdle()
+                    assertEquals(if (skin.style == SkinStyle.Classic) skin.colors.secondary else skin.colors.accent, line())
+                    onNodeWithTag("pane-fill").performMouseInput { moveTo(center) }
+                    waitForIdle()
+                    assertEquals(skin.colors.divider, line())
+                    // A press on the left pane's scrollbar right beside the line scrolls it and doesn't resize (16.6 review).
+                    val bar = onNodeWithTag("left-bar").getBoundsInRoot()
+                    assertTrue(bar.right.value >= 198.5f, "the bar is at the divider, ends at ${bar.right}")
+                    onRoot().performMouseInput {
+                        moveTo(Offset(bar.right.value - 1f, bar.top.value + 10f)); press(); moveBy(Offset(0f, 20f)); moveBy(Offset(0f, 20f)); release()
+                    }
+                    waitForIdle()
+                    assertTrue(leftScroll.value > 0, "the pane scrolled, at ${leftScroll.value}")
+                    assertEquals(200f, width("left"), 0.5f)
+                    assertFalse("left" in saved)
+                    // A drag from 3 dp right of the line, inside the grab area.
+                    drag("left", 60f, from = 3f)
+                    assertEquals(260f, width("left"), 0.5f)
+                    assertEquals(260f, saved.getValue("left"), 0.5f)
+                    // The right pane widens leftwards; past its maximum it stops there.
+                    drag("right", 100f)
+                    assertEquals(500f, width("right"), 0.5f)
+                    drag("right", -400f)
+                    assertEquals(600f, width("right"), 0.5f)
+                    // Past what leaves the filling panel 320 dp, the left pane stops there.
+                    drag("left", 300f)
+                    assertTrue(width("fill") >= 319.5f, "the filling panel keeps 320 dp, has ${width("fill")}")
+                    assertEquals(1280f - 2f - 320f - 600f, width("left"), 0.5f)
+                    // Double-click: the default.
+                    onNodeWithTag("divider-left").performMouseInput { doubleClick() }
+                    waitForIdle()
+                    assertEquals(200f, width("left"), 0.5f)
+                    assertFalse("left" in saved, "a reset takes the saved width out")
+                    // A drag shows the width at once and saves it only when it ends.
+                    onNodeWithTag("divider-left").performMouseInput { moveTo(center); press(); moveBy(Offset(15f, 0f)); moveBy(Offset(15f, 0f)) }
+                    waitForIdle()
+                    assertEquals(230f, width("left"), 0.5f)
+                    assertFalse("left" in saved, "nothing saved mid-drag")
+                    onNodeWithTag("divider-left").performMouseInput { release() }
+                    waitForIdle()
+                    assertEquals(230f, saved.getValue("left"), 0.5f)
+                    onNodeWithTag("divider-left").performMouseInput { doubleClick() }
+                    waitForIdle()
+                    assertEquals(200f, width("left"), 0.5f)
+                    // The keys: Right and Left 16 dp (on the right pane, Left widens), Home the default.
+                    onNodeWithTag("divider-left").requestFocus()
+                    onNodeWithTag("divider-left").performKeyInput { pressKey(Key.DirectionRight); pressKey(Key.DirectionRight) }
+                    waitForIdle()
+                    assertEquals(232f, width("left"), 0.5f)
+                    onNodeWithTag("divider-left").performKeyInput { pressKey(Key.DirectionLeft) }
+                    waitForIdle()
+                    assertEquals(216f, width("left"), 0.5f)
+                    onNodeWithTag("divider-left").performKeyInput { pressKey(Key.MoveHome) }
+                    waitForIdle()
+                    assertEquals(200f, width("left"), 0.5f)
+                    onNodeWithTag("divider-right").requestFocus()
+                    onNodeWithTag("divider-right").performKeyInput { pressKey(Key.MoveHome); pressKey(Key.DirectionLeft) }
+                    waitForIdle()
+                    assertEquals(396f, width("right"), 0.5f)
+                    // A slider named for its pane, with the width as its value.
+                    onNodeWithTag("divider-right").assertContentDescriptionEquals("Resize Right pane")
+                    val range = onNodeWithTag("divider-right").fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+                    assertEquals(396f, range.current, 0.5f)
+                    assertEquals(300f, range.range.start, 0.5f)
+                    val check = controlProblems("cols")
+                    assertTrue(check.visited >= 2 && check.problems.isEmpty(), check.problems.joinToString())
+                    // At 960 dp the filling panel still keeps 320: the fixed panes shrink towards their minimums.
+                    drag("left", 200f)
+                    drag("right", -400f)
+                    assertEquals(360f, width("left"), 0.5f)
+                    val right = width("right")
+                    assertTrue(right > 500f, "the right pane took what was left, $right")
+                    window = 960f
+                    waitForIdle()
+                    assertTrue(width("fill") >= 319.5f, "at 960 the filling panel keeps 320 dp, has ${width("fill")}")
+                    assertTrue(width("left") >= 150f - 0.5f && width("right") >= 300f - 0.5f, "not under their minimums")
+                    assertTrue(width("left") < 360f && width("right") < right, "both gave some")
+                    // The window grows again: the chosen widths come back.
+                    window = 1400f
+                    waitForIdle()
+                    assertEquals(360f, width("left"), 0.5f)
+                    assertEquals(right, width("right"), 0.5f)
+                    // A reset in a small window gives the default when it grows, not the squeezed width (16.6 review).
+                    window = 960f
+                    waitForIdle()
+                    onNodeWithTag("divider-left").requestFocus()
+                    onNodeWithTag("divider-left").performKeyInput { pressKey(Key.MoveHome) }
+                    waitForIdle()
+                    assertTrue(width("left") <= 200.5f && width("fill") >= 319.5f, "fitted to the small window")
+                    assertFalse("left" in saved)
+                    window = 1400f
+                    waitForIdle()
+                    assertEquals(200f, width("left"), 0.5f)
+                    // Narrower than the minimums and 320: the panes at their minimums, the filling panel gives, no crash.
+                    window = 500f
+                    waitForIdle()
+                    assertEquals(150f, width("left"), 0.5f)
+                    assertEquals(300f, width("right"), 0.5f)
+                    window = 200f
+                    waitForIdle()
+                    onNodeWithTag("divider-left").assertExists()
+                }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
+    }
+
+    // The fitting rule alone: proportional to what each pane can give, at the minimums when nothing more fits.
+    @Test
+    fun panesShrinkTowardsTheirMinimums() {
+        val a = Slot.Fixed("a", 200f, 100f, 400f)
+        val b = Slot.Fixed("b", 400f, 300f, 600f)
+        assertEquals(mapOf("a" to 200f, "b" to 400f), fitPanes(listOf(a, b), emptyMap(), 700f))
+        val half = fitPanes(listOf(a, b), emptyMap(), 500f) // 100 to give of 200 slack: each gives half its slack
+        assertEquals(150f, half.getValue("a"), 0.01f)
+        assertEquals(350f, half.getValue("b"), 0.01f)
+        assertEquals(mapOf("a" to 100f, "b" to 300f), fitPanes(listOf(a, b), emptyMap(), 100f))
     }
 
     // Task 14.2: a scroll pane shows its bar only while the content doesn't fit, and dragging the bar scrolls.
