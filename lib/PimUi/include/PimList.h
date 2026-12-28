@@ -88,6 +88,12 @@ PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, TaskShow 
 // its own subtasks; depth 1 or 2.
 PVector<TaskRow> subtaskRows(const PimStore& store, const RecordId& parent, uint32_t today);
 
+// Whether a task is open, in the Tasks list and a project's Open tasks: a
+// repeating one while it has a missed or next date (`due`, from
+// PimStore::taskDue; null: none), or always while `today` is 0 (unknown);
+// any other while not done.
+bool taskOpen(const ItemSummary& task, const PimStore::TaskDue* due, uint32_t today);
+
 // Whether a row's box can be ticked: a repeating task's next date waits for
 // its missed one, and an ended rule or an unknown date leaves nothing to tick.
 bool taskTickable(const TaskRow& task);

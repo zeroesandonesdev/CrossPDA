@@ -1,17 +1,23 @@
-// Projects and file items in the app queries (pim-projects tasks 3.3 and
-// 3.4): a project is never listed as a task, the target marker query takes
-// no notebook, and file items are left out of search and the link search.
-// The Agenda-level marker test is task 4.5's.
+// Projects and file items in the app queries (pim-projects tasks 3.3-3.5):
+// a project is never listed as a task, the target marker query takes no
+// notebook, file items are left out of search and the link search, and a
+// project's members are grouped as in D9. The Agenda-level marker test is
+// task 4.5's.
 #include <PimAgenda.h>
 #include <PimCalendar.h>
 #include <PimEventTime.h>
 #include <PimLinks.h>
 #include <PimList.h>
+#include <PimProjects.h>
 #include <PimSearchResults.h>
 #include <PimTimeZone.h>
 #include <gtest/gtest.h>
 
+#include <string>
+#include <vector>
+
 #include "../pim_store/StoreFixture.h"
+#include "TimezoneTable.h"
 
 using namespace pim;
 using namespace pim::ui;
@@ -106,4 +112,322 @@ TEST(PimProjects, SearchAndLinkSearchLeaveOutFiles) {
   }
   EXPECT_FALSE(store_test::contains(linkableItems(s.store, task.id, kRoleNote, 20, true), fileNote.id));
   EXPECT_TRUE(store_test::contains(linkableItems(s.store, task.id, kRoleNote, 20, true), note.id));
+}
+
+namespace {
+
+struct ProjectCase {
+  store_test::Device device;
+  store_test::Device::Session s{device};
+  RecordId project;
+  const EventTimes* times = &kTimes;
+
+  ProjectCase() {
+    Item p = store_test::withRoles("Bathroom renovation", kRoleProject);
+    EXPECT_TRUE(s.store.createItem(p));
+    project = p.id;
+  }
+  RecordId add(Item item, bool member = true) {
+    EXPECT_TRUE(s.store.createItem(item));
+    if (member) {
+      EXPECT_TRUE(s.store.addToProject(item.id, project));
+    }
+    return item.id;
+  }
+  RecordId task(const char* title, uint32_t due, uint8_t priority = 2, bool done = false) {
+    Item t = store_test::withRoles(title, kRoleTask);
+    if (due != 0) t.dueDate = due;
+    t.priority = priority;
+    t.done = done;
+    return add(t);
+  }
+  RecordId event(const char* title, uint32_t start, uint32_t end = 0, const char* rule = nullptr) {
+    Item e = store_test::withRoles(title, kRoleEvent);
+    e.allDay = true;
+    e.startDate = start;
+    if (end != 0) e.endDate = end;
+    if (rule != nullptr) e.repeatRule = rule;
+    return add(e);
+  }
+  std::vector<std::string> titles(ProjectGroup group, uint32_t today) const {
+    ProjectGroups groups;
+    projectGroups(s.store, *times, project, today, groups);
+    std::vector<std::string> out;
+    for (const ProjectRow& row : groups.of(group)) {
+      out.push_back(std::string(s.store.summary(row.id)->title.c_str()) + (row.earlier ? " (earlier)" : "") + " " +
+                    std::to_string(row.date));
+    }
+    return out;
+  }
+};
+
+using Titles = std::vector<std::string>;
+
+}  // namespace
+
+// Design D9: the four groups, their orders and counts.
+TEST(PimProjects, GroupsInOrderWithCounts) {
+  ProjectCase c;
+  c.task("Order tiles", 20270201, 2);
+  c.task("Book plumber", 20270201, 1);
+  c.task("Pick grout", 0);
+  c.task("Measure", 20270130);
+  c.task("Strip wallpaper", 20270120, 1, true);  // done: not an open task
+  c.event("Tile delivery", 20270205);
+  c.event("Skip hire", 20270128, 20270130);  // going on today: upcoming
+  c.event("Survey", 20270110);
+  c.event("Quote visit", 20270115);
+  Item older = store_test::withRoles("Tile sizes", kRoleNote);
+  const RecordId olderId = c.add(older);
+  c.device.clock.now += store_test::kDay;
+  c.add(store_test::withRoles("Budget", kRoleNote));
+  Item bob = store_test::withRoles("Bob Smith", kRoleContact);
+  bob.firstName = "Bob";
+  bob.lastName = "Smith";
+  Item ann = store_test::withRoles("Ann Jones", kRoleContact);
+  ann.firstName = "Ann";
+  ann.lastName = "Jones";
+  c.add(bob);
+  c.add(ann);
+  // Not members: a note attached to a member task, and a note in no project.
+  const RecordId pipes = c.add(store_test::withRoles("Pipe sizes", kRoleNote), false);
+  ASSERT_TRUE(c.s.store.attach(c.task("Fit shower", 20270301), pipes));
+  c.add(store_test::withRoles("Shopping", kRoleNote), false);
+
+  EXPECT_EQ(c.titles(ProjectGroup::OpenTasks, kToday),
+            (Titles{"Measure 20270130", "Book plumber 20270201", "Order tiles 20270201", "Fit shower 20270301",
+                    "Pick grout 0"}));
+  EXPECT_EQ(c.titles(ProjectGroup::Events, kToday),
+            (Titles{"Skip hire 20270128", "Tile delivery 20270205", "Quote visit (earlier) 20270115",
+                    "Survey (earlier) 20270110"}));
+  EXPECT_EQ(c.titles(ProjectGroup::Notes, kToday), (Titles{"Budget 0", "Tile sizes 0"}));
+  EXPECT_EQ(c.titles(ProjectGroup::Contacts, kToday), (Titles{"Ann Jones 0", "Bob Smith 0"}));
+  ProjectGroups groups;
+  projectGroups(c.s.store, kTimes, c.project, kToday, groups);
+  EXPECT_EQ(groups.count(ProjectGroup::OpenTasks), 5u);
+  EXPECT_EQ(groups.count(ProjectGroup::Events), 4u);
+  EXPECT_EQ(groups.count(ProjectGroup::Notes), 2u);
+  EXPECT_EQ(groups.count(ProjectGroup::Contacts), 2u);
+
+  // A trashed member leaves its group.
+  ASSERT_TRUE(c.s.store.trashItem(olderId));
+  EXPECT_EQ(c.titles(ProjectGroup::Notes, kToday), (Titles{"Budget 0"}));
+}
+
+TEST(PimProjects, ATaskAndEventIsInTwoGroups) {
+  ProjectCase c;
+  Item visit = store_test::withRoles("Plumber visit", kRoleTask | kRoleEvent);
+  visit.dueDate = 20270203;
+  visit.startDate = 20270203;
+  visit.startTime = 9 * 60;
+  visit.endTime = 10 * 60;
+  c.add(visit);
+  EXPECT_EQ(c.titles(ProjectGroup::OpenTasks, 20270129), (Titles{"Plumber visit 20270203"}));
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270129), (Titles{"Plumber visit 20270203"}));
+}
+
+// One row, as the Tasks list ticks it: the missed date if any, else the next.
+TEST(PimProjects, ARepeatingTaskIsListedOnceAsATickHandlesIt) {
+  ProjectCase c;
+  Item weekly = store_test::withRoles("Water plants", kRoleTask);
+  weekly.dueDate = 20270101;  // Fridays
+  weekly.repeatRule = "FREQ=WEEKLY";
+  const RecordId plants = c.add(weekly);
+  // Missed on Friday 29 January, next on 5 February: the missed date.
+  ProjectGroups groups;
+  projectGroups(c.s.store, kTimes, c.project, 20270130, groups);
+  ASSERT_EQ(groups.count(ProjectGroup::OpenTasks), 1u);
+  EXPECT_EQ(groups.of(ProjectGroup::OpenTasks)[0].date, 20270129u);
+  EXPECT_TRUE(groups.of(ProjectGroup::OpenTasks)[0].missed);
+  EXPECT_TRUE(groups.of(ProjectGroup::OpenTasks)[0].repeating);
+  // Ticked: the next date.
+  ASSERT_TRUE(c.s.store.handleTaskOccurrence(plants, 20270130, true));
+  projectGroups(c.s.store, kTimes, c.project, 20270130, groups);
+  ASSERT_EQ(groups.count(ProjectGroup::OpenTasks), 1u);
+  EXPECT_EQ(groups.of(ProjectGroup::OpenTasks)[0].date, 20270205u);
+  EXPECT_FALSE(groups.of(ProjectGroup::OpenTasks)[0].missed);
+  // Today unknown: open, with no date.
+  EXPECT_EQ(c.titles(ProjectGroup::OpenTasks, 0), (Titles{"Water plants 0"}));
+}
+
+TEST(PimProjects, AnEndedRepeatingTaskShowsOnlyAMissedDate) {
+  ProjectCase c;
+  Item ended = store_test::withRoles("Pay builder", kRoleTask);
+  ended.dueDate = 20270101;
+  ended.repeatRule = "FREQ=WEEKLY;UNTIL=20270122";
+  const RecordId pay = c.add(ended);
+  EXPECT_EQ(c.titles(ProjectGroup::OpenTasks, 20270130), (Titles{"Pay builder 20270122"}));
+  // Handled, with no date left: not an open task.
+  ASSERT_TRUE(c.s.store.handleTaskOccurrence(pay, 20270130, true));
+  EXPECT_TRUE(c.titles(ProjectGroup::OpenTasks, 20270130).empty());
+}
+
+TEST(PimProjects, RepeatingEventsShowTheirNextOrLastDate) {
+  ProjectCase c;
+  Item weekly = store_test::withRoles("Site meeting", kRoleEvent);
+  weekly.allDay = true;
+  weekly.startDate = 20270104;  // Mondays
+  weekly.repeatRule = "FREQ=WEEKLY";
+  weekly.excludedDates.push_back(20270201);
+  c.add(weekly);
+  c.event("Old classes", 20261102, 0, "FREQ=WEEKLY;UNTIL=20261120");  // 2, 9 and 16 November 2026
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270129),
+            (Titles{"Site meeting 20270208", "Old classes (earlier) 20261116"}));
+}
+
+TEST(PimProjects, PrivateMembersWaitForThePin) {
+  ProjectCase c;
+  Item secret = store_test::withRoles("Budget", kRoleNote);
+  secret.isPrivate = true;
+  c.add(secret);
+  c.add(store_test::withRoles("Tile sizes", kRoleNote));
+  EXPECT_EQ(c.titles(ProjectGroup::Notes, 20270129), (Titles{"Tile sizes 0"}));
+  c.s.store.setPrivateShown(true);
+  EXPECT_EQ(c.titles(ProjectGroup::Notes, 20270129).size(), 2u);
+}
+
+TEST(PimProjects, AnEmptyProjectHasNoRows) {
+  ProjectCase c;
+  ProjectGroups groups;
+  groups.rows[0].push_back(ProjectRow{});  // cleared first
+  projectGroups(c.s.store, kTimes, c.project, 20270129, groups);
+  for (size_t g = 0; g < kProjectGroupCount; ++g) EXPECT_EQ(groups.count(static_cast<ProjectGroup>(g)), 0u);
+}
+
+// A changed occurrence counts for its series' dates (design D9).
+TEST(PimProjects, AMovedOccurrenceGivesTheSeriesItsNextDate) {
+  ProjectCase c;
+  const RecordId meeting = c.event("Site meeting", 20270104, 0, "FREQ=WEEKLY");  // Mondays
+  Item moved;
+  ASSERT_TRUE(c.s.store.occurrenceTemplate(meeting, 20270201, moved));
+  moved.startDate = 20270203;
+  moved.endDate = 20270203;
+  ASSERT_TRUE(c.s.store.changeOccurrence(meeting, 20270201, moved));
+  // 1 February is replaced, so it is skipped; the moved date comes first.
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270130), (Titles{"Site meeting 20270203"}));
+  // The changed occurrence is not a member by itself.
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270130).size(), 1u);
+}
+
+TEST(PimProjects, EveryFutureDateMoved) {
+  ProjectCase c;
+  const RecordId meeting = c.event("Site meeting", 20270104, 0, "FREQ=WEEKLY;UNTIL=20270215");
+  for (const uint32_t date : {20270201u, 20270208u, 20270215u}) {
+    Item moved;
+    ASSERT_TRUE(c.s.store.occurrenceTemplate(meeting, date, moved));
+    moved.startDate = addDays(date, 2);
+    moved.endDate = addDays(date, 2);
+    ASSERT_TRUE(c.s.store.changeOccurrence(meeting, date, moved));
+  }
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270130), (Titles{"Site meeting 20270203"}));
+  // After the last moved date: Earlier, with that date.
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270301), (Titles{"Site meeting (earlier) 20270217"}));
+}
+
+namespace {
+
+std::vector<std::string>& zoneRules() {
+  static std::vector<std::string> loaded = [] {
+    std::vector<std::string> out;
+    for (const timezone_table::Entry& entry : timezone_table::entries()) out.push_back(entry.tz);
+    return out;
+  }();
+  return loaded;
+}
+
+const char* zoneRuleAt(const uint8_t index) {
+  return index < zoneRules().size() ? zoneRules()[index].c_str() : nullptr;
+}
+
+}  // namespace
+
+// Dates agree with the Agenda and Calendar (design D19).
+TEST(PimProjects, EventDatesAreTheDevices) {
+  ProjectCase c;
+  const EventTimes zoned(kUtc, zoneRuleAt);
+  c.times = &zoned;
+  Item call = store_test::withRoles("Call the tiler", kRoleEvent);
+  call.startDate = 20270129;
+  call.startTime = 23 * 60 + 30;  // 04:30 on the 30th in UTC
+  call.endTime = 23 * 60 + 45;
+  call.timeZone = "America/New_York";
+  c.add(call);
+  // Its own date has passed by the 30th, but on the device it is today.
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270130), (Titles{"Call the tiler 20270130"}));
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270131), (Titles{"Call the tiler (earlier) 20270130"}));
+  ProjectGroups groups;
+  projectGroups(c.s.store, zoned, c.project, 20270130, groups);
+  EXPECT_EQ(groups.of(ProjectGroup::Events)[0].time, 4 * 60 + 30);
+}
+
+TEST(PimProjects, EventEdgeCases) {
+  ProjectCase c;
+  c.event("Skip hire", 20270125, 20270127, "FREQ=WEEKLY");  // Monday to Wednesday
+  c.event("Far off", 20400101, 0, "FREQ=WEEKLY");           // more than ten years ahead
+  c.event("B survey", 20270110);
+  c.event("A survey", 20270110);
+  // An ongoing occurrence of a series is upcoming; a series with no date
+  // found is upcoming with no date, after the dated ones; Earlier ties by title.
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270126),
+            (Titles{"Skip hire 20270125", "Far off 0", "A survey (earlier) 20270110", "B survey (earlier) 20270110"}));
+  // Today unknown: every event upcoming with no date.
+  for (const std::string& title : c.titles(ProjectGroup::Events, 0)) {
+    EXPECT_EQ(title.substr(title.size() - 2), " 0") << title;
+    EXPECT_EQ(title.find("earlier"), std::string::npos) << title;
+  }
+}
+
+TEST(PimProjects, ContactsByLastName) {
+  ProjectCase c;
+  Item ann = store_test::withRoles("Ann Smith", kRoleContact);
+  ann.firstName = "Ann";
+  ann.lastName = "Smith";
+  Item zoe = store_test::withRoles("Zoe Adams", kRoleContact);
+  zoe.firstName = "Zoe";
+  zoe.lastName = "Adams";
+  c.add(ann);
+  c.add(zoe);
+  EXPECT_EQ(c.titles(ProjectGroup::Contacts, 20270129), (Titles{"Zoe Adams 0", "Ann Smith 0"}));
+}
+
+TEST(PimProjects, ASeriesWhoseLastDateIsExcluded) {
+  ProjectCase c;
+  Item classes = store_test::withRoles("Old classes", kRoleEvent);
+  classes.allDay = true;
+  classes.startDate = 20261102;
+  classes.repeatRule = "FREQ=WEEKLY;UNTIL=20261120";
+  classes.excludedDates.push_back(20261116);
+  c.add(classes);
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270129), (Titles{"Old classes (earlier) 20261109"}));
+}
+
+// A trashed changed occurrence still replaces its date, but isn't shown.
+TEST(PimProjects, ATrashedMovedOccurrenceIsNotShown) {
+  ProjectCase c;
+  const RecordId meeting = c.event("Site meeting", 20270104, 0, "FREQ=WEEKLY");
+  Item moved;
+  ASSERT_TRUE(c.s.store.occurrenceTemplate(meeting, 20270201, moved));
+  moved.startDate = 20270203;
+  moved.endDate = 20270203;
+  ASSERT_TRUE(c.s.store.changeOccurrence(meeting, 20270201, moved));
+  ASSERT_TRUE(c.s.store.trashItem(moved.id));
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270130), (Titles{"Site meeting 20270208"}));
+}
+
+// Same-date ties: upcoming by time, earliest first; Earlier latest first.
+TEST(PimProjects, TimeTiesOnOneDate) {
+  ProjectCase c;
+  const auto timed = [&c](const char* title, uint32_t date, int minute) {
+    Item e = store_test::withRoles(title, kRoleEvent);
+    e.startDate = date;
+    e.startTime = static_cast<uint16_t>(minute);
+    e.endTime = static_cast<uint16_t>(minute + 30);
+    c.add(e);
+  };
+  timed("A late", 20270205, 14 * 60);
+  timed("B early", 20270205, 9 * 60);
+  timed("C early", 20270110, 9 * 60);
+  timed("D late", 20270110, 14 * 60);
+  EXPECT_EQ(c.titles(ProjectGroup::Events, 20270129),
+            (Titles{"B early 20270205", "A late 20270205", "D late (earlier) 20270110", "C early (earlier) 20270110"}));
 }

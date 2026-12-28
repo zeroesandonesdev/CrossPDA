@@ -761,3 +761,91 @@ TEST(Projects, FilesAndTheirLinksPassThrough) {
     EXPECT_EQ(fieldsBut(got), fieldsBut(e)) << hex(id);
   }
 }
+
+namespace {
+
+std::string occurrenceText(const PimStore::Occurrence& o) {
+  return hex(o.item) + " " + std::to_string(o.date) + "-" + std::to_string(o.endDate) + " " +
+         std::to_string(o.startTime) + "-" + std::to_string(o.endTime) + (o.repeating ? " r " : " s ") + hex(o.series) +
+         " " + std::to_string(o.eventDate);
+}
+
+bool collect(const PimStore::Occurrence& o, void* context) {
+  static_cast<std::vector<std::string>*>(context)->push_back(occurrenceText(o));
+  return true;
+}
+
+// The series a changed occurrence replaces a date of, if it still exists.
+bool hasSeries(PimStore& store, const RecordId& id) {
+  for (const PimStore::LinkView& link : store.linksOf(id)) {
+    if (link.type == LinkType::OccurrenceOf && link.outgoing && store.summary(link.other) != nullptr) return true;
+  }
+  return false;
+}
+
+RecordId moveOccurrence(PimStore& store, const RecordId& series, uint32_t date, uint32_t to) {
+  Item moved;
+  EXPECT_TRUE(store.occurrenceTemplate(series, date, moved));
+  moved.startDate = to;
+  moved.endDate = to;
+  EXPECT_TRUE(store.changeOccurrence(series, date, moved));
+  return moved.id;
+}
+
+}  // namespace
+
+// visitOccurrences() over every event a list would start from gives what
+// eventOccurrences() gives (design D9: one set of rules for every view).
+TEST(Projects, VisitOccurrencesMatchesEventOccurrences) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item weekly = withRoles("Site meeting", pim::kRoleEvent);
+  weekly.startDate = 20270104;  // Mondays
+  weekly.startTime = 9 * 60;
+  weekly.endTime = 10 * 60;
+  weekly.repeatRule = "FREQ=WEEKLY";
+  weekly.excludedDates.push_back(20270111);
+  ASSERT_TRUE(store.createItem(weekly));
+  moveOccurrence(store, weekly.id, 20270118, 20270119);
+  ASSERT_TRUE(store.trashItem(moveOccurrence(store, weekly.id, 20270125, 20270126)));
+  Item hidden = fetch(store, moveOccurrence(store, weekly.id, 20270201, 20270202));
+  hidden.isPrivate = true;
+  ASSERT_TRUE(store.saveItem(hidden));
+  // A changed occurrence given a rule of its own.
+  Item own = fetch(store, moveOccurrence(store, weekly.id, 20270208, 20270209));
+  own.repeatRule = "FREQ=DAILY;UNTIL=20270212";
+  ASSERT_TRUE(store.saveItem(own));
+  ASSERT_TRUE(store.hasRepeat(own.id));
+  Item daily = withRoles("Skip hire", pim::kRoleEvent);
+  daily.allDay = true;
+  daily.startDate = 20270101;
+  daily.endDate = 20270102;
+  daily.repeatRule = "FREQ=WEEKLY";
+  ASSERT_TRUE(store.createItem(daily));
+  Item gone = daily;
+  gone.id = RecordId{};
+  gone.title = "Trashed series";
+  ASSERT_TRUE(store.createItem(gone));
+  moveOccurrence(store, gone.id, 20270108, 20270109);
+  ASSERT_TRUE(store.trashItem(gone.id));
+  Item single = withRoles("Survey", pim::kRoleEvent);
+  single.allDay = true;
+  single.startDate = 20270120;
+  ASSERT_TRUE(store.createItem(single));
+
+  for (const bool shown : {false, true}) {
+    store.setPrivateShown(shown);
+    std::vector<std::string> want;
+    for (const PimStore::Occurrence& o : store.eventOccurrences(20270101, 20270228)) want.push_back(occurrenceText(o));
+    std::vector<std::string> got;
+    store.forEachItem([&](const pim::ItemSummary& item) {
+      if (!item.has(pim::kRoleEvent) || (hasSeries(store, item.id) && !store.hasRepeat(item.id))) return;
+      store.visitOccurrences(item.id, 20270101, 20270228, collect, &got);
+    });
+    std::sort(want.begin(), want.end());
+    std::sort(got.begin(), got.end());
+    EXPECT_EQ(got, want) << "private shown: " << shown;
+    EXPECT_FALSE(want.empty());
+  }
+}

@@ -57,6 +57,32 @@ void PimStore::replacedDates(const RecordId& series, PVector<uint32_t>& out) con
   }
 }
 
+void PimStore::skipDates(const RecordId& series, PVector<uint32_t>& out, uint32_t lower, uint32_t upper) const {
+  const RepeatInfo* repeat = repeatOf(series);
+  if (repeat != nullptr) {
+    for (const uint32_t date : repeat->excluded) {
+      if (date >= lower && date <= upper) out.push_back(date);
+    }
+  }
+  replacedDates(series, out);
+}
+
+void PimStore::changedOccurrences(const RecordId& series, PVector<Occurrence>& out) const {
+  auto incoming = linksTo.find(series);
+  if (incoming == linksTo.end()) return;
+  for (const RecordId& id : incoming->second) {
+    const Link& link = links.at(id);
+    const ItemSummary* c = summary(link.from);
+    // One with a rule of its own is walked as a series (eventOccurrences()).
+    if (link.type != static_cast<uint8_t>(LinkType::OccurrenceOf) || c == nullptr || !listed(*c) ||
+        !c->has(kRoleEvent) || occurrenceLinkOf(link.from) != &link || repeatOf(link.from) != nullptr) {
+      continue;
+    }
+    out.push_back(
+        Occurrence{link.from, c->startDate, c->endDate, c->startTime, c->endTime, false, series, c->startDate});
+  }
+}
+
 PVector<PimStore::Occurrence> PimStore::eventOccurrences(uint32_t from, uint32_t to, const Hidden hidden) const {
   PVector<Occurrence> out;
   PVector<uint32_t> skip;  // reused for every series
@@ -75,12 +101,8 @@ PVector<PimStore::Occurrence> PimStore::eventOccurrences(uint32_t from, uint32_t
           return;
         }
         skip.clear();
-        replacedDates(s.id, skip);
         // Excluded dates outside the range can't match; leave them out.
-        const uint32_t lower = addDays(from, -static_cast<int32_t>(repeat->spanDays));
-        for (uint32_t date : repeat->excluded) {
-          if (date >= lower && date <= to) skip.push_back(date);
-        }
+        skipDates(s.id, skip, addDays(from, -static_cast<int32_t>(repeat->spanDays)), to);
         forEachOccurrence(repeat->rule, repeat->start, repeat->spanDays, from, to, skip.data(), skip.size(),
                           [&](uint32_t date) {
                             out.push_back(Occurrence{s.id, date, addDays(date, static_cast<int32_t>(repeat->spanDays)),
@@ -97,12 +119,112 @@ PVector<PimStore::Occurrence> PimStore::eventOccurrences(uint32_t from, uint32_t
   return out;
 }
 
+void PimStore::visitOccurrences(const RecordId& event, uint32_t from, uint32_t to, OccurrenceVisit visit,
+                                void* context) const {
+  const ItemSummary* s = summary(event);
+  if (s == nullptr || !s->has(kRoleEvent) || !listed(*s) || to < from) return;
+  const RepeatInfo* repeat = repeatOf(event);
+  if (repeat == nullptr) {
+    const Link* series = occurrenceLinkOf(event);
+    // A changed occurrence hides with its series while that is in the trash.
+    if (series != nullptr && summary(series->to) != nullptr && !visible(series->to)) return;
+    if (s->startDate <= to && from <= s->endDate) {
+      visit(Occurrence{event, s->startDate, s->endDate, s->startTime, s->endTime, false,
+                       series != nullptr ? series->to : RecordId{}, s->startDate},
+            context);
+    }
+    return;
+  }
+  // Changed occurrences are few: gathered, then merged with the rule's dates.
+  PVector<Occurrence> changed;
+  changedOccurrences(event, changed);
+  changed.erase(std::remove_if(changed.begin(), changed.end(),
+                               [&](const Occurrence& o) { return o.date > to || o.endDate < from; }),
+                changed.end());
+  std::sort(changed.begin(), changed.end(), [](const Occurrence& a, const Occurrence& b) {
+    return a.date != b.date ? a.date < b.date : a.item < b.item;
+  });
+  PVector<uint32_t> skip;
+  skipDates(event, skip);
+  size_t next = 0;
+  bool going = true;
+  forEachOccurrence(repeat->rule, repeat->start, repeat->spanDays, from, to, skip.data(), skip.size(),
+                    [&](uint32_t date) {
+                      while (going && next < changed.size() && changed[next].date <= date) {
+                        going = visit(changed[next++], context);
+                      }
+                      if (going) {
+                        going = visit(Occurrence{event, date, addDays(date, static_cast<int32_t>(repeat->spanDays)),
+                                                 s->startTime, s->endTime, true, event, date},
+                                      context);
+                      }
+                      return going;
+                    });
+  while (going && next < changed.size()) going = visit(changed[next++], context);
+}
+
+bool PimStore::lastOccurrence(const RecordId& event, uint32_t date, OccurrenceVisit accept, void* context,
+                              Occurrence& out) const {
+  const ItemSummary* s = summary(event);
+  if (s == nullptr || !s->has(kRoleEvent) || !listed(*s) || date == 0) return false;
+  const RepeatInfo* repeat = repeatOf(event);
+  if (repeat == nullptr) {
+    if (s->startDate > date) return false;
+    struct Found {
+      Occurrence* out;
+      bool found;
+    } found{&out, false};
+    visitOccurrences(
+        event, s->startDate, s->startDate,
+        [](const Occurrence& o, void* ctx) {
+          *static_cast<Found*>(ctx)->out = o;
+          static_cast<Found*>(ctx)->found = true;
+          return false;
+        },
+        &found);
+    return found.found && accept(out, context);
+  }
+  // Latest first, exactly the reverse of visitOccurrences(): the changed
+  // occurrences and the rule's dates not skipped, with the skip list and the
+  // changed ones gathered once.
+  PVector<Occurrence> changed;
+  changedOccurrences(event, changed);
+  std::sort(changed.begin(), changed.end(), [](const Occurrence& a, const Occurrence& b) {
+    return a.date != b.date ? a.date > b.date : a.item > b.item;
+  });
+  PVector<uint32_t> skip;
+  skipDates(event, skip);
+  const auto ruleBefore = [&](uint32_t day) {
+    uint32_t d = previousOccurrence(repeat->rule, repeat->start, day);
+    while (d != 0 && std::find(skip.begin(), skip.end(), d) != skip.end()) {
+      d = d > repeat->start ? previousOccurrence(repeat->rule, repeat->start, addDays(d, -1)) : 0;
+    }
+    return d;
+  };
+  size_t next = 0;
+  while (next < changed.size() && changed[next].date > date) ++next;
+  uint32_t ruleDate = ruleBefore(date);
+  while (next < changed.size() || ruleDate != 0) {
+    const bool takeChanged = next < changed.size() && changed[next].date > ruleDate;
+    if (takeChanged) {
+      out = changed[next++];
+    } else {
+      out = Occurrence{event,        ruleDate,   addDays(ruleDate, static_cast<int32_t>(repeat->spanDays)),
+                       s->startTime, s->endTime, true,
+                       event,        ruleDate};
+      ruleDate = ruleDate > repeat->start ? ruleBefore(addDays(ruleDate, -1)) : 0;
+    }
+    if (accept(out, context)) return true;
+  }
+  return false;
+}
+
 bool PimStore::producesDate(const RecordId& series, uint32_t date) const {
   const RepeatInfo* repeat = repeatOf(series);
   if (repeat == nullptr || date == 0) return false;
   bool produced = false;
-  PVector<uint32_t> skip(repeat->excluded.begin(), repeat->excluded.end());
-  replacedDates(series, skip);
+  PVector<uint32_t> skip;
+  skipDates(series, skip);
   forEachOccurrence(repeat->rule, repeat->start, 0, date, date, skip.data(), skip.size(), [&](uint32_t d) {
     produced = d == date;
     return false;

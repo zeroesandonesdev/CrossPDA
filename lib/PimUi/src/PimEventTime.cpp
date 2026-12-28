@@ -6,9 +6,6 @@
 namespace pim::ui {
 namespace {
 
-// Zones differ from the device by at most 26 hours, so two days either side.
-constexpr int32_t kZoneSlackDays = 2;
-
 bool allDayOf(const ItemSummary& s, const PimStore::Occurrence& o) {
   return s.is(ItemSummary::kAllDay) || o.startTime == ItemSummary::kNoTime;
 }

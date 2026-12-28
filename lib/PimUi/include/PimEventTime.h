@@ -18,6 +18,10 @@
 
 namespace pim::ui {
 
+// Zones differ from the device by at most 26 hours, so two days either side
+// of a range in stored dates covers it in device dates.
+constexpr int32_t kZoneSlackDays = 2;
+
 // The table index of an event's zone (ItemSummary::zone), or -1 when it
 // keeps its stored times.
 int eventZoneIndex(const PimStore& store, uint8_t storeZone);

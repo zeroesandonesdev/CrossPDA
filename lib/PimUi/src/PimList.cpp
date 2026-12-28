@@ -99,6 +99,12 @@ bool noteMoveTarget(const PVector<OrderedNote>& notes, const size_t index, const
   return true;
 }
 
+bool taskOpen(const ItemSummary& task, const PimStore::TaskDue* due, const uint32_t today) {
+  if (!task.is(ItemSummary::kRepeats)) return !task.is(ItemSummary::kDone);
+  if (today == 0) return true;  // its dates can't be worked out
+  return due != nullptr && (due->missed != 0 || due->next != 0);
+}
+
 namespace {
 
 using IdSet = std::unordered_set<RecordId, RecordIdHash, std::equal_to<RecordId>, PsramAllocator<RecordId>>;
@@ -117,12 +123,9 @@ struct TaskLister {
   IdSet placed;  // each task once, even if synced copies made a loop
   PVector<TaskRow> rows;
 
-  // A repeating task is open while it has a missed or next date.
   bool open(const ItemSummary& task) const {
-    if (!task.is(ItemSummary::kRepeats)) return !task.is(ItemSummary::kDone);
-    if (today == 0) return true;  // its dates can't be worked out
     const auto at = due.find(task.id);
-    return at != due.end() && (at->second.missed != 0 || at->second.next != 0);
+    return taskOpen(task, at != due.end() ? &at->second : nullptr, today);
   }
   bool inRange(const uint32_t date) const { return dueInRange(date, range, today); }
   // At least one of its rows is in the range (see add()).

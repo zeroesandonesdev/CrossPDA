@@ -428,6 +428,22 @@ class PimStore {
   // dates, `move` giving each original date's new date.
   bool shiftOccurrences(const RecordId& series, const std::function<uint32_t(uint32_t)>& move);
   TaskDue taskDue(const RecordId& task, uint32_t today) const;
+  // True if `id` is a series or repeating task the repeat index holds.
+  bool hasRepeat(const RecordId& id) const { return repeatOf(id) != nullptr; }
+  // The occurrences of one listed event that touch [from, to], in its own
+  // zone, in start order, as eventOccurrences() gives them: a series' dates
+  // without excluded and replaced ones, merged with its listed changed
+  // occurrences (on one date, changed ones first); a single event once,
+  // unless it is a changed occurrence whose series is in the trash. A
+  // changed occurrence with a rule of its own is walked as a series. Stops
+  // when `visit` returns false.
+  using OccurrenceVisit = bool (*)(const Occurrence& occurrence, void* context);
+  void visitOccurrences(const RecordId& event, uint32_t from, uint32_t to, OccurrenceVisit visit, void* context) const;
+  // Offers the same occurrences that start on or before `date`, latest first
+  // (looking back as previousOccurrence() does), until `accept` returns
+  // true; `out` then holds it. False if none was accepted.
+  bool lastOccurrence(const RecordId& event, uint32_t date, OccurrenceVisit accept, void* context,
+                      Occurrence& out) const;
   struct RepeatingTask {
     RecordId task{};
     TaskDue due;
@@ -544,6 +560,12 @@ class PimStore {
   bool producesDate(const RecordId& series, uint32_t date) const;
   // Appends the series' dates replaced by changed occurrences to `out`.
   void replacedDates(const RecordId& series, PVector<uint32_t>& out) const;
+  // The dates a series doesn't give: excluded ones in [lower, upper], and
+  // those replaced by changed occurrences (trashed or hidden ones too).
+  void skipDates(const RecordId& series, PVector<uint32_t>& out, uint32_t lower = 0, uint32_t upper = UINT32_MAX) const;
+  // A series' listed changed occurrences, in no order, less any with a rule
+  // of its own.
+  void changedOccurrences(const RecordId& series, PVector<Occurrence>& out) const;
   int64_t now() { return clock.nowMs(); }
   int64_t nextNotePosition(const RecordId& notebook) const;
 

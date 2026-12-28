@@ -352,6 +352,34 @@ follow their own flag. A private project hides itself, not its members.
 Only explicit members are shown; a note attached to a member task is not a
 member.
 
+The rules both apps follow (device: `projectGroups` in
+`lib/PimUi/include/PimProjects.h`):
+
+- **Open tasks** are open as in the Tasks list. A repeating task gives one
+  row, dated as a tick handles it: its missed date if it has one, else its
+  next. Ties go by priority, then title; tasks with no date come last.
+- **Events** use the device's dates and times (D19), as the Agenda and
+  Calendar show them; on the hub, the computer's local zone. An event is
+  upcoming while it has an occurrence still going on today or later, sorted
+  by that occurrence's date, then time (earliest first), then title, then
+  ID; otherwise it is "Earlier", sorted newest first by its last
+  occurrence, the later time first on one date, then title, then ID. The
+  next date is looked for up to ten years ahead. A series with no date
+  either way (it starts more than ten years ahead, or every date is
+  excluded) is upcoming with no date, after the dated ones. A series' dates
+  leave out excluded and replaced dates and include its changed occurrences,
+  which count for the series' dates but are not members themselves. A
+  changed occurrence in the trash or hidden as private still removes its
+  original date, but isn't shown. A changed occurrence linked to the
+  project itself is a single event with its own row (one with a rule of its
+  own is a series). On the device the store gives an event's occurrences
+  with `visitOccurrences` and `lastOccurrence`, in the same order as
+  `eventOccurrences`, and the UI moves them into the device's days.
+- **Notes** by change, newest first; **contacts** by last name, then first
+  name, as the Contacts app.
+- **Today unknown:** repeating tasks are open with no date, and every event
+  is upcoming with no date.
+
 **Tabs:** Overview, Tasks, Events, Notes, Contacts. The sketch's "Agenda"
 is called **Events**, because both apps already use "Agenda" for the day
 timeline.
