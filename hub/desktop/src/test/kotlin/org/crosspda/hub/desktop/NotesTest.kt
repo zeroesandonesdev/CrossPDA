@@ -77,7 +77,7 @@ class NotesTest {
 
     @AfterTest
     fun cleanUp() {
-        closing.forEach { it.close() }
+        closing.forEach { if (it is AppModel) closeModel(it) else it.close() }
         folders.forEach { it.deleteRecursively() }
     }
 

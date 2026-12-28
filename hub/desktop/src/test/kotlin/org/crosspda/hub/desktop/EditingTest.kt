@@ -71,7 +71,7 @@ class EditingTest {
 
     @AfterTest
     fun cleanUp() {
-        models.forEach { it.close() }
+        models.forEach(::closeModel)
         folders.forEach { it.deleteRecursively() }
     }
 

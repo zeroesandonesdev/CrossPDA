@@ -34,6 +34,10 @@ data class SideRow(
     val overdue: Boolean = false,
     /** Task: it repeats (ticking it handles the date due, as on the device). */
     val repeating: Boolean = false,
+    /** Task: its priority, 1-5. */
+    val priority: Int = 0,
+    /** Task: the date it is listed for (YYYYMMDD; the missed date when overdue). */
+    val due: Int = 0,
 )
 
 private fun passes(store: PimStore, id: RecordId, title: String, category: CategoryFilter, query: String): Boolean {
@@ -60,14 +64,14 @@ fun sideTasks(store: PimStore, date: Int, today: Int, category: CategoryFilter, 
         if (due == 0 || due >= today) return@forEachItem
         val name = title(t.id)
         if (!passes(store, t.id, name, category, query)) return@forEachItem
-        overdue += due to SideRow(t.id, name, "Due ${shortDate(due)}", locked = store.privateItem(t), overdue = true, repeating = repeating)
+        overdue += due to SideRow(t.id, name, "Due ${shortDate(due)}", locked = store.privateItem(t), overdue = true, repeating = repeating, priority = t.priority, due = due)
     }
     val listed = overdue.mapTo(HashSet()) { it.second.id }
     val onDay = store.tasksDueBetween(date, date, today).filter { it.date == date && it.task !in listed }.mapNotNull { d ->
         val t = store.item(d.task) ?: return@mapNotNull null
         val name = title(t.id)
         if (!passes(store, t.id, name, category, query)) return@mapNotNull null
-        SideRow(t.id, name, "", done = t.done && !d.repeating, locked = store.privateItem(t), repeating = d.repeating)
+        SideRow(t.id, name, "", done = t.done && !d.repeating, locked = store.privateItem(t), repeating = d.repeating, priority = t.priority, due = date)
     }.distinctBy { it.id }
     return overdue.sortedWith(compareBy({ it.first }, { it.second.title.lowercase() })).map { it.second } +
         onDay.sortedWith(compareBy({ it.title.lowercase() }, { it.id }))

@@ -1,8 +1,22 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.described
+import org.crosspda.hub.desktop.ui.components.rowLegible
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import org.crosspda.hub.desktop.ui.components.Table
+import org.crosspda.hub.desktop.ui.components.TableColumn
+import org.crosspda.hub.desktop.ui.components.SortState
+import org.crosspda.hub.desktop.ui.components.Cell
+import org.crosspda.hub.desktop.ui.components.LocalListFocus
+import org.crosspda.hub.desktop.shortDate
 import org.crosspda.hub.desktop.ui.components.DropDown
-import org.crosspda.hub.desktop.ui.components.ScrollPane
-import org.crosspda.hub.desktop.ui.components.rowSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +40,6 @@ import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.SmallMonth
 import org.crosspda.hub.desktop.ui.components.Switch
 import org.crosspda.hub.desktop.ui.components.TextBox
-import org.crosspda.hub.desktop.ui.components.clicks
 import org.crosspda.hub.desktop.ui.skin.IconId
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.SkinIcon
@@ -36,9 +49,10 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 // The Calendar's side panel (design D6): the shown month and the next as
-// small months (days with items in bold; a click shows that day), then the
-// Tasks | Contacts list with a category filter and Look up. A click selects a
-// line, a double click opens it, a task's box ticks it off.
+// small months (days with items in bold; a click shows that day), side by
+// side when there is room, then the Tasks | Contacts table with a category
+// filter and Look up at the bottom. A click selects a row, a double click
+// opens it, a task's box ticks it off.
 
 /** What the side panel shows; [categories] are the category names to filter by. */
 class CalendarSideData(
@@ -75,10 +89,11 @@ fun categoryLabel(f: CategoryFilter): String = when (f) {
 
 /**
  * A category filter, tagged [tag]: a dropdown listing ("[tag]-list") All,
- * None and each of [categories] ("[tag]-all", "[tag]-none", "[tag]-<name>").
+ * None and each of [categories] ("[tag]-all", "[tag]-none", "[tag]-<name>");
+ * [width] fixes its width (the name cut at the end), else it fits the name.
  */
 @Composable
-fun CategoryChooser(current: CategoryFilter, categories: List<String>, tag: String, onPick: (CategoryFilter) -> Unit) {
+fun CategoryChooser(current: CategoryFilter, categories: List<String>, tag: String, width: Dp = Dp.Unspecified, onPick: (CategoryFilter) -> Unit) {
     val choices = listOf(CategoryFilter.All, CategoryFilter.None) + categories.map { CategoryFilter.Named(it) }
     val tags = choices.map { f ->
         when (f) {
@@ -90,10 +105,39 @@ fun CategoryChooser(current: CategoryFilter, categories: List<String>, tag: Stri
     DropDown(
         choices.map(::categoryLabel), choices.indexOf(current), tag, { onPick(choices[it]) },
         // A filter whose category has gone still names it.
-        shown = categoryLabel(current), itemTags = tags,
+        shown = categoryLabel(current), itemTags = tags, width = width,
     )
 }
 
+/** The side panel's width from which the two small months sit side by side (design D19). */
+private const val MONTHS_SIDE_BY_SIDE = 380f
+/** The category dropdown's width beside Tasks | Contacts. */
+private const val SIDE_CATEGORY_WIDTH = 180f
+private const val CHECK_COLUMN = 32f
+private const val PRIORITY_COLUMN = 32f
+private const val DUE_COLUMN = 80f
+private const val LOCK_COLUMN = 28f
+
+/** The side table's rows in the order of a header click [sort] ([tab]'s columns), else as listed. */
+fun sortedSideRows(rows: List<SideRow>, tab: SideTab, sort: SortState?): List<SideRow> {
+    if (sort == null) return rows
+    val by: Comparator<SideRow> = when (tab) {
+        SideTab.Tasks -> when (sort.column) {
+            0 -> compareBy { it.done }
+            1 -> compareBy { it.priority }
+            3 -> compareBy { it.due }
+            else -> compareBy { it.title.lowercase() }
+        }
+        SideTab.Contacts -> when (sort.column) {
+            1 -> compareBy { it.detail.lowercase() }
+            else -> compareBy { it.title.lowercase() }
+        }
+    }
+    // Ties keep the listed order (overdue first, then by title).
+    return rows.sortedWith(if (sort.ascending) by else by.reversed())
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalendarSidePanel(data: CalendarSideData, actions: CalendarSideActions, modifier: Modifier = Modifier) {
     val skin = LocalSkin.current
@@ -101,46 +145,103 @@ fun CalendarSidePanel(data: CalendarSideData, actions: CalendarSideActions, modi
     val today = data.today.takeIf { it != 0 }?.toLocalDate() ?: LocalDate.MIN
     val marked = remember(data.marks) { data.marks.mapTo(HashSet()) { it.toLocalDate() } }
     val shown = data.date.takeIf { it != 0 }?.toLocalDate()
-    Column(
-        modifier.fillMaxSize().background(c.sidebar).padding(skin.metrics.mDp).testTag("calendar-side"),
-        verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
-    ) {
-        if (shown != null) {
-            val month = YearMonth.from(shown)
-            SmallMonth(month, today, shown, marked, "side-month-0", onPick = { actions.pickDay(it.toDateInt()) }, onMonth = actions.month)
-            SmallMonth(month.plusMonths(1), today, shown, marked, "side-month-1", onPick = { actions.pickDay(it.toDateInt()) })
-        }
-        Switch(SideTab.entries.map { it.label }, data.tab.ordinal, "side-tab") { actions.tab(SideTab.entries[it]) }
-        CategoryChooser(data.category, data.categories, "side-category", actions.category)
-        // Starts from the model's text, so the box and the list agree when the panel comes back.
-        var query by remember { mutableStateOf(data.query) }
-        TextBox(query, { query = it; actions.lookUp(it) }, "side-lookup", Modifier.fillMaxWidth(), "Look up")
-        ScrollPane(Modifier.weight(1f).fillMaxWidth(), contentModifier = Modifier.testTag("side-list")) {
-            if (data.rows.isEmpty()) {
-                Label(if (data.tab == SideTab.Tasks) "No tasks due" else "No contacts", TextRole.Detail, c.faint)
+    val gap = Arrangement.spacedBy(skin.metrics.sDp)
+    BoxWithConstraints(modifier.fillMaxSize().background(c.sidebar).testTag("calendar-side")) {
+        val sideBySide = maxWidth >= MONTHS_SIDE_BY_SIDE.dp
+        Column(Modifier.fillMaxSize().padding(skin.metrics.mDp), verticalArrangement = gap) {
+            if (shown != null) {
+                val month = YearMonth.from(shown)
+                val first = @Composable {
+                    SmallMonth(month, today, shown, marked, "side-month-0", onPick = { actions.pickDay(it.toDateInt()) }, onMonth = actions.month)
+                }
+                val second = @Composable {
+                    SmallMonth(month.plusMonths(1), today, shown, marked, "side-month-1", onPick = { actions.pickDay(it.toDateInt()) })
+                }
+                if (sideBySide) {
+                    Row(Modifier.fillMaxWidth().testTag("side-months"), horizontalArrangement = gap) {
+                        Box(Modifier.weight(1f)) { first() }
+                        Box(Modifier.weight(1f)) { second() }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().testTag("side-months"), verticalArrangement = gap) {
+                        first()
+                        second()
+                    }
+                }
             }
-            for (row in data.rows) SideLine(data, actions, row)
+            // Tasks | Contacts, and the category at the right (under it when there's no room).
+            FlowRow(
+                Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = gap,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Switch(SideTab.entries.map { it.label }, data.tab.ordinal, "side-tab") { actions.tab(SideTab.entries[it]) }
+                CategoryChooser(data.category, data.categories, "side-category", SIDE_CATEGORY_WIDTH.dp, actions.category)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                SideTable(data, actions)
+                if (data.rows.isEmpty()) {
+                    Label(if (data.tab == SideTab.Tasks) "No tasks due" else "No contacts", TextRole.Detail, c.secondary, modifier = Modifier.align(Alignment.Center))
+                }
+            }
+            // Starts from the model's text, so the box and the list agree when the panel comes back.
+            var query by remember { mutableStateOf(data.query) }
+            TextBox(query, { query = it; actions.lookUp(it) }, "side-lookup", Modifier.fillMaxWidth(), "Look up")
         }
     }
 }
 
+/**
+ * The Tasks | Contacts table, tagged "side-list": Tasks have done, P, Task
+ * and Due (overdue in the today colour), Contacts Name and Primary; both a
+ * lock for private items. A header click sorts, a click selects, a double
+ * click opens, a task's box ticks it off. Each title is tagged
+ * "side-row-<title>", its box "side-row-<title>-check", its lock
+ * "side-row-<title>-lock".
+ */
 @Composable
-private fun SideLine(data: CalendarSideData, actions: CalendarSideActions, row: SideRow) {
+private fun SideTable(data: CalendarSideData, actions: CalendarSideActions) {
     val skin = LocalSkin.current
     val c = skin.colors
-    val tag = "side-row-${row.title}"
-    Row(
-        Modifier.fillMaxWidth().then(rowSurface(row.id == data.selected))
-            .clicks({ actions.select(row) }, { actions.open(row) })
-            .padding(horizontal = skin.metrics.xsDp, vertical = skin.metrics.xsDp).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
-    ) {
-        if (data.tab == SideTab.Tasks) CheckBox(row.done, "$tag-check") { if (data.canTick) actions.tick(row) }
-        Column(Modifier.weight(1f)) {
-            Label(row.title, TextRole.Detail, if (row.done) c.faint else c.text, maxLines = 1)
-            if (row.detail.isNotEmpty()) Label(row.detail, TextRole.Caption, if (row.overdue) c.today else c.faint, maxLines = 1)
-        }
-        if (row.locked) SkinIcon(IconId.Private, c.faint, sizeDp = skin.type.small)
+    var sort by remember(data.tab) { mutableStateOf<SortState?>(null) }
+    val rows = sortedSideRows(data.rows, data.tab, sort)
+    // The side panel's colour as drawn, for the overdue dates on unselected rows.
+    val panel = c.sidebar.compositeOver(c.background)
+    val lock = TableColumn<SideRow>("", widthDp = LOCK_COLUMN, sortable = false) { row ->
+        if (row.locked) SkinIcon(IconId.Private, c.faint, described("Private").testTag("side-row-${row.title}-lock"), sizeDp = skin.type.small)
+    }
+    val title = @Composable { row: SideRow -> Label(row.title, TextRole.Detail, if (row.done) c.faint else c.text, maxLines = 1, tag = "side-row-${row.title}") }
+    val columns = when (data.tab) {
+        SideTab.Tasks -> listOf(
+            TableColumn<SideRow>("\u2713", widthDp = CHECK_COLUMN) { row ->
+                CheckBox(row.done, "side-row-${row.title}-check") { if (data.canTick) actions.tick(row) }
+            },
+            TableColumn("P", widthDp = PRIORITY_COLUMN) { row -> Cell(row.priority.toString()) },
+            TableColumn("Task", weight = 1f) { row -> title(row) },
+            TableColumn("Due", widthDp = DUE_COLUMN) { row -> if (row.due != 0) Cell(shortDate(row.due), if (row.overdue) rowLegible(c.today, panel) else null) },
+            lock,
+        )
+        SideTab.Contacts -> listOf(
+            TableColumn<SideRow>("Name", weight = 1f) { row -> title(row) },
+            TableColumn("Primary", weight = 1f) { row -> Cell(row.detail) },
+            lock,
+        )
+    }
+    // Not the frame's list: its keys go to the Calendar's own table on the screens that have one.
+    CompositionLocalProvider(LocalListFocus provides null) {
+        Table(
+            rows = rows,
+            key = { it.id },
+            columns = columns,
+            selection = setOfNotNull(data.selected),
+            onSelectionChange = { picked -> picked.lastOrNull()?.let { id -> rows.firstOrNull { it.id == id } }?.let(actions.select) },
+            tag = "side-list",
+            modifier = Modifier.fillMaxSize(),
+            sort = sort,
+            onSort = { sort = it },
+            onOpen = actions.open,
+            jumpText = { it.title },
+            muted = { it.done },
+            name = data.tab.label,
+        )
     }
 }

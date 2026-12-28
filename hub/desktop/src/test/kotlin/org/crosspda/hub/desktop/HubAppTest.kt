@@ -45,10 +45,7 @@ class HubAppTest {
 
     @AfterTest
     fun cleanUp() {
-        models.forEach {
-            it.awaitIdle()
-            it.close()
-        }
+        models.forEach(::closeModel)
         folders.forEach { it.deleteRecursively() }
     }
 

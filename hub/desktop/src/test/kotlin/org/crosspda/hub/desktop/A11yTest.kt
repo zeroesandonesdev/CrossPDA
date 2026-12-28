@@ -54,6 +54,11 @@ class A11yTest {
                 "letters of the alphabet strip" to contrastRatio(legibleText(c.accent, c.background, c), c.background),
                 "drop target row's title" to contrastRatio(legibleText(c.accent, c.selected, c), c.selected),
                 "menu tick on a highlighted row" to contrastRatio(legibleText(c.accent, c.selected, c), c.selected),
+                // 16.7 review: rowLegible's pairs, the row's fill when selected, else what the table lies on.
+                "overdue date in the Calendar's side table" to contrastRatio(legibleText(c.today, pane, c), pane),
+                "overdue date on a selected side row" to c.selected.compositeOver(pane).let { contrastRatio(legibleText(c.today, it, c), it) },
+                "missed date in the Tasks table" to contrastRatio(legibleText(c.today, c.background, c), c.background),
+                "missed date on a selected Tasks row" to c.selected.compositeOver(c.background).let { contrastRatio(legibleText(c.today, it, c), it) },
                 "information bar" to contrastRatio(c.text, messageFill(MessageKind.Info, c)),
                 "question bar" to contrastRatio(c.text, messageFill(MessageKind.Question, c)),
                 "problem bar" to contrastRatio(c.text, messageFill(MessageKind.Problem, c)),

@@ -110,10 +110,7 @@ class FrameTest {
 
     @AfterTest
     fun cleanUp() {
-        models.forEach {
-            it.awaitIdle()
-            it.close()
-        }
+        models.forEach(::closeModel)
         closing.forEach { it.close() }
         folders.forEach { it.deleteRecursively() }
     }

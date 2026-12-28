@@ -576,9 +576,14 @@ class AppModel(
     fun windowShown() = post(republishAll = true) {}
 
 
-    /** Waits until every read and edit asked for so far is done and published (tests). */
-    fun awaitIdle() {
-        worker.submit {}.get()
+    /**
+     * Waits until every read and edit asked for so far is done and published
+     * (tests); with [timeoutSeconds] above 0, throws a TimeoutException after
+     * that long rather than waiting on a stuck job for ever.
+     */
+    fun awaitIdle(timeoutSeconds: Long = 0) {
+        val done = worker.submit {}
+        if (timeoutSeconds > 0) done.get(timeoutSeconds, TimeUnit.SECONDS) else done.get()
     }
 
     /** Lets queued edits finish (a draft saved as the window closes), then stops the worker. */

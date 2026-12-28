@@ -61,7 +61,7 @@ class PinTest {
     private var now = 1_798_804_800_000
 
     @AfterTest
-    fun cleanUp() = models.forEach { it.close() }
+    fun cleanUp() = models.forEach(::closeModel)
 
     /** A private contact made on the device with PIN [pin] (few iterations, as the device stores the count), then synced. */
     private fun syncedWithDevicePin(pin: String?): AppModel {

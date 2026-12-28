@@ -82,7 +82,7 @@ class SyncPageTest {
     @AfterTest
     fun stop() {
         server.stop()
-        models.forEach { it.close() }
+        models.forEach(::closeModel)
         sync.close()
         logDir.deleteRecursively()
     }

@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.rowLegible
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,7 +147,7 @@ fun TasksPanel(data: TasksData, actions: TasksActions, modifier: Modifier = Modi
                 Cell(line.title, tag = taskRowTag(line))
             },
             TableColumn("Due", widthDp = 90f) { line ->
-                if (line.due != 0) Cell(shortDate(line.due) + if (line.missed) " (missed)" else "", if (line.missed) c.today else null)
+                if (line.due != 0) Cell(shortDate(line.due) + if (line.missed) " (missed)" else "", if (line.missed) rowLegible(c.today, c.background) else null)
             },
             TableColumn("Category", widthDp = 110f) { line -> Cell(line.category) },
             TableColumn("", widthDp = 28f, sortable = false) { line ->

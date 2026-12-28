@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.requestFocus
@@ -110,7 +112,7 @@ class CalendarTest {
     @AfterTest
     fun cleanUp() {
         try {
-            for (m in models) runCatching { m.close() }
+            models.forEach(::closeModel)
         } finally {
             for (f in folders) deleteFolder(f)
         }
@@ -715,6 +717,105 @@ class CalendarTest {
         onNodeWithTag("cal-goto-month-prev").assertContentDescriptionEquals("Previous month")
         onNodeWithTag("cal-goto-popup").performKeyInput { pressKey(Key.Escape) }
         settle(model)
+    }
+
+    // 16.7: the side panel as the mock-up at 960 x 600, in Classic and Native: 380 dp wide, the two small months side
+    // by side, Tasks | Contacts with the category at its right, a table (done, P, Task, Due; Name, Primary) that sorts
+    // on a header click (P, Task, Due), ticks and opens by mouse and keyboard, shows the missed date and a private
+    // item's lock, Look up at the bottom filtering contacts; dragged to 320 dp the months stack; the day grid and its
+    // header still fit.
+    @Test
+    fun theSidePanelAsTheMockUp() = calStyles(Size(960f, 600f)) { skin ->
+        val model = model()
+        assertTrue(store.createItem(Item(title = "Old bill", roles = Role.TASK, dueDate = 20270103, priority = 3)))
+        assertTrue(store.createItem(Item(title = "Pay rent", roles = Role.TASK, dueDate = CAL_TODAY, priority = 5)))
+        assertTrue(store.createItem(Item(title = "Zed", roles = Role.TASK, dueDate = CAL_TODAY, priority = 1, isPrivate = true)))
+        val ann = Item(title = "Ann Lee", roles = Role.CONTACT, firstName = "Ann", lastName = "Lee").also { it.phones += LabelledText(3, "07700 900456") }
+        assertTrue(store.createItem(ann))
+        assertTrue(store.createItem(Item(title = "Bo Day", roles = Role.CONTACT, firstName = "Bo", lastName = "Day")))
+        calendar(model, CalendarView.Day, skin = skin)
+        val side = onNodeWithTag("calendar-side").getBoundsInRoot()
+        assertEquals(380f, (side.right - side.left).value, 0.5f)
+        // The months side by side.
+        val m0 = onNodeWithTag("side-month-0").getBoundsInRoot()
+        val m1 = onNodeWithTag("side-month-1").getBoundsInRoot()
+        assertEquals(m0.top.value, m1.top.value, 0.5f)
+        assertTrue(m1.left >= m0.right, "the next month beside the shown one")
+        // Tasks | Contacts, the category at its right on the same row; Look up under the table.
+        val tab = onNodeWithTag("side-tab").getBoundsInRoot()
+        val cat = onNodeWithTag("side-category").getBoundsInRoot()
+        assertTrue(cat.left > tab.right && cat.top < tab.bottom && tab.top < cat.bottom, "the category at the tab row's right: $tab $cat")
+        assertTrue(onNodeWithTag("side-lookup").getBoundsInRoot().top >= onNodeWithTag("side-list").getBoundsInRoot().bottom, "Look up at the bottom")
+        // The Tasks columns, and the listed order: overdue first, then by title.
+        listOf("\u2713", "P", "Task", "Due").forEachIndexed { i, t -> onNodeWithTag("side-list-head-$i").assertTextContains(t) }
+        fun order(vararg titles: String) {
+            val tops = titles.map { onNodeWithTag("side-row-$it").getBoundsInRoot().top }
+            assertEquals(tops.sorted(), tops, "the order ${titles.toList()}")
+        }
+        order("Old bill", "Pay rent", "Zed")
+        // A header click sorts; again reverses.
+        press(model, "side-list-head-1")
+        order("Zed", "Old bill", "Pay rent")
+        onNodeWithTag("side-list-sorted-1", useUnmergedTree = true).assertExists()
+        press(model, "side-list-head-1")
+        order("Pay rent", "Old bill", "Zed")
+        press(model, "side-list-head-2")
+        order("Old bill", "Pay rent", "Zed")
+        // By Due: the overdue one first, and reversed last (ties in the listed order).
+        press(model, "side-list-head-3")
+        order("Old bill", "Pay rent", "Zed")
+        press(model, "side-list-head-3")
+        order("Pay rent", "Zed", "Old bill")
+        // An overdue task's Due is the date it was missed; the others the shown day.
+        onNodeWithText("3 Jan").assertIsDisplayed()
+        assertEquals(2, onAllNodesWithText("5 Jan").fetchSemanticsNodes().size)
+        // The lock on the private task only, named for screen readers.
+        onNodeWithTag("side-row-Zed-lock", useUnmergedTree = true).assertContentDescriptionEquals("Private")
+        onNodeWithTag("side-row-Pay rent-lock", useUnmergedTree = true).assertDoesNotExist()
+        // The keyboard: Down selects the first row, Enter opens it.
+        onNodeWithTag("side-list").requestFocus()
+        onNodeWithTag("side-list").performKeyInput { pressKey(Key.DirectionDown) }
+        settle(model)
+        assertEquals("Pay rent", model.selected?.title)
+        onNodeWithTag("side-list").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        onNodeWithTag("task-window").assertIsDisplayed()
+        assertEquals("Pay rent", model.itemWindow!!.item.title)
+        press(model, "task-window-cancel")
+        // Ticking a task; a double click opens its window.
+        press(model, "side-row-Zed-check")
+        assertTrue(store.itemsWithRole(Role.TASK).map { store.item(it)!! }.single { it.title == "Zed" }.done)
+        open(model, "side-row-Pay rent")
+        onNodeWithTag("task-window").assertIsDisplayed()
+        assertEquals("Pay rent", model.itemWindow!!.item.title)
+        press(model, "task-window-cancel")
+        // Contacts: Name and Primary; Look up filters them.
+        press(model, "side-tab-1")
+        listOf("Name", "Primary").forEachIndexed { i, t -> onNodeWithTag("side-list-head-$i").assertTextContains(t) }
+        onNodeWithTag("side-row-Ann Lee").assertIsDisplayed()
+        type("side-lookup", "bo")
+        settle(model)
+        onNodeWithTag("side-row-Bo Day").assertIsDisplayed()
+        onNodeWithTag("side-row-Ann Lee").assertDoesNotExist()
+        type("side-lookup", "")
+        settle(model)
+        val check = controlProblems("calendar-side")
+        assertTrue(check.visited >= 4 && check.problems.isEmpty(), check.problems.joinToString())
+        // The day grid and the header fit beside it.
+        val grid = onNodeWithTag("hour-grid").getBoundsInRoot()
+        assertTrue(grid.right <= side.left + 1.dp && grid.right - grid.left > 300.dp, "the day grid fits, $grid")
+        assertTrue(onNodeWithTag("cal-mode").getBoundsInRoot().right <= side.left, "the header fits")
+        assertEquals(emptyList(), cutButtonLabels())
+        // Dragged to 320 dp: the months stack.
+        onNodeWithTag("divider-calendar-side").performMouseInput {
+            moveTo(center); press(); moveBy(Offset(30f * density, 0f)); moveBy(Offset(30f * density, 0f)); release()
+        }
+        settle(model)
+        val narrow = onNodeWithTag("calendar-side").getBoundsInRoot()
+        assertEquals(320f, (narrow.right - narrow.left).value, 0.5f)
+        val s0 = onNodeWithTag("side-month-0").getBoundsInRoot()
+        assertTrue(onNodeWithTag("side-month-1").getBoundsInRoot().top >= s0.bottom, "the months stacked")
+        assertTrue(onNodeWithTag("side-lookup").getBoundsInRoot().bottom <= narrow.bottom, "Look up still shown")
     }
 
     @Test

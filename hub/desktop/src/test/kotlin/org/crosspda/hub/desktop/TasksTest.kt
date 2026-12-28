@@ -104,7 +104,7 @@ class TasksTest {
 
     @AfterTest
     fun cleanUp() {
-        models.forEach { it.close() }
+        models.forEach(::closeModel)
         closing.forEach { it.close() }
         folders.forEach { it.deleteRecursively() }
     }

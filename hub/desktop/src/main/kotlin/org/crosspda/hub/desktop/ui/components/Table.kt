@@ -1,5 +1,10 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selectableGroup
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -228,6 +233,8 @@ fun <T, K> Table(
     drag: RowDrag<T>? = null,
     /** Added to each row's modifier (a drop target). */
     rowModifier: (T) -> Modifier = { Modifier },
+    /** The table's name for screen readers. */
+    name: String? = null,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -291,7 +298,7 @@ fun <T, K> Table(
     Column(
         modifier.border(1.dp, c.divider).focusRequester(focus)
             .then(LocalListFocus.current?.let { Modifier.focusRequester(it) } ?: Modifier)
-            .focusable().testTag(tag).onKeyEvent { e ->
+            .focusable().semantics { selectableGroup(); if (name != null) contentDescription = name }.testTag(tag).onKeyEvent { e ->
             if (e.type != KeyEventType.KeyDown) return@onKeyEvent false
             val at = lead?.let { keys.indexOf(it) }?.takeIf { it >= 0 } ?: keys.indexOfFirst { it in currentSelection }
             val page = (state.layoutInfo.visibleItemsInfo.size - 1).coerceAtLeast(1)
@@ -332,7 +339,7 @@ fun <T, K> Table(
         Row(Modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.mDp, vertical = skin.metrics.sDp).then(scrollGutter(state))) {
             for ((i, col) in columns.withIndex()) {
                 val cellMod = (if (col.widthDp != null) Modifier.width(col.widthDp.dp) else Modifier.weight(col.weight))
-                    .then(if (col.sortable) Modifier.clickable { onSort(nextSort(sort, i)) } else Modifier)
+                    .then(if (col.sortable) Modifier.clickable(role = Role.Button) { onSort(nextSort(sort, i)) } else Modifier)
                     .testTag("$tag-head-$i")
                 Row(cellMod, verticalAlignment = Alignment.CenterVertically) {
                     Label(col.title, TextRole.Small, c.secondary, bold = true, maxLines = 1)
@@ -406,6 +413,7 @@ fun <T, K> Table(
                     ) {
                         androidx.compose.runtime.CompositionLocalProvider(
                             LocalRowMuted provides muted(row),
+                            LocalRowSelected provides selected,
                         ) {
                             for (col in columns) {
                                 Box(if (col.widthDp != null) Modifier.width(col.widthDp.dp) else Modifier.weight(col.weight)) {
@@ -425,6 +433,17 @@ fun <T, K> Table(
 
 /** True inside a muted row (past or done), so cells can draw softer text. */
 val LocalRowMuted = androidx.compose.runtime.staticCompositionLocalOf { false }
+
+/** True inside a selected row, which is filled with the selected colour. */
+val LocalRowSelected = androidx.compose.runtime.compositionLocalOf { false }
+
+/** [color] made legible (4.5:1) on this row's fill: the selected colour, else [background], what the table lies on. */
+@Composable
+fun rowLegible(color: Color, background: Color): Color {
+    val c = LocalSkin.current.colors
+    val fill = if (LocalRowSelected.current) c.selected.compositeOver(background) else background
+    return legibleText(color, fill, c)
+}
 
 /** A cell's text in the table's style. */
 @Composable
