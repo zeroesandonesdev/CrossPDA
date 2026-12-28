@@ -181,10 +181,12 @@ class PimStore(
     }
 
     /**
-     * Creates every one of [items] in one durable write, as [createItem]
-     * does each: all are written or none (a paste of several lines never
-     * leaves some of them). On failure every ID is cleared again and
-     * [lastError] says why when an item was refused.
+     * Creates every one of [items] as [createItem] does each, checked first
+     * and then written in one append ([Log.appendMany]): a refused item
+     * or a failed write keeps none of them, every ID is cleared again and
+     * [lastError] says why when an item was refused. A crash part-way
+     * through the write can keep the leading items written whole, as a
+     * received sync batch can.
      */
     fun createItems(items: List<Item>): Boolean {
         lastError = ItemError.None

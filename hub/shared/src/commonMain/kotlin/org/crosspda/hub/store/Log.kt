@@ -230,7 +230,10 @@ class Log(
 
     /**
      * Appends one new entry of this copy's per builder, each with its own
-     * version, in one durable write: all are written or none.
+     * version, in one append. When the write fails none of them are kept
+     * (the file is cut back). A crash part-way through can still keep the
+     * leading entries written whole, as with a received sync batch
+     * ([appendAll]); the next open drops only the cut entry at the end.
      */
     fun appendMany(builds: List<(version: Long, origin: CopyId) -> Entry>): List<Entry>? {
         if (!writable) return null

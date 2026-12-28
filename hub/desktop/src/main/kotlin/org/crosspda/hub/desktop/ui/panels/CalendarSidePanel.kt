@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.LocalFind
 import org.crosspda.hub.desktop.ui.components.described
 import org.crosspda.hub.desktop.ui.components.rowLegible
 import androidx.compose.ui.graphics.compositeOver
@@ -181,7 +182,7 @@ fun CalendarSidePanel(data: CalendarSideData, actions: CalendarSideActions, modi
             }
             // Starts from the model's text, so the box and the list agree when the panel comes back.
             var query by remember { mutableStateOf(data.query) }
-            TextBox(query, { query = it; actions.lookUp(it) }, "side-lookup", Modifier.fillMaxWidth(), "Look up")
+            TextBox(query, { query = it; actions.lookUp(it) }, "side-lookup", Modifier.fillMaxWidth(), "Look up", selectAllOn = LocalFind.current.asked)
         }
     }
 }

@@ -35,6 +35,8 @@ data class TaskView(
     /** A header sort, which replaces [order] until another Sort by is picked. */
     val header: TaskHeaderSort? = null,
     val category: CategoryFilter = CategoryFilter.All,
+    /** Look up (redesign 16.12): only tasks whose title or note has this text, with the parents of those that do. */
+    val query: String = "",
 )
 
 /**
@@ -117,9 +119,20 @@ fun taskLines(store: PimStore, view: TaskView, today: Int, root: RecordId? = nul
     }
     store.forEachItem { if (shown(it) && (inTree == null || store.notebookOf(it) in inTree)) listed += it.also { t -> listedIds += t.id } }
 
+    // Look up: a task shows when it, or a subtask shown under it, has the text (hidden private ones never do).
+    val query = view.query.trim()
+    val hits = HashMap<RecordId, Boolean>()
+    fun found(t: Item, depth: Int): Boolean = hits.getOrPut(t.id) {
+        // Marked first, so a loop of parents ends.
+        hits[t.id] = false
+        val own = !store.hiddenPrivate(t) && (t.title.contains(query, ignoreCase = true) || t.body.contains(query, ignoreCase = true))
+        own || (depth < MAX_TASK_DEPTH && store.subtasks(t.id).any { id -> store.item(id)?.let { shown(it) && found(it, depth + 1) } == true })
+    }
+
     val placed = HashSet<RecordId>()
     val rows = ArrayList<TaskLine>()
     fun add(t: Item, depth: Int) {
+        if (query.isNotEmpty() && !found(t, depth)) return
         if (!placed.add(t.id)) return
         val base = TaskLine(
             t.id, displayTitle(t), 0, t.priority, false, categoryName(store, t.id), store.privateItem(t), depth,

@@ -1,5 +1,12 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.isShiftPressed
+import org.crosspda.hub.desktop.ui.components.TextBox
 import org.crosspda.hub.desktop.ui.components.accentFillFor
 import org.crosspda.hub.desktop.ui.components.LazyScrollPane
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -93,7 +100,27 @@ class AgendaScroll {
     fun step(direction: Int) {
         jump = Jump.Day(direction, ++count)
     }
+
+    /** The find bar over the timeline is open (redesign 16.12). */
+    var finding by mutableStateOf(false)
+        private set
+    /** Counts Finds: each one puts the focus in the bar's box, its text selected. */
+    var findAsked by mutableIntStateOf(0)
+        private set
+
+    /** Find: opens the find bar (or goes back to its box). */
+    fun find() {
+        finding = true
+        findAsked++
+    }
+
+    fun closeFind() {
+        finding = false
+    }
 }
+
+/** The find bar's box width, in dp. */
+private const val FIND_BOX_WIDTH = 240f
 
 /** One line of the timeline as laid out: a day's heading, a line, the now line or a day not built yet. */
 private sealed class Line(val key: String, val date: Int) {
@@ -150,6 +177,7 @@ fun AgendaPanel(
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
+    val scope = rememberCoroutineScope()
     val all = remember(days, today, now) { lines(days, today, now) }
     val list = scroll.list
     val entries = all.filterIsInstance<Line.Entry>()
@@ -217,6 +245,17 @@ fun AgendaPanel(
             // The day at the top of the view: the one ◀ and ▶ move from.
             Label(if (scroll.topDay != 0) longDate(scroll.topDay) else "", TextRole.Body, c.text, bold = true, tag = "agenda-top", maxLines = 1)
         }
+        // The bar closes when the Agenda goes (another screen): coming back, the timeline has the keys.
+        DisposableEffect(scroll) { onDispose { scroll.closeFind() } }
+        if (scroll.finding) FindBar(scroll, all, picked, onPick = { at, e ->
+            onPick(AgendaPick(e.date, e.row.key))
+            // The found line under its day's heading.
+            scope.launch { list.scrollToItem((at - 1).coerceAtLeast(0)) }
+        }, onClose = {
+            scroll.closeFind()
+            // Back to the timeline, the found line still picked.
+            runCatching { focus.requestFocus() }
+        })
         LazyScrollPane(list, Modifier.weight(1f).fillMaxWidth()) { gutter ->
             LazyColumn(
                 Modifier.fillMaxSize().then(gutter).focusRequester(focus).focusable().testTag("agenda")
@@ -282,6 +321,75 @@ fun AgendaPanel(
                 }
             }
         }
+    }
+}
+
+/**
+ * The find bar (redesign 16.12): a box ("agenda-find") whose text finds a
+ * line by title or detail in the days loaded. Typing goes to the first match
+ * at or after the top of the view; Enter goes to the next, Shift+Enter to the
+ * previous (both wrap); "No match" says when none has it; Escape or the
+ * close mark closes the bar, the line found staying picked.
+ */
+@Composable
+private fun FindBar(scroll: AgendaScroll, all: List<Line>, picked: Line.Entry?, onPick: (Int, Line.Entry) -> Unit, onClose: () -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    var query by remember { mutableStateOf("") }
+    fun matches(q: String): List<IndexedValue<Line.Entry>> {
+        val text = q.trim()
+        if (text.isEmpty()) return emptyList()
+        return all.withIndex().mapNotNull { (i, l) ->
+            (l as? Line.Entry)?.takeIf { it.row.title.contains(text, ignoreCase = true) || it.row.detail.contains(text, ignoreCase = true) }?.let { IndexedValue(i, it) }
+        }
+    }
+    val found = matches(query)
+    fun first(list: List<IndexedValue<Line.Entry>>) {
+        val top = scroll.list.firstVisibleItemIndex
+        (list.firstOrNull { it.index >= top } ?: list.firstOrNull())?.let { onPick(it.index, it.value) }
+    }
+    fun step(by: Int) {
+        if (found.isEmpty()) return
+        val at = found.indexOfFirst { it.value === picked }
+        if (at < 0) return first(found)
+        val next = found[(at + by + found.size) % found.size]
+        onPick(next.index, next.value)
+    }
+    // Each Find after the bar is shown (a frame on, so the box is there) selects the box's text.
+    var ask by remember { mutableIntStateOf(0) }
+    LaunchedEffect(scroll.findAsked) {
+        withFrameNanos { }
+        ask++
+    }
+    Row(
+        // Escape anywhere in the bar closes it.
+        Modifier.fillMaxWidth().background(c.header).padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp)
+            .onPreviewKeyEvent { e ->
+                if (e.key != Key.Escape) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) onClose()
+                true
+            }.testTag("agenda-find-bar"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
+    ) {
+        // Enter and Shift+Enter step through the matches in the box only: on a button they press it.
+        Box(
+            Modifier.onPreviewKeyEvent { e ->
+                if (e.key != Key.Enter && e.key != Key.NumPadEnter) return@onPreviewKeyEvent false
+                if (e.type == KeyEventType.KeyDown) step(if (e.isShiftPressed) -1 else 1)
+                true
+            },
+        ) {
+            TextBox(
+                query, { query = it; first(matches(it)) }, "agenda-find", Modifier.width(FIND_BOX_WIDTH.dp), "Find in the Agenda",
+                selectAllOn = ask, name = "Find in the Agenda",
+            )
+        }
+        ActionLink("\u25B2", "agenda-find-prev", { step(-1) }, enabled = found.isNotEmpty(), description = "Previous match")
+        ActionLink("\u25BC", "agenda-find-next", { step(1) }, enabled = found.isNotEmpty(), description = "Next match")
+        if (query.isNotBlank() && found.isEmpty()) Label("No match", TextRole.Detail, c.text, tag = "agenda-find-none")
+        Spacer(Modifier.weight(1f))
+        ActionLink("\u2715", "agenda-find-close", onClose, description = "Close find")
     }
 }
 

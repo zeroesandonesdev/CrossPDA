@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.FindRequest
+import org.crosspda.hub.desktop.ui.components.LocalFind
 import org.crosspda.hub.desktop.ui.components.DialogWindow
 import org.crosspda.hub.desktop.ui.components.SMALL_DIALOG_WIDTH
 import org.crosspda.hub.desktop.ui.components.DIALOG_BUTTON_MIN_WIDTH
@@ -182,6 +184,8 @@ fun HubApp(
     // Puts the focus back on the page button that opened [overlay] (Restore...); null: the screen's list.
     var returnFocus by remember { mutableStateOf<(() -> Boolean)?>(null) }
     val agendaScroll = remember { AgendaScroll() }
+    // Find's asks, which the shown screen's search box answers (redesign 16.12).
+    val findRequest = remember { FindRequest() }
     val rootFocus = remember { FocusRequester() }
     val agendaFocus = remember { FocusRequester() }
     // Panels holding text boxes that have the focus now: the frame leaves them their keys.
@@ -242,13 +246,13 @@ fun HubApp(
     val links = remember(model) { LinkOpener(model::notice, browse) }
     DisposableEffect(links) { onDispose { links.close() } }
     val pickedRow = model.agendaPick?.let { p -> model.agendaDays.firstOrNull { it.date == p.date }?.rows?.firstOrNull { it.key == p.key } }
-    val actions = FrameActions(model, opts, files, clipboard, agendaScroll, pickedRow, { overlay = it; returnFocus = null }, typing = typingIn.values.any { it }) { noteView = !noteView }
+    val actions = FrameActions(model, opts, files, clipboard, agendaScroll, findRequest, pickedRow, { overlay = it; returnFocus = null }, typing = typingIn.values.any { it }) { noteView = !noteView }
 
     val menuList = menus(model, opts, actions, onFirewallNote, onExit)
     val menuState = remember { MenuBarState() }
 
     val inputMode = remember { InputMode() }
-    CompositionLocalProvider(LocalInputMode provides inputMode) {
+    CompositionLocalProvider(LocalInputMode provides inputMode, LocalFind provides findRequest) {
     SkinMenus {
     Box(
         // Keys and presses anywhere in the window tell the focus outlines whether the keyboard is in use.
@@ -376,6 +380,9 @@ fun HubApp(
  * dialogs; [refocus] puts the focus back once it closes (true if it did).
  */
 class PageDialog(val open: Boolean, val refocus: () -> Boolean, val content: @Composable () -> Unit)
+
+/** Why Find is greyed on the Sync page. */
+private const val NOTHING_TO_FIND = "Nothing to find here"
 
 /** The panels with text boxes. */
 private val TYPING_PANELS = setOf(Panels.NOTE, Panels.NOTEBOOKS, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE)
@@ -636,6 +643,7 @@ private class FrameActions(
     val files: FileChooser,
     val clipboard: ClipboardManager,
     val agenda: AgendaScroll,
+    val findRequest: FindRequest,
     /** The Agenda line picked, if it is still there. */
     val picked: AgendaRow?,
     val open: (Overlay?) -> Unit,
@@ -778,7 +786,17 @@ private class FrameActions(
         if (model.deviceWaiting) model.onSyncNow() else model.notice(SYNC_NOW_HINT)
     }
 
-    fun find() = model.notice("Find isn't available yet")
+    /** Find works on every screen but the Sync page, which has nothing to look up. */
+    val canFind: Boolean get() = section != Section.Sync
+
+    /** Find: the Agenda's find bar, else the screen's search box, its text selected. */
+    fun find() {
+        when {
+            !canFind -> {}
+            section == Section.Agenda -> agenda.find()
+            else -> findRequest.ask()
+        }
+    }
 
     fun backup() = startBackup(model, files)
 
@@ -829,7 +847,7 @@ private class FrameActions(
             ctrl && n >= 0 -> model.show(Section.entries[n])
             ctrl && e.key == Key.N -> newItem()
             ctrl && e.key == Key.T -> today()
-            ctrl && e.key == Key.F -> find()
+            ctrl && e.key == Key.F -> if (canFind) find() else return false
             e.key == Key.F9 -> syncNow()
             // Also while typing in the note: Ctrl+E is View | Edit there.
             section == Section.Notes && ctrl && e.key == Key.E -> if (model.selected != null) toggleNoteView() else return false
@@ -873,7 +891,7 @@ private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: 
                 MenuEntry("paste", "Paste", "Ctrl+V", enabled = a.canPaste, reason = a.pasteReason, action = a::paste),
                 MenuEntry("delete", "Delete", "Del", enabled = a.hasSelection && model.editable, reason = "Nothing picked", action = a::delete),
                 MenuEntry("select-all", "Select all", enabled = false, reason = "$inText: Ctrl+A", separatorBefore = true),
-                MenuEntry("find", "Find\u2026", "Ctrl+F", enabled = false, reason = "Not available yet"),
+                MenuEntry("find", "Find\u2026", "Ctrl+F", enabled = a.canFind, reason = NOTHING_TO_FIND, action = a::find),
             ),
         ),
         Menu(
@@ -933,8 +951,7 @@ private fun Toolbar(model: AppModel, a: FrameActions) {
         ToolButton(IconId.Copy, "Copy", "tool-copy", a.hasSelection, onClick = a::copy)
         ToolButton(IconId.Paste, "Paste", "tool-paste", a.canPaste, reason = a.pasteReason, onClick = a::paste)
         ToolSeparator()
-        // Greyed until Find works (redesign 16.12).
-        ToolButton(IconId.Find, "Find", "tool-find", false, reason = "Not available yet", onClick = a::find)
+        ToolButton(IconId.Find, "Find", "tool-find", a.canFind, reason = NOTHING_TO_FIND, onClick = a::find)
         ToolSeparator()
         // No PIN: private items always show, so there is nothing to hide.
         ToolButton(

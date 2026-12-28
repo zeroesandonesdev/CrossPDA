@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.LocalFind
 import org.crosspda.hub.desktop.ui.components.FieldGroup
 import org.crosspda.hub.desktop.ui.components.FieldRow
 import org.crosspda.hub.desktop.ui.components.Chip
@@ -94,6 +95,9 @@ class TasksActions(
     val offerLeave: () -> Unit,
 )
 
+/** The Look up box's width, in dp (as Contacts'). */
+private const val TASK_LOOKUP_WIDTH = 200f
+
 /** The header columns that sort, by column index. */
 private val SORT_COLUMNS = listOf(TaskColumn.Done, TaskColumn.Priority, TaskColumn.Title, TaskColumn.Due, TaskColumn.Category)
 
@@ -121,6 +125,12 @@ fun TasksPanel(data: TasksData, actions: TasksActions, modifier: Modifier = Modi
             Switch(TaskRange.entries.map { it.label }, view.range.ordinal, "task-range") { actions.view(view.copy(range = TaskRange.entries[it])) }
             Label("Sort by", TextRole.Detail, c.secondary)
             SortChooser(view) { actions.view(view.copy(order = it, header = null)) }
+            // Starts from the model's text, so the box and the table agree when the screen comes back.
+            var query by remember { mutableStateOf(view.query) }
+            TextBox(
+                query, { query = it; actions.view(view.copy(query = it)) }, "task-lookup", Modifier.width(TASK_LOOKUP_WIDTH.dp), "Look up",
+                selectAllOn = LocalFind.current.asked,
+            )
         }
         data.offer?.let { parent ->
             MessageBar("All subtasks of \"${parent.title}\" are done. Mark it done too?", "parent-offer", MessageKind.Question) {

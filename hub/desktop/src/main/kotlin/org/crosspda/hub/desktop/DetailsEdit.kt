@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.parseMarkdown
+import org.crosspda.hub.desktop.ui.components.BlockKind
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.LinkType
 import org.crosspda.hub.store.PimStore
@@ -168,6 +170,53 @@ const val TAG_NAME_MAX = 40
 const val NOTEBOOK_NAME_MAX = 60
 /** Bytes of a title typed on the device (PimNoteEdit.h kTitleEditMax); Paste cuts each line to it. */
 const val TASK_TITLE_MAX = 120
+/** Bytes of a title made from a new note's first line (PimNoteEdit.h kTypedTitleMax); a pasted note's title is cut to it. */
+const val NOTE_TITLE_MAX = 60
+
+/**
+ * A new note's title and body from [text], a port of the device's
+ * noteFromEditor (lib/PimUi/src/PimNoteEdit.cpp). The title is the first
+ * line with text as it shows: its Markdown heading, list, checkbox and
+ * emphasis markers left out, spaces and tabs trimmed. Code fence lines are
+ * skipped. A title longer than [NOTE_TITLE_MAX] bytes is cut at the last
+ * space at or before the byte just past the limit (else at whole
+ * characters), as the device's titleCut. The body is the text after the
+ * title's line, exactly as it is; when the title was cut, or came from code
+ * (so the code block stays closed), the body is the whole text. Null when
+ * no line has text.
+ */
+fun noteFromText(text: String): Pair<String, String>? {
+    var inCode = false
+    for (b in parseMarkdown(text)) {
+        // The line as it shows: the runs' source, markers outside them.
+        val shown = b.runs.joinToString("") { text.substring(it.start, it.end) }.trim(' ', '\t')
+        val code = b.kind == BlockKind.Code
+        inCode = inCode || code
+        val fence = code && (shown.startsWith("```") || shown.startsWith("~~~"))
+        if (shown.isEmpty() || fence) continue
+        val bytes = shown.encodeToByteArray()
+        val cut = titleCut(bytes)
+        val lineBreak = text.indexOf('\n', b.lineEnd)
+        val next = if (lineBreak < 0) text.length else lineBreak + 1
+        val body = if (cut < bytes.size || inCode) text else text.substring(next)
+        return bytes.decodeToString(0, cut) to body
+    }
+    return null
+}
+
+/** The bytes of a title of at most [NOTE_TITLE_MAX]: the last whole word, or whole characters of one long word (PimNoteEdit.cpp titleCut). */
+private fun titleCut(b: ByteArray): Int {
+    val space = ' '.code.toByte()
+    if (b.size <= NOTE_TITLE_MAX) return b.size
+    var cut = NOTE_TITLE_MAX
+    while (cut > 0 && b[cut] != space) cut--
+    if (cut == 0) {
+        cut = NOTE_TITLE_MAX
+        while (cut > 0 && (b[cut].toInt() and 0xC0) == 0x80) cut--
+    }
+    while (cut > 0 && b[cut - 1] == space) cut--
+    return cut
+}
 
 /**
  * The device's day-start hour default (CalendarSettings::dayStartHour), in

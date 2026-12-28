@@ -509,6 +509,35 @@ class TasksTest {
         onNodeWithTag("task-details-title").assertTextEquals("No task picked")
     }
 
+    // 16.12: Tasks' Look up keeps the tasks whose title or note has the text, and the parents of those that do;
+    // a hidden private task never matches.
+    @Test
+    fun lookUpFindsTitlesNotesAndKeepsTheParent() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val gravel = id("Order gravel")
+        assertTrue(store.saveItem(store.item(gravel)!!.apply { body = "Ask Bob for a quote" }))
+        val secret = task("Secret quote")
+        assertTrue(store.saveItem(store.item(secret)!!.apply { isPrivate = true }))
+        tasks(model)
+        val shownBefore = model.taskLines.size
+        onNodeWithTag("task-lookup").performTextInput("path")
+        settle(model)
+        // The subtask that has it, under its parent; nothing else.
+        val parent = store.item(store.parentOf(id("Measure the path")))!!.title
+        assertEquals(listOf(parent to 0, "Measure the path" to 1), model.taskLines.map { it.title to it.depth })
+        onNodeWithTag("task-lookup").performTextReplacement("QUOTE")
+        settle(model)
+        // The note text counts; no PIN yet, so the private one shows too.
+        assertEquals(setOf("Order gravel", "Secret quote"), model.taskLines.map { it.title }.toSet())
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        model.reload()
+        settle(model)
+        assertEquals(listOf("Order gravel"), model.taskLines.map { it.title })
+        onNodeWithTag("task-lookup").performTextReplacement("")
+        settle(model)
+        assertEquals(shownBefore - 1, model.taskLines.size) // all again, less the hidden one
+    }
+
     // Spec "Hiding the details pane": remembered across a restart.
     @Test
     fun hidingTheDetailsPane() = runSkikoComposeUiTest(size = T_WINDOW) {

@@ -459,6 +459,35 @@ class DetailsTest {
         assertNull(typedName("   ", TAG_NAME_MAX))
     }
 
+    // 16.12 review: a pasted note's title and body as the device's noteFromEditor makes them (PimNoteEdit.cpp):
+    // the line as it shows, code fences skipped, the 60-byte cut at a word, the body as it is.
+    @Test
+    fun aPastedNoteIsSplitAsTheDeviceSplitsIt() {
+        // Blank lines skipped; the body exactly as it comes, nothing trimmed.
+        assertEquals("Shopping" to "- eggs\n", noteFromText("\n  Shopping \n- eggs\n"))
+        assertNull(noteFromText(" \n \n"))
+        // Markers left out of the title.
+        assertEquals("Shopping" to "eggs", noteFromText("# Shopping\neggs"))
+        assertEquals("Milk" to "", noteFromText("- Milk"))
+        assertEquals("Call Ann" to "x", noteFromText("- [ ] Call Ann\nx"))
+        assertEquals("Very important" to "", noteFromText("**Very** _important_"))
+        // A code fence is skipped; a title from code keeps the whole text as the body.
+        val code = "```\nval x = 1\n```\nafter"
+        assertEquals("val x = 1" to code, noteFromText(code))
+        // A space exactly at byte 60 keeps all 60 bytes.
+        val sixty = "a".repeat(60)
+        assertEquals(sixty to "$sixty more", noteFromText("$sixty more"))
+        // Longer: cut at the last space before the limit, and the body keeps the whole text.
+        val long = "word ".repeat(20).trim() // 99 bytes
+        assertEquals("word ".repeat(12).trim() to "$long\nmore", noteFromText("$long\nmore"))
+        // No space: whole characters only, never half of a 2-byte one.
+        val accents = "é".repeat(40)
+        assertEquals("é".repeat(30) to accents, noteFromText(accents))
+        val (cutTitle, _) = noteFromText("a" + "é".repeat(40))!!
+        assertEquals("a" + "é".repeat(29), cutTitle) // byte 60 starts no character: back to 59
+        assertTrue(cutTitle.encodeToByteArray().size <= NOTE_TITLE_MAX)
+    }
+
     @Test
     fun detailsShowWhenTheItemWasMadeAndChanged() {
         val item = Item(title = "x", roles = Role.NOTE).apply { created = 1_798_804_800_000; changed = 1_798_808_400_000 }

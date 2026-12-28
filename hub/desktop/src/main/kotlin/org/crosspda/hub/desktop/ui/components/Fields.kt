@@ -1,5 +1,9 @@
 package org.crosspda.hub.desktop.ui.components
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -43,9 +47,28 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 
 /**
+ * Find (Ctrl+F, the toolbar's Find, Edit > Find..., design D19): each
+ * [ask] sends the focus to the shown screen's search box, its text
+ * selected. The window holds one and gives it through [LocalFind].
+ */
+class FindRequest {
+    var asked by mutableIntStateOf(0)
+        private set
+
+    fun ask() {
+        asked++
+    }
+}
+
+/** The window's [FindRequest]; a screen's search box passes its [FindRequest.asked] as [TextBox]'s `selectAllOn`. */
+val LocalFind = compositionLocalOf { FindRequest() }
+
+/**
  * A text box tagged [tag], as wide as [modifier] makes it. One line: Enter
  * calls [onSubmit]. [lines] > 1: several lines, Enter starts a new one, at
  * least [lines] rows high. [problem] draws the border in the today colour.
+ * Each time [selectAllOn] changes after the box is shown, it takes the
+ * focus with its whole text selected (Find).
  */
 @Composable
 fun TextBox(
@@ -60,11 +83,13 @@ fun TextBox(
     fillHeight: Boolean = false,
     /** Its name to screen readers; by default its [FieldRow]'s label, else the placeholder. */
     name: String? = null,
+    selectAllOn: Int? = null,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
     val source = remember { MutableInteractionSource() }
     val minHeight = skin.metrics.rowHeightDp * lines
+    val requester = focusRequester ?: if (selectAllOn != null) remember { androidx.compose.ui.focus.FocusRequester() } else null
     val spoken = fieldName(name, placeholder)
     FieldFrame(
         modifier, source, problem, multiLine = lines > 1 || fillHeight,
@@ -76,7 +101,7 @@ fun TextBox(
         val fieldModifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
             .spokenAs(spoken).testTag(tag).submitOnEnter(lines == 1 && !fillHeight, enabled, onSubmit)
         val textStyle = skin.style(role, if (enabled) c.text else c.faint)
-        if (focusRequester == null) {
+        if (requester == null) {
             BasicTextField(
                 value, onChange, singleLine = lines == 1 && !fillHeight, readOnly = !enabled,
                 textStyle = textStyle, cursorBrush = SolidColor(c.text),
@@ -87,11 +112,22 @@ fun TextBox(
             // A box the dialog focuses first: the cursor starts at the end of the text.
             var state by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
             val shown = if (state.text == value) state else state.copy(text = value)
+            if (selectAllOn != null) {
+                // Only a change after the box is shown: coming back to a screen doesn't take the focus.
+                val seen = remember { intArrayOf(selectAllOn) }
+                LaunchedEffect(selectAllOn) {
+                    if (selectAllOn == seen[0]) return@LaunchedEffect
+                    seen[0] = selectAllOn
+                    runCatching { requester.requestFocus() }
+                    withFrameNanos { }
+                    state = TextFieldValue(value, TextRange(0, value.length))
+                }
+            }
             BasicTextField(
                 shown, { state = it; if (it.text != value) onChange(it.text) }, singleLine = lines == 1 && !fillHeight, readOnly = !enabled,
                 textStyle = textStyle, cursorBrush = SolidColor(c.text),
                 visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, interactionSource = source,
-                modifier = Modifier.focusRequester(focusRequester).then(fieldModifier),
+                modifier = Modifier.focusRequester(requester).then(fieldModifier),
             )
         }
     }

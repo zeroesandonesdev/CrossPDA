@@ -1178,15 +1178,13 @@ class AppModel(
     }
 
     /**
-     * Paste on Notes: one new note from [text], its first line (blank lines
-     * before it skipped) the title and the rest the body, in the notebook
+     * Paste on Notes: one new note from [text] ([noteFromText]: the first
+     * line with text the title, cut to [NOTE_TITLE_MAX], the rest the body), in the notebook
      * Notes shows (else the default one); selected, so it opens in Edit.
      * One write, through [edit]. Never private.
      */
     fun pasteNote(text: String) {
-        val lines = text.lines().dropWhile { it.isBlank() }
-        val title = lines.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        val body = lines.drop(1).joinToString("\n").trimEnd()
+        val (title, body) = noteFromText(text) ?: return
         edit("Paste") { st ->
             val nb = wantNotebook?.takeIf { wantSection == Section.Notes && st.notebook(it) != null } ?: RecordId.ZERO
             val item = Item(title = title, body = body, roles = Role.NOTE, notebook = nb)

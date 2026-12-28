@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.LocalFind
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -73,7 +74,7 @@ fun NoteListPanel(data: NoteListData, actions: NoteListActions, modifier: Modifi
         Row(filters.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
             // Starts from the model's text, so the box and the list agree when the screen comes back.
             var query by remember { mutableStateOf(data.query) }
-            TextBox(query, { query = it; actions.lookUp(it) }, "note-lookup", Modifier.weight(1f), if (data.notebookName == null) "Look up in all notes" else "Look up in ${data.notebookName}")
+            TextBox(query, { query = it; actions.lookUp(it) }, "note-lookup", Modifier.weight(1f), if (data.notebookName == null) "Look up in all notes" else "Look up in ${data.notebookName}", selectAllOn = LocalFind.current.asked)
         }
         Row(Modifier.weight(1f)) {
             val columns = listOf(

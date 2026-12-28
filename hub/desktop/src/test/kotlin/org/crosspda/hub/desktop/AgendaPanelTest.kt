@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.onChild
 import org.crosspda.hub.desktop.ui.skin.LightSkin
@@ -236,6 +237,109 @@ class AgendaPanelTest {
         // The last day can't reach the top (nothing after it), but it is built.
         assertNotNull(model.agendaDays.last().rows)
         assertEquals(10, model.agendaDays.last().rows!!.size)
+    }
+
+    // 16.12: Ctrl+F opens a find bar over the timeline. Typing picks the first match at or after the top of the
+    // view, Enter the next, Shift+Enter the one before; "No match" when none has it (a hidden private entry never
+    // does); Escape closes the bar and the line found stays picked. In Classic and Native.
+    @Test
+    fun theFindBarFindsLines() {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runSkikoComposeUiTest(size = A_WINDOW) {
+                    val model = model()
+                    create(Item(title = "Lunch with Mum and Dad", roles = Role.EVENT, startDate = 20261214, startTime = 13 * 60, endTime = 14 * 60), atUtc(20261201, 9, 0))
+                    model.reload()
+                    setContent { CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubTheme(skin = skin) { HubApp(model) {} } } }
+                    settle(model)
+                    onNodeWithTag("agenda-find-bar").assertDoesNotExist()
+                    onRoot().performKeyInput { keyDown(Key.CtrlLeft); pressKey(Key.F); keyUp(Key.CtrlLeft) }
+                    settle(model)
+                    onNodeWithTag("agenda-find-bar").assertIsDisplayed()
+                    waitUntil(timeoutMillis = 5_000) { focusedTag() == "agenda-find" }
+                    val check = controlProblems("agenda-find-bar")
+                    assertTrue(check.visited >= 4 && check.problems.isEmpty(), check.problems.joinToString())
+                    onNodeWithTag("agenda-find").performTextInput("lunch")
+                    settle(model)
+                    assertEquals(AgendaPick(A_TODAY, rows(model).first { it.title == "Lunch" }.key), model.agendaPick)
+                    onNodeWithTag("agenda-find").performKeyInput { pressKey(Key.Enter) }
+                    settle(model)
+                    assertEquals(20261214, model.agendaPick?.date)
+                    assertEquals("Lunch with Mum and Dad", rows(model, 20261214).first { it.key == model.agendaPick?.key }.title)
+                    onNodeWithTag("agenda-row-20261214-Lunch with Mum and Dad").assertIsDisplayed()
+                    onNodeWithTag("agenda-find").performKeyInput { keyDown(Key.ShiftLeft); pressKey(Key.Enter); keyUp(Key.ShiftLeft) }
+                    settle(model)
+                    assertEquals(A_TODAY, model.agendaPick?.date)
+                    onNodeWithTag("agenda-find-next").performClick()
+                    settle(model)
+                    assertEquals(20261214, model.agendaPick?.date)
+                    // Escape closes the bar; the line found stays picked and the timeline has the keys.
+                    onNodeWithTag("agenda-find").performKeyInput { pressKey(Key.Escape) }
+                    settle(model)
+                    onNodeWithTag("agenda-find-bar").assertDoesNotExist()
+                    assertEquals(20261214, model.agendaPick?.date)
+                    assertEquals("agenda", focusedTag())
+                    // A hidden private entry is never found.
+                    var result: PinResult? = null
+                    model.setPin(null, "1234", "1234") { result = it }
+                    settle(model)
+                    assertEquals(PinResult.Ok, result)
+                    onNodeWithTag("tool-find").performClick()
+                    settle(model)
+                    onNodeWithTag("agenda-find").performTextInput("interview")
+                    settle(model)
+                    onNodeWithTag("agenda-find-none").assertTextEquals("No match")
+                    onNodeWithTag("agenda-find-close").performClick()
+                    settle(model)
+                    onNodeWithTag("agenda-find-bar").assertDoesNotExist()
+                }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
+    }
+
+    // 16.12 review: Enter on ▲ presses it (the previous match) and on ✕ closes the bar; Enter steps only in the box.
+    // The bar closes when another screen is shown, so coming back the timeline has the keys, not the box.
+    @Test
+    fun theFindBarsButtonsAndLeavingTheAgenda() = runSkikoComposeUiTest(size = A_WINDOW) {
+        val model = model()
+        create(Item(title = "Lunch with Mum and Dad", roles = Role.EVENT, startDate = 20261214, startTime = 13 * 60, endTime = 14 * 60), atUtc(20261201, 9, 0))
+        model.reload()
+        show(model)
+        onNodeWithTag("tool-find").performClick()
+        settle(model)
+        onNodeWithTag("agenda-find").performTextInput("lunch")
+        settle(model)
+        onNodeWithTag("agenda-find").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        assertEquals(20261214, model.agendaPick?.date)
+        onNodeWithTag("agenda-find-prev").requestFocus()
+        onNodeWithTag("agenda-find-prev").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        assertEquals(A_TODAY, model.agendaPick?.date) // the previous match, not the next
+        onNodeWithTag("agenda-find-close").requestFocus()
+        onNodeWithTag("agenda-find-close").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        onNodeWithTag("agenda-find-bar").assertDoesNotExist()
+        assertEquals(A_TODAY, model.agendaPick?.date)
+
+        // Open, type, go to Tasks and come back: the bar is closed and the timeline has the focus.
+        onRoot().performKeyInput { keyDown(Key.CtrlLeft); pressKey(Key.F); keyUp(Key.CtrlLeft) }
+        settle(model)
+        onNodeWithTag("agenda-find").performTextInput("post")
+        settle(model)
+        model.show(Section.Tasks)
+        settle(model)
+        model.show(Section.Agenda)
+        settle(model)
+        onNodeWithTag("agenda-find-bar").assertDoesNotExist()
+        waitUntil(timeoutMillis = 5_000) { focusedTag() == "agenda" }
+        // Find again opens an empty bar with the focus in its box.
+        onNodeWithTag("tool-find").performClick()
+        settle(model)
+        waitUntil(timeoutMillis = 5_000) { focusedTag() == "agenda-find" }
+        onNodeWithTag("agenda-find").assertTextEquals("")
     }
 
     // Spec "Private entry hidden"; with no PIN it shows, locked.

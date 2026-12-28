@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.LocalFind
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.ui.platform.testTag
@@ -95,7 +96,7 @@ fun ContactsPanel(data: ContactsData, actions: ContactsActions, modifier: Modifi
             }
             // Starts from the model's text, so the box and the table agree when the screen comes back.
             var query by remember { mutableStateOf(data.query) }
-            TextBox(query, { query = it; actions.lookUp(it) }, "contact-lookup", Modifier.width(LOOKUP_WIDTH.dp), "Look up")
+            TextBox(query, { query = it; actions.lookUp(it) }, "contact-lookup", Modifier.width(LOOKUP_WIDTH.dp), "Look up", selectAllOn = LocalFind.current.asked)
         }
         data.notice?.let { NoticeBar(it, actions.dismissNotice) }
         Row(Modifier.weight(1f)) {

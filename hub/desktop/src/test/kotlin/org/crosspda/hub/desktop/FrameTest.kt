@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.isFocused
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.desktop.ui.components.DIALOG_WIDTH
 import org.crosspda.hub.desktop.ui.components.SMALL_DIALOG_WIDTH
@@ -460,7 +461,7 @@ class FrameTest {
         assertNull(store.itemsWithRole(Role.NOTE).firstOrNull { it == fence })
         onNodeWithTag("menu-edit").performClick()
         waitForIdle()
-        for (off in listOf("cut", "select-all", "find")) onNodeWithTag("menu-edit-$off").assertIsNotEnabled()
+        for (off in listOf("cut", "select-all")) onNodeWithTag("menu-edit-$off").assertIsNotEnabled()
         onNodeWithTag("menu-edit").performClick() // closes it
         settle(model)
         copied = "Pasted note\nIts body"
@@ -471,6 +472,8 @@ class FrameTest {
         menu(model, "edit", "cut")
         assertEquals("Pasted note", copied)
         assertNotNull(store.item(pasted)!!.trashedAt)
+        menu(model, "edit", "find")
+        waitUntil(timeoutMillis = 5_000) { focusedTag() == "note-lookup" }
 
         // View
         menu(model, "view", "day")
@@ -763,7 +766,7 @@ class FrameTest {
         model.show(Section.Notes)
         settle(model)
         keys(model, ctrl = true, key = Key.F)
-        assertEquals("Find isn't available yet", model.editError)
+        waitUntil(timeoutMillis = 5_000) { focusedTag() == "note-lookup" } // Find (16.12)
         keys(model, key = Key.F9)
         assertEquals(SYNC_NOW_HINT, model.editError)
         keys(model, ctrl = true, key = Key.Six)
@@ -986,7 +989,7 @@ class FrameTest {
         onNodeWithTag("restore-dialog").assertDoesNotExist()
     }
 
-    // 16.11: the toolbar's order, New, Delete | Cut, Copy, Paste | Find | Private | Today; Find greyed until 16.12.
+    // 16.11: the toolbar's order, New, Delete | Cut, Copy, Paste | Find | Private | Today.
     @Test
     fun theToolbarHasCutPasteAndFindInOrder() = frameStyles { skin ->
         val model = model()
@@ -997,7 +1000,7 @@ class FrameTest {
         assertEquals(lefts.sorted(), lefts, "toolbar order")
         val top = onNodeWithTag("tool-new").getBoundsInRoot().top
         for (t in order) assertEquals(top, onNodeWithTag(t).getBoundsInRoot().top, t)
-        onNodeWithTag("tool-find").assertIsNotEnabled()
+        onNodeWithTag("tool-find").assertIsEnabled()
         val check = controlProblems("toolbar")
         assertTrue(check.visited >= 9 && check.problems.isEmpty(), check.problems.joinToString())
         // Paste works on Tasks and Notes only.
@@ -1117,6 +1120,48 @@ class FrameTest {
         assertEquals("before", copied)
         assertNull(store.item(ann.id)!!.trashedAt)
         assertEquals("Open the contact to change a birthday or anniversary", model.editError)
+    }
+
+    // 16.12: Ctrl+F, the toolbar's Find and Edit > Find... put the focus in the screen's search box with its text
+    // selected, so typing replaces it (Notes, Contacts, Calendar, Tasks); greyed on the Sync page.
+    @Test
+    fun findGoesToTheScreensSearchBox() = frameStyles { skin ->
+        val model = model()
+        setContent { HubTheme(skin = skin) { HubApp(model) {} } }
+        settle(model)
+        fun ctrlF() = onRoot().performKeyInput { keyDown(Key.CtrlLeft); pressKey(Key.F); keyUp(Key.CtrlLeft) }
+        for ((section, box, how) in listOf(
+            Triple(Section.Notes, "note-lookup", "keys"), Triple(Section.Contacts, "contact-lookup", "keys"),
+            Triple(Section.Calendar, "side-lookup", "toolbar"), Triple(Section.Tasks, "task-lookup", "menu"),
+        )) {
+            model.show(section)
+            settle(model)
+            onNodeWithTag(box).performTextInput("old")
+            settle(model)
+            // Somewhere else first: the window has the keys.
+            onNodeWithTag("section-${section.name}").performClick()
+            settle(model)
+            when (how) {
+                "keys" -> ctrlF()
+                "toolbar" -> onNodeWithTag("tool-find").performClick()
+                else -> menu(model, "edit", "find")
+            }
+            settle(model)
+            waitUntil(timeoutMillis = 5_000) { focusedTag() == box }
+            // The text is selected: what is typed replaces it.
+            onNode(isFocused()).performTextInput("Ann")
+            settle(model)
+            onNodeWithTag(box).assertTextContains("Ann")
+            onNodeWithTag(box).assertTextEquals("Ann")
+        }
+        model.show(Section.Sync)
+        settle(model)
+        onNodeWithTag("tool-find").assertIsNotEnabled()
+        onNodeWithTag("menu-edit").performClick()
+        waitForIdle()
+        onNodeWithTag("menu-edit-find").assertIsNotEnabled()
+        onNodeWithTag("menu-edit").performClick()
+        settle(model)
     }
 
     private fun frameStyles(block: ComposeUiTest.(Skin) -> Unit) {
