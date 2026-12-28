@@ -5,7 +5,9 @@ This is the byte-level format of the CrossPDA organiser store: the log files in
 and Android apps must all follow it. The design reasons are in
 `openspec/changes/core-data-model/design.md` (D1–D3, D6–D9, D13, D14); the
 additions for sync (field stamps, settings area 13, the sync file, the restore
-modes) in `openspec/changes/hub-sync/design.md` (D3, D5, D11, D13, D15, D16).
+modes) in `openspec/changes/hub-sync/design.md` (D3, D5, D11, D13, D15, D16);
+the project and file roles and link types 5 and 6 in
+`openspec/changes/pim-projects/design.md` (D1-D4, D6).
 How copies exchange these records is in `docs/pim-sync-protocol.md`.
 
 **Format version: 1.**
@@ -184,7 +186,7 @@ Written once, after the compacted records of a new generation. ID is all zeros.
 
 ### `0x10` Item
 
-One item can carry any combination of the four roles. When a role is removed,
+One item can carry any combination of the roles. When a role is removed,
 every field in that role's tag range is removed, including fields this version
 does not know. Fields outside the role ranges are kept.
 
@@ -196,8 +198,8 @@ does not know. Fields outside the role ranges are kept.
 | 2 | body | `text` (Markdown) | Items have a title and a Markdown body |
 | 3 | created | `timestamp` | Items have a title and a Markdown body |
 | 4 | changed | `timestamp` | Items have a title and a Markdown body |
-| 5 | roles | `u8` bit set: 1 note, 2 task, 4 event, 8 contact | Items carry any combination of four roles. Unknown bits are kept. Absent = no roles. |
-| 6 | notebook | `id` | Every item is in exactly one notebook. Always written. If it names no existing notebook, the item is shown in the default notebook. |
+| 5 | roles | `u8` bit set: 1 note, 2 task, 4 event, 8 contact, 16 project, 32 file | Items carry any combination of the roles; `pim-projects` *A project is an item with the project role*; `pim-attachments` *A file is attached to exactly one note*. Unknown bits are kept. Absent = no roles. |
+| 6 | notebook | `id` | Every item except a project or a file is in exactly one notebook. Always written. If it names no existing notebook, the item is shown in the default notebook. A project or file is in no notebook: see *Project and file items have no notebook* below. |
 | 7 | private | `bool` | Items can be marked private. Absent = false. |
 | 8 | trashed at | `timestamp` | Deleting moves items to the trash first. Absent = not in the trash. |
 | 9 | repeat rule | `text`, RRULE | Supported repeat patterns; repeat rules use iCalendar form. See *Repeat rules* below. |
@@ -273,6 +275,56 @@ source kind 4 teach the keyboard no words.
 A reader treats an unknown phone or email label number as 0 (other) for display
 but keeps the stored number.
 
+**Project role** (tags 1280–1535); spec `pim-projects` *Project fields*
+(design D2):
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 1280 | status | `u8` | 1 not started, 2 in progress, 3 done. Absent = 1. An unknown value is shown as not started and kept. |
+| 1281 | priority | `u8` | 1 high, 2 medium, 3 low. Absent = 2 (medium). An unknown value is shown as medium and kept. Not the task role's 1–5 scale. |
+| 1282 | start date | `date` | Optional. |
+| 1283 | target date | `date` | Optional. Not before the start date: a writer refuses such a change. |
+| 1284 | finished at | `timestamp` | Set when the status becomes done, removed when it changes from done. |
+| 1285 | *(reserved)* | — | For a project picture (design "Later"). Never used for anything else. |
+
+The apps never add the project role to an item that has another role, and
+never add another role to a project. The store does not refuse it, because
+the format allows any mix. A project's title is its name and its body its
+description; it can be private, tagged (link type 4) and trashed as any item.
+
+**File role** (tags 1536–1791); spec `pim-attachments` (design D6). A file
+item records an attachment of a note. Its bytes are not in the store:
+
+| Tag | Field | Type | Notes |
+| --- | --- | --- | --- |
+| 1536 | file name | `text` | The original name with its extension, such as `Quote - tiler.pdf`. |
+| 1537 | size | `i64` | Bytes. |
+| 1538 | hash | 32 bytes | SHA-256 of the bytes. |
+| 1539 | media type | `text` | Such as `application/pdf`. Optional. |
+| 1540 | added on | `text` | The name of the computer that added the file. |
+
+- Tags 1536–1540 are written once, when the file item is made, and **never
+  changed**: a writer refuses any change to them. Replacing a file makes a new
+  file item on the same note and deletes the old one, so two copies can never
+  disagree about one file's bytes.
+- The item's title is the name shown. It starts as the file name without its
+  extension and can be changed.
+- A file item belongs to exactly one note, through one link of type 6
+  "attachment of" (see *`0x13` Link*).
+
+**Project and file items have no notebook** (design D4, D6). A writer writes
+tag 6 of an item with the project or file role as the **all-zero ID**
+("none"). A reader ignores tag 6 of any item with either role, whatever it
+holds: such an item is in no notebook, is not listed or counted in any
+notebook, and does not stop a notebook from being deleted. Firmware older than
+`pim-projects` reads the all-zero ID as "names no existing notebook" and so
+places the item in the default notebook, and it may write the default
+notebook's ID into tag 6 when it saves the item. New readers still ignore it.
+Inbox adoption (`docs/pim-sync-protocol.md`, "Details settled") moves
+items whose tag 6 equals the hub's default notebook ID. A new hub skips items
+with the project or file role; an older one may move such an item, which new
+readers ignore.
+
 ### Repeat rules
 
 Tag 9 holds iCalendar RRULE text without the `RRULE:` prefix, using only
@@ -335,6 +387,9 @@ A link joins two different items, or an item and a tag (design D6). Spec
 | 1 attached | A shared attachment | the item it is attached to (e.g. the task) | the attached item (e.g. the note) |
 | 2 subtask of | A subtask | the subtask | its parent |
 | 3 occurrence of | A changed occurrence | the changed occurrence item | the repeating series |
+| 4 has tag | Tagging | the item | the tag |
+| 5 in project | The item belongs to the project (`pim-projects` D3) | the member: a task, event, note or contact | the project |
+| 6 attachment of | The file is attached to the note (`pim-projects` D6) | the file item | the note |
 
 A changed occurrence is an event-only item with no repeat rule. Its link's
 original date (tag 5) is not produced by the series while the item exists,
@@ -342,7 +397,44 @@ even in the trash. Deleting it adds that date to the series' excluded dates
 (tag 10), so the date stays free. Deleting the series deletes its changed
 occurrences. If one item has several occurrence-of links, the lowest link ID
 counts.
-| 4 has tag | Tagging | the item | the tag |
+
+**In project (type 5).** An item can belong to any number of projects, each
+through its own link, so memberships added on two copies are both kept.
+- At most one per pair: a writer refuses a second "in project" link between
+  the same member and project. If synced copies made two, they count as one
+  membership, and removing the item from the project deletes both.
+- A writer refuses the link unless `to` has the project role and `from` has
+  the task, event, note or contact role. `from` must not have the project role
+  (no sub-projects) or the file role (a file reaches a project only through
+  its note).
+- Deleting a project for good deletes its "in project" links with labelled
+  markers, as for every link of a deleted item; the members are not changed.
+  Moving a project to the trash keeps its links, so restoring it brings the
+  members back.
+
+**Attachment of (type 6).**
+- A writer refuses the link unless `from` has the file role and `to` has the
+  note role, and refuses a second one for the same file. If a file has
+  several, the lowest link ID counts.
+- **A file follows its note.** Moving the note to the trash keeps its files
+  (they are not trashed) and restoring it brings them back. Deleting the note
+  for good deletes its files. `deleteItem` on a note first deletes each of its
+  files as it deletes a series' changed occurrences: the file's links (the
+  type 6 link included) get markers labelled "deleted with" the file, then
+  the file item gets a marker labelled "deleted with" the note. Then the
+  note's other links and the note itself are deleted as usual (see *Labelled
+  deletion markers*).
+- Firmware older than `pim-projects` doesn't know this rule: deleting a note
+  there leaves its files. The hub's orphan sweep deletes a file item whose
+  note is deleted, labelled "swept for" the note (*Labelled deletion
+  markers*).
+- **A file with no live type 6 link** (its link was deleted while the note
+  lives, or it never had one) is an orphan too. When a direction of a sync
+  session ends (after its last batch, so a file is never swept while its link
+  is still on the way), the hub's sweep deletes it: labelled "swept for" the
+  note its newest type 6 link named, from a live entry or a labelled marker,
+  or with a plain marker if it never had one. The device never sweeps
+  (`pim-projects` v1).
 
 A reader keeps links of unknown types but does not show them.
 
@@ -669,8 +761,8 @@ the item is kept:
 
 | Tag | Name | Value | Written by |
 | --- | --- | --- | --- |
-| 65521 | deleted with | `id` (16 bytes) | `deleteItem` on every marker of a link or changed occurrence it deletes: the ID of the item whose deletion took it. A changed occurrence's own links name the occurrence. |
-| 65522 | swept for | `id` (16 bytes) | The hub's orphan sweep on every link marker it writes: the ID of the deleted item. |
+| 65521 | deleted with | `id` (16 bytes) | `deleteItem` on every marker of a link, changed occurrence or file item it deletes: the ID of the item whose deletion took it. A changed occurrence's or file's own links name the occurrence or file. |
+| 65522 | swept for | `id` (16 bytes) | The hub's orphan sweep on every link marker it writes: the ID of the deleted item the link joined (for a file's type 6 link, the note). Also on the marker of a file item it sweeps (`pim-projects`): the ID of the file's note; a file that never had a note gets a plain marker. |
 
 - A labelled marker also keeps **the deleted record's last fields**, unchanged
   and in their usual order (an item's tag 65520 included). The label goes in
@@ -913,6 +1005,13 @@ Every field the specs require has a tag above:
 - **`pim-sync`, `hub-app`** (`hub-sync`): field stamps (tag 65520), the synced
   PIN (settings area 13), the sync file (pairings, keys, vectors), the two
   restore modes, and Reset sync identity.
+- **`pim-projects`:** the project role (roles bit 16), status, priority, start
+  date, target date and finished at (items tags 1280–1284; 1285 reserved); no
+  notebook (items tag 6 all-zero and ignored); membership (link type 5).
+- **`pim-attachments`:** the file role (roles bit 32), file name, size, hash,
+  media type and added on (items tags 1536–1540); no notebook (items tag 6
+  all-zero and ignored); the note (link type 6); the delete cascade from a
+  note to its files and the hub's orphan sweep of files (labelled markers).
 
 ## Open points
 

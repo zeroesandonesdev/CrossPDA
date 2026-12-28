@@ -127,6 +127,10 @@ unchanged.
 - At most one "in project" link per pair. `to` must be a project. `from`
   must be a task, event, note or contact; it must not be a project (no
   sub-projects) or a file (files reach projects through their note, D6).
+- Two copies can each add the same item to the same project before they
+  sync, giving two links for one pair. They count as one membership, and
+  removing the item from the project deletes both (added 2026-12-28 with the
+  record format docs, task 1.1).
 - Deleting a project for good deletes its links with labelled markers, as
   `deleteItem` does for every link; the members stay. Trashing a project
   keeps its links, so restoring it brings the members back.
@@ -174,16 +178,26 @@ does (Context: lists filter by role).
 | Where | New firmware or hub | Old firmware | Old hub |
 | --- | --- | --- | --- |
 | Notes, Tasks, Calendar, Contacts lists and notebook views | Not shown | Not shown (no matching role) | Not shown (no matching role) |
-| Notebook counts and "is this notebook empty" | Not counted (no notebook) | Not counted (counts filter by role; the default notebook can't be deleted anyway) | Not counted |
+| Notebook counts and "is this notebook empty" | Not counted (no notebook) | Counted: `deleteNotebook` and the sample-data clean-up ask for every role (`0xFF`, `PimOrganise.cpp:156`, `PimSampleData.cpp:164`). Harmless while tag 6 is all-zero or the default notebook, which can't be deleted anyway | Not counted |
 | Global search | Shown as a project, opens the Project view | Shown by title; opens as a plain record with title and body | Not shown in any screen |
 | Projects app | Shown | — | — |
 
 If old firmware edits a project's title from search and writes the default
 notebook into tag 6, nothing changes on new copies: they ignore tag 6 for
 projects. **New hubs must skip the "zero notebook becomes the default" step
-on save for projects** (`Store.kt:176`). Inbox adoption on a first sync
-moves only items whose notebook equals the hub's default notebook ID
-(`pim-sync-protocol.md`, "Details settled"), so it never touches projects.
+on save for projects** (`Store.kt:176`; this step is in `createItem`).
+Inbox adoption on a first sync moves items whose notebook equals the hub's
+default notebook ID (`pim-sync-protocol.md`, "Details settled"). **A new hub
+skips items with the project or file role** (`adoptNotebook`,
+`Store.kt:439-445`); an older hub may move such an item, which new readers
+ignore.
+
+**One edge case on old firmware:** a project moved from global search into
+notebook N with old firmware's Move gets N in tag 6. Old firmware then
+counts it in N and refuses to delete N, though N looks empty there. New
+copies ignore tag 6 for projects, so nothing else changes, and the format
+needs no change. New firmware leaves roles 16 and 32 out of
+`deleteNotebook`'s check and the sample-data clean-up (task 3.1).
 
 ### D5. No progress
 
@@ -206,7 +220,9 @@ no project file store and no Files tab.
 **Record:** an attachment is an item with a new role, **"file" (bit 32, tags
 1536-1791)**, joined to its note by a new link type **6 "attachment of"**
 (from the file, to the note). A file belongs to exactly one note, so there
-is at most one such link per file.
+is at most one such link per file. If a file still has several (copies made
+them before syncing), the lowest link ID counts, as for occurrence-of links
+(added 2026-12-28, task 1.1).
 
 | Tag | Field | Type | Notes |
 | --- | --- | --- | --- |
@@ -244,7 +260,16 @@ with the name. The hub shows them as links that open the file.
   note), so the hub can bring them back if the note is kept elsewhere
   (hub-sync D8).
 - Old firmware doesn't know this rule. The hub's orphan sweep deletes a file
-  item whose note is deleted.
+  item whose note is deleted. As for any swept link, the file's type 6 link
+  is labelled "swept for" the note (the deleted item it joined), and the
+  file's marker is labelled "swept for" the note too, so bringing the note
+  back brings the file and its link back.
+- **A file with no live type 6 link** (its link was deleted while the note
+  lives, or it never had one) is also an orphan. The hub sweeps it when a
+  direction of a sync session ends, after its last batch, so a file is never
+  swept while its link is still on the way. Its marker is labelled "swept
+  for" the note its newest type 6 link named, or is plain if it never had
+  one. The device never sweeps in v1.
 
 ### D7. What syncs in v1, and what the device does with attachments
 

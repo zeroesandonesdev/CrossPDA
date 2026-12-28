@@ -23,7 +23,7 @@ here (design, "Later").
 
 ## 1. Record format docs
 
-- [ ] 1.1 Add to `docs/pim-record-format.md`:
+- [x] 1.1 Add to `docs/pim-record-format.md`:
   - role bits 16 (project) and 32 (file) in item tag 5;
   - the project fields (tags 1280-1284, with 1285 reserved) and the file fields (tags 1536-1540), with their rules (design D2, D6);
   - the notebook rule for projects and files: tag 6 is all-zero and ignored (D4);
@@ -32,10 +32,11 @@ here (design, "Later").
   - spec coverage lines for `pim-projects` and `pim-attachments`.
 
   No format version change, and no change to `docs/pim-sync-protocol.md` beyond a line that file items are ordinary records. Verify by review with the owner, and that `openspec validate pim-projects` passes
+  - As built (2026-12-28): roles 16 and 32 in item tag 5; the Project role and File role tables; "Project and file items have no notebook" (tag 6 all-zero, ignored, not counted, no bar to deleting a notebook; a new hub's Inbox adoption skips them); link types 5 and 6 in the link table (type 4 moved back into it) with their rules; the delete cascade; the hub's sweep of files (whose note is deleted, or with no live type 6 link at the end of a direction; type 6 link and file both "swept for" the note, plain marker if no note); coverage lines. One line under "Versioning" in `docs/pim-sync-protocol.md`. After review, the rules for two type 5 links on one pair and several type 6 links on one file, the sweep labels and the no-link orphan rule are also in design D3, D4 and D6.
 
 ## 2. Shared fixtures
 
-- [ ] 2.1 Extend the reference script and `test/pim_fixtures/`, and document every case in `test/pim_fixtures/README.md`:
+- [x] 2.1 Extend the reference script and `test/pim_fixtures/`, and document every case in `test/pim_fixtures/README.md`:
   - a project with every field and an all-zero notebook;
   - a project whose notebook field names the default notebook (old firmware);
   - a file item with its type 6 link;
@@ -46,10 +47,11 @@ here (design, "Later").
   - the orphan sweep of a file whose note was deleted by old firmware.
 
   Verify by hand review against D2-D6
+  - As built (2026-12-28): `sync/make_sync_fixtures.py` also writes `test/pim_fixtures/projects/`: `store.json` (cases 1-5, plus a repeated type 5 link and a file with two type 6 links), `delete/note-with-file.json` and seven `merge/` cases (6, 7 twice, 8 twice, and 9 twice for files with no live link, swept at the end of the direction); documented in the README. Its reference hub sweeps files as the format says. The new cases sit outside `logs/` and `sync/`, so no current test reads them until 3.1, 3.2 and 5.1. Regenerating leaves every existing `sync/` file byte for byte the same; repeated runs with different `PYTHONHASHSEED` give identical files.
 
 ## 3. Firmware store (C++, `lib/PimStore`)
 
-- [ ] 3.1 Project and file roles in `PimItem`: role bits, fields, decode and encode, and removing a role's whole range. Write tag 6 as all-zero for both and ignore it on read (D4). Refuse a target date before the start date, and any change to file fields 1536-1540. The fixtures of 2.1 load and write back byte for byte. Verify host tests; measure (D13)
+- [ ] 3.1 Project and file roles in `PimItem`: role bits, fields, decode and encode, and removing a role's whole range. Write tag 6 as all-zero for both and ignore it on read (D4). Refuse a target date before the start date, and any change to file fields 1536-1540. Leave roles 16 and 32 out of `deleteNotebook`'s "is it empty" check (`PimOrganise.cpp:156`) and out of the sample-data clean-up (`PimSampleData.cpp:164`, `:181`). The fixtures of 2.1 load and write back byte for byte. Verify host tests; measure (D13)
 - [ ] 3.2 Link types 5 and 6:
   - at most one per pair;
   - for type 5, `to` must be a project and `from` a task, event, note or contact;
@@ -89,7 +91,8 @@ here (design, "Later").
   - the refusals;
   - link types 5 and 6;
   - the note-to-file delete cascade;
-  - the orphan sweep for files.
+  - the orphan sweep for files: a file whose note is deleted, and at the end of a direction a file with no live type 6 link (D6);
+  - Inbox adoption: `adoptNotebook` (`Store.kt:439-445`) leaves out items with role 16 or 32.
 
   The fixtures of 2.1 pass. Verify `./gradlew :shared:test`
 - [ ] 5.2 A streaming file store beside `StoreFiles`: copy in with progress and cancel, SHA-256 while copying, open for reading, delete, list. Folders `files/`, `files/deleted/` and `open/`. Bytes are kept until the deletion marker is removed, and stray bytes are deleted at start (D8). Verify shared tests with large in-memory files

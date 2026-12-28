@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Writes the shared sync fixtures: export/, merge/, clock/ and idlist/.
+"""Writes the shared sync fixtures: export/, merge/, clock/ and idlist/, and
+the pim-projects cases in ../projects/.
 
 This is a reference written from docs/pim-record-format.md ("Field stamps")
 and docs/pim-sync-protocol.md, separately from the C++ store and the Kotlin
@@ -30,8 +31,10 @@ ITEM, NOTEBOOK, TAG, LINK, SETTINGS = 0x10, 0x11, 0x12, 0x13, 0x14
 STAMPS = 0xFFF0
 DELETED_WITH, SWEPT_FOR = 0xFFF1, 0xFFF2  # labelled deletion markers (design D8)
 ROLE_NOTE, ROLE_TASK, ROLE_EVENT, ROLE_CONTACT = 1, 2, 4, 8
+ROLE_PROJECT, ROLE_FILE = 16, 32  # pim-projects design D1, D6
 ROLE_RANGES = {ROLE_NOTE: (256, 511), ROLE_TASK: (512, 767), ROLE_EVENT: (768, 1023),
-               ROLE_CONTACT: (1024, 1279)}
+               ROLE_CONTACT: (1024, 1279), ROLE_PROJECT: (1280, 1535), ROLE_FILE: (1536, 1791)}
+LINK_IN_PROJECT, LINK_ATTACHMENT_OF = 5, 6
 NAMES = {DEV: "D", HUB: "H", PHONE: "P"}
 CONFLICTS_NOTEBOOK = hashlib.sha256(b"CrossPDA Conflicts").digest()[:16]  # design D7
 
@@ -184,7 +187,7 @@ class Rec:
             return s + f" DELETED {kind} {lab.hex()[:8]} (keeps {len(self.fields) - 1} fields)"
         parts = []
         for t, b in self.fields:
-            if self.type in (ITEM, NOTEBOOK, TAG) and t in (1, 2) or (self.type == ITEM and t == 33):
+            if self.type in (ITEM, NOTEBOOK, TAG) and t in (1, 2) or (self.type == ITEM and t in (33, 1536, 1539, 1540)):
                 parts.append(f"{t}={b.decode()!r}")
             elif len(b) <= 8:
                 parts.append(f"{t}={b.hex()}")
@@ -350,8 +353,7 @@ class Hub:
             # No stamps (or nothing held): whole-record newest-wins, as the device.
             self.write(e)
             if e.type == LINK and not e.marker and self.endpoint_deleted(e):
-                # Orphan sweep: a link to an item the hub has deleted is deleted.
-                self.write(labelled(e, HUB, self.new_version(), SWEPT_FOR, self.deleted_endpoint(e)))
+                self.sweep_link(e)
             self.after_write(e)
         self.repair(e.id)
 
@@ -364,9 +366,13 @@ class Hub:
         if cur.type == ITEM and cur.marker:
             self.after_write(cur)
         elif cur.type == LINK and not cur.marker and self.endpoint_deleted(cur):
-            self.write(labelled(cur, HUB, self.new_version(), SWEPT_FOR, self.deleted_endpoint(cur)))
+            self.sweep_link(cur)
         elif cur.type == ITEM and self.bring_back(rid_):
             self.restored += 1
+        elif cur.type == ITEM and cur.roles() & ROLE_FILE:
+            note = self.deleted_note_of(rid_)
+            if note is not None:
+                self.sweep_file(cur, note)
 
     def deleted_endpoint(self, link):
         for end in (link.values(1)[0], link.values(2)[0]):
@@ -379,10 +385,81 @@ class Hub:
         return self.deleted_endpoint(link) is not None
 
     def after_write(self, e):
-        # A deleted item takes the hub's remaining links with it (orphan sweep).
+        # A deleted item takes the hub's remaining links with it (orphan sweep),
+        # and a deleted note its files first, as deleteItem does (pim-projects D6).
         if e.type == ITEM and e.marker:
+            for f in self.files_of(e.id):
+                self.sweep_file(f, e.id)
             for link in self.links_touching(e.id):
                 self.write(labelled(link, HUB, self.new_version(), SWEPT_FOR, e.id))
+
+    def sweep_link(self, link):
+        """Orphan sweep of a live link with a deleted end. An "attachment of"
+        link whose note is deleted takes its live file with it."""
+        end = self.deleted_endpoint(link)
+        frm = self.current(link.values(1)[0])
+        if (link.values(3)[0][0] == LINK_ATTACHMENT_OF and end == link.values(2)[0] and frm is not None
+                and not frm.marker and frm.roles() & ROLE_FILE):
+            self.sweep_file(frm, end)
+        else:
+            self.write(labelled(link, HUB, self.new_version(), SWEPT_FOR, end))
+
+    def notes_named(self, file_id):
+        """The notes the file's "attachment of" links name, from every entry
+        that still has fields (live, or a labelled marker). A file never moves
+        to another note (format: link type 6)."""
+        return sorted({e.values(2)[0] for e in self.log if e.type == LINK and e.fields and e.values(3)
+                       and e.values(3)[0][0] == LINK_ATTACHMENT_OF and e.values(1)[0] == file_id})
+
+    def deleted_note_of(self, file_id):
+        for note in self.notes_named(file_id):
+            cur = self.current(note)
+            if cur is not None and cur.marker and cur.type == ITEM:
+                return note
+        return None
+
+    def files_of(self, note_id):
+        """Live file items attached to the note, by ID."""
+        out = []
+        for rid_ in sorted({e.id for e in self.log if e.type == ITEM}):
+            cur = self.current(rid_)
+            if cur is not None and not cur.marker and cur.roles() & ROLE_FILE and note_id in self.notes_named(rid_):
+                out.append(cur)
+        return out
+
+    def sweep_file(self, f, note_id):
+        """Sweeps a file: each live link of it is labelled with the deleted
+        item it joined (the note for its "attachment of" link, else the file),
+        then the file is labelled with the note, or plain if it has none."""
+        for link in self.links_touching(f.id):
+            end = note_id if note_id in (link.values(1)[0], link.values(2)[0]) else f.id
+            self.write(labelled(link, HUB, self.new_version(), SWEPT_FOR, end))
+        if note_id is None:
+            self.write(Rec(ITEM, f.id, HUB, self.new_version(), marker=True))
+        else:
+            self.write(labelled(f, HUB, self.new_version(), SWEPT_FOR, note_id))
+
+    def last_note_of(self, file_id):
+        """The note named by the newest "attachment of" entry that has fields."""
+        best = None
+        for e in self.log:
+            if (e.type == LINK and e.fields and e.values(3) and e.values(3)[0][0] == LINK_ATTACHMENT_OF
+                    and e.values(1)[0] == file_id and (best is None or wins(e.version, e.origin, best.version, best.origin))):
+                best = e
+        return best.values(2)[0] if best else None
+
+    def end_of_direction(self):
+        """After the last batch of a direction: a live file with no live
+        "attachment of" link is swept (pim-projects D6). Waiting for the end
+        means a file is never swept while its link is still on the way."""
+        for rid_ in sorted({e.id for e in self.log if e.type == ITEM}):
+            f = self.current(rid_)
+            if f is None or f.marker or not f.roles() & ROLE_FILE:
+                continue
+            if any(ln.values(3)[0][0] == LINK_ATTACHMENT_OF and ln.values(1)[0] == rid_
+                   for ln in self.links_touching(rid_)):
+                continue
+            self.sweep_file(f, self.last_note_of(rid_))
 
     def max_stamp(self, rec):
         base, fields, body = effective(rec)
@@ -611,17 +688,24 @@ MERGE_TIME = T0 + 3600 * 1000
 LOCAL_DATE = 20261224
 
 
-def merge_case(about, hub, incoming, replay=False):
+def merge_case(about, hub, incoming, replay=False, end=False):
     """One batch of incoming entries; with replay, the same batch is sent a
-    second time (an unacked batch resent)."""
+    second time (an unacked batch resent). With end, the direction then ends
+    (the end-of-direction sweep, pim-projects D6)."""
     batches = [incoming, incoming] if replay else [incoming]
     hb = Hub(hub, MERGE_TIME, LOCAL_DATE)
     for batch in batches:
         hb.receive_batch(batch)
+    if end:
+        hb.end_of_direction()
     expect = {"abort": hb.abort} if hb.abort else {
         "written": entries_json(hb.written), "conflicts": hb.conflicts, "restored": hb.restored}
-    return {"about": about, "hubCopyId": HUB.hex(), "hubWallClock": MERGE_TIME, "localDate": LOCAL_DATE,
-            "hub": entries_json(hub), "batches": [entries_json(b) for b in batches], "expect": expect}
+    case = {"about": about, "hubCopyId": HUB.hex(), "hubWallClock": MERGE_TIME, "localDate": LOCAL_DATE,
+            "hub": entries_json(hub), "batches": [entries_json(b) for b in batches]}
+    if end:
+        case["endOfDirection"] = True
+    case["expect"] = expect
+    return case
 
 
 def merge_cases():
@@ -1045,6 +1129,271 @@ def idlist_cases():
             "expectDeleted": sorted(r.id.hex() for r in drop)}
 
 
+# ---------------------------------------------------------------- pim-projects
+
+PROJECTS = OUT.parent / "projects"
+NONE_ID = bytes(16)  # the all-zero ID: "none"
+
+
+def i64(n):
+    return struct.pack("<q", n)
+
+
+def plain_item(name, origin, version, title, roles, notebook_id, extra=(), body=None):
+    """An item with an explicit tag 6 value (`item` always names a notebook)."""
+    f = [(1, text(title))] + ([(2, text(body))] if body is not None else [])
+    f += [(3, ts(T0 - 86400000)), (5, u8(roles)), (6, notebook_id)] + list(extra)
+    return Rec(ITEM, rid(name), origin, version, f, Stamps(version))
+
+
+def project(name, origin, version, title, fields=(), notebook_id=NONE_ID, body=None):
+    return plain_item(name, origin, version, title, ROLE_PROJECT, notebook_id, fields, body)
+
+
+def file_item(name, origin, version, file_name="Quote - tiler.pdf", size=1234567, media="application/pdf"):
+    """A file attached on the hub (pim-projects D6); by default "Quote - tiler.pdf"."""
+    digest = hashlib.sha256(b"fixture bytes of " + text(file_name)).digest()
+    return plain_item(name, origin, version, file_name.rsplit(".", 1)[0], ROLE_FILE, NONE_ID,
+                      [(1536, text(file_name)), (1537, i64(size)), (1538, digest),
+                       (1539, text(media)), (1540, text("OFFICE-PC"))])
+
+
+def project_view(rec):
+    """What a reader sees of a project: defaults applied, unknown values kept
+    as stored (design D2)."""
+    def one(tag):
+        vals = rec.values(tag)
+        return vals[-1] if vals else None
+    out = {"status": one(1280)[0] if one(1280) else 1, "priority": one(1281)[0] if one(1281) else 2}
+    for tag, key in ((1282, "startDate"), (1283, "targetDate")):
+        if one(tag):
+            out[key] = struct.unpack("<I", one(tag))[0]
+    if one(1284):
+        out["finishedAt"] = struct.unpack("<q", one(1284))[0]
+    return out
+
+
+def file_view(rec):
+    def one(tag):
+        vals = rec.values(tag)
+        return vals[-1] if vals else None
+    out = {"name": one(1536).decode(), "size": struct.unpack("<q", one(1537))[0], "sha256": one(1538).hex()}
+    if one(1539):
+        out["mediaType"] = one(1539).decode()
+    out["addedOn"] = one(1540).decode()
+    return out
+
+
+KNOWN_ITEM_TAGS = set(range(1, 11)) | set(range(32, 37)) | {256} | set(range(512, 518)) | set(range(768, 776)) \
+    | set(range(1024, 1041)) | set(range(1280, 1285)) | set(range(1536, 1541))
+
+
+def store_case():
+    """Cases 1-5: one store a reader opens; what it must see."""
+    inbox, home = rid("notebook inbox"), rid("notebook home")
+    recs = [
+        Rec(NOTEBOOK, inbox, DEV, v(1), [(1, text("Inbox"))]),
+        Rec(NOTEBOOK, home, DEV, v(2), [(1, text("Home"))]),
+        Rec(SETTINGS, settings_id(1), DEV, v(3), [(1, inbox)], Stamps(v(3))),
+        Rec(TAG, rid("tag renovation"), HUB, v(4), [(1, text("Renovation"))]),
+        project("bathroom", HUB, v(10), "Bathroom renovation", body="Retile and fit a new shower.", fields=[
+            (1280, u8(3)), (1281, u8(1)), (1282, date(20261201)), (1283, date(20261222)),
+            (1284, ts(T0 - 2 * 86400000))]),
+        project("garden", DEV, v(11), "Garden", fields=[(1283, date(20270301))], notebook_id=inbox),
+        plain_item("order tiles", DEV, v(12), "Order tiles", ROLE_TASK, home, [(512, date(20270115))]),
+        plain_item("tile sizes", HUB, v(13), "Tile sizes", ROLE_NOTE, home, body="30 x 60 cm"),
+        file_item("quote", HUB, v(14)),
+        plain_item("newer firmware", HUB, v(15), "Written by newer firmware", ROLE_NOTE | 64, inbox,
+                   [(1792, b"\x01\x02\x03")]),
+        link("bathroom tag", HUB, v(20), "bathroom", "tag renovation", 4),
+        link("tiles in bathroom", DEV, v(21), "order tiles", "bathroom", LINK_IN_PROJECT),
+        link("sizes in bathroom", HUB, v(22), "tile sizes", "bathroom", LINK_IN_PROJECT),
+        link("quote of sizes", HUB, v(23), "quote", "tile sizes", LINK_ATTACHMENT_OF),
+        plain_item("old sizes", HUB, v(16), "Old tile sizes", ROLE_NOTE, home, body="20 x 20 cm"),
+        file_item("photo", HUB, v(17), "Bathroom photo.jpg", 345678, "image/jpeg"),
+        link("tiles in bathroom again", HUB, v(24), "order tiles", "bathroom", LINK_IN_PROJECT),
+        link("photo of sizes", HUB, v(25), "photo", "tile sizes", LINK_ATTACHMENT_OF),
+        link("photo of old sizes", PHONE, v(26), "photo", "old sizes", LINK_ATTACHMENT_OF),
+    ]
+    names = {rid(n): n for n in ("bathroom", "garden", "order tiles", "tile sizes", "quote", "newer firmware",
+                                 "old sizes", "photo")}
+    items = []
+    for r in sorted((r for r in recs if r.type == ITEM), key=lambda r: r.id):
+        roles = r.roles()
+        nb = None if roles & (ROLE_PROJECT | ROLE_FILE) else r.values(6)[0].hex()
+        e = {"id": r.id.hex(), "name": names[r.id], "title": r.values(1)[0].decode(), "roles": roles, "notebook": nb}
+        if roles & ROLE_PROJECT:
+            e["project"] = project_view(r)
+        if roles & ROLE_FILE:
+            e["file"] = file_view(r)
+        unknown = sorted(t for t in r.tags() if t not in KNOWN_ITEM_TAGS)
+        if unknown:
+            e["unknownFields"] = unknown
+        items.append(e)
+    links = [{"id": r.id.hex(), "from": r.values(1)[0].hex(), "to": r.values(2)[0].hex(), "type": r.values(3)[0][0]}
+             for r in sorted((r for r in recs if r.type == LINK), key=lambda r: r.id)]
+
+    def ids(*ns):
+        return sorted(rid(n).hex() for n in ns)
+    # Two "attachment of" links for one file: the lowest link ID counts.
+    photo_note = min((rid("photo of sizes"), "tile sizes"), (rid("photo of old sizes"), "old sizes"))[1]
+    attached = {"tile sizes": ["quote"], "old sizes": []}
+    attached[photo_note].append("photo")
+    return {
+        "about": "pim-projects cases 1-5 in one store: a project with every field and "
+                 "an all-zero notebook (bathroom); a project whose notebook field names the default notebook, as "
+                 "older firmware may write it (garden); a file item with its \"attachment of\" link (quote); "
+                 "\"in project\" links (order tiles, tile sizes); an item with the unknown role bit 64 and an "
+                 "unknown field (newer firmware); two \"in project\" links for one pair, which count as one "
+                 "membership; a file with two \"attachment of\" links, where the lowest link ID counts (photo). "
+                 "Every entry loads and is written back byte for byte.",
+        "store": entries_json(recs),
+        "defaultNotebook": inbox.hex(),
+        "expect": {
+            "items": items,
+            "links": links,
+            "inNotebook": {inbox.hex(): ids("newer firmware"),
+                           home.hex(): ids("order tiles", "tile sizes", "old sizes")},
+            "projectsOf": {rid("order tiles").hex(): ids("bathroom"), rid("tile sizes").hex(): ids("bathroom")},
+            "membersOf": {rid("bathroom").hex(): ids("order tiles", "tile sizes"), rid("garden").hex(): []},
+            "attachmentsOf": {rid(n).hex(): ids(*f) for n, f in sorted(attached.items())},
+            "removeMembership": [{"member": rid("order tiles").hex(), "project": rid("bathroom").hex(),
+                                  "deletes": ids("tiles in bathroom", "tiles in bathroom again")}],
+        },
+    }
+
+
+class Writer:
+    """A store's own clock for deleteItem: each new version is the larger of
+    the wall clock (counter 0) and the last version plus one; it starts above
+    the highest version held (format: IDs, copy IDs and versions)."""
+
+    def __init__(self, entries, origin, wall_ms):
+        self.origin, self.wall_ms = origin, wall_ms
+        self.clock = max(e.version for e in entries)
+
+    def next(self):
+        self.clock = max(self.wall_ms << 16, self.clock + 1)
+        return self.clock
+
+
+def delete_note_with_file(store, note_name, origin, wall_ms):
+    """deleteItem(note) as the format describes it (link type 6): each file
+    first (its links "deleted with" the file, then the file "deleted with" the
+    note), then the note's other links "deleted with" the note, then the
+    note's own plain marker. Links in ID order."""
+    cur = winning(store)
+    w = Writer(store, origin, wall_ms)
+    note = rid(note_name)
+    live_links = sorted((r for r in cur.values() if r.type == LINK and not r.marker), key=lambda r: r.id)
+    files = sorted({r.values(1)[0] for r in live_links if r.values(3)[0][0] == LINK_ATTACHMENT_OF
+                    and r.values(2)[0] == note})
+    out, gone = [], set()
+    for f in files:
+        for ln in live_links:
+            if f in (ln.values(1)[0], ln.values(2)[0]):
+                out.append(labelled(ln, origin, w.next(), DELETED_WITH, f))
+                gone.add(ln.id)
+        out.append(labelled(cur[f], origin, w.next(), DELETED_WITH, note))
+    for ln in live_links:
+        if ln.id not in gone and note in (ln.values(1)[0], ln.values(2)[0]):
+            out.append(labelled(ln, origin, w.next(), DELETED_WITH, note))
+    out.append(Rec(ITEM, note, origin, w.next(), marker=True))
+    return out
+
+
+def checked_merge_case(about, hub, incoming):
+    """merge_case, and the same batch merged again writes nothing (design D6:
+    idempotent)."""
+    case = merge_case(about, hub, incoming, end=True)
+    hb = Hub(hub, MERGE_TIME, LOCAL_DATE)
+    hb.receive_batch(incoming)
+    hb.end_of_direction()
+    again = Hub(hb.log, MERGE_TIME, LOCAL_DATE)
+    again.receive_batch(incoming)
+    again.end_of_direction()
+    assert not again.written and not again.abort, about
+    return case
+
+
+def project_cases():
+    """Cases 6-8: merges, and deleteItem on a note that has a file."""
+    task = item("order tiles", DEV, v(10), "Order tiles", None, ROLE_TASK, notebook="home")
+    bathroom = project("bathroom", HUB, v(5), "Bathroom renovation")
+    kitchen = project("kitchen", HUB, v(6), "Kitchen")
+    merges = {}
+    merges["two-projects"] = checked_merge_case(
+        "Case 6. The device added task \"Order tiles\" to \"Bathroom renovation\" (D40); before they synced, the "
+        "hub added it to \"Kitchen\" (H50). Each membership is its own link, so the device's link is written as "
+        "it is and the task is in both projects.",
+        [task, bathroom, kitchen, link("tiles in kitchen", HUB, v(50), "order tiles", "kitchen", LINK_IN_PROJECT)],
+        [link("tiles in bathroom", DEV, v(40), "order tiles", "bathroom", LINK_IN_PROJECT)])
+
+    note = item("tile sizes", HUB, v(11), "Tile sizes", "30 x 60 cm", notebook="home")
+    quote = file_item("quote", HUB, v(12))
+    held = [bathroom, note, quote, link("quote of sizes", HUB, v(13), "quote", "tile sizes", LINK_ATTACHMENT_OF),
+            link("sizes in bathroom", HUB, v(14), "tile sizes", "bathroom", LINK_IN_PROJECT)]
+    deletion = delete_note_with_file(held, "tile sizes", DEV, T0 + 50 * 1000)
+    delete = {"note-with-file": {
+        "about": "Case 7. deleteItem on note \"Tile sizes\", which has the file \"Quote - tiler\" and is in a "
+                 "project. The file's link is deleted \"with\" the file, the file \"with\" the note, the note's "
+                 "\"in project\" link \"with\" the note, then the note (a plain marker). Each labelled marker "
+                 "keeps the record's fields. The project is not changed.",
+        "copyId": DEV.hex(), "wallClock": T0 + 50 * 1000, "store": entries_json(held),
+        "deleteItem": rid("tile sizes").hex(), "expectWritten": entries_json(deletion)}}
+
+    merges["note-with-file-deleted"] = checked_merge_case(
+        "Case 7 at the hub: the device's deleteItem of a note with a file (projects/delete/note-with-file). The "
+        "hub had not changed the note: every marker is written as it is, and nothing is left to sweep.",
+        held, deletion)
+
+    merges["note-with-file-deleted-vs-later-edit"] = checked_merge_case(
+        "Case 7, note kept: the hub renamed the note (H60) after the device deleted it (D50). The note is kept, "
+        "and the file, its link and the note's \"in project\" link come back from their labelled markers as new "
+        "hub versions.",
+        held + [item("tile sizes", HUB, v(60), "Tile sizes (hub)", "30 x 60 cm", notebook="home",
+                     stamps=Stamps(v(11), {1: v(60)}))],
+        deletion)
+
+    old_fw = [labelled(held[3], DEV, v(50, 0), DELETED_WITH, rid("tile sizes")),
+              labelled(held[4], DEV, v(50, 1), DELETED_WITH, rid("tile sizes")),
+              marker(ITEM, "tile sizes", DEV, v(50, 2))]
+    merges["orphan-file-after-old-firmware-delete"] = checked_merge_case(
+        "Case 8. Firmware older than pim-projects deleted note \"Tile sizes\": it labels the note's links "
+        "(the file's \"attachment of\" link included) and deletes the note, but leaves the file. The hub's "
+        "orphan sweep deletes the file with a marker labelled \"swept for\" the note, so the file would come "
+        "back with the note.",
+        held, old_fw)
+
+    merges["file-after-note-deleted"] = checked_merge_case(
+        "Case 8, other order: the hub holds note \"Tile sizes\" deleted; a file and its \"attachment of\" link, "
+        "made on another hub before it knew, arrive through the device. The link names a deleted note, so the "
+        "sweep deletes the link (\"swept for\" the file) and the file (\"swept for\" the note).",
+        [bathroom, note, marker(ITEM, "tile sizes", HUB, v(30))],
+        [file_item("quote", PHONE, v(20)),
+         link("quote of sizes", PHONE, v(21), "quote", "tile sizes", LINK_ATTACHMENT_OF)])
+    merges["file-link-deleted-note-lives"] = checked_merge_case(
+        "Case 9. The file's \"attachment of\" link was deleted on another copy (a plain marker, relayed by the "
+        "device) while the note lives. At the end of the direction the file has no live link, so the sweep "
+        "deletes it, \"swept for\" the note its last link named.",
+        held, [marker(LINK, "quote of sizes", PHONE, v(40))])
+
+    merges["file-never-linked"] = checked_merge_case(
+        "Case 9, no link at all: a file item arrives and no \"attachment of\" link comes with it by the end of "
+        "the direction. It names no note, so the sweep deletes it with a plain marker.",
+        [bathroom, note], [file_item("quote", PHONE, v(20))])
+    return merges, delete
+
+
+def write_projects():
+    dump(PROJECTS / "store.json", store_case())
+    merges, delete = project_cases()
+    for name, case in merges.items():
+        dump(PROJECTS / "merge" / f"{name}.json", case)
+    for name, case in delete.items():
+        dump(PROJECTS / "delete" / f"{name}.json", case)
+
+
 # ---------------------------------------------------------------- write
 
 def dump(path, data):
@@ -1059,6 +1408,7 @@ def main():
         dump(OUT / "export" / f"{name}.json", case)
     dump(OUT / "clock" / "cases.json", clock_cases())
     dump(OUT / "idlist" / "cases.json", idlist_cases())
+    write_projects()
 
 
 if __name__ == "__main__":

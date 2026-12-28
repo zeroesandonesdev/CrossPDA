@@ -137,7 +137,7 @@ origin) and `P` (a third copy), and give versions as seconds after
 
 The records and expected results come from `sync/make_sync_fixtures.py`, a
 reference merge in Python written from the documents, separately from the C++
-and Kotlin code. `pairing.json` comes from `sync/make_pairing.py`, which
+and Kotlin code. It also writes `projects/` (below). `pairing.json` comes from `sync/make_pairing.py`, which
 computes everything twice, with a pure-Python X25519, HMAC and HKDF and with
 the `cryptography` package, and stops if they differ. After changing a case
 or the protocol, run both with `python3 -I` and review the diff:
@@ -146,6 +146,71 @@ or the protocol, run both with `python3 -I` and review the diff:
 python3 -I test/pim_fixtures/sync/make_sync_fixtures.py
 python3 -I test/pim_fixtures/sync/make_pairing.py
 ```
+
+## `projects/`
+
+Shared cases for Projects and attachments (`openspec/changes/pim-projects/`,
+design D2-D6; `docs/pim-record-format.md`, the project and file roles and
+link types 5 and 6). `sync/make_sync_fixtures.py` writes them with the sync
+cases (`write_projects`), so records use the same hex entries, summaries,
+copies (`D`, `H`, `P`) and versions as `sync/`.
+
+**No test reads this folder yet.** Today's stores don't know roles 16 and
+32 or link types 5 and 6, and the hub turns an all-zero notebook into the
+default one when it creates an item. So the cases are kept out of the
+folders today's tests scan (`logs/` and everything under `sync/`). The
+firmware's tests start reading them in pim-projects tasks 3.1 and 3.2, the
+hub's in task 5.1.
+
+- `store.json`: cases 1-5, and the two rules for repeated links, in one
+  store. `store` is every entry, oldest
+  first. A reader opens it and must see `expect`:
+  - `items`: sorted by ID. `notebook` is the notebook the item is shown in,
+    or `null` for a project or file, whatever its tag 6 holds. `project`
+    gives status and priority with their defaults applied, and the dates
+    and finished time only when set. `file` gives the file fields.
+    `unknownFields` lists tags the reader doesn't know.
+  - `links`: every live link, sorted by ID.
+  - `inNotebook`: the items of any role in each notebook, that notebook
+    only, sorted by ID. Projects and files are in none.
+  - `projectsOf`, `membersOf`, `attachmentsOf`: the "in project" and
+    "attachment of" links read from each end, sorted by ID. Two links for
+    one pair count once; a file with two "attachment of" links counts only
+    under the note of the lower link ID.
+  - `removeMembership`: removing `member` from `project` deletes every link
+    in `deletes`.
+
+  Every entry is written back byte for byte (compaction, export).
+- `delete/<case>.json`: `deleteItem` on a store. The copy `copyId` holds
+  `store`, its wall clock stands at `wallClock` (ms), and it deletes the
+  item `deleteItem`. It must write exactly `expectWritten`, in order. Its
+  version clock starts above the highest version in `store`, and each new
+  version is the larger of `wallClock` (counter 0) and the last version plus
+  one.
+- `merge/<case>.json`: the hub's merge, in the same form and with the same
+  clock rules as `sync/merge/`. `endOfDirection` true means the direction
+  ends after the last batch, and the hub then runs its sweep of files with no
+  live "attachment of" link; its markers are in `expect.written` too. Every
+  case also writes nothing when its batches arrive a second time and the
+  direction ends again (the generator checks it).
+
+| Case | Where | Shows |
+| --- | --- | --- |
+| 1 | `store.json`, "Bathroom renovation" | A project with every field (status done, priority high, start and target dates, finished at), a description, a tag, and an all-zero notebook |
+| 2 | `store.json`, "Garden" | A project whose tag 6 names the default notebook, as older firmware may write it: still in no notebook; status and priority absent, read as not started and medium |
+| 3 | `store.json`, "Quote - tiler" | A file item (name, size, SHA-256, media type, added on; all-zero notebook) with its "attachment of" link to the note "Tile sizes" |
+| 4 | `store.json`, "Order tiles" and "Tile sizes" | "In project" links: a task and a note in "Bathroom renovation"; "Garden" has no members |
+| 5 | `store.json`, "Written by newer firmware" | A note with the unknown role bit 64 (roles 65) and an unknown field (tag 1792): shown as a note, both kept |
+| 4 | `store.json`, "Order tiles" again | A second "in project" link for the same task and project: one membership; removing it deletes both links |
+| 3 | `store.json`, "Bathroom photo" | A file with "attachment of" links to two notes: only the lower link ID counts |
+| 6 | `merge/two-projects` | The device adds a task to one project, the hub adds it to another before they sync: both links kept |
+| 7 | `delete/note-with-file` | `deleteItem` on a note with a file and an "in project" link: the file's link "deleted with" the file, the file "deleted with" the note, the note's link "deleted with" the note, then the note's plain marker |
+| 7 | `merge/note-with-file-deleted` | That deletion reaching the hub: written as it is, nothing left to sweep |
+| 7 | `merge/note-with-file-deleted-vs-later-edit` | That deletion against a later hub edit of the note: the note is kept, and the file and both links come back |
+| 8 | `merge/orphan-file-after-old-firmware-delete` | Older firmware deletes the note but not its file: the hub's sweep deletes the file, "swept for" the note |
+| 8 | `merge/file-after-note-deleted` | A file and its link arrive after the hub deleted the note: the link and the file are both swept "for" the note |
+| 9 | `merge/file-link-deleted-note-lives` | The file's link is deleted while the note lives: at the end of the direction the file is swept "for" the note its last link named |
+| 9 | `merge/file-never-linked` | A file arrives with no link: at the end of the direction it is swept with a plain marker |
 
 ## `sync/transcripts/`
 

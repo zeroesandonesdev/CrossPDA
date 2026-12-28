@@ -781,6 +781,10 @@ hub's listeners (group 8); the device should match them.
 - **Format version** (Hello): the record format version the copy writes. A
   copy refuses a peer that writes a newer one (Abort 3); records carry unknown
   fields safely within one format version.
+- **Projects and attachments** (`pim-projects`) need no protocol or format
+  version change: projects, file items and links of types 5 and 6 are
+  ordinary records, sent and kept like any other. Attachment bytes are never
+  sent in a session.
 
 ## Worked example
 

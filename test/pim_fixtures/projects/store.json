@@ -1,0 +1,257 @@
+{
+ "about": "pim-projects cases 1-5 in one store: a project with every field and an all-zero notebook (bathroom); a project whose notebook field names the default notebook, as older firmware may write it (garden); a file item with its \"attachment of\" link (quote); \"in project\" links (order tiles, tile sizes); an item with the unknown role bit 64 and an unknown field (newer firmware); two \"in project\" links for one pair, which count as one membership; a file with two \"attachment of\" links, where the lowest link ID counts (photo). Every entry loads and is written back byte for byte.",
+ "store": [
+  {
+   "hex": "d73a370000001100369535d117590ea1effc6bf30b6aa88f11223344556677880000e825eca7a201010005000000496e626f78a7425337",
+   "summary": "notebook 369535d1 D@+1s/0 1='Inbox'"
+  },
+  {
+   "hex": "d73a360000001100ee47344444cc66858160f026c2af3e3811223344556677880000d029eca7a201010004000000486f6d65c5bd46b8",
+   "summary": "notebook ee473444 D@+2s/0 1='Home'"
+  },
+  {
+   "hex": "d73a5800000014000000000000000000000000000000000111223344556677880000b82deca7a201010010000000369535d117590ea1effc6bf30b6aa88ff0ff100000000000b82deca7a2010000b82deca7a201b6602d62",
+   "summary": "settings 00000000 D@+3s/0 1=369535d1… stamps(base +3s)"
+  },
+  {
+   "hex": "d73a3c00000012004cde571ee7136afe6a6f8601c9fef2a899aabbccddeeff000000a031eca7a20101000a00000052656e6f766174696f6e3269655e",
+   "summary": "tag 4cde571e H@+4s/0 1='Renovation'"
+  },
+  {
+   "hex": "d73ad8000000100083eb387376de845dc4f34d539ca9b0cc99aabbccddeeff0000001049eca7a20101001300000042617468726f6f6d2072656e6f766174696f6e02001c000000526574696c6520616e64206669742061206e65772073686f7765722e03000800000000c6c5a2a2010000050001000000100600100000000000000000000000000000000000000000050100000003010501000000010205040000005129350103050400000066293501040508000000006a9f9da2010000f0ff1000000000001049eca7a20100001049eca7a201bf0102a1",
+   "summary": "item 83eb3873 H@+10s/0 1='Bathroom renovation' 2='Retile and fit a new shower.' 3=00c6c5a2a2010000 5=10 6=00000000… 1280=03 1281=01 1282=51293501 1283=66293501 1284=006a9f9da2010000 stamps(base +10s)"
+  },
+  {
+   "hex": "d73a830000001000551e49f2ab0326cfd498d90dbb115a5b11223344556677880000f84ceca7a20101000600000047617264656e03000800000000c6c5a2a201000005000100000010060010000000369535d117590ea1effc6bf30b6aa88f030504000000dd4c3501f0ff100000000000f84ceca7a2010000f84ceca7a2012bcbeb43",
+   "summary": "item 551e49f2 D@+11s/0 1='Garden' 3=00c6c5a2a2010000 5=10 6=369535d1… 1283=dd4c3501 stamps(base +11s)"
+  },
+  {
+   "hex": "d73a880000001000a0eba6d3538e2dc3cd28646681285ab111223344556677880000e050eca7a20101000b0000004f726465722074696c657303000800000000c6c5a2a201000005000100000002060010000000ee47344444cc66858160f026c2af3e38000204000000234c3501f0ff100000000000e050eca7a2010000e050eca7a201239fdca5",
+   "summary": "item a0eba6d3 D@+12s/0 1='Order tiles' 3=00c6c5a2a2010000 5=02 6=ee473444… 512=234c3501 stamps(base +12s)"
+  },
+  {
+   "hex": "d73a8d00000010007a9fb325228417c4d7203666f9ec93ea99aabbccddeeff000000c854eca7a20101000a00000054696c652073697a657302000a0000003330207820363020636d03000800000000c6c5a2a201000005000100000001060010000000ee47344444cc66858160f026c2af3e38f0ff100000000000c854eca7a2010000c854eca7a201ac3b401b",
+   "summary": "item 7a9fb325 H@+13s/0 1='Tile sizes' 2='30 x 60 cm' 3=00c6c5a2a2010000 5=01 6=ee473444… stamps(base +13s)"
+  },
+  {
+   "hex": "d73aef0000001000c79085b40d129e5913457b1c7a2d2a4b99aabbccddeeff000000b058eca7a20101000d00000051756f7465202d2074696c657203000800000000c6c5a2a2010000050001000000200600100000000000000000000000000000000000000000061100000051756f7465202d2074696c65722e70646601060800000087d61200000000000206200000000621da480ac66ef813ded8d1fa7c8d74515ffbd2a0f2570ff9e67365eafb3fd503060f0000006170706c69636174696f6e2f7064660406090000004f46464943452d5043f0ff100000000000b058eca7a2010000b058eca7a2015a3824d5",
+   "summary": "item c79085b4 H@+14s/0 1='Quote - tiler' 3=00c6c5a2a2010000 5=20 6=00000000… 1536='Quote - tiler.pdf' 1537=87d6120000000000 1538=0621da48… 1539='application/pdf' 1540='OFFICE-PC' stamps(base +14s)"
+  },
+  {
+   "hex": "d73a950000001000ff521c07d779e9a7c6128007ec249c7d99aabbccddeeff000000985ceca7a2010100190000005772697474656e206279206e65776572206669726d7761726503000800000000c6c5a2a201000005000100000041060010000000369535d117590ea1effc6bf30b6aa88f000703000000010203f0ff100000000000985ceca7a2010000985ceca7a20175f51e08",
+   "summary": "item ff521c07 H@+15s/0 1='Written by newer firmware' 3=00c6c5a2a2010000 5=41 6=369535d1… 1792=010203 stamps(base +15s)"
+  },
+  {
+   "hex": "d73a5f0000001300c7bd063c46ecb627c8a6b676508d74d399aabbccddeeff0000002070eca7a20101001000000083eb387376de845dc4f34d539ca9b0cc0200100000004cde571ee7136afe6a6f8601c9fef2a8030001000000046073715c",
+   "summary": "link c7bd063c H@+20s/0 1=83eb3873… 2=4cde571e… 3=04"
+  },
+  {
+   "hex": "d73a5f0000001300d76884ac2da28f702a123c3e0682977e112233445566778800000874eca7a201010010000000a0eba6d3538e2dc3cd28646681285ab102001000000083eb387376de845dc4f34d539ca9b0cc03000100000005dc644718",
+   "summary": "link d76884ac D@+21s/0 1=a0eba6d3… 2=83eb3873… 3=05"
+  },
+  {
+   "hex": "d73a5f0000001300fb60f9eb75d27b538aaabb98ab30220b99aabbccddeeff000000f077eca7a2010100100000007a9fb325228417c4d7203666f9ec93ea02001000000083eb387376de845dc4f34d539ca9b0cc0300010000000557916a3a",
+   "summary": "link fb60f9eb H@+22s/0 1=7a9fb325… 2=83eb3873… 3=05"
+  },
+  {
+   "hex": "d73a5f0000001300c1d184ace800df06386a2d553f29a9a999aabbccddeeff000000d87beca7a201010010000000c79085b40d129e5913457b1c7a2d2a4b0200100000007a9fb325228417c4d7203666f9ec93ea0300010000000638d6cb99",
+   "summary": "link c1d184ac H@+23s/0 1=c79085b4… 2=7a9fb325… 3=06"
+  },
+  {
+   "hex": "d73a910000001000d684df838b0b888212164c9ecc01e9dc99aabbccddeeff0000008060eca7a20101000e0000004f6c642074696c652073697a657302000a0000003230207820323020636d03000800000000c6c5a2a201000005000100000001060010000000ee47344444cc66858160f026c2af3e38f0ff1000000000008060eca7a20100008060eca7a2013c93bd86",
+   "summary": "item d684df83 H@+16s/0 1='Old tile sizes' 2='20 x 20 cm' 3=00c6c5a2a2010000 5=01 6=ee473444… stamps(base +16s)"
+  },
+  {
+   "hex": "d73aec000000100043a349a56e3254604b68030cb9fd096899aabbccddeeff0000006864eca7a20101000e00000042617468726f6f6d2070686f746f03000800000000c6c5a2a2010000050001000000200600100000000000000000000000000000000000000000061200000042617468726f6f6d2070686f746f2e6a70670106080000004e460500000000000206200000009701de9d82116cb424b98fba170000e80b1bbcd66850503243f2fba2ac23a14503060a000000696d6167652f6a7065670406090000004f46464943452d5043f0ff1000000000006864eca7a20100006864eca7a2014c38a006",
+   "summary": "item 43a349a5 H@+17s/0 1='Bathroom photo' 3=00c6c5a2a2010000 5=20 6=00000000… 1536='Bathroom photo.jpg' 1537=4e46050000000000 1538=9701de9d… 1539='image/jpeg' 1540='OFFICE-PC' stamps(base +17s)"
+  },
+  {
+   "hex": "d73a5f00000013004dc91c6e5727b53d020224c759f9a1f999aabbccddeeff000000c07feca7a201010010000000a0eba6d3538e2dc3cd28646681285ab102001000000083eb387376de845dc4f34d539ca9b0cc03000100000005833c7c10",
+   "summary": "link 4dc91c6e H@+24s/0 1=a0eba6d3… 2=83eb3873… 3=05"
+  },
+  {
+   "hex": "d73a5f00000013000de0aaa9a00af68cceed12301a54fd9699aabbccddeeff000000a883eca7a20101001000000043a349a56e3254604b68030cb9fd09680200100000007a9fb325228417c4d7203666f9ec93ea0300010000000633542219",
+   "summary": "link 0de0aaa9 H@+25s/0 1=43a349a5… 2=7a9fb325… 3=06"
+  },
+  {
+   "hex": "d73a5f0000001300641c139b8eaf19c1ffa91fa6fcfd1e315566778899aabbcc00009087eca7a20101001000000043a349a56e3254604b68030cb9fd0968020010000000d684df838b0b888212164c9ecc01e9dc030001000000062fedd3b1",
+   "summary": "link 641c139b P@+26s/0 1=43a349a5… 2=d684df83… 3=06"
+  }
+ ],
+ "defaultNotebook": "369535d117590ea1effc6bf30b6aa88f",
+ "expect": {
+  "items": [
+   {
+    "id": "43a349a56e3254604b68030cb9fd0968",
+    "name": "photo",
+    "title": "Bathroom photo",
+    "roles": 32,
+    "notebook": null,
+    "file": {
+     "name": "Bathroom photo.jpg",
+     "size": 345678,
+     "sha256": "9701de9d82116cb424b98fba170000e80b1bbcd66850503243f2fba2ac23a145",
+     "mediaType": "image/jpeg",
+     "addedOn": "OFFICE-PC"
+    }
+   },
+   {
+    "id": "551e49f2ab0326cfd498d90dbb115a5b",
+    "name": "garden",
+    "title": "Garden",
+    "roles": 16,
+    "notebook": null,
+    "project": {
+     "status": 1,
+     "priority": 2,
+     "targetDate": 20270301
+    }
+   },
+   {
+    "id": "7a9fb325228417c4d7203666f9ec93ea",
+    "name": "tile sizes",
+    "title": "Tile sizes",
+    "roles": 1,
+    "notebook": "ee47344444cc66858160f026c2af3e38"
+   },
+   {
+    "id": "83eb387376de845dc4f34d539ca9b0cc",
+    "name": "bathroom",
+    "title": "Bathroom renovation",
+    "roles": 16,
+    "notebook": null,
+    "project": {
+     "status": 3,
+     "priority": 1,
+     "startDate": 20261201,
+     "targetDate": 20261222,
+     "finishedAt": 1797940800000
+    }
+   },
+   {
+    "id": "a0eba6d3538e2dc3cd28646681285ab1",
+    "name": "order tiles",
+    "title": "Order tiles",
+    "roles": 2,
+    "notebook": "ee47344444cc66858160f026c2af3e38"
+   },
+   {
+    "id": "c79085b40d129e5913457b1c7a2d2a4b",
+    "name": "quote",
+    "title": "Quote - tiler",
+    "roles": 32,
+    "notebook": null,
+    "file": {
+     "name": "Quote - tiler.pdf",
+     "size": 1234567,
+     "sha256": "0621da480ac66ef813ded8d1fa7c8d74515ffbd2a0f2570ff9e67365eafb3fd5",
+     "mediaType": "application/pdf",
+     "addedOn": "OFFICE-PC"
+    }
+   },
+   {
+    "id": "d684df838b0b888212164c9ecc01e9dc",
+    "name": "old sizes",
+    "title": "Old tile sizes",
+    "roles": 1,
+    "notebook": "ee47344444cc66858160f026c2af3e38"
+   },
+   {
+    "id": "ff521c07d779e9a7c6128007ec249c7d",
+    "name": "newer firmware",
+    "title": "Written by newer firmware",
+    "roles": 65,
+    "notebook": "369535d117590ea1effc6bf30b6aa88f",
+    "unknownFields": [
+     1792
+    ]
+   }
+  ],
+  "links": [
+   {
+    "id": "0de0aaa9a00af68cceed12301a54fd96",
+    "from": "43a349a56e3254604b68030cb9fd0968",
+    "to": "7a9fb325228417c4d7203666f9ec93ea",
+    "type": 6
+   },
+   {
+    "id": "4dc91c6e5727b53d020224c759f9a1f9",
+    "from": "a0eba6d3538e2dc3cd28646681285ab1",
+    "to": "83eb387376de845dc4f34d539ca9b0cc",
+    "type": 5
+   },
+   {
+    "id": "641c139b8eaf19c1ffa91fa6fcfd1e31",
+    "from": "43a349a56e3254604b68030cb9fd0968",
+    "to": "d684df838b0b888212164c9ecc01e9dc",
+    "type": 6
+   },
+   {
+    "id": "c1d184ace800df06386a2d553f29a9a9",
+    "from": "c79085b40d129e5913457b1c7a2d2a4b",
+    "to": "7a9fb325228417c4d7203666f9ec93ea",
+    "type": 6
+   },
+   {
+    "id": "c7bd063c46ecb627c8a6b676508d74d3",
+    "from": "83eb387376de845dc4f34d539ca9b0cc",
+    "to": "4cde571ee7136afe6a6f8601c9fef2a8",
+    "type": 4
+   },
+   {
+    "id": "d76884ac2da28f702a123c3e0682977e",
+    "from": "a0eba6d3538e2dc3cd28646681285ab1",
+    "to": "83eb387376de845dc4f34d539ca9b0cc",
+    "type": 5
+   },
+   {
+    "id": "fb60f9eb75d27b538aaabb98ab30220b",
+    "from": "7a9fb325228417c4d7203666f9ec93ea",
+    "to": "83eb387376de845dc4f34d539ca9b0cc",
+    "type": 5
+   }
+  ],
+  "inNotebook": {
+   "369535d117590ea1effc6bf30b6aa88f": [
+    "ff521c07d779e9a7c6128007ec249c7d"
+   ],
+   "ee47344444cc66858160f026c2af3e38": [
+    "7a9fb325228417c4d7203666f9ec93ea",
+    "a0eba6d3538e2dc3cd28646681285ab1",
+    "d684df838b0b888212164c9ecc01e9dc"
+   ]
+  },
+  "projectsOf": {
+   "a0eba6d3538e2dc3cd28646681285ab1": [
+    "83eb387376de845dc4f34d539ca9b0cc"
+   ],
+   "7a9fb325228417c4d7203666f9ec93ea": [
+    "83eb387376de845dc4f34d539ca9b0cc"
+   ]
+  },
+  "membersOf": {
+   "83eb387376de845dc4f34d539ca9b0cc": [
+    "7a9fb325228417c4d7203666f9ec93ea",
+    "a0eba6d3538e2dc3cd28646681285ab1"
+   ],
+   "551e49f2ab0326cfd498d90dbb115a5b": []
+  },
+  "attachmentsOf": {
+   "d684df838b0b888212164c9ecc01e9dc": [],
+   "7a9fb325228417c4d7203666f9ec93ea": [
+    "43a349a56e3254604b68030cb9fd0968",
+    "c79085b40d129e5913457b1c7a2d2a4b"
+   ]
+  },
+  "removeMembership": [
+   {
+    "member": "a0eba6d3538e2dc3cd28646681285ab1",
+    "project": "83eb387376de845dc4f34d539ca9b0cc",
+    "deletes": [
+     "4dc91c6e5727b53d020224c759f9a1f9",
+     "d76884ac2da28f702a123c3e0682977e"
+    ]
+   }
+  ]
+ }
+}
