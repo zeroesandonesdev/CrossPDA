@@ -197,6 +197,8 @@ fun <D> DraftWindow(
     tabs: DialogTabs? = null,
     fillHeight: Boolean = false,
     scrollBody: Boolean = true,
+    /** Something typed but not yet in the draft (a box's text Save adds): Esc and close ask first, as for a change. */
+    typing: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = LocalSkin.current
@@ -215,7 +217,7 @@ fun <D> DraftWindow(
     }
     EditWindow(
         title = title,
-        dirty = state.dirty,
+        dirty = state.dirty || typing,
         tag = tag,
         onOk = onOk,
         onCancel = onCancel,

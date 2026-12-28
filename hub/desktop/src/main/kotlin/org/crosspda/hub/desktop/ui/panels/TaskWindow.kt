@@ -2,9 +2,12 @@ package org.crosspda.hub.desktop.ui.panels
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +32,7 @@ import org.crosspda.hub.desktop.parseDate
 import org.crosspda.hub.desktop.taskDraftProblem
 import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.CheckLine
+import org.crosspda.hub.desktop.ui.components.ChecklistRow
 import org.crosspda.hub.desktop.ui.components.Chip
 import org.crosspda.hub.desktop.ui.components.ChipKind
 import org.crosspda.hub.desktop.ui.components.DateField
@@ -40,6 +44,7 @@ import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.Switch
 import org.crosspda.hub.desktop.ui.components.TextBox
 import org.crosspda.hub.desktop.ui.components.TitleBox
+import org.crosspda.hub.desktop.ui.components.checkBoxSize
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
 import org.crosspda.hub.desktop.withTaskRepeat
@@ -101,11 +106,13 @@ fun TaskWindow(
     val d = state.d
     var page by remember { mutableStateOf(0) }
     val titleFocus = remember { FocusRequester() }
-    // Text left in the "+ Tag" box: Save adds it, as leaving the box does.
-    var typedTag by remember { mutableStateOf("") }
+    val boxes = remember { TypedBoxes() }
     fun ok() {
-        if (typedTag.isNotBlank()) state.d = state.d.copy(tags = withTag(state.d.tags, typedTag))
-        typedTag = ""
+        // Text left in the "+ Tag" or "Add subtask" box: Save adds it (leaving the tag box does too).
+        if (boxes.tag.isNotBlank()) state.d = state.d.copy(tags = withTag(state.d.tags, boxes.tag))
+        if (boxes.subtask.isNotBlank()) state.d = state.d.copy(newSubtasks = state.d.newSubtasks + boxes.subtask.trim())
+        boxes.tag = ""
+        boxes.subtask = ""
         state.ok(saving, ::taskDraftProblem, onCancel, onOpen, onProblem = { page = 0 }) { onSave(state.d, state.openAfter, state.newAfter) }
     }
     val open = { id: RecordId -> state.requestOpen(id, onCancel, onOpen) }
@@ -133,9 +140,10 @@ fun TaskWindow(
         // One height for every tab, so the card doesn't jump; the note fills it.
         fillHeight = true,
         scrollBody = page != NOTE_PAGE,
+        typing = boxes.tag.isNotBlank() || boxes.subtask.isNotBlank(),
     ) {
         when (page) {
-            0 -> TaskPage(d, facts, tagNames, notebooks, open, state.problem, state.focusOf(TASK_DUE_FIELD), typedTag, { typedTag = it }) {
+            0 -> TaskPage(d, facts, tagNames, notebooks, open, state.problem, state.focusOf(TASK_DUE_FIELD), boxes) {
                 state.d = it
                 state.problem = null
             }
@@ -161,7 +169,7 @@ private fun repeatItems(current: RepeatChoice): List<RepeatChoice> =
 @Composable
 private fun TaskPage(
     d: TaskDraft, facts: TaskWindowFacts, tagNames: List<String>, notebooks: List<NotebookRow>, open: (RecordId) -> Unit,
-    problem: DraftProblem?, dueFocus: FocusRequester, typedTag: String, onTypedTag: (String) -> Unit, change: (TaskDraft) -> Unit,
+    problem: DraftProblem?, dueFocus: FocusRequester, boxes: TypedBoxes, change: (TaskDraft) -> Unit,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -247,7 +255,8 @@ private fun TaskPage(
         }
     }
 
-    if (facts.parent != null || facts.subtasks.isNotEmpty()) {
+    // Once the task exists or has a parent (a new task has no subtasks to show yet).
+    if (!facts.isNew || facts.parent != null) {
         FieldGroup("Subtasks", "task-subtasks") {
             facts.parent?.let { p ->
                 FieldRow("Subtask of") {
@@ -263,19 +272,13 @@ private fun TaskPage(
                     }
                 }
             }
-            // The checklist with ticks and Add subtask is 15.6; until then each subtask opens with a click.
-            for (s in facts.subtasks) {
-                Label(
-                    (if (s.done) "\u2713 " else "\u25CB ") + s.title, TextRole.Detail, if (s.done) c.secondary else c.link,
-                    modifier = Modifier.clickable { open(s.id) }, tag = "subtask-${s.title}",
-                )
-            }
+            SubtaskList(d, facts.subtasks, open, boxes, change)
         }
     }
 
     FieldGroup("Organise", "task-organise") {
         FieldRow("Notebook") { NotebookDropDown(d.notebook, notebooks) { change(d.copy(notebook = it)) } }
-        FieldRow("Category and tags") { TagChips(d.tags, tagNames, typedTag, onTypedTag) { change(d.copy(tags = it)) } }
+        FieldRow("Category and tags") { TagChips(d.tags, tagNames, boxes.tag, { boxes.tag = it }) { change(d.copy(tags = it)) } }
         FieldRow("Private") { CheckLine("Private item", d.isPrivate, "private") { change(d.copy(isPrivate = it)) } }
     }
 }
@@ -283,3 +286,48 @@ private fun TaskPage(
 /** [date] (YYYYMMDD; 0: none) as a local date, or the clock's today. */
 private fun localDate(date: Int): LocalDate =
     if (date == 0) LocalDate.now() else runCatching { LocalDate.of(date / 10000, date / 100 % 100, date % 100) }.getOrElse { LocalDate.now() }
+
+/** What is typed in the Task tab's boxes but not yet added: Save adds it. */
+class TypedBoxes {
+    var tag by mutableStateOf("")
+    var subtask by mutableStateOf("")
+}
+
+/**
+ * The subtasks as a checklist: a tick (kept in the draft, written on Save;
+ * none for a repeating subtask) and the title, which opens it; then the
+ * subtasks added here, each with a remove mark; then the "Add subtask" box
+ * (Enter adds a row). Ticks and new rows are changes: Esc asks first, Cancel
+ * drops them.
+ */
+@Composable
+private fun SubtaskList(d: TaskDraft, subtasks: List<SubtaskRow>, open: (RecordId) -> Unit, boxes: TypedBoxes, change: (TaskDraft) -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp)) {
+        for (s in subtasks) {
+            val done = d.subtaskDone[s.id] ?: s.done
+            ChecklistRow(
+                s.title, "subtask-${s.title}", done,
+                onCheck = if (s.repeats) null else { on -> change(d.copy(subtaskDone = if (on == s.done) d.subtaskDone - s.id else d.subtaskDone + (s.id to on))) },
+                onOpen = { open(s.id) },
+            )
+        }
+        for ((i, title) in d.newSubtasks.withIndex()) {
+            ChecklistRow(title, "subtask-new-$i", false, onCheck = null, onOpen = null, onRemove = {
+                change(d.copy(newSubtasks = d.newSubtasks.filterIndexed { n, _ -> n != i }))
+            })
+        }
+        val add = {
+            val title = boxes.subtask.trim()
+            if (title.isNotEmpty()) change(d.copy(newSubtasks = d.newSubtasks + title))
+            boxes.subtask = ""
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
+            Label("+", TextRole.Detail, c.secondary, modifier = Modifier.width(checkBoxSize()))
+            TextBox(boxes.subtask, { boxes.subtask = it }, "subtask-add", Modifier.weight(1f), "Add subtask", onSubmit = add)
+            Label("Enter adds", TextRole.Small, c.secondary)
+        }
+    }
+    Label("Ticks and new subtasks are kept until Save; Cancel throws them away.", TextRole.Small, c.secondary, tag = "subtask-note")
+}

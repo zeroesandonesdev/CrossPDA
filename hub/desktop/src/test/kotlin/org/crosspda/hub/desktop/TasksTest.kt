@@ -9,6 +9,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsNotSelected
@@ -899,5 +900,187 @@ class TasksTest {
         tasks(model)
         openTask(model, "Order gravel")
         onNodeWithTag("priority").assertContentDescriptionEquals("Priority")
+    }
+
+    // --- 15.6: subtasks in the draft ---
+
+    /** A private parent in Orchard, tagged Fencing, with Buy posts (done) and Dig holes under it. */
+    private fun fenceWithSubtasks(): Triple<RecordId, RecordId, RecordId> {
+        val orchard = store.createNotebook("Orchard")!!
+        val fence = task("Mend the fence", category = "Fencing")
+        clock.now += 1000
+        assertTrue(store.saveItem(store.item(fence)!!.apply { notebook = orchard; isPrivate = true }))
+        val posts = task("Buy posts", done = true)
+        val holes = task("Dig holes")
+        assertTrue(store.addSubtask(fence, posts))
+        assertTrue(store.addSubtask(fence, holes))
+        return Triple(fence, posts, holes)
+    }
+
+    private fun ComposeUiTest.tickHolesAndAddPosts(model: AppModel) {
+        openTask(model, "Mend the fence")
+        onNodeWithTag("subtask-Dig holes-tick").performScrollTo().performClick()
+        onNodeWithTag("subtask-add").performScrollTo().performClick()
+        onNodeWithTag("subtask-add").performTextInput("Order posts")
+        onNodeWithTag("subtask-add").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        onNodeWithTag("subtask-new-0").assertTextEquals("Order posts")
+        onNodeWithTag("subtask-add").assertTextEquals("")
+    }
+
+    // Ticks and added subtasks wait for Save: Cancel drops them; Esc asks first and Discard drops them; Save writes them after the task.
+    @Test
+    fun subtaskTicksAndNewSubtasksAreSavedWithSave() = taskStyles { skin ->
+        val model = model()
+        val (fence, posts, holes) = fenceWithSubtasks()
+        tasks(model, skin = skin)
+        val count = store.log.slots.size
+        tickHolesAndAddPosts(model)
+        press(model, "task-window-cancel")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertEquals(count, store.log.slots.size)
+        assertFalse(store.item(holes)!!.done)
+        assertEquals(listOf(posts, holes), store.subtasks(fence))
+
+        tickHolesAndAddPosts(model)
+        onNodeWithTag("task-title").performKeyInput { pressKey(Key.Escape) }
+        settle(model)
+        onNodeWithTag("task-window-ask-save").assertIsDisplayed()
+        press(model, "task-window-ask-discard")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertEquals(count, store.log.slots.size)
+
+        tickHolesAndAddPosts(model)
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertTrue(store.item(holes)!!.done)
+        val subs = store.subtasks(fence)
+        assertEquals(3, subs.size)
+        assertEquals(listOf(posts, holes), subs.take(2))
+        val made = store.item(subs.last())!!
+        assertEquals("Order posts", made.title)
+        assertEquals(store.item(fence)!!.notebook, made.notebook)
+        assertTrue(made.isPrivate)
+        assertEquals(listOf("Fencing"), tagNames(made.id))
+        // The parent's details pane.
+        press(model, "row-Mend the fence")
+        onNodeWithText("2 of 3 done").assertExists()
+    }
+
+    // A repeating subtask has no tick box; the parent row keeps Remove from parent and Undo.
+    @Test
+    fun aRepeatingSubtaskHasNoTickBox() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val (fence, _, _) = fenceWithSubtasks()
+        assertTrue(store.addSubtask(fence, task("Oil the hinges", due = 20270105, rule = "FREQ=WEEKLY")))
+        tasks(model)
+        openTask(model, "Mend the fence")
+        onNodeWithTag("subtask-Oil the hinges").assertExists()
+        onNodeWithTag("subtask-Oil the hinges-tick").assertDoesNotExist()
+        onNodeWithTag("subtask-Dig holes-tick").assertExists()
+        press(model, "task-window-cancel")
+        openTask(model, "Dig holes")
+        press(model, "parent-remove")
+        onNodeWithTag("parent-removed").assertIsDisplayed()
+        press(model, "parent-keep")
+        onNodeWithTag("parent-remove").assertIsDisplayed()
+    }
+
+    // A sync changing a subtask's title while the window is open: Save writes the tick and keeps the synced title.
+    @Test
+    fun aSyncedSubtaskTitleIsKept() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val (_, _, holes) = fenceWithSubtasks()
+        tasks(model)
+        openTask(model, "Mend the fence")
+        onNodeWithTag("subtask-Dig holes-tick").performScrollTo().performClick()
+        settle(model)
+        clock.now += 1000
+        assertTrue(store.saveItem(store.item(holes)!!.apply { title = "Dig four holes" }))
+        model.reload()
+        settle(model)
+        // The window keeps the rows it opened with; Save writes only the tick, never the title.
+        press(model, "task-window-ok")
+        val after = store.item(holes)!!
+        assertEquals("Dig four holes", after.title)
+        assertTrue(after.done)
+    }
+
+    // Text left in the Add subtask box is added by Save.
+    @Test
+    fun aTypedSubtaskIsAddedBySave() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val (fence, _, _) = fenceWithSubtasks()
+        tasks(model)
+        openTask(model, "Mend the fence")
+        onNodeWithTag("subtask-add").performScrollTo().performClick()
+        onNodeWithTag("subtask-add").performTextInput("Stain it")
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertEquals("Stain it", store.item(store.subtasks(fence).last())!!.title)
+    }
+
+    // A subtask ticked in the window but deleted on another copy meanwhile is left alone and said; the rest of the Save goes on.
+    @Test
+    fun aTickedSubtaskDeletedElsewhereIsLeftAlone() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val (fence, posts, holes) = fenceWithSubtasks()
+        tasks(model)
+        openTask(model, "Mend the fence")
+        onNodeWithTag("subtask-Dig holes-tick").performScrollTo().performClick()
+        onNodeWithTag("subtask-Buy posts-tick").performScrollTo().performClick() // unticked
+        settle(model)
+        assertTrue(store.trashItem(holes))
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        // Said, without stopping the rest (15.6 review).
+        assertEquals("1 subtask tick not saved: it was changed on another copy", model.editError)
+        assertFalse(store.item(posts)!!.done)
+        assertEquals(listOf(posts), store.subtasks(fence).filter { store.item(it)!!.trashedAt == null })
+    }
+
+    // 15.6 review: ticking the last open subtask while adding one in the same Save offers nothing (the new one is still open).
+    @Test
+    fun tickingTheLastOpenSubtaskWhileAddingOneOffersNothing() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val (fence, _, holes) = fenceWithSubtasks()
+        tasks(model)
+        tickHolesAndAddPosts(model)
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertTrue(store.item(holes)!!.done)
+        assertEquals(3, store.subtasks(fence).size)
+        assertNull(model.parentOffer)
+        onNodeWithTag("parent-offer").assertDoesNotExist()
+        // Without a new one, the last tick still offers the parent, as the done box does.
+        openTask(model, "Order posts")
+        press(model, "task-done")
+        press(model, "task-window-ok")
+        assertEquals("Mend the fence", model.parentOffer?.title)
+    }
+
+    // 15.6 review: text typed in Add subtask or + Tag counts as a change: Esc asks first, and Discard drops it.
+    @Test
+    fun typedBoxTextMakesEscAsk() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val (fence, posts, holes) = fenceWithSubtasks()
+        tasks(model)
+        for (box in listOf("subtask-add", "tag-input")) {
+            openTask(model, "Mend the fence")
+            onNodeWithTag(box).performScrollTo().performClick()
+            onNodeWithTag(box).performTextInput("Stain")
+            onNodeWithTag("task-title").performKeyInput { pressKey(Key.Escape) }
+            settle(model)
+            onNodeWithTag("task-window-ask-save").assertIsDisplayed()
+            press(model, "task-window-ask-discard")
+            onNodeWithTag("task-window").assertDoesNotExist()
+        }
+        assertEquals(listOf(posts, holes), store.subtasks(fence))
+        assertEquals(listOf("Fencing"), tagNames(fence))
+        // Nothing typed: Esc closes at once.
+        openTask(model, "Mend the fence")
+        onNodeWithTag("task-title").performKeyInput { pressKey(Key.Escape) }
+        settle(model)
+        onNodeWithTag("task-window").assertDoesNotExist()
     }
 }

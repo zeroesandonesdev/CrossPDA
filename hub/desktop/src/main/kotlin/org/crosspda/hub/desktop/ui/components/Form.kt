@@ -25,6 +25,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -268,6 +271,46 @@ fun Chip(
             }
         }
     }
+}
+
+/**
+ * One line of a checklist (a task's subtasks), its title tagged [tag]: a
+ * tick box ("[tag]-tick") when [onCheck] is given, else a gap as wide; the
+ * title in the link colour when [onOpen] opens it, in the secondary colour
+ * and struck through when [checked]; a remove mark ("[tag]-remove") when
+ * [onRemove] is given.
+ */
+@Composable
+fun ChecklistRow(
+    title: String, tag: String, checked: Boolean, onCheck: ((Boolean) -> Unit)?, onOpen: (() -> Unit)?, onRemove: (() -> Unit)? = null,
+) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 28.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
+    ) {
+        if (onCheck != null) CheckBox(checked, "$tag-tick", onCheck) else Spacer(Modifier.width(checkBoxSize()))
+        val color = when {
+            checked -> c.secondary
+            onOpen != null -> c.link
+            else -> c.text
+        }
+        val style = skin.style(TextRole.Detail, color).let { if (checked) it.copy(textDecoration = TextDecoration.LineThrough) else it }
+        BasicText(
+            title, Modifier.weight(1f).then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).testTag(tag),
+            style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        if (onRemove != null) RemoveMark(title, "$tag-remove", onClick = onRemove)
+    }
+}
+
+/** A [CheckBox]'s width in this skin: what a [ChecklistRow] with no tick box leaves for it, and what lines a row up with the titles. */
+@Composable
+fun checkBoxSize(): Dp {
+    val skin = LocalSkin.current
+    return skin.metrics.iconSizeDp * (if (skin.fluent) 1.25f else 0.8f)
 }
 
 /**

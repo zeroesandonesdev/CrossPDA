@@ -285,6 +285,10 @@ data class TaskDraft(
     val notebook: RecordId = RecordId.ZERO,
     /** Remove from parent: OK makes the subtask a top-level task. */
     val leaveParent: Boolean = false,
+    /** Subtasks ticked or unticked in the window (id to done; only those changed): Save writes them after the task. */
+    val subtaskDone: Map<RecordId, Boolean> = emptyMap(),
+    /** Titles of subtasks added in the window: Save makes them last under the task, after it and its ticks. */
+    val newSubtasks: List<String> = emptyList(),
 )
 
 fun taskDraftOf(task: Item, tags: List<String>, links: List<RecordId>, notebook: RecordId = RecordId.ZERO): TaskDraft {

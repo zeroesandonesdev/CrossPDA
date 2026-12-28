@@ -67,7 +67,11 @@ data class NotebookRow(
 )
 
 /** A subtask line in the task editor. */
-data class SubtaskRow(val id: RecordId, val title: String, val done: Boolean)
+data class SubtaskRow(
+    val id: RecordId, val title: String, val done: Boolean,
+    /** A repeating subtask: its dates are ticked in its own window, so the task window shows no tick box. */
+    val repeats: Boolean = false,
+)
 
 /** A tag on the selected item. */
 data class TagRow(val id: RecordId, val name: String)
@@ -1749,7 +1753,8 @@ class AppModel(
      * against [base] is written as the single edits write it, in order: the
      * date due ticked or skipped first (only if it is still the date the
      * window showed), then done, repeat, due date, priority, and private,
-     * tags and links. Picking a repeat again counts it again from today.
+     * tags and links, then the subtasks added and the subtasks ticked.
+     * Picking a repeat again counts it again from today.
      */
     fun saveTask(at: ItemWindowAt, base: TaskDraft, d: TaskDraft, openAfter: RecordId? = null, linkAfter: LinkRequest? = null) {
         if (at.isNew) return saveNewTask(at, d, openAfter, linkAfter)
@@ -1777,8 +1782,30 @@ class AppModel(
         // Remove from parent; already a top-level task counts as done.
         if (d.leaveParent && !base.leaveParent) steps += { st -> st.removeFromParent(id) || st.parentOf(id).isZero }
         steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links, base.notebook, d.notebook)
+        // Then the subtasks (15.6): the new ones first, taking the task's notebook, privacy and tags as just saved, then the
+        // ticks, so ticking the last open one while adding another doesn't offer to mark the task done.
+        for (title in d.newSubtasks) {
+            steps += { st ->
+                if (!newSubtaskIn(st, id, title)) {
+                    val rest = if (d.subtaskDone.isNotEmpty()) " (nor its subtask ticks)" else ""
+                    throw Made("Task saved, but not its subtask \"${title.trim()}\"$rest: ${storeWhy(st)}")
+                }
+                true
+            }
+        }
+        var skipped = 0
+        for ((sub, done) in d.subtaskDone) {
+            steps += { st ->
+                if (!subtaskDoneIn(st, id, sub, done)) skipped++
+                true
+            }
+        }
         saveWindow(
             at, text.takeIf { textChanged }, steps, openAfter, linkAfter = linkAfter,
+            // Ticks left alone because the subtask changed on another copy: said, without stopping anything.
+            onSaved = {
+                if (skipped > 0) notice("$skipped subtask tick${if (skipped == 1) "" else "s"} not saved: ${if (skipped == 1) "it was" else "they were"} changed on another copy")
+            },
             check = { st ->
                 val item = checkItemSave(st, at, deleted = fieldsChanged) ?: return@saveWindow
                 // Done and Skip were picked for the repeat the window showed.
@@ -1827,10 +1854,45 @@ class AppModel(
                 for (other in d.links) {
                     if (!notHidden(st, other) || !st.attach(t.id, other)) throw Made("Task \"$name\" made, but not linked: ${storeWhy(st)}")
                 }
+                // Its new subtasks last: they need its id.
+                for (title in d.newSubtasks) {
+                    if (!newSubtaskIn(st, t.id, title)) throw Made("Task \"$name\" made, but not its subtask \"${title.trim()}\": ${storeWhy(st)}")
+                }
                 true
             }
         }
         saveWindow(at, null, listOf(step), openAfter, linkAfter = linkAfter, itemId = { made })
+    }
+
+    /**
+     * A tick from the task window on [sub], a subtask of [parent]: written as
+     * the done box writes it (a refused write throws, stopping the save). A
+     * subtask deleted, moved to another parent, hidden as private or made
+     * repeating on another copy meanwhile is left alone: false, so the
+     * window can say so.
+     */
+    private fun subtaskDoneIn(st: PimStore, parent: RecordId, sub: RecordId, done: Boolean): Boolean {
+        val item = st.item(sub) ?: return false
+        if (item.trashedAt != null || st.hiddenPrivate(item) || st.parentOf(sub) != parent || repeating(item)) return false
+        if (!doneIn(st, sub, done, null)) throw Refused(storeWhy(st))
+        return true
+    }
+
+    /**
+     * A subtask added in the task window: a task titled [title], made last
+     * under [parent] in its notebook, private if it is and with its tags, as
+     * [newSubtask] makes one but without opening its window. False when it
+     * can't be made; made but not put under the parent or not tagged: [Made].
+     */
+    private fun newSubtaskIn(st: PimStore, parent: RecordId, title: String): Boolean {
+        val p = st.item(parent) ?: return false
+        val child = Item(title = title.trim(), roles = Role.TASK, notebook = st.notebookOf(p), isPrivate = p.isPrivate)
+        if (!st.createItem(child)) return false
+        val name = displayTitle(child)
+        if (!st.addSubtask(parent, child.id)) throw Made("Subtask \"$name\" made, but not under its task: ${storeWhy(st)}")
+        val missed = st.tagsOf(parent).mapNotNull { st.tag(it)?.name }.filterNot { st.tagItem(child.id, it) }
+        if (missed.isNotEmpty()) throw Made("Subtask \"$name\" made, but not tagged ${missed.joinToString(", ")}: ${storeWhy(st)}")
+        return true
     }
 
     /** Ticks ([completed]) or skips a repeating task's [date], if it is still the one due (else nothing to do). */
@@ -2203,7 +2265,7 @@ class AppModel(
         val task = kind == WindowKind.Task
         return ItemWindowAt(
             kind, item, occurrence, tags, linkedItems(store, item.id), store.notebookOf(item), store.privateItem(item), ++windowSeq,
-            subtasks = if (!task) emptyList() else store.subtasks(item.id).mapNotNull { store.item(it) }.map { SubtaskRow(it.id, displayTitle(it), it.done) },
+            subtasks = if (!task) emptyList() else store.subtasks(item.id).mapNotNull { store.item(it) }.map { SubtaskRow(it.id, displayTitle(it), it.done, repeating(it)) },
             parent = if (!task) null else store.item(store.parentOf(item.id))?.takeIf { !store.hiddenPrivate(it) }?.let { Row(it.id, displayTitle(it), "") },
             due = if (task) store.taskDue(item.id, today()) else PimStore.TaskDue(),
             repeats = task && repeating(item),
@@ -2275,7 +2337,7 @@ class AppModel(
             s, nb, notebookTree(), store.defaultNotebook(), list, item, nbId,
             store.notebook(nbId)?.name.orEmpty(),
             item?.takeIf { it.has(Role.TASK) }?.let { i ->
-                store.subtasks(i.id).mapNotNull { store.item(it) }.map { SubtaskRow(it.id, displayTitle(it), it.done) }
+                store.subtasks(i.id).mapNotNull { store.item(it) }.map { SubtaskRow(it.id, displayTitle(it), it.done, repeating(it)) }
             }.orEmpty(),
             parent?.let { Row(it.id, displayTitle(it), "") },
             due.next,
