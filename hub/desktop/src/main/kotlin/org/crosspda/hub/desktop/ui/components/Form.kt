@@ -284,11 +284,13 @@ fun Chip(
  * tick box ("[tag]-tick") when [onCheck] is given, else a gap as wide; the
  * title in the link colour when [onOpen] opens it, in the secondary colour
  * and struck through when [checked]; a remove mark ("[tag]-remove") when
- * [onRemove] is given.
+ * [onRemove] is given. With [shownTick] and no [onCheck] the tick box only
+ * shows the state (a details pane's read-only checklist).
  */
 @Composable
 fun ChecklistRow(
     title: String, tag: String, checked: Boolean, onCheck: ((Boolean) -> Unit)?, onOpen: (() -> Unit)?, onRemove: (() -> Unit)? = null,
+    shownTick: Boolean = false,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -297,7 +299,7 @@ fun ChecklistRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
     ) {
-        if (onCheck != null) CheckBox(checked, "$tag-tick", onCheck) else Spacer(Modifier.width(checkBoxSize()))
+        if (onCheck != null || shownTick) CheckBox(checked, "$tag-tick", onCheck) else Spacer(Modifier.width(checkBoxSize()))
         val color = when {
             checked -> c.secondary
             onOpen != null -> c.link

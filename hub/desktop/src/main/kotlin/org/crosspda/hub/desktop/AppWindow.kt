@@ -288,8 +288,8 @@ fun HubApp(
                     }
                     Panels.TASKS -> TasksScreen(model, actions, filters) { overlay = Overlay.Category(it) }
                     Panels.CONTACTS -> ContactsScreen(model, filters)
-                    Panels.TASK_DETAILS -> TaskDetailsPane(paneData(model, Role.TASK), { model.openItem(it) }, actions::toggleDetails)
-                    Panels.CONTACT_DETAILS -> ContactDetailsPane(paneData(model, Role.CONTACT), { model.openItem(it) }, actions::toggleDetails)
+                    Panels.TASK_DETAILS -> TaskDetailsPane(paneData(model, Role.TASK), { model.openItem(it) }, actions::toggleDetails, actions::openSelected)
+                    Panels.CONTACT_DETAILS -> ContactDetailsPane(paneData(model, Role.CONTACT), { model.openItem(it) }, actions::toggleDetails, actions::openSelected)
                 }
                 }
             }
@@ -565,6 +565,7 @@ private fun paneData(model: AppModel, role: Int): PaneData {
         item, if (item != null) model.selectedTags else emptyList(), if (item != null) model.linked else emptyList(),
         parent = model.parentTask.takeIf { item != null }, subtasks = if (item != null) model.subtasks else emptyList(),
         nextDue = model.nextDue, missedDue = model.missedDue, repeats = item != null && model.selectedRepeats,
+        notebook = if (item != null) model.selectedNotebook else "",
     )
 }
 

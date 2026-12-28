@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.withKeyDown
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
@@ -862,5 +864,51 @@ class ContactsTest {
             if (r < 4.5) problems += "${skin.name}: Primary and the dates hint are ${"%.2f".format(r)}:1"
         }
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    // 15.10 (mock-up view j): the contact's details pane in groups, with Edit... next to Hide details.
+    @Test
+    fun theDetailsPaneReadsTheContactAndEditOpensItsDialog() = contactStyles { skin ->
+        val model = model()
+        val priya = manyWays()
+        assertTrue(store.tagItem(priya, "Football"))
+        contacts(model, skin)
+        if (model.selected?.has(Role.CONTACT) != true) {
+            onNodeWithTag("contact-details-title").assertTextEquals("No contact picked")
+            onNodeWithTag("contact-details-edit").assertIsNotEnabled()
+        }
+        press(model, "row-Priya Shah")
+        onNodeWithTag("contact-details-title").assertTextEquals("Priya Shah")
+        onNodeWithTag("contact-details-type").assertTextEquals("Contact \u00B7 Club secretary, Riverside Juniors FC")
+        onNodeWithTag("contact-details-phones").assertExists()
+        onNodeWithTag("contact-details-organise").assertExists()
+        onNodeWithTag("contact-details-tag-Football").assertExists()
+        model.syncRunning = true
+        settle(model)
+        onNodeWithTag("contact-details-edit").assertIsEnabled()
+        model.syncRunning = false
+        settle(model)
+        press(model, "contact-details-edit")
+        onNodeWithTag("contact-window").assertIsDisplayed()
+        assertEquals(priya, model.itemWindow?.item?.id)
+        model.closeWindow()
+        settle(model)
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
+        settle(model)
+        onNodeWithTag("contact-details").assertDoesNotExist()
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
+        settle(model)
+        onNodeWithTag("contact-details").assertIsDisplayed()
+    }
+
+    // 15.10: with no contact picked, the pane's Edit... is greyed.
+    @Test
+    fun withNoContactPickedEditIsGreyed() = contactStyles { skin ->
+        val model = model()
+        contacts(model, skin)
+        model.select(null)
+        settle(model)
+        onNodeWithTag("contact-details-title").assertTextEquals("No contact picked")
+        onNodeWithTag("contact-details-edit").assertIsNotEnabled()
     }
 }

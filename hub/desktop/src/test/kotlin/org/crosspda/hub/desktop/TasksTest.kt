@@ -24,6 +24,10 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -1082,5 +1086,76 @@ class TasksTest {
         onNodeWithTag("task-title").performKeyInput { pressKey(Key.Escape) }
         settle(model)
         onNodeWithTag("task-window").assertDoesNotExist()
+    }
+
+    // 15.10 (mock-up view j): the details pane in the dialog's groups, with Edit... next to Hide details.
+    @Test
+    fun theDetailsPaneReadsTheTaskAndEditOpensItsDialog() = taskStyles { skin ->
+        val model = model()
+        val fence = task("Fix fence", due = 20270112, category = "Home")
+        assertTrue(store.addSubtask(fence, task("Buy posts")))
+        assertTrue(store.addSubtask(fence, task("Dig holes", done = true)))
+        tasks(model, skin = skin)
+        // Nothing picked: the pane says so and Edit... is greyed.
+        assertNull(model.selected)
+        onNodeWithTag("task-details-title").assertTextEquals("No task picked")
+        onNodeWithTag("task-details-edit").assertIsNotEnabled()
+        press(model, "row-Fix fence")
+        onNodeWithTag("task-details-type").assertTextEquals("Task \u00B7 Home")
+        for (g in listOf("status", "when", "subtasks", "organise")) onNodeWithTag("task-details-$g").assertExists()
+        onNodeWithTag("task-details-tag-Home").assertExists()
+        onNodeWithTag("task-details-subtasks-done").assertTextEquals("1 of 2 done")
+        // The checklist is read only: a click on a tick changes nothing.
+        // A disabled checkbox to screen readers, its state readable.
+        onNodeWithTag("task-details-subtask-Buy posts-tick").assertIsOff().assertIsNotEnabled()
+        onNodeWithTag("task-details-subtask-Dig holes-tick").assertIsOn().assertIsNotEnabled()
+        onNodeWithTag("task-details-subtask-Buy posts-tick").performClick()
+        settle(model)
+        assertFalse(store.item(id("Buy posts"))!!.done)
+        // Edit... opens the picked row's dialog, during a sync too (the dialog opens then, as with a double click).
+        model.syncRunning = true
+        settle(model)
+        onNodeWithTag("task-details-edit").assertIsEnabled()
+        model.syncRunning = false
+        settle(model)
+        press(model, "task-details-edit")
+        onNodeWithTag("task-window").assertIsDisplayed()
+        assertEquals(fence, model.itemWindow?.item?.id)
+        model.closeWindow()
+        settle(model)
+        // A subtask's line opens it: picked, in its own dialog, which takes the keys while open.
+        press(model, "task-details-subtask-Buy posts")
+        assertEquals(id("Buy posts"), model.selected?.id)
+        assertEquals(id("Buy posts"), model.itemWindow?.item?.id)
+        model.closeWindow()
+        settle(model)
+        onNodeWithTag("task-window").assertDoesNotExist()
+        // Ctrl+D hides the pane and brings it back.
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
+        settle(model)
+        onNodeWithTag("task-details").assertDoesNotExist()
+        onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
+        settle(model)
+        onNodeWithTag("task-details").assertIsDisplayed()
+    }
+
+    // 15.10: the details panes' text on their sidebar fill reads at 4.5:1.
+    @Test
+    fun theDetailsPanesTextHasEnoughContrast() {
+        val problems = mutableListOf<String>()
+        for (skin in listOf(LightSkin, org.crosspda.hub.desktop.ui.skin.DarkSkin, NativeLightSkin, org.crosspda.hub.desktop.ui.skin.NativeDarkSkin)) {
+            val c = skin.colors
+            val pane = c.sidebar.compositeOver(c.background)
+            val pairs = mapOf(
+                "labels, type line, note, dates" to contrastRatio(c.secondary, pane),
+                "values and group titles" to contrastRatio(c.text, pane),
+                "linked items and subtasks" to contrastRatio(c.link, pane),
+            )
+            // A read-only subtask's tick (a mark, 3:1): the background colour on the secondary fill.
+            val tick = contrastRatio(c.background, c.secondary)
+            if (tick < 3.0) problems += "${skin.name}: read-only tick is ${"%.2f".format(tick)}:1"
+            for ((what, r) in pairs) if (r < 4.5) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1"
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 }

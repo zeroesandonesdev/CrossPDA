@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,9 +42,18 @@ import org.crosspda.hub.desktop.ui.skin.TextRole
 /** Default width of a details pane. */
 const val DETAILS_WIDTH = 260f
 
-/** A details pane tagged [tag]: a title, the content, and Hide details at the foot. */
+/**
+ * A details pane tagged [tag]: a title and, under it, [typeLine] (what the
+ * item is), the content (scrolling), and at the foot Edit... ("[tag]-edit",
+ * the accent button, greyed unless [editEnabled]) when [onEdit] is given,
+ * and Hide details.
+ */
 @Composable
-fun DetailsPane(title: String, tag: String, onHide: () -> Unit, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun DetailsPane(
+    title: String, tag: String, onHide: () -> Unit, modifier: Modifier = Modifier,
+    typeLine: String? = null, onEdit: (() -> Unit)? = null, editEnabled: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val skin = LocalSkin.current
     val c = skin.colors
     Column(
@@ -51,9 +61,33 @@ fun DetailsPane(title: String, tag: String, onHide: () -> Unit, modifier: Modifi
             .padding(skin.metrics.lDp).testTag(tag),
         verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
     ) {
-        Label(title, TextRole.Heading, tag = "$tag-title")
-        ScrollPane(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) { content() }
-        ActionLink("Hide details", "$tag-hide", onHide)
+        Column {
+            Label(title, TextRole.Heading, tag = "$tag-title")
+            if (typeLine != null) Label(typeLine, TextRole.Small, c.secondary, tag = "$tag-type")
+        }
+        ScrollPane(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) { content() }
+        Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
+            if (onEdit != null) ActionLink("Edit\u2026", "$tag-edit", onEdit, enabled = editEnabled, primary = true)
+            ActionLink("Hide details", "$tag-hide", onHide)
+        }
+    }
+}
+
+/**
+ * One group of a details pane (tagged [tag]), as the dialog's groups: a
+ * line above, its [title] in bold, then its lines.
+ */
+@Composable
+fun PaneGroup(title: String, tag: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    Column(
+        Modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp),
+    ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+        Label(title, TextRole.Small, c.text, bold = true, modifier = Modifier.padding(top = skin.metrics.xsDp))
+        content()
     }
 }
 

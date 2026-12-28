@@ -26,6 +26,13 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.ui.skin.IconId
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
@@ -97,11 +104,34 @@ fun TimelineRow(
     }
 }
 
-/** A square checkbox, tagged [tag]. */
+/**
+ * A square checkbox, tagged [tag]. With no [onChange] it only shows the
+ * state (a details pane's subtasks): a disabled checkbox to screen readers,
+ * drawn greyed, its tick in the background colour on the secondary one so
+ * it stays readable (well over 3:1).
+ */
 @Composable
-fun CheckBox(checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+fun CheckBox(checked: Boolean, tag: String, onChange: ((Boolean) -> Unit)?) {
     val skin = LocalSkin.current
     val c = skin.colors
+    if (onChange == null) {
+        val size = skin.metrics.iconSizeDp * (if (skin.fluent) 1.25f else 0.8f)
+        val shape = RoundedCornerShape(if (skin.fluent) skin.metrics.cornerSmallDp else skin.metrics.cornerSmallDp / 2)
+        Box(
+            Modifier.size(size).clip(shape).background(if (checked) c.secondary else Color.Transparent)
+                .then(if (checked) Modifier else Modifier.border(1.dp, c.faint, shape))
+                .semantics {
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState(checked)
+                    disabled()
+                }
+                .testTag(tag),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (checked) Label("\u2713", TextRole.Caption, c.background, bold = true)
+        }
+        return
+    }
     if (skin.fluent) {
         val source = remember { MutableInteractionSource() }
         FluentCheckMark(checked, enabled = true, source, Modifier.clickable(source, indication = null) { onChange(!checked) }.testTag(tag))
