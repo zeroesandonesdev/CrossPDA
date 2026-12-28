@@ -712,6 +712,41 @@ private class FrameActions(
         clipboard.getText()?.text?.takeIf { it.isNotBlank() }?.let { model.pasteTasks(it) }
     }
 
+    /** Cut works where Delete does (design D19). */
+    val canCut: Boolean get() = hasSelection && model.editable
+
+    /** Delete would refuse the selection (and say why): a repeating or birthday line on the Agenda, a repeating event. */
+    private val deleteRefused: Boolean get() = when (section) {
+        Section.Agenda -> picked?.let { it.seriesEvent || it.repeating || it.kind == AgendaEntry.Kind.Birthday || it.kind == AgendaEntry.Kind.Anniversary } ?: true
+        Section.Tasks, Section.Contacts -> false
+        else -> model.selected?.let { it.has(Role.EVENT) && it.repeatRule.isNotEmpty() } ?: true
+    }
+
+    /**
+     * Cut: Copy, then Delete with its rules, so the items go to the Trash and
+     * can be restored. Where Delete refuses, nothing is copied and Delete's
+     * reason shows.
+     */
+    fun cut() {
+        if (!canCut) return
+        if (!deleteRefused) copy()
+        delete()
+    }
+
+    /** Paste makes tasks (Tasks) or a note (Notes); greyed elsewhere and while a sync runs. */
+    val canPaste: Boolean get() = model.editable && (section == Section.Tasks || section == Section.Notes)
+
+    val pasteReason: String get() = if (!model.editable) "Sync running" else "Paste makes tasks or notes"
+
+    fun paste() {
+        if (!canPaste) return
+        when (section) {
+            Section.Tasks -> pasteTasks()
+            Section.Notes -> clipboard.getText()?.text?.takeIf { it.isNotBlank() }?.let { model.pasteNote(it) }
+            else -> {}
+        }
+    }
+
     /** Puts [text] on the clipboard; private text is taken off it when private items are hidden. */
     private fun copyText(text: String, private: Boolean) {
         clipboard.setText(AnnotatedString(text))
@@ -805,6 +840,8 @@ private class FrameActions(
             e.isAltPressed && e.key == Key.DirectionRight -> step(1)
             hosted && hasSelection && e.key == Key.Delete -> delete()
             hosted && hasSelection && ctrl && e.key == Key.C -> copy()
+            hosted && canCut && ctrl && e.key == Key.X -> cut()
+            hosted && canPaste && ctrl && e.key == Key.V -> paste()
             hosted && model.selected != null && (e.key == Key.Enter || e.key == Key.NumPadEnter || (ctrl && e.key == Key.E)) -> openSelected()
             else -> return false
         }
@@ -831,9 +868,9 @@ private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: 
         Menu(
             "edit", "Edit",
             listOf(
-                MenuEntry("cut", "Cut", enabled = false, reason = "$inText: Ctrl+X"),
+                MenuEntry("cut", "Cut", "Ctrl+X", enabled = a.canCut, reason = if (model.editable) "Nothing picked" else "Sync running", action = a::cut),
                 MenuEntry("copy", "Copy", "Ctrl+C", enabled = a.hasSelection, reason = "Nothing picked", action = a::copy),
-                MenuEntry("paste", "Paste", enabled = false, reason = "$inText: Ctrl+V"),
+                MenuEntry("paste", "Paste", "Ctrl+V", enabled = a.canPaste, reason = a.pasteReason, action = a::paste),
                 MenuEntry("delete", "Delete", "Del", enabled = a.hasSelection && model.editable, reason = "Nothing picked", action = a::delete),
                 MenuEntry("select-all", "Select all", enabled = false, reason = "$inText: Ctrl+A", separatorBefore = true),
                 MenuEntry("find", "Find\u2026", "Ctrl+F", enabled = false, reason = "Not available yet"),
@@ -892,7 +929,12 @@ private fun Toolbar(model: AppModel, a: FrameActions) {
         ToolButton(IconId.New, "New", "tool-new", a.canNew, onClick = a::newItem)
         ToolButton(IconId.Delete, "Delete", "tool-delete", a.hasSelection && model.editable, onClick = a::delete)
         ToolSeparator()
+        ToolButton(IconId.Cut, "Cut", "tool-cut", a.canCut, reason = if (model.editable) "Nothing picked" else "Sync running", onClick = a::cut)
         ToolButton(IconId.Copy, "Copy", "tool-copy", a.hasSelection, onClick = a::copy)
+        ToolButton(IconId.Paste, "Paste", "tool-paste", a.canPaste, reason = a.pasteReason, onClick = a::paste)
+        ToolSeparator()
+        // Greyed until Find works (redesign 16.12).
+        ToolButton(IconId.Find, "Find", "tool-find", false, reason = "Not available yet", onClick = a::find)
         ToolSeparator()
         // No PIN: private items always show, so there is nothing to hide.
         ToolButton(

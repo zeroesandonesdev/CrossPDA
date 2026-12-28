@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.store.Item
 import org.crosspda.hub.desktop.ui.components.DIALOG_WIDTH
 import org.crosspda.hub.desktop.ui.components.SMALL_DIALOG_WIDTH
 import androidx.compose.ui.test.isRoot
@@ -450,7 +451,7 @@ class FrameTest {
         menu(model, "file", "exit")
         assertTrue(exited)
 
-        // Edit: Copy and Delete act on the selection; the text-box ones say where they work.
+        // Edit: Cut, Copy, Paste and Delete act on items (16.11); Select all is the text box's own.
         open(model, Section.Notes, "Fence posts")
         menu(model, "edit", "copy")
         assertEquals("Fence posts", copied)
@@ -459,9 +460,17 @@ class FrameTest {
         assertNull(store.itemsWithRole(Role.NOTE).firstOrNull { it == fence })
         onNodeWithTag("menu-edit").performClick()
         waitForIdle()
-        for (off in listOf("cut", "paste", "select-all", "find")) onNodeWithTag("menu-edit-$off").assertIsNotEnabled()
+        for (off in listOf("cut", "select-all", "find")) onNodeWithTag("menu-edit-$off").assertIsNotEnabled()
         onNodeWithTag("menu-edit").performClick() // closes it
         settle(model)
+        copied = "Pasted note\nIts body"
+        menu(model, "edit", "paste")
+        assertEquals("Pasted note", model.selected?.title)
+        val pasted = model.selected!!.id
+        assertEquals("Its body", store.item(pasted)!!.body)
+        menu(model, "edit", "cut")
+        assertEquals("Pasted note", copied)
+        assertNotNull(store.item(pasted)!!.trashedAt)
 
         // View
         menu(model, "view", "day")
@@ -975,6 +984,139 @@ class FrameTest {
         onNodeWithTag("restore-dialog").performKeyInput { pressKey(Key.Escape) }
         waitUntil(timeoutMillis = 5_000) { focusedTag() == "restore" }
         onNodeWithTag("restore-dialog").assertDoesNotExist()
+    }
+
+    // 16.11: the toolbar's order, New, Delete | Cut, Copy, Paste | Find | Private | Today; Find greyed until 16.12.
+    @Test
+    fun theToolbarHasCutPasteAndFindInOrder() = frameStyles { skin ->
+        val model = model()
+        setContent { CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubTheme(skin = skin) { HubApp(model) {} } } }
+        settle(model)
+        val order = listOf("tool-new", "tool-delete", "tool-cut", "tool-copy", "tool-paste", "tool-find", "private-toggle", "tool-today")
+        val lefts = order.map { onNodeWithTag(it).getBoundsInRoot().left }
+        assertEquals(lefts.sorted(), lefts, "toolbar order")
+        val top = onNodeWithTag("tool-new").getBoundsInRoot().top
+        for (t in order) assertEquals(top, onNodeWithTag(t).getBoundsInRoot().top, t)
+        onNodeWithTag("tool-find").assertIsNotEnabled()
+        val check = controlProblems("toolbar")
+        assertTrue(check.visited >= 9 && check.problems.isEmpty(), check.problems.joinToString())
+        // Paste works on Tasks and Notes only.
+        onNodeWithTag("tool-paste").assertIsEnabled() // Notes
+        for (section in listOf(Section.Agenda, Section.Calendar, Section.Contacts, Section.Sync)) {
+            model.show(section)
+            settle(model)
+            onNodeWithTag("tool-paste").assertIsNotEnabled()
+        }
+        model.show(Section.Contacts)
+        settle(model)
+        onNodeWithTag("menu-edit").performClick()
+        waitForIdle()
+        onNodeWithTag("menu-edit-paste").assertIsNotEnabled()
+        onNodeWithTag("menu-edit").performClick()
+        settle(model)
+        // While a sync runs, Cut and Paste wait with the other edits (greyed, as New and Delete).
+        model.show(Section.Notes)
+        settle(model)
+        onNodeWithTag("tool-paste").assertIsEnabled()
+        model.syncRunning = true
+        settle(model)
+        onNodeWithTag("tool-paste").assertIsNotEnabled()
+        onNodeWithTag("tool-cut").assertIsNotEnabled()
+        model.syncRunning = false
+        settle(model)
+        onNodeWithTag("tool-paste").assertIsEnabled()
+    }
+
+    // 16.11: Cut copies the selected items' text, then moves them to the Trash as Delete does; Paste makes tasks
+    // or a note; Ctrl+X and Ctrl+V do the same on a list but stay the text box's own while typing.
+    @Test
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    fun cutAndPasteActOnItems() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        // The clipboard text boxes paste from (the items' one is [clipboard]); both read [copied].
+        val textClipboard = object : androidx.compose.ui.platform.Clipboard {
+            override suspend fun getClipEntry() = androidx.compose.ui.platform.ClipEntry(java.awt.datatransfer.StringSelection(copied ?: ""))
+            override suspend fun setClipEntry(clipEntry: androidx.compose.ui.platform.ClipEntry?) {}
+            override val nativeClipboard: androidx.compose.ui.platform.NativeClipboard get() = error("no system clipboard in tests")
+        }
+        setContent {
+            CompositionLocalProvider(LocalClipboardManager provides clipboard, androidx.compose.ui.platform.LocalClipboard provides textClipboard) {
+                HubTheme { HubApp(model) {} }
+            }
+        }
+        settle(model)
+        model.show(Section.Tasks)
+        settle(model)
+        onNodeWithTag("tool-cut").assertIsNotEnabled() // nothing picked
+        val two = model.taskLines.filter { !it.done }.take(2)
+        assertEquals(2, two.size)
+        model.taskSelection = two.map { it.key }.toSet()
+        settle(model)
+        onNodeWithTag("tool-cut").performClick()
+        settle(model)
+        assertEquals(two.joinToString("\n") { it.title }, copied)
+        for (t in two) assertNotNull(store.item(t.id)!!.trashedAt, t.title)
+        // Paste: a task for each line, in one write.
+        val tasks = store.itemsWithRole(Role.TASK).size
+        copied = "Milk\nBread"
+        onNodeWithTag("tool-paste").performClick()
+        settle(model)
+        val titles = store.itemsWithRole(Role.TASK).map { store.item(it)!!.title }
+        assertEquals(tasks + 2, titles.size)
+        assertTrue("Milk" in titles && "Bread" in titles, titles.toString())
+        assertTrue(store.itemsWithRole(Role.TASK).none { store.item(it)!!.isPrivate })
+        // Ctrl+V on the table pastes again; Ctrl+X cuts the selection.
+        copied = "Eggs"
+        onNodeWithTag("tasks").performKeyInput { keyDown(Key.CtrlLeft); pressKey(Key.V); keyUp(Key.CtrlLeft) }
+        settle(model)
+        val eggs = store.itemsWithRole(Role.TASK).firstOrNull { store.item(it)!!.title == "Eggs" }
+        assertNotNull(eggs)
+        assertEquals("Eggs", model.selected?.title) // the pasted task is picked
+        onNodeWithTag("tasks").performKeyInput { keyDown(Key.CtrlLeft); pressKey(Key.X); keyUp(Key.CtrlLeft) }
+        settle(model)
+        assertNotNull(store.item(eggs)!!.trashedAt)
+
+        // Notes: one note, the first line its title and the rest its body, picked and in Edit.
+        model.show(Section.Notes)
+        settle(model)
+        copied = "Shopping\n- eggs"
+        onNodeWithTag("tool-paste").performClick()
+        settle(model)
+        val shopping = model.selected!!
+        assertEquals("Shopping", shopping.title)
+        assertEquals("- eggs", store.item(shopping.id)!!.body)
+        assertFalse(shopping.isPrivate)
+        // In a text box Ctrl+V pastes text, not items.
+        val notes = store.itemsWithRole(Role.NOTE).size
+        copied = "fence"
+        onNodeWithTag("note-lookup").performClick()
+        waitForIdle()
+        onNodeWithTag("note-lookup").performKeyInput { keyDown(Key.CtrlLeft); pressKey(Key.V); keyUp(Key.CtrlLeft) }
+        settle(model)
+        assertEquals(notes, store.itemsWithRole(Role.NOTE).size)
+        onNodeWithTag("note-lookup").assertTextContains("fence", substring = true)
+    }
+
+    // 16.11: Cut is refused where Delete is: a birthday line on the Agenda copies nothing and deletes nothing.
+    @Test
+    fun cutOnABirthdayLineIsRefused() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val ann = Item(title = "Ann", firstName = "Ann", roles = Role.CONTACT, birthday = 19800105)
+        assertTrue(store.createItem(ann))
+        model.reload()
+        setContent { CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubTheme { HubApp(model) {} } } }
+        settle(model)
+        model.show(Section.Agenda)
+        settle(model)
+        val row = model.agendaDays.flatMap { d -> d.rows.orEmpty().map { d.date to it } }.first { it.second.kind == AgendaEntry.Kind.Birthday }
+        onNodeWithTag("agenda-row-${row.first}-${row.second.title}").performClick()
+        settle(model)
+        copied = "before"
+        onNodeWithTag("tool-cut").assertIsEnabled().performClick() // enabled as Delete is, then refused
+        settle(model)
+        assertEquals("before", copied)
+        assertNull(store.item(ann.id)!!.trashedAt)
+        assertEquals("Open the contact to change a birthday or anniversary", model.editError)
     }
 
     private fun frameStyles(block: ComposeUiTest.(Skin) -> Unit) {

@@ -1163,12 +1163,34 @@ class AppModel(
         }
     }
 
-    /** Paste: a new task for each line of [text], in the default notebook; the last is selected. */
+    /**
+     * Paste: a new task for each line of [text], in the default notebook,
+     * all in one write (a failed paste leaves none); the last is selected.
+     * Through [edit], so it waits for a running sync. Never private.
+     */
     fun pasteTasks(text: String) {
         val titles = text.lines().mapNotNull { typedName(it, TASK_TITLE_MAX) }
         if (titles.isEmpty()) return
         edit("Paste") { st ->
-            titles.map { t -> Item(title = t, roles = Role.TASK).let { item -> st.createItem(item).also { ok -> if (ok) selectCreated(item.id) } } }.all { it }
+            val items = titles.map { Item(title = it, roles = Role.TASK) }
+            st.createItems(items).also { ok -> if (ok) selectCreated(items.last().id) }
+        }
+    }
+
+    /**
+     * Paste on Notes: one new note from [text], its first line (blank lines
+     * before it skipped) the title and the rest the body, in the notebook
+     * Notes shows (else the default one); selected, so it opens in Edit.
+     * One write, through [edit]. Never private.
+     */
+    fun pasteNote(text: String) {
+        val lines = text.lines().dropWhile { it.isBlank() }
+        val title = lines.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        val body = lines.drop(1).joinToString("\n").trimEnd()
+        edit("Paste") { st ->
+            val nb = wantNotebook?.takeIf { wantSection == Section.Notes && st.notebook(it) != null } ?: RecordId.ZERO
+            val item = Item(title = title, body = body, roles = Role.NOTE, notebook = nb)
+            st.createItem(item).also { ok -> if (ok) selectCreated(item.id) }
         }
     }
 

@@ -20,6 +20,49 @@ class StoreTest {
     private fun note(title: String, body: String = "") = Item(title = title, body = body, roles = Role.NOTE)
     private fun task(title: String) = Item(title = title, roles = Role.TASK)
 
+    // Redesign 16.11: Paste's several items in one durable write, all or none.
+    @Test
+    fun createItemsWritesAllOrNone() {
+        val t = newStore()
+        val s = t.store
+        val items = listOf(task("Milk"), task("Bread"), note("Shopping", "- eggs"), note("Second"))
+        assertTrue(s.createItems(items))
+        assertTrue(items.all { !it.id.isZero })
+        assertEquals(listOf("Milk", "Bread", "Shopping", "Second"), items.map { reopen(t).getItem(it.id)!!.title })
+        // New notes in one notebook keep their order.
+        assertTrue(items[3].notePosition > items[2].notePosition)
+        // Stamped as a single create would be.
+        val stamps = FieldStamps.of(s.log.find(items[0].id)!!.entry)
+        assertTrue(stamps.wasValid)
+        // One refused item: nothing is written and every ID is cleared.
+        val before = s.log.slots.size
+        val bad = listOf(task("Fine"), Item(title = "Bad", roles = Role.TASK, priority = 9))
+        assertFalse(s.createItems(bad))
+        assertEquals(ItemError.BadPriority, s.lastError)
+        assertTrue(bad.all { it.id.isZero })
+        assertEquals(before, s.log.slots.size)
+    }
+
+    @Test
+    fun createItemsLeavesNothingWhenTheWriteFails() {
+        val failing = FailingFiles()
+        val s = PimStore(failing, FakeClock(1_798_804_800_000), CountingRandom(), "/CrossPDA")
+        s.open()
+        assertTrue(s.ensureDefaultNotebook("Inbox"))
+        val before = s.log.slots.size
+        failing.fail = true
+        val items = listOf(task("Milk"), task("Bread"))
+        assertFalse(s.createItems(items))
+        assertTrue(items.all { it.id.isZero })
+        failing.fail = false
+        assertEquals(before, s.log.slots.size)
+        assertTrue(s.itemsWithRole(Role.TASK).isEmpty())
+        // The log is still usable, and a reopen finds neither task.
+        assertTrue(s.createItems(listOf(task("Eggs"))))
+        val back = PimStore(failing, FakeClock(1_798_804_800_000), CountingRandom(77), "/CrossPDA").also { it.open() }
+        assertEquals(listOf("Eggs"), back.itemsWithRole(Role.TASK).map { back.getItem(it)!!.title })
+    }
+
     @Test
     fun createSaveAndReadBack() {
         val t = newStore()

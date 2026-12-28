@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.runtime.key
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRequester
@@ -147,12 +148,16 @@ fun RestoreDialogBox(model: AppModel, files: FileChooser, step: RestoreStep, swi
         is RestoreStep.Confirm -> if (step.mode == RestoreMode.FromBackup) "Restore from backup" else "Restore latest"
         else -> "Restore"
     }
+    val okFocus = remember { FocusRequester() }
+    // A fresh card for each step, so the focus starts again: on OK once the result is in.
+    key(step::class) {
     DialogWindow(
         title = title,
         tag = "restore-dialog",
         onClose = close,
         // A running restore can't be cancelled: the card stays until it ends.
         closeEnabled = !running,
+        initialFocus = okFocus.takeIf { step is RestoreStep.Result },
         footerEnd = {
             when (step) {
                 is RestoreStep.Choose -> ActionLink("Cancel", "restore-cancel", close, minWidth = button)
@@ -165,7 +170,7 @@ fun RestoreDialogBox(model: AppModel, files: FileChooser, step: RestoreStep, swi
                     }, minWidth = button)
                 }
                 RestoreStep.Running -> {}
-                is RestoreStep.Result -> ActionLink("OK", "restore-done", close, primary = true, minWidth = button)
+                is RestoreStep.Result -> Box(Modifier.focusRequester(okFocus)) { ActionLink("OK", "restore-done", close, primary = true, minWidth = button) }
             }
         },
     ) {
@@ -190,5 +195,6 @@ fun RestoreDialogBox(model: AppModel, files: FileChooser, step: RestoreStep, swi
             RestoreStep.Running -> Label(if (model.syncRunning) "Restoring after the sync ends..." else "Restoring...", tag = "restore-running")
             is RestoreStep.Result -> Box(Modifier.testTag("restore-result").semantics(mergeDescendants = true) {}) { Label(step.text) }
         }
+    }
     }
 }

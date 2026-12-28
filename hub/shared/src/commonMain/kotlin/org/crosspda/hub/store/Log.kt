@@ -229,6 +229,18 @@ class Log(
     }
 
     /**
+     * Appends one new entry of this copy's per builder, each with its own
+     * version, in one durable write: all are written or none.
+     */
+    fun appendMany(builds: List<(version: Long, origin: CopyId) -> Entry>): List<Entry>? {
+        if (!writable) return null
+        val entries = builds.map { it(clock.next(), copyId) }
+        if (!appendAll(entries)) return null
+        ownWrites += entries.size
+        return entries
+    }
+
+    /**
      * Entries this copy wrote with a new version of its own (items, settings,
      * deletions; not received entries, headers or compaction marks). Counts
      * up for as long as the log is open.

@@ -180,6 +180,57 @@ class PimStore(
         return false
     }
 
+    /**
+     * Creates every one of [items] in one durable write, as [createItem]
+     * does each: all are written or none (a paste of several lines never
+     * leaves some of them). On failure every ID is cleared again and
+     * [lastError] says why when an item was refused.
+     */
+    fun createItems(items: List<Item>): Boolean {
+        lastError = ItemError.None
+        if (!writable || items.isEmpty()) return false
+        val at = now()
+        val positions = HashMap<RecordId, Long>()
+        val builds = ArrayList<(Long, CopyId) -> Entry>()
+        fun undo(): Boolean {
+            for (item in items) item.id = RecordId.ZERO
+            return false
+        }
+        for (item in items) {
+            item.id = RecordId.random(random)
+            item.created = at
+            item.changed = at
+            item.trashedAt = null
+            if (item.notebook.isZero) item.notebook = defaultNotebook()
+            if (item.has(Role.NOTE) && item.notePosition == 0L) {
+                // Each new note after the one before it in the same notebook.
+                val next = positions[item.notebook]?.plus(NOTE_GAP) ?: nextNotePosition(item.notebook)
+                item.notePosition = next
+                positions[item.notebook] = next
+            }
+            normaliseItem(item)
+            val err = validateItem(item)
+            if (err != ItemError.None) {
+                lastError = err
+                return undo()
+            }
+            val fields = encodeItemFields(item)
+            if (EntryCodec.encodedSize(Entry(TYPE_ITEM, fields = fields)) + 1024 > ENTRY_MAX_SIZE) {
+                lastError = ItemError.TooLarge
+                return undo()
+            }
+            val id = item.id
+            builds += { version, origin ->
+                // As writeRecord writes a record with nothing stored yet.
+                val kept = keepRawText(null, fields, TYPE_ITEM)
+                Entry(TYPE_ITEM, 0, id, origin, version, withStamps(kept, FieldStamps.forSave(null, kept, version, origin, TYPE_ITEM), origin, TYPE_ITEM))
+            }
+        }
+        val written = log.appendMany(builds) ?: return undo()
+        for (e in written) refresh(e.id)
+        return true
+    }
+
     /** Keeps the created time and the trash state; sets the changed time. */
     fun saveItem(item: Item): Boolean {
         val current = items[item.id] ?: return false

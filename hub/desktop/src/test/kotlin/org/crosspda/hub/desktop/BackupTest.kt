@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.assertIsDisplayed
 import org.crosspda.hub.desktop.ui.skin.HubTheme
 import org.crosspda.hub.desktop.ui.skin.LightSkin
 import org.crosspda.hub.desktop.ui.skin.Skin
@@ -150,6 +151,48 @@ class BackupTest {
     }
 
     /** hub-app spec "Backup" and "Restore from backup makes the backup win", through the window. */
+    // 16.10 review: while a restore runs, Escape and the close mark do nothing; once it ends the focus is on OK.
+    @Test
+    fun aRunningRestoreCannotBeClosed() = runSkikoComposeUiTest(size = BACKUP_WINDOW) {
+        syncedNote()
+        val saved = File(dir, "mine.log")
+        val files = FakeFiles(saved, saved)
+        val lock = Any()
+        val model = AppModel(hub.store, lock, hub.sync, today = { 20261224 }, nowMs = { hub.clock.now }, zone = { ZoneOffset.UTC }).also { models += it }
+        show(model, files)
+        click(model, "backup")
+        click(model, "restore")
+        click(model, "restore-mode-latest")
+        // The model's lock held elsewhere, so the restore waits in its Running step.
+        val held = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = kotlin.concurrent.thread {
+            synchronized(lock) {
+                held.countDown()
+                release.await()
+            }
+        }
+        try {
+            held.await()
+            onNodeWithTag("restore-ok").performClick()
+            waitForIdle()
+            onNodeWithTag("restore-running").assertIsDisplayed()
+            onNodeWithTag("restore-dialog").performKeyInput { pressKey(Key.Escape) }
+            waitForIdle()
+            onNodeWithTag("restore-dialog-close").performClick()
+            waitForIdle()
+            onNodeWithTag("restore-running").assertIsDisplayed()
+        } finally {
+            release.countDown()
+            holder.join()
+        }
+        settle(model)
+        onNodeWithTag("restore-result").assertIsDisplayed()
+        waitUntil(timeoutMillis = 5_000) { focusedTag() == "restore-done" }
+        click(model, "restore-done")
+        assertTrue(gone("restore-dialog"))
+    }
+
     @Test
     fun aBackupSavedHereRestoresAndSyncsToTheDevice() = runSkikoComposeUiTest(size = BACKUP_WINDOW) {
         val n = syncedNote()
