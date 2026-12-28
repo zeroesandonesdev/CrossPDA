@@ -93,10 +93,14 @@ class ContactsTest {
     private lateinit var store: PimStore
     private lateinit var sync: HubSync
 
+    /** As CalendarTest: every model closed first, then each folder deleted whatever the others did. */
     @AfterTest
     fun cleanUp() {
-        models.forEach(::closeModel)
-        folders.forEach { it.deleteRecursively() }
+        try {
+            models.forEach(::closeModel)
+        } finally {
+            deleteFolders(folders)
+        }
     }
 
     private fun openStore(): PimStore = PimStore(JvmFiles(), ConClock, SecureRandomSource, dir.path).also {

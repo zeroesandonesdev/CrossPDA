@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.LINE_WIDTH
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -431,6 +432,6 @@ private fun DayHeading(date: Int, today: Int) {
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().padding(horizontal = skin.metrics.lDp).height(1.dp).background(if (date < today) c.divider else c.secondary))
+        Box(Modifier.fillMaxWidth().padding(horizontal = skin.metrics.lDp).height(LINE_WIDTH.dp).background(if (date < today) c.divider else c.secondary))
     }
 }

@@ -114,14 +114,8 @@ class CalendarTest {
         try {
             models.forEach(::closeModel)
         } finally {
-            for (f in folders) deleteFolder(f)
+            deleteFolders(folders)
         }
-    }
-
-    private fun deleteFolder(f: File) {
-        val until = System.currentTimeMillis() + 5_000
-        while (!f.deleteRecursively() && f.exists() && System.currentTimeMillis() < until) Thread.sleep(50)
-        check(!f.exists()) { "test folder left behind: $f" }
     }
 
     private fun openStore(): PimStore = PimStore(JvmFiles(), CalClock, SecureRandomSource, dir.path).also {

@@ -63,6 +63,11 @@ import org.crosspda.hub.store.Role
 /** Width of a window's page (the link search box). */
 const val EDIT_PAGE_WIDTH = 440f
 const val EDIT_DATE_WIDTH = 110f
+private const val NO_INDENT = 0f
+/** A link row's role ("Task", "Contact"). */
+private const val LINK_ROLE_WIDTH = 56f
+/** The box for the title of a new linked item. */
+private const val NEW_LINK_TITLE_WIDTH = 220f
 
 /** The repeat choices offered as buttons (On days has its own row; Other is only shown). */
 val REPEAT_CHOICES = listOf(
@@ -155,7 +160,7 @@ class DraftState<D>(val base: D, linked: List<LinkedRow>, val isNew: Boolean = f
 
 /** [problem]'s text under its field when it is about [field], tagged "[noun]-problem", [indent] in (past the field's label). */
 @Composable
-fun FieldProblem(problem: DraftProblem?, field: String, noun: String, indent: Dp = 0.dp) {
+fun FieldProblem(problem: DraftProblem?, field: String, noun: String, indent: Dp = NO_INDENT.dp) {
     if (problem?.field == field) ProblemText(problem.text, "$noun-problem", Modifier.padding(start = indent))
 }
 
@@ -288,7 +293,7 @@ fun LinksEditor(
             val row = names[id] ?: continue
             // The kind, the title (a click opens it) and the remove mark, as one line.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
-                Label(roleLabel(row.role), TextRole.Small, c.secondary, modifier = Modifier.width(56.dp))
+                Label(roleLabel(row.role), TextRole.Small, c.secondary, modifier = Modifier.width(LINK_ROLE_WIDTH.dp))
                 Label(row.title, TextRole.Detail, c.link, maxLines = 1, modifier = Modifier.weight(1f).clickable { open(id) }, tag = "linked-${row.title}")
                 RemoveMark("the link to ${row.title}", "link-remove-${row.title}") { change(row, false) }
             }
@@ -325,7 +330,7 @@ fun LinksEditor(
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-            TextBox(title, { title = it }, "link-new-title", Modifier.width(220.dp), "Title of the new ${roleLabel(newRole).lowercase()}", onSubmit = make)
+            TextBox(title, { title = it }, "link-new-title", Modifier.width(NEW_LINK_TITLE_WIDTH.dp), "Title of the new ${roleLabel(newRole).lowercase()}", onSubmit = make)
             if (newRole == Role.EVENT) TextBox(start, { start = it; badStart = false }, "link-new-start", Modifier.width(EDIT_DATE_WIDTH.dp), "Starts at HH:MM", onSubmit = make)
             ActionLink("Create", "link-new-ok", make, enabled = title.isNotBlank(), primary = true)
             ActionLink("Cancel", "link-new-cancel", { newRole = 0 })

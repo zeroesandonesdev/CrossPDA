@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.LINE_WIDTH
 import org.crosspda.hub.desktop.ui.components.GoToDate
 import org.crosspda.hub.desktop.ui.components.ScrollPane
 import androidx.compose.foundation.background
@@ -65,6 +66,12 @@ import java.time.YearMonth
 private const val MONTH_LINES = 3
 /** The hour grid's time column. */
 private const val GUTTER_WIDTH = 48f
+/** The day frames' and hour grid's lines: thinner than a divider. */
+private const val GRID_LINE_WIDTH = 0.5f
+/** Space around an event block in the grids. */
+private const val EVENT_GAP = 1f
+/** The coloured stripe at an event block's start. */
+private const val EVENT_STRIPE_WIDTH = 3f
 /** The hour the Day and Week grids open scrolled to. */
 private const val FIRST_HOUR = 7
 
@@ -110,7 +117,7 @@ fun CalendarPanel(data: CalendarData, actions: CalendarActions, editEnabled: Boo
     val c = skin.colors
     Column(modifier.fillMaxSize().testTag("calendar")) {
         Header(data, actions)
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+        Box(Modifier.fillMaxWidth().height(LINE_WIDTH.dp).background(c.divider))
         data.notice?.let { NoticeBar(it, actions.dismissNotice) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (data.view) {
@@ -119,7 +126,7 @@ fun CalendarPanel(data: CalendarData, actions: CalendarActions, editEnabled: Boo
                 CalendarView.Year -> YearView(data, actions)
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+        Box(Modifier.fillMaxWidth().height(LINE_WIDTH.dp).background(c.divider))
         Row(Modifier.fillMaxWidth().padding(horizontal = skin.metrics.sDp), verticalAlignment = Alignment.CenterVertically) {
             Tabs(CalendarView.entries.map { it.label }, data.view.ordinal, "cal-view") { actions.view(CalendarView.entries[it]) }
             Spacer(Modifier.weight(1f))
@@ -213,7 +220,7 @@ private fun HourView(data: CalendarData, actions: CalendarActions) {
             Row(Modifier.weight(1f).fillMaxWidth()) {
                 Spacer(Modifier.width(GUTTER_WIDTH.dp))
                 for (d in days) {
-                    ScrollPane(Modifier.weight(1f).fillMaxHeight().border(0.5.dp, c.divider), contentModifier = Modifier.padding(skin.metrics.xsDp)) {
+                    ScrollPane(Modifier.weight(1f).fillMaxHeight().border(GRID_LINE_WIDTH.dp, c.divider), contentModifier = Modifier.padding(skin.metrics.xsDp)) {
                         if (d.entries.isEmpty() && !week) Label("No tasks due on this day", TextRole.Detail, c.faint)
                         for (i in d.entries.indices) EntryChip(data, actions, d, i, if (week) TextRole.Small else TextRole.Detail)
                     }
@@ -230,7 +237,7 @@ private fun HourView(data: CalendarData, actions: CalendarActions) {
                 }
             }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+        Box(Modifier.fillMaxWidth().height(LINE_WIDTH.dp).background(c.divider))
         HourGrid(data, actions, days)
     }
 }
@@ -252,10 +259,10 @@ private fun HourGrid(data: CalendarData, actions: CalendarActions, days: List<Ca
                 }
             }
             for (d in days) {
-                BoxWithConstraints(Modifier.weight(1f).height(hour * 24).border(0.5.dp, c.divider)) {
+                BoxWithConstraints(Modifier.weight(1f).height(hour * 24).border(GRID_LINE_WIDTH.dp, c.divider)) {
                     Column {
                         for (h in 0 until 24) {
-                            Box(Modifier.height(hour).fillMaxWidth()) { Box(Modifier.fillMaxWidth().height(0.5.dp).background(c.divider)) }
+                            Box(Modifier.height(hour).fillMaxWidth()) { Box(Modifier.fillMaxWidth().height(GRID_LINE_WIDTH.dp).background(c.divider)) }
                         }
                     }
                     val width = maxWidth
@@ -282,10 +289,10 @@ private fun EventBox(data: CalendarData, actions: CalendarActions, day: CalDay, 
     val e = day.entries[index]
     val on = data.selected == e.item && data.occurrence == e.occurrence
     Row(
-        modifier.padding(horizontal = 1.dp, vertical = 1.dp).background(if (on) c.selected else c.event)
+        modifier.padding(horizontal = EVENT_GAP.dp, vertical = EVENT_GAP.dp).background(if (on) c.selected else c.event)
             .clicks({ pickWith(data, actions, day, e) }, { actions.open(e) }).testTag(entryTag(day, index)),
     ) {
-        Box(Modifier.width(3.dp).fillMaxHeight().background(c.eventLine))
+        Box(Modifier.width(EVENT_STRIPE_WIDTH.dp).fillMaxHeight().background(c.eventLine))
         Column(Modifier.padding(horizontal = skin.metrics.xsDp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Label(e.title, TextRole.Small, bold = true, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
@@ -323,7 +330,7 @@ private fun RowScope.MonthDay(data: CalendarData, actions: CalendarActions, day:
     val picked = day.date == data.date
     val isToday = day.date == data.today
     Column(
-        Modifier.weight(1f).fillMaxHeight().border(0.5.dp, c.divider).background(if (picked) c.accentSoft else Color.Transparent)
+        Modifier.weight(1f).fillMaxHeight().border(GRID_LINE_WIDTH.dp, c.divider).background(if (picked) c.accentSoft else Color.Transparent)
             .clicks({ actions.pickDay(day.date) }, { actions.openDay(day.date) })
             .padding(skin.metrics.xsDp).testTag("day-${day.date}"),
         verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp / 2),

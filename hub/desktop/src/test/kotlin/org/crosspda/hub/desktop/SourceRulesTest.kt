@@ -7,7 +7,8 @@ import kotlin.test.assertTrue
 
 // Design D4: colours and text sizes live only in the skin (ui/skin) and the
 // shared components (ui/components). Screens, panels and layouts take theirs
-// from the skin, so a new look never means editing a screen.
+// from the skin, so a new look never means editing a screen. Panels and
+// layouts also write no size as a number (16.13).
 
 /** Patterns that mean a colour or a text size was written into the code. They match across line breaks. */
 private val LITERALS = listOf(
@@ -23,6 +24,16 @@ private val LITERALS = listOf(
     Regex("""\bTextUnit\s*\(""") to "a text size (TextUnit(...))",
     Regex("""\bfontSize\s*=""") to "a text size (fontSize =)",
 )
+
+/** A size written as a number (`8.dp`, `0.5.dp`, `12f.dp`), not a skin metric or a named constant. */
+private val DP_LITERAL = Regex("""(?<![\w.])\d[\d_]*(\.\d+)?([eE][+-]?\d+)?[fF]?\s*\.\s*dp\b""")
+
+/** Each `<number>.dp` in [text], as "line: what", in line order. Comments are skipped. */
+fun dpViolations(text: String): List<String> {
+    val code = withoutComments(text)
+    return DP_LITERAL.findAll(code).map { m -> code.substring(0, m.range.first).count { it == '\n' } + 1 }
+        .distinct().map { "$it: a size literal (<number>.dp)" }.toList()
+}
 
 /**
  * [text] with comments blanked out (line breaks kept, so offsets keep their
@@ -135,6 +146,29 @@ class SourceRulesTest {
             val s2 = "${'$'}{x}" // Color.Black
         """.trimIndent()
         assertEquals(listOf("2: a colour literal (Color(0x...))", "6: a text size (.sp)", "7: a colour literal (Color(0x...))", "8: a text size (.sp)", "9: a text size (.sp)", "10: a named colour"), literalViolations(code))
+    }
+
+    // Task 16.13: panels and layouts take sizes from the skin's metrics or a named constant.
+    @Test
+    fun theDpCheckCatchesAPlantedLiteral() {
+        val planted = """
+            Box(Modifier.padding(8.dp))
+            Box(Modifier.border(0.5.dp, c.divider).width(12f.dp))
+            Box(Modifier.width(GUTTER_WIDTH.dp).padding(skin.metrics.sDp)) // 4.dp in a comment is fine
+            val w = 2 .dp
+            val x = it.size.dp + s1.dp
+        """.trimIndent()
+        assertEquals(listOf("1: a size literal (<number>.dp)", "2: a size literal (<number>.dp)", "4: a size literal (<number>.dp)"), dpViolations(planted))
+    }
+
+    @Test
+    fun noDpLiteralInPanelsOrLayouts() {
+        assertTrue(sources.isDirectory, "run from hub/desktop: ${sources.absolutePath}")
+        val found = listOf("ui/panels", "ui/layouts").flatMap { dir ->
+            File(sources, dir).walkTopDown().filter { it.isFile && it.extension == "kt" }
+                .flatMap { f -> dpViolations(f.readText()).map { "${f.relativeTo(sources)}:$it" } }.toList()
+        }
+        assertEquals(emptyList(), found, "Use a skin metric or a named constant instead:\n" + found.joinToString("\n"))
     }
 
     @Test

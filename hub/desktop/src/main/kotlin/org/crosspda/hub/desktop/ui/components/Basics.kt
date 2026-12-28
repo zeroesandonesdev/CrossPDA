@@ -17,6 +17,9 @@ import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
 
+/** The width of a divider or frame line, in dp. */
+const val LINE_WIDTH = 1f
+
 /** Text in the skin's style for [role]. */
 @Composable
 fun Label(

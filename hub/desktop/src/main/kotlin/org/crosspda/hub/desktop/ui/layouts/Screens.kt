@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.layouts
 
+import org.crosspda.hub.desktop.ui.components.LINE_WIDTH
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -104,12 +105,12 @@ fun FrameLayout(
     Column(modifier.fillMaxSize().background(c.background)) {
         menuBar()
         toolbar()
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+        Box(Modifier.fillMaxWidth().height(LINE_WIDTH.dp).background(c.divider))
         Row(Modifier.weight(1f).fillMaxWidth()) {
             rail()
             Box(Modifier.weight(1f).fillMaxHeight()) { screen() }
         }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+        Box(Modifier.fillMaxWidth().height(LINE_WIDTH.dp).background(c.divider))
         statusBar()
     }
 }

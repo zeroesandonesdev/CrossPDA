@@ -45,6 +45,8 @@ import org.crosspda.hub.store.RecordId
 
 /** Lines of the note shown in a pane. */
 private const val NOTE_LINES = 4
+/** A details line's label ("Tags", "Linked"). */
+private const val DETAIL_LABEL_WIDTH = 80f
 
 /** What a pane shows about the picked item, as the model read it. */
 class PaneData(
@@ -150,7 +152,7 @@ private fun ColumnScope.Common(data: PaneData, onOpen: (RecordId) -> Unit, tag: 
         DetailLine("Notebook", data.notebook.ifEmpty { "None" })
         if (data.tags.isNotEmpty()) {
             Row {
-                Label("Tags", TextRole.Small, c.secondary, modifier = Modifier.width(80.dp))
+                Label("Tags", TextRole.Small, c.secondary, modifier = Modifier.width(DETAIL_LABEL_WIDTH.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(skin.metrics.xsDp), verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp)) {
                     for (t in data.tags) Chip(t.name, "$tag-tag-${t.name}", ChipKind.Input, bold = t.name == category)
                 }
@@ -167,7 +169,7 @@ private fun ColumnScope.Common(data: PaneData, onOpen: (RecordId) -> Unit, tag: 
 private fun Linkish(label: String, text: String, tag: String, onClick: () -> Unit) {
     val skin = LocalSkin.current
     Row {
-        Label(label, TextRole.Small, skin.colors.secondary, modifier = Modifier.width(80.dp))
+        Label(label, TextRole.Small, skin.colors.secondary, modifier = Modifier.width(DETAIL_LABEL_WIDTH.dp))
         Label(text, TextRole.Small, skin.colors.link, modifier = Modifier.clickable(onClick = onClick), tag = tag)
     }
 }
