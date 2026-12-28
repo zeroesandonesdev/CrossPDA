@@ -179,6 +179,14 @@ does (Context: lists filter by role).
 | --- | --- | --- | --- |
 | Notes, Tasks, Calendar, Contacts lists and notebook views | Not shown | Not shown (no matching role) | Not shown (no matching role) |
 | Notebook counts and "is this notebook empty" | Not counted (no notebook) | Counted: `deleteNotebook` and the sample-data clean-up ask for every role (`0xFF`, `PimOrganise.cpp:156`, `PimSampleData.cpp:164`). Harmless while tag 6 is all-zero or the default notebook, which can't be deleted anyway | Not counted |
+
+`tasks-without-notebooks` (committed plan f6697007) widens this rule: tasks,
+including tasks that are also events, are in no notebook too, through a
+shared `inNotebook` helper that keeps this change's `kNoNotebookRoles` for
+projects and files. Its sample-data clean-up therefore also scans items in
+no notebook by their sample source, not only the sample notebooks
+(`PimSampleData.cpp:164`); this change's clean-up of roles 16 and 32 is
+covered by that scan.
 | Global search | Shown as a project, opens the Project view | Shown by title; opens as a plain record with title and body | Not shown in any screen |
 | Projects app | Shown | — | — |
 
@@ -442,9 +450,10 @@ Projects opens from the Launcher.
   Action bar: Back, New, Delete, Details (the record bar rule, owner's
   answer 11).
   - New offers Task, Event, Note, Contact and Existing item.... A new item
-    joins the project and goes in the default notebook, without asking
-    (owner, 2026-12-28), because the project
-    has none. Existing item... opens the link search, and the chosen item
+    joins the project without asking for a notebook (owner, 2026-12-28),
+    because the project has none. A new task goes in no notebook, as every
+    task does (`tasks-without-notebooks`); a new event, note or contact goes
+    in the default notebook. Existing item... opens the link search, and the chosen item
     joins the project.
   - Details offers Title, Status, Priority, Start date, Target date,
     Description, Category, Private and Copy. There is no Move, because there
@@ -612,8 +621,9 @@ They start after those groups are done.
   check the role. Host tests cover each query.
 - **Reusing `kDone` for a Done project** (D10): every reader of `kDone`
   must check the task role.
-- **Notes placed in the default notebook when made from a project** (D11):
-  the user may want them elsewhere. They can be moved as usual.
+- **Notes, events and contacts placed in the default notebook when made
+  from a project** (D11): the user may want them elsewhere. They can be
+  moved as usual. Tasks have no notebook (`tasks-without-notebooks`).
 
 ## Migration Plan
 
@@ -655,7 +665,9 @@ device action bar. 12. Flash fallback order unchanged. 13. No progress
 bars; plain counts only (D5). 14. No Documents card on the hub.
 15. The device names a note's attachments (D7). 16. Projects after Notes
 on page 1 of the Launcher, unless the user rearranged it. 17. New items
-made in a project go to the default notebook, without asking. 18. Left and
+made in a project are made without asking for a notebook: notes, events and
+contacts go to the default notebook, and tasks go in no notebook (as
+`tasks-without-notebooks` decided for every task). 18. Left and
 Right at the ends of a long Overview open the previous or next project.
 19. Show All sorts Done projects with the others. 20. Projects come after
 Contacts in global search.

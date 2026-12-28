@@ -78,7 +78,7 @@ here (design, "Later").
   - the Overview: summary block, then the four sections with counts in their headings, paged with Left and Right, "1/3" in the title row, "(continued)" headings and no heading alone at a page end; Compute `ProjectGroups` when the project is opened and after edits, not on every draw;
   - the empty project state;
   - the record action bar;
-  - New (Task, Event, Note, Contact, Existing item...);
+  - New (Task, Event, Note, Contact, Existing item...): a new task in no notebook, a new event, note or contact in the default notebook (D11);
   - Details, without Move, with the Status and Priority popups and the date picker for both dates;
   - Delete with the confirmation that names the members kept (D11).
 
@@ -92,7 +92,7 @@ here (design, "Later").
 
 - [ ] 5.1 `Item.kt` and `Store.kt`:
   - the two roles and their fields;
-  - the notebook rule: no "zero becomes default" step for projects and files (`Store.kt:176`), and `notebookOf` not used for them;
+  - the notebook rule through the shared `inNotebook` helper of `tasks-without-notebooks` (project and file always out; note and contact in; an event in unless it is also a task), written by whichever change is built first: no "zero becomes default" step for items not in a notebook (`Store.kt:176`), `notebookOf` not used for them, and `Item.kt` `normaliseItem` zeroing their tag 6;
   - the refusals;
   - link types 5 and 6;
   - the note-to-file delete cascade;

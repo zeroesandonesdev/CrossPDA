@@ -73,12 +73,17 @@ Delete in the Project view SHALL ask first. The confirmation SHALL say the proje
 - **THEN** the project is in the Trash and all 14 items still exist
 
 ### Requirement: New in a project
-New in the Project view SHALL offer Task, Event, Note, Contact and Existing item.... A new item SHALL be made in the default notebook and in the project, without asking for a notebook. Existing item... SHALL open the link search, and the chosen item SHALL join the project.
+New in the Project view SHALL offer Task, Event, Note, Contact and Existing item.... A new item SHALL be made in the project without asking for a notebook: a task in no notebook, and an event, note or contact in the default notebook. Existing item... SHALL open the link search, and the chosen item SHALL join the project.
 
 #### Scenario: New task from a project
 - **GIVEN** project "Bathroom renovation" is open
 - **WHEN** New, Task is chosen and "Buy grout" is typed
-- **THEN** task "Buy grout" is in the default notebook and in the project
+- **THEN** task "Buy grout" is in the project and in no notebook
+
+#### Scenario: New note from a project
+- **GIVEN** project "Bathroom renovation" is open and the default notebook is "Inbox"
+- **WHEN** New, Note is chosen and "Tile ideas" is typed
+- **THEN** note "Tile ideas" is in "Inbox" and in the project
 
 #### Scenario: Adding an existing contact
 - **WHEN** New, Existing item... is chosen, the Contacts tab is picked and "Dan Hughes" is tapped
