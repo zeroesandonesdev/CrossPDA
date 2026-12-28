@@ -588,4 +588,23 @@ class ContactsTest {
         onNodeWithTag("contact-FirstName").assertIsFocused()
         assertEquals(now, store.itemsWithRole(Role.CONTACT).size)
     }
+
+    // 15.5 review: Link, New in the contact window is a menu of New note / New task / New event.
+    @Test
+    fun linkNewIsAMenuInTheContactWindow() = runSkikoComposeUiTest(size = C_WINDOW) {
+        val model = model()
+        val ann = contact("Ann", "Lee")
+        model.reload()
+        contacts(model)
+        openRow(model, "Ann Lee")
+        press(model, "contact-links")
+        onNodeWithTag("link-new-Task").assertDoesNotExist()
+        press(model, "link-new")
+        for (r in listOf("Note", "Task", "Event")) onNodeWithTag("link-new-$r").assertIsDisplayed()
+        press(model, "link-new-Task")
+        onNodeWithTag("link-new-title").performTextReplacement("Ring Ann")
+        press(model, "link-new-ok")
+        val ring = store.itemsWithRole(Role.TASK).first { store.item(it)!!.title == "Ring Ann" }
+        assertTrue(store.linksOf(ann).any { it.other == ring })
+    }
 }

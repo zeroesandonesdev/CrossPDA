@@ -227,6 +227,7 @@ class DetailsTest {
         assertEquals(listOf("garden", "joplin", "paving"), model.selectedTags.map { it.name })
         // Other edits leave the tags alone.
         click(model, "priority-3")
+        click(model, "task-repeat")
         click(model, "task-repeat-Weekly")
         click(model, "private")
         okTask(model)
@@ -306,6 +307,7 @@ class DetailsTest {
         show(model)
         openTask(model, "Measure the path")
         val path = id("Measure the path")
+        click(model, "task-repeat")
         click(model, "task-repeat-Weekly")
         okTask(model)
         store.item(path)!!.let {
@@ -319,6 +321,7 @@ class DetailsTest {
         okTask(model)
         assertEquals("FREQ=WEEKLY;BYDAY=TU,TH", store.item(path)!!.repeatRule)
         openTask(model, "Measure the path")
+        click(model, "task-repeat")
         click(model, "task-repeat-None")
         okTask(model)
         store.item(path)!!.let {
@@ -328,8 +331,12 @@ class DetailsTest {
         // From another repeat, the due date's own day alone is every Tuesday: the device writes
         // that as plain every week (weekdaysRuleText).
         openTask(model, "Measure the path")
+        click(model, "task-repeat")
         click(model, "task-repeat-Monthly")
-        click(model, "task-weekday-Tue")
+        // The weekday chips are only for Every week; from another repeat, Every week ticks the due date's own day.
+        onNodeWithTag("task-weekday-Tue").assertDoesNotExist()
+        click(model, "task-repeat")
+        click(model, "task-repeat-Weekly")
         okTask(model)
         assertEquals("FREQ=WEEKLY", store.item(path)!!.repeatRule)
         openTask(model, "Measure the path")
@@ -339,11 +346,12 @@ class DetailsTest {
     }
 
     @Test
-    fun pickingTheSameTaskRepeatAgainCountsFromToday() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+    fun pickingTheSameTaskRepeatAgainChangesNothing() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
         val model = basicModel()
         show(model)
         openTask(model, "Measure the path")
         val path = id("Measure the path")
+        click(model, "task-repeat")
         click(model, "task-repeat-Daily")
         okTask(model)
         // A missed date: due from 2026-12-20, handled up to the 28th.
@@ -351,11 +359,15 @@ class DetailsTest {
         assertTrue(store.saveItem(store.item(path)!!.apply { dueDate = 20261220; lastHandled = 20261228 }))
         settle(model)
         assertEquals(20270104, store.taskDue(path, DETAIL_TODAY).missed) // the latest missed date
+        // The dialog's dropdown (15.5 review): the choice shown picked again changes nothing, so the start isn't reset to today.
         openTask(model, "Measure the path")
+        click(model, "task-repeat")
         click(model, "task-repeat-Daily")
+        onNodeWithTag("task-repeat-list").assertDoesNotExist()
         okTask(model)
-        assertEquals(20270104, store.item(path)!!.lastHandled)
-        assertEquals(0, store.taskDue(path, DETAIL_TODAY).missed)
+        assertEquals(20261228, store.item(path)!!.lastHandled)
+        assertEquals(20261220, store.item(path)!!.dueDate)
+        assertEquals(20270104, store.taskDue(path, DETAIL_TODAY).missed)
     }
 
     @Test

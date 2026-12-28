@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
@@ -53,23 +54,26 @@ fun TextBox(
     onSubmit: () -> Unit = {},
     /** Lets a dialog put the focus here (its title box). */
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    /** Several lines filling the height [modifier] gives (a dialog's Note tab): a click anywhere in it types. */
+    fillHeight: Boolean = false,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
     val source = remember { MutableInteractionSource() }
     val minHeight = skin.metrics.rowHeightDp * lines
     FieldFrame(
-        modifier, source, problem, multiLine = lines > 1,
+        modifier, source, problem, multiLine = lines > 1 || fillHeight,
         classic = Modifier.border(1.dp, if (problem) c.today else c.divider).heightIn(min = if (lines > 1) minHeight else 0.dp)
             .padding(horizontal = skin.metrics.sDp + skin.metrics.xsDp, vertical = skin.metrics.xsDp + skin.metrics.xsDp),
         fluentMinHeight = minHeight,
     ) {
         if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder, role, c.faint)
-        val fieldModifier = Modifier.fillMaxWidth().testTag(tag).submitOnEnter(lines == 1, enabled, onSubmit)
+        val fieldModifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+            .testTag(tag).submitOnEnter(lines == 1 && !fillHeight, enabled, onSubmit)
         val textStyle = skin.style(role, if (enabled) c.text else c.faint)
         if (focusRequester == null) {
             BasicTextField(
-                value, onChange, singleLine = lines == 1, readOnly = !enabled,
+                value, onChange, singleLine = lines == 1 && !fillHeight, readOnly = !enabled,
                 textStyle = textStyle, cursorBrush = SolidColor(c.text),
                 visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, interactionSource = source,
                 modifier = fieldModifier,
@@ -79,12 +83,49 @@ fun TextBox(
             var state by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
             val shown = if (state.text == value) state else state.copy(text = value)
             BasicTextField(
-                shown, { state = it; if (it.text != value) onChange(it.text) }, singleLine = lines == 1, readOnly = !enabled,
+                shown, { state = it; if (it.text != value) onChange(it.text) }, singleLine = lines == 1 && !fillHeight, readOnly = !enabled,
                 textStyle = textStyle, cursorBrush = SolidColor(c.text),
                 visualTransformation = visualTransformation, keyboardOptions = keyboardOptions, interactionSource = source,
                 modifier = Modifier.focusRequester(focusRequester).then(fieldModifier),
             )
         }
+    }
+}
+
+/**
+ * A dialog's title as a box tagged [tag] (an item's title in its header):
+ * the Title text role with no frame, a 2 dp line under it in the accent
+ * colour while it has the focus, [placeholder] in the faint colour while
+ * empty. Enter does nothing. The cursor starts at the end of the text.
+ */
+@Composable
+fun TitleBox(
+    value: String, onChange: (String) -> Unit, tag: String, placeholder: String = "Title", enabled: Boolean = true,
+    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val source = remember { MutableInteractionSource() }
+    val focused by source.collectIsFocusedAsState()
+    var state by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shown = if (state.text == value) state else state.copy(text = value)
+    Box(
+        Modifier.fillMaxWidth().drawWithContent {
+            drawContent()
+            if (focused) {
+                val h = 2.dp.toPx()
+                drawRect(c.accent, Offset(0f, size.height - h), Size(size.width, h))
+            }
+        }.padding(top = 2.dp, bottom = 6.dp),
+    ) {
+        if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder, TextRole.Title, c.faint, bold = true)
+        BasicTextField(
+            shown, { state = it; if (it.text != value) onChange(it.text) }, singleLine = true, readOnly = !enabled,
+            textStyle = skin.style(TextRole.Title, if (enabled) c.text else c.faint, true),
+            cursorBrush = SolidColor(c.text), interactionSource = source,
+            modifier = Modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+                .testTag(tag).submitOnEnter(true, enabled) {},
+        )
     }
 }
 

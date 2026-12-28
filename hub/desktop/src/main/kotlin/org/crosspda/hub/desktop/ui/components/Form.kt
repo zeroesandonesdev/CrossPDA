@@ -1,6 +1,7 @@
 package org.crosspda.hub.desktop.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -199,6 +200,8 @@ fun Chip(
     bold: Boolean = false,
     width: Dp = Dp.Unspecified,
     onRemove: (() -> Unit)? = null,
+    /** The remove mark's tag, if not "[tag]-remove". */
+    removeTag: String? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val skin = LocalSkin.current
@@ -258,12 +261,33 @@ fun Chip(
         if (onRemove != null) {
             Box(
                 Modifier.size(20.dp).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onRemove)
-                    .semantics { contentDescription = "Remove $label" }.testTag("$tag-remove"),
+                    .semantics { contentDescription = "Remove $label" }.testTag(removeTag ?: "$tag-remove"),
                 contentAlignment = Alignment.Center,
             ) {
                 Label("\u2715", TextRole.Caption, if (enabled) c.secondary else c.faint)
             }
         }
+    }
+}
+
+/**
+ * A 26 dp remove mark ("\u2715") tagged [tag], read as "Remove [what]":
+ * rounded with a hover tint in Native, square in Classic (a linked item's row).
+ */
+@Composable
+fun RemoveMark(what: String, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val shape = if (skin.fluent) RoundedCornerShape(skin.metrics.cornerSmallDp) else RectangleShape
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    Box(
+        Modifier.size(26.dp).clip(shape).background(if (hovered && enabled && skin.fluent) c.text.copy(alpha = HOVER_TINT) else Color.Transparent)
+            .clickable(source, indication = if (skin.fluent) null else LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Remove $what" }.testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        Label("\u2715", TextRole.Detail, if (enabled) c.secondary else c.faint)
     }
 }
 
@@ -367,7 +391,8 @@ private fun RefocusAfter(open: Boolean, focus: FocusRequester) {
  * ("[tag]-list", rows "[tag]-item-<n>") in the menu look under it, or above
  * it near the window's bottom; Up, Down, Home, End and Enter work in it, the
  * chosen row is marked, and Escape closes it alone. [indents] (in steps)
- * indent rows (notebooks by depth).
+ * indent rows (notebooks by depth). [itemTags] replace the rows' tags.
+ * Picking the chosen row again only closes the list: [onSelect] hears changes.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -381,17 +406,16 @@ fun DropDown(
     shown: String? = null,
     indents: List<Int> = emptyList(),
     minWidth: Dp = 180.dp,
+    itemTags: List<String>? = null,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
     var open by remember { mutableStateOf(false) }
-    var highlight by remember { mutableStateOf(0) }
     var buttonWidth by remember { mutableStateOf(0) }
     val buttonFocus = remember { FocusRequester() }
     RefocusAfter(open, buttonFocus)
     fun show() {
         if (!enabled || items.isEmpty()) return
-        highlight = selected.coerceIn(0, items.size - 1)
         open = true
     }
     fun close() {
@@ -430,46 +454,110 @@ fun DropDown(
         }
         if (open) {
             val minList = with(LocalDensity.current) { buttonWidth.toDp() }
-            FieldPopup("$tag-list", ::close, onKey = { e ->
-                if (e.type != KeyEventType.KeyDown) {
-                    e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.Spacebar
-                } else {
-                    when (e.key) {
-                        Key.DirectionDown -> { highlight = (highlight + 1).coerceAtMost(items.size - 1); true }
-                        Key.DirectionUp -> { highlight = (highlight - 1).coerceAtLeast(0); true }
-                        Key.MoveHome -> { highlight = 0; true }
-                        Key.MoveEnd -> { highlight = items.size - 1; true }
-                        Key.Enter, Key.NumPadEnter, Key.Spacebar -> { pick(highlight); true }
-                        Key.Tab -> { close(); true }
-                        else -> false
-                    }
-                }
-            }) {
-                // The keyboard's row is scrolled into view in a long list.
-                val reveal = remember(items.size) { List(items.size) { BringIntoViewRequester() } }
-                LaunchedEffect(highlight) { reveal.getOrNull(highlight)?.bringIntoView() }
-                Column(
-                    Modifier.widthIn(min = minList).width(IntrinsicSize.Max).heightIn(max = DROPDOWN_MAX_HEIGHT.dp)
-                        .verticalScroll(rememberScrollState()).selectableGroup(),
+            ListPopup("$tag-list", items, selected, { i -> itemTags?.getOrNull(i) ?: "$tag-item-$i" }, indents, minList, ::pick, ::close)
+        }
+    }
+}
+
+/**
+ * The list a [DropDown] or [MenuButton] opens ([tag]): [items], rows tagged
+ * [itemTag], the [chosen] one (-1: none, a menu) marked with an accent bar
+ * and bold text; Up, Down, Home, End move the highlight (scrolled into
+ * view), Enter or Space picks it ([onPick]), Tab and Escape close it.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun BoxScope.ListPopup(
+    tag: String, items: List<String>, chosen: Int, itemTag: (Int) -> String, indents: List<Int>, minList: Dp,
+    onPick: (Int) -> Unit, onClose: () -> Unit,
+) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    var highlight by remember { mutableStateOf(chosen.coerceIn(0, (items.size - 1).coerceAtLeast(0))) }
+    FieldPopup(tag, onClose, onKey = { e ->
+        if (e.type != KeyEventType.KeyDown) {
+            e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.Spacebar
+        } else {
+            when (e.key) {
+                Key.DirectionDown -> { highlight = (highlight + 1).coerceAtMost(items.size - 1); true }
+                Key.DirectionUp -> { highlight = (highlight - 1).coerceAtLeast(0); true }
+                Key.MoveHome -> { highlight = 0; true }
+                Key.MoveEnd -> { highlight = items.size - 1; true }
+                Key.Enter, Key.NumPadEnter, Key.Spacebar -> { onPick(highlight); true }
+                Key.Tab -> { onClose(); true }
+                else -> false
+            }
+        }
+    }) {
+        // The keyboard's row is scrolled into view in a long list.
+        val reveal = remember(items.size) { List(items.size) { BringIntoViewRequester() } }
+        LaunchedEffect(highlight) { reveal.getOrNull(highlight)?.bringIntoView() }
+        Column(
+            Modifier.widthIn(min = minList).width(IntrinsicSize.Max).heightIn(max = DROPDOWN_MAX_HEIGHT.dp)
+                .verticalScroll(rememberScrollState()).selectableGroup(),
+        ) {
+            for ((i, item) in items.withIndex()) {
+                val isChosen = i == chosen
+                Row(
+                    menuItem(enabled = true, highlighted = i == highlight, keyboard = true) { onPick(i) }
+                        .bringIntoViewRequester(reveal[i])
+                        .onPointerEvent(PointerEventType.Enter) { highlight = i }
+                        // One choice of several: a radio button to screen readers (Compose has no list-option role); a menu's rows are buttons.
+                        .semantics { if (chosen >= 0) { role = Role.RadioButton; this.selected = isChosen } else role = Role.Button }
+                        .testTag(itemTag(i)),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    for ((i, item) in items.withIndex()) {
-                        val chosen = i == selected
-                        Row(
-                            menuItem(enabled = true, highlighted = i == highlight, keyboard = true) { pick(i) }
-                                .bringIntoViewRequester(reveal[i])
-                                .onPointerEvent(PointerEventType.Enter) { highlight = i }
-                                // One choice of several: a radio button to screen readers (Compose has no list-option role).
-                                .semantics { role = Role.RadioButton; this.selected = chosen }.testTag("$tag-item-$i"),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            // The chosen row: a short accent bar at its start, as WinUI's lists.
-                            Box(Modifier.width(3.dp).height(16.dp).background(if (chosen) c.accent else Color.Transparent, RoundedCornerShape(50)))
-                            Spacer(Modifier.width(skin.metrics.mDp + (indents.getOrElse(i) { 0 } * 12).dp))
-                            Label(item, TextRole.Detail, c.text, bold = chosen, maxLines = 1)
-                        }
-                    }
+                    // The chosen row: a short accent bar at its start, as WinUI's lists.
+                    Box(Modifier.width(3.dp).height(16.dp).background(if (isChosen) c.accent else Color.Transparent, RoundedCornerShape(50)))
+                    Spacer(Modifier.width(skin.metrics.mDp + (indents.getOrElse(i) { 0 } * 12).dp))
+                    Label(item, TextRole.Detail, c.text, bold = isChosen, maxLines = 1)
                 }
             }
+        }
+    }
+}
+
+/**
+ * A button tagged [tag] showing [label] and a chevron that opens a menu of
+ * [items] (rows tagged [itemTags]) in the [DropDown] look; a row picked calls
+ * [onPick]. Keys as the dropdown's.
+ */
+@Composable
+fun MenuButton(label: String, tag: String, items: List<String>, itemTags: List<String>, enabled: Boolean = true, onPick: (Int) -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    var open by remember { mutableStateOf(false) }
+    var buttonWidth by remember { mutableStateOf(0) }
+    val buttonFocus = remember { FocusRequester() }
+    RefocusAfter(open, buttonFocus)
+    fun show() {
+        if (enabled && items.isNotEmpty()) open = true
+    }
+    val keys = Modifier.onPreviewKeyEvent { e ->
+        val opens = (e.key == Key.DirectionDown && e.isAltPressed) || e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.Spacebar
+        if (!opens) return@onPreviewKeyEvent false
+        if (e.type == KeyEventType.KeyDown) show()
+        true
+    }
+    val surface = if (skin.fluent) {
+        fluentButton(ButtonKind.Standard, enabled, { show() }, role = Role.Button)
+    } else {
+        Modifier.heightIn(min = 28.dp).border(1.dp, if (open) c.accent else c.divider).background(c.background)
+            .clickable(enabled = enabled, role = Role.Button) { show() }
+    }
+    Box {
+        Row(
+            Modifier.onSizeChanged { buttonWidth = it.width }.focusRequester(buttonFocus).then(keys).then(surface)
+                .padding(horizontal = 10.dp).testTag(tag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
+        ) {
+            Label(label, TextRole.Detail, if (enabled) c.text else c.faint, maxLines = 1)
+            Chevron(if (enabled) c.secondary else c.faint)
+        }
+        if (open) {
+            val minList = with(LocalDensity.current) { buttonWidth.toDp() }
+            ListPopup("$tag-list", items, -1, { i -> itemTags.getOrElse(i) { "$tag-item-$i" } }, emptyList(), minList, { i -> open = false; onPick(i) }, { open = false })
         }
     }
 }

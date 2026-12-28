@@ -125,6 +125,13 @@ fun EditWindow(
     tabs: DialogTabs? = null,
     /** A box that gets the focus in place of [initialFocus] when the question closes (a field with a problem). */
     focusFirst: () -> FocusRequester? = { null },
+    /** A small line over the header ("Task", "New task"). */
+    typeLine: String? = null,
+    /** The header in place of [title] (an item's title box); [title] still names the question. */
+    header: (@Composable ColumnScope.() -> Unit)? = null,
+    /** As [DialogCard]'s. */
+    fillHeight: Boolean = false,
+    scrollBody: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = LocalSkin.current
@@ -157,8 +164,11 @@ fun EditWindow(
             tag = tag,
             onClose = { close() },
             closeEnabled = cancelEnabled,
-            header = { Label(title, TextRole.Title, bold = true, tag = "$tag-title") },
+            header = header ?: { Label(title, TextRole.Title, bold = true, tag = "$tag-title") },
+            typeLine = typeLine,
             tabs = tabs,
+            fillHeight = fillHeight,
+            scrollBody = scrollBody,
             message = message,
             footerStart = footerStart,
             footerEnd = {

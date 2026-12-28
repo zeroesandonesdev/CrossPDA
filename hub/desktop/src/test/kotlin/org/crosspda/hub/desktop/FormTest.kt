@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -292,6 +293,31 @@ class FormTest {
         onNodeWithTag("priority-3").assertIsNotEnabled().performClick()
         onNodeWithTag("priority-1").assertIsSelected()
         assertEquals(1, picked)
+    }
+
+    // 15.5 review: a one-stop switch with nothing chosen (a value outside its items) is safe: an arrow picks the nearest end.
+    @Test
+    fun aOneStopSwitchWithNothingChosen() = bothStyles { skin ->
+        var picked = -1
+        var shown by mutableStateOf(7)
+        setContent {
+            HubTheme(skin = skin) {
+                Switch(listOf("1", "2", "3", "4", "5"), shown, "priority", firstTag = 1, oneStop = true, name = "Priority") { picked = it; shown = it }
+            }
+        }
+        onNodeWithTag("priority").assertContentDescriptionEquals("Priority")
+        for (n in 1..5) onNodeWithTag("priority-$n").assertIsNotSelected()
+        onNodeWithTag("priority").requestFocus()
+        onNodeWithTag("priority").performKeyInput { pressKey(Key.DirectionLeft) }
+        waitForIdle()
+        assertEquals(4, picked)
+        onNodeWithTag("priority-5").assertIsSelected()
+        shown = -1
+        waitForIdle()
+        onNodeWithTag("priority").performKeyInput { pressKey(Key.DirectionRight) }
+        waitForIdle()
+        assertEquals(0, picked)
+        onNodeWithTag("priority-1").assertIsSelected()
     }
 
     @Test

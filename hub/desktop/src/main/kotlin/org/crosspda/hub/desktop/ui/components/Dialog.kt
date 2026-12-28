@@ -58,6 +58,9 @@ const val DIALOG_MIN_WIDTH = 360f
 const val DIALOG_MIN_BODY = 120f
 /** The body's height limit when the card is given no height limit (a scrolling parent), in dp. */
 const val UNBOUNDED_BODY = 600f
+
+/** The most a filled body ([DialogCard]'s `fillHeight`) is high, in dp: the mock-up's Task dialog on a tall window. */
+const val DIALOG_FILL_BODY = 600f
 /** Footer buttons are at least this wide, in dp. */
 const val DIALOG_BUTTON_MIN_WIDTH = 96f
 
@@ -113,6 +116,10 @@ fun DialogCard(
     tabs: DialogTabs? = null,
     message: @Composable ColumnScope.() -> Unit = {},
     footerStart: @Composable RowScope.() -> Unit = {},
+    /** The body takes all the height the window leaves, up to [DIALOG_FILL_BODY], whatever it holds (the card keeps its height across tabs). */
+    fillHeight: Boolean = false,
+    /** False: the body doesn't scroll, so a child can fill it (`weight`, a Note tab's box). */
+    scrollBody: Boolean = true,
     /** Null for a card with no body (a short question: the header says it all). */
     body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -127,6 +134,7 @@ fun DialogCard(
         val unboundedBodyPx = with(androidx.compose.ui.platform.LocalDensity.current) { UNBOUNDED_BODY.dp.roundToPx() }
         val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { margin.roundToPx() }
         val minBodyPx = with(androidx.compose.ui.platform.LocalDensity.current) { DIALOG_MIN_BODY.dp.roundToPx() }
+        val fillCapPx = with(androidx.compose.ui.platform.LocalDensity.current) { DIALOG_FILL_BODY.dp.roundToPx() }
         androidx.compose.runtime.CompositionLocalProvider(LocalDialogWidth provides cardWidth) {
         Layout(
             contents = listOf(
@@ -144,18 +152,22 @@ fun DialogCard(
                 {
                     if (tabs != null) {
                         Column(Modifier.fillMaxWidth()) {
-                            Box(Modifier.padding(horizontal = if (skin.fluent) 16.dp else 8.dp)) { Tabs(tabs.items, tabs.selected, tabs.tag, oneStop = true, onSelect = tabs.onSelect) }
+                            Box(Modifier.padding(horizontal = if (skin.fluent) 16.dp else 8.dp)) { Tabs(tabs.items, tabs.selected, tabs.tag, oneStop = true, badges = tabs.badges, onSelect = tabs.onSelect) }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
                         }
                     }
                 },
                 { Column(Modifier.fillMaxWidth()) { message() } },
                 {
-                    if (body != null) ScrollPane(
+                    val inside = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = if (skin.fluent) 16.dp else 12.dp)
+                    if (body != null && scrollBody) ScrollPane(
                         Modifier.fillMaxWidth().background(c.background).testTag("$tag-body"),
-                        contentModifier = Modifier.fillMaxWidth().padding(horizontal = pad, vertical = if (skin.fluent) 16.dp else 12.dp),
+                        contentModifier = inside,
                         verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
                     ) { body() }
+                    if (body != null && !scrollBody) {
+                        Column(Modifier.fillMaxSize().background(c.background).testTag("$tag-body").then(inside), verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) { body() }
+                    }
                 },
                 {
                     Column(Modifier.fillMaxWidth()) {
@@ -179,7 +191,11 @@ fun DialogCard(
             val foot = footerM.map { it.measure(loose) }
             val fixed = (head + tab + msg + foot).sumOf { it.height }
             val limit = if (windowHeight < 0) unboundedBodyPx else dialogBodyLimit(windowHeight, marginPx, fixed, minBodyPx)
-            val bodyP = bodyM.map { it.measure(Constraints(minWidth = w, maxWidth = w, minHeight = 0, maxHeight = limit)) }
+            // A filled body: one height, the window's room up to DIALOG_FILL_BODY (the mock-up's card on a tall window).
+            val fill = minOf(limit, fillCapPx)
+            val bodyP = bodyM.map {
+                it.measure(if (fillHeight) Constraints(minWidth = w, maxWidth = w, minHeight = fill, maxHeight = fill) else Constraints(minWidth = w, maxWidth = w, minHeight = 0, maxHeight = limit))
+            }
             val total = fixed + bodyP.sumOf { it.height }
             layout(w, total) {
                 var y = 0
@@ -239,7 +255,12 @@ private fun DialogFooter(modifier: Modifier, start: @Composable RowScope.() -> U
 }
 
 /** A dialog's tabs: [items] tagged "[tag]-<n>", [selected] shown; Ctrl+Tab and Ctrl+Shift+Tab move through them. */
-data class DialogTabs(val items: List<String>, val selected: Int, val tag: String, val onSelect: (Int) -> Unit)
+data class DialogTabs(
+    val items: List<String>, val selected: Int, val tag: String,
+    /** A badge after each label (null: none; "": a dot; else a count). */
+    val badges: List<String?> = emptyList(),
+    val onSelect: (Int) -> Unit,
+)
 
 /** What [dialogKey] remembers between key events: Ctrl+Enter held down (its repeats don't save again). */
 class DialogKeyState {

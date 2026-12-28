@@ -92,7 +92,7 @@ val AGENDA_ORDER: Comparator<AgendaEntry> = Comparator { a, b ->
 }
 
 /** UTF-8 bytes compared with ASCII case folded, then length, as PimCategories nameBefore. */
-private fun nameBefore(x: String, y: String): Int {
+internal fun nameBefore(x: String, y: String): Int {
     val a = x.toByteArray(Charsets.UTF_8)
     val b = y.toByteArray(Charsets.UTF_8)
     for (i in 0 until minOf(a.size, b.size)) {

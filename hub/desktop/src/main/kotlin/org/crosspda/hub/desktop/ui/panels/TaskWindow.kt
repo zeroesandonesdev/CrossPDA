@@ -1,14 +1,10 @@
 package org.crosspda.hub.desktop.ui.panels
 
-import org.crosspda.hub.desktop.ui.components.ScrollPane
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,32 +14,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
+import org.crosspda.hub.desktop.DraftProblem
 import org.crosspda.hub.desktop.LinkRequest
 import org.crosspda.hub.desktop.LinkedRow
 import org.crosspda.hub.desktop.NotebookRow
 import org.crosspda.hub.desktop.RepeatChoice
-import org.crosspda.hub.desktop.Row as ItemRow
 import org.crosspda.hub.desktop.SubtaskRow
+import org.crosspda.hub.desktop.TASK_DUE_FIELD
 import org.crosspda.hub.desktop.TaskDraft
 import org.crosspda.hub.desktop.TaskHandle
 import org.crosspda.hub.desktop.WEEKDAY_SHORT
 import org.crosspda.hub.desktop.formatDate
 import org.crosspda.hub.desktop.parseDate
 import org.crosspda.hub.desktop.taskDraftProblem
-import org.crosspda.hub.desktop.TASK_DUE_FIELD
-import org.crosspda.hub.desktop.DraftProblem
-import org.crosspda.hub.desktop.withTaskRepeat
 import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.CheckLine
+import org.crosspda.hub.desktop.ui.components.Chip
+import org.crosspda.hub.desktop.ui.components.ChipKind
+import org.crosspda.hub.desktop.ui.components.DateField
+import org.crosspda.hub.desktop.ui.components.DialogTabs
+import org.crosspda.hub.desktop.ui.components.DropDown
+import org.crosspda.hub.desktop.ui.components.FieldGroup
+import org.crosspda.hub.desktop.ui.components.FieldRow
 import org.crosspda.hub.desktop.ui.components.Label
-import org.crosspda.hub.desktop.ui.components.Tabs
+import org.crosspda.hub.desktop.ui.components.Switch
 import org.crosspda.hub.desktop.ui.components.TextBox
+import org.crosspda.hub.desktop.ui.components.TitleBox
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
+import org.crosspda.hub.desktop.withTaskRepeat
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.Role
 import org.crosspda.hub.store.addDays
 import org.crosspda.hub.store.weekdayOf
+import java.time.LocalDate
+import org.crosspda.hub.desktop.Row as ItemRow
 
 // The task edit window (design D10): every field the record format has for
 // a task, edited as a draft. OK hands the draft back; Cancel leaves the task
@@ -90,14 +95,19 @@ fun TaskWindow(
     onNew: (LinkRequest) -> Unit,
     onDelete: () -> Unit,
 ) {
-    val skin = LocalSkin.current
     // The parent and subtasks are named in the open question as links are.
     val state = rememberDraft(base, linked + (listOfNotNull(facts.parent?.let { it.id to it.title }) + facts.subtasks.map { it.id to it.title })
         .map { (id, title) -> LinkedRow(id, title, Role.TASK) }, facts.isNew)
     val d = state.d
     var page by remember { mutableStateOf(0) }
     val titleFocus = remember { FocusRequester() }
-    fun ok() = state.ok(saving, ::taskDraftProblem, onCancel, onOpen, onProblem = { page = 0 }) { onSave(state.d, state.openAfter, state.newAfter) }
+    // Text left in the "+ Tag" box: Save adds it, as leaving the box does.
+    var typedTag by remember { mutableStateOf("") }
+    fun ok() {
+        if (typedTag.isNotBlank()) state.d = state.d.copy(tags = withTag(state.d.tags, typedTag))
+        typedTag = ""
+        state.ok(saving, ::taskDraftProblem, onCancel, onOpen, onProblem = { page = 0 }) { onSave(state.d, state.openAfter, state.newAfter) }
+    }
     val open = { id: RecordId -> state.requestOpen(id, onCancel, onOpen) }
     DraftWindow(
         initialFocus = titleFocus,
@@ -113,120 +123,163 @@ fun TaskWindow(
         onOpen = onOpen,
         onNew = onNew,
         footerStart = { if (!facts.isNew) ActionLink("Move to Trash", "task-delete", onDelete, enabled = editable && !saving) },
-        top = { TextBox(d.title, { state.d = state.d.copy(title = it) }, "task-title", Modifier.width(EDIT_PAGE_WIDTH.dp), "Title", focusRequester = titleFocus) },
+        typeLine = if (facts.isNew) "New task" else "Task",
+        header = { TitleBox(d.title, { state.d = state.d.copy(title = it) }, "task-title", "Title", focusRequester = titleFocus) },
+        // The Note tab shows a dot when there is a note, the Links tab how many links.
+        tabs = DialogTabs(
+            listOf("Task", "Note", "Links"), page, "task-page",
+            badges = listOf(null, if (d.body.isNotBlank()) "" else null, d.links.size.takeIf { it > 0 }?.toString()),
+        ) { page = it },
+        // One height for every tab, so the card doesn't jump; the note fills it.
+        fillHeight = true,
+        scrollBody = page != NOTE_PAGE,
     ) {
-        Tabs(listOf("Task", "Note", "Links"), page, "task-page") { page = it }
-        ScrollPane(
-            Modifier.width(EDIT_PAGE_WIDTH.dp).heightIn(max = EDIT_PAGE_HEIGHT.dp),
-            verticalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
-        ) {
-            when (page) {
-                0 -> TaskPage(d, facts, tagNames, notebooks, open, state.problem, state.focusOf(TASK_DUE_FIELD)) { state.d = it; state.problem = null }
-                1 -> TextBox(d.body, { state.d = state.d.copy(body = it) }, "task-body", Modifier.width(EDIT_PAGE_WIDTH.dp), "Note", lines = 12)
-                else -> LinksEditor(d.links, state.names, hits, onSearch, open, { state.requestNew(it, onCancel, onNew) }) { row, add ->
-                    state.d = state.d.copy(links = changedLinks(state.d.links, state.names, row, add))
-                }
+        when (page) {
+            0 -> TaskPage(d, facts, tagNames, notebooks, open, state.problem, state.focusOf(TASK_DUE_FIELD), typedTag, { typedTag = it }) {
+                state.d = it
+                state.problem = null
+            }
+            NOTE_PAGE -> TextBox(d.body, { state.d = state.d.copy(body = it) }, "task-body", Modifier.fillMaxWidth().weight(1f), "Note", fillHeight = true)
+            else -> LinksEditor(d.links, state.names, hits, onSearch, open, { state.requestNew(it, onCancel, onNew) }) { row, add ->
+                state.d = state.d.copy(links = changedLinks(state.d.links, state.names, row, add))
             }
         }
     }
 }
+
+/** The Note tab: its box fills the dialog's body. */
+private const val NOTE_PAGE = 1
+
+/** The weekday chips' width (D18). */
+private const val WEEKDAY_CHIP_WIDTH = 40f
+
+/** The dropdown's choices: Every week stands for On days too (its weekday chips say which days); Other only when the rule is one. */
+private fun repeatItems(current: RepeatChoice): List<RepeatChoice> =
+    if (current == RepeatChoice.Other) REPEAT_CHOICES + RepeatChoice.Other else REPEAT_CHOICES
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TaskPage(
     d: TaskDraft, facts: TaskWindowFacts, tagNames: List<String>, notebooks: List<NotebookRow>, open: (RecordId) -> Unit,
-    problem: DraftProblem?, dueFocus: FocusRequester, change: (TaskDraft) -> Unit,
+    problem: DraftProblem?, dueFocus: FocusRequester, typedTag: String, onTypedTag: (String) -> Unit, change: (TaskDraft) -> Unit,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
     val gap = Arrangement.spacedBy(skin.metrics.sDp)
     val today = facts.today
-    if (facts.repeats) {
-        // As the device: Done completes the missed date if there is one, else the next; Skip passes the missed one over.
-        val target = if (facts.missed != 0) facts.missed else facts.next
-        if (target == 0) {
-            Label("This repeat has no more dates", TextRole.Detail, c.secondary)
-        } else {
-            CheckLine("Done for ${formatDate(target)}", d.handle == TaskHandle.Done, "task-done") {
-                change(d.copy(handle = if (it) TaskHandle.Done else TaskHandle.None))
-            }
-        }
-        if (facts.missed != 0) {
-            CheckLine("Skip ${formatDate(facts.missed)}", d.handle == TaskHandle.Skip, "task-skip") {
-                change(d.copy(handle = if (it) TaskHandle.Skip else TaskHandle.None))
-            }
-        }
-    } else {
-        CheckLine("Done", d.done, "task-done") { change(d.copy(done = it)) }
-    }
-
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-        Label(if (facts.repeats) "Counts from" else "Due", TextRole.Detail, c.secondary, modifier = Modifier.width(80.dp))
-        TextBox(
-            d.due, { change(d.copy(due = it)) }, "task-due", Modifier.width(EDIT_DATE_WIDTH.dp), "YYYY-MM-DD",
-            problem = problem?.field == TASK_DUE_FIELD, focusRequester = dueFocus,
-        )
-    }
-    FieldProblem(problem, TASK_DUE_FIELD, "task", indent = 80.dp + skin.metrics.sDp)
-    FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
-        // The device's quick choices (design D40): Week today is the same weekday next week.
-        ActionLink("Today", "due-today", { change(d.copy(due = formatDate(today))) }, enabled = today != 0)
-        ActionLink("Tomorrow", "due-tomorrow", { change(d.copy(due = formatDate(addDays(today, 1)))) }, enabled = today != 0)
-        ActionLink("Week today", "due-week", { change(d.copy(due = formatDate(addDays(today, 7)))) }, enabled = today != 0)
-        // A repeating task counts from its due date, so it can't lose it.
-        ActionLink("No due date", "due-none", { change(d.copy(due = "")) }, enabled = d.repeat == RepeatChoice.None && d.due.isNotEmpty())
-    }
-    if (facts.repeats && facts.next != 0) Label("Next due ${formatDate(facts.next)}", TextRole.Small, c.faint, tag = "task-next")
-
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-        Label("Priority", TextRole.Detail, c.secondary, modifier = Modifier.width(80.dp))
-        for (n in 1..5) ActionLink("$n", "priority-$n", { change(d.copy(priority = n)) }, primary = d.priority == n)
-    }
-
-    Label("Repeat", TextRole.Detail, bold = true)
-    FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
-        for (choice in REPEAT_CHOICES) {
-            ActionLink(choice.label, "task-repeat-${choice.name}", { change(withTaskRepeat(d, choice, 0, today)) }, primary = d.repeat == choice)
-        }
-    }
-    FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
-        Label("On days", TextRole.Detail, c.secondary)
-        val from = parseDate(d.due) ?: today
-        for ((i, name) in WEEKDAY_SHORT.withIndex()) {
-            val on = d.repeat == RepeatChoice.Weekdays && d.weekdays and (1 shl i) != 0
-            ActionLink(name, "task-weekday-$name", {
-                // From another repeat, the due date's own day stays ticked and this day is added (or is it).
-                val next = if (d.repeat == RepeatChoice.Weekdays) d.weekdays xor (1 shl i) else (1 shl weekdayOf(from)) or (1 shl i)
-                if (next != 0) change(withTaskRepeat(d, RepeatChoice.Weekdays, next, today))
-            }, enabled = from != 0, primary = on)
-        }
-    }
-    if (d.repeat == RepeatChoice.Other) Label("Repeats: ${facts.repeatRule} (made elsewhere; pick a choice to replace it)", TextRole.Small, c.faint)
-
-    facts.parent?.let { p ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-            Label("Subtask of", TextRole.Detail, c.secondary, modifier = Modifier.width(80.dp))
-            Label(p.title, TextRole.Detail, if (d.leaveParent) c.faint else c.link, modifier = Modifier.clickable { open(p.id) }, tag = "parent-task")
-            // As the device's Remove from parent: a top-level task once OK saves it.
-            if (d.leaveParent) {
-                Label("removed on OK", TextRole.Small, c.faint, tag = "parent-removed")
-                ActionLink("Undo", "parent-keep", { change(d.copy(leaveParent = false)) })
+    FieldGroup("Status", "task-status") {
+        FieldRow("Done") {
+            if (facts.repeats) {
+                // As the device: Done completes the missed date if there is one, else the next; Skip passes the missed one over.
+                val target = if (facts.missed != 0) facts.missed else facts.next
+                if (target == 0) {
+                    Label("This repeat has no more dates", TextRole.Detail, c.secondary)
+                } else {
+                    CheckLine("Done for ${formatDate(target)}", d.handle == TaskHandle.Done, "task-done") {
+                        change(d.copy(handle = if (it) TaskHandle.Done else TaskHandle.None))
+                    }
+                }
+                if (facts.missed != 0) {
+                    CheckLine("Skip ${formatDate(facts.missed)}", d.handle == TaskHandle.Skip, "task-skip") {
+                        change(d.copy(handle = if (it) TaskHandle.Skip else TaskHandle.None))
+                    }
+                }
             } else {
-                ActionLink("Remove from parent", "parent-remove", { change(d.copy(leaveParent = true)) })
+                CheckLine("Done", d.done, "task-done") { change(d.copy(done = it)) }
+            }
+        }
+        FieldRow("Priority") {
+            // One Tab stop: Left and Right change it. The segments keep the tags "priority-1" to "priority-5".
+            // A priority outside 1-5 (made elsewhere) shows as the nearest and is kept until one is picked.
+            Switch((1..5).map { "$it" }, (d.priority - 1).coerceIn(0, 4), "priority", firstTag = 1, oneStop = true, name = "Priority") {
+                change(d.copy(priority = it + 1))
             }
         }
     }
-    if (facts.subtasks.isNotEmpty()) {
-        Label("Subtasks", TextRole.Detail, bold = true)
-        for (s in facts.subtasks) {
-            Label(
-                (if (s.done) "\u2713 " else "\u25CB ") + s.title, TextRole.Detail, if (s.done) c.faint else c.link,
-                modifier = Modifier.clickable { open(s.id) }, tag = "subtask-${s.title}",
+
+    FieldGroup("When", "task-when") {
+        FieldRow(if (facts.repeats) "Counts from" else "Due", "due-row") {
+            DateField(
+                d.due, { change(d.copy(due = it)) }, "task-due", localDate(today),
+                problem = problem?.takeIf { it.field == TASK_DUE_FIELD }?.text, focusRequester = dueFocus, problemTag = "task-problem",
             )
+            FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+                // The device's quick choices (design D40): Week today is the same weekday next week.
+                Chip("Today", "due-today", enabled = today != 0) { change(d.copy(due = formatDate(today))) }
+                Chip("Tomorrow", "due-tomorrow", enabled = today != 0) { change(d.copy(due = formatDate(addDays(today, 1)))) }
+                Chip("Week today", "due-week", enabled = today != 0) { change(d.copy(due = formatDate(addDays(today, 7)))) }
+                // A repeating task counts from its due date, so it can't lose it.
+                Chip("No date", "due-none", enabled = d.repeat == RepeatChoice.None && d.due.isNotEmpty()) { change(d.copy(due = "")) }
+            }
+        }
+        val items = repeatItems(d.repeat)
+        // On days is shown as Every week, with its days ticked below.
+        val shownChoice = if (d.repeat == RepeatChoice.Weekdays) RepeatChoice.Weekly else d.repeat
+        FieldRow("Repeat") {
+            DropDown(
+                items.map { it.label }, items.indexOf(shownChoice), "task-repeat",
+                itemTags = items.map { "task-repeat-${it.name}" },
+                // Only a different choice reaches here: the one shown picked again changes nothing (On days stays as ticked).
+                onSelect = { i -> items[i].takeIf { it != RepeatChoice.Other }?.let { change(withTaskRepeat(d, it, 0, today)) } },
+            )
+            if (d.repeat == RepeatChoice.Other) Label("Repeats: ${facts.repeatRule} (made elsewhere; pick a choice to replace it)", TextRole.Small, c.secondary, tag = "task-rule")
+        }
+        if (d.repeat == RepeatChoice.Weekly || d.repeat == RepeatChoice.Weekdays) {
+            FieldRow("On", "task-weekdays") {
+                val from = parseDate(d.due) ?: today
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(skin.metrics.xsDp), verticalArrangement = gap) {
+                    for ((i, name) in WEEKDAY_SHORT.withIndex()) {
+                        val bit = 1 shl i
+                        val on = if (d.repeat == RepeatChoice.Weekdays) d.weekdays and bit != 0 else from != 0 && weekdayOf(from) == i
+                        Chip(name, "task-weekday-$name", ChipKind.Toggle, selected = on, enabled = from != 0, width = WEEKDAY_CHIP_WIDTH.dp) {
+                            // From every week, the due date's own day stays ticked and this day is added (or is it).
+                            val next = if (d.repeat == RepeatChoice.Weekdays) d.weekdays xor bit else (1 shl weekdayOf(from)) or bit
+                            if (next != 0) change(withTaskRepeat(d, RepeatChoice.Weekdays, next, today))
+                        }
+                    }
+                }
+            }
+        }
+        if (facts.repeats && facts.next != 0) {
+            FieldRow("") {
+                Label("Next due ${formatDate(facts.next)}. A repeating task keeps its date, so No date is off.", TextRole.Small, c.secondary, tag = "task-next")
+            }
         }
     }
 
-    NotebookField(d.notebook, notebooks) { change(d.copy(notebook = it)) }
-    TagsEditor(d.tags, tagNames) { change(d.copy(tags = it)) }
-    CheckLine("Private", d.isPrivate, "private") { change(d.copy(isPrivate = it)) }
+    if (facts.parent != null || facts.subtasks.isNotEmpty()) {
+        FieldGroup("Subtasks", "task-subtasks") {
+            facts.parent?.let { p ->
+                FieldRow("Subtask of") {
+                    FlowRow(horizontalArrangement = gap, verticalArrangement = gap, itemVerticalAlignment = Alignment.CenterVertically) {
+                        Label(p.title, TextRole.Detail, if (d.leaveParent) c.secondary else c.link, modifier = Modifier.clickable { open(p.id) }, tag = "parent-task")
+                        // As the device's Remove from parent: a top-level task once Save saves it.
+                        if (d.leaveParent) {
+                            Label("removed on Save", TextRole.Small, c.secondary, tag = "parent-removed")
+                            ActionLink("Undo", "parent-keep", { change(d.copy(leaveParent = false)) })
+                        } else {
+                            ActionLink("Remove from parent", "parent-remove", { change(d.copy(leaveParent = true)) })
+                        }
+                    }
+                }
+            }
+            // The checklist with ticks and Add subtask is 15.6; until then each subtask opens with a click.
+            for (s in facts.subtasks) {
+                Label(
+                    (if (s.done) "\u2713 " else "\u25CB ") + s.title, TextRole.Detail, if (s.done) c.secondary else c.link,
+                    modifier = Modifier.clickable { open(s.id) }, tag = "subtask-${s.title}",
+                )
+            }
+        }
+    }
+
+    FieldGroup("Organise", "task-organise") {
+        FieldRow("Notebook") { NotebookDropDown(d.notebook, notebooks) { change(d.copy(notebook = it)) } }
+        FieldRow("Category and tags") { TagChips(d.tags, tagNames, typedTag, onTypedTag) { change(d.copy(tags = it)) } }
+        FieldRow("Private") { CheckLine("Private item", d.isPrivate, "private") { change(d.copy(isPrivate = it)) } }
+    }
 }
+
+/** [date] (YYYYMMDD; 0: none) as a local date, or the clock's today. */
+private fun localDate(date: Int): LocalDate =
+    if (date == 0) LocalDate.now() else runCatching { LocalDate.of(date / 10000, date / 100 % 100, date % 100) }.getOrElse { LocalDate.now() }

@@ -1046,4 +1046,22 @@ class CalendarTest {
         onNodeWithTag("event-date").assertIsFocused()
         assertEquals(20270120, store.item(id)!!.startDate)
     }
+
+    // 15.5 review: Link, New in the event window is a menu of New note / New task / New event.
+    @Test
+    fun linkNewIsAMenuInTheEventWindow() = runSkikoComposeUiTest(size = WINDOW) {
+        val model = model()
+        calendar(model)
+        open(model, "entry-20270112-17:00 Training")
+        press(model, "event-page-2")
+        onNodeWithTag("link-new-Note").assertDoesNotExist()
+        press(model, "link-new")
+        for (r in listOf("Note", "Task", "Event")) onNodeWithTag("link-new-$r").assertIsDisplayed()
+        press(model, "link-new-Note")
+        onNodeWithTag("link-new-list").assertDoesNotExist()
+        onNodeWithTag("link-new-title").performTextReplacement("Pool kit")
+        press(model, "link-new-ok")
+        val kit = store.itemsWithRole(Role.NOTE).first { store.item(it)!!.title == "Pool kit" }
+        assertTrue(store.linksOf(changed12th).any { it.other == kit })
+    }
 }

@@ -4,6 +4,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,6 +39,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -48,13 +53,14 @@ import org.crosspda.hub.desktop.ui.skin.TextRole
 /**
  * Tabs tagged "[tag]-<n>"; the selected one is underlined in the accent
  * colour. [oneStop]: the row is one Tab stop and Left and Right change tab
- * (a dialog's tabs); otherwise each tab is a stop of its own.
+ * (a dialog's tabs); otherwise each tab is a stop of its own. [badges]
+ * follow the labels ([TabBadge]).
  */
 @Composable
-fun Tabs(items: List<String>, selected: Int, tag: String, oneStop: Boolean = false, onSelect: (Int) -> Unit) {
+fun Tabs(items: List<String>, selected: Int, tag: String, oneStop: Boolean = false, badges: List<String?> = emptyList(), onSelect: (Int) -> Unit) {
     val skin = LocalSkin.current
     val c = skin.colors
-    if (skin.fluent) return FluentTabs(items, selected, tag, oneStop, onSelect)
+    if (skin.fluent) return FluentTabs(items, selected, tag, oneStop, badges, onSelect)
     var focused by remember { mutableStateOf(false) }
     Row(tabsRow(items.size, selected, oneStop, onSelect) { focused = it }.testTag(tag)) {
         for ((i, item) in items.withIndex()) {
@@ -62,11 +68,32 @@ fun Tabs(items: List<String>, selected: Int, tag: String, oneStop: Boolean = fal
             Column(
                 Modifier.width(IntrinsicSize.Max).focusRing(focused && on, RectangleShape).tabStop(oneStop).clickable { onSelect(i) }.semantics { role = Role.Tab; this.selected = on }.testTag("$tag-$i"),
             ) {
-                Box(Modifier.padding(horizontal = skin.metrics.lDp + skin.metrics.xsDp, vertical = skin.metrics.sDp + skin.metrics.xsDp)) {
-                    Label(item, TextRole.Detail, if (on) c.text else c.secondary, bold = on)
-                }
+                TabLabel(item, on, badges.getOrNull(i), "$tag-$i")
                 Box(Modifier.fillMaxWidth().height(2.dp).background(if (on) c.accent else Color.Transparent))
             }
+        }
+    }
+}
+
+/**
+ * A tab's label and its badge, tagged "[tag]-badge": an empty badge is a
+ * 6 dp accent dot (there is something on the tab: a note), any other text
+ * a count in the secondary colour (links).
+ */
+@Composable
+private fun TabLabel(item: String, on: Boolean, badge: String?, tag: String) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    Row(
+        Modifier.padding(horizontal = skin.metrics.lDp + skin.metrics.xsDp, vertical = skin.metrics.sDp + skin.metrics.xsDp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Label(item, TextRole.Detail, if (on) c.text else c.secondary, bold = on)
+        when {
+            badge == null -> {}
+            badge.isEmpty() -> Box(Modifier.size(6.dp).background(c.accent, CircleShape).testTag("$tag-badge"))
+            else -> Label(badge, TextRole.Small, c.secondary, bold = true, tag = "$tag-badge")
         }
     }
 }
@@ -80,13 +107,19 @@ private fun tabsRow(count: Int, selected: Int, oneStop: Boolean, onSelect: (Int)
     if (!oneStop) return Modifier
     return Modifier.selectableGroup().onFocusChanged { onFocus(it.isFocused) }.onKeyEvent {
         if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
+        // Nothing chosen (a value outside the items): an arrow picks the nearest end.
+        val at = selected.coerceIn(0, (count - 1).coerceAtLeast(0))
+        val chosen = selected in 0 until count
         when (it.key) {
-            Key.DirectionLeft -> { if (selected > 0) onSelect(selected - 1); true }
-            Key.DirectionRight -> { if (selected < count - 1) onSelect(selected + 1); true }
+            Key.DirectionLeft -> { if (!chosen) onSelect(at) else if (at > 0) onSelect(at - 1); true }
+            Key.DirectionRight -> { if (!chosen) onSelect(at) else if (at < count - 1) onSelect(at + 1); true }
             else -> false
         }
     }.focusable()
 }
+
+/** A group's [name] to screen readers, when given. */
+private fun Modifier.named(name: String?): Modifier = if (name == null) this else semantics { contentDescription = name }
 
 /** The keyboard focus mark on the selected tab while its row has the focus: a 2 dp line in the text colour. */
 @Composable
@@ -97,23 +130,32 @@ private fun Modifier.focusRing(shown: Boolean, shape: Shape): Modifier =
 private fun Modifier.tabStop(oneStop: Boolean): Modifier = if (oneStop) this.focusProperties { canFocus = false } else this
 
 /**
- * A segmented switch tagged "[tag]-<n>": the chosen segment filled with the
+ * A segmented switch tagged "[tag]-<n>" (n from [firstTag]: priority 1 to
+ * 5 are "priority-1" to "priority-5"): the chosen segment filled with the
  * accent colour. Not [enabled]: greyed (the chosen segment in the divider
- * colour) and nothing can be picked.
+ * colour) and nothing can be picked. [oneStop]: the switch is one Tab stop
+ * where Left and Right pick the segment before or after (a radio group);
+ * otherwise each segment is a stop of its own.
  */
 @Composable
-fun Switch(items: List<String>, selected: Int, tag: String, enabled: Boolean = true, onSelect: (Int) -> Unit) {
+fun Switch(
+    items: List<String>, selected: Int, tag: String, enabled: Boolean = true, firstTag: Int = 0, oneStop: Boolean = false,
+    /** The group's name to screen readers ("Priority"). */
+    name: String? = null,
+    onSelect: (Int) -> Unit,
+) {
     val skin = LocalSkin.current
     val c = skin.colors
-    if (skin.fluent) return FluentSwitch(items, selected, tag, enabled, onSelect)
-    Row(Modifier.border(1.dp, c.divider).testTag(tag)) {
+    if (skin.fluent) return FluentSwitch(items, selected, tag, enabled, firstTag, oneStop, name, onSelect)
+    var focused by remember { mutableStateOf(false) }
+    Row(Modifier.border(1.dp, c.divider).then(tabsRow(items.size, selected, oneStop && enabled, onSelect) { focused = it }).named(name).testTag(tag)) {
         for ((i, item) in items.withIndex()) {
             val on = i == selected
             if (i > 0) Box(Modifier.width(1.dp).height(skin.metrics.rowHeightDp * 0.8f).background(c.divider))
             Box(
-                Modifier.background(switchFill(on, enabled)).clickable(enabled = enabled) { onSelect(i) }
+                Modifier.focusRing(focused && on, RectangleShape).background(switchFill(on, enabled)).tabStop(oneStop).clickable(enabled = enabled) { onSelect(i) }
                     .semantics { role = Role.RadioButton; this.selected = on }
-                    .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp).testTag("$tag-$i"),
+                    .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp).testTag("$tag-${i + firstTag}"),
             ) {
                 Label(item, TextRole.Detail, switchText(on, enabled))
             }
@@ -123,7 +165,7 @@ fun Switch(items: List<String>, selected: Int, tag: String, enabled: Boolean = t
 
 /** Fluent tabs: rounded hover tint, a short rounded accent bar under the chosen tab. */
 @Composable
-private fun FluentTabs(items: List<String>, selected: Int, tag: String, oneStop: Boolean, onSelect: (Int) -> Unit) {
+private fun FluentTabs(items: List<String>, selected: Int, tag: String, oneStop: Boolean, badges: List<String?>, onSelect: (Int) -> Unit) {
     val skin = LocalSkin.current
     val c = skin.colors
     val shape = RoundedCornerShape(skin.metrics.cornerSmallDp)
@@ -139,9 +181,7 @@ private fun FluentTabs(items: List<String>, selected: Int, tag: String, oneStop:
                     .tabStop(oneStop).clickable(source, indication = null) { onSelect(i) }
                     .semantics { role = Role.Tab; this.selected = on }.testTag("$tag-$i"),
             ) {
-                Box(Modifier.padding(horizontal = skin.metrics.lDp + skin.metrics.xsDp, vertical = skin.metrics.sDp + skin.metrics.xsDp)) {
-                    Label(item, TextRole.Detail, if (on) c.text else c.secondary, bold = on)
-                }
+                TabLabel(item, on, badges.getOrNull(i), "$tag-$i")
                 Box(
                     Modifier.fillMaxWidth().padding(horizontal = skin.metrics.lDp + skin.metrics.xsDp).height(3.dp)
                         .background(if (on) c.accent else Color.Transparent, RoundedCornerShape(50)),
@@ -153,22 +193,28 @@ private fun FluentTabs(items: List<String>, selected: Int, tag: String, oneStop:
 
 /** A Fluent segmented switch: a rounded outline, the chosen segment a rounded accent fill. */
 @Composable
-private fun FluentSwitch(items: List<String>, selected: Int, tag: String, enabled: Boolean, onSelect: (Int) -> Unit) {
+private fun FluentSwitch(
+    items: List<String>, selected: Int, tag: String, enabled: Boolean, firstTag: Int, oneStop: Boolean, name: String?, onSelect: (Int) -> Unit,
+) {
     val skin = LocalSkin.current
     val c = skin.colors
     val outer = RoundedCornerShape(skin.metrics.cornerSmallDp)
     val inner = RoundedCornerShape(skin.metrics.cornerSmallDp - skin.metrics.xsDp / 2)
-    Row(Modifier.clip(outer).background(c.background).border(1.dp, c.divider, outer).padding(skin.metrics.xsDp).testTag(tag)) {
+    var focused by remember { mutableStateOf(false) }
+    Row(
+        Modifier.clip(outer).background(c.background).border(1.dp, c.divider, outer)
+            .then(tabsRow(items.size, selected, oneStop && enabled, onSelect) { focused = it }).named(name).padding(skin.metrics.xsDp).testTag(tag),
+    ) {
         for ((i, item) in items.withIndex()) {
             val on = i == selected
             val source = remember { MutableInteractionSource() }
             val hovered by source.collectIsHoveredAsState()
             Box(
-                Modifier.clip(inner).background(switchFill(on, enabled))
+                Modifier.focusRing(focused && on, inner).clip(inner).background(switchFill(on, enabled))
                     .background(if (hovered && !on && enabled) c.text.copy(alpha = HOVER_TINT) else Color.Transparent)
-                    .clickable(source, indication = null, enabled = enabled) { onSelect(i) }
+                    .tabStop(oneStop).clickable(source, indication = null, enabled = enabled) { onSelect(i) }
                     .semantics { role = Role.RadioButton; this.selected = on }
-                    .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp - skin.metrics.xsDp / 2).testTag("$tag-$i"),
+                    .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp - skin.metrics.xsDp / 2).testTag("$tag-${i + firstTag}"),
             ) {
                 Label(item, TextRole.Detail, switchText(on, enabled))
             }

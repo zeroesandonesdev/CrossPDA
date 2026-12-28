@@ -5,9 +5,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.ClipboardManager
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.ComposeUiTest
@@ -46,6 +52,13 @@ import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import org.crosspda.hub.desktop.ui.skin.Skin
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.components.contrastRatio
+import org.crosspda.hub.desktop.ui.components.legibleText
+import androidx.compose.ui.graphics.compositeOver
+import org.crosspda.hub.desktop.ui.components.DIALOG_FILL_BODY
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
@@ -120,9 +133,9 @@ class TasksTest {
         settle(model)
     }
 
-    private fun ComposeUiTest.tasks(model: AppModel, clipboard: ClipboardManager? = null, options: AppOptions? = null) {
+    private fun ComposeUiTest.tasks(model: AppModel, clipboard: ClipboardManager? = null, options: AppOptions? = null, skin: Skin? = null) {
         setContent {
-            HubTheme {
+            HubTheme(skin = skin) {
                 if (clipboard != null) CompositionLocalProvider(LocalClipboardManager provides clipboard) { HubApp(model, options = options) {} }
                 else HubApp(model, options = options) {}
             }
@@ -147,6 +160,17 @@ class TasksTest {
         onNodeWithTag("row-$title").performMouseInput { doubleClick() }
         settle(model)
         onNodeWithTag("task-window").assertIsDisplayed()
+    }
+
+    /** [block] in a fresh window in the Classic and the Native style (15.5's dialog tests). */
+    private fun taskStyles(size: Size = T_WINDOW, block: ComposeUiTest.(Skin) -> Unit) {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runSkikoComposeUiTest(size = size) { block(skin) }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
     }
 
     private fun tagNames(id: RecordId) = store.tagsOf(id).map { store.tag(it)!!.name }.sorted()
@@ -548,6 +572,7 @@ class TasksTest {
         openTask(model, "Plan the shed")
         press(model, "task-page-2")
         // Nothing typed: made and opened at once.
+        press(model, "link-new")
         press(model, "link-new-Note")
         onNodeWithTag("link-new-title").performTextReplacement("Shed sizes")
         press(model, "link-new-ok")
@@ -560,6 +585,7 @@ class TasksTest {
         openTask(model, "Plan the shed")
         onNodeWithTag("task-title").performTextReplacement("Plan the big shed")
         press(model, "task-page-2")
+        press(model, "link-new")
         press(model, "link-new-Task")
         onNodeWithTag("link-new-title").performTextReplacement("Buy timber")
         press(model, "link-new-ok")
@@ -574,6 +600,7 @@ class TasksTest {
         openTask(model, "Plan the big shed")
         onNodeWithTag("task-title").performTextReplacement("Plan nothing")
         press(model, "task-page-2")
+        press(model, "link-new")
         press(model, "link-new-Event")
         onNodeWithTag("link-new-title").performTextReplacement("Delivery")
         press(model, "link-new-ok")
@@ -680,5 +707,197 @@ class TasksTest {
         press(model, "task-window-ok")
         onNodeWithTag("task-window").assertDoesNotExist()
         assertEquals("", store.item(shed)!!.title)
+    }
+
+    // --- 15.5: the Task dialog on the new parts ---
+
+    // Every week from the dropdown shows the weekday chips with the due date's day on; Thu too saves On days.
+    @Test
+    fun everyWeekShowsTheWeekdayChips() = taskStyles { skin ->
+        val model = model()
+        val fence = task("Paint the fence", due = 20270105) // a Tuesday
+        tasks(model, skin = skin)
+        openTask(model, "Paint the fence")
+        onNodeWithTag("task-weekday-Tue").assertDoesNotExist()
+        onNodeWithTag("task-repeat").performScrollTo().performClick()
+        settle(model)
+        onNodeWithTag("task-repeat-Weekly").performClick()
+        settle(model)
+        onNodeWithTag("task-repeat").assertTextEquals("Every week")
+        for (day in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) onNodeWithTag("task-weekday-$day").assertExists()
+        onNodeWithTag("task-weekday-Tue").assertIsSelected()
+        onNodeWithTag("task-weekday-Thu").assertIsNotSelected()
+        onNodeWithTag("task-weekday-Thu").performScrollTo().performClick()
+        settle(model)
+        onNodeWithTag("task-weekday-Thu").assertIsSelected()
+        onNodeWithTag("task-repeat").assertTextEquals("Every week") // On days shows as Every week
+        press(model, "task-window-ok")
+        assertEquals("FREQ=WEEKLY;BYDAY=TU,TH", store.item(fence)!!.repeatRule)
+    }
+
+    // Priority is one Tab stop: a click or Left and Right change it.
+    @Test
+    fun priorityByClickAndByArrowKeys() = taskStyles { skin ->
+        val model = model()
+        val fence = task("Paint the fence")
+        assertTrue(store.saveItem(store.item(fence)!!.apply { priority = 4 }))
+        tasks(model, skin = skin)
+        openTask(model, "Paint the fence")
+        press(model, "priority-2")
+        onNodeWithTag("priority-2").assertIsSelected()
+        press(model, "task-window-ok")
+        assertEquals(2, store.item(fence)!!.priority)
+        openTask(model, "Paint the fence")
+        onNodeWithTag("priority").requestFocus()
+        onNodeWithTag("priority").performKeyInput { pressKey(Key.DirectionRight) }
+        settle(model)
+        onNodeWithTag("priority-3").assertIsSelected()
+        onNodeWithTag("priority").performKeyInput { pressKey(Key.DirectionLeft); pressKey(Key.DirectionLeft) }
+        settle(model)
+        onNodeWithTag("priority-1").assertIsSelected()
+        onNodeWithTag("priority").performKeyInput { pressKey(Key.DirectionLeft) } // no wrap
+        onNodeWithTag("priority").performKeyInput { pressKey(Key.DirectionRight) }
+        settle(model)
+        onNodeWithTag("priority-2").assertIsSelected()
+        press(model, "task-window-ok")
+        assertEquals(2, store.item(fence)!!.priority)
+    }
+
+    // Only the body scrolls: the last of 12 subtasks is reached while the footer stays on screen.
+    @Test
+    fun manySubtasksScrollInTheBodyWhileTheFooterStays() = taskStyles { skin ->
+        val model = model()
+        val fence = task("Paint the fence")
+        for (n in 1..12) assertTrue(store.addSubtask(fence, task("Step $n")))
+        tasks(model, skin = skin)
+        openTask(model, "Paint the fence")
+        val window = onRoot().getBoundsInRoot()
+        val footer = onNodeWithTag("task-window-footer").getBoundsInRoot()
+        assertTrue(footer.bottom <= window.bottom, "footer ${footer.bottom} in ${window.bottom}")
+        onNodeWithTag("subtask-Step 12").performScrollTo().assertIsDisplayed()
+        val last = onNodeWithTag("subtask-Step 12").getBoundsInRoot()
+        assertTrue(last.bottom <= footer.top, "the last subtask ${last.bottom} above the footer ${footer.top}")
+        assertEquals(footer, onNodeWithTag("task-window-footer").getBoundsInRoot())
+        onNodeWithTag("task-window-ok").assertIsDisplayed()
+    }
+
+    // The header (type line, title box), the tabs with the Note dot and the Links count, Ctrl+Tab, and the Note box filling the body.
+    @Test
+    fun theTaskDialogsHeaderAndTabs() = taskStyles { skin ->
+        val model = model()
+        tasks(model, skin = skin)
+        press(model, "tool-new")
+        onNodeWithTag("task-window-type").assertTextEquals("New task")
+        onNodeWithTag("task-title").assertIsFocused()
+        onNodeWithTag("task-delete").assertDoesNotExist()
+        onNodeWithTag("task-page-1-badge", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag("task-page-2-badge", useUnmergedTree = true).assertDoesNotExist()
+        press(model, "task-window-cancel")
+        openTask(model, "Plan the shed")
+        onNodeWithTag("task-window-type").assertTextEquals("Task")
+        onNodeWithTag("task-title").assertTextEquals("Plan the shed")
+        onNodeWithTag("task-delete").assertIsDisplayed()
+        onNodeWithTag("task-title").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Tab) } }
+        settle(model)
+        onNodeWithTag("task-page-1").assertIsSelected()
+        val body = onNodeWithTag("task-body").getBoundsInRoot()
+        val footer = onNodeWithTag("task-window-footer").getBoundsInRoot()
+        assertTrue(body.bottom - body.top > 300.dp, "the note box is ${body.bottom - body.top} high")
+        assertTrue(body.bottom <= footer.top)
+        onNodeWithTag("task-body").performTextReplacement("Measure first")
+        settle(model)
+        onNodeWithTag("task-page-1-badge", useUnmergedTree = true).assertExists()
+        press(model, "task-page-2")
+        press(model, "link-existing")
+        press(model, "link-tab-Tasks")
+        onNodeWithTag("hit-Order gravel").performScrollTo().performClick()
+        settle(model)
+        onNodeWithTag("task-page-2-badge", useUnmergedTree = true).assertTextEquals("1")
+    }
+
+    // 15.5: text the Task dialog draws on its groups (Native: the sidebar fill over the background) reads at 4.5:1.
+    @Test
+    fun theTaskDialogsTextHasEnoughContrast() {
+        val problems = mutableListOf<String>()
+        for (skin in listOf(LightSkin, org.crosspda.hub.desktop.ui.skin.DarkSkin, NativeLightSkin, org.crosspda.hub.desktop.ui.skin.NativeDarkSkin)) {
+            val c = skin.colors
+            val group = if (skin.style == org.crosspda.hub.desktop.ui.skin.SkinStyle.Fluent) c.sidebar.compositeOver(c.background) else c.background
+            val pairs = mapOf(
+                "link in a group (parent, subtasks)" to contrastRatio(c.link, group),
+                "hint and next due in a group" to contrastRatio(c.secondary, group),
+                "problem text in a group" to contrastRatio(legibleText(c.today, c.background, c), group),
+                "tab count" to contrastRatio(c.secondary, c.background),
+                "linked item's kind and title" to contrastRatio(c.link, c.background),
+                "title" to contrastRatio(c.text, c.background),
+            )
+            for ((what, r) in pairs) if (r < 4.5) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1"
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    // 15.5 review: the category is the device's and the Agenda's first tag (nameBefore: UTF-8 bytes), not a case-insensitive sort.
+    @Test
+    fun theCategoryFollowsTheDevicesOrder() {
+        // É is C3 89 and é C3 A9: "Ébc" comes first, though a case-insensitive sort would put "éa" first.
+        assertEquals("Ébc", org.crosspda.hub.desktop.ui.panels.categoryOf(listOf("éa", "Ébc")))
+        assertTrue(nameBefore("Ébc", "éa") < 0)
+        assertEquals("apple", org.crosspda.hub.desktop.ui.panels.categoryOf(listOf("Home", "apple")))
+        assertNull(org.crosspda.hub.desktop.ui.panels.categoryOf(emptyList()))
+    }
+
+    // 15.5 review: a name left typed in the "+ Tag" box is added when the box loses the focus, and by Save.
+    @Test
+    fun aTypedTagIsKeptOnLeavingTheBoxAndOnSave() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val fence = task("Paint the fence")
+        tasks(model)
+        openTask(model, "Paint the fence")
+        onNodeWithTag("tag-input").performScrollTo().performClick()
+        onNodeWithTag("tag-input").performTextInput("Shed")
+        onNodeWithTag("task-title").performClick() // the focus leaves the box
+        settle(model)
+        onNodeWithTag("tag-Shed").assertExists()
+        onNodeWithTag("tag-input").assertTextEquals("")
+        // Typed and saved straight away (Save takes no focus).
+        onNodeWithTag("tag-input").performScrollTo().performClick()
+        onNodeWithTag("tag-input").performTextInput("Paint")
+        onNodeWithTag("task-window-ok").performClick()
+        settle(model)
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertEquals(listOf("Paint", "Shed"), tagNames(fence))
+        // Ctrl+Enter in the box saves it too.
+        openTask(model, "Paint the fence")
+        onNodeWithTag("tag-input").performScrollTo().performClick()
+        onNodeWithTag("tag-input").performTextInput("Weekend")
+        onNodeWithTag("tag-input").performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.Enter) } }
+        settle(model)
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertEquals(listOf("Paint", "Shed", "Weekend"), tagNames(fence))
+    }
+
+    // 15.5 review: on a tall window the body stops near the mock-up's height, the same on every tab, and the note fills it.
+    @Test
+    fun theBodyIsCappedOnATallWindow() = taskStyles(Size(1100f, 1300f)) { skin ->
+        val model = model()
+        tasks(model, skin = skin)
+        openTask(model, "Order gravel")
+        fun height(tag: String) = onNodeWithTag(tag).getBoundsInRoot().let { it.bottom - it.top }
+        val taskTab = height("task-window-body")
+        assertTrue(taskTab <= DIALOG_FILL_BODY.dp, "the body is $taskTab high")
+        press(model, "task-page-2")
+        assertEquals(taskTab, height("task-window-body"))
+        press(model, "task-page-1")
+        assertEquals(taskTab, height("task-window-body"))
+        assertTrue(height("task-body") > taskTab - 60.dp, "the note box is ${height("task-body")} of $taskTab")
+    }
+
+    // 15.5 review: the priority switch is named to screen readers; a value outside 1-5 (the store refuses it, BadPriority,
+    // so only a record from elsewhere has one) shows as the nearest: see FormTest.aOneStopSwitchWithNothingChosen.
+    @Test
+    fun thePrioritySwitchIsNamed() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        tasks(model)
+        openTask(model, "Order gravel")
+        onNodeWithTag("priority").assertContentDescriptionEquals("Priority")
     }
 }

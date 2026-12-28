@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
@@ -19,27 +20,36 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.Dp
-import org.crosspda.hub.desktop.ui.components.ProblemText
-import androidx.compose.runtime.withFrameNanos
-import org.crosspda.hub.desktop.DraftProblem
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.DAY_START_MINUTES
+import org.crosspda.hub.desktop.DraftProblem
 import org.crosspda.hub.desktop.LinkRequest
 import org.crosspda.hub.desktop.LinkedRow
 import org.crosspda.hub.desktop.NotebookRow
 import org.crosspda.hub.desktop.RepeatChoice
 import org.crosspda.hub.desktop.formatTime
+import org.crosspda.hub.desktop.nameBefore
 import org.crosspda.hub.desktop.parseTime
 import org.crosspda.hub.desktop.roleLabel
 import org.crosspda.hub.desktop.ui.components.ActionLink
+import org.crosspda.hub.desktop.ui.components.Chip
+import org.crosspda.hub.desktop.ui.components.ChipKind
+import org.crosspda.hub.desktop.ui.components.DialogTabs
+import org.crosspda.hub.desktop.ui.components.DropDown
 import org.crosspda.hub.desktop.ui.components.EditWindow
+import org.crosspda.hub.desktop.ui.components.FieldGroup
 import org.crosspda.hub.desktop.ui.components.Label
+import org.crosspda.hub.desktop.ui.components.MenuButton
 import org.crosspda.hub.desktop.ui.components.MessageBar
 import org.crosspda.hub.desktop.ui.components.MessageKind
+import org.crosspda.hub.desktop.ui.components.ProblemText
+import org.crosspda.hub.desktop.ui.components.RemoveMark
 import org.crosspda.hub.desktop.ui.components.TextBox
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
@@ -181,6 +191,12 @@ fun <D> DraftWindow(
     onNew: (LinkRequest) -> Unit = {},
     footerStart: @Composable RowScope.() -> Unit = {},
     top: @Composable ColumnScope.() -> Unit = {},
+    /** As [EditWindow]'s: the type line and header (a title box), the tabs, and the body's height. */
+    typeLine: String? = null,
+    header: (@Composable ColumnScope.() -> Unit)? = null,
+    tabs: DialogTabs? = null,
+    fillHeight: Boolean = false,
+    scrollBody: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val skin = LocalSkin.current
@@ -209,6 +225,11 @@ fun <D> DraftWindow(
         // Save in the question with a problem: its field keeps the focus, not the title.
         focusFirst = { state.problem?.let { state.focusOf(it.field) } },
         footerStart = footerStart,
+        typeLine = typeLine,
+        header = header,
+        tabs = tabs,
+        fillHeight = fillHeight,
+        scrollBody = scrollBody,
         message = {
             state.openAsk?.let { id ->
                 MessageBar("Save your changes to this $noun before opening ${state.names[id]?.title.orEmpty()}?", "open-ask", MessageKind.Question) {
@@ -256,33 +277,33 @@ fun LinksEditor(
     val skin = LocalSkin.current
     val c = skin.colors
     val gap = Arrangement.spacedBy(skin.metrics.sDp)
-    Label("Linked", TextRole.Detail, bold = true)
-    if (links.isEmpty()) Label("Nothing linked", TextRole.Small, c.faint)
-    for (id in links) {
-        val row = names[id] ?: continue
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-            Label(
-                "${roleLabel(row.role)}: ${row.title}", TextRole.Detail, c.link,
-                modifier = Modifier.clickable { open(id) }, tag = "linked-${row.title}",
-            )
-            ActionLink("Remove", "link-remove-${row.title}", { change(row, false) })
+    FieldGroup("Linked", "links-group") {
+        if (links.isEmpty()) Label("Nothing linked", TextRole.Small, c.secondary, tag = "links-none")
+        for (id in links) {
+            val row = names[id] ?: continue
+            // The kind, the title (a click opens it) and the remove mark, as one line.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
+                Label(roleLabel(row.role), TextRole.Small, c.secondary, modifier = Modifier.width(56.dp))
+                Label(row.title, TextRole.Detail, c.link, maxLines = 1, modifier = Modifier.weight(1f).clickable { open(id) }, tag = "linked-${row.title}")
+                RemoveMark("the link to ${row.title}", "link-remove-${row.title}") { change(row, false) }
+            }
         }
     }
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var role by remember { mutableStateOf(Role.NOTE) }
     var newRole by remember { mutableStateOf(0) }
+    val newRoles = listOf(Role.NOTE, Role.TASK, Role.EVENT)
     FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
         ActionLink("Link existing\u2026", "link-existing", {
             searching = !searching
             newRole = 0
             if (searching) onSearch(query, role)
         })
-        for (r in listOf(Role.NOTE, Role.TASK, Role.EVENT)) {
-            ActionLink("New ${roleLabel(r).lowercase()}", "link-new-${roleLabel(r)}", {
-                newRole = if (newRole == r) 0 else r
-                searching = false
-            }, primary = newRole == r)
+        // New note, task or event: a menu, as the device's Link, New.
+        MenuButton("New", "link-new", newRoles.map { "New ${roleLabel(it).lowercase()}" }, newRoles.map { "link-new-${roleLabel(it)}" }) { i ->
+            newRole = newRoles[i]
+            searching = false
         }
     }
     if (newRole != 0) {
@@ -386,3 +407,75 @@ fun NotebookField(notebook: RecordId, notebooks: List<NotebookRow>, change: (Rec
         }
     }
 }
+
+/**
+ * The draft's notebook ([notebook]; ZERO: the store's default, the first)
+ * as a dropdown tagged "notebook-field" of [notebooks], indented by depth,
+ * rows tagged "notebook-pick-<name>"; saved on Save, as the device's Move.
+ */
+@Composable
+fun NotebookDropDown(notebook: RecordId, notebooks: List<NotebookRow>, change: (RecordId) -> Unit) {
+    val at = notebooks.indexOfFirst { it.id == notebook }.coerceAtLeast(0)
+    DropDown(
+        notebooks.map { it.name }, at, "notebook-field", { change(notebooks[it].id) },
+        enabled = notebooks.isNotEmpty(), shown = if (notebooks.isEmpty()) "(none)" else null,
+        indents = notebooks.map { it.depth }, itemTags = notebooks.map { "notebook-pick-${it.name}" },
+    )
+}
+
+/** The category among [tags]: the first by the device's and the Agenda's `nameBefore` (UTF-8 bytes, ASCII case folded). */
+fun categoryOf(tags: List<String>): String? = tags.minWithOrNull(::nameBefore)
+
+/** [tags] with [name] (trimmed) added, unless it is blank or there already, ignoring case. */
+fun withTag(tags: List<String>, name: String): List<String> {
+    val clean = name.trim()
+    return if (clean.isEmpty() || tags.any { it.equals(clean, ignoreCase = true) }) tags else tags + clean
+}
+
+/**
+ * The draft's [tags] as chips with a remove mark ("tag-remove-<name>"), the
+ * category (the first by the device's `nameBefore`) in bold, then a small
+ * box ("tag-input", [typed]) whose text is added by Enter or by leaving
+ * the box (the window's Save adds what is left in it), offering the names
+ * in use ([tagNames]) as chips while typing ("tag-suggest-<name>").
+ * Nothing is saved before Save.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TagChips(tags: List<String>, tagNames: List<String>, typed: String, onTyped: (String) -> Unit, change: (List<String>) -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val gap = Arrangement.spacedBy(skin.metrics.sDp)
+    val category = categoryOf(tags)
+    val add = {
+        val next = withTag(tags, typed)
+        if (next != tags) change(next)
+        onTyped("")
+    }
+    var hadFocus by remember { mutableStateOf(false) }
+    FlowRow(horizontalArrangement = gap, verticalArrangement = gap, itemVerticalAlignment = Alignment.CenterVertically) {
+        for (t in tags) {
+            Chip(t, "tag-$t", ChipKind.Input, bold = t == category, onRemove = { change(tags - t) }, removeTag = "tag-remove-$t")
+        }
+        TextBox(
+            typed, onTyped, "tag-input",
+            Modifier.width(TAG_INPUT_WIDTH.dp).onFocusChanged {
+                if (hadFocus && !it.hasFocus && typed.isNotBlank()) add()
+                hadFocus = it.hasFocus
+            },
+            "+ Tag", onSubmit = add,
+        )
+    }
+    val suggestions = if (typed.isBlank()) emptyList() else tagNames.filter { n ->
+        n.startsWith(typed.trim(), ignoreCase = true) && tags.none { it.equals(n, ignoreCase = true) }
+    }.take(6)
+    if (suggestions.isNotEmpty()) {
+        FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
+            for (n in suggestions) Chip(n, "tag-suggest-$n", ChipKind.Add) { change(tags + n); onTyped("") }
+        }
+    }
+    Label("The first tag A-Z is the category", TextRole.Small, c.secondary)
+}
+
+/** The tag box's width beside the chips. */
+private const val TAG_INPUT_WIDTH = 120f
