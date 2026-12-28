@@ -1,15 +1,13 @@
 package org.crosspda.hub.desktop
 
-import org.crosspda.hub.desktop.ui.components.ActionButton
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import org.crosspda.hub.desktop.ui.components.ActionLink
+import org.crosspda.hub.desktop.ui.components.MessageBar
+import org.crosspda.hub.desktop.ui.components.MessageKind
+import org.crosspda.hub.desktop.ui.components.NoticeBar
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import org.crosspda.hub.desktop.ui.components.DropTargets
@@ -96,23 +94,14 @@ fun NotePane(model: AppModel, view: Boolean, onView: (Boolean) -> Unit, onLink: 
     }
 }
 
-/** The pane's notices: a parent whose subtasks are all done, and the last edit's note. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/** The pane's notices: a parent whose subtasks are all done, and the last edit's note, as the other screens show them. */
 @Composable
 private fun Notices(model: AppModel) {
-    val skin = LocalSkin.current
-    val c = skin.colors
     model.parentOffer?.let { parent ->
-        FlowRow(verticalArrangement = Arrangement.spacedBy(skin.metrics.sDp), horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
-            Box(Modifier.testTag("parent-offer")) { Label("All subtasks of \"${parent.title}\" are done. Mark it done too?", TextRole.Detail, c.secondary) }
-            ActionButton("Mark done", "parent-done", model.editable) { model.markParentDone(parent.id) }
-            ActionButton("Leave open", "parent-leave") { model.leaveParentOpen() }
+        MessageBar("All subtasks of \"${parent.title}\" are done. Mark it done too?", "parent-offer", MessageKind.Question) {
+            ActionLink("Mark done", "parent-done", { model.markParentDone(parent.id) }, enabled = model.editable)
+            ActionLink("Leave open", "parent-leave", { model.leaveParentOpen() })
         }
     }
-    model.editNotice?.let { notice ->
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp)) {
-            Box(Modifier.testTag("edit-notice")) { Label(notice, TextRole.Detail, c.secondary) }
-            ActionButton("OK", "notice-ok") { model.dismissNotice() }
-        }
-    }
+    model.editNotice?.let { NoticeBar(it) { model.dismissNotice() } }
 }

@@ -100,8 +100,8 @@ class A11yTest {
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 
-    // Redesign 16.2: a plain Classic button's border (the secondary colour) stands out at 3:1 on the background and
-    // in a pane, so the button's edge is seen (WCAG 1.4.11), in Light and Dark.
+    // Redesign 16.2 and 16.3: a plain Classic button's and a closed dropdown's border (the secondary colour) stands
+    // out at 3:1 on the background and in a pane, so the control's edge is seen (WCAG 1.4.11), in Light and Dark.
     @Test
     fun aClassicButtonsBorderStandsOut() {
         val problems = mutableListOf<String>()
@@ -111,6 +111,9 @@ class A11yTest {
                 "a plain button's border on the background" to contrastRatio(c.secondary, c.background),
                 "a plain button's border in a pane" to contrastRatio(c.secondary, c.sidebar.compositeOver(c.background)),
                 "a plain button's border on a selected row" to contrastRatio(c.secondary, c.selected),
+                // 16.3: a closed dropdown's border is the same colour, on the background and in a pane.
+                "a dropdown's border on the background" to contrastRatio(c.secondary, c.background),
+                "a dropdown's border in a pane" to contrastRatio(c.secondary, c.sidebar.compositeOver(c.background)),
             )
             for ((what, r) in marks) if (r < MARK_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1 (a mark)"
         }

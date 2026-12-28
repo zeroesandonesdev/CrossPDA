@@ -531,7 +531,8 @@ fun DropDown(
         fluentButton(ButtonKind.Standard, enabled, { show() }, role = Role.DropdownList)
             .then(if (open) Modifier.border(1.dp, c.accent, RoundedCornerShape(skin.metrics.cornerSmallDp)) else Modifier)
     } else {
-        Modifier.heightIn(min = 28.dp).border(1.dp, if (open) c.accent else c.divider).background(c.background)
+        // Enabled, the border is the secondary colour as a plain button's, at 3:1 on its surroundings.
+        Modifier.heightIn(min = 28.dp).border(1.dp, when { open -> c.accent; enabled -> c.secondary; else -> c.divider }).background(c.background)
             .clickable(enabled = enabled, role = Role.DropdownList) { show() }
     }
     val text = if (enabled) c.text else c.faint
@@ -647,7 +648,8 @@ fun MenuButton(
     val surface = if (skin.fluent) {
         fluentButton(ButtonKind.Standard, enabled, { show() }, role = Role.Button)
     } else {
-        Modifier.heightIn(min = 28.dp).border(1.dp, if (open) c.accent else c.divider).background(c.background)
+        // Enabled, the border is the secondary colour as a plain button's, at 3:1 on its surroundings.
+        Modifier.heightIn(min = 28.dp).border(1.dp, when { open -> c.accent; enabled -> c.secondary; else -> c.divider }).background(c.background)
             .clickable(enabled = enabled, role = Role.Button) { show() }
     }
     Box {

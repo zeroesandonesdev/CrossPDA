@@ -357,3 +357,13 @@ fun MessageBar(
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
     }
 }
+
+/**
+ * A screen's notice (the last edit's note, a refused change): [text]
+ * ("edit-notice") in an information [MessageBar] with OK ("notice-ok"),
+ * which calls [onOk].
+ */
+@Composable
+fun NoticeBar(text: String, onOk: () -> Unit) {
+    MessageBar(text, "edit-notice", MessageKind.Info) { ActionLink("OK", "notice-ok", onOk) }
+}

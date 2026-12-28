@@ -1,10 +1,9 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.DropDown
 import org.crosspda.hub.desktop.ui.components.ScrollPane
 import org.crosspda.hub.desktop.ui.components.rowSurface
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,13 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.CategoryFilter
 import org.crosspda.hub.desktop.SideRow
 import org.crosspda.hub.desktop.SideTab
-import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.CheckBox
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.SmallMonth
@@ -78,36 +74,24 @@ fun categoryLabel(f: CategoryFilter): String = when (f) {
 }
 
 /**
- * A category filter, tagged [tag]: a click opens the list ("[tag]-list") of
- * All, None and each of [categories] ("[tag]-all", "[tag]-none", "[tag]-<name>").
+ * A category filter, tagged [tag]: a dropdown listing ("[tag]-list") All,
+ * None and each of [categories] ("[tag]-all", "[tag]-none", "[tag]-<name>").
  */
 @Composable
-fun CategoryChooser(current: CategoryFilter, categories: List<String>, tag: String, listModifier: Modifier = Modifier, onPick: (CategoryFilter) -> Unit) {
-    val skin = LocalSkin.current
-    val c = skin.colors
-    var choosing by remember { mutableStateOf(false) }
-    Column {
-        ActionLink(categoryLabel(current) + "  \u25BE", tag, { choosing = !choosing })
-        if (choosing) {
-            Column(listModifier.border(1.dp, c.divider).background(c.background).testTag("$tag-list")) {
-                val choices = listOf(CategoryFilter.All, CategoryFilter.None) + categories.map { CategoryFilter.Named(it) }
-                for (f in choices) {
-                    val itemTag = when (f) {
-                        CategoryFilter.All -> "$tag-all"
-                        CategoryFilter.None -> "$tag-none"
-                        is CategoryFilter.Named -> "$tag-${f.name}"
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().background(if (f == current) c.selected else Color.Transparent)
-                            .clickable { onPick(f); choosing = false }
-                            .padding(horizontal = skin.metrics.sDp, vertical = skin.metrics.xsDp).testTag(itemTag),
-                    ) {
-                        Label(categoryLabel(f), TextRole.Detail)
-                    }
-                }
-            }
+fun CategoryChooser(current: CategoryFilter, categories: List<String>, tag: String, onPick: (CategoryFilter) -> Unit) {
+    val choices = listOf(CategoryFilter.All, CategoryFilter.None) + categories.map { CategoryFilter.Named(it) }
+    val tags = choices.map { f ->
+        when (f) {
+            CategoryFilter.All -> "$tag-all"
+            CategoryFilter.None -> "$tag-none"
+            is CategoryFilter.Named -> "$tag-${f.name}"
         }
     }
+    DropDown(
+        choices.map(::categoryLabel), choices.indexOf(current), tag, { onPick(choices[it]) },
+        // A filter whose category has gone still names it.
+        shown = categoryLabel(current), itemTags = tags,
+    )
 }
 
 @Composable
@@ -127,7 +111,7 @@ fun CalendarSidePanel(data: CalendarSideData, actions: CalendarSideActions, modi
             SmallMonth(month.plusMonths(1), today, shown, marked, "side-month-1", onPick = { actions.pickDay(it.toDateInt()) })
         }
         Switch(SideTab.entries.map { it.label }, data.tab.ordinal, "side-tab") { actions.tab(SideTab.entries[it]) }
-        CategoryChooser(data.category, data.categories, "side-category", Modifier.fillMaxWidth(), actions.category)
+        CategoryChooser(data.category, data.categories, "side-category", actions.category)
         // Starts from the model's text, so the box and the list agree when the panel comes back.
         var query by remember { mutableStateOf(data.query) }
         TextBox(query, { query = it; actions.lookUp(it) }, "side-lookup", Modifier.fillMaxWidth(), "Look up")

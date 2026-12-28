@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.requestFocus
 import org.crosspda.hub.desktop.ui.skin.HubTheme
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.test.assertIsNotSelected
@@ -597,6 +599,51 @@ class CalendarTest {
         onNodeWithTag("contact-window").assertIsDisplayed()
         assertEquals(emptyList(), cutButtonLabels(), "the contact's footer")
         press(model, "contact-window-cancel")
+    }
+
+    // 16.3: the side panel's category filter is a dropdown. Picking by click and by keys filters the side list, the
+    // open list floats over it without moving it, and the Calendar's notice is a message bar whose OK dismisses it;
+    // in Classic and Native.
+    @Test
+    fun theSideCategoryIsADropDownAndTheNoticeIsABar() = calStyles { skin ->
+        val model = model()
+        val ann = Item(title = "Ann Lee", roles = Role.CONTACT, firstName = "Ann", lastName = "Lee")
+        assertTrue(store.createItem(ann))
+        assertTrue(store.tagItem(ann.id, "Family"))
+        assertTrue(store.createItem(Item(title = "Bo Day", roles = Role.CONTACT, firstName = "Bo", lastName = "Day")))
+        calendar(model, skin = skin)
+        press(model, "side-tab-1")
+        assertEquals(listOf("Ann Lee", "Bo Day"), model.sideRows.map { it.title })
+        assertDropDown("side-category", "All categories")
+        val list = onNodeWithTag("side-list").getBoundsInRoot()
+        onNodeWithTag("side-category").performClick()
+        waitForIdle()
+        onNodeWithTag("side-category-list").assertIsDisplayed()
+        assertEquals(list, onNodeWithTag("side-list").getBoundsInRoot(), "the open list leaves the side list where it was")
+        press(model, "side-category-Family")
+        onNodeWithTag("side-category-list").assertDoesNotExist()
+        assertEquals(listOf("Ann Lee"), model.sideRows.map { it.title })
+        assertDropDown("side-category", "Family")
+        // By keys: Enter opens the list, Home goes to All, Down to No category, Enter picks it.
+        onNodeWithTag("side-category").requestFocus()
+        onNodeWithTag("side-category").performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag("side-category-list").performKeyInput { pressKey(Key.MoveHome); pressKey(Key.DirectionDown); pressKey(Key.Enter) }
+        settle(model)
+        assertEquals(CategoryFilter.None, model.sideCategory)
+        assertEquals(listOf("Bo Day"), model.sideRows.map { it.title })
+
+        // A notice: a note typed here while a sync changed it is kept in a conflict note.
+        open(model, "entry-20270112-17:00 Training")
+        press(model, "event-page-1")
+        type("event-body", "Mine")
+        syncWrites(model, changed12th) { it.body = "Theirs" }
+        ok(model)
+        onNodeWithTag("edit-notice-bar").assertIsDisplayed()
+        onNodeWithTag("edit-notice").assertTextContains("conflict note", substring = true)
+        press(model, "notice-ok")
+        onNodeWithTag("edit-notice-bar").assertDoesNotExist()
+        assertNull(model.editNotice)
     }
 
     @Test

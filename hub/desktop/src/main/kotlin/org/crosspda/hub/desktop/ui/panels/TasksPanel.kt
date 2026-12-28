@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +31,10 @@ import org.crosspda.hub.desktop.parentLines
 import org.crosspda.hub.desktop.shortDate
 import org.crosspda.hub.desktop.visibleLines
 import org.crosspda.hub.desktop.ui.components.ActionLink
+import org.crosspda.hub.desktop.ui.components.DropDown
+import org.crosspda.hub.desktop.ui.components.MessageBar
+import org.crosspda.hub.desktop.ui.components.MessageKind
+import org.crosspda.hub.desktop.ui.components.NoticeBar
 import org.crosspda.hub.desktop.ui.components.CheckBox
 import org.crosspda.hub.desktop.ui.components.EditWindow
 import org.crosspda.hub.desktop.ui.components.Label
@@ -116,18 +119,12 @@ fun TasksPanel(data: TasksData, actions: TasksActions, modifier: Modifier = Modi
             SortChooser(view) { actions.view(view.copy(order = it, header = null)) }
         }
         data.offer?.let { parent ->
-            FlowRow(horizontalArrangement = gap, verticalArrangement = gap, itemVerticalAlignment = Alignment.CenterVertically) {
-                Label("All subtasks of \"${parent.title}\" are done. Mark it done too?", TextRole.Detail, c.secondary, tag = "parent-offer")
+            MessageBar("All subtasks of \"${parent.title}\" are done. Mark it done too?", "parent-offer", MessageKind.Question) {
                 ActionLink("Mark done", "parent-done", { actions.offerDone(parent.id) }, enabled = data.editable)
                 ActionLink("Leave open", "parent-leave", actions.offerLeave)
             }
         }
-        data.notice?.let { notice ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-                Label(notice, TextRole.Detail, c.secondary, tag = "edit-notice", modifier = Modifier.weight(1f, fill = false))
-                ActionLink("OK", "notice-ok", actions.dismissNotice)
-            }
-        }
+        data.notice?.let { NoticeBar(it, actions.dismissNotice) }
         val columns = listOf(
             TableColumn<TaskLine>("\u2713", widthDp = 32f) { line ->
                 CheckBox(line.done, taskRowTag(line).replaceFirst("row-", "task-check-")) {
@@ -199,21 +196,14 @@ private fun Cell(text: String, color: androidx.compose.ui.graphics.Color? = null
     Label(text, TextRole.Detail, color ?: if (LocalRowMuted.current) c.faint else c.text, maxLines = 1, tag = tag)
 }
 
-/** Sort by: a click opens the orders ("task-sort-<order>"); a header sort shows as "Column". */
+/** Sort by: a dropdown of the orders ("task-sort-<order>"); a header sort shows as "Column", with no order chosen. */
 @Composable
 private fun SortChooser(view: TaskView, onPick: (TaskOrder) -> Unit) {
-    val skin = LocalSkin.current
-    var choosing by remember { mutableStateOf(false) }
-    Column {
-        ActionLink((view.header?.let { "Column" } ?: view.order.label) + "  \u25BE", "task-sort", { choosing = !choosing })
-        if (choosing) {
-            Column(Modifier.padding(top = skin.metrics.xsDp)) {
-                for (o in TaskOrder.entries) {
-                    ActionLink(o.label, "task-sort-${o.name}", { onPick(o); choosing = false }, primary = view.header == null && view.order == o)
-                }
-            }
-        }
-    }
+    DropDown(
+        TaskOrder.entries.map { it.label }, if (view.header == null) view.order.ordinal else -1, "task-sort",
+        { onPick(TaskOrder.entries[it]) },
+        shown = view.header?.let { "Column" }, itemTags = TaskOrder.entries.map { "task-sort-${it.name}" },
+    )
 }
 
 /**

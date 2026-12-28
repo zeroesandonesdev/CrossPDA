@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -558,6 +560,48 @@ class ContactsTest {
         press(model, "alpha-S")
         assertEquals(setOf(sue), model.contactSelection)
         onNodeWithTag("row-Sue Stone").assertIsDisplayed()
+    }
+
+    // 16.3: the category filter is a dropdown. Picking by click and by keys filters the table, the open list floats
+    // over the table without moving it, and the notice is a message bar whose OK dismisses it; in Classic and Native.
+    @Test
+    fun theCategoryIsADropDownAndTheNoticeIsABar() = contactStyles { skin ->
+        val model = model()
+        val ann = contact("Ann", "Lee", "0113 496", "Work")
+        val bo = contact("Bo", "Day", "0207 946", "Home")
+        val di = contact("Di", "Hart")
+        contacts(model, skin)
+        assertDropDown("contact-category", "All categories")
+        val table = onNodeWithTag("contacts").getBoundsInRoot()
+        onNodeWithTag("contact-category").performClick()
+        waitForIdle()
+        onNodeWithTag("contact-category-list").assertIsDisplayed()
+        assertEquals(table, onNodeWithTag("contacts").getBoundsInRoot(), "the open list leaves the table where it was")
+        press(model, "contact-category-Work")
+        onNodeWithTag("contact-category-list").assertDoesNotExist()
+        assertEquals(listOf(ann), model.contactLines.map { it.id })
+        assertDropDown("contact-category", "Work")
+        // By keys: Enter opens the list, Home goes to All, Down to No category, Enter picks it.
+        onNodeWithTag("contact-category").requestFocus()
+        onNodeWithTag("contact-category").performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag("contact-category-list").performKeyInput { pressKey(Key.MoveHome); pressKey(Key.DirectionDown); pressKey(Key.Enter) }
+        settle(model)
+        assertEquals(CategoryFilter.None, model.contactCategory)
+        val ids = model.contactLines.map { it.id }
+        assertTrue(di in ids && ann !in ids && bo !in ids)
+
+        // A notice: a note typed here while a sync changed it is kept in a conflict note.
+        openRow(model, "Di Hart")
+        press(model, "contact-page-4")
+        type("contact-body", "Mine")
+        syncWrites(model, di) { it.body = "Theirs" }
+        ok(model)
+        onNodeWithTag("edit-notice-bar").assertIsDisplayed()
+        onNodeWithTag("edit-notice").assertTextContains("conflict note", substring = true)
+        press(model, "notice-ok")
+        onNodeWithTag("edit-notice-bar").assertDoesNotExist()
+        assertNull(model.editNotice)
     }
 
     // Look up and the category filter narrow the table; typing jumps to a name.

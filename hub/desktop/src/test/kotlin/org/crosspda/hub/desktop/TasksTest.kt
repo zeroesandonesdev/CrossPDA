@@ -1,5 +1,7 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.skin.SkinStyle
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -322,6 +324,89 @@ class TasksTest {
         assertTrue("Buy nails" in titles)
         assertTrue("Sweep up" in titles)
         assertEquals(1, titles.count { it == "Buy nails" })
+    }
+
+    // 16.3: Category and Sort by are dropdowns. Picking a category by click and by keys filters the table, the open
+    // list floats over the table without moving it, and the notice is a message bar whose OK dismisses it; in
+    // Classic and Native.
+    @Test
+    fun theFiltersAreDropDownsAndTheNoticeIsABar() = taskStyles { skin ->
+        val model = model()
+        val loose = task("Sweep the yard")
+        tasks(model, skin = skin)
+        assertDropDown("task-category", "All categories")
+        if (skin.style == SkinStyle.Classic) {
+            // The closed dropdown's border: the secondary colour, as a plain button's (3:1, A11yTest).
+            val m = onNodeWithTag("task-category").captureToImage().toPixelMap()
+            assertTrue((0 until m.width).count { m[it, 0] == skin.colors.secondary } > m.width / 2, "the dropdown's border")
+        }
+        assertDropDown("task-sort", model.taskView.order.label)
+        val table = onNodeWithTag("tasks").getBoundsInRoot()
+        onNodeWithTag("task-category").performClick()
+        waitForIdle()
+        onNodeWithTag("task-category-list").assertIsDisplayed()
+        assertEquals(table, onNodeWithTag("tasks").getBoundsInRoot(), "the open list leaves the table where it was")
+        press(model, "task-category-garden")
+        onNodeWithTag("task-category-list").assertDoesNotExist()
+        assertEquals(CategoryFilter.Named("garden"), model.taskView.category)
+        assertEquals(setOf("Order gravel", "Measure the path"), model.taskLines.map { it.title }.toSet())
+        assertDropDown("task-category", "garden")
+        // By keys: Enter opens the list, Home goes to All, Down to No category, Enter picks it.
+        onNodeWithTag("task-category").requestFocus()
+        onNodeWithTag("task-category").performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag("task-category-list").performKeyInput { pressKey(Key.MoveHome); pressKey(Key.DirectionDown); pressKey(Key.Enter) }
+        settle(model)
+        assertEquals(CategoryFilter.None, model.taskView.category)
+        assertTrue(loose in model.taskLines.map { it.id })
+        assertTrue(model.taskLines.none { it.title == "Order gravel" })
+        // Sort by, by keys: End picks the last order.
+        onNodeWithTag("task-sort").requestFocus()
+        onNodeWithTag("task-sort").performKeyInput { pressKey(Key.Enter) }
+        waitForIdle()
+        onNodeWithTag("task-sort-list").performKeyInput { pressKey(Key.MoveEnd); pressKey(Key.Enter) }
+        settle(model)
+        assertEquals(TaskOrder.entries.last(), model.taskView.order)
+        assertDropDown("task-sort", TaskOrder.entries.last().label)
+        // A header sort shows as "Column"; picking the order shown before then ends the header sort.
+        onNodeWithTag("tasks-head-1", useUnmergedTree = true).performClick()
+        settle(model)
+        assertNotNull(model.taskView.header)
+        assertDropDown("task-sort", "Column")
+        press(model, "task-sort")
+        press(model, "task-sort-${model.taskView.order.name}")
+        assertNull(model.taskView.header)
+        assertDropDown("task-sort", model.taskView.order.label)
+        // A filter whose category has since gone (deleted, as a sync from the device can) still names it.
+        press(model, "task-category")
+        press(model, "task-category-garden")
+        model.awaitIdle()
+        val garden = assertNotNull(store.tagNamed("garden"))
+        for (t in store.itemsWithTag(garden)) assertTrue(store.untagItem(t, garden))
+        // PimStore.deleteRecord is internal to the shared module; the tests reach it as beginSession does HubSync's.
+        val delete = PimStore::class.java.getMethod("deleteRecord\$crosspda_hub_shared", Int::class.javaPrimitiveType, RecordId::class.java, Pair::class.java)
+        assertEquals(true, delete.invoke(store, org.crosspda.hub.store.TYPE_TAG, garden, null))
+        model.reload()
+        settle(model)
+        assertFalse("garden" in model.tagNames)
+        assertEquals(CategoryFilter.Named("garden"), model.taskView.category)
+        assertDropDown("task-category", "garden")
+        press(model, "task-category")
+        press(model, "task-category-none")
+
+        // A notice: a note typed here while a sync changed it is kept in a conflict note.
+        openTask(model, "Sweep the yard")
+        press(model, "task-page-1")
+        onNodeWithTag("task-body").performTextReplacement("Mine")
+        waitForIdle()
+        model.awaitIdle()
+        assertTrue(store.saveItem(store.item(loose)!!.apply { body = "Theirs" }))
+        press(model, "task-window-ok")
+        onNodeWithTag("edit-notice-bar").assertIsDisplayed()
+        onNodeWithTag("edit-notice").assertTextContains("conflict note", substring = true)
+        press(model, "notice-ok")
+        onNodeWithTag("edit-notice-bar").assertDoesNotExist()
+        assertNull(model.editNotice)
     }
 
     @Test

@@ -42,6 +42,7 @@ import org.crosspda.hub.desktop.parseDate
 import org.crosspda.hub.desktop.placeTimed
 import org.crosspda.hub.desktop.weekdayName
 import org.crosspda.hub.desktop.ui.components.ActionLink
+import org.crosspda.hub.desktop.ui.components.NoticeBar
 import org.crosspda.hub.desktop.ui.components.CheckBox
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.SmallMonth
@@ -113,16 +114,8 @@ fun CalendarPanel(data: CalendarData, actions: CalendarActions, editEnabled: Boo
     val c = skin.colors
     Column(modifier.fillMaxSize().testTag("calendar")) {
         Header(data, actions)
-        data.notice?.let { notice ->
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.xsDp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
-            ) {
-                Label(notice, TextRole.Detail, c.secondary, tag = "edit-notice", modifier = Modifier.weight(1f, fill = false))
-                ActionLink("OK", "notice-ok", actions.dismissNotice)
-            }
-        }
         Box(Modifier.fillMaxWidth().height(1.dp).background(c.divider))
+        data.notice?.let { NoticeBar(it, actions.dismissNotice) }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (data.view) {
                 CalendarView.Day, CalendarView.Week -> HourView(data, actions)

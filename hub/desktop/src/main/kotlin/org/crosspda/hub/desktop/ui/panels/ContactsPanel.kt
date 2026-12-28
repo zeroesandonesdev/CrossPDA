@@ -26,6 +26,7 @@ import org.crosspda.hub.desktop.ContactLine
 import org.crosspda.hub.desktop.sortContacts
 import org.crosspda.hub.desktop.stripPresent
 import org.crosspda.hub.desktop.ui.components.ActionLink
+import org.crosspda.hub.desktop.ui.components.NoticeBar
 import org.crosspda.hub.desktop.ui.components.AlphabetStrip
 import org.crosspda.hub.desktop.ui.components.Cell
 import org.crosspda.hub.desktop.ui.components.Label
@@ -89,12 +90,7 @@ fun ContactsPanel(data: ContactsData, actions: ContactsActions, modifier: Modifi
             ActionLink("New contact", "contact-new-item", actions.newContact, enabled = data.editable)
             ActionLink("Edit contact", "contact-edit", { data.selection.singleOrNull()?.let(actions.open) }, enabled = data.selection.size == 1)
         }
-        data.notice?.let { notice ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-                Label(notice, TextRole.Detail, c.secondary, tag = "edit-notice", modifier = Modifier.weight(1f, fill = false))
-                ActionLink("OK", "notice-ok", actions.dismissNotice)
-            }
-        }
+        data.notice?.let { NoticeBar(it, actions.dismissNotice) }
         Row(Modifier.weight(1f)) {
             val columns = listOf(
                 TableColumn<ContactLine>("Name", weight = 1.2f) { line -> Label(line.name, TextRole.Detail, maxLines = 1, tag = "row-${line.title}") },

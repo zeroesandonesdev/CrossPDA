@@ -104,3 +104,12 @@ fun ComposeUiTest.cutButtonLabels(): List<String> {
     }
     return out
 }
+
+/** The control [tag] is a dropdown (16.3) whose name is [name]. */
+@OptIn(ExperimentalTestApi::class)
+fun ComposeUiTest.assertDropDown(tag: String, name: String) {
+    val cfg = onNodeWithTag(tag).fetchSemanticsNode().config
+    check(cfg.getOrNull(SemanticsProperties.Role) == Role.DropdownList) { "$tag: not a dropdown" }
+    val text = cfg.getOrNull(SemanticsProperties.Text)?.joinToString { it.text }
+    check(text == name) { "$tag: named \"$text\", not \"$name\"" }
+}

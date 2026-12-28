@@ -527,6 +527,11 @@ class EditingTest {
         assertEquals("Typed here. Need 12 posts.\nTreated, 2.4 m.", c.body)
         onNodeWithTag("body").assertTextEquals("Synced text.")
         onNodeWithTag("edit-notice").assertExists()
+        // 16.3: the Notes pane's notice is the same message bar as the other screens'; OK dismisses it.
+        onNodeWithTag("edit-notice-bar").assertExists()
+        onNodeWithTag("notice-ok").performClick()
+        settle(model)
+        onNodeWithTag("edit-notice-bar").assertDoesNotExist()
     }
 
     @Test
