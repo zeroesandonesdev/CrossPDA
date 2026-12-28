@@ -233,7 +233,7 @@ fun parseContactDate(text: String): Int? {
     return parseDate(t)
 }
 
-fun formatContactDate(date: Int): String = if (date / 10000 == 0) "%02d-%02d".format(date / 100 % 100, date % 100) else formatDate(date)
+fun formatContactDate(date: Int): String = if (date / 10000 == 0) String.format(java.util.Locale.ROOT, "%02d-%02d", date / 100 % 100, date % 100) else formatDate(date)
 
 /** The device's contact title (PimContacts.cpp contactTitle): first and last name, one of them, or the company. */
 fun contactTitle(c: Item): String = when {

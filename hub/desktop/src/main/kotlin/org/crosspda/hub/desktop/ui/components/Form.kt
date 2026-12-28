@@ -1,0 +1,612 @@
+package org.crosspda.hub.desktop.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.roundToIntRect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.Layout
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import org.crosspda.hub.desktop.ui.skin.IconId
+import org.crosspda.hub.desktop.ui.skin.LocalSkin
+import org.crosspda.hub.desktop.ui.skin.SkinIcon
+import org.crosspda.hub.desktop.ui.skin.TextRole
+import java.time.LocalDate
+import java.time.YearMonth
+
+// The item dialogs' form parts (design D18, task 15.3): labelled groups and
+// rows, chips, a dropdown, and date and time fields. Panels call these and
+// never read the style; each draws Classic or Native itself.
+
+/** The width of a [FieldRow]'s label column, in dp. */
+const val FIELD_LABEL_WIDTH = 112f
+/** Under this card width a [FieldRow]'s label goes above its field, in dp. */
+const val FIELD_STACK_WIDTH = 520f
+/** A [DateField]'s text box width, in dp. */
+const val DATE_FIELD_WIDTH = 132f
+/** A [TimeField]'s text box width, in dp. */
+const val TIME_FIELD_WIDTH = 72f
+/** A [DateField]'s popup month width, in dp. */
+const val DATE_POPUP_WIDTH = 260f
+/** The tallest a dropdown's list gets before it scrolls, in dp. */
+const val DROPDOWN_MAX_HEIGHT = 320f
+
+/**
+ * A group of [FieldRow]s headed [title], tagged [tag]: in Native a card
+ * (the sidebar fill, a divider line, 8 dp corners, 12 dp inside), as Windows
+ * Settings groups settings; in Classic a bold heading over a divider line.
+ */
+@Composable
+fun FieldGroup(title: String, tag: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val gap = Arrangement.spacedBy(skin.metrics.mDp)
+    val tagged = if (tag != null) Modifier.testTag(tag) else Modifier
+    if (skin.fluent) {
+        val shape = RoundedCornerShape(skin.metrics.cornerLargeDp)
+        Column(
+            Modifier.fillMaxWidth().clip(shape).background(c.sidebar).border(1.dp, c.divider, shape).padding(12.dp).then(tagged),
+            verticalArrangement = gap,
+        ) {
+            Label(title, TextRole.Detail, c.text, bold = true, tag = tag?.let { "$it-title" })
+            content()
+        }
+    } else {
+        Column(Modifier.fillMaxWidth().then(tagged), verticalArrangement = gap) {
+            Column {
+                Label(title, TextRole.Detail, c.text, bold = true, tag = tag?.let { "$it-title" })
+                Box(Modifier.padding(top = skin.metrics.xsDp).fillMaxWidth().height(1.dp).background(c.divider))
+            }
+            content()
+        }
+    }
+}
+
+/**
+ * One labelled field, tagged [tag]: [label] in a 112 dp column on the left
+ * (secondary colour, level with the field's text) and [content] on the
+ * right; in a dialog card under 520 dp wide, or a row under 472 dp outside
+ * one, the label goes above.
+ */
+@Composable
+fun FieldRow(label: String, tag: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val card = LocalDialogWidth.current
+    val tagged = if (tag != null) Modifier.testTag(tag) else Modifier
+    val labelTag = tag?.let { "$it-label" }
+    val fieldGap = Arrangement.spacedBy(skin.metrics.xsDp)
+    BoxWithConstraints(Modifier.fillMaxWidth().then(tagged)) {
+        val stacked = if (card != null) card < FIELD_STACK_WIDTH.dp else maxWidth < (FIELD_STACK_WIDTH - 48f).dp
+        if (stacked) {
+            Column(verticalArrangement = fieldGap) {
+                Label(label, TextRole.Detail, c.secondary, tag = labelTag)
+                content()
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Level with the text of a field beside it (32 dp Native, 28 dp Classic).
+                Label(label, TextRole.Detail, c.secondary, tag = labelTag, modifier = Modifier.width(FIELD_LABEL_WIDTH.dp).padding(top = if (skin.fluent) 6.dp else 4.dp))
+                Column(Modifier.weight(1f), verticalArrangement = fieldGap) { content() }
+            }
+        }
+    }
+}
+
+/** What a [Chip] does. */
+enum class ChipKind {
+    /** On or off (weekdays, reminders): filled with the accent when on. */
+    Toggle,
+    /** A quick action (Today, Tomorrow). */
+    Action,
+    /** A value with a remove mark (a tag, a link). */
+    Input,
+    /** Adds a value ("+ Tag"): a dashed outline. */
+    Add,
+}
+
+/**
+ * A small chip tagged [tag]: 28 dp high with 4 dp corners in Native, 24 dp
+ * and square in Classic. A [ChipKind.Toggle] chip is [selected] or not (a
+ * checkbox to screen readers); an [ChipKind.Input] chip shows a remove mark
+ * ("[tag]-remove") when [onRemove] is given, and its body is clickable only
+ * with [onClick]. [width] fixes the width (weekday chips).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun Chip(
+    label: String,
+    tag: String,
+    kind: ChipKind = ChipKind.Action,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    icon: IconId? = null,
+    bold: Boolean = false,
+    width: Dp = Dp.Unspecified,
+    onRemove: (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val fluent = skin.fluent
+    val on = kind == ChipKind.Toggle && selected
+    val shape = if (fluent) RoundedCornerShape(skin.metrics.cornerSmallDp) else RectangleShape
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val pressed by source.collectIsPressedAsState()
+    val clickable = onClick != null && enabled
+    val accent = accentFillFor(c)
+    val fill = when {
+        on && enabled -> accent
+        on -> c.divider
+        else -> c.background
+    }
+    val tint = when {
+        clickable && fluent && pressed -> c.text.copy(alpha = PRESSED_TINT)
+        clickable && fluent && hovered -> c.text.copy(alpha = HOVER_TINT)
+        else -> Color.Transparent
+    }
+    val text = when {
+        !enabled -> c.faint
+        on -> c.onAccent
+        kind == ChipKind.Add -> c.secondary
+        else -> c.text
+    }
+    val outline = when {
+        kind == ChipKind.Add -> Modifier.drawBehind {
+            val w = 1.dp.toPx()
+            val r = if (fluent) skin.metrics.cornerSmallDp.toPx() else 0f
+            drawRoundRect(
+                c.divider, Offset(w / 2, w / 2), androidx.compose.ui.geometry.Size(size.width - w, size.height - w), CornerRadius(r, r),
+                style = Stroke(w, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))),
+            )
+        }
+        else -> Modifier.border(1.dp, if (on && enabled) accent else c.divider, shape)
+    }
+    val action = when {
+        onClick == null -> Modifier
+        kind == ChipKind.Toggle -> Modifier.toggleable(selected, source, indication = null, enabled = enabled, role = Role.Checkbox) { onClick() }
+            .semantics { this.selected = selected }
+        else -> Modifier.clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+    }
+    Row(
+        Modifier.height(if (fluent) 28.dp else 24.dp).then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier)
+            .clip(shape).background(fill).background(tint).then(outline).then(action)
+            .padding(start = if (width != Dp.Unspecified) 0.dp else 10.dp, end = if (onRemove != null) 4.dp else if (width != Dp.Unspecified) 0.dp else 10.dp)
+            .testTag(tag),
+        horizontalArrangement = if (width != Dp.Unspecified) Arrangement.Center else Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (kind == ChipKind.Add) Label("+", TextRole.Detail, text)
+        if (icon != null) SkinIcon(icon, if (on) c.onAccent else c.secondary, sizeDp = 14f)
+        Label(label, TextRole.Detail, text, bold = bold, maxLines = 1)
+        if (onRemove != null) {
+            Box(
+                Modifier.size(20.dp).clip(shape).clickable(enabled = enabled, role = Role.Button, onClick = onRemove)
+                    .semantics { contentDescription = "Remove $label" }.testTag("$tag-remove"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Label("\u2715", TextRole.Caption, if (enabled) c.secondary else c.faint)
+            }
+        }
+    }
+}
+
+/**
+ * Where a popup under [anchor] goes in a [window]-sized window: below it
+ * with a [gap], or above it when it doesn't fit below, or as low as it fits
+ * when it fits neither way; never past the window's sides.
+ */
+fun dropDownOffset(anchor: IntRect, window: IntSize, popup: IntSize, gap: Int): IntOffset {
+    val x = anchor.left.coerceAtMost(window.width - popup.width).coerceAtLeast(0)
+    val below = anchor.bottom + gap
+    val above = anchor.top - gap - popup.height
+    val y = when {
+        below + popup.height <= window.height -> below
+        above >= 0 -> above
+        else -> (window.height - popup.height).coerceAtLeast(0)
+    }
+    return IntOffset(x, y)
+}
+
+/** A popup layer over the whole window: [FieldPopup] places its panel itself. */
+private object WholeWindow : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset =
+        IntOffset.Zero
+}
+
+/**
+ * A popup panel under the box it is called in (or above it near the
+ * window's bottom, by [dropDownOffset]). It takes the focus, so the
+ * dialog's keys don't reach it: Escape closes it ([onClose]) and only it;
+ * [onKey] sees the other keys first. It lies on a clear layer over the whole
+ * window: a press or a wheel turn outside the panel closes it and goes no
+ * further, so it never also presses what is under it (as the menus, 14.5).
+ */
+@Composable
+private fun BoxScope.FieldPopup(tag: String, onClose: () -> Unit, onKey: (KeyEvent) -> Boolean = { false }, content: @Composable ColumnScope.() -> Unit) {
+    val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
+    // The box's place in the window, measured where the popup is called.
+    var anchor by remember { mutableStateOf(IntRect.Zero) }
+    Box(Modifier.matchParentSize().onGloballyPositioned { anchor = it.boundsInWindow().roundToIntRect() })
+    Popup(popupPositionProvider = WholeWindow, onDismissRequest = onClose, properties = PopupProperties(focusable = true, dismissOnClickOutside = false)) {
+        val focus = remember { FocusRequester() }
+        LaunchedEffect(Unit) { focus.requestFocus() }
+        Layout(
+            content = {
+                Box(
+                    Modifier.pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val e = awaitPointerEvent()
+                                if (e.type == PointerEventType.Press || e.type == PointerEventType.Scroll) {
+                                    e.changes.forEach { it.consume() }
+                                    onClose()
+                                }
+                            }
+                        }
+                    }.testTag("$tag-outside"),
+                )
+                Column(
+                    menuPanel().focusRequester(focus)
+                        .onPreviewKeyEvent { e ->
+                            when {
+                                e.key == Key.Escape -> { if (e.type == KeyEventType.KeyDown) onClose(); true }
+                                else -> onKey(e)
+                            }
+                        }
+                        .focusable().testTag(tag),
+                    content = content,
+                )
+            },
+        ) { (outside, panel), c ->
+            val w = if (c.hasBoundedWidth) c.maxWidth else 0
+            val h = if (c.hasBoundedHeight) c.maxHeight else 0
+            val layer = outside.measure(Constraints.fixed(w, h))
+            val p = panel.measure(Constraints(maxWidth = w, maxHeight = h))
+            val at = dropDownOffset(anchor, IntSize(w, h), IntSize(p.width, p.height), gap)
+            layout(w, h) {
+                layer.place(0, 0)
+                p.place(at)
+            }
+        }
+    }
+}
+
+/**
+ * Gives the focus back to [focus] once a popup that was open closes.
+ * [open] is the popup's state.
+ */
+@Composable
+private fun RefocusAfter(open: Boolean, focus: FocusRequester) {
+    var wasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (!open && wasOpen) runCatching { focus.requestFocus() }
+        wasOpen = open
+    }
+}
+
+/**
+ * A dropdown tagged [tag]: a button showing [items]' [selected] entry (or
+ * [shown]) and a chevron. A click, Enter, Space or Alt+Down opens the list
+ * ("[tag]-list", rows "[tag]-item-<n>") in the menu look under it, or above
+ * it near the window's bottom; Up, Down, Home, End and Enter work in it, the
+ * chosen row is marked, and Escape closes it alone. [indents] (in steps)
+ * indent rows (notebooks by depth).
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun DropDown(
+    items: List<String>,
+    selected: Int,
+    tag: String,
+    onSelect: (Int) -> Unit,
+    enabled: Boolean = true,
+    icon: IconId? = null,
+    shown: String? = null,
+    indents: List<Int> = emptyList(),
+    minWidth: Dp = 180.dp,
+) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    var open by remember { mutableStateOf(false) }
+    var highlight by remember { mutableStateOf(0) }
+    var buttonWidth by remember { mutableStateOf(0) }
+    val buttonFocus = remember { FocusRequester() }
+    RefocusAfter(open, buttonFocus)
+    fun show() {
+        if (!enabled || items.isEmpty()) return
+        highlight = selected.coerceIn(0, items.size - 1)
+        open = true
+    }
+    fun close() {
+        open = false
+    }
+    fun pick(i: Int) {
+        close()
+        if (i != selected) onSelect(i)
+    }
+    val keys = Modifier.onPreviewKeyEvent { e ->
+        val opens = (e.key == Key.DirectionDown && e.isAltPressed) || e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.Spacebar
+        if (!opens) return@onPreviewKeyEvent false
+        if (e.type == KeyEventType.KeyDown) show()
+        true
+    }
+    val surface = if (skin.fluent) {
+        fluentButton(ButtonKind.Standard, enabled, { show() }, role = Role.DropdownList)
+            .then(if (open) Modifier.border(1.dp, c.accent, RoundedCornerShape(skin.metrics.cornerSmallDp)) else Modifier)
+    } else {
+        Modifier.heightIn(min = 28.dp).border(1.dp, if (open) c.accent else c.divider).background(c.background)
+            .clickable(enabled = enabled, role = Role.DropdownList) { show() }
+    }
+    val text = if (enabled) c.text else c.faint
+    Box {
+        Row(
+            Modifier.widthIn(min = minWidth).onSizeChanged { buttonWidth = it.width }
+                .focusRequester(buttonFocus).then(keys).then(surface)
+                .padding(horizontal = 10.dp).testTag(tag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
+        ) {
+            if (icon != null) SkinIcon(icon, if (enabled) c.secondary else c.faint, sizeDp = 16f)
+            Label(shown ?: items.getOrElse(selected) { "" }, TextRole.Detail, text, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+            Spacer(Modifier.weight(1f))
+            Chevron(if (enabled) c.secondary else c.faint)
+        }
+        if (open) {
+            val minList = with(LocalDensity.current) { buttonWidth.toDp() }
+            FieldPopup("$tag-list", ::close, onKey = { e ->
+                if (e.type != KeyEventType.KeyDown) {
+                    e.key == Key.Enter || e.key == Key.NumPadEnter || e.key == Key.Spacebar
+                } else {
+                    when (e.key) {
+                        Key.DirectionDown -> { highlight = (highlight + 1).coerceAtMost(items.size - 1); true }
+                        Key.DirectionUp -> { highlight = (highlight - 1).coerceAtLeast(0); true }
+                        Key.MoveHome -> { highlight = 0; true }
+                        Key.MoveEnd -> { highlight = items.size - 1; true }
+                        Key.Enter, Key.NumPadEnter, Key.Spacebar -> { pick(highlight); true }
+                        Key.Tab -> { close(); true }
+                        else -> false
+                    }
+                }
+            }) {
+                // The keyboard's row is scrolled into view in a long list.
+                val reveal = remember(items.size) { List(items.size) { BringIntoViewRequester() } }
+                LaunchedEffect(highlight) { reveal.getOrNull(highlight)?.bringIntoView() }
+                Column(
+                    Modifier.widthIn(min = minList).width(IntrinsicSize.Max).heightIn(max = DROPDOWN_MAX_HEIGHT.dp)
+                        .verticalScroll(rememberScrollState()).selectableGroup(),
+                ) {
+                    for ((i, item) in items.withIndex()) {
+                        val chosen = i == selected
+                        Row(
+                            menuItem(enabled = true, highlighted = i == highlight, keyboard = true) { pick(i) }
+                                .bringIntoViewRequester(reveal[i])
+                                .onPointerEvent(PointerEventType.Enter) { highlight = i }
+                                // One choice of several: a radio button to screen readers (Compose has no list-option role).
+                                .semantics { role = Role.RadioButton; this.selected = chosen }.testTag("$tag-item-$i"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            // The chosen row: a short accent bar at its start, as WinUI's lists.
+                            Box(Modifier.width(3.dp).height(16.dp).background(if (chosen) c.accent else Color.Transparent, RoundedCornerShape(50)))
+                            Spacer(Modifier.width(skin.metrics.mDp + (indents.getOrElse(i) { 0 } * 12).dp))
+                            Label(item, TextRole.Detail, c.text, bold = chosen, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A small downward chevron, drawn as two 1 dp lines. */
+@Composable
+private fun Chevron(color: Color) {
+    Box(
+        Modifier.size(12.dp).drawBehind {
+            val w = 1.dp.toPx()
+            val cx = size.width / 2
+            val cy = size.height / 2
+            val h = size.width * 0.3f
+            drawLine(color, Offset(cx - h, cy - h / 2), Offset(cx, cy + h / 2), w, StrokeCap.Round)
+            drawLine(color, Offset(cx, cy + h / 2), Offset(cx + h, cy - h / 2), w, StrokeCap.Round)
+        },
+    )
+}
+
+private val WEEKDAYS = listOf("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+private val MONTHS = listOf("January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December")
+
+/**
+ * YYYY-MM-DD (or YYYY-M-D) as YYYYMMDD, or null if it isn't a real date:
+ * the app's one date reader (`parseDate` in AppModel.kt is this).
+ */
+fun parseDateText(text: String): Int? {
+    val parts = text.trim().split('-')
+    if (parts.size != 3 || parts[0].length != 4) return null
+    val (y, m, d) = parts.map { it.toIntOrNull() ?: return null }
+    val date = y * 10000 + m * 100 + d
+    return date.takeIf { org.crosspda.hub.store.isValidDate(it) }
+}
+
+/** "YYYY-MM-DD" as a date ([parseDateText]), or null when it isn't a real one. */
+fun readDate(text: String): LocalDate? = parseDateText(text)?.let { LocalDate.of(it / 10000, it / 100 % 100, it % 100) }
+
+/** [date] in words, as a [DateField] shows it: "Saturday 12 December". */
+fun dateInWords(date: LocalDate): String = "${WEEKDAYS[date.dayOfWeek.value - 1]} ${date.dayOfMonth} ${MONTHS[date.monthValue - 1]}"
+
+/**
+ * A date box tagged [tag] (YYYY-MM-DD, 132 dp) with a calendar button at
+ * its end ("[tag]-pick") that opens a small month in a popup
+ * ("[tag]-popup", days "[tag]-month-<yyyy-mm-dd>"); a picked day fills the
+ * box and closes it, and Escape closes it alone. Alt+Down in the box opens
+ * it too. Under the box: [problem] in the today colour ("[tag]-problem"),
+ * else the day in words when the text is a date ("[tag]-words"). [today]
+ * is the local date (the month the popup opens on with no date typed, and
+ * the day marked in it).
+ */
+@Composable
+fun DateField(
+    value: String,
+    onChange: (String) -> Unit,
+    tag: String,
+    today: LocalDate,
+    problem: String? = null,
+    enabled: Boolean = true,
+    placeholder: String = "YYYY-MM-DD",
+    focusRequester: FocusRequester? = null,
+) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val date = readDate(value)
+    var open by remember { mutableStateOf(false) }
+    var month by remember { mutableStateOf(YearMonth.from(date ?: today)) }
+    val buttonFocus = remember { FocusRequester() }
+    RefocusAfter(open, buttonFocus)
+    fun show() {
+        if (!enabled) return
+        month = YearMonth.from(readDate(value) ?: today)
+        open = true
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp)) {
+        Box(
+            Modifier.width(DATE_FIELD_WIDTH.dp).onPreviewKeyEvent { e ->
+                val opens = e.key == Key.DirectionDown && e.isAltPressed
+                if (opens && e.type == KeyEventType.KeyDown) show()
+                opens
+            },
+        ) {
+            TextBox(
+                value, onChange, tag, Modifier.width(DATE_FIELD_WIDTH.dp), placeholder, enabled = enabled,
+                problem = problem != null, focusRequester = focusRequester,
+            )
+            CalendarButton(enabled, "$tag-pick", buttonFocus, Modifier.align(Alignment.CenterEnd).padding(end = 3.dp), ::show)
+            if (open) {
+                FieldPopup("$tag-popup", { open = false }) {
+                    // The month fills its width: a fixed one keeps the popup small.
+                    Box(Modifier.width(DATE_POPUP_WIDTH.dp)) {
+                    SmallMonth(
+                        month, today, date, emptySet(), "$tag-month",
+                        onPick = { picked ->
+                            open = false
+                            onChange(picked.toString())
+                        },
+                        onMonth = { month = month.plusMonths(it.toLong()) },
+                    )
+                    }
+                }
+            }
+        }
+        when {
+            problem != null -> Label(problem, TextRole.Small, legibleText(c.today, c.background, c), bold = true, tag = "$tag-problem")
+            date != null -> Label(dateInWords(date), TextRole.Small, c.secondary, tag = "$tag-words")
+        }
+    }
+}
+
+/** The calendar button inside a [DateField]'s end: 28 x 26 dp, the calendar icon. */
+@Composable
+private fun CalendarButton(enabled: Boolean, tag: String, focus: FocusRequester, modifier: Modifier, onClick: () -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val shape = if (skin.fluent) RoundedCornerShape(skin.metrics.cornerSmallDp) else RectangleShape
+    Box(
+        modifier.size(28.dp, 26.dp).clip(shape).background(if (hovered && enabled) c.text.copy(alpha = HOVER_TINT) else Color.Transparent)
+            .focusRequester(focus)
+            .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Pick a date" }.testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) {
+        SkinIcon(IconId.Calendar, if (enabled) c.secondary else c.faint, sizeDp = 16f)
+    }
+}
+
+/**
+ * A time box tagged [tag] (HH:MM, 72 dp, no picker), with [problem] under
+ * it in the today colour ("[tag]-problem").
+ */
+@Composable
+fun TimeField(value: String, onChange: (String) -> Unit, tag: String, problem: String? = null, enabled: Boolean = true, placeholder: String = "HH:MM") {
+    val skin = LocalSkin.current
+    Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp)) {
+        TextBox(value, onChange, tag, Modifier.width(TIME_FIELD_WIDTH.dp), placeholder, enabled = enabled, problem = problem != null)
+        if (problem != null) Label(problem, TextRole.Small, legibleText(skin.colors.today, skin.colors.background, skin.colors), bold = true, tag = "$tag-problem")
+    }
+}

@@ -96,22 +96,26 @@ private fun Modifier.focusRing(shown: Boolean, shape: Shape): Modifier =
 /** With [oneStop], a tab is clicked but never focused (the row is the stop). */
 private fun Modifier.tabStop(oneStop: Boolean): Modifier = if (oneStop) this.focusProperties { canFocus = false } else this
 
-/** A segmented switch tagged "[tag]-<n>": the chosen segment filled with the accent colour. */
+/**
+ * A segmented switch tagged "[tag]-<n>": the chosen segment filled with the
+ * accent colour. Not [enabled]: greyed (the chosen segment in the divider
+ * colour) and nothing can be picked.
+ */
 @Composable
-fun Switch(items: List<String>, selected: Int, tag: String, onSelect: (Int) -> Unit) {
+fun Switch(items: List<String>, selected: Int, tag: String, enabled: Boolean = true, onSelect: (Int) -> Unit) {
     val skin = LocalSkin.current
     val c = skin.colors
-    if (skin.fluent) return FluentSwitch(items, selected, tag, onSelect)
+    if (skin.fluent) return FluentSwitch(items, selected, tag, enabled, onSelect)
     Row(Modifier.border(1.dp, c.divider).testTag(tag)) {
         for ((i, item) in items.withIndex()) {
             val on = i == selected
             if (i > 0) Box(Modifier.width(1.dp).height(skin.metrics.rowHeightDp * 0.8f).background(c.divider))
             Box(
-                Modifier.background(if (on) c.accent else Color.Transparent).clickable { onSelect(i) }
+                Modifier.background(switchFill(on, enabled)).clickable(enabled = enabled) { onSelect(i) }
                     .semantics { role = Role.RadioButton; this.selected = on }
                     .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp).testTag("$tag-$i"),
             ) {
-                Label(item, TextRole.Detail, if (on) c.onAccent else c.text)
+                Label(item, TextRole.Detail, switchText(on, enabled))
             }
         }
     }
@@ -149,7 +153,7 @@ private fun FluentTabs(items: List<String>, selected: Int, tag: String, oneStop:
 
 /** A Fluent segmented switch: a rounded outline, the chosen segment a rounded accent fill. */
 @Composable
-private fun FluentSwitch(items: List<String>, selected: Int, tag: String, onSelect: (Int) -> Unit) {
+private fun FluentSwitch(items: List<String>, selected: Int, tag: String, enabled: Boolean, onSelect: (Int) -> Unit) {
     val skin = LocalSkin.current
     val c = skin.colors
     val outer = RoundedCornerShape(skin.metrics.cornerSmallDp)
@@ -160,14 +164,37 @@ private fun FluentSwitch(items: List<String>, selected: Int, tag: String, onSele
             val source = remember { MutableInteractionSource() }
             val hovered by source.collectIsHoveredAsState()
             Box(
-                Modifier.clip(inner).background(if (on) c.accent else Color.Transparent)
-                    .background(if (hovered && !on) c.text.copy(alpha = HOVER_TINT) else Color.Transparent)
-                    .clickable(source, indication = null) { onSelect(i) }
+                Modifier.clip(inner).background(switchFill(on, enabled))
+                    .background(if (hovered && !on && enabled) c.text.copy(alpha = HOVER_TINT) else Color.Transparent)
+                    .clickable(source, indication = null, enabled = enabled) { onSelect(i) }
                     .semantics { role = Role.RadioButton; this.selected = on }
                     .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp - skin.metrics.xsDp / 2).testTag("$tag-$i"),
             ) {
-                Label(item, TextRole.Detail, if (on) c.onAccent else c.text)
+                Label(item, TextRole.Detail, switchText(on, enabled))
             }
         }
+    }
+}
+
+/** A switch segment's fill: the accent when chosen, the divider colour when chosen but greyed. */
+@Composable
+private fun switchFill(on: Boolean, enabled: Boolean): Color {
+    val c = LocalSkin.current.colors
+    return when {
+        !on -> Color.Transparent
+        // The accent, darkened in Classic until its white text reads (4.5:1), as on chips.
+        enabled -> accentFillFor(c)
+        else -> c.divider
+    }
+}
+
+/** A switch segment's text colour. */
+@Composable
+private fun switchText(on: Boolean, enabled: Boolean): Color {
+    val c = LocalSkin.current.colors
+    return when {
+        !enabled -> if (on) c.secondary else c.faint
+        on -> c.onAccent
+        else -> c.text
     }
 }

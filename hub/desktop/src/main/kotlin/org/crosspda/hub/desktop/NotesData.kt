@@ -56,7 +56,7 @@ fun changedText(ms: Long, zone: ZoneId): String {
     if (ms <= 0) return ""
     val t = Instant.ofEpochMilli(ms).atZone(zone)
     val date = t.year * 10000 + t.monthValue * 100 + t.dayOfMonth
-    return "%s %02d:%02d".format(shortDate(date), t.hour, t.minute)
+    return String.format(java.util.Locale.ROOT, "%s %02d:%02d", shortDate(date), t.hour, t.minute)
 }
 
 /** The list's columns: Title, Changed, Category. */

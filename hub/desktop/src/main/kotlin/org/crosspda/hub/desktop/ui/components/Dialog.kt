@@ -61,6 +61,9 @@ const val UNBOUNDED_BODY = 600f
 /** Footer buttons are at least this wide, in dp. */
 const val DIALOG_BUTTON_MIN_WIDTH = 96f
 
+/** The width of the dialog card around (null outside one): a [FieldRow] puts its label above the field under 520 dp. */
+internal val LocalDialogWidth = androidx.compose.runtime.compositionLocalOf<Dp?> { null }
+
 /** The space a dialog keeps above and below it: 48 dp in Native, 24 dp in Classic. */
 @Composable
 fun dialogVerticalMargin(): Dp = if (LocalSkin.current.fluent) 48.dp else 24.dp
@@ -124,6 +127,7 @@ fun DialogCard(
         val unboundedBodyPx = with(androidx.compose.ui.platform.LocalDensity.current) { UNBOUNDED_BODY.dp.roundToPx() }
         val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { margin.roundToPx() }
         val minBodyPx = with(androidx.compose.ui.platform.LocalDensity.current) { DIALOG_MIN_BODY.dp.roundToPx() }
+        androidx.compose.runtime.CompositionLocalProvider(LocalDialogWidth provides cardWidth) {
         Layout(
             contents = listOf(
                 {
@@ -184,6 +188,7 @@ fun DialogCard(
                     y += p.height
                 }
             }
+        }
         }
     }
 }

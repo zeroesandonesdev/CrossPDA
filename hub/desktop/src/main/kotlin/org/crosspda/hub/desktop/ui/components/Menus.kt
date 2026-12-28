@@ -344,7 +344,7 @@ fun menuPanel(): Modifier {
  * when [highlighted] (by the pointer or the keyboard).
  */
 @Composable
-private fun menuItem(enabled: Boolean, highlighted: Boolean, keyboard: Boolean, fill: Boolean = true, onClick: () -> Unit): Modifier {
+internal fun menuItem(enabled: Boolean, highlighted: Boolean, keyboard: Boolean, fill: Boolean = true, onClick: () -> Unit): Modifier {
     val skin = LocalSkin.current
     val c = skin.colors
     if (!skin.fluent) {

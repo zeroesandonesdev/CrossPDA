@@ -2342,19 +2342,13 @@ fun windowKindOf(roles: Int): WindowKind? = when (mainRole(roles)) {
 }
 
 /** YYYYMMDD as YYYY-MM-DD. */
-fun formatDate(d: Int): String = if (d <= 0) "" else "%04d-%02d-%02d".format(d / 10000, d / 100 % 100, d % 100)
+fun formatDate(d: Int): String = if (d <= 0) "" else String.format(java.util.Locale.ROOT, "%04d-%02d-%02d", d / 10000, d / 100 % 100, d % 100)
 
 /** YYYY-MM-DD (or YYYY-M-D) as YYYYMMDD, or null if it isn't a real date. */
-fun parseDate(text: String): Int? {
-    val parts = text.trim().split('-')
-    if (parts.size != 3 || parts[0].length != 4) return null
-    val (y, m, d) = parts.map { it.toIntOrNull() ?: return null }
-    val date = y * 10000 + m * 100 + d
-    return date.takeIf { org.crosspda.hub.store.isValidDate(it) }
-}
+fun parseDate(text: String): Int? = org.crosspda.hub.desktop.ui.components.parseDateText(text)
 
 /** Minutes after midnight as HH:MM. */
-fun formatTime(m: Int): String = "%02d:%02d".format(m / 60, m % 60)
+fun formatTime(m: Int): String = String.format(java.util.Locale.ROOT, "%02d:%02d", m / 60, m % 60)
 
 /**
  * One text save: the item, the typed fields (null when not typed in), the
