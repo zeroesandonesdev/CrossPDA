@@ -467,6 +467,7 @@ private fun ContactEditWindow(model: AppModel, at: ItemWindowAt) {
     ContactWindow(
         base = base,
         customLabels = model.customLabels,
+        today = model.today(),
         tagNames = model.tagNames,
         notebooks = model.notebooks,
         isNew = at.isNew,

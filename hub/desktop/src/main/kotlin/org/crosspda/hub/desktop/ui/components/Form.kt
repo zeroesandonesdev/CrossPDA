@@ -28,6 +28,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -338,6 +339,38 @@ fun RemoveMark(what: String, tag: String, enabled: Boolean = true, onClick: () -
 }
 
 /**
+ * A phone or email row's Primary radio, tagged [tag]: the mark, and
+ * "Primary" beside it when [on]; a click on one that is off makes its row
+ * primary ([onClick]). One width either way, so the rows' marks line up.
+ */
+@Composable
+fun PrimaryMark(on: Boolean, tag: String, enabled: Boolean = true, onClick: () -> Unit) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val source = remember { MutableInteractionSource() }
+    Row(
+        Modifier.widthIn(min = PRIMARY_MARK_WIDTH.dp)
+            .clickable(source, indication = if (skin.fluent) null else LocalIndication.current, enabled = enabled && !on, onClick = onClick)
+            .semantics(mergeDescendants = true) { role = Role.RadioButton; selected = on; if (!on) contentDescription = "Primary" }
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
+    ) {
+        if (skin.fluent) {
+            FluentRadioMark(on, source)
+        } else {
+            Box(Modifier.size(skin.metrics.lDp).border(1.dp, if (on) c.accent else c.secondary, CircleShape), contentAlignment = Alignment.Center) {
+                if (on) Box(Modifier.size(skin.metrics.sDp * 1.5f).background(c.accent, CircleShape))
+            }
+        }
+        if (on) Label("Primary", TextRole.Small, c.secondary)
+    }
+}
+
+/** A [PrimaryMark]'s width: the mark and "Primary". */
+private const val PRIMARY_MARK_WIDTH = 84f
+
+/**
  * Where a popup under [anchor] goes in a [window]-sized window: below it
  * with a [gap], or above it when it doesn't fit below, or as low as it fits
  * when it fits neither way; never past the window's sides.
@@ -453,6 +486,8 @@ fun DropDown(
     indents: List<Int> = emptyList(),
     minWidth: Dp = 180.dp,
     itemTags: List<String>? = null,
+    /** A fixed width in place of [minWidth] (a contact row's label), the text cut at its end. */
+    width: Dp = Dp.Unspecified,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -487,15 +522,20 @@ fun DropDown(
     val text = if (enabled) c.text else c.faint
     Box {
         Row(
-            Modifier.widthIn(min = minWidth).onSizeChanged { buttonWidth = it.width }
+            Modifier.then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier.widthIn(min = minWidth)).onSizeChanged { buttonWidth = it.width }
                 .focusRequester(buttonFocus).then(keys).then(surface)
                 .padding(horizontal = 10.dp).testTag(tag),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
         ) {
             if (icon != null) SkinIcon(icon, if (enabled) c.secondary else c.faint, sizeDp = 16f)
-            Label(shown ?: items.getOrElse(selected) { "" }, TextRole.Detail, text, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-            Spacer(Modifier.weight(1f))
+            if (width != Dp.Unspecified) {
+                // A fixed width: the text takes all the room before the chevron.
+                Label(shown ?: items.getOrElse(selected) { "" }, TextRole.Detail, text, maxLines = 1, modifier = Modifier.weight(1f))
+            } else {
+                Label(shown ?: items.getOrElse(selected) { "" }, TextRole.Detail, text, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
+                Spacer(Modifier.weight(1f))
+            }
             Chevron(if (enabled) c.secondary else c.faint)
         }
         if (open) {
@@ -650,7 +690,8 @@ fun dateInWords(date: LocalDate): String = "${WEEKDAYS[date.dayOfWeek.value - 1]
  * ("[tag]-popup", days "[tag]-month-<yyyy-mm-dd>"); a picked day fills the
  * box and closes it, and Escape closes it alone. Alt+Down in the box opens
  * it too. Under the box: [problem] in the today colour ("[tag]-problem"),
- * else the day in words when the text is a date ("[tag]-words"). [today]
+ * else the day in words when the text is a date ("[tag]-words"; for a
+ * [yearless] MM-DD, "14 March, every year"). [today]
  * is the local date (the month the popup opens on with no date typed, and
  * the day marked in it).
  */
@@ -666,17 +707,24 @@ fun DateField(
     focusRequester: FocusRequester? = null,
     /** The problem text's tag, if not "[tag]-problem". */
     problemTag: String? = null,
+    /**
+     * A date that may have no year (a contact's birthday): empty or MM-DD,
+     * a picked day is written as MM-DD (the popup shows this year's); a
+     * YYYY-MM-DD date stays one.
+     */
+    yearless: Boolean = false,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
     val date = readDate(value)
+    val monthDay = if (yearless && date == null) readMonthDay(value, today.year) else null
     var open by remember { mutableStateOf(false) }
-    var month by remember { mutableStateOf(YearMonth.from(date ?: today)) }
+    var month by remember { mutableStateOf(YearMonth.from(date ?: monthDay ?: today)) }
     val buttonFocus = remember { FocusRequester() }
     RefocusAfter(open, buttonFocus)
     fun show() {
         if (!enabled) return
-        month = YearMonth.from(readDate(value) ?: today)
+        month = YearMonth.from(readDate(value) ?: monthDay ?: today)
         open = true
     }
     Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp)) {
@@ -697,10 +745,10 @@ fun DateField(
                     // The month fills its width: a fixed one keeps the popup small.
                     Box(Modifier.width(DATE_POPUP_WIDTH.dp)) {
                     SmallMonth(
-                        month, today, date, emptySet(), "$tag-month",
+                        month, today, date ?: monthDay, emptySet(), "$tag-month",
                         onPick = { picked ->
                             open = false
-                            onChange(picked.toString())
+                            onChange(if (yearless && date == null) monthDayText(picked) else picked.toString())
                         },
                         onMonth = { month = month.plusMonths(it.toLong()) },
                     )
@@ -711,9 +759,21 @@ fun DateField(
         when {
             problem != null -> ProblemText(problem, problemTag ?: "$tag-problem")
             date != null -> Label(dateInWords(date), TextRole.Small, c.secondary, tag = "$tag-words")
+            monthDay != null -> Label("${monthDay.dayOfMonth} ${MONTHS[monthDay.monthValue - 1]}, every year", TextRole.Small, c.secondary, tag = "$tag-words")
         }
     }
 }
+
+/** "MM-DD" as that day in [year] (29 February: the next leap year), or null when it isn't MM-DD. */
+private fun readMonthDay(text: String, year: Int): LocalDate? {
+    val parts = text.trim().split('-')
+    if (parts.size != 2 || parts.any { it.length != 2 }) return null
+    val (m, d) = parts.map { it.toIntOrNull() ?: return null }
+    return (year until year + 8).firstNotNullOfOrNull { y -> runCatching { LocalDate.of(y, m, d) }.getOrNull() }
+}
+
+/** [date] without its year: "MM-DD". */
+private fun monthDayText(date: LocalDate): String = String.format(java.util.Locale.ROOT, "%02d-%02d", date.monthValue, date.dayOfMonth)
 
 /** The calendar button inside a [DateField]'s end: 28 x 26 dp, the calendar icon. */
 @Composable

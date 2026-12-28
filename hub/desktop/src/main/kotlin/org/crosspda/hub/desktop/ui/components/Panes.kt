@@ -116,6 +116,8 @@ fun EditWindow(
     cancelEnabled: Boolean = true,
     /** Footer buttons on the left (Move to Trash and the like). */
     footerStart: @Composable RowScope.() -> Unit = {},
+    /** Footer buttons on the right before Cancel (a contact's New). */
+    footerEnd: @Composable RowScope.() -> Unit = {},
     /** Bars under the header ([MessageBar]): progress, problems, questions. */
     message: @Composable ColumnScope.() -> Unit = {},
     /** The primary button's name: Save, or OK in a window that saves nothing (About). */
@@ -172,6 +174,7 @@ fun EditWindow(
             message = message,
             footerStart = footerStart,
             footerEnd = {
+                footerEnd()
                 ActionLink("Cancel", "$tag-cancel", onCancel, enabled = cancelEnabled, minWidth = buttonWidth)
                 ActionLink(okLabel, "$tag-ok", onOk, enabled = okEnabled, primary = true, minWidth = buttonWidth)
             },

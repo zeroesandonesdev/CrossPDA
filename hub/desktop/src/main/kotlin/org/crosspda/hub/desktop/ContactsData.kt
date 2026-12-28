@@ -24,13 +24,16 @@ fun phoneLabel(label: Int): String = when (label) {
     4 -> "Main phone"
     5 -> "Fax"
     6 -> "Pager"
-    else -> "Phone"
+    0 -> "Phone"
+    // A label the device has that the hub doesn't name: as the edit window's dropdown says it.
+    else -> "Other"
 }
 
 fun emailLabel(label: Int): String = when (label) {
     1 -> "Work email"
     2 -> "Home email"
-    else -> "Email"
+    0 -> "Email"
+    else -> "Other"
 }
 
 /** The label as the table's Primary column shows it: "Work", "Mobile". */
@@ -38,7 +41,8 @@ fun shortLabel(label: Int, email: Boolean): String = when {
     email -> when (label) {
         1 -> "Work"
         2 -> "Home"
-        else -> "Email"
+        0 -> "Email"
+        else -> "Other"
     }
     else -> when (label) {
         1 -> "Work"
@@ -47,12 +51,10 @@ fun shortLabel(label: Int, email: Boolean): String = when {
         4 -> "Main"
         5 -> "Fax"
         6 -> "Pager"
-        else -> "Phone"
+        0 -> "Phone"
+        else -> "Other"
     }
 }
-
-/** The next label in the device's order. */
-fun nextLabel(order: List<Int>, label: Int): Int = order[(order.indexOf(label).coerceAtLeast(0) + 1) % order.size]
 
 /** One Contacts table row. */
 data class ContactLine(

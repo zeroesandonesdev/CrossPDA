@@ -739,7 +739,7 @@ class DetailsTest {
         click(model, "section-Contacts")
         onNodeWithTag("row-Sam Field").performMouseInput { doubleClick() }
         settle(model)
-        press(model, "contact-links")
+        press(model, "contact-page-5")
         click(model, "link-existing")
         // Notes first, newest changed first; not the contact itself.
         assertEquals(listOf("Plan the shed", "Fence posts"), model.linkHits.map { it.title })
@@ -757,7 +757,7 @@ class DetailsTest {
         // Already linked: not offered again.
         onNodeWithTag("row-Sam Field").performMouseInput { doubleClick() }
         settle(model)
-        press(model, "contact-links")
+        press(model, "contact-page-5")
         node("linked-Order gravel").assertIsDisplayed()
         click(model, "link-existing")
         click(model, "link-tab-Tasks")

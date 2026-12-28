@@ -2,7 +2,6 @@ package org.crosspda.hub.desktop.ui.panels
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -61,9 +60,8 @@ import org.crosspda.hub.store.Role
 // the save's state lines, and the tags and links editors. Tags and links are
 // part of the draft: saved on OK, gone on Cancel.
 
-/** Width and most height of a window's page. */
+/** Width of a window's page (the link search box). */
 const val EDIT_PAGE_WIDTH = 440f
-const val EDIT_PAGE_HEIGHT = 400f
 const val EDIT_DATE_WIDTH = 110f
 
 /** The repeat choices offered as buttons (On days has its own row; Other is only shown). */
@@ -190,6 +188,7 @@ fun <D> DraftWindow(
     initialFocus: FocusRequester? = null,
     onNew: (LinkRequest) -> Unit = {},
     footerStart: @Composable RowScope.() -> Unit = {},
+    footerEnd: @Composable RowScope.() -> Unit = {},
     top: @Composable ColumnScope.() -> Unit = {},
     /** As [EditWindow]'s: the type line and header (a title box), the tabs, and the body's height. */
     typeLine: String? = null,
@@ -229,6 +228,7 @@ fun <D> DraftWindow(
         // Save in the question with a problem: its field keeps the focus, not the title.
         focusFirst = { state.problem?.let { state.focusOf(it.field) } },
         footerStart = footerStart,
+        footerEnd = footerEnd,
         typeLine = typeLine,
         header = header,
         tabs = tabs,
@@ -349,68 +349,6 @@ fun LinksEditor(
 fun changedLinks(links: List<RecordId>, names: MutableMap<RecordId, LinkedRow>, row: LinkedRow, add: Boolean): List<RecordId> {
     if (add) names[row.id] = row
     return if (add) links + row.id else links - row.id
-}
-
-/**
- * The tags in a draft ([tags]): each goes with its ✕; a name typed is added
- * (Enter or Add), with names already in use ([tagNames]) offered as it is typed.
- */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun TagsEditor(tags: List<String>, tagNames: List<String>, change: (List<String>) -> Unit) {
-    val skin = LocalSkin.current
-    val c = skin.colors
-    val gap = Arrangement.spacedBy(skin.metrics.sDp)
-    Label("Category and tags", TextRole.Detail, bold = true)
-    FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
-        if (tags.isEmpty()) Label("No tags", TextRole.Small, c.faint)
-        for (t in tags) ActionLink("$t  \u2715", "tag-remove-$t", { change(tags - t) })
-    }
-    var typed by remember { mutableStateOf("") }
-    val add = {
-        val name = typed.trim()
-        if (name.isNotEmpty() && tags.none { it.equals(name, ignoreCase = true) }) change(tags + name)
-        typed = ""
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
-        TextBox(typed, { typed = it }, "tag-input", Modifier.width(200.dp), "New tag", onSubmit = add)
-        ActionLink("Add", "tag-add", add, enabled = typed.isNotBlank())
-    }
-    val suggestions = if (typed.isBlank()) emptyList() else tagNames.filter { n ->
-        n.startsWith(typed.trim(), ignoreCase = true) && tags.none { it.equals(n, ignoreCase = true) }
-    }.take(6)
-    if (suggestions.isNotEmpty()) {
-        FlowRow(horizontalArrangement = gap, verticalArrangement = gap) {
-            for (n in suggestions) ActionLink(n, "tag-suggest-$n", { change(tags + n); typed = "" })
-        }
-    }
-}
-
-/**
- * The draft's notebook ([notebook]; ZERO: the store's default), changed
- * from the list of [notebooks]; saved on OK, as the device's Move.
- */
-@Composable
-fun NotebookField(notebook: RecordId, notebooks: List<NotebookRow>, change: (RecordId) -> Unit) {
-    val skin = LocalSkin.current
-    val c = skin.colors
-    var picking by remember { mutableStateOf(false) }
-    val name = notebooks.firstOrNull { it.id == notebook }?.name ?: notebooks.firstOrNull()?.name ?: "(none)"
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
-        Label("Notebook", TextRole.Detail, c.secondary)
-        ActionLink("$name  \u25BE", "notebook-field", { picking = !picking })
-    }
-    if (picking) {
-        Column {
-            for (nb in notebooks) {
-                Label(
-                    nb.name, TextRole.Detail, if (nb.id == notebook) c.link else c.text,
-                    modifier = Modifier.clickable { change(nb.id); picking = false }.padding(start = (4 + nb.depth * 12).dp, top = 2.dp, bottom = 2.dp),
-                    tag = "notebook-pick-${nb.name}",
-                )
-            }
-        }
-    }
 }
 
 /**

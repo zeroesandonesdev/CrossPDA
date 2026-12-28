@@ -22,6 +22,19 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import org.crosspda.hub.desktop.ui.components.SortState
 import org.crosspda.hub.desktop.ui.skin.HubTheme
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import org.crosspda.hub.desktop.ui.components.DIALOG_FILL_BODY
+import org.crosspda.hub.desktop.ui.components.contrastRatio
+import org.crosspda.hub.desktop.ui.skin.DarkSkin
+import org.crosspda.hub.desktop.ui.skin.LightSkin
+import org.crosspda.hub.desktop.ui.skin.NativeDarkSkin
+import org.crosspda.hub.desktop.ui.skin.NativeLightSkin
+import org.crosspda.hub.desktop.ui.skin.Skin
+import org.crosspda.hub.desktop.ui.skin.SkinStyle
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.JvmFiles
 import org.crosspda.hub.store.LabelledText
@@ -109,8 +122,8 @@ class ContactsTest {
         waitForIdle()
     }
 
-    private fun ComposeUiTest.contacts(model: AppModel) {
-        setContent { HubTheme { HubApp(model) {} } }
+    private fun ComposeUiTest.contacts(model: AppModel, skin: Skin? = null) {
+        setContent { HubTheme(skin = skin) { HubApp(model) {} } }
         settle(model)
         onNodeWithTag("section-Contacts").performClick()
         settle(model)
@@ -137,6 +150,30 @@ class ContactsTest {
     }
 
     private fun ComposeUiTest.ok(model: AppModel) = press(model, "contact-window-ok")
+
+    /** [block] in the Classic and the Native style, each in its own test window. */
+    private fun contactStyles(size: Size = C_WINDOW, block: ComposeUiTest.(Skin) -> Unit) {
+        for (skin in listOf(LightSkin, NativeLightSkin)) {
+            try {
+                runSkikoComposeUiTest(size = size) { block(skin) }
+            } catch (e: Throwable) {
+                throw AssertionError("In the ${skin.style} style: ${e.message}", e)
+            }
+        }
+    }
+
+    /** A contact with three phones (Mobile, Work, Home) and two emails (Work, Home). */
+    private fun manyWays(): RecordId {
+        val c = Item(roles = Role.CONTACT, firstName = "Priya", lastName = "Shah", company = "Riverside Juniors FC", jobTitle = "Club secretary")
+        c.title = contactTitle(c)
+        c.phones += LabelledText(3, "07700 900456")
+        c.phones += LabelledText(1, "01632 960321")
+        c.phones += LabelledText(2, "01632 960987")
+        c.emails += LabelledText(1, "priya@riverside.example")
+        c.emails += LabelledText(2, "priya.shah@example.com")
+        assertTrue(store.createItem(c))
+        return c.id
+    }
 
     private fun ComposeUiTest.textOf(tag: String): String =
         onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.EditableText].text
@@ -168,10 +205,11 @@ class ContactsTest {
         type("contact-LastName", "Lee")
         press(model, "phone-add")
         type("phone-0", "0123 456")
-        press(model, "phone-label-0") // Mobile first, as on the device; then Work
-        press(model, "contact-page-1")
+        press(model, "phone-label-0") // Mobile first, as on the device; Work picked from the list
+        press(model, "phone-label-0-Work phone")
+        press(model, "contact-page-2")
         type("birthday", "03-14")
-        press(model, "contact-page-0")
+        press(model, "contact-page-1")
         type("contact-City", "Leeds")
         assertEquals(contacts, store.itemsWithRole(Role.CONTACT).size) // nothing is saved before OK (a draft)
         ok(model)
@@ -193,7 +231,9 @@ class ContactsTest {
         onNodeWithTag("entry-20270314-Ann Lee's birthday").performMouseInput { doubleClick() }
         settle(model)
         assertEquals(Section.Calendar, model.section)
+        press(model, "contact-page-1")
         onNodeWithTag("contact-City").assertTextEquals("Leeds")
+        press(model, "contact-page-0")
 
         // A contact can't lose its name: OK is refused and nothing is written.
         type("contact-FirstName", "")
@@ -251,6 +291,7 @@ class ContactsTest {
         openRow(model, "Sam Field")
         val sam = model.itemWindow!!.item.id
         type("contact-FirstName", "")
+        press(model, "contact-page-1")
         type("contact-City", "York")
         syncWrites(model, sam) { it.lastName = ""; it.company = "" }
         val count = store.log.slots.size
@@ -300,6 +341,7 @@ class ContactsTest {
         contacts(model)
         openRow(model, "Dee Dupe")
         press(model, "phone-label-1") // Work -> Home
+        press(model, "phone-label-1-Home phone")
         ok(model)
         assertEquals(listOf(LabelledText(3, "0770"), LabelledText(2, "0770")), store.item(id)!!.phones)
         openRow(model, "Dee Dupe")
@@ -346,8 +388,9 @@ class ContactsTest {
         val before = store.item(sam)!!
         type("contact-FirstName", "")
         type("contact-LastName", "")
-        type("contact-City", "York")
-        type("phone-0", "0161 000") // spec "Cancel keeps the item unchanged": a changed phone number
+        type("phone-0", "0161 000")
+        press(model, "contact-page-1")
+        type("contact-City", "York") // spec "Cancel keeps the item unchanged": a changed phone number
         ok(model)
         // Refused before anything is written: the window keeps what was typed.
         onNodeWithTag("contact-problem").assertIsDisplayed()
@@ -366,6 +409,7 @@ class ContactsTest {
         // Typed back to the old text: OK has nothing to save.
         openRow(model, "Sam Field")
         val count = store.log.slots.size
+        press(model, "contact-page-1")
         type("contact-City", "York")
         type("contact-City", before.city)
         ok(model)
@@ -386,12 +430,14 @@ class ContactsTest {
         openRow(model, "Sam Field")
         val count = store.log.slots.size
         type("phone-1", "555 ")
+        press(model, "contact-page-1")
         type("contact-City", store.item(sam)!!.city + " ")
         ok(model)
         assertEquals(count, store.log.slots.size)
         assertEquals(null, model.editNotice)
         openRow(model, "Sam Field")
         type("phone-1", "555 1")
+        press(model, "contact-page-1")
         type("contact-City", "Hull 2 ")
         ok(model)
         assertEquals(listOf("+44 20 7946 0000", "555 1"), store.item(sam)!!.phones.map { it.text })
@@ -415,6 +461,7 @@ class ContactsTest {
                 release.await()
             }
         }.apply { start() }
+        press(model, "contact-page-1")
         holding.await()
         type("contact-City", "Hall")
         shown("contact-window-ok").performClick()
@@ -549,29 +596,30 @@ class ContactsTest {
         contacts(model)
         press(model, "contact-new-item")
         type("contact-FirstName", "Ann")
-        press(model, "contact-page-1")
+        press(model, "contact-page-2")
         type("birthday", "1990-02-31")
         press(model, "contact-page-0")
         val contacts = store.itemsWithRole(Role.CONTACT).size
         ok(model)
         onNodeWithTag("contact-window").assertIsDisplayed()
-        onNodeWithTag("contact-page-1").assertIsSelected()
+        onNodeWithTag("contact-page-2").assertIsSelected()
         onNodeWithTag("contact-problem").assertTextEquals("Type the birthday as YYYY-MM-DD, or MM-DD for no year")
         assertTrue(onNodeWithTag("contact-problem").getBoundsInRoot().top >= onNodeWithTag("birthday").getBoundsInRoot().bottom)
         onNodeWithTag("birthday").assertIsFocused()
         assertEquals(contacts, store.itemsWithRole(Role.CONTACT).size)
         press(model, "contact-window-cancel")
 
-        // A name cleared: the tab shown stays, the problem goes under First name, which gets the focus.
+        // A name cleared, Save from another tab (15.8: the names are on the Contact tab): the Contact tab
+        // is shown, the problem under First name, which gets the focus.
         contact("Bo", "Ek")
         model.reload()
         settle(model)
         openRow(model, "Bo Ek")
-        press(model, "contact-page-1")
         type("contact-FirstName", "")
         type("contact-LastName", "")
+        press(model, "contact-page-2")
         ok(model)
-        onNodeWithTag("contact-page-1").assertIsSelected()
+        onNodeWithTag("contact-page-0").assertIsSelected()
         onNodeWithTag("contact-problem").assertTextEquals("A contact needs a name")
         onNodeWithTag("contact-FirstName").assertIsFocused()
         assertEquals(contacts, store.itemsWithRole(Role.CONTACT).size - 1)
@@ -580,6 +628,7 @@ class ContactsTest {
         // A new contact with no name is refused at First name (the model would refuse it too).
         val now = store.itemsWithRole(Role.CONTACT).size
         press(model, "contact-new-item")
+        press(model, "contact-page-1")
         type("contact-City", "Leeds")
         ok(model)
         onNodeWithTag("contact-window").assertIsDisplayed()
@@ -597,7 +646,7 @@ class ContactsTest {
         model.reload()
         contacts(model)
         openRow(model, "Ann Lee")
-        press(model, "contact-links")
+        press(model, "contact-page-5")
         onNodeWithTag("link-new-Task").assertDoesNotExist()
         press(model, "link-new")
         for (r in listOf("Note", "Task", "Event")) onNodeWithTag("link-new-$r").assertIsDisplayed()
@@ -606,5 +655,212 @@ class ContactsTest {
         press(model, "link-new-ok")
         val ring = store.itemsWithRole(Role.TASK).first { store.item(it)!!.title == "Ring Ann" }
         assertTrue(store.linksOf(ann).any { it.other == ring })
+    }
+
+    // --- 15.8: the Contact dialog on the new parts ---
+
+    // The header's built name, the tabs, five rows for three phones and two emails, the footer, and the focus in First name.
+    @Test
+    fun theContactDialogShowsEveryPhoneAndEmail() = contactStyles { skin ->
+        val model = model()
+        manyWays()
+        model.reload()
+        contacts(model, skin)
+        openRow(model, "Priya Shah")
+        onNodeWithTag("contact-window-type").assertTextEquals("Contact")
+        onNodeWithTag("contact-shown-name").assertTextEquals("Priya Shah")
+        onNodeWithTag("contact-FirstName").assertIsFocused()
+        for (n in 0..5) onNodeWithTag("contact-page-$n").assertExists()
+        onNodeWithTag("contact-page-0").assertIsSelected()
+        for (g in listOf("contact-name", "contact-entries", "contact-organise")) shown(g).assertIsDisplayed()
+        for ((tag, text) in listOf("phone-0" to "07700 900456", "phone-1" to "01632 960321", "phone-2" to "01632 960987", "email-0" to "priya@riverside.example", "email-1" to "priya.shah@example.com")) {
+            shown(tag).assertIsDisplayed()
+            assertEquals(text, textOf(tag))
+        }
+        onNodeWithTag("phone-3").assertDoesNotExist()
+        onNodeWithTag("phone-label-0").assertTextEquals("Mobile")
+        onNodeWithTag("phone-label-1").assertTextEquals("Work phone")
+        onNodeWithTag("email-label-1").assertTextEquals("Home email")
+        onNodeWithTag("phone-primary-0").assertIsSelected()
+        onNodeWithTag("phone-primary-1").assertIsNotSelected()
+        onNodeWithTag("email-primary-0").assertIsSelected()
+        shown("contact-delete").assertIsDisplayed()
+        shown("contact-new").assertIsDisplayed()
+        // The old side buttons are gone; the header follows the names as they are typed.
+        onNodeWithTag("contact-tags").assertDoesNotExist()
+        onNodeWithTag("contact-links").assertDoesNotExist()
+        type("contact-FirstName", "")
+        onNodeWithTag("contact-shown-name").assertTextEquals("Shah")
+        press(model, "contact-window-cancel")
+        // A new contact: its type line, no Move to Trash.
+        press(model, "contact-new-item")
+        onNodeWithTag("contact-window-type").assertTextEquals("New contact")
+        onNodeWithTag("contact-shown-name").assertTextEquals("New contact")
+        onNodeWithTag("contact-delete").assertDoesNotExist()
+        onNodeWithTag("contact-FirstName").assertIsFocused()
+    }
+
+    // Choosing Mobile in a phone's label dropdown saves label 3; making the second email primary moves it to the top.
+    @Test
+    fun aPhonesLabelFromTheDropdownAndASecondEmailMadePrimary() = contactStyles { skin ->
+        val model = model()
+        val priya = manyWays()
+        model.reload()
+        contacts(model, skin)
+        openRow(model, "Priya Shah")
+        press(model, "phone-label-1")
+        for (name in listOf("Mobile", "Work phone", "Home phone", "Main phone", "Fax", "Pager", "Phone")) onNodeWithTag("phone-label-1-$name").assertExists()
+        press(model, "phone-label-1-Mobile")
+        onNodeWithTag("phone-label-1").assertTextEquals("Mobile")
+        press(model, "email-primary-1")
+        assertEquals("priya.shah@example.com", textOf("email-0"))
+        onNodeWithTag("email-primary-0").assertIsSelected()
+        ok(model)
+        val c = store.item(priya)!!
+        assertEquals(listOf(3, 3, 2), c.phones.map { it.label })
+        assertEquals(listOf("01632 960321"), c.phones.filterIndexed { i, _ -> i == 1 }.map { it.text })
+        assertEquals(listOf("priya.shah@example.com", "priya@riverside.example"), c.emails.map { it.text })
+        assertEquals(listOf(2, 1), c.emails.map { it.label })
+    }
+
+    // Labels and custom fields from the device the dialog can't name are kept on a save that doesn't touch them.
+    @Test
+    fun unusualLabelsAndCustomFieldsRoundTrip() = runSkikoComposeUiTest(size = C_WINDOW) {
+        val model = model()
+        val c = Item(roles = Role.CONTACT, firstName = "Odd", lastName = "Labels")
+        c.title = contactTitle(c)
+        c.phones += LabelledText(9, "0800 111")
+        c.emails += LabelledText(7, "odd@example.com")
+        c.custom = mutableListOf("Shirt 12", "", "  spaced  ", "Line one\nline two")
+        assertTrue(store.createItem(c))
+        model.reload()
+        contacts(model)
+        openRow(model, "Odd Labels")
+        onNodeWithTag("phone-label-0").assertTextEquals("Other")
+        onNodeWithTag("email-label-0").assertTextEquals("Other")
+        // One wording everywhere (15.8 review): the table's Primary column and the details pane say Other too.
+        assertTrue(model.contactLines.single { it.id == c.id }.primary.contains("Other"), model.contactLines.toString())
+        assertEquals(listOf("Other", "Other", "Phone", "Email"), listOf(phoneLabel(9), emailLabel(7), phoneLabel(0), emailLabel(0)))
+        assertEquals(listOf("Other", "Other"), listOf(shortLabel(9, email = false), shortLabel(7, email = true)))
+        press(model, "contact-page-3")
+        assertEquals("Shirt 12", textOf("contact-Custom1"))
+        press(model, "contact-page-0")
+        type("contact-JobTitle", "Tester")
+        ok(model)
+        val back = store.item(c.id)!!
+        assertEquals("Tester", back.jobTitle)
+        assertEquals(listOf(LabelledText(9, "0800 111")), back.phones)
+        assertEquals(listOf(LabelledText(7, "odd@example.com")), back.emails)
+        assertEquals(listOf("Shirt 12", "", "  spaced  ", "Line one\nline two"), back.custom)
+        // Picking a label replaces Other.
+        openRow(model, "Odd Labels")
+        press(model, "phone-label-0")
+        press(model, "phone-label-0-Fax")
+        ok(model)
+        assertEquals(listOf(LabelledText(5, "0800 111")), store.item(c.id)!!.phones)
+    }
+
+    // Tags in the Organise group and the Links tab, without the old buttons; a typed tag counts as a change and Save adds it.
+    @Test
+    fun tagsAndLinksAreReachableAndATypedTagCounts() = runSkikoComposeUiTest(size = C_WINDOW) {
+        val model = model()
+        val ann = contact("Ann", "Lee")
+        model.reload()
+        contacts(model)
+        openRow(model, "Ann Lee")
+        shown("tag-input").performClick()
+        onNodeWithTag("tag-input").performTextInput("Football")
+        onNodeWithTag("contact-FirstName").performKeyInput { pressKey(Key.Escape) }
+        settle(model)
+        onNodeWithTag("contact-window-ask-save").assertIsDisplayed()
+        press(model, "contact-window-ask-discard")
+        onNodeWithTag("contact-window").assertDoesNotExist()
+        assertTrue(store.tagsOf(ann).isEmpty())
+        openRow(model, "Ann Lee")
+        shown("tag-input").performClick()
+        onNodeWithTag("tag-input").performTextInput("Parents")
+        onNodeWithTag("tag-input").performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        shown("tag-Parents").assertIsDisplayed()
+        shown("tag-input").performClick()
+        onNodeWithTag("tag-input").performTextInput("Football")
+        press(model, "contact-page-5")
+        onNodeWithTag("link-existing").assertIsDisplayed()
+        onNodeWithTag("contact-window-ok").performClick()
+        settle(model)
+        onNodeWithTag("contact-window").assertDoesNotExist()
+        assertEquals(listOf("Football", "Parents"), store.tagsOf(ann).map { store.tag(it)!!.name }.sorted())
+    }
+
+    // The date pickers open on the model's today, not the computer's. A birthday with no year (empty or MM-DD)
+    // stays without one when a day is picked; a full date opens on its own month and stays a full date.
+    @Test
+    fun theDatePickersOpenOnTheModelsTodayAndKeepAYearlessDate() = runSkikoComposeUiTest(size = C_WINDOW) {
+        val model = model()
+        val ann = contact("Ann", "Lee")
+        model.reload()
+        contacts(model)
+        openRow(model, "Ann Lee")
+        press(model, "contact-page-2")
+        // Empty: the model's January 2027, and a picked day is written as MM-DD.
+        press(model, "birthday-pick")
+        onNodeWithTag("birthday-month-2027-01-05").assertExists()
+        press(model, "birthday-month-2027-01-20")
+        onNodeWithTag("birthday").assertTextEquals("01-20")
+        onNodeWithTag("birthday-words").assertTextEquals("20 January, every year")
+        // MM-DD: the popup opens on that month of this year, and a picked day stays MM-DD.
+        type("birthday", "03-14")
+        press(model, "birthday-pick")
+        onNodeWithTag("birthday-month-2027-03-14").assertExists()
+        press(model, "birthday-month-2027-03-15")
+        onNodeWithTag("birthday").assertTextEquals("03-15")
+        // A full date: its own month, and a picked day keeps the year.
+        type("anniversary", "2015-06-20")
+        press(model, "anniversary-pick")
+        onNodeWithTag("anniversary-month-2015-06-20").assertExists()
+        press(model, "anniversary-month-2015-06-21")
+        onNodeWithTag("anniversary").assertTextEquals("2015-06-21")
+        onNodeWithTag("anniversary-words").assertTextEquals("Sunday 21 June")
+        ok(model)
+        assertEquals(315, store.item(ann)!!.birthday) // no year
+        assertEquals(20150621, store.item(ann)!!.anniversary)
+    }
+
+    // The tabs in the slot; on a tall window the body is capped, one height on every tab, and the note fills it.
+    @Test
+    fun theContactDialogsTabsAndCappedBody() = contactStyles(Size(1100f, 1300f)) { skin ->
+        val model = model()
+        manyWays()
+        model.reload()
+        contacts(model, skin)
+        openRow(model, "Priya Shah")
+        fun bounds(tag: String) = onNodeWithTag(tag).getBoundsInRoot()
+        fun height(tag: String) = bounds(tag).let { it.bottom - it.top }
+        assertTrue(bounds("contact-shown-name").bottom <= bounds("contact-page-0").top)
+        assertTrue(bounds("contact-page-0").bottom <= bounds("contact-window-body").top)
+        val first = height("contact-window-body")
+        assertTrue(first <= DIALOG_FILL_BODY.dp, "the body is $first high")
+        for (n in 1..5) {
+            press(model, "contact-page-$n")
+            assertEquals(first, height("contact-window-body"), "tab $n")
+        }
+        press(model, "contact-page-4")
+        assertTrue(height("contact-body") > first - 60.dp, "the note box is ${height("contact-body")} of $first")
+        type("contact-body", "Kit sizes")
+        onNodeWithTag("contact-page-4-badge", useUnmergedTree = true).assertExists()
+        assertTrue(bounds("contact-window-footer").bottom <= onRoot().getBoundsInRoot().bottom)
+    }
+
+    // 15.8: the Primary label and the dates hint (secondary) read at 4.5:1 in a group, in every skin.
+    @Test
+    fun theContactDialogsTextHasEnoughContrast() {
+        val problems = mutableListOf<String>()
+        for (skin in listOf(LightSkin, DarkSkin, NativeLightSkin, NativeDarkSkin)) {
+            val c = skin.colors
+            val group = if (skin.style == SkinStyle.Fluent) c.sidebar.compositeOver(c.background) else c.background
+            val r = contrastRatio(c.secondary, group)
+            if (r < 4.5) problems += "${skin.name}: Primary and the dates hint are ${"%.2f".format(r)}:1"
+        }
+        assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
 }
