@@ -39,6 +39,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 /**
  * A text box tagged [tag], as wide as [modifier] makes it. One line: Enter
@@ -56,11 +58,14 @@ fun TextBox(
     focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
     /** Several lines filling the height [modifier] gives (a dialog's Note tab): a click anywhere in it types. */
     fillHeight: Boolean = false,
+    /** Its name to screen readers; by default its [FieldRow]'s label, else the placeholder. */
+    name: String? = null,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
     val source = remember { MutableInteractionSource() }
     val minHeight = skin.metrics.rowHeightDp * lines
+    val spoken = fieldName(name, placeholder)
     FieldFrame(
         modifier, source, problem, multiLine = lines > 1 || fillHeight,
         classic = Modifier.border(1.dp, if (problem) c.today else c.divider).heightIn(min = if (lines > 1) minHeight else 0.dp)
@@ -69,7 +74,7 @@ fun TextBox(
     ) {
         if (value.isEmpty() && placeholder.isNotEmpty()) Label(placeholder, role, c.faint)
         val fieldModifier = Modifier.fillMaxWidth().then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-            .testTag(tag).submitOnEnter(lines == 1 && !fillHeight, enabled, onSubmit)
+            .spokenAs(spoken).testTag(tag).submitOnEnter(lines == 1 && !fillHeight, enabled, onSubmit)
         val textStyle = skin.style(role, if (enabled) c.text else c.faint)
         if (focusRequester == null) {
             BasicTextField(
@@ -124,7 +129,7 @@ fun TitleBox(
             textStyle = skin.style(TextRole.Title, if (enabled) c.text else c.faint, true),
             cursorBrush = SolidColor(c.text), interactionSource = source,
             modifier = Modifier.fillMaxWidth().then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
-                .testTag(tag).submitOnEnter(true, enabled) {},
+                .spokenAs(fieldName(null, placeholder)).testTag(tag).submitOnEnter(true, enabled) {},
         )
     }
 }
@@ -161,10 +166,17 @@ fun TextBox(
             // The field itself is tall, so a click anywhere in the box puts the cursor in it.
             modifier = Modifier.fillMaxWidth().heightIn(min = (minHeight - classicPadding * 2).coerceAtLeast(0.dp))
                 .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
-                .then(fieldModifier).testTag(tag),
+                .spokenAs(fieldName(null, placeholder)).then(fieldModifier).testTag(tag),
         )
     }
 }
+
+/** A text box's name to screen readers: [name], else its [FieldRow]'s label, else [placeholder] (null if none). */
+@Composable
+internal fun fieldName(name: String?, placeholder: String): String? = name ?: LocalFieldName.current ?: placeholder.ifEmpty { null }
+
+/** [name] as the box's content description, when there is one. */
+internal fun Modifier.spokenAs(name: String?): Modifier = if (name == null) this else semantics { contentDescription = name }
 
 /** Enter (on a one-line box) calls [onSubmit] instead of reaching the field. */
 internal fun Modifier.submitOnEnter(singleLine: Boolean, enabled: Boolean, onSubmit: () -> Unit): Modifier = onPreviewKeyEvent {

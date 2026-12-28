@@ -65,7 +65,7 @@ internal fun fluentSurface(kind: ButtonKind, enabled: Boolean, source: MutableIn
     val pressed by source.collectIsPressedAsState()
     val shape = RoundedCornerShape(skin.metrics.cornerSmallDp)
     val base = when (kind) {
-        ButtonKind.Accent -> if (enabled) c.accent else c.divider
+        ButtonKind.Accent -> if (enabled) accentFillFor(c) else c.divider
         ButtonKind.Standard -> if (selected) c.selected else c.background
         ButtonKind.Subtle -> if (selected) c.text.copy(alpha = PRESSED_TINT) else Color.Transparent
     }
@@ -148,7 +148,7 @@ internal fun FluentCheckMark(checked: Boolean, enabled: Boolean, source: Mutable
     val hovered by source.collectIsHoveredAsState()
     val shape = RoundedCornerShape(skin.metrics.cornerSmallDp)
     val fill = when {
-        checked -> if (enabled) c.accent else c.faint
+        checked -> if (enabled) accentFillFor(c) else c.faint
         else -> c.background
     }
     Box(
@@ -169,7 +169,7 @@ internal fun FluentRadioMark(on: Boolean, source: MutableInteractionSource) {
     val hovered by source.collectIsHoveredAsState()
     val size = skin.metrics.iconSizeDp * 1.25f
     Box(
-        Modifier.size(size).clip(CircleShape).background(if (on) c.accent else c.background)
+        Modifier.size(size).clip(CircleShape).background(if (on) accentFillFor(c) else c.background)
             .background(if (hovered) c.text.copy(alpha = HOVER_TINT) else Color.Transparent)
             .then(if (on) Modifier else Modifier.border(1.dp, c.secondary, CircleShape)),
         contentAlignment = Alignment.Center,

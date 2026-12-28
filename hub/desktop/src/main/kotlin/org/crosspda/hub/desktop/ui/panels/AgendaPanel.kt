@@ -1,5 +1,6 @@
 package org.crosspda.hub.desktop.ui.panels
 
+import org.crosspda.hub.desktop.ui.components.legibleFill
 import org.crosspda.hub.desktop.ui.components.LazyScrollPane
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -313,7 +314,7 @@ private fun DayHeading(date: Int, today: Int) {
             if (date == today) {
                 Spacer(Modifier.width(skin.metrics.mDp))
                 Box(
-                    Modifier.background(c.today, RoundedCornerShape(skin.metrics.cornerSmallDp))
+                    Modifier.background(legibleFill(c.today, c.onAccent, c), RoundedCornerShape(skin.metrics.cornerSmallDp))
                         .padding(horizontal = skin.metrics.sDp, vertical = skin.metrics.xsDp).testTag("agenda-today-badge"),
                 ) {
                     Label("Today", TextRole.Caption, c.onAccent, bold = true)

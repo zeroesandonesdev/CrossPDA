@@ -36,6 +36,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.RowScope
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 
 // The details pane (design D7, D8) and the edit window (design D10).
 
@@ -112,9 +115,9 @@ fun ActionLink(
     val c = skin.colors
     if (skin.fluent) return FluentButton(label, if (primary) ButtonKind.Accent else ButtonKind.Standard, TextRole.Detail, tag, enabled, minWidth = minWidth, onClick = onClick)
     Box(
-        Modifier.widthIn(min = minWidth).border(1.dp, if (primary) c.accent else c.divider)
-            .background(if (primary && enabled) c.accent else c.background)
-            .clickable(enabled = enabled, onClick = onClick)
+        Modifier.focusOutline().widthIn(min = minWidth).border(1.dp, if (primary) accentFillFor(c) else c.divider)
+            .background(if (primary && enabled) accentFillFor(c) else c.background)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = skin.metrics.lDp, vertical = skin.metrics.sDp).testTag(tag),
         contentAlignment = Alignment.Center,
     ) {
@@ -245,7 +248,9 @@ fun dialogSurface(): Modifier {
 @Composable
 internal fun closeMark(enabled: Boolean, onClick: () -> Unit): Modifier {
     val skin = LocalSkin.current
-    if (!skin.fluent) return Modifier.clickable(enabled = enabled, onClick = onClick)
+    // A button named "Close" to screen readers (never a Tab stop: Escape closes the window).
+    val named = Modifier.semantics { contentDescription = "Close" }
+    if (!skin.fluent) return Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick).then(named)
     val source = remember { MutableInteractionSource() }
-    return fluentSurface(ButtonKind.Subtle, enabled, source).clickable(source, indication = null, enabled = enabled, onClick = onClick)
+    return fluentSurface(ButtonKind.Subtle, enabled, source).clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick).then(named)
 }

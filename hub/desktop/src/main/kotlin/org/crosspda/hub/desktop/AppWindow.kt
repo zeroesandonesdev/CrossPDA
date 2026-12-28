@@ -1,5 +1,8 @@
 package org.crosspda.hub.desktop
 
+import org.crosspda.hub.desktop.ui.components.trackInputMode
+import org.crosspda.hub.desktop.ui.components.LocalInputMode
+import org.crosspda.hub.desktop.ui.components.InputMode
 import org.crosspda.hub.desktop.ui.components.ScrollPane
 import org.crosspda.hub.desktop.ui.components.MenuBarState
 import org.crosspda.hub.desktop.ui.components.CustomFrame
@@ -229,9 +232,12 @@ fun HubApp(
     val menuList = menus(model, opts, actions, onFirewallNote, onExit)
     val menuState = remember { MenuBarState() }
 
+    val inputMode = remember { InputMode() }
+    CompositionLocalProvider(LocalInputMode provides inputMode) {
     SkinMenus {
     Box(
-        Modifier.fillMaxSize().menuBarWatch(menuState).focusRequester(rootFocus).focusable()
+        // Keys and presses anywhere in the window tell the focus outlines whether the keyboard is in use.
+        Modifier.fillMaxSize().trackInputMode(inputMode).menuBarWatch(menuState).focusRequester(rootFocus).focusable()
             // The menu bar sees keys first (Alt, F10, Alt+letter; everything while it has the keyboard).
             .onPreviewKeyEvent { e -> menuState.onKey(e, menuList, enabled = !modal) }
             .onKeyEvent { e -> !modal && e.type == KeyEventType.KeyDown && actions.shortcut(e) },
@@ -329,6 +335,7 @@ fun HubApp(
                 }
             }
         }
+    }
     }
     }
 }

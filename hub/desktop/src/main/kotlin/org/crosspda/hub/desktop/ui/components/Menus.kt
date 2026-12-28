@@ -407,7 +407,7 @@ fun MenuBar(
                             properties = PopupProperties(focusable = false, dismissOnClickOutside = false),
                         ) {
                             // As wide as the widest line (the lines fill it), at least 220 dp; not the whole window.
-                            Column(Modifier.widthIn(min = 220.dp).width(IntrinsicSize.Max).then(menuPanel()).testTag("menu-${menu.id}-open")) {
+                            Column(Modifier.widthIn(min = 220.dp).width(IntrinsicSize.Max).then(menuPanel()).trackInputMode(LocalInputMode.current).testTag("menu-${menu.id}-open")) {
                                 for ((j, e) in menu.entries.withIndex()) {
                                     if (e.separatorBefore) Box(Modifier.fillMaxWidth().padding(vertical = skin.metrics.xsDp).height(1.dp).background(c.divider))
                                     MenuLine(e, "menu-${menu.id}-${e.id}", state.highlight == j, state.keyboard, onHover = { state.hoverEntry(j) }) {
@@ -434,7 +434,7 @@ private fun MenuLine(e: MenuEntry, tag: String, highlighted: Boolean, keyboard: 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (e.checked != null) {
-            Box(Modifier.width(skin.metrics.lDp + skin.metrics.sDp)) { if (e.checked) Label("\u2713", TextRole.Detail, c.accent, bold = true) }
+            Box(Modifier.width(skin.metrics.lDp + skin.metrics.sDp)) { if (e.checked) Label("\u2713", TextRole.Detail, legibleText(c.accent, if (highlighted) c.selected else c.background, c), bold = true) }
         }
         // The menu is as wide as its widest line, so the label needs no room to shrink; the shortcut sits at the right.
         Label(e.label, TextRole.Detail, if (e.enabled) c.text else c.faint)
@@ -480,7 +480,7 @@ class SkinContextMenu : ContextMenuRepresentation {
             val focus = remember { FocusRequester() }
             LaunchedEffect(Unit) { focus.requestFocus() }
             Column(
-                Modifier.widthIn(min = 160.dp).width(IntrinsicSize.Max).then(menuPanel())
+                Modifier.widthIn(min = 160.dp).width(IntrinsicSize.Max).then(menuPanel()).trackInputMode(LocalInputMode.current)
                     .focusRequester(focus)
                     .onPreviewKeyEvent {
                         val esc = it.key == Key.Escape

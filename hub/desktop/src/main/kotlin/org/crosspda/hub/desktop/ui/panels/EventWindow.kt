@@ -207,7 +207,7 @@ private fun EventPage(
                 )
                 if (!d.allDay) {
                     TimeField(
-                        d.start, { change(d.copy(start = it)) }, "event-start",
+                        d.start, { change(d.copy(start = it)) }, "event-start", name = "Start time",
                         problem = problemAt(EventField.START), focusRequester = state.focusOf(EventField.START), problemTag = "event-problem",
                     )
                 }
@@ -221,7 +221,7 @@ private fun EventPage(
                 )
                 if (!d.allDay) {
                     TimeField(
-                        d.end, { change(d.copy(end = it)) }, "event-end",
+                        d.end, { change(d.copy(end = it)) }, "event-end", name = "End time",
                         problem = problemAt(EventField.END), focusRequester = state.focusOf(EventField.END), problemTag = "event-problem",
                     )
                 }

@@ -179,7 +179,7 @@ fun MenuRow(label: String, tag: String, enabled: Boolean = true, chosen: Boolean
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Row(
-        menuItem(enabled, highlighted = hovered, keyboard = false, onClick = onClick).hoverable(source)
+        Modifier.focusOutline().then(menuItem(enabled, highlighted = hovered, keyboard = false, onClick = onClick)).hoverable(source)
             .semantics { if (chosen != null) { role = Role.RadioButton; selected = chosen } else role = Role.Button }
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,

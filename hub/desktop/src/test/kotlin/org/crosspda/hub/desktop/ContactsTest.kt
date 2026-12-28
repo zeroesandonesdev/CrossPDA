@@ -911,4 +911,22 @@ class ContactsTest {
         onNodeWithTag("contact-details-title").assertTextEquals("No contact picked")
         onNodeWithTag("contact-details-edit").assertIsNotEnabled()
     }
+
+    // 15.11 review: every control in the Contact dialog, on every tab, has a role (or is a text box) and a name.
+    @Test
+    fun everyControlInTheContactDialogHasARoleAndAName() = contactStyles { skin ->
+        val model = model()
+        manyWays()
+        contacts(model, skin)
+        openRow(model, "Priya Shah")
+        val problems = mutableListOf<String>()
+        val least = listOf(20, 9, 7, 9, 7, 7)
+        for (page in 0..5) {
+            press(model, "contact-page-$page")
+            val check = controlProblems("contact-window")
+            assertTrue(check.visited >= least[page], "tab $page: only ${check.visited} controls seen")
+            problems += check.problems.map { "tab $page: $it" }
+        }
+        assertTrue(problems.isEmpty(), problems.distinct().joinToString("\n"))
+    }
 }

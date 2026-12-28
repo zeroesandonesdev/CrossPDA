@@ -93,6 +93,8 @@ import org.crosspda.hub.desktop.ui.skin.SkinIcon
 import org.crosspda.hub.desktop.ui.skin.TextRole
 import java.time.LocalDate
 import java.time.YearMonth
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 
 // The item dialogs' form parts (design D18, task 15.3): labelled groups and
 // rows, chips, a dropdown, and date and time fields. Panels call these and
@@ -161,17 +163,20 @@ fun FieldRow(label: String, tag: String? = null, content: @Composable ColumnScop
         if (stacked) {
             Column(verticalArrangement = fieldGap) {
                 Label(label, TextRole.Detail, c.secondary, tag = labelTag)
-                content()
+                CompositionLocalProvider(LocalFieldName provides label) { content() }
             }
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // Level with the text of a field beside it (32 dp Native, 28 dp Classic).
                 Label(label, TextRole.Detail, c.secondary, tag = labelTag, modifier = Modifier.width(FIELD_LABEL_WIDTH.dp).padding(top = if (skin.fluent) 6.dp else 4.dp))
-                Column(Modifier.weight(1f), verticalArrangement = fieldGap) { content() }
+                Column(Modifier.weight(1f), verticalArrangement = fieldGap) { CompositionLocalProvider(LocalFieldName provides label) { content() } }
             }
         }
     }
 }
+
+/** The label of the [FieldRow] a text box is in: its name to screen readers when it has none of its own. */
+val LocalFieldName = compositionLocalOf<String?> { null }
 
 /** What a [Chip] does. */
 enum class ChipKind {
@@ -256,7 +261,7 @@ fun Chip(
         else -> Modifier.clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
     }
     Row(
-        Modifier.height(if (fluent) 28.dp else 24.dp).then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier)
+        Modifier.focusOutline(shape).height(if (fluent) 28.dp else 24.dp).then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier)
             .clip(shape).background(fill).background(tint).then(outline).then(action)
             .padding(start = if (width != Dp.Unspecified) 0.dp else 10.dp, end = if (onRemove != null) 4.dp else if (width != Dp.Unspecified) 0.dp else 10.dp)
             .testTag(tag),
@@ -269,7 +274,7 @@ fun Chip(
         Label(label, TextRole.Detail, text, bold = bold, maxLines = 1)
         if (onRemove != null) {
             Box(
-                Modifier.size(20.dp).clip(shape).clickable(enabled = removeEnabled, role = Role.Button, onClick = onRemove)
+                Modifier.focusOutline(shape).size(20.dp).clip(shape).clickable(enabled = removeEnabled, role = Role.Button, onClick = onRemove)
                     .semantics { contentDescription = "Remove $label" }.testTag(removeTag ?: "$tag-remove"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -299,7 +304,7 @@ fun ChecklistRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
     ) {
-        if (onCheck != null || shownTick) CheckBox(checked, "$tag-tick", onCheck) else Spacer(Modifier.width(checkBoxSize()))
+        if (onCheck != null || shownTick) CheckBox(checked, "$tag-tick", name = title, onChange = onCheck) else Spacer(Modifier.width(checkBoxSize()))
         val color = when {
             checked -> c.secondary
             onOpen != null -> c.link
@@ -307,7 +312,7 @@ fun ChecklistRow(
         }
         val style = skin.style(TextRole.Detail, color).let { if (checked) it.copy(textDecoration = TextDecoration.LineThrough) else it }
         BasicText(
-            title, Modifier.weight(1f).then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).testTag(tag),
+            title, Modifier.weight(1f).then(if (onOpen != null) Modifier.focusOutline().clickable(role = Role.Button, onClick = onOpen) else Modifier).testTag(tag),
             style = style, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         if (onRemove != null) RemoveMark(title, "$tag-remove", onClick = onRemove)
@@ -333,7 +338,7 @@ fun RemoveMark(what: String, tag: String, enabled: Boolean = true, onClick: () -
     val source = remember { MutableInteractionSource() }
     val hovered by source.collectIsHoveredAsState()
     Box(
-        Modifier.size(26.dp).clip(shape).background(if (hovered && enabled && skin.fluent) c.text.copy(alpha = HOVER_TINT) else Color.Transparent)
+        Modifier.focusOutline(shape).size(26.dp).clip(shape).background(if (hovered && enabled && skin.fluent) c.text.copy(alpha = HOVER_TINT) else Color.Transparent)
             .clickable(source, indication = if (skin.fluent) null else LocalIndication.current, enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "Remove $what" }.testTag(tag),
         contentAlignment = Alignment.Center,
@@ -353,7 +358,7 @@ fun PrimaryMark(on: Boolean, tag: String, enabled: Boolean = true, onClick: () -
     val c = skin.colors
     val source = remember { MutableInteractionSource() }
     Row(
-        Modifier.widthIn(min = PRIMARY_MARK_WIDTH.dp)
+        Modifier.widthIn(min = PRIMARY_MARK_WIDTH.dp).focusOutline()
             .clickable(source, indication = if (skin.fluent) null else LocalIndication.current, enabled = enabled && !on, onClick = onClick)
             .semantics(mergeDescendants = true) { role = Role.RadioButton; selected = on; if (!on) contentDescription = "Primary" }
             .testTag(tag),
@@ -411,6 +416,7 @@ internal fun BoxScope.FieldPopup(tag: String, onClose: () -> Unit, onKey: (KeyEv
     // The box's place in the window, measured where the popup is called.
     var anchor by remember { mutableStateOf(IntRect.Zero) }
     Box(Modifier.matchParentSize().onGloballyPositioned { anchor = it.boundsInWindow().roundToIntRect() })
+    val mode = LocalInputMode.current
     Popup(popupPositionProvider = WholeWindow, onDismissRequest = onClose, properties = PopupProperties(focusable = true, dismissOnClickOutside = false)) {
         val focus = remember { FocusRequester() }
         LaunchedEffect(Unit) { focus.requestFocus() }
@@ -438,9 +444,14 @@ internal fun BoxScope.FieldPopup(tag: String, onClose: () -> Unit, onKey: (KeyEv
                             }
                         }
                         .focusable().testTag(tag),
-                    content = content,
-                )
+                ) {
+                    // A popup's boxes are named by themselves, not by the field row it opened from.
+                    val scope = this
+                    CompositionLocalProvider(LocalFieldName provides null) { scope.content() }
+                }
             },
+            // The popup gets its own events: keys and presses here (outside the panel too) count for the window.
+            modifier = Modifier.trackInputMode(mode),
         ) { (outside, panel), c ->
             val w = if (c.hasBoundedWidth) c.maxWidth else 0
             val h = if (c.hasBoundedHeight) c.maxHeight else 0
@@ -526,7 +537,7 @@ fun DropDown(
     val text = if (enabled) c.text else c.faint
     Box {
         Row(
-            Modifier.then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier.widthIn(min = minWidth)).onSizeChanged { buttonWidth = it.width }
+            Modifier.focusOutline().then(if (width != Dp.Unspecified) Modifier.width(width) else Modifier.widthIn(min = minWidth)).onSizeChanged { buttonWidth = it.width }
                 .focusRequester(buttonFocus).then(keys).then(surface)
                 .padding(horizontal = 10.dp).testTag(tag),
             verticalAlignment = Alignment.CenterVertically,
@@ -641,7 +652,7 @@ fun MenuButton(
     }
     Box {
         Row(
-            Modifier.onSizeChanged { buttonWidth = it.width }.focusRequester(buttonFocus).then(keys).then(surface)
+            Modifier.focusOutline().onSizeChanged { buttonWidth = it.width }.focusRequester(buttonFocus).then(keys).then(surface)
                 .padding(horizontal = 10.dp).testTag(tag),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
@@ -810,10 +821,12 @@ private fun CalendarButton(enabled: Boolean, tag: String, focus: FocusRequester,
 fun TimeField(
     value: String, onChange: (String) -> Unit, tag: String, problem: String? = null, enabled: Boolean = true, placeholder: String = "HH:MM",
     focusRequester: FocusRequester? = null, problemTag: String? = null,
+    /** Its name to screen readers ("Start time"), as its row's label names the date beside it. */
+    name: String? = null,
 ) {
     val skin = LocalSkin.current
     Column(verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp)) {
-        TextBox(value, onChange, tag, Modifier.width(TIME_FIELD_WIDTH.dp), placeholder, enabled = enabled, problem = problem != null, focusRequester = focusRequester)
+        TextBox(value, onChange, tag, Modifier.width(TIME_FIELD_WIDTH.dp), placeholder, enabled = enabled, problem = problem != null, focusRequester = focusRequester, name = name)
         if (problem != null) ProblemText(problem, problemTag ?: "$tag-problem")
     }
 }

@@ -1267,4 +1267,25 @@ class CalendarTest {
         }
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
     }
+
+    // 15.11 review: every control in the Event dialog, on every tab, has a role (or is a text box) and a name.
+    @Test
+    fun everyControlInTheEventDialogHasARoleAndAName() = calStyles { skin ->
+        val model = model()
+        val swim = Item(title = "Swim", roles = Role.EVENT, body = "Bring goggles.").also { startEvent(it, 20270120, 7 * 60) }
+        assertTrue(store.createItem(swim))
+        assertTrue(store.tagItem(swim.id, "Sport"))
+        calendar(model, skin = skin)
+        model.openEventWindow(swim.id)
+        settle(model)
+        val problems = mutableListOf<String>()
+        val least = listOf(20, 7, 7)
+        for (page in 0..2) {
+            press(model, "event-page-$page")
+            val check = controlProblems("event-window")
+            assertTrue(check.visited >= least[page], "tab $page: only ${check.visited} controls seen")
+            problems += check.problems.map { "tab $page: $it" }
+        }
+        assertTrue(problems.isEmpty(), problems.distinct().joinToString("\n"))
+    }
 }

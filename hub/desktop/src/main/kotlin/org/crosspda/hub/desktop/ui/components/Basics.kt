@@ -48,7 +48,7 @@ internal fun FluentButton(
 ) {
     val surface = fluentButton(kind, enabled, onClick, selected)
     Box(
-        surface.widthIn(min = minWidth).fluentButtonPadding().then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        Modifier.focusOutline().then(surface).widthIn(min = minWidth).fluentButtonPadding().then(if (tag != null) Modifier.testTag(tag) else Modifier),
         contentAlignment = androidx.compose.ui.Alignment.Center,
     ) {
         Label(label, role, fluentLabelColor(kind, enabled), maxLines = 1)

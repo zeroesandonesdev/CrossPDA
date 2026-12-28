@@ -406,7 +406,7 @@ fun TagChips(tags: List<String>, tagNames: List<String>, typed: String, onTyped:
                 if (hadFocus && !it.hasFocus && typed.isNotBlank()) add()
                 hadFocus = it.hasFocus
             },
-            "+ Tag", onSubmit = add,
+            "+ Tag", onSubmit = add, name = "Add a tag",
         )
     }
     val suggestions = if (typed.isBlank()) emptyList() else tagNames.filter { n ->

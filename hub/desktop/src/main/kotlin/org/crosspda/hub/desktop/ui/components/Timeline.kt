@@ -38,6 +38,11 @@ import org.crosspda.hub.desktop.ui.skin.IconId
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.SkinIcon
 import org.crosspda.hub.desktop.ui.skin.TextRole
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 
 // A row of a timeline (design D2): time, kind icon or checkbox, title and a
 // short detail. One click selects, a double click opens, the box ticks.
@@ -91,7 +96,7 @@ fun TimelineRow(
         }
         Spacer(Modifier.width(skin.metrics.lDp))
         Box(Modifier.size(skin.metrics.iconSizeDp), contentAlignment = Alignment.Center) {
-            if (checked != null) CheckBox(checked, "$tag-check", onCheck)
+            if (checked != null) CheckBox(checked, "$tag-check", name = title, onChange = onCheck)
             else if (icon != null) SkinIcon(icon, if (muted) c.faint else c.accent)
         }
         Spacer(Modifier.width(skin.metrics.mDp))
@@ -105,13 +110,16 @@ fun TimelineRow(
 }
 
 /**
- * A square checkbox, tagged [tag]. With no [onChange] it only shows the
- * state (a details pane's subtasks): a disabled checkbox to screen readers,
- * drawn greyed, its tick in the background colour on the secondary one so
- * it stays readable (well over 3:1).
+ * A square checkbox, tagged [tag], a checkbox to screen readers named
+ * [name] (else by the row it is in) and a Tab stop with a focus outline.
+ * [inLine]: drawn only, inside a line that is the checkbox ([CheckLine]),
+ * so it is no stop and says nothing of its own; a click on it still
+ * toggles. With no [onChange] it only shows the state (a details pane's
+ * subtasks): a disabled checkbox, drawn greyed, its tick in the background
+ * colour on the secondary one so it stays readable (well over 3:1).
  */
 @Composable
-fun CheckBox(checked: Boolean, tag: String, onChange: ((Boolean) -> Unit)?) {
+fun CheckBox(checked: Boolean, tag: String, name: String? = null, inLine: Boolean = false, onChange: ((Boolean) -> Unit)?) {
     val skin = LocalSkin.current
     val c = skin.colors
     if (onChange == null) {
@@ -124,6 +132,7 @@ fun CheckBox(checked: Boolean, tag: String, onChange: ((Boolean) -> Unit)?) {
                     role = Role.Checkbox
                     toggleableState = ToggleableState(checked)
                     disabled()
+                    if (name != null) contentDescription = name
                 }
                 .testTag(tag),
             contentAlignment = Alignment.Center,
@@ -132,16 +141,22 @@ fun CheckBox(checked: Boolean, tag: String, onChange: ((Boolean) -> Unit)?) {
         }
         return
     }
+    val source = remember { MutableInteractionSource() }
+    val action = if (inLine) {
+        Modifier.clearAndSetSemantics { testTag = tag }.focusProperties { canFocus = false }.clickable(source, indication = null) { onChange(!checked) }
+    } else {
+        Modifier.focusOutline().toggleable(checked, source, indication = null, role = Role.Checkbox) { onChange(it) }
+            .semantics { if (name != null) contentDescription = name }.testTag(tag)
+    }
     if (skin.fluent) {
-        val source = remember { MutableInteractionSource() }
-        FluentCheckMark(checked, enabled = true, source, Modifier.clickable(source, indication = null) { onChange(!checked) }.testTag(tag))
+        FluentCheckMark(checked, enabled = true, source, action)
         return
     }
     val shape = RoundedCornerShape(skin.metrics.cornerSmallDp / 2)
     Box(
-        Modifier.size(skin.metrics.iconSizeDp * 0.8f).border(1.dp, if (checked) c.accent else c.secondary, shape)
-            .background(if (checked) c.accent else Color.Transparent, shape)
-            .clickable { onChange(!checked) }.testTag(tag),
+        Modifier.size(skin.metrics.iconSizeDp * 0.8f).border(1.dp, if (checked) accentFillFor(c) else c.secondary, shape)
+            .background(if (checked) accentFillFor(c) else Color.Transparent, shape)
+            .then(action),
         contentAlignment = Alignment.Center,
     ) {
         if (checked) Label("\u2713", TextRole.Caption, c.onAccent, bold = true)

@@ -80,7 +80,7 @@ fun SmallMonth(
                         else -> c.faint
                     }
                     Box(
-                        Modifier.weight(1f).background(if (isSelected) c.accent else Color.Transparent, RoundedCornerShape(skin.metrics.cornerSmallDp))
+                        Modifier.weight(1f).background(if (isSelected) accentFillFor(c) else Color.Transparent, RoundedCornerShape(skin.metrics.cornerSmallDp))
                             .clicks({ onPick(day) }, { onOpen(day) }).padding(vertical = skin.metrics.xsDp).testTag("$tag-$day"),
                         contentAlignment = Alignment.Center,
                     ) {

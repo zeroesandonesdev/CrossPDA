@@ -79,7 +79,7 @@ fun ToolButton(
     }
     val button = @Composable {
         Row(
-            press.semantics {
+            Modifier.focusOutline().then(press).semantics {
                 when {
                     why != null -> stateDescription = why
                     toggled != null -> stateDescription = if (toggled) "On" else "Off"
@@ -109,7 +109,7 @@ fun RailEntry(icon: IconId, label: String, tag: String, selected: Boolean, badge
     val c = skin.colors
     if (skin.fluent) return FluentRailEntry(icon, label, tag, selected, badge, onClick)
     Box(
-        Modifier.fillMaxWidth().background(if (selected) c.railSelected else Color.Transparent).clickable(onClick = onClick)
+        Modifier.fillMaxWidth().background(if (selected) legibleFill(c.railSelected, c.onAccent, c) else Color.Transparent).clickable(onClick = onClick)
             .semantics { role = Role.Tab; this.selected = selected }
             .padding(vertical = skin.metrics.mDp).testTag(tag),
         contentAlignment = Alignment.Center,
@@ -182,11 +182,12 @@ fun Stepper(value: Int, range: IntRange, tag: String, onChange: (Int) -> Unit) {
 fun CheckLine(label: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
     val skin = LocalSkin.current
     Row(
-        Modifier.clickable { onChange(!checked) }.padding(vertical = skin.metrics.xsDp).testTag(tag),
+        // One stop for the line: a checkbox named by its label (the box itself is drawn only).
+        Modifier.focusOutline().toggleable(checked, role = Role.Checkbox) { onChange(it) }.padding(vertical = skin.metrics.xsDp).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
     ) {
-        CheckBox(checked, "$tag-check", onChange)
+        CheckBox(checked, "$tag-check", inLine = true, onChange = onChange)
         Label(label, TextRole.Detail)
     }
 }
@@ -202,7 +203,7 @@ fun RadioList(items: List<String>, selected: Int, tag: String, onSelect: (Int) -
             if (skin.fluent) {
                 val source = remember { MutableInteractionSource() }
                 Row(
-                    Modifier.fillMaxWidth().clickable(source, indication = null) { onSelect(i) }
+                    Modifier.fillMaxWidth().focusOutline().clickable(source, indication = null) { onSelect(i) }
                         .semantics { role = Role.RadioButton; this.selected = on }
                         .padding(vertical = skin.metrics.xsDp).testTag("$tag-$i"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -214,7 +215,7 @@ fun RadioList(items: List<String>, selected: Int, tag: String, onSelect: (Int) -
                 continue
             }
             Row(
-                Modifier.fillMaxWidth().clickable { onSelect(i) }.semantics { role = Role.RadioButton; this.selected = on }
+                Modifier.fillMaxWidth().focusOutline().clickable { onSelect(i) }.semantics { role = Role.RadioButton; this.selected = on }
                     .padding(vertical = skin.metrics.xsDp).testTag("$tag-$i"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),

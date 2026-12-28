@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.Role
 
 // The older screens' buttons, text box and tick box (moved here from the
 // desktop package for task 14.2, so they take the skin's style too).
@@ -37,9 +40,9 @@ fun ActionButton(label: String, tag: String, enabled: Boolean = true, selected: 
     if (LocalSkin.current.fluent) return FluentButton(label, ButtonKind.Standard, TextRole.Detail, tag, enabled, selected, onClick = onClick)
     val p = LocalSkin.current.colors
     Box(
-        Modifier.border(1.dp, if (enabled) p.secondary else p.divider)
+        Modifier.focusOutline().border(1.dp, if (enabled) p.secondary else p.divider)
             .background(if (selected) p.selected else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp).testTag(tag),
     ) {
         Label(label, TextRole.Detail, if (enabled) p.text else p.faint)
     }
@@ -55,7 +58,7 @@ fun ToolButton(label: String, tag: String, enabled: Boolean, onClick: () -> Unit
     val p = skin.colors
     val action by rememberUpdatedState(onClick)
     val press = Modifier.pointerInput(enabled) { if (enabled) detectTapGestures { action() } }
-        .semantics { if (enabled) onClick { action(); true } }
+        .semantics { role = Role.Button; if (enabled) onClick { action(); true } }
     if (skin.fluent) {
         // Hover only: a press interaction would need a focusable clickable.
         val source = remember { MutableInteractionSource() }
@@ -108,7 +111,7 @@ fun TickBox(checked: Boolean, label: String, tag: String, enabled: Boolean = tru
     if (skin.fluent) {
         val source = remember { MutableInteractionSource() }
         Row(
-            Modifier.clickable(source, indication = null, enabled = enabled, onClick = onToggle).padding(vertical = skin.metrics.xsDp).testTag(tag),
+            Modifier.focusOutline().toggleable(checked, source, indication = null, enabled = enabled, role = Role.Checkbox) { onToggle() }.padding(vertical = skin.metrics.xsDp).testTag(tag),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FluentCheckMark(checked, enabled, source)
@@ -117,7 +120,7 @@ fun TickBox(checked: Boolean, label: String, tag: String, enabled: Boolean = tru
         }
         return
     }
-    Row(Modifier.clickable(enabled = enabled, onClick = onToggle).padding(vertical = 2.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.focusOutline().toggleable(checked, enabled = enabled, role = Role.Checkbox) { onToggle() }.padding(vertical = 2.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(16.dp).border(1.dp, if (enabled) p.secondary else p.divider), contentAlignment = Alignment.Center) {
             if (checked) Label("✓", TextRole.Small)
         }

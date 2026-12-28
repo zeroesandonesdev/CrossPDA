@@ -62,7 +62,7 @@ fun Tabs(items: List<String>, selected: Int, tag: String, oneStop: Boolean = fal
     val c = skin.colors
     if (skin.fluent) return FluentTabs(items, selected, tag, oneStop, badges, onSelect)
     var focused by remember { mutableStateOf(false) }
-    Row(tabsRow(items.size, selected, oneStop, onSelect) { focused = it }.testTag(tag)) {
+    Row(tabsRow(items.size, selected, oneStop, onSelect) { focused = it }.named(tabsName(items, selected, oneStop)).testTag(tag)) {
         for ((i, item) in items.withIndex()) {
             val on = i == selected
             Column(
@@ -118,6 +118,10 @@ private fun tabsRow(count: Int, selected: Int, oneStop: Boolean, onSelect: (Int)
     }.focusable()
 }
 
+/** A one-stop tab row's name to screen readers: which tab is shown, as the tabs themselves never take the focus. */
+private fun tabsName(items: List<String>, selected: Int, oneStop: Boolean): String? =
+    if (!oneStop) null else "Tabs, ${items.getOrNull(selected) ?: "none"} shown"
+
 /** A group's [name] to screen readers, when given. */
 private fun Modifier.named(name: String?): Modifier = if (name == null) this else semantics { contentDescription = name }
 
@@ -170,7 +174,7 @@ private fun FluentTabs(items: List<String>, selected: Int, tag: String, oneStop:
     val c = skin.colors
     val shape = RoundedCornerShape(skin.metrics.cornerSmallDp)
     var focused by remember { mutableStateOf(false) }
-    Row(tabsRow(items.size, selected, oneStop, onSelect) { focused = it }.testTag(tag)) {
+    Row(tabsRow(items.size, selected, oneStop, onSelect) { focused = it }.named(tabsName(items, selected, oneStop)).testTag(tag)) {
         for ((i, item) in items.withIndex()) {
             val on = i == selected
             val source = remember { MutableInteractionSource() }

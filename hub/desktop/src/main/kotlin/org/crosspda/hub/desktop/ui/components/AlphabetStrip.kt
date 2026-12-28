@@ -67,7 +67,7 @@ fun AlphabetStrip(present: Set<Char>, tag: String, modifier: Modifier = Modifier
                         .semantics { if (!any) disabled() }.testTag("$tag-$g"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Label(groupLabel(g), TextRole.Caption, if (any) c.accent else c.faint, bold = any)
+                    Label(groupLabel(g), TextRole.Caption, if (any) legibleText(c.accent, c.background, c) else c.faint, bold = any)
                 }
             }
         }

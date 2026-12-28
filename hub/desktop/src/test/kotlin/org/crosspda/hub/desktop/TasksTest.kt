@@ -24,6 +24,9 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -1157,5 +1160,98 @@ class TasksTest {
             for ((what, r) in pairs) if (r < 4.5) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1"
         }
         assertTrue(problems.isEmpty(), problems.joinToString("\n"))
+    }
+
+    // 15.11: every control in the Task dialog, on every tab, has a role (or is a text box) and a name for screen readers.
+    @Test
+    fun everyControlInTheTaskDialogHasARoleAndAName() = taskStyles { skin ->
+        val model = model()
+        val fence = task("Fix fence", due = 20270112, category = "Home")
+        assertTrue(store.addSubtask(fence, task("Buy posts")))
+        assertTrue(store.saveItem(store.item(fence)!!.apply { body = "Measure twice." }))
+        tasks(model, skin = skin)
+        openTask(model, "Fix fence")
+        val problems = mutableListOf<String>()
+        // At least this many controls on each tab: title, tab row, close, footer and the tab's own (a check that the walk saw the dialog).
+        val least = listOf(20, 7, 7)
+        for (page in 0..2) {
+            press(model, "task-page-$page")
+            val check = controlProblems("task-window")
+            assertTrue(check.visited >= least[page], "tab $page: only ${check.visited} controls seen")
+            problems += check.problems.map { "tab $page: $it" }
+        }
+        assertTrue(problems.isEmpty(), problems.distinct().joinToString("\n"))
+    }
+
+    // 15.11: Tab reaches every control of the Task tab in reading order and comes back to the title;
+    // the focused control shows its outline; Enter and Space work the focused chip and box.
+    @Test
+    fun theKeyboardReachesEveryControlInOrderAndShowsWhereItIs() = taskStyles { skin ->
+        val model = model()
+        val fence = task("Fix fence", due = 20270112, category = "Home")
+        assertTrue(store.addSubtask(fence, task("Buy posts")))
+        tasks(model, skin = skin)
+        openTask(model, "Fix fence")
+        val order = listOf(
+            "task-title", "task-page", "task-done", "priority", "task-due", "task-due-pick", "due-today", "due-tomorrow", "due-week",
+            "due-none", "task-repeat", "subtask-Buy posts-tick", "subtask-Buy posts", "subtask-add", "notebook-field",
+            "tag-remove-Home", "tag-input", "private", "task-delete", "task-window-cancel", "task-window-ok", "task-title",
+        )
+        val seen = mutableListOf(focusedTag())
+        repeat(order.size - 1) {
+            tab()
+            seen += focusedTag()
+        }
+        assertEquals<List<String?>>(order, seen)
+        // The outline: Cancel drawn differently with the focus than without it.
+        repeat(order.indexOf("task-window-cancel")) { tab() }
+        assertEquals("task-window-cancel", focusedTag())
+        val focused = onNodeWithTag("task-window-cancel").captureToImage().toPixelMap()
+        tab()
+        val unfocused = onNodeWithTag("task-window-cancel").captureToImage().toPixelMap()
+        assertTrue((0 until focused.width).any { x -> (0 until focused.height).any { y -> focused[x, y] != unfocused[x, y] } }, "no focus outline")
+        // Enter on the focused Today chip sets the due date; Space ticks the focused Done box.
+        repeat(order.indexOf("due-today") + 1) { tab() } // from Save round to the title, then on
+        assertEquals("due-today", focusedTag())
+        onRoot().performKeyInput { pressKey(Key.Enter) }
+        settle(model)
+        onNodeWithTag("task-due").assertTextEquals("2027-01-05")
+        tabTo("task-done")
+        onRoot().performKeyInput { pressKey(Key.Spacebar) }
+        settle(model)
+        onNodeWithTag("task-done").assertIsOn()
+    }
+
+    // 15.11 review: the outline is for the keyboard. A mouse click on a chip or button, or a mouse pick from a
+    // dropdown (whose button gets the focus back in code), shows none; Tab then shows it.
+    @Test
+    fun theFocusOutlineShowsOnlyAfterTheKeyboard() = taskStyles { skin ->
+        val model = model()
+        task("Fix fence", due = 20270112)
+        tasks(model, skin = skin)
+        openTask(model, "Fix fence")
+        fun look(tag: String) = onNodeWithTag(tag).captureToImage().toPixelMap().let { m -> (0 until m.width).flatMap { x -> (0 until m.height).map { y -> m[x, y] } } }
+        // The repeat dropdown picked with the mouse: its button has the focus again, with no outline.
+        press(model, "task-repeat")
+        press(model, "task-repeat-Weekly")
+        assertEquals("task-repeat", focusedTag())
+        val pickedLook = look("task-repeat")
+        // Tab then Shift+Tab back onto it: the outline shows.
+        tab()
+        onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        waitForIdle()
+        assertEquals("task-repeat", focusedTag())
+        assertTrue(look("task-repeat") != pickedLook, "Tab shows the outline")
+        // A mouse click on a chip gives it the focus, with no outline; Tab away and back shows it.
+        press(model, "due-today")
+        assertEquals("due-today", focusedTag())
+        val clicked = look("due-today")
+        tab()
+        onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.Tab) } }
+        waitForIdle()
+        assertEquals("due-today", focusedTag())
+        assertTrue(look("due-today") != clicked, "the chip's outline shows after Tab")
+        press(model, "due-today")
+        assertEquals(clicked, look("due-today"), "a click hides it again")
     }
 }

@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import org.crosspda.hub.desktop.NoteLine
 import org.crosspda.hub.desktop.sortNotes
+import org.crosspda.hub.desktop.ui.components.legibleText
 import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.Cell
 import org.crosspda.hub.desktop.ui.components.DropTargets
@@ -77,7 +78,7 @@ fun NoteListPanel(data: NoteListData, actions: NoteListActions, modifier: Modifi
         Row(Modifier.weight(1f)) {
             val columns = listOf(
                 TableColumn<NoteLine>("Title", weight = 1f) { line ->
-                    Label(line.title, TextRole.Detail, if (overRow == line.id) c.accent else c.text, maxLines = 1, tag = "row-${line.title}")
+                    Label(line.title, TextRole.Detail, if (overRow == line.id) legibleText(c.accent, c.selected, c) else c.text, maxLines = 1, tag = "row-${line.title}")
                 },
                 TableColumn("Changed", widthDp = 96f) { line -> Cell(line.changedText) },
                 TableColumn("Category", widthDp = 80f) { line -> Cell(line.category) },

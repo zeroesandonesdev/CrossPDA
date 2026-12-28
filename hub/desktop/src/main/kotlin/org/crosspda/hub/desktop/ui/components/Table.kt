@@ -443,7 +443,7 @@ fun PopupMenu(items: List<MenuItem>, at: IntOffset, tag: String, onDismiss: () -
     val skin = LocalSkin.current
     val c = skin.colors
     Popup(offset = at, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
-        Column((if (skin.fluent) Modifier.width(IntrinsicSize.Max) else Modifier).then(menuPanel()).testTag("$tag-menu")) {
+        Column((if (skin.fluent) Modifier.width(IntrinsicSize.Max) else Modifier).then(menuPanel()).trackInputMode(LocalInputMode.current).testTag("$tag-menu")) {
             for (item in items) ContextLine(item.label, item.enabled, "$tag-menu-${item.label}") { onDismiss(); item.action() }
         }
     }
