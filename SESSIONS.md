@@ -2,6 +2,52 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-28 (two sessions: hub group 16; Projects plan and device store; tasks without notebooks)
+
+Two Claude sessions worked at once: one owned `hub/` and hub-desktop-redesign
+group 16, the other the firmware and the two new plans. Combined entry.
+
+- **Hub (Kotlin only):** hub-desktop-redesign group 16 built and pushed, 16.1-16.13
+  (e4d33852, bd84bc4e, 3703ed92, 1afbfdfb, 77f27ecc, e0d8440b, 6da5a46a,
+  f1bcc4cf, deaf7e3f, 9bbf9d8e, 33711598, 54003ca2, 55657627): frame, one
+  button look, DropDown filters and NoticeBar, Agenda and Calendar headers and
+  Go to, draggable pane dividers, Calendar side panel, Contacts layout, Sync
+  page sections, dialogs on DialogCard, Cut/Paste (`createItems`,
+  `appendMany`), Find, and no `<number>.dp` in panels/layouts. Kotlin shared
+  212, desktop 493, twice. Installer for the owner: Setup-group16.exe.
+- **Projects (`pim-projects`):** owner asked for Projects that collect tasks,
+  notes, contacts and events. Planned in OpenSpec with a 22-view mock-up;
+  owner answered every question (no sub-projects, three statuses, H/M/L
+  priority, no notebook, files on notes only and kept on the hub in v1, PDFs
+  later, target dates in Calendar and Agenda, tab "Events", no progress bars,
+  Projects after Notes on the Launcher). Pushed: plan 77c94d00; format and
+  fixtures 4e532b1e; 3.1-3.2 store (9fa21724); 3.3-3.4 (c8285e2d); 3.5
+  (47f8fc39); 4.1 Launcher and Projects list (186b59ca, 2026-12-29). Each
+  firmware part had four reviews and a follow-up round; reviews caught an
+  unbounded delete recursion through looped links (boot-loop risk via
+  purgeTrash), moved occurrences and time zones missing from the Overview
+  dates, a std::function heap allocation, card reads on every page turn, and
+  Projects landing before News in old stored Launcher orders.
+  x4pro 6,282,610 -> 6,296,838 B; default env unchanged; ctest 2,338.
+- **Tasks without notebooks:** owner asked to make tasks independent of
+  notebooks. After two review rounds and a change of direction (the data is
+  temporary, and a task with a time should be one task+event item) the plan
+  f6697007 has a simple one-time tidy and no two-copy safeguards. pim-projects
+  plan updated to match (b56b711b).
+
+**Decisions:** firmware and hub split between sessions by owner choice ("the
+other session" keeps group 16). Owner chose to build Projects and the tasks
+change in parallel. Mine: a project's target and status reuse spare summary
+slots (dueDate, kDone, flag bit 128) so no RAM is added; overdue repeating
+tasks show their missed date in a project, as in the Tasks app; the
+old-default Launcher rule was dropped because no firmware ever wrote that
+order.
+**Open:** 4.1 not checked on the emulator (it has no screenshot tool) and its
+icon needs regenerating with gen_icons.py; pim-projects 4.2-4.6 next, then the
+hub groups; tasks-without-notebooks not built; owner checks 15.12, 16.14,
+14.7/14.9-14.11, Setup.exe cases, 12.1, 13.1-13.2; device checks of every
+firmware part (none has run on an X4 Pro).
+
 ## 2026-12-27 (loose ends and Windows Setup.exe)
 
 - Pushed 7efaa7e5: typed contact fields, record titles and event locations no longer overwrite a value a sync changed meanwhile (`pim::ui::typedFieldSave`, with a message); the hub logs a Sync now as Sync now even when the automatic Go was already out; CalendarTest closes models before deleting its folder. Four firmware-handoff reviews, no bugs. x4pro 6,282,610 B (+1,708), default unchanged.

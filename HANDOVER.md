@@ -1369,7 +1369,23 @@ in this file, and tick the matching task. Serial log: `pio device monitor`.
   apply, ID list, reset and restore are not linked until groups 5 and 7 call
   them (about 6-8 KB more). The default build is unchanged (5,454,925 B).
 
-## Hub desktop app (`hub/`, hub-sync groups 3-10; redesign groups 1-10, 2026-12-26)
+## Hub desktop app (`hub/`, hub-sync groups 3-10; redesign groups 1-16, to 2026-12-28)
+
+- **Redesign group 16 (2026-12-28, pushed e4d33852 to 55657627):** 16.1 frame;
+  16.2 one button look; 16.3 DropDown filters and NoticeBar; 16.4 Agenda
+  header; 16.5 Calendar header and Go to; 16.6 draggable pane dividers
+  (`options.json` `paneWidths`); 16.7 Calendar side panel; 16.8 Contacts
+  layout; 16.9 Sync page in sections; 16.10 other dialogs on DialogCard;
+  16.11 Cut/Paste with `PimStore.createItems` / `Log.appendMany` (one append,
+  all or none on a failed write; a crash can keep leading entries); 16.12
+  Find (Ctrl+F, Tasks Look up, Agenda find bar); 16.13 no `<number>.dp` in
+  `ui/panels` and `ui/layouts` (SourceRulesTest). Kotlin shared 212, desktop
+  493, twice. Owner checks pending: 15.12 and 16.14 with
+  `C:\Users\Ben\Documents\CrossPDA Hub Setup-group16.exe` (built from
+  55657627, replaces Setup-dialogs.exe); also 14.7 (Setup-native.exe), then
+  14.9 with `-Dhub.frame=custom`, 14.10 Mica and 14.11. Follow-up nit: make
+  `PANE_LINE_WIDTH` (PaneDivider.kt) equal `LINE_WIDTH` (Basics.kt). The
+  hub does not know Launcher id 13 (Projects) yet, if it keeps its own list.
 
 - Kotlin Multiplatform Gradle build in `hub/`: `shared` (store, sync engine,
   network) and `desktop` (Compose app). Gradle 9.9.4 (wrapper committed),
@@ -1581,6 +1597,43 @@ folder adds a note, a file `go` sends Sync now. Checked this way on
     output_height=...)`; it reproduces the 12 older launcher icons byte for
     byte.
 
+## Projects and tasks without notebooks (2026-12-28)
+
+Two OpenSpec changes, built by the Claude session that does firmware; the hub
+parts wait for the hub owner (see "Hub desktop app").
+
+- **`openspec/changes/pim-projects/`** (plan 77c94d00, updated b56b711b):
+  Projects collect tasks, events, notes and contacts by "in project" links
+  (link type 5); project items have role 16, fields 1280-1284, no notebook,
+  statuses Not started / In progress / Done, priority High/Medium/Low.
+  Files are attached to notes only (file role 32, link type 6), live on the
+  hub only in v1, and pass through the device untouched. Owner answers are
+  recorded in design.md (D1-D17); the mock-up is
+  `C:\Users\Ben\Documents\CrossPDA Projects mockup.html`.
+  - Done: 1.1, 2.1 (format doc, fixtures in `test/pim_fixtures/projects/`),
+    3.1-3.2 store and delete cascade (9fa21724), 3.3-3.4 target dates and file
+    pass-through (c8285e2d), 3.5 `projectGroups` for the Overview (47f8fc39),
+    4.1 Launcher tile, Projects list and a minimal Project view (186b59ca).
+  - Next: 4.2 (the full Project view on the `PimRecordScreen` base, tabs,
+    Overview, record bar; compute `ProjectGroups` on open and after edits,
+    not per draw), then 4.3-4.6. Hub groups 5-6 need the hub owner. Owner
+    checks are group 8.
+  - Flash so far: x4pro 6,282,610 -> 6,296,838 B (+14.2 KB of the 40 KB
+    budget D13); default env unchanged. 4.1 is not yet checked on the
+    emulator; its Projects icon came from a stand-in rasteriser and must be
+    regenerated with `gen_icons.py` (needs rsvg-convert and Pillow) before a PR.
+- **`openspec/changes/tasks-without-notebooks/`** (plan f6697007, not built):
+  tasks are in no notebook on the device and hub; a task may also be an event
+  (one item; a task with a time, set from task Details / the hub's Time row);
+  note+task and task+contact are refused, and a one-time tidy at store open
+  and after each sync splits existing ones into linked items and clears task
+  notebooks. No two-copy safeguards: the owner's data is temporary, so the
+  advice is "sync once after updating each copy". Tasks category filter stays
+  in the title bar. Joplin to-dos get no category; timed ones become
+  task+event (a due at local 00:00 counts as date only). Estimated ~3.6 KB.
+  Group 3 starts after pim-projects' store work (done); its device UI is
+  coordinated with pim-projects group 4.
+
 ## Next steps
 
 1. `core-data-model` is done on the PC. Left: groups 1 and 8 and the
@@ -1671,6 +1724,19 @@ folder adds a note, a file `go` sends Sync now. Checked this way on
    after a second release.
 
 ## Gotchas
+
+- **Two Claude sessions on one repo (2026-12-28):** one owned `hub/`, the other
+  the firmware. Commit only with explicit paths (`git commit -- <paths>`),
+  never `git add -A`; `openspec/changes/private-encryption/` stays untracked.
+  The hub's `:shared:jvmTest` uses the C++ e2e program in `build/test`, so
+  firmware host tests ran in a separate tree, `build/pp-test`
+  (`cmake -S test -B build/pp-test`), and never rebuilt `build/test`.
+- **clang-format -g reflows whole files:** `PimRecordScreen.cpp/.h`,
+  `ContactsListScreen.cpp` are not format-clean at HEAD and
+  `PimLauncherIcons.h` is generated; format changed files by name instead.
+- **Windows packaging cache:** if `%TEMP%\crosspda-hub-build` holds only
+  `.verified` files, delete its jdk, wix and innosetup-6.7.4 folders and rerun
+  `package-windows.ps1`; it unpacks again from the cached zips.
 
 - **Automatic sync (2026-12-27):** device modes are stored in settings
   area 14 (this device only, never synced), set in Settings > Sync or by
