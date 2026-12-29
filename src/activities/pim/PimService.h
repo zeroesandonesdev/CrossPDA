@@ -7,6 +7,7 @@
 #include <PimDevice.h>
 #include <PimHistory.h>
 #include <PimList.h>
+#include <PimProjects.h>
 #include <PimRefreshPolicy.h>
 #include <PimSdFileSystem.h>
 #include <PimSettings.h>
@@ -170,6 +171,8 @@ class PimService {
   pim::ui::TaskShow taskShow = pim::ui::TaskShow::Open;
   pim::ui::TaskSort taskSort = pim::ui::TaskSort::Priority;
   pim::ui::TaskRange taskRange = pim::ui::TaskRange::Any;
+  // The Projects list's Show... choice, the same way.
+  pim::ui::ProjectShow projectShow = pim::ui::ProjectShow::Open;
 
   // The status strip's marks (pim::ui::markBit). Any task; screens redraw the
   // strip within a second of a change.
@@ -187,9 +190,11 @@ class PimService {
   // Where Back goes (design D4); see PimNavigation. Loop task only.
   pim::ui::ScreenHistory& history() { return screenHistory; }
   // The last global search and the role listed first (0: none), shown by
-  // the results screen (design D34). Loop task only.
+  // the results screen (design D34); with searchOnlyFirst(), only that role
+  // (the Projects list's Search). Loop task only.
   pim::PString& searchQuery() { return lastSearch; }
   uint8_t& searchFirstRole() { return lastSearchRole; }
+  bool& searchOnlyFirst() { return lastSearchOnly; }
   // The shared alarm and timer check (PimScreen): the last alarm shown, and
   // the timer end and late snooze whose notices were shown, so a failed save
   // can't repeat them. Loop task only.
@@ -317,6 +322,7 @@ class PimService {
   pim::PString lastSearch;
   pim::PString clip;
   uint8_t lastSearchRole = 0;
+  bool lastSearchOnly = false;
   pim::ui::DueCursor dueCursor;
   int64_t shownTimerEnd = 0;
   int64_t shownLateSnooze = 0;

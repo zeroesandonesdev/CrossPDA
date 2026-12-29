@@ -431,3 +431,138 @@ TEST(PimProjects, TimeTiesOnOneDate) {
   EXPECT_EQ(c.titles(ProjectGroup::Events, 20270129),
             (Titles{"B early 20270205", "A late 20270205", "D late (earlier) 20270110", "C early (earlier) 20270110"}));
 }
+
+// Task 4.1, the Projects list (design D11): Show... Open (Not started and In
+// progress), All and Done; by target date, none last, then by name.
+TEST(PimProjects, ProjectListShowAndSort) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  auto make = [&s](const char* title, uint8_t status, uint32_t target) {
+    Item p = store_test::withRoles(title, kRoleProject);
+    if (status != 0) p.projectStatus = status;
+    if (target != 0) p.projectTarget = target;
+    EXPECT_TRUE(s.store.createItem(p));
+    return p.id;
+  };
+  const RecordId kitchen = make("Kitchen", 0, 0);           // absent status: Not started
+  const RecordId bathroom = make("Bathroom", 2, 20270301);  // In progress
+  const RecordId oldFlat = make("Old flat", 3, 20260101);   // Done
+  const RecordId garden = make("Garden", 1, 20270301);
+  const RecordId attic = make("Attic", 2, 0);
+  const RecordId shed = make("Shed", 1, 20270215);
+  Item task = store_test::withRoles("Order tiles", kRoleTask);
+  ASSERT_TRUE(s.store.createItem(task));
+  Item gone = store_test::withRoles("Gone", kRoleProject);
+  ASSERT_TRUE(s.store.createItem(gone));
+  ASSERT_TRUE(s.store.trashItem(gone.id));
+
+  EXPECT_EQ(projectList(s.store, ProjectShow::Open), (PVector<RecordId>{shed, bathroom, garden, attic, kitchen}));
+  EXPECT_EQ(projectList(s.store, ProjectShow::All),
+            (PVector<RecordId>{oldFlat, shed, bathroom, garden, attic, kitchen}));
+  EXPECT_EQ(projectList(s.store, ProjectShow::Done), (PVector<RecordId>{oldFlat}));
+}
+
+TEST(PimProjects, ProjectListHidesPrivateUntilThePin) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item secret = store_test::withRoles("Surprise party", kRoleProject);
+  secret.isPrivate = true;
+  ASSERT_TRUE(s.store.createItem(secret));
+  s.store.setPrivateShown(false);
+  EXPECT_TRUE(projectList(s.store, ProjectShow::All).empty());
+  s.store.setPrivateShown(true);
+  EXPECT_EQ(projectList(s.store, ProjectShow::All), (PVector<RecordId>{secret.id}));
+}
+
+// Global search lists projects in their own group after Contacts; the
+// Projects list's own Search finds projects only (D11).
+TEST(PimProjects, SearchListsProjectsAfterContacts) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item project = store_test::withRoles("Garden shed", kRoleProject);
+  Item contact = store_test::withRoles("Garden Centre", kRoleContact);
+  Item note = store_test::withRoles("Garden plan", kRoleNote);
+  for (Item* i : {&project, &contact, &note}) ASSERT_TRUE(s.store.createItem(*i));
+
+  const PVector<SearchRow> rows = searchRows(s.store, PString("garden"), 0, 20);
+  ASSERT_EQ(rows.size(), 6u);
+  EXPECT_TRUE(rows[0].heading);
+  EXPECT_EQ(rows[0].role, kRoleNote);
+  EXPECT_TRUE(rows[2].heading);
+  EXPECT_EQ(rows[2].role, kRoleContact);
+  EXPECT_TRUE(rows[4].heading);
+  EXPECT_EQ(rows[4].role, kRoleProject);
+  EXPECT_EQ(rows[5].id, project.id);
+  EXPECT_EQ(rows[5].role, kRoleProject);
+
+  const PVector<SearchRow> only = searchRows(s.store, PString("garden"), kRoleProject, 20, true);
+  ASSERT_EQ(only.size(), 2u);
+  EXPECT_EQ(only[0].role, kRoleProject);
+  EXPECT_EQ(only[1].id, project.id);
+  // From another app, Projects stays after Contacts and nothing is left out.
+  const PVector<SearchRow> fromContacts = searchRows(s.store, PString("garden"), kRoleContact, 20);
+  ASSERT_EQ(fromContacts.size(), 6u);
+  EXPECT_EQ(fromContacts[0].role, kRoleContact);
+  EXPECT_EQ(fromContacts[4].role, kRoleProject);
+}
+
+// Names sort ignoring case: "apple" before "Zebra", as Contacts sorts.
+TEST(PimProjects, ProjectNamesSortIgnoringCase) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item zebra = store_test::withRoles("Zebra", kRoleProject);
+  Item apple = store_test::withRoles("apple", kRoleProject);
+  Item mango = store_test::withRoles("Mango", kRoleProject);
+  for (Item* i : {&zebra, &apple, &mango}) ASSERT_TRUE(s.store.createItem(*i));
+  EXPECT_EQ(projectList(s.store, ProjectShow::All), (PVector<RecordId>{apple.id, mango.id, zebra.id}));
+}
+
+// A row's detail from the summary alone (D10, D11).
+TEST(PimProjects, RowTextFromTheSummary) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item started = store_test::withRoles("Bathroom", kRoleProject);
+  started.projectStatus = 2;
+  started.projectTarget = 20251206;
+  Item fresh = store_test::withRoles("Kitchen", kRoleProject);
+  Item done = store_test::withRoles("Old flat", kRoleProject);
+  done.projectStatus = 3;
+  done.projectTarget = 20260101;
+  for (Item* i : {&started, &fresh, &done}) ASSERT_TRUE(s.store.createItem(*i));
+  const ProjectRowLabels labels{{"Not started", "In progress", "Done"}, "No target", "%s, %s"};
+  const auto text = [&](const RecordId& id, size_t size = 64) {
+    char out[64];
+    projectRowText(*s.store.summary(id), labels, DateOrder::DayMonthYear, kEnglishDateNames, out, size);
+    return std::string(out);
+  };
+  EXPECT_EQ(projectStatusOf(*s.store.summary(started.id)), ProjectStatus::InProgress);
+  EXPECT_EQ(projectStatusOf(*s.store.summary(fresh.id)), ProjectStatus::NotStarted);
+  EXPECT_EQ(projectStatusOf(*s.store.summary(done.id)), ProjectStatus::Done);
+  EXPECT_EQ(text(started.id), "In progress, 6 Dec 2025");
+  EXPECT_EQ(text(fresh.id), "Not started, No target");
+  EXPECT_EQ(text(done.id), "Done, 1 Jan 2026");
+  EXPECT_EQ(text(fresh.id, 8), "Not sta");  // cut to fit
+}
+
+// Search leaves out trashed projects, and private ones until the PIN.
+TEST(PimProjects, SearchLeavesOutTrashedAndHiddenProjects) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item open = store_test::withRoles("Garden shed", kRoleProject);
+  Item trashed = store_test::withRoles("Garden wall", kRoleProject);
+  Item secret = store_test::withRoles("Garden party", kRoleProject);
+  secret.isPrivate = true;
+  for (Item* i : {&open, &trashed, &secret}) ASSERT_TRUE(s.store.createItem(*i));
+  ASSERT_TRUE(s.store.trashItem(trashed.id));
+  s.store.setPrivateShown(false);
+  const auto ids = [&s]() {
+    std::vector<RecordId> out;
+    for (const SearchRow& row : searchRows(s.store, PString("garden"), kRoleProject, 20, true)) {
+      if (!row.heading) out.push_back(row.id);
+    }
+    return out;
+  };
+  EXPECT_EQ(ids(), (std::vector<RecordId>{open.id}));
+  s.store.setPrivateShown(true);
+  EXPECT_EQ(ids().size(), 2u);
+}

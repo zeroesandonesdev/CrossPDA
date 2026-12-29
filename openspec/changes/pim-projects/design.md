@@ -422,7 +422,10 @@ target date without growing. A project has no task role, so its unused
 queries must check the role so that a project is never read as a task.
 The Agenda and Calendar ask for target markers in a date range from that
 index; no card reads are needed. A Done project sets `kDone` in its
-summary (no task role). About 4 KB of flash (D13).
+summary (no task role), and an In progress one sets `kStarted`, the
+summary's last free flag bit (128), so the Projects list and search show
+the status without reading cards; no project flag means Not started. Like
+the target date, this reuses room the summary already has: no RAM. About 4 KB of flash (D13).
 
 ### D11. Device screens
 
@@ -430,13 +433,15 @@ All screens use the existing frame. The app strip does not change;
 Projects opens from the Launcher.
 
 - **Launcher:** a new app, Projects (`LauncherApp` id 13, appended to the
-  enum, never renumbered). It is placed right after Notes on page 1
-  (owner, 2026-12-28): in the default order, and in a stored order that
-  still equals the old default (all 13 apps shown, in id order). If the
-  user has rearranged or hidden apps, it goes at the end, as
-  `launcherOrderFrom` already does for a new app
-  (`lib/PimUi/include/PimLauncher.h:54-57`). Settings > Launcher, whose
-  list doesn't scroll, gets a second page for the extra row.
+  enum, never renumbered). It is placed right after Notes on page 1 in
+  the default order (owner, 2026-12-28). The device stores the Launcher
+  order (area 4, tags 9 and 10) only after the user moves or hides an app,
+  so an untouched Launcher has no stored order and gets the default. A
+  stored order gets Projects at the end: `launcherOrderFrom` appends apps
+  missing from both stored lists after the shown ones, in id order, so a
+  list from before News ends News, Projects. Two empty stored lists count
+  as no stored order. Settings > Launcher, whose list doesn't scroll, gets
+  a second page for the extra row, and its title row names the page.
 - **New project:** New in the Projects list asks for the title with the
   organiser's keyboard, then opens the new project's view. The project is
   Not started, Medium priority, with no dates; the rest is set in Details.

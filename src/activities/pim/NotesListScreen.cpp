@@ -146,7 +146,7 @@ void NotesListScreen::onAction(const uint8_t index) {
       return;
     }
     if (index == kSearch) {
-      startSearch(searchRoleOf(appSlot()));
+      searchHere();
       return;
     }
     if (index != kShow) return;

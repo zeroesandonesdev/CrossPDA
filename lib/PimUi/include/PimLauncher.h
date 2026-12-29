@@ -9,8 +9,8 @@
 
 namespace pim::ui {
 
-// In the spec's order, the default order (rows, left to right). Never
-// renumber: area 4 stores these ids (docs/pim-record-format.md).
+// Never renumber: area 4 stores these ids (docs/pim-record-format.md).
+// LauncherOrder holds the default order.
 enum class LauncherApp : uint8_t {
   Calendar,
   Contacts,
@@ -25,22 +25,22 @@ enum class LauncherApp : uint8_t {
   Sync,
   Files,
   News,
+  Projects,  // after Notes in the default order (pim-projects D11)
 };
-constexpr uint8_t kLauncherAppCount = 13;
+constexpr uint8_t kLauncherAppCount = 14;
 constexpr uint8_t kLauncherColumns = 3;
 constexpr uint8_t kLauncherPageSize = 12;  // apps on a page: 3 columns, 4 rows (design D40)
 
-// Sync is left off Settings > Launcher, whose twelve rows fill the screen
-// (the organiser's lists don't scroll), so it can't be hidden or moved there;
-// moves skip it, so it keeps its place. A scrolling page could list it.
+// Sync is left off Settings > Launcher, so it can't be hidden or moved
+// there; moves skip it, so it keeps its place.
 constexpr bool launcherAppListed(const LauncherApp app) { return app != LauncherApp::Sync; }
 
 // The apps the user put on the Launcher, in their order (the first
 // shownCount), then the hidden ones in id order. Change it only through
 // showApp() and moveApp().
 struct LauncherOrder {
-  // News is alone on page two (owner, 2026-12-24).
-  uint8_t apps[kLauncherAppCount] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+  // Projects after Notes (owner, 2026-12-28), so Files and News are on page two.
+  uint8_t apps[kLauncherAppCount] = {0, 1, 2, 3, 13, 4, 5, 6, 7, 8, 9, 10, 11, 12};
   uint8_t shownCount = kLauncherAppCount;
 };
 
@@ -52,8 +52,9 @@ bool showApp(LauncherOrder& order, LauncherApp app, bool shown);
 bool moveApp(LauncherOrder& order, LauncherApp app, int direction);
 bool sameLauncherOrder(const LauncherOrder& a, const LauncherOrder& b);
 // From stored lists: `shown` in order, then `hidden`. Unknown ids and repeats
-// are dropped; an app in neither list (new in this firmware) is put after
-// the shown ones, so it appears on the last page.
+// are dropped; apps in neither list (new in this firmware) are put after
+// the shown ones in id order, so they appear on the last page. Two empty
+// lists are no stored order: the default.
 LauncherOrder launcherOrderFrom(const uint8_t* shown, size_t shownCount, const uint8_t* hidden, size_t hiddenCount);
 
 // How many pages `count` apps fill, `pageSize` to a page; at least one.

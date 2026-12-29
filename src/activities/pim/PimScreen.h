@@ -159,9 +159,12 @@ class PimScreen : public Activity, protected UiAppHost {
   // takes the list's category.
   void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{});
   // Search (design D34): the keyboard (with `again`, holding the last query),
-  // then the results with `firstRole`'s group first (0: none); with `again`
-  // they replace the current results.
-  void startSearch(uint8_t firstRole, bool again = false);
+  // then the results with `firstRole`'s group first (0: none), or with
+  // `onlyFirst` only that group; with `again` they replace the current
+  // results and keep the last search's groups.
+  void startSearch(uint8_t firstRole, bool again = false, bool onlyFirst = false);
+  // This screen's Search action and the mapped Search button.
+  virtual void searchHere() { startSearch(searchRoleOf(appSlot())); }
   // The search keyboard, starting with `start`; `onQuery` gets the text
   // unless it is cancelled or blank. With `needsStore` (organiser records),
   // nothing happens while the store is closed.
@@ -179,6 +182,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // may be empty, not both), in `notebook` (made in Contacts, with the list's
   // category); then `onCreated` with its id.
   void newContact(const pim::RecordId& notebook, std::function<void(const pim::RecordId&)> onCreated);
+  // New project (pim-projects D11): the title, then a project with no
+  // notebook, Not started, Medium priority and no dates; then `onCreated`
+  // with its id. Nothing is made if the keyboard is cancelled or left blank.
+  void newProject(std::function<void(const pim::RecordId&)> onCreated);
   // Ticks or unticks `task` (for a repeating task, completes its missed or
   // next date), then calls `reload`. After the last open subtask, offers to
   // tick the parent (spec "Last subtask done"). Loop task.

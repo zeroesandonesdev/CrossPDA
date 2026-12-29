@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "PimDateFormat.h"
 #include "PimEventTime.h"
 
 namespace pim::ui {
@@ -51,5 +52,29 @@ struct ProjectGroups {
 // event is upcoming with no date.
 void projectGroups(const PimStore& store, const EventTimes& times, const RecordId& project, uint32_t today,
                    ProjectGroups& out);
+
+// The Projects list's Show... choices (design D11): Open is Not started
+// and In progress.
+enum class ProjectShow : uint8_t { Open, All, Done };
+
+// The projects `show` picks (none trashed; private ones only while shown),
+// by target date, those without one last, then by title ignoring case. The
+// caller owns the PSRAM vector.
+PVector<RecordId> projectList(const PimStore& store, ProjectShow show);
+
+// A project's status from its summary alone (design D10): kDone, kStarted,
+// else Not started.
+ProjectStatus projectStatusOf(const ItemSummary& project);
+
+// The words a project row uses, in the device's language.
+struct ProjectRowLabels {
+  const char* status[3];  // Not started, In progress, Done (ProjectStatus - 1)
+  const char* noTarget;
+  const char* format;  // "%s, %s": the status, then the target date or noTarget
+};
+// A Projects list or search row's detail, "In progress, 6 Dec 2025", from the
+// summary alone. Returns the length written (cut to fit).
+size_t projectRowText(const ItemSummary& project, const ProjectRowLabels& labels, DateOrder order,
+                      const DateNames& names, char* out, size_t size);
 
 }  // namespace pim::ui

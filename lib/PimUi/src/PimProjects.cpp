@@ -3,6 +3,7 @@
 #include <PimRecurrence.h>
 
 #include <algorithm>
+#include <cstdio>
 
 #include "PimContacts.h"
 #include "PimList.h"
@@ -120,6 +121,56 @@ void projectGroups(const PimStore& store, const EventTimes& times, const RecordI
     if (contactBefore(y, x)) return false;
     return a.id < b.id;
   });
+}
+
+PVector<RecordId> projectList(const PimStore& store, const ProjectShow show) {
+  // Looked up once each: a lookup per comparison costs more than the sort.
+  const PVector<RecordId> ids = store.itemsWithRole(kRoleProject);  // listed ones
+  PVector<const ItemSummary*> projects;
+  projects.reserve(ids.size());
+  for (const RecordId& id : ids) {
+    const ItemSummary* s = store.summary(id);
+    if (s == nullptr) continue;
+    const bool done = s->is(ItemSummary::kDone);
+    if ((show == ProjectShow::Open && done) || (show == ProjectShow::Done && !done)) continue;
+    projects.push_back(s);
+  }
+  std::sort(projects.begin(), projects.end(), [](const ItemSummary* a, const ItemSummary* b) {
+    const uint32_t x = a->targetDate();
+    const uint32_t y = b->targetDate();
+    if (x != y) return y == 0 || (x != 0 && x < y);
+    const int name = compareIgnoringCase(a->title, b->title);
+    if (name != 0) return name < 0;
+    if (a->title != b->title) return a->title < b->title;  // "Apple" before "apple"
+    return a->id < b->id;
+  });
+  PVector<RecordId> out;
+  out.reserve(projects.size());
+  for (const ItemSummary* s : projects) out.push_back(s->id);
+  return out;
+}
+
+ProjectStatus projectStatusOf(const ItemSummary& project) {
+  if (project.is(ItemSummary::kDone)) return ProjectStatus::Done;
+  return project.is(ItemSummary::kStarted) ? ProjectStatus::InProgress : ProjectStatus::NotStarted;
+}
+
+size_t projectRowText(const ItemSummary& project, const ProjectRowLabels& labels, const DateOrder order,
+                      const DateNames& names, char* out, const size_t size) {
+  if (size == 0) return 0;
+  char target[kDateTextSize];
+  const uint32_t date = project.targetDate();
+  if (date != 0) {
+    formatDate(target, sizeof(target), date, DateStyle::Date, order, names);
+  } else {
+    snprintf(target, sizeof(target), "%s", labels.noTarget);
+  }
+  static_assert(static_cast<int>(ProjectStatus::NotStarted) == 1 && static_cast<int>(ProjectStatus::InProgress) == 2 &&
+                    static_cast<int>(ProjectStatus::Done) == 3,
+                "ProjectRowLabels::status is indexed by status - 1");
+  const auto status = static_cast<size_t>(projectStatusOf(project)) - 1;
+  const int n = snprintf(out, size, labels.format, labels.status[status], target);
+  return n < 0 ? 0 : std::min<size_t>(static_cast<size_t>(n), size - 1);
 }
 
 }  // namespace pim::ui

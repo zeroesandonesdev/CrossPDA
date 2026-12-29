@@ -368,15 +368,24 @@ TEST(PimSettingsRows, LauncherRowsFollowTheOrder) {
   SettingRow rows[kMaxSettingRows];
   ASSERT_EQ(settingRows(SettingsPage::Launcher, settings, rows), kLauncherAppCount - 1u);
   EXPECT_EQ(rows[0], SettingRow::LauncherCalendar);
-  EXPECT_EQ(rows[10], SettingRow::LauncherFiles);
-  EXPECT_EQ(rows[11], SettingRow::LauncherNews);
+  EXPECT_EQ(rows[3], SettingRow::LauncherNotes);
+  EXPECT_EQ(rows[4], SettingRow::LauncherProjects);
+  EXPECT_EQ(rows[11], SettingRow::LauncherFiles);
+  EXPECT_EQ(rows[12], SettingRow::LauncherNews);
+  // pim-projects D11: thirteen rows: Settings > Launcher has two pages.
+  EXPECT_EQ(settingPageCount(kLauncherAppCount - 1u), 2u);
+  EXPECT_EQ(settingPageCount(kSettingRowsPerPage), 1u);
+  EXPECT_EQ(settingPageCount(0), 1u);
+  EXPECT_EQ(settingPageCount(13, 9), 2u);  // fewer rows fit in landscape
+  EXPECT_EQ(settingPageCount(19, 9), 3u);
   ASSERT_TRUE(showApp(settings.navigation.launcher, LauncherApp::Calendar, false));
   ASSERT_TRUE(moveApp(settings.navigation.launcher, LauncherApp::Notes, -1));
   ASSERT_EQ(settingRows(SettingsPage::Launcher, settings, rows), kLauncherAppCount - 1u);
   EXPECT_EQ(rows[0], SettingRow::LauncherContacts);
   EXPECT_EQ(rows[1], SettingRow::LauncherNotes);
   EXPECT_EQ(rows[2], SettingRow::LauncherTasks);
-  EXPECT_EQ(rows[11], SettingRow::LauncherCalendar);
+  EXPECT_EQ(rows[3], SettingRow::LauncherProjects);
+  EXPECT_EQ(rows[12], SettingRow::LauncherCalendar);
   for (uint8_t app = 0; app < kLauncherAppCount; ++app) {
     const auto launcherApp = static_cast<LauncherApp>(app);
     EXPECT_TRUE(isLauncherAppRow(rowOfApp(launcherApp)));

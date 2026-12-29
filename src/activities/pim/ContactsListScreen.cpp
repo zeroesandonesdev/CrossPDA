@@ -234,7 +234,7 @@ const char* ContactsListScreen::actionLabel(const uint8_t index) const {
 void ContactsListScreen::onAction(const uint8_t index) {
   app.clearTapFlash();
   if (index == kSearch) {
-    startSearch(searchRoleOf(appSlot()));
+    searchHere();
     return;
   }
   if (index != kNew || !PIM_SERVICE.isOpen()) return;

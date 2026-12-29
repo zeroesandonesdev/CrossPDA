@@ -26,7 +26,8 @@ struct ItemSummary {
     kPrivate = 8,
     kRepeats = 16,
     kTrashed = 32,
-    kAlarms = 64,  // an event with at least one alarm
+    kAlarms = 64,    // an event with at least one alarm
+    kStarted = 128,  // a project-only item In progress (pim-projects D10)
   };
   static constexpr uint16_t kNoTime = 0xFFFF;
 

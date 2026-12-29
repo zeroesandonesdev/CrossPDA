@@ -22,6 +22,8 @@
 #include "NotesListScreen.h"
 #include "PimService.h"
 #include "PimSettingsScreen.h"
+#include "ProjectViewScreen.h"
+#include "ProjectsListScreen.h"
 #include "RestoreScreen.h"
 #include "SearchResultsScreen.h"
 #include "SettingsScreen.h"
@@ -62,7 +64,8 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
 
 bool isRecordView(const uint8_t screen) {
   return screen == PimNavigation::kScreenNoteView || screen == PimNavigation::kScreenTaskView ||
-         screen == PimNavigation::kScreenEventView || screen == PimNavigation::kScreenContactView;
+         screen == PimNavigation::kScreenEventView || screen == PimNavigation::kScreenContactView ||
+         screen == PimNavigation::kScreenProjectView;
 }
 
 // The private item a record view shows (its own flag, or its series'), or null.
@@ -158,6 +161,10 @@ std::unique_ptr<PimScreen> makeScreen(const pim::ui::HistoryEntry& entry, GfxRen
       return std::make_unique<CalendarScreen>(renderer, mappedInput, static_cast<uint32_t>(entry.anchor.time));
     case PimNavigation::kScreenSearch:
       return std::make_unique<SearchResultsScreen>(renderer, mappedInput, entry.app);
+    case PimNavigation::kScreenProjects:
+      return std::make_unique<ProjectsListScreen>(renderer, mappedInput);
+    case PimNavigation::kScreenProjectView:
+      return std::make_unique<ProjectViewScreen>(renderer, mappedInput, entry.item, entry.app);
 #if CROSSPDA_NEWS
     case PimNavigation::kScreenNews:
       return std::make_unique<NewsFeedsScreen>(renderer, mappedInput);

@@ -173,6 +173,8 @@ PimNavigation::ScreenKind PimRecordScreen::viewOf(const uint8_t role) {
       return PimNavigation::kScreenEventView;
     case pim::kRoleContact:
       return PimNavigation::kScreenContactView;
+    case pim::kRoleProject:
+      return PimNavigation::kScreenProjectView;
     default:
       return PimNavigation::kScreenNoteView;
   }

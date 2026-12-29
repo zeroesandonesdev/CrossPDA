@@ -46,6 +46,7 @@ const TileInfo kTiles[] = {
     // A build without News (no env has one) keeps the slot, greyed.
     {StrId::STR_PIM_SYNC, &icon_pim_sync_app_40},
 #endif
+    {StrId::STR_PIM_PROJECTS, &icon_pim_projects_40},
 };
 static_assert(sizeof(kTiles) / sizeof(kTiles[0]) == pim::ui::kLauncherAppCount, "one tile per launcher app");
 
@@ -77,6 +78,7 @@ bool LauncherScreen::tileEnabled(const LauncherApp tile) {
     case LauncherApp::Clock:
     case LauncherApp::Calculator:
     case LauncherApp::Sync:
+    case LauncherApp::Projects:
       return true;
 #if CROSSPDA_NEWS
     case LauncherApp::News:
@@ -237,6 +239,9 @@ void LauncherScreen::openTile(const LauncherApp tile) {
       return;
     case LauncherApp::Sync:
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSync);
+      return;
+    case LauncherApp::Projects:
+      PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenProjects);
       return;
     case LauncherApp::Files:
       activityManager.goToFileBrowser();

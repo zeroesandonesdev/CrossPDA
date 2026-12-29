@@ -37,6 +37,8 @@ class PimSettingsScreen final : public PimScreen {
   bool filtersByNotebook() const override { return false; }
   void buildContent(UiScreen& screen, freeink::ui::Rect content) override;
   void onEnterScreen() override;
+  // Previous and Next turn the page on a page with more rows than fit.
+  bool onButtonAction(pim::ui::ButtonAction action) override;
 
  private:
   static constexpr freeink::ui::ActionId kRowAction = kFirstScreenAction;
@@ -71,8 +73,16 @@ class PimSettingsScreen final : public PimScreen {
   // Loop task: the timeline notebooks' row text.
   void loadNotebooksText();
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);
+  // The page's name, without the page number title() adds.
+  const char* pageTitle() const;
+  // Shows the page holding `row`, if listed.
+  void showPageOf(pim::ui::SettingRow row);
 
   pim::ui::SettingsPage page;
+  // Under RenderLock: the page shown, and the rows that fit on one (set on entering).
+  uint8_t shownPage = 0;
+  uint8_t perPage = pim::ui::kSettingRowsPerPage;
+  mutable char titleText[48] = "";  // render task: title() with the page
   // Read by the render task under RenderLock.
   pim::PString highlightNotebookName;                  // the chosen notebook, or the default one
   pim::PString notebooksText;                          // empty: every notebook

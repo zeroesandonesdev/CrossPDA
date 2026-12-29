@@ -102,7 +102,7 @@ void TasksListScreen::newTopTask() { newTask(PIM_SERVICE.store().defaultNotebook
 void TasksListScreen::onAction(const uint8_t index) {
   app.clearTapFlash();
   if (index == kSearch) {
-    startSearch(searchRoleOf(appSlot()));
+    searchHere();
     return;
   }
   if (index == kNew && PIM_SERVICE.isOpen()) {

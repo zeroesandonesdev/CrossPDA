@@ -19,6 +19,8 @@ bool contactTitle(const Item& contact, PString& out);
 // By last name, then first name, ignoring ASCII case; a contact whose title
 // doesn't end in " " + last name sorts by its whole title.
 bool contactBefore(const ItemSummary& a, const ItemSummary& b);
+// -1, 0 or 1: `a` against `b` ignoring ASCII case, as contactBefore() compares names.
+int compareIgnoringCase(const PString& a, const PString& b);
 // The contacts in `notebook` and below (all if zero), in that order;
 // trashed ones left out.
 PVector<RecordId> sortedContacts(const PimStore& store, const RecordId& notebook);

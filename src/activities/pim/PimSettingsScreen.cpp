@@ -171,6 +171,7 @@ const char* labelOf(const SettingRow row) {
     case SettingRow::LauncherSync:
     case SettingRow::LauncherFiles:
     case SettingRow::LauncherNews:
+    case SettingRow::LauncherProjects:
       return LauncherScreen::appName(pim::ui::appOfRow(row));
     case SettingRow::Import:
       return tr(STR_PIM_IMPORT);
@@ -399,6 +400,17 @@ PimSettingsScreen::PimSettingsScreen(GfxRenderer& renderer, MappedInputManager& 
     : PimScreen("PimSettings", renderer, mappedInput, pim::ui::AppSlot::Today), page(page) {}
 
 const char* PimSettingsScreen::title() const {
+  const char* name = pageTitle();
+  // A paged list names the page shown, "Launcher 1/2", so page 2 can be found.
+  SettingRow rows[pim::ui::kMaxSettingRows];
+  const size_t pages = pim::ui::settingPageCount(pim::ui::settingRows(page, PIM_SERVICE.settings(), rows), perPage);
+  if (pages < 2) return name;
+  snprintf(titleText, sizeof(titleText), "%s %u/%u", name,
+           static_cast<unsigned>(std::min<size_t>(shownPage, pages - 1) + 1), static_cast<unsigned>(pages));
+  return titleText;
+}
+
+const char* PimSettingsScreen::pageTitle() const {
   switch (page) {
     case pim::ui::SettingsPage::Buttons:
       return tr(STR_PIM_ORGANISER_BUTTONS);
@@ -426,6 +438,13 @@ const char* PimSettingsScreen::title() const {
 
 void PimSettingsScreen::onEnterScreen() {
   app.on(kRowAction, &PimSettingsScreen::onRowEvent, this);
+  // The rows that fit, known before the first frame: title() names the page.
+  const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
+                                                    static_cast<int16_t>(renderer.getScreenHeight()));
+  {
+    RenderLock lock;
+    perPage = static_cast<uint8_t>(std::clamp<int>(frame.content.height / kRowHeight, 1, pim::ui::kSettingRowsPerPage));
+  }
   loadNotebookNames();
   loadNotebooksText();
   if (page == pim::ui::SettingsPage::AgendaCategories) loadCategoriesText();
@@ -433,10 +452,15 @@ void PimSettingsScreen::onEnterScreen() {
 
 void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect content) {
   const pim::ui::PimSettings& settings = PIM_SERVICE.settings();
-  SettingRow rows[pim::ui::kMaxSettingRows];
-  const size_t count = pim::ui::settingRows(page, settings, rows);
-  fui::ListItem items[pim::ui::kMaxSettingRows];
-  char values[pim::ui::kMaxSettingRows][PimSettingsScreen::kChoiceTextSize];
+  SettingRow allRows[pim::ui::kMaxSettingRows];
+  const size_t allCount = pim::ui::settingRows(page, settings, allRows);
+  // The page shown, of the rows that fit; a hidden app can shorten the list.
+  const size_t pages = pim::ui::settingPageCount(allCount, perPage);
+  const size_t first = std::min<size_t>(shownPage, pages - 1) * perPage;
+  const SettingRow* rows = allRows + first;
+  const size_t count = std::min<size_t>(allCount - first, perPage);
+  fui::ListItem items[pim::ui::kSettingRowsPerPage];
+  char values[pim::ui::kSettingRowsPerPage][PimSettingsScreen::kChoiceTextSize];
   for (size_t i = 0; i < count; ++i) {
     items[i].label = labelOf(rows[i]);
     items[i].actionValue = static_cast<int16_t>(rows[i]);
@@ -507,6 +531,34 @@ void PimSettingsScreen::buildContent(UiScreen& screen, const fui::Rect content) 
   for (size_t i = 0; i < count; ++i) {
     if (items[i].enabled) continue;
     greyOut(fui::Rect{content.x, static_cast<int16_t>(content.y + kRowHeight * i), content.width, kRowHeight});
+  }
+}
+
+bool PimSettingsScreen::onButtonAction(const pim::ui::ButtonAction action) {
+  if (action != pim::ui::ButtonAction::Previous && action != pim::ui::ButtonAction::Next) return false;
+  SettingRow rows[pim::ui::kMaxSettingRows];
+  const size_t count = pim::ui::settingRows(page, PIM_SERVICE.settings(), rows);
+  {
+    RenderLock lock;
+    const size_t pages = pim::ui::settingPageCount(count, perPage);
+    if (pages < 2) return false;
+    const int next = std::min<int>(shownPage, pages - 1) + (action == pim::ui::ButtonAction::Next ? 1 : -1);
+    if (next < 0 || next >= static_cast<int>(pages)) return true;
+    shownPage = static_cast<uint8_t>(next);
+  }
+  app.clearTapFlash();
+  requestUpdate();
+  return true;
+}
+
+void PimSettingsScreen::showPageOf(const SettingRow row) {
+  SettingRow rows[pim::ui::kMaxSettingRows];
+  const size_t count = pim::ui::settingRows(page, PIM_SERVICE.settings(), rows);
+  for (size_t i = 0; i < count; ++i) {
+    if (rows[i] != row) continue;
+    RenderLock lock;
+    shownPage = static_cast<uint8_t>(i / perPage);
+    return;
   }
 }
 
@@ -716,6 +768,7 @@ void PimSettingsScreen::chooseLauncherApp(const pim::ui::LauncherApp launcherApp
                           ? pim::ui::showApp(changed.launcher, launcherApp, !shown)
                           : pim::ui::moveApp(changed.launcher, launcherApp, acts[action] == kUp ? -1 : 1);
     if (done && !PIM_SERVICE.setNavigation(changed)) LOG_ERR("PIM", "Launcher apps not saved");
+    if (done && acts[action] != kToggle) showPageOf(pim::ui::rowOfApp(launcherApp));  // a move can cross pages
     requestUpdate();
   });
 }

@@ -633,6 +633,33 @@ TEST(Projects, AProjectIsNeverReadAsATask) {
   EXPECT_EQ(store.summary(both.id)->targetDate(), 0u);
 }
 
+// D10: In progress is kStarted, Done is kDone, Not started neither; a
+// change of status reaches the summary, and a task never gets kStarted.
+TEST(Projects, StatusIsInTheSummary) {
+  Device d;
+  Device::Session s(d);
+  PimStore& store = s.store;
+  Item project = projectDue("Bathroom", 0);
+  Item task = withRoles("Order tiles", pim::kRoleTask);
+  task.projectStatus = 2;  // not a project: ignored
+  ASSERT_TRUE(store.createItem(project));
+  ASSERT_TRUE(store.createItem(task));
+  const auto flags = [&store](const RecordId& id) {
+    return store.summary(id)->flags & (pim::ItemSummary::kStarted | pim::ItemSummary::kDone);
+  };
+  EXPECT_EQ(flags(project.id), 0);
+  EXPECT_EQ(flags(task.id), 0);
+  pim::setProjectStatus(project, pim::ProjectStatus::InProgress, d.clock.now);
+  ASSERT_TRUE(store.saveItem(project));
+  EXPECT_EQ(flags(project.id), pim::ItemSummary::kStarted);
+  pim::setProjectStatus(project, pim::ProjectStatus::Done, d.clock.now);
+  ASSERT_TRUE(store.saveItem(project));
+  EXPECT_EQ(flags(project.id), pim::ItemSummary::kDone);
+  pim::setProjectStatus(project, pim::ProjectStatus::NotStarted, d.clock.now);
+  ASSERT_TRUE(store.saveItem(project));
+  EXPECT_EQ(flags(project.id), 0);
+}
+
 TEST(Projects, TargetMarkersInADateRange) {
   Device d;
   Device::Session s(d);

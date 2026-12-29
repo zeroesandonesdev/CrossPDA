@@ -59,6 +59,8 @@ class PimNavigation {
     kScreenSync = 39,
     kScreenRestore = 40,
     kScreenSyncSettings = 41,  // Settings > Sync (hub-desktop-redesign D14)
+    kScreenProjects = 42,      // the Projects list (pim-projects D11)
+    kScreenProjectView = 43,
   };
 
   // A CrossPoint settings section (SettingsSection) and Controls group

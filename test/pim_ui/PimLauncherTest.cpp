@@ -81,7 +81,8 @@ TEST(PimLauncher, MoveApp) {
 }
 
 // Stored lists: unknown ids and repeats are dropped; an app in neither list
-// (new in this firmware) goes after the shown ones; Settings is never hidden.
+// (new in this firmware) goes after the shown ones, in id order; Settings
+// is never hidden.
 TEST(PimLauncher, OrderFromStoredLists) {
   const uint8_t shown[] = {3, 0, 3, 200, 9};
   const uint8_t hidden[] = {1, 2, 4, 5, 6, 7, 8, 11, 77};
@@ -89,39 +90,71 @@ TEST(PimLauncher, OrderFromStoredLists) {
   EXPECT_EQ(order.apps[0], 3);
   EXPECT_EQ(order.apps[1], 0);
   EXPECT_EQ(order.apps[2], 9);
-  ASSERT_EQ(order.shownCount, 5);
-  EXPECT_EQ(order.apps[3], 10);  // Sync, in neither list: appended
-  EXPECT_EQ(order.apps[4], 12);  // and News
-  EXPECT_EQ(order.apps[5], 1);   // then the hidden ones in id order
-  EXPECT_EQ(order.apps[12], 11);
+  ASSERT_EQ(order.shownCount, 6);
+  EXPECT_EQ(order.apps[3], 10);  // Sync, in neither list: appended in id order
+  EXPECT_EQ(order.apps[4], 12);  // News
+  EXPECT_EQ(order.apps[5], 13);  // and Projects
+  EXPECT_EQ(order.apps[6], 1);   // then the hidden ones in id order
+  EXPECT_EQ(order.apps[13], 11);
   const uint8_t settingsHidden[] = {static_cast<uint8_t>(LauncherApp::Settings)};
   const uint8_t onlyCalendar[] = {0};
   const LauncherOrder kept = launcherOrderFrom(onlyCalendar, 1, settingsHidden, 1);
   EXPECT_TRUE(appShown(kept, LauncherApp::Settings));
 }
 
-// news-reader 3.1 (owner, 2026-12-24): Sync stays greyed on page one and
-// News is alone on page two.
-TEST(PimLauncher, DefaultOrderPutsNewsOnPageTwo) {
+// pim-projects D11 (owner, 2026-12-28): Projects right after Notes, Sync
+// still on page one (greyed when not set up), Files and News on page two.
+TEST(PimLauncher, DefaultOrderPutsProjectsAfterNotes) {
   const LauncherOrder order;
   EXPECT_EQ(order.shownCount, kLauncherAppCount);
   EXPECT_EQ(launcherPageCount(order.shownCount), 2);
-  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Sync));
-  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Files));
-  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::News));
-  EXPECT_EQ(launcherPageLength(order.shownCount, 1), 1u);
+  EXPECT_EQ(order.apps[3], static_cast<uint8_t>(LauncherApp::Notes));
+  EXPECT_EQ(order.apps[4], static_cast<uint8_t>(LauncherApp::Projects));
+  EXPECT_EQ(order.apps[5], static_cast<uint8_t>(LauncherApp::Weather));
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Sync));
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::Files));
+  EXPECT_EQ(order.apps[13], static_cast<uint8_t>(LauncherApp::News));
+  EXPECT_EQ(launcherPageLength(order.shownCount, 1), 2u);
   EXPECT_FALSE(launcherAppListed(LauncherApp::Sync));
   EXPECT_TRUE(launcherAppListed(LauncherApp::News));
+  EXPECT_TRUE(launcherAppListed(LauncherApp::Projects));
+}
+
+// Stored lists from before Projects get it at the end of the shown apps.
+TEST(PimLauncher, ProjectsGoesLastInAStoredOrder) {
+  const uint8_t oldDefault[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+  LauncherOrder order = launcherOrderFrom(oldDefault, sizeof(oldDefault), nullptr, 0);
+  ASSERT_EQ(order.shownCount, kLauncherAppCount);
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::News));
+  EXPECT_EQ(order.apps[13], static_cast<uint8_t>(LauncherApp::Projects));
+
+  const uint8_t shownBar7[] = {0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12};
+  const uint8_t hidden7[] = {7};
+  order = launcherOrderFrom(shownBar7, sizeof(shownBar7), hidden7, sizeof(hidden7));
+  ASSERT_EQ(order.shownCount, kLauncherAppCount - 1);
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::Projects));
+  EXPECT_EQ(order.apps[13], static_cast<uint8_t>(LauncherApp::Books));
+}
+
+// A list from before News ({0..11}): News, then Projects, at the end.
+TEST(PimLauncher, ProjectsLastAfterAListFromBeforeNews) {
+  const uint8_t beforeNews[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+  const LauncherOrder order = launcherOrderFrom(beforeNews, sizeof(beforeNews), nullptr, 0);
+  ASSERT_EQ(order.shownCount, kLauncherAppCount);
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::News));
+  EXPECT_EQ(order.apps[13], static_cast<uint8_t>(LauncherApp::Projects));
+  // Two empty lists are no stored order.
+  EXPECT_TRUE(sameLauncherOrder(launcherOrderFrom(nullptr, 0, nullptr, 0), LauncherOrder{}));
 }
 
 // Moves skip Sync, which isn't on Settings > Launcher, so it keeps its place.
 TEST(PimLauncher, MovesSkipSync) {
   LauncherOrder order;
   ASSERT_TRUE(moveApp(order, LauncherApp::Files, -1));
-  EXPECT_EQ(order.apps[9], static_cast<uint8_t>(LauncherApp::Files));
-  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Sync));
-  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Settings));
-  ASSERT_TRUE(moveApp(order, LauncherApp::Settings, 1));
-  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Sync));
+  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Files));
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Sync));
   EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::Settings));
+  ASSERT_TRUE(moveApp(order, LauncherApp::Settings, 1));
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Sync));
+  EXPECT_EQ(order.apps[13], static_cast<uint8_t>(LauncherApp::Settings));
 }

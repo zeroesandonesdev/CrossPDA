@@ -414,12 +414,14 @@ void PimScreen::askSearchText(const pim::PString& start, std::function<void(cons
   });
 }
 
-void PimScreen::startSearch(const uint8_t firstRole, const bool again) {
+void PimScreen::startSearch(const uint8_t firstRole, const bool again, const bool onlyFirst) {
   const AppSlot slot = appSlot();
+  const bool only = again ? PIM_SERVICE.searchOnlyFirst() : onlyFirst;
   askSearchText(again ? PIM_SERVICE.searchQuery() : pim::PString(),
-                [this, firstRole, again, slot](const pim::PString& query) {
+                [this, firstRole, again, slot, only](const pim::PString& query) {
                   PIM_SERVICE.searchQuery() = query;
                   PIM_SERVICE.searchFirstRole() = firstRole;
+                  PIM_SERVICE.searchOnlyFirst() = only;
                   PimNavigation::openSearch(renderer, mappedInput, slot, again);
                 });
 }
@@ -475,6 +477,33 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
 namespace {
 constexpr size_t kNameMax = 60;  // bytes typed for a name
 }  // namespace
+
+void PimScreen::newProject(std::function<void(const pim::RecordId&)> onCreated) {
+  if (!PIM_SERVICE.isOpen()) return;
+  auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_PROJECT), "",
+                                                       PimEditorActivity::Mode::Title, pim::ui::kTitleEditMax);
+  if (!keyboard) {
+    LOG_ERR("PIM", "OOM: new project keyboard");
+    return;
+  }
+  keyboard->editsItem(pim::RecordId{}, false);
+  app.clearTapFlash();
+  startActivityForResult(std::move(keyboard), [onCreated = std::move(onCreated)](const ActivityResult& result) {
+    if (result.isCancelled || !PIM_SERVICE.isOpen()) return;
+    const std::string& text = std::get<KeyboardResult>(result.data).text;
+    pim::Item project;
+    project.roles = pim::kRoleProject;
+    if (!pim::ui::titleFromTyping(text.c_str(), text.size(), project.title)) return;
+    project.projectStatus = static_cast<uint8_t>(pim::ProjectStatus::NotStarted);
+    project.projectPriority = static_cast<uint8_t>(pim::ProjectPriority::Medium);
+    pim::PimStore& store = PIM_SERVICE.store();
+    if (!store.createItem(project)) {
+      LOG_ERR("PIM", "Project not created: %u", static_cast<unsigned>(store.lastError()));
+      return;
+    }
+    onCreated(project.id);
+  });
+}
 
 void PimScreen::newContact(const pim::RecordId& notebook, std::function<void(const pim::RecordId&)> onCreated) {
   if (!PIM_SERVICE.isOpen()) return;
@@ -861,7 +890,7 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       PimNavigation::openScreen(renderer, mappedInput, PimNavigation::kScreenSync);
       return;
     case ButtonAction::Search:  // the Launcher's action bar
-      startSearch(searchRoleOf(appSlot()));
+      searchHere();
       return;
     default:
       LOG_DBG("PIM", "Button action %u not available here", static_cast<unsigned>(action));

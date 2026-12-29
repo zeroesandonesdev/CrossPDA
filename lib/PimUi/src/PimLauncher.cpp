@@ -62,6 +62,7 @@ bool sameLauncherOrder(const LauncherOrder& a, const LauncherOrder& b) {
 LauncherOrder launcherOrderFrom(const uint8_t* shown, const size_t shownCount, const uint8_t* hidden,
                                 const size_t hiddenCount) {
   LauncherOrder order;
+  if (shownCount == 0 && hiddenCount == 0) return order;  // no stored order: the default
   bool placed[kLauncherAppCount] = {};
   uint8_t count = 0;
   for (size_t i = 0; i < shownCount; ++i) {

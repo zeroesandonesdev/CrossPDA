@@ -90,6 +90,7 @@ ItemSummary summarise(const Item& item, uint32_t bodyLength) {
   s.priority = item.priority;
   if (item.done) s.flags |= ItemSummary::kDone;
   if (projectOnly && item.shownProjectStatus() == ProjectStatus::Done) s.flags |= ItemSummary::kDone;
+  if (projectOnly && item.shownProjectStatus() == ProjectStatus::InProgress) s.flags |= ItemSummary::kStarted;
   if (item.floating) s.flags |= ItemSummary::kFloating;
   if (item.allDay) s.flags |= ItemSummary::kAllDay;
   if (item.isPrivate) s.flags |= ItemSummary::kPrivate;

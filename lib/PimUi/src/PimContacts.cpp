@@ -59,6 +59,10 @@ bool contactBefore(const ItemSummary& a, const ItemSummary& b) {
   return order < 0;
 }
 
+int compareIgnoringCase(const PString& a, const PString& b) {
+  return compareParts(Part{a.c_str(), a.size()}, Part{b.c_str(), b.size()});
+}
+
 PVector<RecordId> sortedContacts(const PimStore& store, const RecordId& notebook) {
   const PVector<RecordId> ids =
       isZeroId(notebook) ? store.itemsWithRole(kRoleContact) : store.itemsInNotebook(notebook, kRoleContact);

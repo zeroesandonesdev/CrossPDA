@@ -639,12 +639,13 @@ TEST(PimSettings, LauncherNewAppsAppended) {
   fields.push_back(field(10, {8}));
   const NavigationSettings decoded = decodeNavigation(fields);
   const LauncherOrder& order = decoded.launcher;
-  ASSERT_EQ(order.shownCount, 12);
+  ASSERT_EQ(order.shownCount, 13);
   EXPECT_EQ(order.apps[0], static_cast<uint8_t>(LauncherApp::Settings));
-  EXPECT_EQ(order.apps[9], static_cast<uint8_t>(LauncherApp::Sync));    // new: appended
-  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Files));  // new: appended
-  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::News));   // new: appended
-  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::Trash));  // hidden
+  EXPECT_EQ(order.apps[9], static_cast<uint8_t>(LauncherApp::Sync));       // new: appended
+  EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::Files));     // new: appended
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::News));      // new: appended
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::Projects));  // new: appended, last
+  EXPECT_EQ(order.apps[13], static_cast<uint8_t>(LauncherApp::Trash));     // hidden
   EXPECT_FALSE(appShown(order, LauncherApp::Trash));
 }
 
@@ -672,11 +673,25 @@ TEST(PimSettings, LauncherHiddenWithoutShown) {
   EXPECT_EQ(order.apps[8], static_cast<uint8_t>(LauncherApp::Settings));
   EXPECT_EQ(order.apps[9], static_cast<uint8_t>(LauncherApp::Files));
   EXPECT_EQ(order.apps[10], static_cast<uint8_t>(LauncherApp::News));
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Projects));
   EXPECT_FALSE(appShown(order, LauncherApp::Trash));
   EXPECT_FALSE(appShown(order, LauncherApp::Sync));  // hidden by the user (id 10)
 }
 
 // An empty tag 9: no app is placed, so every app not hidden is appended.
+// pim-projects D11: a list stored before News and Projects gets both at
+// the end, Projects last.
+TEST(PimSettings, LauncherListFromBeforeNewsGetsProjectsLast) {
+  PVector<RawField> fields;
+  fields.push_back(field(9, {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}));
+  fields.push_back(field(10, {}));
+  const LauncherOrder order = decodeNavigation(fields).launcher;
+  ASSERT_EQ(order.shownCount, kLauncherAppCount);
+  EXPECT_EQ(order.apps[11], static_cast<uint8_t>(LauncherApp::Files));
+  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::News));
+  EXPECT_EQ(order.apps[13], static_cast<uint8_t>(LauncherApp::Projects));
+}
+
 TEST(PimSettings, LauncherEmptyShown) {
   PVector<RawField> fields;
   fields.push_back(field(9, {}));
@@ -685,7 +700,7 @@ TEST(PimSettings, LauncherEmptyShown) {
   const LauncherOrder& order = decodeNavigation(fields).launcher;
   EXPECT_EQ(order.shownCount, kLauncherAppCount - 1);  // Calendar hidden
   EXPECT_EQ(order.apps[0], static_cast<uint8_t>(LauncherApp::Contacts));
-  EXPECT_EQ(order.apps[12], static_cast<uint8_t>(LauncherApp::Calendar));
+  EXPECT_EQ(order.apps[13], static_cast<uint8_t>(LauncherApp::Calendar));
 }
 
 // A reorder with nothing hidden is written (tag 10 empty) and read back.
@@ -700,7 +715,7 @@ TEST(PimSettings, LauncherReorderRoundTrips) {
   EXPECT_TRUE(hidden == nullptr || hidden->value.empty());
   const LauncherOrder decoded = decodeNavigation(fields).launcher;
   EXPECT_TRUE(sameLauncherOrder(decoded, settings.launcher));
-  EXPECT_EQ(decoded.apps[9], static_cast<uint8_t>(LauncherApp::Files));  // past Sync
+  EXPECT_EQ(decoded.apps[10], static_cast<uint8_t>(LauncherApp::Files));  // past Sync
 }
 
 // Area 14, automatic sync (hub-desktop-redesign 11.2): Off and 30 minutes by default.

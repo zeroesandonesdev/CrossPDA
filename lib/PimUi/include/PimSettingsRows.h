@@ -115,6 +115,7 @@ enum class SettingRow : uint8_t {
   LauncherSync,
   LauncherFiles,
   LauncherNews,
+  LauncherProjects,
   // Organiser page: notes, contacts and calendars from files, and notes as
   // files (specs pim-import, pim-export). Each opens its screens.
   Import,
@@ -127,7 +128,14 @@ enum class SettingRow : uint8_t {
   SyncInterval,  // kSyncIntervalChoices minutes; only with Plugged in and on battery
 };
 
-constexpr size_t kMaxSettingRows = 12;
+// A page's rows. The screen shows as many as fit, at most
+// kSettingRowsPerPage, and Previous and Next turn pages.
+constexpr size_t kMaxSettingRows = 14;
+constexpr size_t kSettingRowsPerPage = 12;
+// How many pages `count` rows fill, `perPage` to a page; at least one.
+constexpr size_t settingPageCount(const size_t count, const size_t perPage = kSettingRowsPerPage) {
+  return perPage == 0 || count <= perPage ? 1 : (count + perPage - 1) / perPage;
+}
 // A Home, Left or Right row's button and press.
 bool isButtonRow(SettingRow row);
 PimButton buttonOfRow(SettingRow row);
@@ -160,13 +168,14 @@ inline AgendaKind kindOfRow(const SettingRow row) {
 inline SettingRow rowOfKind(const AgendaKind kind) {
   return static_cast<SettingRow>(static_cast<uint8_t>(SettingRow::CategoriesTasks) + static_cast<uint8_t>(kind));
 }
-static_assert(static_cast<uint8_t>(SettingRow::LauncherNews) - static_cast<uint8_t>(SettingRow::LauncherCalendar) + 1 ==
+static_assert(static_cast<uint8_t>(SettingRow::LauncherProjects) - static_cast<uint8_t>(SettingRow::LauncherCalendar) +
+                      1 ==
                   kLauncherAppCount,
               "a Launcher row per app");
 static_assert(kLauncherAppCount - 1 <= kMaxSettingRows, "the Launcher page lists every app but Sync");
 // A Launcher row's app, and back.
 inline bool isLauncherAppRow(const SettingRow row) {
-  return row >= SettingRow::LauncherCalendar && row <= SettingRow::LauncherNews;
+  return row >= SettingRow::LauncherCalendar && row <= SettingRow::LauncherProjects;
 }
 inline LauncherApp appOfRow(const SettingRow row) {
   return static_cast<LauncherApp>(static_cast<uint8_t>(row) - static_cast<uint8_t>(SettingRow::LauncherCalendar));
