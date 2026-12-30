@@ -1,0 +1,120 @@
+[
+  {
+    "url": "https://api.github.com/repos/zeroesandonesdev/CrossPDA/releases/4",
+    "html_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/tag/crosspda-v0.3.0",
+    "id": 4,
+    "tag_name": "crosspda-v0.3.0",
+    "name": "crosspda-v0.3.0",
+    "draft": true,
+    "prerelease": false,
+    "created_at": "2026-12-30T12:00:00Z",
+    "published_at": null,
+    "assets": [
+      {
+        "id": 40,
+        "name": "crosspda-0.3.0-x4pro.bin",
+        "content_type": "application/octet-stream",
+        "state": "uploaded",
+        "size": 70608,
+        "digest": "sha256:c443da8e98064a5f39e7097b56a21a3ced590319bf0ac973ec0665e6d3c0d33e",
+        "created_at": "2026-12-30T12:00:00Z",
+        "updated_at": "2026-12-30T12:05:00Z",
+        "browser_download_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/download/crosspda-v0.3.0/crosspda-0.3.0-x4pro.bin"
+      }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/zeroesandonesdev/CrossPDA/releases/3",
+    "html_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/tag/crosspda-v0.2.0-rc1",
+    "id": 3,
+    "tag_name": "crosspda-v0.2.0-rc1",
+    "name": "crosspda-v0.2.0-rc1",
+    "draft": false,
+    "prerelease": true,
+    "created_at": "2026-12-30T12:00:00Z",
+    "published_at": "2026-12-30T12:00:00Z",
+    "assets": [
+      {
+        "id": 30,
+        "name": "crosspda-0.2.0-rc1-x4pro.bin",
+        "content_type": "application/octet-stream",
+        "state": "uploaded",
+        "size": 70608,
+        "digest": "sha256:c443da8e98064a5f39e7097b56a21a3ced590319bf0ac973ec0665e6d3c0d33e",
+        "created_at": "2026-12-30T12:00:00Z",
+        "updated_at": "2026-12-30T12:05:00Z",
+        "browser_download_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/download/crosspda-v0.2.0-rc1/crosspda-0.2.0-rc1-x4pro.bin"
+      }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/zeroesandonesdev/CrossPDA/releases/2",
+    "html_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/tag/crosspda-v0.1.1",
+    "id": 2,
+    "tag_name": "crosspda-v0.1.1",
+    "name": "crosspda-v0.1.1",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-12-30T12:00:00Z",
+    "published_at": "2026-12-30T12:00:00Z",
+    "assets": [
+      {
+        "id": 20,
+        "name": "LICENSE",
+        "content_type": "application/octet-stream",
+        "state": "uploaded",
+        "size": 1000,
+        "digest": null,
+        "created_at": "2026-12-30T12:00:00Z",
+        "updated_at": "2026-12-30T12:05:00Z",
+        "browser_download_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/download/crosspda-v0.1.1/LICENSE"
+      }
+    ]
+  },
+  {
+    "url": "https://api.github.com/repos/zeroesandonesdev/CrossPDA/releases/1",
+    "html_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/tag/crosspda-v0.1.0",
+    "id": 1,
+    "tag_name": "crosspda-v0.1.0",
+    "name": "crosspda-v0.1.0",
+    "draft": false,
+    "prerelease": false,
+    "created_at": "2026-12-30T12:00:00Z",
+    "published_at": "2026-12-30T12:00:00Z",
+    "assets": [
+      {
+        "id": 10,
+        "name": "LICENSE",
+        "content_type": "application/octet-stream",
+        "state": "uploaded",
+        "size": 1000,
+        "digest": null,
+        "created_at": "2026-12-30T12:00:00Z",
+        "updated_at": "2026-12-30T12:05:00Z",
+        "browser_download_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/download/crosspda-v0.1.0/LICENSE"
+      },
+      {
+        "id": 11,
+        "name": "crosspda-0.1.0-x4pro-factory.bin",
+        "content_type": "application/octet-stream",
+        "state": "uploaded",
+        "size": 136144,
+        "digest": null,
+        "created_at": "2026-12-30T12:00:00Z",
+        "updated_at": "2026-12-30T12:05:00Z",
+        "browser_download_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/download/crosspda-v0.1.0/crosspda-0.1.0-x4pro-factory.bin"
+      },
+      {
+        "id": 12,
+        "name": "crosspda-0.1.0-x4pro.bin",
+        "content_type": "application/octet-stream",
+        "state": "uploaded",
+        "size": 70608,
+        "digest": "sha256:c443da8e98064a5f39e7097b56a21a3ced590319bf0ac973ec0665e6d3c0d33e",
+        "created_at": "2026-12-30T12:00:00Z",
+        "updated_at": "2026-12-30T12:05:00Z",
+        "browser_download_url": "https://github.com/zeroesandonesdev/CrossPDA/releases/download/crosspda-v0.1.0/crosspda-0.1.0-x4pro.bin"
+      }
+    ]
+  }
+]

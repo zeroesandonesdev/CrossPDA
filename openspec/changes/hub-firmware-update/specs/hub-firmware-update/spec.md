@@ -23,10 +23,14 @@ The hub SHALL look for the newest release on the configured releases page and of
 
 #### Scenario: A file built by the owner
 - **WHEN** the owner chooses `firmware.bin` from `.pio/build/x4pro`
-- **THEN** the page shows the file's name, size and version, and Update is enabled once a device is found
+- **THEN** the page shows the file's name, size and the version from its version tag (`CROSSPDA-VERSION-V1:<version>;`), and Update is enabled once a device is found
+
+#### Scenario: A file with no version tag
+- **WHEN** the owner chooses an image that carries no version tag
+- **THEN** the page shows the file's name and size with no version, and the file is otherwise checked as usual
 
 ### Requirement: Images are checked before writing
-The hub SHALL refuse a file that is not an ESP32-S3 app image, that fails the image's own checksum or SHA-256, that is larger than the 6,553,600-byte app slot, or whose board tag names a board other than the X4 Pro. A file with no board tag SHALL be allowed after a warning. A downloaded release SHALL also match the size the releases page gave.
+The hub SHALL refuse a file that is smaller than 64 KB, that is not an ESP32-S3 app image, that fails the image's own checksum or SHA-256, that is larger than the 6,553,600-byte app slot, or whose board tag names a board other than the X4 Pro. A file with no board tag SHALL be allowed after a warning. A downloaded release SHALL also match the size the releases page gave.
 
 #### Scenario: Wrong board
 - **WHEN** the chosen image carries the board tag of another board

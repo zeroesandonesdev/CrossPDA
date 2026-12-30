@@ -56,13 +56,25 @@ change is caught by a packaging test.
 
 ### D3. Checks in Kotlin before esptool runs
 
-Ported from `FirmwareFlasher.cpp`: image magic 0xE9, chip ID 9 (ESP32-S3),
-segment table within the file, XOR checksum and the appended SHA-256, size at
-most 6,553,600 B, and a board-tag scan (refuse another board; warn when there
-is no tag). The version is read from the app description
-(`esp_app_desc_t`, right after the first segment header) for display. Shared
-fixtures: a real x4pro image, the same image truncated, one with its tag
-edited to another board.
+Ported from `FirmwareFlasher.cpp`: size at least 64 KB (the device's
+`TOO_SMALL`) and at most 6,553,600 B, image magic 0xE9, chip ID 9 (ESP32-S3),
+segment table within the file, XOR checksum and the appended SHA-256, and a
+board-tag scan (refuse another board; warn when there is no tag).
+
+The version for display comes from a version tag,
+`CROSSPDA-VERSION-V1:<version>;`, which the firmware stores once in .rodata
+beside the board tag, holding `CROSSPOINT_VERSION` (task 1.2, a firmware
+change). It is found with the board tag's rules: in segment data only, up to
+47 printable characters (0x21-0x7E) before the `;`; the first non-empty one
+counts. Why not `esp_app_desc_t`: every env, release builds included, links
+the prebuilt Arduino core, whose app description is its own (project
+`arduino-lib-builder`, version its git hash), so it never holds ours. An
+image with no version tag (older builds, other projects) shows no version; a
+downloaded release then shows the version from its asset name.
+
+Shared fixtures in `test/pim_fixtures/firmware/`: small synthetic images
+written by `make_firmware_fixtures.py` (valid, truncated, another board's tag,
+no version tag, no tags) rather than a real 6 MB build.
 
 ### D4. Releases
 

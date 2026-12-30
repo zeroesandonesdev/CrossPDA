@@ -1,7 +1,8 @@
 package org.crosspda.hub.store
 
-// SHA-256 (FIPS 180-4) in common code, for the fixed IDs of design D7 and
-// later the pairing maths. Small inputs only; no streaming.
+// SHA-256 (FIPS 180-4) in common code, for the fixed IDs of design D7, the
+// pairing maths and the firmware image check. No streaming: the input is
+// hashed where it lies, with only the last block or two copied for padding.
 
 private val K = intArrayOf(
     0x428a2f98u.toInt(), 0x71374491u.toInt(), 0xb5c0fbcfu.toInt(), 0xe9b5dba5u.toInt(),
@@ -23,22 +24,33 @@ private val K = intArrayOf(
 )
 
 fun sha256(vararg parts: ByteArray): ByteArray {
-    val total = parts.sumOf { it.size }
-    val padded = ((total + 9 + 63) / 64) * 64
-    val m = ByteArray(padded)
+    if (parts.size == 1) return sha256(parts[0], 0, parts[0].size)
+    val all = ByteArray(parts.sumOf { it.size })
     var at = 0
     for (p in parts) {
-        p.copyInto(m, at)
+        p.copyInto(all, at)
         at += p.size
     }
-    m[total] = 0x80.toByte()
+    return sha256(all, 0, all.size)
+}
+
+/** SHA-256 of [data] from [from] to [to], without copying it. */
+fun sha256(data: ByteArray, from: Int, to: Int): ByteArray {
+    val total = to - from
+    val full = total / 64 * 64
+    // The tail after the last full block, the 0x80 byte and the bit length: one or two blocks.
+    val tail = ByteArray(if (total - full + 9 <= 64) 64 else 128)
+    data.copyInto(tail, 0, from + full, to)
+    tail[total - full] = 0x80.toByte()
     val bits = total.toLong() * 8
-    for (i in 0 until 8) m[padded - 1 - i] = (bits ushr (8 * i)).toByte()
+    for (i in 0 until 8) tail[tail.size - 1 - i] = (bits ushr (8 * i)).toByte()
     val h = intArrayOf(0x6a09e667u.toInt(), 0xbb67ae85u.toInt(), 0x3c6ef372u.toInt(), 0xa54ff53au.toInt(), 0x510e527fu.toInt(), 0x9b05688cu.toInt(), 0x1f83d9abu.toInt(), 0x5be0cd19u.toInt())
     val w = IntArray(64)
-    for (block in 0 until padded / 64) {
+    for (block in 0 until (full + tail.size) / 64) {
+        val m = if (block * 64 < full) data else tail
+        val base = if (block * 64 < full) from + block * 64 else block * 64 - full
         for (i in 0 until 16) {
-            val o = block * 64 + i * 4
+            val o = base + i * 4
             w[i] = ((m[o].toInt() and 0xFF) shl 24) or ((m[o + 1].toInt() and 0xFF) shl 16) or
                 ((m[o + 2].toInt() and 0xFF) shl 8) or (m[o + 3].toInt() and 0xFF)
         }

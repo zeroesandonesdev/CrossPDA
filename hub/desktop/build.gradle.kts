@@ -43,6 +43,13 @@ tasks.processResources {
     from("icons") { include("icon.png") }
 }
 
+// Build settings the app reads at run time (configuredReleasesUrl in FirmwareReleases.kt).
+val hubSettings by tasks.registering(WriteProperties::class) {
+    destinationFile.set(layout.buildDirectory.file("hub-settings/hub-settings.properties"))
+    property("releasesUrl", providers.gradleProperty("hub.releasesUrl").getOrElse(""))
+}
+tasks.processResources { from(hubSettings) }
+
 // JNA's Windows dispatch library, unpacked from its jar at build time into the app's resources
 // folder (windows-x64 is copied only into Windows packages), so it isn't unpacked to %TEMP% at
 // each start. useBundledJnaDispatch() points JNA at it; without it JNA unpacks its own copy.

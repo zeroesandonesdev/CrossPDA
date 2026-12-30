@@ -5,12 +5,16 @@ checks and a review, as for hub-desktop-redesign.
 
 ## 1. Image checks
 
-- [ ] 1.1 A Kotlin firmware image checker (D3) with a version reader, and fixtures in `test/pim_fixtures/firmware/` (an x4pro image, the image truncated, the image with another board's tag, a file with no tag). Verify `./gradlew :shared:test`
+- [x] 1.1 A Kotlin firmware image checker (D3) with a version reader, and fixtures in `test/pim_fixtures/firmware/` (an x4pro image, the image truncated, the image with another board's tag, a file with no tag). Verify `./gradlew :shared:test`
+  - As built: `hub/shared/.../firmware/FirmwareImage.kt`, tests in `FirmwareImageTest.kt`; verify with `./gradlew :shared:jvmTest` (the module has no `test` task). The version comes from the version tag of 1.2, not from `esp_app_desc_t` (the Arduino core's own; see D3). The 64 KB minimum is ported (`minSize`, lowered only in tests). The fixtures are synthetic images just over 64 KB (mostly zeros) written by `test/pim_fixtures/firmware/make_firmware_fixtures.py`, not a real 6 MB build: valid, truncated, another board, no version tag, no tags. `esptool image_info` reads them as valid. A real x4pro build (before 1.2) passes the checks, with no version.
+- [ ] 1.2 Firmware: the version tag (firmware change, built by the firmware session). Store `CROSSPDA-VERSION-V1:<CROSSPOINT_VERSION>;` once in .rodata beside the board tag (`src/network/FirmwareBoardTag.cpp`), so every image carries it; at most 47 printable characters (0x21-0x7E), no `;`. Verify the hub reads it from a `pio run -e x4pro` build
 
 ## 2. Sources
 
-- [ ] 2.1 The releases client (D4): newest release with an `-x4pro.bin` asset, download with progress and cancel into the cache, size check, then 1.1; offline and no-URL cases. Verify desktop tests with a recorded API response
-- [ ] 2.2 "Choose a file..." with the 1.1 checks and their messages
+- [x] 2.1 The releases client (D4): newest release with an `-x4pro.bin` asset, download with progress and cancel into the cache, size check, then 1.1; offline and no-URL cases. Verify desktop tests with a recorded API response
+  - As built: `hub/desktop/.../FirmwareReleases.kt`, tests in `FirmwareSourcesTest.kt`. The URL is `hub.releasesUrl` in `hub/gradle.properties` (the `/releases` list), written into the app's resources at build time. Drafts, pre-releases, assets still uploading and assets with no size are skipped. A kept download is reused when GitHub's `digest` matches, or with no digest when the asset ID and `updated_at` match (kept in `<asset>.upload`); a fresh download is checked against the digest too. Cancel (`DownloadCancel`) closes the connection, so a waiting read ends at once. The result's version is the version tag's, else the asset name's. The API answer fixture (`releases.json`) is written in GitHub's shape by the generator, since the project has no releases yet.
+- [x] 2.2 "Choose a file..." with the 1.1 checks and their messages
+  - As built: the checks and messages only (`hub/desktop/.../FirmwareFile.kt`, `checkFirmwareFile`, which blocks: call it off the UI thread); the button and file dialog come with the page in 4.1.
 
 ## 3. Flashing
 

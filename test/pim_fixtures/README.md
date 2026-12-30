@@ -304,3 +304,12 @@ number. `test/pim_ui/PimMarkdownTest.cpp` (`SharedFixtures`) and the hub's
 `NoteMarkdownTest` (the Notes View, hub-desktop-redesign D9) both check it,
 so the desktop renders a note as the device does. Add a case here when either
 parser changes.
+
+## `firmware/`
+
+Firmware images for the hub's image checks (`openspec/changes/hub-firmware-update`,
+design D3): small synthetic ESP32-S3 app images (valid, truncated, another
+board's tag, no version tag, no tags) and a GitHub releases API answer
+(`releases.json`). The hub's `FirmwareImageTest` and `FirmwareSourcesTest`
+check them. `make_firmware_fixtures.py` writes them all: run
+`python3 -I test/pim_fixtures/firmware/make_firmware_fixtures.py`.
