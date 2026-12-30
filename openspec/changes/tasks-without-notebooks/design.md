@@ -346,7 +346,8 @@ applies.
   notebook test for an item that is not `inNotebook`, and `taskRows` builds
   no notebook set for a zero root (the only way Tasks calls it). The title
   bar's category filter (`TasksListScreen.cpp:82-85`) stays the only
-  category filter; Show... keeps status, due dates and sort.
+  category filter; Show... keeps status, due dates and sort, and gains a
+  Project row from `pim-projects` (its D17, owner 2026-12-30).
 - **New tasks:** made with no notebook from every place listed in Context,
   including New task from a record (`PimRecordScreen.cpp:333-339`).
   `normaliseItem` zeros it anyway, so a missed place is harmless.

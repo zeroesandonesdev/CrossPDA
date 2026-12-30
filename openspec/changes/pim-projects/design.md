@@ -614,6 +614,32 @@ They start after those groups are done.
   with its members and target marker; a note with an attachment syncs
   through the device and back with the attachment intact.
 
+### D17. The Tasks list filtered by project (owner 2026-12-30)
+
+The owner asked for the Tasks list to be filtered by project as well as by
+category, and chose to keep the category in the title bar and put the
+project in Show... (option B of three; one picker with both groups, and
+two rows in the title picker, were turned down).
+
+- **Show...** gets a fourth row, "Project: All". Tapping it lists All
+  projects, No project, then every project by name (Done ones too, so old
+  work can still be found). It is kept like the other Show... choices.
+- **Which tasks:** a task is listed when it is a member (link type 5), or
+  when the task it is a subtask of is a member, so a project's subtasks
+  stay with their parent. No project lists tasks for which neither is true.
+  The filter combines with the category, status and due range.
+- **Title:** with a project chosen, the title reads the category label, a
+  middle dot and the project name, such as "Work · Kitchen", cut with "..."
+  when long, so the filter in use is always visible.
+- **New task** while a project is chosen joins that project, as it already
+  takes the shown category.
+- **How:** on choosing a project, its member IDs are read once from
+  `PimStore::linksOf` into the same `IdSet` the Tasks tab uses (4.3), then
+  `TaskLister` tests that set; nothing is read from the card per page.
+  Estimated 1.5 KB of flash, inside D13.
+- **Hub:** the Tasks filter row gets a Project drop-down beside Category,
+  with the same choices and the same rule.
+
 ## Risks / Trade-offs
 
 - **Flash:** about 76 KB left before this change. D13 sets a 40 KB budget

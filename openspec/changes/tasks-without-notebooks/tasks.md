@@ -70,7 +70,7 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
 
 ## 4. Device UI (`src/activities/pim`, `lib/PimUi`; coordinated with `pim-projects` group 4)
 
-- [ ] 4.1 Tasks list: the title bar's category filter stays the only category filter (`TasksListScreen.cpp:82-85`); Show... unchanged (status, due dates, sort). Verify the emulator with the `card/` store; measure
+- [ ] 4.1 Tasks list: the title bar's category filter stays the only category filter (`TasksListScreen.cpp:82-85`); Show... keeps status, due dates and sort (the Project row is `pim-projects` 4.7). Verify the emulator with the `card/` store; measure
 - [ ] 4.2 New tasks with no notebook from every place (`TasksListScreen.cpp:100`, `TaskViewScreen.cpp:160`, `PimRecordScreen.cpp:333-339`, `CalendarScreen.cpp:278` and :297, `ShareScreen.cpp:148`, `PimScreen.cpp:447`); Move goes from task Details and from Event Details for a task and event (`PimRecordSettings.cpp:67`). Verify the emulator on each path; measure
 - [ ] 4.3 Task Details: Event time (the event time choices; adds the event role) and Remove event time; the task view's Time line (D3). Verify the emulator: a task given a time shows in the Calendar and the Agenda with its tick box, and removing the time takes it off; the i18n and clipping gates for the new strings; measure
 - [ ] 4.4 Agenda: `PimAgenda.cpp` `shown()` passes items not in a notebook; the task categories still apply (D6). Verify host tests with a timeline notebook set, for a task and a task and event; measure

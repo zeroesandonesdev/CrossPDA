@@ -7,6 +7,24 @@ Projects row on item views, and target markers in the Calendar.
 
 ## ADDED Requirements
 
+### Requirement: Tasks filtered by project
+The Tasks list's Show... SHALL have a Project row offering All projects (the default), No project and every project by name. With a project chosen, the list SHALL show only tasks that are in the project or are subtasks of a task in it, combined with the title bar's category filter, and the title SHALL show the category label and the project name. A task made with New while a project is chosen SHALL join that project.
+
+#### Scenario: Category and project together
+- **GIVEN** tasks "Order tiles" (category Work, in project Kitchen), "Paint door" (category Home, in Kitchen) and "Send invoice" (category Work, no project)
+- **WHEN** Work is chosen in the title bar and Show..., Project, Kitchen is chosen
+- **THEN** only "Order tiles" is listed, and the title reads "Work · Kitchen"
+
+#### Scenario: Subtasks follow their parent
+- **GIVEN** task "Order tiles" is in Kitchen and has subtask "Measure floor", which is in no project
+- **WHEN** the Tasks list is filtered to Kitchen
+- **THEN** "Measure floor" is listed with "Order tiles"
+
+#### Scenario: No project
+- **WHEN** Show..., Project, No project is chosen
+- **THEN** "Send invoice" is listed and "Order tiles" is not
+
+
 ### Requirement: Projects list
 The Projects list SHALL show one row per project: its name, then its status and target date, or "No target". With no projects it SHALL say "No projects yet". It SHALL use the list action bar (Back, New, Search, Show...). Show... SHALL offer Open (Not started and In progress; the default), All and Done. Rows SHALL be sorted by target date, projects without one last, then by name.
 

@@ -72,7 +72,7 @@ The Tasks list SHALL list tasks whether or not they are in a notebook. It SHALL 
 
 #### Scenario: Show... has no category
 - **WHEN** Show... is opened in Tasks
-- **THEN** it offers what is shown, the due dates and the sort, and no category
+- **THEN** it offers what is shown, the due dates and the sort (and the project once `pim-projects` adds it), and no category
 
 ### Requirement: New tasks have no notebook
 New tasks, from Tasks, from a task, from a record's New, from the Calendar, from Share and from imports, SHALL be made with no notebook. A task's view SHALL NOT show a notebook.

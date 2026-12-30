@@ -88,6 +88,7 @@ here (design, "Later").
 - [ ] 4.4 The Projects row on item views, Details > Projects (tick boxes, New project...), and Remove from project by a long press on a project's rows, with its confirmation (D11). Verify the emulator on a task, an event, a note and a contact; measure
 - [ ] 4.5 Target markers in the Agenda (all-day part) and the Calendar Day, Week and Month views, in both modes; tapping one opens the project (D10). The markers come from `PimStore::targetsBetween`, added beside the `tasksDueBetween` feed and not through it, and must not pass through the Agenda's notebook filter (`shown()`); the Calendar Tasks-mode count in `PimProjectsTest.cpp` `NoTaskQueryListsAProject` changes when they are added. Verify the emulator on each view, that a Done project shows no marker, and a host test of an Agenda day with a notebook filter set that still shows the marker; measure
 - [ ] 4.6 (D7, owner 2026-12-28) Attachment names on the note view, marked "On the computer". Verify the emulator with a synced note that has two files; measure
+- [ ] 4.7 (D17, owner 2026-12-30) The Tasks list filtered by project: the Project row in Show..., the member `IdSet` shared with 4.3 tested in `TaskLister`, subtasks of members listed, the title "Category · Project", and New task joining the chosen project. Verify host tests for the member, subtask and No project rules; the emulator with a long project name; measure
 
 ## 5. Hub shared store (Kotlin, `hub/shared`)
 
@@ -112,6 +113,7 @@ here (design, "Later").
 - [ ] 6.5 Attachments on notes: the chip row, Attach file..., drag and drop, Open through `open/`, Save a copy..., Rename, Remove, and replacing a file. The "not on this computer" chip and panel, with Locate file... (hash check) and Remove (D8). Verify desktop tests with a fake file system, including a record without bytes
 - [ ] 6.6 Target markers in the hub's Agenda and every Calendar view (D10). Verify desktop tests
 - [ ] 6.7 An accessibility pass on the new screens: names, focus order, and contrast as in hub-desktop-redesign 15.11. Verify `A11yTest`
+- [ ] 6.8 (D17) The Tasks filter row's Project drop-down beside Category, with the device's member and subtask rule. Verify desktop tests
 
 ## 7. Wrap-up
 

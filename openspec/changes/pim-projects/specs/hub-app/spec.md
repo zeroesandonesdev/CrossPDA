@@ -7,6 +7,14 @@ attachments on notes, and target markers.
 
 ## ADDED Requirements
 
+### Requirement: Tasks filtered by project in the hub
+The hub's Tasks filter row SHALL have a Project drop-down beside Category, offering All projects, No project and every project by name, with the same rule as the device: a task is shown when it, or the task it is a subtask of, is in the chosen project.
+
+#### Scenario: Filtering by project
+- **WHEN** Project, Kitchen is chosen in the Tasks filter row
+- **THEN** the table lists Kitchen's tasks and their subtasks, still filtered by the chosen category
+
+
 ### Requirement: Projects screen
 The hub SHALL have a Projects screen in the rail between Notes and Sync, with the project list on the left (Look up, Show: Open, All, Done, and New project) and the chosen project's page on the right. The divider between them SHALL be draggable as other pane dividers are.
 
