@@ -1,0 +1,106 @@
+# Design: hub-firmware-update
+
+## Context
+
+- The X4 Pro is an ESP32-S3 with native USB. The firmware builds with
+  `ARDUINO_USB_MODE=1` and `ARDUINO_USB_CDC_ON_BOOT=1` (`platformio.ini:40-41`),
+  so the USB-Serial/JTAG port is present whenever the firmware runs, and
+  esptool can reset the chip into its ROM download mode through it without
+  pressing buttons. Windows 10 and 11 have a built-in driver for that port.
+- Partitions (`partitions.csv`): otadata at 0xE000 (0x2000), app0 at 0x10000,
+  app1 at 0x650000, each 0x640000 (6,553,600 B). The device's own updaters
+  write the other slot and switch otadata, so the running firmware may be in
+  either slot.
+- Releases (`.github/workflows/release.yml:92-94`) carry
+  `crosspda-<version>-x4pro.bin` (app image) and
+  `crosspda-<version>-x4pro-factory.bin` (full image for offset 0; erases NVS).
+  The device updater uses the same names (`OtaUpdater.cpp`).
+- Every image carries the board tag `CROSSPOINT-BOARD-V1:<board>;`
+  (`src/network/FirmwareBoardTag.h`), and the device's checks are in
+  `src/network/FirmwareFlasher.cpp` (`validateImageFile`).
+- The hub is Kotlin (`hub/`), packaged for Windows by
+  `hub/packaging/package-windows.ps1` into Setup.exe.
+
+## Goals / Non-Goals
+
+- Goals: flash from the hub over USB, from a release or a file, keeping
+  settings; work when the device firmware will not start.
+- Non-goals: Wi-Fi updates from the hub (the owner chose USB); other boards;
+  macOS and Linux packaging in this change (the code should not block them);
+  showing the device's current version (the sync protocol does not carry
+  it, see Later).
+
+## Decisions
+
+### D1. Bundle esptool rather than write the flashing protocol
+
+The hub runs Espressif's standalone esptool (the Windows build from its
+GitHub releases, pinned to one version and its SHA-256 checked at packaging
+time), installed beside the hub. Writing the ROM loader protocol in Kotlin
+(SLIP framing, the stub loader, compressed writes, reset sequences) is a
+large, risky piece to own; esptool is what PlatformIO already uses for this
+device. Cost: 10-20 MB in Setup.exe, and esptool's GPL-2.0 licence, met by
+shipping its licence and a link to its source unchanged. The hub talks to it
+only through its command line and parses its progress lines; a version
+change is caught by a packaging test.
+
+### D2. What is written
+
+- Update: `esptool --chip esp32s3 --before default_reset --after hard_reset
+  write_flash 0x10000 <app.bin>` plus `erase_region 0xE000 0x2000`, so the
+  bootloader, which falls back to the first app slot when otadata is blank,
+  starts the new image. NVS (settings, pairing) and the SD card are kept.
+- Reinstall everything: `write_flash 0x0 <factory.bin>` after a confirmation.
+- Why not the other slot like the device does: the hub cannot easily tell
+  which slot runs; writing app0 and clearing otadata is always correct.
+
+### D3. Checks in Kotlin before esptool runs
+
+Ported from `FirmwareFlasher.cpp`: image magic 0xE9, chip ID 9 (ESP32-S3),
+segment table within the file, XOR checksum and the appended SHA-256, size at
+most 6,553,600 B, and a board-tag scan (refuse another board; warn when there
+is no tag). The version is read from the app description
+(`esp_app_desc_t`, right after the first segment header) for display. Shared
+fixtures: a real x4pro image, the same image truncated, one with its tag
+edited to another board.
+
+### D4. Releases
+
+The releases page URL is a build setting of the hub, like the firmware's
+`CROSSPDA_RELEASES_URL`; with none set, only "Choose a file..." shows. The hub
+reads the GitHub releases API, picks the newest non-draft release with the
+`-x4pro.bin` asset, downloads to its cache folder, and checks size then D3.
+Downloads are kept until a newer one replaces them. Nothing about the user is
+sent beyond a plain HTTP request with a generic User-Agent.
+
+### D5. Finding the device
+
+The hub lists serial ports and picks those with Espressif's USB ID
+(303A:1001, USB-Serial/JTAG). One port: used. Several: a drop-down. None:
+the "plug in" message; if the owner says it is plugged in, the page shows the
+download-mode steps (hold the button the owner confirms on hardware while
+plugging in; recorded in task 4.2).
+
+### D6. Sync and flashing do not overlap
+
+Starting an update stops "always in sync" and waits for any running sync to
+end; they use different links (Wi-Fi vs USB) but a device restarting mid-sync
+would leave a needless error. Sync resumes after.
+
+## Risks / Trade-offs
+
+- A cut write leaves no working app: the ROM download mode still works, so
+  Try again recovers (D5's steps when auto-reset fails).
+- esptool output wording can change between versions: pinned version, a test
+  on its progress lines.
+- Installer size grows by 10-20 MB.
+
+## Migration Plan
+
+None; a new feature.
+
+## Later
+
+- Show the device's firmware version: add it to the sync PairHello/Hello in
+  a later protocol version.
+- macOS and Linux packages with esptool.
