@@ -19,8 +19,11 @@ checks and a review, as for hub-desktop-redesign.
 
 ## 3. Flashing
 
-- [ ] 3.1 The esptool runner (D1, D2): port discovery by USB ID (D5), the update and reinstall commands, progress parsed into steps and percent, cancel before writing, exit codes to messages. Verify desktop tests against recorded esptool output
+- [x] 3.1 The esptool runner (D1, D2): port discovery by USB ID (D5), the update and reinstall commands, progress parsed into steps and percent, cancel before writing, exit codes to messages. Verify desktop tests against recorded esptool output
+  - As built: `hub/desktop/.../EsptoolRunner.kt` (`FlashRun`, which takes the esptool path) and `DevicePorts.kt` (`findDevicePorts`: on Windows a PowerShell CIM query of present Ports-class devices, on Linux sysfs), tests in `EsptoolRunnerTest.kt` against esptool v5.3.0 output written by hand in `hub/desktop/src/test/resources/esptool/`. Written against v5.3.0 (the copy PlatformIO uses here); 3.2 should pin a build with the same output. esptool's exit codes are only 0, 1 (pySerial error) and 2 (any other error), so failures are told apart by its error text; any failure after writing starts gives the "may not start" message. The update clears otadata by writing it blank in the same run (D2).
 - [ ] 3.2 Packaging: download the pinned esptool Windows build, check its SHA-256, install it beside the hub with its licence; a packaging test that runs `esptool version`. Verify `package-windows.ps1`
+  - Notes from 3.1: check the packaged esptool with piped output (as the hub runs it: stdout and stderr to a pipe, `NO_COLOR=1`, `PYTHONUNBUFFERED=1`, `PYTHONIOENCODING=utf-8`, `PYTHONUTF8=1`, no `TERM`), and record whether the build is one-file or one-folder (a one-file build runs esptool as a child process; cancel stops descendants first).
+  - Ship an `esptool.cfg` with an empty `[esptool]` section in the folder the hub runs esptool from (`FlashRun`'s `workDir`), so esptool doesn't go looking for a config file in the home folder.
 
 ## 4. Page
 

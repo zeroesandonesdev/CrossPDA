@@ -46,11 +46,17 @@ change is caught by a packaging test.
 
 ### D2. What is written
 
-- Update: `esptool --chip esp32s3 --before default_reset --after hard_reset
-  write_flash 0x10000 <app.bin>` plus `erase_region 0xE000 0x2000`, so the
-  bootloader, which falls back to the first app slot when otadata is blank,
-  starts the new image. NVS (settings, pairing) and the SD card are kept.
-- Reinstall everything: `write_flash 0x0 <factory.bin>` after a confirmation.
+- Update: `esptool --chip esp32s3 --port <port> --baud 921600 --before
+  default-reset --after hard-reset write-flash 0xe000 <otadata-blank.bin>
+  0x10000 <app.bin>` (esptool v5 spelling), so the bootloader, which falls
+  back to the first app slot when otadata is blank, starts the new image.
+  otadata is cleared by writing it blank (8 KB of 0xFF, what an erase
+  leaves) in the same run rather than by a second `erase-region` run: one
+  connection, one hash check and one restart. esptool writes the files in
+  address order, so otadata is cleared first; if the app write is then cut,
+  the bootloader finds no valid image in app0 and tries the other slot.
+  NVS (settings, pairing) and the SD card are kept.
+- Reinstall everything: `write-flash 0x0 <factory.bin>` after a confirmation.
 - Why not the other slot like the device does: the hub cannot easily tell
   which slot runs; writing app0 and clearing otadata is always correct.
 

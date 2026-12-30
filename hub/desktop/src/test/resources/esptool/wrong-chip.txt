@@ -1,0 +1,4 @@
+esptool v5.3.0
+Connecting....
+
+A fatal error occurred: This chip is ESP32-C3, not ESP32-S3. Wrong chip argument?
