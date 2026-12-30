@@ -63,6 +63,18 @@ def get_git_short_sha(project_dir):
     )
 
 
+# The firmware's version tag (src/network/FirmwareBoardTag.cpp) holds at most
+# 47 printable characters with no ';', and the build fails otherwise.
+MAX_VERSION = 47
+
+
+def dev_version(base_version, branch, short_sha):
+    """The dev version, with the branch made tag-safe and cut to fit."""
+    safe = ''.join(c if '!' <= c <= '~' and c != ';' else '-' for c in branch)
+    room = MAX_VERSION - len(f'{base_version}-dev--{short_sha}')
+    return f'{base_version}-dev-{safe[:max(room, 0)]}-{short_sha}'
+
+
 def get_base_version(project_dir):
     ini_path = os.path.join(project_dir, 'platformio.ini')
     if not os.path.isfile(ini_path):
@@ -88,7 +100,7 @@ def inject_version(env):
     base_version = get_base_version(project_dir)
     branch = get_git_branch(project_dir)
     short_sha = get_git_short_sha(project_dir)
-    version_string = f'{base_version}-dev-{branch}-{short_sha}'
+    version_string = dev_version(base_version, branch, short_sha)
 
     def add_version(build_env, node):
         # Only these translation units depend on Git metadata. Keep library and

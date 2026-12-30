@@ -14,11 +14,22 @@
 // exactly one occurrence. Images without a tag (other projects, forks, older
 // releases) are allowed: the guard only rejects a tag naming a DIFFERENT
 // board.
+//
+// It also holds the CrossPDA version tag the hub reads (below).
 
 namespace board_tag {
 
 // Full tag: magic prefix + board name + ';'.
 extern const char TAG[];
+
+// "CROSSPDA-VERSION-V1:<CROSSPOINT_VERSION>;", stored once in .rodata, for
+// the hub to show which version an image holds (hub-firmware-update D3).
+// version() points into it, like boardName(): pair it with versionLen().
+// Only AboutActivity's call to version() keeps it in the image; if that goes,
+// reference it from elsewhere or the linker drops the tag without a warning.
+extern const char VERSION_TAG[];
+const char* version();
+size_t versionLen();
 
 // Board name of the running firmware (pointer into TAG; not null-terminated at
 // the name boundary — always pair with boardNameLen()).

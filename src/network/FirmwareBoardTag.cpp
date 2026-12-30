@@ -47,12 +47,27 @@ namespace {
 // The magic's first character must not recur inside it — the scanner restarts
 // a failed match with a single-byte lookback, which is only exact then.
 constexpr size_t MAGIC_LEN = sizeof("CROSSPOINT-BOARD-V1:") - 1;
+constexpr size_t VERSION_MAGIC_LEN = sizeof("CROSSPDA-VERSION-V1:") - 1;
+constexpr size_t MAX_VERSION = 47;  // the hub's limit (FirmwareImage.kt)
+
+// The hub reads the version up to ';', and only printable characters.
+constexpr bool tagSafe(const char* text) {
+  for (; *text != '\0'; ++text) {
+    if (*text <= 0x20 || *text >= 0x7F || *text == ';') return false;
+  }
+  return true;
+}
+static_assert(sizeof(CROSSPOINT_VERSION) - 1 <= MAX_VERSION, "CROSSPOINT_VERSION is too long for the version tag");
+static_assert(tagSafe(CROSSPOINT_VERSION), "CROSSPOINT_VERSION has a space, ';' or a non-printable character");
 }  // namespace
 
 const char TAG[] = "CROSSPOINT-BOARD-V1:" CROSSPOINT_BOARD_NAME ";";
+const char VERSION_TAG[] = "CROSSPDA-VERSION-V1:" CROSSPOINT_VERSION ";";
 
 const char* boardName() { return TAG + MAGIC_LEN; }
 size_t boardNameLen() { return sizeof(TAG) - 1 - MAGIC_LEN - 1; }  // strip magic and ';'
+const char* version() { return VERSION_TAG + VERSION_MAGIC_LEN; }
+size_t versionLen() { return sizeof(VERSION_TAG) - 1 - VERSION_MAGIC_LEN - 1; }  // strip magic and ';'
 
 void Scanner::feed(const uint8_t* data, size_t len) {
   if (mismatchFound) return;

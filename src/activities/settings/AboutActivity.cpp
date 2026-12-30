@@ -15,6 +15,7 @@
 #include "MappedInputManager.h"
 #include "activities/RenderLock.h"
 #include "components/UITheme.h"
+#include "network/FirmwareBoardTag.h"
 
 namespace fui = freeink::ui;
 
@@ -157,7 +158,8 @@ void AboutActivity::onEnter() {
     rowValues_[ITEM_UID] = "Error.";
   }
 #endif
-  rowValues_[ITEM_FIRMWARE] = CROSSPOINT_VERSION;
+  // From the version tag, which this use keeps in every image (hub-firmware-update D3).
+  rowValues_[ITEM_FIRMWARE].assign(board_tag::version(), board_tag::versionLen());
   snprintf(buf, sizeof(buf), "%s rev %u", ESP.getChipModel(), static_cast<unsigned>(ESP.getChipRevision()));
   rowValues_[ITEM_CHIP] = buf;
   snprintf(buf, sizeof(buf), "%u MB", static_cast<unsigned>(ESP.getFlashChipSize() / (1024u * 1024u)));
