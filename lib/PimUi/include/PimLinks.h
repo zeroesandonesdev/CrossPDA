@@ -20,6 +20,10 @@ struct LinkedItem {
 // by title. Subtasks and tags are not "linked items": they are shown on their own.
 PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id);
 
+// Whether `id` has an attached link (not tags or subtasks), as the list rows
+// mark it.
+bool hasAttachedLinks(const PimStore& store, const RecordId& id);
+
 // Items that can be linked to `id`: with one of `roles` (0: any role), not
 // trashed, not a file, not `id` itself and not already linked to it; for a
 // project `id`, not a project or already a member either. Most recently

@@ -83,6 +83,15 @@ struct TaskRow {
 PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, TaskShow show, TaskSort sort, uint32_t today,
                           const CategoryFilter& category = CategoryFilter{}, TaskRange range = TaskRange::Any);
 
+// A project's tasks (pim-projects D17), listed as taskRows() lists them:
+// each task in `members` and each task whose parent is in it, so a member's
+// subtasks stay under it. A member that only the depth limit would hide is
+// listed at the top level, so every open member is listed. `members` must
+// be sorted by ID (it is searched), as projectMembers() gives it.
+PVector<TaskRow> memberTaskRows(const PimStore& store, const PVector<RecordId>& members, TaskShow show, TaskSort sort,
+                                uint32_t today, const CategoryFilter& category = CategoryFilter{},
+                                TaskRange range = TaskRange::Any);
+
 // The subtasks of `parent` for its detail screen (spec "Subtasks are shown
 // two levels deep"): done ones included, in their order, each followed by
 // its own subtasks; depth 1 or 2.

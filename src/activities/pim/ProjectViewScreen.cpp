@@ -5,7 +5,9 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <PimContacts.h>
 #include <PimFrameLayout.h>
+#include <PimLinks.h>
 #include <PimNoteEdit.h>
 #include <PimTrash.h>
 
@@ -17,11 +19,11 @@
 
 #include "PimDeviceTime.h"
 #include "PimEditorActivity.h"
+#include "PimListScreen.h"
 #include "PimNavigation.h"
 #include "PimRowText.h"
 #include "PimService.h"
 #include "ProjectText.h"
-#include "TaskRows.h"
 #include "fontIds.h"
 
 namespace fui = freeink::ui;
@@ -36,7 +38,6 @@ constexpr int16_t kHeadingHeight = pim::ui::kMinTouchSize;
 constexpr int16_t kRowHeight = pim::ui::kMinTouchSize;
 constexpr int16_t kTabPadding = 12;
 constexpr size_t kDescriptionLines = 3;  // more ends in "..."; the editor shows all
-constexpr uint8_t kTabs = 5;
 constexpr int kTitleFont =
 #ifdef OMIT_FONTS
     NOTOSANS_14_FONT_ID;
@@ -111,8 +112,20 @@ ProjectViewScreen::ProjectViewScreen(GfxRenderer& renderer, MappedInputManager& 
 void ProjectViewScreen::onEnterScreen() {
   app.on(kRowAction, &ProjectViewScreen::onRowEvent, this);
   app.on(kFieldAction, &ProjectViewScreen::onFieldEvent, this);
-  registerPages();
+  app.on(kTickAction, &ProjectViewScreen::onTickEvent, this);
+  registerPages();  // the tab and page Back returns to (restorePageAnchor())
   load();
+}
+
+// The tab above its page in the history anchor's time, so Back from an
+// item returns to both. A target marker or link opening the project with
+// time 0 gets the Overview's first page.
+int64_t ProjectViewScreen::pageAnchorTime() const { return (static_cast<int64_t>(tab) << kTabShift) | viewPage; }
+
+void ProjectViewScreen::restorePageAnchor(const int64_t time) {
+  const int64_t shown = time >> kTabShift;
+  tab = shown > 0 && shown < kTabs ? static_cast<uint8_t>(shown) : kOverview;
+  viewPage = static_cast<uint16_t>(time & kPageMask);
 }
 
 void ProjectViewScreen::load() {
@@ -121,6 +134,7 @@ void ProjectViewScreen::load() {
       PIM_SERVICE.isOpen() && PIM_SERVICE.store().getItem(item, card) && card.has(pim::kRoleProject) && !card.trashedAt;
   char text[kLines][kValueSize] = {};
   pim::PVector<Row> loaded;
+  pim::PVector<TaskRowView> loadedTasks;
   size_t starts[kProjectGroupCount + 1] = {};
   if (ok) {
     status = card.shownProjectStatus();
@@ -135,8 +149,10 @@ void ProjectViewScreen::load() {
     const pim::PimStore& store = PIM_SERVICE.store();
     const pim_time::DeviceLocalTime device;
     const pim::ui::EventTimes times(device, &pim_time::tableRule);
+    const uint32_t day = today();
+    const pim::PVector<pim::RecordId> members = pim::ui::projectMembers(store, item);
     pim::ui::ProjectGroups groups;
-    pim::ui::projectGroups(store, times, item, today(), groups);
+    pim::ui::projectGroups(store, times, members, day, groups);
     size_t total = 0;
     for (size_t g = 0; g < kProjectGroupCount; ++g) total += groups.rows[g].size();
     loaded.reserve(total);
@@ -150,10 +166,23 @@ void ProjectViewScreen::load() {
         row.date = member.date;
         row.title = summary->title;
         rowDetail(store, member, static_cast<ProjectGroup>(g), row.detail, sizeof(row.detail));
+        // As the Notes and Contacts lists: a note's link mark, a contact's list name.
+        if (static_cast<ProjectGroup>(g) == ProjectGroup::Notes)
+          row.linked = pim::ui::hasAttachedLinks(store, member.id);
+        if (static_cast<ProjectGroup>(g) == ProjectGroup::Contacts) pim::ui::contactListName(*summary, row.title);
         loaded.push_back(std::move(row));
       }
     }
     starts[kProjectGroupCount] = loaded.size();
+    // The Tasks tab: projectMembers()' open tasks, with their subtasks (D17).
+    const pim::PVector<pim::ui::TaskRow> open =
+        pim::ui::memberTaskRows(store, members, pim::ui::TaskShow::Open, pim::ui::TaskSort::DueDate, day);
+    const pim::ui::DateOrder order = PIM_SERVICE.settings().appearance.dateOrder;
+    loadedTasks.reserve(open.size());
+    for (const pim::ui::TaskRow& task : open) {
+      TaskRowView view;
+      if (fillTaskRow(store, task, order, view)) loadedTasks.push_back(std::move(view));
+    }
   }
   {
     RenderLock lock;
@@ -162,11 +191,42 @@ void ProjectViewScreen::load() {
     description.swap(card.body);
     memcpy(values, text, sizeof(values));
     rows.swap(loaded);
+    tasks.swap(loadedTasks);
     memcpy(groupStart, starts, sizeof(groupStart));
     drawn = false;
   }
+  readCompanies();
   app.clearTapFlash();  // the pressed index would mark a row of the new list
   requestUpdate();
+}
+
+pim::ui::TabPages ProjectViewScreen::tabPaging(const size_t count, const bool taskTab) const {
+  const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
+                                                    static_cast<int16_t>(renderer.getScreenHeight()));
+  // The apps' row height; a task row takes two taps (the row and its box).
+  return pim::ui::memberTabPages(count, static_cast<int16_t>(frame.content.height - kTabHeight),
+                                 pim::ui::listRowHeight(PIM_SERVICE.settings().appearance.density), taskTab ? 2 : 1,
+                                 static_cast<uint8_t>(kContentTaps - kTabs));
+}
+
+// Only the page shown: the company is on the card, not in the summary (as
+// ContactsListScreen::beforePage()).
+void ProjectViewScreen::readCompanies() {
+  constexpr auto kContacts = static_cast<size_t>(ProjectGroup::Contacts);
+  if (tab != kContactsTab || !PIM_SERVICE.isOpen()) return;
+  // The loop task is the only writer of `rows`, so it reads without the lock.
+  const size_t first = groupStart[kContacts];
+  const size_t count = groupStart[kContacts + 1] - first;
+  if (count == 0) return;
+  const pim::ui::TabPages paging = tabPaging(count, false);
+  const size_t from = std::min<size_t>(viewPage, paging.pages - 1) * paging.perPage;
+  const size_t end = std::min<size_t>(count, from + paging.perPage);
+  pim::Item card;  // reused: an Item is large
+  for (size_t i = first + from; i < first + end; ++i) {
+    if (!PIM_SERVICE.store().getItem(rows[i].id, card)) card.company.clear();
+    RenderLock lock;  // each row's, so the card is never read under the lock
+    rows[i].company.swap(card.company);
+  }
 }
 
 // ---- Record bar ----
@@ -375,11 +435,13 @@ void ProjectViewScreen::deleteEffectSentence(char* out, const size_t size) const
 
 // ---- Pages ----
 
-// D11: past the first or last page, the previous or next project.
+// D11: past the Overview's first or last page, the previous or next
+// project; a member tab stops at its ends.
 bool ProjectViewScreen::onButtonAction(const pim::ui::ButtonAction action) {
   if (action != pim::ui::ButtonAction::Previous && action != pim::ui::ButtonAction::Next) return false;
   const int delta = action == pim::ui::ButtonAction::Next ? 1 : -1;
-  if (!turnPage(delta) && found) openNeighbour(delta);
+  // Not before the tab or page is drawn: its page count may not be known yet.
+  if (!turnPage(delta) && found && drawn && tab == kOverview) openNeighbour(delta);
   return true;
 }
 
@@ -401,8 +463,15 @@ void ProjectViewScreen::openNeighbour(const int delta) {
 void ProjectViewScreen::onRowEvent(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<ProjectViewScreen*>(user);
   if (!self->drawn || !self->found || event.value < 0) return;
-  // The loop task is the only writer of `rows`, so it reads without the lock.
+  // The loop task is the only writer of the rows and the tab, so it reads without the lock.
   const auto index = static_cast<size_t>(event.value);
+  if (self->tab == kTasksTab) {
+    if (index >= self->tasks.size()) return;
+    self->app.clearTapFlash();
+    PimNavigation::openItem(self->renderer, self->mappedInput, viewOf(pim::kRoleTask), self->appSlot(),
+                            self->tasks[index].task.id);
+    return;
+  }
   if (index >= self->rows.size()) return;
   size_t group = 0;
   while (group + 1 < kProjectGroupCount && index >= self->groupStart[group + 1]) ++group;
@@ -413,16 +482,44 @@ void ProjectViewScreen::onRowEvent(const fui::ActionEvent& event, void* user) {
                           role == pim::kRoleEvent ? row.date : 0);
 }
 
-// A tapped line opens its choices at once, as on the other views (design D40).
+// A tapped line opens its choices at once, as on the other views (design
+// D40); a tab, or an Overview heading, shows its tab.
 void ProjectViewScreen::onFieldEvent(const fui::ActionEvent& event, void* user) {
   auto* self = static_cast<ProjectViewScreen*>(user);
   if (!self->drawn || !self->found || event.value < 0) return;
   self->app.clearTapFlash();
+  if (event.value >= kFirstTab) {
+    self->showTab(static_cast<uint8_t>(event.value - kFirstTab));
+    return;
+  }
   self->editPart(static_cast<uint8_t>(event.value));
 }
 
-// The five tabs (D9), their widths from the labels (pim::ui::fitSlots). Only
-// Overview can be chosen while the member tabs aren't built.
+// The tick box ticks in place, as in the Tasks list; the rows are read again.
+void ProjectViewScreen::onTickEvent(const fui::ActionEvent& event, void* user) {
+  auto* self = static_cast<ProjectViewScreen*>(user);
+  if (!self->drawn || !self->found || self->tab != kTasksTab || event.value < 0) return;
+  const auto index = static_cast<size_t>(event.value);
+  if (index >= self->tasks.size()) return;
+  self->app.clearTapFlash();
+  self->tickTask(self->tasks[index].task, [self] { self->load(); });
+}
+
+void ProjectViewScreen::showTab(const uint8_t shown) {
+  if (shown >= kTabs || (shown == tab && viewPage == 0)) return;
+  {
+    RenderLock lock;
+    tab = shown;
+    viewPage = 0;
+    drawn = false;
+  }
+  setPageCount(1);  // until the tab is drawn, so Right can't skip ahead
+  saveViewAnchor();
+  readCompanies();
+  requestUpdate();
+}
+
+// The five tabs (D9), their widths from the labels (pim::ui::fitSlots).
 void ProjectViewScreen::drawTabs(UiScreen& screen, const fui::Rect row) {
   const char* labels[kTabs] = {tr(STR_PIM_PROJECT_OVERVIEW), tr(STR_PIM_TASKS), tr(STR_PIM_EVENTS), tr(STR_PIM_NOTES),
                                tr(STR_PIM_CONTACTS)};
@@ -439,21 +536,112 @@ void ProjectViewScreen::drawTabs(UiScreen& screen, const fui::Rect row) {
   styles.selected.background = fui::Paint::solid(fui::Color::Black);
   styles.selected.foreground = fui::Paint::solid(fui::Color::White);
   styles.active = styles.selected;
-  styles.disabled = styles.normal;  // greyOut() does the greying
   auto x = row.x;
   for (uint8_t i = 0; i < kTabs; ++i) {
     fui::ButtonProps button;
     button.label = labels[i];
-    button.state = i == 0 ? fui::StateSelected : fui::StateNormal;
-    button.enabled = i == 0;
+    button.action = kFieldAction;
+    button.value = static_cast<int16_t>(kFirstTab + i);
+    button.state = i == tab ? fui::StateSelected : fui::StateNormal;
     button.styles = styles;
     button.minTouchSize = pim::ui::kMinTouchSize;
     button.text = text;
-    const fui::Rect cell{x, row.y, widths[i], row.height};
-    screen.button(button, cell);
-    if (i > 0) greyOut(cell);
+    screen.button(button, fui::Rect{x, row.y, widths[i], row.height});
     x = static_cast<int16_t>(x + widths[i]);
   }
+}
+
+// An Overview row: the title, then on the right the detail (at most half
+// the row) or a note's link mark.
+void ProjectViewScreen::drawRow(UiScreen& screen, const Row& row, const fui::Rect rect) {
+  auto& target = screen.target();
+  const fui::TextStyle body = screen.theme().bodyText;
+  fui::TextStyle small = screen.theme().smallText;
+  small.align = fui::TextAlign::Right;
+  const int16_t bodyHeight = target.lineHeight(body.font);
+  const int16_t smallHeight = target.lineHeight(small.font);
+  const auto left = static_cast<int16_t>(rect.x + kViewSide);
+  const auto width = static_cast<int16_t>(rect.width - 2 * kViewSide);
+  int16_t right = 0;  // taken from the title's width
+  if (row.detail[0] != '\0') {
+    right = std::min<int16_t>(static_cast<int16_t>(target.measureText(small.font, row.detail, small).width),
+                              static_cast<int16_t>(width / 2));
+    target.text(fui::Rect{static_cast<int16_t>(left + width - right),
+                          static_cast<int16_t>(rect.y + (rect.height - smallHeight) / 2), right, smallHeight},
+                row.detail, small);
+  } else if (row.linked) {
+    right = static_cast<int16_t>(kPimLinkMark.width);
+    target.bitmap(fui::Rect{static_cast<int16_t>(left + width - right),
+                            static_cast<int16_t>(rect.y + (rect.height - kPimLinkMark.height) / 2), right,
+                            static_cast<int16_t>(kPimLinkMark.height)},
+                  kPimLinkMark, fui::BitmapMode::Center);
+  }
+  const auto titleWidth = std::max<int16_t>(0, static_cast<int16_t>(width - (right > 0 ? right + kViewGap : 0)));
+  target.text(fui::Rect{left, static_cast<int16_t>(rect.y + (rect.height - bodyHeight) / 2), titleWidth, bodyHeight},
+              row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str(), body);
+}
+
+// An Events, Notes or Contacts tab row, as the apps' lists fill theirs.
+void ProjectViewScreen::fillListRow(void* context, const uint16_t index, fui::ListItem& item) {
+  const ListPage& page = *static_cast<const ListPage*>(context);
+  const size_t at = page.first + index;
+  const Row& row = page.view->rows[at];
+  item.label = row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str();
+  item.actionValue = static_cast<int16_t>(at);
+  if (page.contacts) {
+    if (pim::ui::showsCompany(row.title, row.company)) item.value = row.company.c_str();
+  } else if (row.detail[0] != '\0') {
+    item.value = row.detail;
+  }
+  if (row.linked) item.valueIcon = &kPimLinkMark;
+}
+
+void ProjectViewScreen::drawMemberTab(UiScreen& screen, const fui::Rect content, int16_t top) {
+  const size_t group = tab - kTasksTab;
+  const bool taskTab = tab == kTasksTab;
+  const size_t first = taskTab ? 0 : groupStart[group];
+  const size_t count = taskTab ? tasks.size() : groupStart[group + 1] - first;
+  if (count == 0) {  // D11: "No tasks in this project"
+    setPageCount(1);
+    static const StrId kEmpty[kProjectGroupCount] = {StrId::STR_PIM_PROJECT_NO_TASKS, StrId::STR_PIM_PROJECT_NO_EVENTS,
+                                                     StrId::STR_PIM_PROJECT_NO_NOTES,
+                                                     StrId::STR_PIM_PROJECT_NO_CONTACTS};
+    fui::TextStyle style = screen.theme().bodyText;
+    style.align = fui::TextAlign::Center;
+    screen.target().text(
+        fui::Rect{content.x, top, content.width, static_cast<int16_t>(content.y + content.height - top)},
+        I18n::getInstance().get(kEmpty[group]), style);
+    return;
+  }
+  const pim::ui::TabPages paging = tabPaging(count, taskTab);
+  setPageCount(paging.pages);
+  const size_t shown = std::min<size_t>(viewPage, paging.pages - 1);
+  const size_t from = shown * paging.perPage;
+  // A tap's value is 16 bits.
+  const size_t taps = first <= INT16_MAX ? static_cast<size_t>(INT16_MAX) + 1 - first : 0;
+  const size_t end = std::min<size_t>({count, from + paging.perPage, taps});
+  const int16_t rowHeight = pim::ui::listRowHeight(PIM_SERVICE.settings().appearance.density);
+  if (taskTab) {
+    for (size_t i = from; i < end; ++i) {
+      const auto value = static_cast<int16_t>(i);
+      const fui::Rect rect{content.x, top, content.width, rowHeight};
+      // Registered first, so the tick box registered after it wins where they overlap.
+      screen.frame().hit(rect, kRowAction, value, fui::InputTouch);
+      const fui::Rect box = drawTaskRow(*this, screen, tasks[i], rect, tasks[i].task.depth);
+      if (box.width > 0) screen.frame().hit(box, kTickAction, value, fui::InputTouch);
+      top = static_cast<int16_t>(top + rowHeight);
+    }
+  } else if (end > from) {
+    // The apps' list rows; long presses wait for Remove from project (4.4).
+    screen.insetContent(fui::Insets{static_cast<int16_t>(top - content.y), 0, 0, 0});
+    ListPage page{this, first + from, tab == kContactsTab};
+    PimListRows list;
+    list.count = static_cast<uint16_t>(end - from);
+    list.provider = &ProjectViewScreen::fillListRow;
+    list.context = &page;
+    drawPimList(screen, list, kRowAction, false, static_cast<int16_t>(list.count * rowHeight));
+  }
+  drawPageArrows(screen, content, static_cast<uint16_t>(shown), paging.pages);
 }
 
 void ProjectViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
@@ -465,6 +653,10 @@ void ProjectViewScreen::buildContent(UiScreen& screen, const fui::Rect content) 
     return;
   }
   drawTabs(screen, fui::Rect{content.x, content.y, content.width, kTabHeight});
+  if (tab != kOverview) {
+    drawMemberTab(screen, content, static_cast<int16_t>(content.y + kTabHeight));
+    return;
+  }
   const fui::TextStyle body = screen.theme().bodyText;
   fui::TextStyle small = screen.theme().smallText;
   fui::TextStyle heading = body;
@@ -550,9 +742,7 @@ void ProjectViewScreen::buildContent(UiScreen& screen, const fui::Rect content) 
   }
   const OverviewPage page = pages[shown];
   const OverviewPage end = shown + 1 < count ? pages[shown + 1] : OverviewPage{};
-  const auto bodyInset = static_cast<int16_t>((kRowHeight - bodyHeight) / 2);
-  const auto smallInset = static_cast<int16_t>((kRowHeight - smallHeight) / 2);
-  small.align = fui::TextAlign::Right;
+  const auto bodyInset = static_cast<int16_t>((kHeadingHeight - bodyHeight) / 2);
   char text[96];
   for (size_t g = page.group; g < kProjectGroupCount; ++g) {
     const size_t groupRows = counts[g];
@@ -566,18 +756,13 @@ void ProjectViewScreen::buildContent(UiScreen& screen, const fui::Rect content) 
       snprintf(text, sizeof(text), tr(STR_PIM_PROJECT_SECTION_FORMAT), groupName(g), static_cast<unsigned>(groupRows));
     }
     target.text(fui::Rect{left, static_cast<int16_t>(y + bodyInset), width, bodyHeight}, text, heading);
+    // D11: a heading opens its tab.
+    screen.frame().hit(fui::Rect{content.x, y, content.width, kHeadingHeight}, kFieldAction,
+                       static_cast<int16_t>(kFirstTab + kTasksTab + g), fui::InputTouch);
     y = static_cast<int16_t>(y + kHeadingHeight);
     for (size_t r = first; r < groupRows && before(g, r, end); ++r) {
       const size_t index = groupStart[g] + r;
-      const Row& row = rows[index];
-      int16_t detailWidth = 0;
-      if (row.detail[0] != '\0') {
-        detailWidth = static_cast<int16_t>(target.measureText(small.font, row.detail, small).width);
-        target.text(fui::Rect{left, static_cast<int16_t>(y + smallInset), width, smallHeight}, row.detail, small);
-      }
-      const auto titleWidth = static_cast<int16_t>(width - (detailWidth > 0 ? detailWidth + kViewGap : 0));
-      target.text(fui::Rect{left, static_cast<int16_t>(y + bodyInset), titleWidth, bodyHeight},
-                  row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str(), body);
+      drawRow(screen, rows[index], fui::Rect{content.x, y, content.width, kRowHeight});
       if (index <= INT16_MAX) {  // a tap's value is 16 bits
         screen.frame().hit(fui::Rect{content.x, y, content.width, kRowHeight}, kRowAction, static_cast<int16_t>(index),
                            fui::InputTouch);

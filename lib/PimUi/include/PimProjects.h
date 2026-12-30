@@ -32,7 +32,7 @@ struct ProjectRow {
   uint16_t time = ItemSummary::kNoTime;  // Events: that occurrence's device start time
   bool earlier = false;                  // Events: no occurrence on or after today
   bool missed = false;                   // Open tasks: `date` is a repeating task's missed date
-  bool repeating = false;                // in the store's repeat index
+  bool repeating = false;                // has a rule (kRepeats), as TaskRow::repeating
 };
 
 // The caller owns the rows (PSRAM vectors).
@@ -43,7 +43,8 @@ struct ProjectGroups {
 };
 
 // The project's members the screens show: explicit members only, not
-// trashed, and private ones only while private items are shown. In no order.
+// trashed, and private ones only while private items are shown. Sorted by
+// ID, so it can be searched (memberTaskRows() in PimList.h).
 PVector<RecordId> projectMembers(const PimStore& store, const RecordId& project);
 
 // Fills `out` (cleared first) from projectMembers(). Open tasks use taskOpen() (PimList.h), and are
@@ -55,6 +56,10 @@ PVector<RecordId> projectMembers(const PimStore& store, const RecordId& project)
 // `today` 0 (unknown): repeating tasks are open with no date, and every
 // event is upcoming with no date.
 void projectGroups(const PimStore& store, const EventTimes& times, const RecordId& project, uint32_t today,
+                   ProjectGroups& out);
+// The same from `members`, as projectMembers() gives them, for a caller
+// that also needs the list (memberTaskRows()).
+void projectGroups(const PimStore& store, const EventTimes& times, const PVector<RecordId>& members, uint32_t today,
                    ProjectGroups& out);
 
 // The Overview's pages (design D11). After the summary, each group with
@@ -80,6 +85,15 @@ struct OverviewSizes {
 // summary alone, or the empty project) when no group has members or a
 // heading and a row don't fit under the summary.
 void overviewPages(const size_t (&counts)[kProjectGroupCount], const OverviewSizes& sizes, PVector<OverviewPage>& out);
+
+// A member tab's paging (design D11): rows of `rowHeight` in `height`, each
+// taking `rowTaps` of the `maxTaps` tap areas. When one page can't hold
+// them all, the page arrows take kMinTouchSize of the height and 2 taps.
+struct TabPages {
+  uint16_t perPage = 1;
+  uint16_t pages = 1;
+};
+TabPages memberTabPages(size_t rows, int16_t height, int16_t rowHeight, uint8_t rowTaps, uint8_t maxTaps);
 
 // The members Delete names as kept (design D11): tasks (done ones too),
 // events, notes and contacts, in ProjectGroup order; an item with two roles

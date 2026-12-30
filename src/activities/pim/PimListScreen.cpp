@@ -6,9 +6,29 @@
 
 #include <algorithm>
 
+#include "PimListIcons.h"
 #include "PimService.h"
 
 namespace fui = freeink::ui;
+
+const fui::BitmapRef kPimLinkMark = fui::bitmapFromIcon(icon_pim_link_20);
+
+void drawPimList(UiAppHost::UiScreen& screen, const PimListRows& rows, const fui::ActionId action, const bool longPress,
+                 const int16_t height) {
+  fui::ListProps props;
+  props.items = rows.items;
+  props.count = rows.count;
+  props.rowProvider = rows.provider;
+  props.rowProviderCtx = rows.context;
+  props.action = action;
+  props.inputMask = static_cast<uint16_t>(longPress ? fui::InputTouch | fui::InputLongPress : fui::InputTouch);
+  props.labelText = screen.theme().bodyText;
+  props.rowHeight = pim::ui::listRowHeight(PIM_SERVICE.settings().appearance.density);
+  props.rowGap = 0;
+  props.separatorPaint = fui::Paint::solid(fui::Color::LightGray);
+  props.scrollIndicator = false;
+  screen.list(props, height);
+}
 
 uint8_t PimListScreen::rowsPerPage() const {
   const pim::ui::PimFrame frame = pim::ui::pimFrame(static_cast<int16_t>(renderer.getScreenWidth()),
@@ -80,17 +100,10 @@ void PimListScreen::buildContent(UiScreen& screen, const fui::Rect area) {
     item.actionValue = static_cast<int16_t>(i - top);  // relative: lists can pass int16_t
     fillRow(i, item);
   }
-  fui::ListProps props;
-  props.items = items;
-  props.count = static_cast<uint16_t>(end - top);
-  props.action = kRowAction;
-  props.inputMask = static_cast<uint16_t>(usesLongPress() ? fui::InputTouch | fui::InputLongPress : fui::InputTouch);
-  props.labelText = screen.theme().bodyText;
-  props.rowHeight = pim::ui::listRowHeight(PIM_SERVICE.settings().appearance.density);
-  props.rowGap = 0;
-  props.separatorPaint = fui::Paint::solid(fui::Color::LightGray);
-  props.scrollIndicator = false;
-  screen.list(props, reservedBottom() > 0 ? content.height : 0);
+  PimListRows list;
+  list.items = items;
+  list.count = static_cast<uint16_t>(end - top);
+  drawPimList(screen, list, kRowAction, usesLongPress(), reservedBottom() > 0 ? content.height : 0);
 }
 
 void PimListScreen::onRowEvent(const fui::ActionEvent& event, void* user) {

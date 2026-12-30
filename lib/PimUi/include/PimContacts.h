@@ -28,6 +28,9 @@ PVector<RecordId> sortedContacts(const PimStore& store, const RecordId& notebook
 // The list row's name: "Smith, Bob" (the title if it has no last name
 // after a first name).
 void contactListName(const ItemSummary& contact, PString& out);
+// Whether a contact row shows `company` beside `name`: not when it is empty
+// or the same as the name.
+bool showsCompany(const PString& name, const PString& company);
 // 'A'-'Z' for the sort key's first letter, upper case; an accented Latin
 // letter folds into its own ("Étienne" is E, "Øvre" O, "ßauer" S; owner
 // 2026-12-15); '#' for anything else (digits, symbols, other scripts).

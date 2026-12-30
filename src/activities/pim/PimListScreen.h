@@ -8,6 +8,22 @@
 
 #include "PimScreen.h"
 
+// Draws an organiser list (design D1): `count` rows from `items`, or from
+// `provider` when it is set; the density's row height, light separators,
+// taps (and long presses with `longPress`) sent to `action`, `height` tall
+// (0: the layout area). The lists and the Project view's member tabs share it.
+struct PimListRows {
+  const freeink::ui::ListItem* items = nullptr;
+  uint16_t count = 0;
+  void (*provider)(void* context, uint16_t index, freeink::ui::ListItem& item) = nullptr;
+  void* context = nullptr;
+};
+void drawPimList(UiAppHost::UiScreen& screen, const PimListRows& rows, freeink::ui::ActionId action, bool longPress,
+                 int16_t height);
+
+// The link mark list rows show for an item with links.
+extern const freeink::ui::BitmapRef kPimLinkMark;
+
 // A list in the content area (design D1): rows sized by the density
 // setting, one page at a time (Previous and Next turn pages), and a tap on
 // a row passed to onRow(). Subclasses keep the rows, built on the loop task

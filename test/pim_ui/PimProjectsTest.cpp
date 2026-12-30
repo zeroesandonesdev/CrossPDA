@@ -5,6 +5,7 @@
 // task 4.5's.
 #include <PimAgenda.h>
 #include <PimCalendar.h>
+#include <PimContacts.h>
 #include <PimEventTime.h>
 #include <PimLinks.h>
 #include <PimList.h>
@@ -13,6 +14,7 @@
 #include <PimTimeZone.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -656,6 +658,179 @@ TEST(PimProjects, MemberCountsForDelete) {
   c.s.store.setPrivateShown(true);
   projectMemberCounts(c.s.store, c.project, counts);
   EXPECT_EQ(counts[2], 1u);
+}
+
+// The Tasks tab (task 4.3): memberTaskRows() over projectMembers() lists
+// the Overview's open tasks, with the members' subtasks under them (D17).
+TEST(PimProjects, TasksTabAgreesWithTheOverview) {
+  ProjectCase c;
+  const RecordId tiles = c.task("Order tiles", 20270201);
+  c.task("Pick grout", 0, 1);
+  c.task("Strip wallpaper", 20270120, 1, true);  // done
+  Item weekly = store_test::withRoles("Water plants", kRoleTask);
+  weekly.dueDate = 20270101;  // Fridays: missed 29 January, next 5 February
+  weekly.repeatRule = "FREQ=WEEKLY";
+  c.add(weekly);
+  // A subtask that is not a member, and one that is.
+  const RecordId sample = c.add(store_test::withRoles("Get a sample", kRoleTask), false);
+  ASSERT_TRUE(c.s.store.addSubtask(tiles, sample, RecordId{}));
+  const RecordId colour = c.task("Choose colour", 0);
+  ASSERT_TRUE(c.s.store.addSubtask(tiles, colour, RecordId{}));
+  c.add(store_test::withRoles("Not in the project", kRoleTask), false);
+  const RecordId gone = c.task("Gone", 0);
+  ASSERT_TRUE(c.s.store.trashItem(gone));
+  Item secret = store_test::withRoles("Pay deposit", kRoleTask);
+  secret.isPrivate = true;
+  c.add(secret);
+  c.s.store.setPrivateShown(false);
+
+  const PVector<RecordId> members = projectMembers(c.s.store, c.project);
+  EXPECT_TRUE(std::is_sorted(members.begin(), members.end()));
+  const PVector<TaskRow> rows = memberTaskRows(c.s.store, members, TaskShow::Open, TaskSort::DueDate, 20270130);
+  ProjectGroups groups;
+  projectGroups(c.s.store, kTimes, c.project, 20270130, groups);
+  for (const ProjectRow& open : groups.of(ProjectGroup::OpenTasks)) {
+    bool listed = false;
+    for (const TaskRow& row : rows) listed = listed || (row.id == open.id && row.due == open.date);
+    EXPECT_TRUE(listed) << c.s.store.summary(open.id)->title.c_str();
+  }
+  // By due date, a repeating task's missed and next rows, subtasks under their parent.
+  std::vector<std::string> shown;
+  for (const TaskRow& row : rows) {
+    shown.push_back(std::string(row.depth, '-') + c.s.store.summary(row.id)->title.c_str() + " " +
+                    std::to_string(row.due) + (row.repeating ? " r" : ""));
+  }
+  EXPECT_EQ(shown, (Titles{"Water plants 20270129 r", "Water plants 20270205 r", "Order tiles 20270201",
+                           "-Get a sample 0", "-Choose colour 0", "Pick grout 0"}));
+  EXPECT_EQ(groups.count(ProjectGroup::OpenTasks), 4u);  // the members only
+}
+
+// Members that only the depth limit would hide (A > B > C > D) are still
+// listed, at the top level, so the tab lists every Overview open task.
+TEST(PimProjects, TasksTabListsMembersBelowTheDepthLimit) {
+  ProjectCase c;
+  const RecordId a = c.task("A", 0);
+  const RecordId b = c.task("B", 0);
+  const RecordId d3 = c.task("C", 0);
+  const RecordId d4 = c.task("D", 0);
+  ASSERT_TRUE(c.s.store.addSubtask(a, b, RecordId{}));
+  ASSERT_TRUE(c.s.store.addSubtask(b, d3, RecordId{}));
+  ASSERT_TRUE(c.s.store.addSubtask(d3, d4, RecordId{}));
+  const PVector<RecordId> members = projectMembers(c.s.store, c.project);
+  ProjectGroups groups;
+  projectGroups(c.s.store, kTimes, members, kToday, groups);
+  const PVector<TaskRow> rows = memberTaskRows(c.s.store, members, TaskShow::Open, TaskSort::DueDate, kToday);
+  size_t listedMembers = 0;
+  std::vector<std::string> shown;
+  for (const TaskRow& row : rows) {
+    if (std::binary_search(members.begin(), members.end(), row.id)) ++listedMembers;
+    shown.push_back(std::string(row.depth, '-') + c.s.store.summary(row.id)->title.c_str());
+  }
+  EXPECT_EQ(listedMembers, groups.count(ProjectGroup::OpenTasks));
+  EXPECT_EQ(shown, (Titles{"A", "-B", "--C", "D"}));
+}
+
+// Five levels deep, the nesting doesn't depend on the order the tasks were
+// made in: D, below the depth limit, starts a top-level group with E under it.
+TEST(PimProjects, TasksTabNestsDeepMembersWhateverTheOrder) {
+  for (const bool reversed : {false, true}) {
+    ProjectCase c;
+    const char* names[] = {"A", "B", "C", "D", "E"};
+    RecordId ids[5];
+    for (int i = 0; i < 5; ++i) {
+      const int at = reversed ? 4 - i : i;
+      ids[at] = c.task(names[at], 0);
+    }
+    for (int i = 0; i + 1 < 5; ++i) ASSERT_TRUE(c.s.store.addSubtask(ids[i], ids[i + 1], RecordId{}));
+    const PVector<TaskRow> rows =
+        memberTaskRows(c.s.store, projectMembers(c.s.store, c.project), TaskShow::Open, TaskSort::DueDate, kToday);
+    std::vector<std::string> shown;
+    for (const TaskRow& row : rows) {
+      shown.push_back(std::string(row.depth, '-') + c.s.store.summary(row.id)->title.c_str());
+    }
+    EXPECT_EQ(shown, (Titles{"A", "-B", "--C", "D", "-E"})) << (reversed ? "made E first" : "made A first");
+  }
+}
+
+// D17: when a member is done, its open subtasks (members or not) move to
+// the top level; their own subtasks stay under them.
+TEST(PimProjects, TasksTabListsADoneMembersSubtasks) {
+  ProjectCase c;
+  const RecordId fence = c.task("Fence", 0, 2, true);
+  const RecordId posts = c.task("Posts", 0);
+  ASSERT_TRUE(c.s.store.addSubtask(fence, posts, RecordId{}));
+  const RecordId paint = c.add(store_test::withRoles("Paint", kRoleTask), false);
+  ASSERT_TRUE(c.s.store.addSubtask(fence, paint, RecordId{}));
+  const RecordId brush = c.add(store_test::withRoles("Brush", kRoleTask), false);
+  ASSERT_TRUE(c.s.store.addSubtask(posts, brush, RecordId{}));
+  const PVector<TaskRow> rows =
+      memberTaskRows(c.s.store, projectMembers(c.s.store, c.project), TaskShow::Open, TaskSort::DueDate, kToday);
+  std::vector<std::string> shown;
+  for (const TaskRow& row : rows) {
+    shown.push_back(std::string(row.depth, '-') + c.s.store.summary(row.id)->title.c_str());
+  }
+  // Paint's parent is a member: it moves to the top level as Posts does.
+  EXPECT_EQ(shown, (Titles{"Paint", "Posts", "-Brush"}));
+}
+
+// The repeat flag is the rule's (kRepeats), as the Tasks list's rows have it.
+TEST(PimProjects, RowsRepeatAsTheTasksList) {
+  ProjectCase c;
+  Item weekly = store_test::withRoles("Water plants", kRoleTask);
+  weekly.dueDate = 20270101;
+  weekly.repeatRule = "FREQ=WEEKLY";
+  c.add(weekly);
+  c.event("Site meeting", 20270104, 0, "FREQ=WEEKLY");
+  c.event("Delivery", 20270104);
+  ProjectGroups groups;
+  projectGroups(c.s.store, kTimes, c.project, kToday, groups);
+  const PVector<TaskRow> rows =
+      memberTaskRows(c.s.store, projectMembers(c.s.store, c.project), TaskShow::Open, TaskSort::DueDate, kToday);
+  ASSERT_FALSE(rows.empty());
+  EXPECT_EQ(groups.of(ProjectGroup::OpenTasks)[0].repeating, rows[0].repeating);
+  for (const ProjectRow& row : groups.of(ProjectGroup::Events)) {
+    EXPECT_EQ(row.repeating, c.s.store.summary(row.id)->is(ItemSummary::kRepeats));
+  }
+}
+
+// The list rows' link mark: attached links only, not tags or subtasks.
+TEST(PimProjects, HasAttachedLinks) {
+  ProjectCase c;
+  const RecordId note = c.add(store_test::withRoles("Tile ideas", kRoleNote));
+  const RecordId task = c.task("Order tiles", 0);
+  const RecordId sub = c.task("Get a sample", 0);
+  ASSERT_TRUE(c.s.store.addSubtask(task, sub, RecordId{}));
+  EXPECT_FALSE(hasAttachedLinks(c.s.store, task));  // a subtask and a project
+  ASSERT_TRUE(c.s.store.attach(note, task));
+  EXPECT_TRUE(hasAttachedLinks(c.s.store, task));
+  EXPECT_TRUE(hasAttachedLinks(c.s.store, note));
+  EXPECT_FALSE(hasAttachedLinks(c.s.store, sub));
+}
+
+TEST(PimProjects, ContactRowsShowACompanyUnlikeTheName) {
+  EXPECT_TRUE(showsCompany(PString("Hughes, Dan"), PString("Hughes Tiling")));
+  EXPECT_FALSE(showsCompany(PString("Hughes Tiling"), PString("Hughes Tiling")));
+  EXPECT_FALSE(showsCompany(PString("Hughes, Dan"), PString()));
+}
+
+// A member tab's paging (design D11): rows by height and by taps, the
+// arrows' room only when there are several pages.
+TEST(PimProjects, MemberTabPages) {
+  TabPages p = memberTabPages(5, 480, 48, 1, 21);
+  EXPECT_EQ(p.perPage, 10);
+  EXPECT_EQ(p.pages, 1);
+  p = memberTabPages(10, 480, 48, 1, 21);  // exactly full: no arrows
+  EXPECT_EQ(p.perPage, 10);
+  EXPECT_EQ(p.pages, 1);
+  p = memberTabPages(11, 480, 48, 1, 21);  // the arrows take a row's room
+  EXPECT_EQ(p.perPage, 9);
+  EXPECT_EQ(p.pages, 2);
+  p = memberTabPages(30, 2000, 48, 2, 21);  // task rows: the row and the tick box
+  EXPECT_EQ(p.perPage, 9);                  // (21 - 2 arrows) / 2
+  EXPECT_EQ(p.pages, 4);
+  p = memberTabPages(3, 20, 48, 1, 21);  // too small: still a row a page
+  EXPECT_EQ(p.perPage, 1);
+  EXPECT_EQ(p.pages, 3);
 }
 
 // Headings and rows each take a tap area: a page holds no more than the budget.

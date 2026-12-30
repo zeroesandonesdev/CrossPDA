@@ -142,7 +142,7 @@ void ContactsListScreen::beforePage(const uint32_t top) {
 void ContactsListScreen::fillRow(const uint32_t index, fui::ListItem& item) const {
   const ContactRow& row = rows[index];
   item.label = row.name.empty() ? tr(STR_PIM_UNTITLED) : row.name.c_str();
-  if (!row.company.empty() && row.company != row.name) item.value = row.company.c_str();
+  if (pim::ui::showsCompany(row.name, row.company)) item.value = row.company.c_str();
 }
 
 void ContactsListScreen::onRow(const uint32_t index) {

@@ -108,6 +108,17 @@ class PimRecordScreen : public PimScreen {
   void setPageCount(uint16_t pages) { pageCount = std::max<uint16_t>(pages, 1); }
   // Turns `delta` pages; false, and nothing changes, past the first or last. Loop task.
   bool turnPage(int delta);
+  // The view's place in the history anchor's time, saved by saveViewAnchor()
+  // and read back by restorePageAnchor() (from registerPages()): by default
+  // the page alone; a view with tabs keeps its tab there too.
+  virtual int64_t pageAnchorTime() const { return viewPage; }
+  virtual void restorePageAnchor(int64_t time) {
+    viewPage = static_cast<uint16_t>(std::clamp<int64_t>(time, 0, UINT16_MAX));
+  }
+  // Loop task: after turnPage() moved, before the redraw is asked for.
+  virtual void pageTurned() {}
+  // Loop task: saves pageAnchorTime() for Back (not when opened over Share).
+  void saveViewAnchor();
   // Render task: "Label:" in small text on the value's baseline, then the value.
   void drawLabelled(UiScreen& screen, freeink::ui::Rect row, const char* label, const char* value);
   // Render task: `text` wrapped to `width` in the small font into

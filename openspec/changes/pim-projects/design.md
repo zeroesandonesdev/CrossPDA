@@ -482,7 +482,8 @@ Projects opens from the Launcher.
   on every page. Left on the first page and Right on the last open the
   previous or next project in the Projects list's order, as other record
   views open the next item (owner, 2026-12-28). The member tabs page the
-  same way.
+  same way, but stop at their first and last page (4.3), so a tab is never
+  left for another project's Overview by a page turn.
 - **Empty states:** with no projects, the list says "No projects yet" and
   "Tap New to start one". A project with no members shows its summary, then
   "Nothing in this project yet" and "Tap New to add a task, event, note,
@@ -515,7 +516,11 @@ Projects opens from the Launcher.
   with status and target date; tapping one opens the Project view. The
   Projects list's own Search finds projects only.
 - **Other tabs:** the rows of the matching app (tick boxes on tasks),
-  paged with Left and Right.
+  paged with Left and Right. The Tasks tab lists open tasks, as the
+  Overview's group, by the D17 rule: members, and tasks whose parent is a
+  member, each with its subtasks under it. So a member's own subtasks show
+  there even when they are not members; the Overview's count is members
+  only. Back from an item returns to the tab and page it was opened from.
 - **Item views:** a "Projects" row lists the item's projects; tapping one
   opens it. Details gains Projects: a list of open projects with ticks, and
   New project....
@@ -546,7 +551,7 @@ Estimates for v1, from similar earlier work:
 | Strings | 2 KB |
 | **Total** | **about 39 KB** |
 
-The **budget is 40 KB**. Dropping progress saves about 1 KB (the bars and their sums), but the Overview paging, Remove from project and the empty states add about 1.5 KB. If the estimate holds, about 35 KB of the 76,090 B stays free. The first plan
+The **budget is 50 KB** (raised from 40 KB by the owner on 2026-12-30, after 4.3 reached about 38.6 KB with 4.4-4.7 still to build; each part is still measured). Dropping progress saves about 1 KB (the bars and their sums), but the Overview paging, Remove from project and the empty states add about 1.5 KB. If the estimate holds, about 35 KB of the 76,090 B stays free. The first plan
 was about 44 KB; files and the picture are now off the device. Every
 firmware task records `x4pro` flash, static RAM, free heap and largest
 block, and the default build, which must not change (all code is under
@@ -641,9 +646,10 @@ two rows in the title picker, were turned down).
   when long, so the filter in use is always visible.
 - **New task** while a project is chosen joins that project, as it already
   takes the shown category.
-- **How:** on choosing a project, its member IDs are read once from
-  `PimStore::linksOf` into the same `IdSet` the Tasks tab uses (4.3), then
-  `TaskLister` tests that set; nothing is read from the card per page.
+- **How:** on choosing a project, its members are read once into the
+  sorted member list from `pim::ui::projectMembers` that the Tasks tab uses
+  (4.3), and `memberTaskRows` lists from it (`TaskLister` searches it);
+  nothing is read from the card per page.
   Estimated 1.5 KB of flash, inside D13.
 - **Hub:** the Tasks filter row gets a Project drop-down beside Category,
   with the same choices and the same rule.

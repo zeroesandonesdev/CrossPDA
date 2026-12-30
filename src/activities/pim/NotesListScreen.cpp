@@ -5,9 +5,9 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <PimCategories.h>
+#include <PimLinks.h>
 #include <PimNotebookPicker.h>
 
-#include "PimListIcons.h"
 #include "PimNavigation.h"
 #include "PimService.h"
 
@@ -17,8 +17,6 @@ namespace {
 
 enum ListAction : uint8_t { kNew, kSearch, kShow };
 enum ArrangeAction : uint8_t { kUp, kDown, kToTop };
-
-const fui::BitmapRef kLinkMark = fui::bitmapFromIcon(icon_pim_link_20);
 
 }  // namespace
 
@@ -68,9 +66,7 @@ void NotesListScreen::loadNotes(const pim::RecordId& select, const bool restoreP
       row.id = note.id;
       row.notebook = note.notebook;
       row.title = summary->title;
-      for (const pim::PimStore::LinkView& link : store.linksOf(note.id)) {
-        if (link.type == pim::LinkType::Attached) row.linked = true;  // not tags or subtasks
-      }
+      row.linked = pim::ui::hasAttachedLinks(store, note.id);
       loaded.push_back(std::move(row));
     }
   }
@@ -91,7 +87,7 @@ void NotesListScreen::loadNotes(const pim::RecordId& select, const bool restoreP
 void NotesListScreen::fillRow(const uint32_t index, fui::ListItem& item) const {
   const NoteRow& row = rows[index];
   item.label = row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str();
-  if (row.linked) item.valueIcon = &kLinkMark;
+  if (row.linked) item.valueIcon = &kPimLinkMark;
   if (arranging && static_cast<int32_t>(index) == selectedRow) item.state = fui::StateSelected;
 }
 

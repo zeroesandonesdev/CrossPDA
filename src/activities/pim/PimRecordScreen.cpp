@@ -552,7 +552,7 @@ void PimRecordScreen::registerPages() {
   // "Following a link and coming back"); the anchor's time holds the page.
   const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
   if (!history.empty() && history.top().item == item) {
-    viewPage = static_cast<uint16_t>(std::clamp<int64_t>(history.top().anchor.time, 0, UINT16_MAX));
+    restorePageAnchor(history.top().anchor.time);
   }
 }
 
@@ -571,12 +571,17 @@ bool PimRecordScreen::turnPage(const int delta) {
     viewPage = static_cast<uint16_t>(next);
   }
   clearWordSelection();
-  pim::ui::ScrollAnchor anchor;
-  anchor.time = viewPage;
-  // Opened over Share, the history's top is another screen's.
-  if (!isOpenedOver() && !PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
+  saveViewAnchor();
+  pageTurned();
   requestUpdate();
   return true;
+}
+
+void PimRecordScreen::saveViewAnchor() {
+  pim::ui::ScrollAnchor anchor;
+  anchor.time = pageAnchorTime();
+  // Opened over Share, the history's top is another screen's.
+  if (!isOpenedOver() && !PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
 }
 
 void PimRecordScreen::onPageEvent(const fui::ActionEvent& event, void* user) {

@@ -46,6 +46,13 @@ PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id) {
   return items;
 }
 
+bool hasAttachedLinks(const PimStore& store, const RecordId& id) {
+  for (const PimStore::LinkView& link : store.linksOf(id)) {
+    if (link.type == LinkType::Attached) return true;
+  }
+  return false;
+}
+
 namespace {
 
 // The items `id` is already attached to, either way, and the members that

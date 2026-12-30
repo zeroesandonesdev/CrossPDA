@@ -92,6 +92,8 @@ void contactListName(const ItemSummary& contact, PString& out) {
   out.append(contact.title.c_str(), at - 1);
 }
 
+bool showsCompany(const PString& name, const PString& company) { return !company.empty() && company != name; }
+
 namespace {
 // U+00C0-U+017F (Latin-1 Supplement and Latin Extended-A) folded to the
 // index letter: À-Å Æ to A, Ç to C, Ð to D, Ø Œ to O, Þ to T, ß ſ to S,

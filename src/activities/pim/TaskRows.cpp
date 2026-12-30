@@ -3,17 +3,16 @@
 #include "TaskRows.h"
 
 #include <I18n.h>
+#include <PimLinks.h>
 
 #include <algorithm>
 #include <cstdio>
 
-#include "PimListIcons.h"
+#include "PimListScreen.h"
 
 namespace fui = freeink::ui;
 
 namespace {
-
-const fui::BitmapRef kLinkMark = fui::bitmapFromIcon(icon_pim_link_20);
 
 constexpr int16_t kSide = 16;    // row padding at both ends
 constexpr int16_t kIndent = 28;  // per subtask level
@@ -28,10 +27,7 @@ bool fillTaskRow(const pim::PimStore& store, const pim::ui::TaskRow& task, const
   if (summary == nullptr) return false;
   out.task = task;
   out.title = summary->title;
-  out.linked = false;
-  for (const pim::PimStore::LinkView& link : store.linksOf(task.id)) {
-    if (link.type == pim::LinkType::Attached) out.linked = true;  // not tags or subtasks
-  }
+  out.linked = pim::ui::hasAttachedLinks(store, task.id);
   out.due[0] = '\0';
   if (task.due != 0) {
     char date[pim::ui::kDateTextSize];
@@ -90,10 +86,10 @@ fui::Rect drawTaskRow(const PimScreen& owner, UiAppHost::UiScreen& screen, const
   if (row.due[0]) rightText(row.due);
   if (row.progress[0]) rightText(row.progress);
   if (row.linked) {
-    right = static_cast<int16_t>(right - kLinkMark.width);
-    target.bitmap(fui::Rect{right, static_cast<int16_t>(rect.y + (rect.height - kLinkMark.height) / 2),
-                            static_cast<int16_t>(kLinkMark.width), static_cast<int16_t>(kLinkMark.height)},
-                  kLinkMark, fui::BitmapMode::Center);
+    right = static_cast<int16_t>(right - kPimLinkMark.width);
+    target.bitmap(fui::Rect{right, static_cast<int16_t>(rect.y + (rect.height - kPimLinkMark.height) / 2),
+                            static_cast<int16_t>(kPimLinkMark.width), static_cast<int16_t>(kPimLinkMark.height)},
+                  kPimLinkMark, fui::BitmapMode::Center);
     right = static_cast<int16_t>(right - kGap);
   }
   const char* title = row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str();
