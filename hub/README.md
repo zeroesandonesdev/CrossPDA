@@ -107,7 +107,7 @@ only on Windows, for the Native skin's registry reads and the modern file
 dialogs (`ComFileDialog.kt`, falling back to `java.awt.FileDialog` on any
 failure), and is never loaded on Linux. Windows packages also carry JNA's
 own `jnidispatch.dll` in the app's `resources` folder (unpacked from the jar
-by the `jnaWindowsResources` task), and the app points
+by the `windowsAppResources` task), and the app points
 `jna.boot.library.path` at it, so JNA doesn't unpack it to `%TEMP%` at each
 start; without the file JNA unpacks its copy as usual.
 
@@ -119,11 +119,12 @@ start; without the file JNA unpacks its copy as usual.
   - On a Windows PC, with no JDK or WiX installed: run
     `powershell -ExecutionPolicy Bypass -File hub\package-windows.ps1`
     (also from a `\\wsl.localhost\...` path; it copies the sources out first).
-    It downloads a portable Temurin JDK 17.0.21.1+2, WiX 3.14.1 and Inno
-    Setup 6.7.4 into `%TEMP%\crosspda-hub-build` (or `-ToolsDir <folder>`),
-    checks their SHA-256, builds the MSI and then `CrossPDA Hub Setup.exe`,
-    and prints both paths. Nothing is installed; delete that folder
-    afterwards.
+    It downloads a portable Temurin JDK 17.0.21.1+2, WiX 3.14.1, Inno
+    Setup 6.7.4 and esptool 5.3.0 into `%TEMP%\crosspda-hub-build` (or
+    `-ToolsDir <folder>`), checks their SHA-256, builds the MSI (with esptool
+    in it), runs the packaged `esptool.exe version`, builds `CrossPDA Hub
+    Setup.exe`, and prints both paths. Nothing is installed; delete that
+    folder afterwards.
 
 **CrossPDA Hub Setup.exe** (`packaging/windows/setup.iss`, Inno Setup) is
 the file to give people. It carries the MSI and runs it; the MSI stays the
@@ -158,13 +159,66 @@ Inno Setup comes from its own signed installer, run with `/PORTABLE=1
 file association; so it only unpacks files into the tools folder (its log,
 `innosetup-unpack.log`, shows no registry or uninstall step).
 
-The pinned SHA-256 values (in `package-windows.ps1`; JDK and WiX also in the CI job):
+The pinned SHA-256 values (in `package-windows.ps1` and, for esptool, `packaging/windows/get-esptool.ps1`; JDK and WiX also in the CI job):
 
 | File | SHA-256 | Checked against |
 | --- | --- | --- |
 | `OpenJDK17U-jdk_x64_windows_hotspot_17.0.21.1_2.zip` | `eafba0944f777abdc74d5aad16049c9b5a1275b6ce99e2939ba9f7f3e6f08c87` | Adoptium's `.sha256.txt` next to the zip, and the GitHub release asset digest |
 | `wix314-binaries.zip` (release `wix3141rtm`) | `6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31` | WiX publishes no checksum for this zip: its 220 files are byte-identical to `tools/` in the NuGet package `WiX` 3.14.1, whose SHA-512 matches the nuget.org catalog |
 | `innosetup-6.7.4.exe` (release `is-6_7_4`) | `a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c` | The GitHub release asset digest, and the `file-hash` in `innosetup-6.7.4.exe.issig` from files.jrsoftware.org (signature in it not checked); Authenticode signature valid, publisher Pyrsys B.V. |
+| `esptool-v5.3.0-windows-amd64.zip` (release `v5.3.0` of `espressif/esptool`) | `c86e30586e559f0ae5b41a828f21b4c69a7fc11a194e09391f5a2e31952b2471` | The GitHub release asset digest, matched by the downloaded file |
+| `esptool-5.3.0.tar.gz` (PyPI sdist) | `0a077cb3ee8e60e223882c06ab7dae9b3686816c2547904d7472a42e6284e7de` | PyPI's SHA-256 for the file |
+| `build_esptool.yml` (tag `v5.3.0`, `.github/workflows/`) | `080414714699fd962e32cb04b9bb03115961fa42018e1a1670f39f239fdb018c` | Hashed when downloaded on 2026-12-30 |
+
+**esptool** (Espressif, GPL-2.0-or-later) writes firmware for "Update
+firmware..." (`openspec/changes/hub-firmware-update`, design D1).
+`packaging/windows/get-esptool.ps1` gets it for both `package-windows.ps1`
+and the CI `hub-windows` job: it downloads the release zip, the source and
+the build workflow, checks every SHA-256 (also of `esptool.exe` and `LICENSE`
+inside the zip), fills a folder, and runs `esptool.exe version` there as the
+hub runs it (`-VerifyDir <folder>` runs only that check). The MSI carries the
+folder as the app's `resources\esptool`:
+
+- `esptool.exe`: unchanged from the zip (14,254,824 B, SHA-256
+  `c674f46a5d7dc2ad70a0d306a7a4b6b5f8b014b4089c6b46d33f75def48ae514`), a
+  PyInstaller one-file build: each run unpacks itself to `%TEMP%` and runs as
+  a child process;
+- `LICENSE.txt`: esptool's licence, from the zip;
+- `esptool-5.3.0.tar.gz`: its source, PyPI's sdist (SHA-256
+  `0a077cb3ee8e60e223882c06ab7dae9b3686816c2547904d7472a42e6284e7de`). PyPI
+  files never change; a GitHub tag archive isn't promised to stay
+  byte-for-byte the same, so it isn't used;
+- `build_esptool.yml`: the workflow that builds `esptool.exe`, from the
+  `v5.3.0` tag (SHA-256
+  `080414714699fd962e32cb04b9bb03115961fa42018e1a1670f39f239fdb018c`), as the
+  sdist has no CI files;
+- `SOURCE.txt`: what these are and where they come from;
+- `THIRD-PARTY.txt`: notices for the software inside `esptool.exe` (CPython
+  3.13, pyserial 3.5, click 8.4.1, rich-click 1.9.8, rich, bitstring 4.4.0,
+  intelhex, colorama 0.4.6, OpenSSL 3, libffi, the PyInstaller bootloader and
+  others), from `packaging/windows/esptool-THIRD-PARTY.txt`. Versions are
+  those found in the exe; the licence texts come from the packages' own
+  licence files;
+- `esptool.cfg`: only `[esptool]`, so esptool takes it instead of looking for
+  one in the user's folders.
+
+Gradle copies the folder in when `-Phub.esptoolDir=<folder>` is given (and
+fails if it has no `esptool.exe`); a Windows MSI without it fails unless
+`-Phub.noEsptool=true` is given. Setup.exe grows by about 14 MB. The app will
+find it with `bundledEsptool()` and choose where to run it with
+`esptoolWorkDir()` (`EsptoolRunner.kt`) once the page (group 4) calls them.
+
+The packaged esptool ignores `PYTHONUTF8` and `PYTHONIOENCODING`
+(PyInstaller ignores the `PYTHON*` variables) and writes piped output in the
+Windows code page, so the hub decodes it with `native.encoding`. It prints
+the path of the `esptool.cfg` it loads and crashes (UnicodeEncodeError) when
+the code page can't encode that path, as for a per-user install under a
+profile folder named in another script (checked with `%TEMP%\测试`). So the
+hub runs it in its own folder when that path can be encoded, and otherwise in
+`%ProgramData%\CrossPDA Hub\esptool`, where it writes an `esptool.cfg` holding
+only `[esptool]` (checked: from there it runs). Upstream's Windows build
+draws ASCII progress bars (`[=====>    ]`), unlike the PlatformIO copy, whose
+bars use block characters.
 
 With `WIX_PATH` set, the Compose plugin uses that WiX instead of downloading
 its own (WiX 3.11.2, unchecked, without the 3.14.1 security fixes).

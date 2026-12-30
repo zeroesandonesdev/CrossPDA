@@ -4,9 +4,10 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.nio.charset.Charset
 
 // hub-firmware-update task 3.1 (design D1, D2): writes firmware with
-// Espressif's esptool (written against v5.3.0's output) over the X4 Pro's
+// Espressif's esptool (written against the v5.3.0 Windows build's output) over the X4 Pro's
 // USB-Serial/JTAG port, and turns its output into the page's steps and
 // messages.
 
@@ -23,6 +24,54 @@ const val FLASH_NOT_X4PRO = "The device on this port is not an X4 Pro."
 const val FLASH_STOPPED = "The update stopped. Plug the X4 Pro back in and try again; it may not start until an update succeeds."
 const val FLASH_TOOL_MISSING = "The hub's firmware tool is missing or won't start. Reinstall the hub."
 const val FLASH_NOT_STARTED = "The update didn't start, so nothing was written."
+
+/**
+ * The esptool the Windows packages carry (task 3.2): `esptool/esptool.exe`
+ * in the app's resources folder, beside its licence, source, notices and
+ * esptool.cfg. Null when there is none (Linux packages, a checkout, an MSI
+ * built with -Phub.noEsptool=true). The page (group 4) will call it and
+ * pass [esptoolWorkDir] to [FlashRun].
+ */
+fun bundledEsptool(resourcesDir: String? = System.getProperty("compose.application.resources.dir")): File? =
+    resourcesDir?.let { File(it, "esptool/esptool.exe") }?.takeIf { it.isFile }
+
+/** The charset esptool writes piped output in: on Windows the ANSI code page (`native.encoding`). */
+fun esptoolOutputCharset(nativeEncoding: String? = System.getProperty("native.encoding")): Charset =
+    nativeEncoding?.let { runCatching { Charset.forName(it) }.getOrNull() } ?: Charsets.UTF_8
+
+private const val ESPTOOL_CFG = "[esptool]"
+
+/**
+ * Where to run [esptool]. esptool prints the path of the esptool.cfg it
+ * loads, and the packaged esptool.exe crashes if [charset] (the Windows code
+ * page) can't encode that path, as for a profile folder in another script
+ * (checked on 2026-12-30 with `%TEMP%\测试`). So: esptool's own folder (with
+ * its esptool.cfg) when its path can be encoded; otherwise `CrossPDA Hub\esptool`
+ * under [programData] (C:\ProgramData, never localised), holding only an
+ * esptool.cfg the hub writes. Null when neither works.
+ */
+fun esptoolWorkDir(esptool: File, charset: Charset = esptoolOutputCharset(), programData: String? = System.getenv("ProgramData")): File? {
+    val own = esptool.absoluteFile.parentFile
+    if (charset.newEncoder().canEncode(own.path) && hasOnlyEmptyConfig(File(own, "esptool.cfg"))) return own
+    val root = programData?.takeIf { charset.newEncoder().canEncode(File(it, "CrossPDA Hub").path) } ?: return null
+    val dir = File(File(root, "CrossPDA Hub"), "esptool")
+    val cfg = File(dir, "esptool.cfg")
+    return try {
+        if (!hasOnlyEmptyConfig(cfg)) {
+            dir.mkdirs()
+            cfg.writeText(ESPTOOL_CFG + "\n")
+        }
+        dir.takeIf { hasOnlyEmptyConfig(cfg) }
+    } catch (e: IOException) {
+        null
+    }
+}
+
+private fun hasOnlyEmptyConfig(cfg: File) = try {
+    cfg.isFile && cfg.readText().trim() == ESPTOOL_CFG
+} catch (e: IOException) {
+    false
+}
 
 /** One file and where it goes in the X4 Pro's flash. */
 data class FlashFile(val offset: Long, val file: File)
@@ -79,9 +128,11 @@ fun interface ToolLauncher {
 
 /**
  * The real launcher. The environment drops TERM and ESPTOOL_* (they would
- * change esptool's output and defaults), turns colour off and makes Python
- * write UTF-8 at once. [workDir] should be the hub's own folder: esptool
- * reads a config file from it.
+ * change esptool's output and defaults) and turns colour off. The PYTHON*
+ * settings (UTF-8, unbuffered) help an esptool run by Python; the packaged
+ * one-file esptool.exe ignores them and writes the Windows code page, so
+ * [FlashRun] decodes with [esptoolOutputCharset]. [workDir] comes from
+ * [esptoolWorkDir]: esptool reads esptool.cfg from it.
  */
 object ProcessToolLauncher : ToolLauncher {
     override fun start(command: List<String>, workDir: File): ToolProcess {
@@ -115,6 +166,7 @@ class FlashRun(
     private val files: List<FlashFile>,
     private val workDir: File,
     private val launcher: ToolLauncher = ProcessToolLauncher,
+    private val outputCharset: Charset = esptoolOutputCharset(),
 ) {
     private val lock = Any()
     private var process: ToolProcess? = null
@@ -151,7 +203,7 @@ class FlashRun(
         progress(FlashProgress(FlashStep.Connecting))
         var last = FlashProgress(FlashStep.Connecting)
         try {
-            forEachLine(p.output) { line ->
+            forEachLine(p.output, outputCharset) { line ->
                 synchronized(lock) {
                     parser.feed(line)
                     if (parser.writingStarted) writing = true
@@ -165,7 +217,11 @@ class FlashRun(
         } catch (e: IOException) {
             // The output closed early (the process was stopped); the exit code says the rest.
         } finally {
-            runCatching { p.output.close() }
+            try {
+                p.output.close()
+            } catch (e: IOException) {
+                // Already closed.
+            }
         }
         val code = p.waitFor()
         return synchronized(lock) {
@@ -175,8 +231,8 @@ class FlashRun(
 }
 
 /** Calls [line] for each line of [input], split at '\n' or '\r' (progress lines start with '\r'), blank lines skipped. */
-private fun forEachLine(input: InputStream, line: (String) -> Unit) {
-    val reader = InputStreamReader(input, Charsets.UTF_8)
+private fun forEachLine(input: InputStream, charset: Charset, line: (String) -> Unit) {
+    val reader = InputStreamReader(input, charset)
     val sb = StringBuilder()
     val buf = CharArray(4096)
     while (true) {

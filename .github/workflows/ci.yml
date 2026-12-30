@@ -311,8 +311,21 @@ jobs:
           Expand-Archive -Path $zip -DestinationPath "$env:RUNNER_TEMP\wix"
           "WIX_PATH=$env:RUNNER_TEMP\wix" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      # esptool for "Update firmware...", with its source and notices, every file
+      # hash-checked: the same script as package-windows.ps1.
+      - name: Get esptool 5.3.0
+        shell: pwsh
+        run: |
+          ./packaging/windows/get-esptool.ps1 -ToolsDir "$env:RUNNER_TEMP\esptool-tools" -OutDir "$env:RUNNER_TEMP\esptool-bundle"
+          "HUB_ESPTOOL_DIR=$env:RUNNER_TEMP\esptool-bundle" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: Build the Windows installer
-        run: ./gradlew.bat --no-daemon "-Pcompose.desktop.application.downloadWix=false" :desktop:packageMsi
+        shell: pwsh
+        run: ./gradlew.bat --no-daemon "-Pcompose.desktop.application.downloadWix=false" "-Phub.esptoolDir=$env:HUB_ESPTOOL_DIR" :desktop:packageMsi
+
+      - name: Check the packaged esptool
+        shell: pwsh
+        run: ./packaging/windows/get-esptool.ps1 -VerifyDir "desktop\build\compose\binaries\main\app\CrossPDA Hub\app\resources\esptool"
 
       - uses: actions/upload-artifact@v6
         with:

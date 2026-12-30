@@ -15,7 +15,8 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 // hub-firmware-update task 3.1: port discovery, the esptool commands, and its
-// output (esptool v5.3.0's format, recorded by hand in test resources
+// output (the format of Espressif's esptool v5.3.0 Windows build, with
+// ASCII progress bars; recorded by hand in test resources
 // esptool/*.txt) turned into steps, percent and messages. Nothing here runs
 // esptool or opens a port.
 
@@ -132,14 +133,14 @@ class EsptoolRunnerTest {
 
     @Test
     fun withNoErrorLineTheDetailIsTheLastLines() {
-        val text = (1..30).joinToString("\n") { "line $it" } + "\n\rWriting at 0x00010000 [░░░░]   0.0% 0/10 bytes... \n"
+        val text = (1..30).joinToString("\n") { "line $it" } + "\n\rWriting at 0x00010000 [    ]   0.0% 0/10 bytes... \n"
         val failed = assertIs<FlashOutcome.Failed>(FlashRun(esptool, "COM5", update, dir, Replay(text.toByteArray(), 2)).run())
         assertEquals((11..30).joinToString("\n") { "line $it" }, failed.detail)
     }
 
     @Test
     fun aMissingToolIsReported() {
-        val outcome = FlashRun(esptool, "COM5", update, dir) { _, _ -> throw IOException("Cannot run program") }.run()
+        val outcome = FlashRun(esptool, "COM5", update, dir, { _, _ -> throw IOException("Cannot run program") }).run()
         val failed = assertIs<FlashOutcome.Failed>(outcome)
         assertEquals(FlashFailure.TOOL_MISSING, failed.failure)
         assertEquals(FLASH_TOOL_MISSING, failed.message)
@@ -216,6 +217,59 @@ class EsptoolRunnerTest {
         worker.join(10_000)
         assertEquals(FlashOutcome.Done, outcome)
         assertEquals(1L, launcher.destroyed.count)
+    }
+
+    @Test
+    fun theBundledEsptoolIsInTheResourcesFolder() {
+        val resources = File(dir, "resources")
+        assertEquals(null, bundledEsptool(resources.path))
+        assertEquals(null, bundledEsptool(null))
+        val exe = File(resources, "esptool/esptool.exe").apply { parentFile.mkdirs(); writeText("x") }
+        assertEquals(exe, bundledEsptool(resources.path))
+        File(resources, "esptool/esptool.exe").delete()
+        File(resources, "esptool/esptool.exe").mkdirs() // a folder is not the program
+        assertEquals(null, bundledEsptool(resources.path))
+    }
+
+    @Test
+    fun esptoolRunsWhereItsConfigPathCanBePrinted() {
+        val cp1252 = charset("windows-1252")
+        val own = File(dir, "app/resources/esptool").apply { mkdirs() }
+        File(own, "esptool.cfg").writeText("[esptool]\r\n")
+        val exe = File(own, "esptool.exe").apply { writeText("x") }
+        val programData = File(dir, "ProgramData")
+        assertEquals(own, esptoolWorkDir(exe, cp1252, programData.path))
+        assertFalse(programData.exists())
+
+        // A profile folder the code page can't encode: esptool would crash printing it.
+        val far = File(dir, "\u6d4b\u8bd5/esptool").apply { mkdirs() }
+        File(far, "esptool.cfg").writeText("[esptool]\n")
+        val farExe = File(far, "esptool.exe").apply { writeText("x") }
+        val fallback = File(programData, "CrossPDA Hub/esptool")
+        assertEquals(fallback, esptoolWorkDir(farExe, cp1252, programData.path))
+        assertEquals("[esptool]", File(fallback, "esptool.cfg").readText().trim())
+        // A config with settings in it is replaced; one already right is kept.
+        File(fallback, "esptool.cfg").writeText("[esptool]\nconnect_attempts = 1\n")
+        assertEquals(fallback, esptoolWorkDir(farExe, cp1252, programData.path))
+        assertEquals("[esptool]", File(fallback, "esptool.cfg").readText().trim())
+        assertEquals(null, esptoolWorkDir(farExe, cp1252, null))
+        // UTF-8 encodes anything.
+        assertEquals(far, esptoolWorkDir(farExe, Charsets.UTF_8, null))
+        // Its own folder needs its esptool.cfg.
+        File(own, "esptool.cfg").delete()
+        assertEquals(fallback, esptoolWorkDir(exe, cp1252, programData.path))
+    }
+
+    @Test
+    fun outputIsReadInTheWindowsCodePage() {
+        assertEquals(charset("windows-1252"), esptoolOutputCharset("Cp1252"))
+        assertEquals(Charsets.UTF_8, esptoolOutputCharset(null))
+        assertEquals(Charsets.UTF_8, esptoolOutputCharset("no-such-charset"))
+        // "…" as esptool.exe writes it in code page 1252.
+        val bytes = "esptool v5.3.0\n\nA fatal error occurred: Could not open COM5, the port is busy or doesn't exist.\n".toByteArray() +
+            byteArrayOf(0x28, 0x85.toByte(), 0x29, 0x0A)
+        val failed = assertIs<FlashOutcome.Failed>(FlashRun(esptool, "COM5", update, dir, Replay(bytes, 2), charset("windows-1252")).run())
+        assertTrue(failed.detail.endsWith("(\u2026)"), failed.detail)
     }
 
     @Test

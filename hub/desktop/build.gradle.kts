@@ -50,17 +50,33 @@ val hubSettings by tasks.registering(WriteProperties::class) {
 }
 tasks.processResources { from(hubSettings) }
 
-// JNA's Windows dispatch library, unpacked from its jar at build time into the app's resources
-// folder (windows-x64 is copied only into Windows packages), so it isn't unpacked to %TEMP% at
-// each start. useBundledJnaDispatch() points JNA at it; without it JNA unpacks its own copy.
-// The packages read it as $APPDIR/resources (compose.application.resources.dir).
-val jnaWindowsResources by tasks.registering(Sync::class) {
+// The Windows packages' own files, in the app's resources folder (windows-x64 is copied only into
+// Windows packages). The packages read it as $APPDIR/resources (compose.application.resources.dir).
+// - JNA's dispatch library, unpacked from its jar at build time, so it isn't unpacked to %TEMP% at
+//   each start. useBundledJnaDispatch() points JNA at it; without it JNA unpacks its own copy.
+// - esptool for "Update firmware..." (hub-firmware-update D1): the folder -Phub.esptoolDir names,
+//   which packaging/windows/get-esptool.ps1 fills (the checked esptool.exe, its licence, source and
+//   notices, esptool.cfg). A Windows MSI without it fails unless -Phub.noEsptool=true is given.
+val esptoolDir: String? = providers.gradleProperty("hub.esptoolDir").orNull
+if (esptoolDir != null && !File(esptoolDir, "esptool.exe").isFile) {
+    throw GradleException("hub.esptoolDir has no esptool.exe: $esptoolDir")
+}
+val noEsptool = providers.gradleProperty("hub.noEsptool").orNull == "true"
+tasks.matching { it.name.startsWith("package") && it.name.contains("Msi") }.configureEach {
+    doFirst {
+        if (esptoolDir == null && !noEsptool) {
+            throw GradleException("A Windows package needs esptool: give -Phub.esptoolDir=<folder> (packaging/windows/get-esptool.ps1 fills it), or -Phub.noEsptool=true to build one without it")
+        }
+    }
+}
+val windowsAppResources by tasks.registering(Sync::class) {
     val jar = configurations.runtimeClasspath.map { cp -> cp.filter { it.name.startsWith("jna-") && it.name.endsWith(".jar") } }
     from(jar.map { files -> files.map { zipTree(it) } }) {
         include("com/sun/jna/win32-x86-64/jnidispatch.dll")
         eachFile { path = "windows-x64/$name" }
         includeEmptyDirs = false
     }
+    esptoolDir?.let { dir -> from(dir) { into("windows-x64/esptool") } }
     into(layout.buildDirectory.dir("app-resources"))
 }
 
@@ -72,7 +88,7 @@ compose.desktop {
         jvmArgs += "-Djava.net.preferIPv4Stack=true"
         nativeDistributions {
             // Only Windows builds copy windows-x64; the folder is empty in the Linux package, as before.
-            appResourcesRootDir.set(jnaWindowsResources.map { layout.buildDirectory.dir("app-resources").get() })
+            appResourcesRootDir.set(windowsAppResources.map { layout.buildDirectory.dir("app-resources").get() })
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
             packageName = "CrossPDA Hub"
             packageVersion = providers.gradleProperty("hub.version").get()

@@ -35,12 +35,14 @@
 ### D1. Bundle esptool rather than write the flashing protocol
 
 The hub runs Espressif's standalone esptool (the Windows build from its
-GitHub releases, pinned to one version and its SHA-256 checked at packaging
-time), installed beside the hub. Writing the ROM loader protocol in Kotlin
+GitHub releases, pinned to v5.3.0 and its SHA-256 checked at packaging
+time), installed beside the hub in the app's `resources\esptool` folder. Writing the ROM loader protocol in Kotlin
 (SLIP framing, the stub loader, compressed writes, reset sequences) is a
 large, risky piece to own; esptool is what PlatformIO already uses for this
-device. Cost: 10-20 MB in Setup.exe, and esptool's GPL-2.0 licence, met by
-shipping its licence and a link to its source unchanged. The hub talks to it
+device. Cost: about 14 MB in Setup.exe, and esptool's GPL-2.0-or-later
+licence, met by shipping, beside the unchanged esptool.exe, its licence, its
+complete source (the PyPI sdist of the same version, plus the workflow that
+builds esptool.exe) and the notices of the libraries inside it. The hub talks to it
 only through its command line and parses its progress lines; a version
 change is caught by a packaging test.
 

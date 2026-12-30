@@ -3,9 +3,10 @@
   Builds the CrossPDA Hub Windows installers (MSI and Setup.exe) on this PC.
 
 .DESCRIPTION
-  Downloads a portable JDK 17 (Temurin), the WiX 3.14.1 tools and Inno Setup
-  6.7.4 into one folder, checks their SHA-256 before use, runs Gradle's
-  packageMsi, then wraps the MSI in "CrossPDA Hub Setup.exe"
+  Downloads a portable JDK 17 (Temurin), the WiX 3.14.1 tools, Inno Setup
+  6.7.4 and esptool 5.3.0 into one folder, checks their SHA-256 before use,
+  runs Gradle's packageMsi (with esptool in the app's resources), checks the
+  packaged esptool runs, then wraps the MSI in "CrossPDA Hub Setup.exe"
   (packaging\windows\setup.iss). Nothing is installed and no administrator
   rights are needed: delete the tools folder to remove everything (JDK, WiX,
   Inno Setup, Gradle cache, build copy).
@@ -120,6 +121,10 @@ if ($hubDir -like '\\wsl*') {
     $hubDir = Join-Path $copy 'hub'
 }
 
+# esptool, its source and notices, checked (packaging\windows\get-esptool.ps1).
+$esptoolBundle = Join-Path $ToolsDir 'esptool-bundle'
+& (Join-Path $hubDir 'packaging\windows\get-esptool.ps1') -ToolsDir $ToolsDir -OutDir $esptoolBundle
+
 $env:JAVA_HOME = $javaHome
 $env:Path = "$javaHome\bin;$env:Path"
 $env:GRADLE_USER_HOME = Join-Path $ToolsDir 'gradle-home'
@@ -128,7 +133,7 @@ $env:WIX_PATH = $wixDir
 
 Push-Location $hubDir
 try {
-    & .\gradlew.bat --no-daemon '-Pcompose.desktop.application.downloadWix=false' :desktop:packageMsi
+    & .\gradlew.bat --no-daemon '-Pcompose.desktop.application.downloadWix=false' "-Phub.esptoolDir=$esptoolBundle" :desktop:packageMsi
     if ($LASTEXITCODE -ne 0) { throw "Gradle failed ($LASTEXITCODE)" }
 } finally {
     Pop-Location
@@ -136,6 +141,11 @@ try {
 
 $msi = Get-ChildItem (Join-Path $hubDir 'desktop\build\compose\binaries\main\msi\*.msi') | Select-Object -First 1
 if (-not $msi) { throw 'Gradle finished but no MSI was found' }
+
+# The packaged esptool, where bundledEsptool() looks for it, must run as the hub runs it.
+$packagedEsptool = Join-Path $hubDir 'desktop\build\compose\binaries\main\app\CrossPDA Hub\app\resources\esptool'
+if (-not (Test-Path (Join-Path $packagedEsptool 'esptool.exe'))) { throw "No esptool.exe at $packagedEsptool" }
+& (Join-Path $hubDir 'packaging\windows\get-esptool.ps1') -VerifyDir $packagedEsptool
 
 # Setup.exe: the MSI plus the keep-or-remove-data choice for an installed copy.
 $version = (Select-String -Path (Join-Path $hubDir 'gradle.properties') -Pattern '^hub\.version=(.+)$').Matches[0].Groups[1].Value.Trim()
