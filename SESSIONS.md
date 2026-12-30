@@ -2,6 +2,17 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-30 (build cache clean-up)
+
+- WSL had grown to 208 GB; 150 GB was this repo's `.cache`, which SCons never
+  cleans. Deleted it (owner approved).
+- Added `scripts/prune_build_cache.py`, first in `[base] extra_scripts`: each build
+  deletes cache entries unused for 7 days. Kept the cache itself because it speeds
+  up rebuilds. Age, not a size limit, because SCons updates the time on each hit.
+- Checked: 4 Python tests, and a full x4pro build (4 min 8 s, empty cache) that
+  removed a planted 8-day-old entry and kept a new one. No firmware source changed.
+- Open: the four-review firmware handoff was not run for this build script.
+
 ## 2026-12-28 (two sessions: hub group 16; Projects plan and device store; tasks without notebooks)
 
 Two Claude sessions worked at once: one owned `hub/` and hub-desktop-redesign

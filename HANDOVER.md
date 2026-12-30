@@ -77,6 +77,13 @@ through the `[crosspda]` section of `platformio.ini`. To see it fail, run
 build and `-t upload` before `firmware.bin` is written, but an older
 `firmware.bin` from an earlier build stays in `.pio/build/x4pro/`.
 
+**Build cache:** `build_cache_dir = .cache` speeds up rebuilds, but SCons never
+cleans it (it reached 150 GB in three weeks). `scripts/prune_build_cache.py` runs
+at the start of every `pio run` and deletes entries no build has used for 7 days;
+SCons updates an entry's time on each hit, so entries still in use stay. Heavy work
+can still reach about 50 GB in a week. `.cache` is always safe to delete when no
+build is running. Test: `python3 test/test_prune_build_cache.py`.
+
 **PC tests** (GoogleTest; store tests in `test/pim_store/`):
 
 ```sh
