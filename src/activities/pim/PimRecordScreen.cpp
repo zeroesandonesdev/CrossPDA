@@ -117,13 +117,11 @@ void PimRecordScreen::confirmDelete() {
   char title[48];
   pim::ui::shortTitle(summary->title.empty() ? tr(STR_PIM_UNTITLED) : summary->title.c_str(), title, sizeof(title), 40);
   char message[320];
-  int n = snprintf(message, sizeof(message), tr(STR_PIM_DELETE_TRASH_FORMAT), title);
-  const pim::ui::DeleteEffect effect = pim::ui::deleteEffect(store, id);
-  if (effect.linked > 0 && n >= 0 && static_cast<size_t>(n) < sizeof(message)) {
-    snprintf(message + n, sizeof(message) - n, " ");
-    ++n;
-    snprintf(message + n, sizeof(message) - n, I18N.get(linkSentence(effect.role, effect.linked > 1)),
-             static_cast<unsigned>(effect.linked));
+  const int n = snprintf(message, sizeof(message), tr(STR_PIM_DELETE_TRASH_FORMAT), title);
+  char effect[200];
+  deleteEffectSentence(effect, sizeof(effect));
+  if (effect[0] != '\0' && n >= 0 && static_cast<size_t>(n) < sizeof(message)) {
+    snprintf(message + n, sizeof(message) - n, " %s", effect);
   }
   confirmAction(tr(STR_DELETE), message, tr(STR_DELETE), [this, id] {
     if (!PIM_SERVICE.store().trashItem(id)) {
@@ -132,6 +130,14 @@ void PimRecordScreen::confirmDelete() {
     }
     leaveDeleted();
   });
+}
+
+void PimRecordScreen::deleteEffectSentence(char* out, const size_t size) const {
+  out[0] = '\0';
+  const pim::ui::DeleteEffect effect = pim::ui::deleteEffect(PIM_SERVICE.store(), item);
+  if (effect.linked > 0) {
+    snprintf(out, size, I18N.get(linkSentence(effect.role, effect.linked > 1)), static_cast<unsigned>(effect.linked));
+  }
 }
 
 void PimRecordScreen::leaveDeleted() {

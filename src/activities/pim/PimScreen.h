@@ -154,10 +154,13 @@ class PimScreen : public Activity, protected UiAppHost {
                      const char* cancelLabel = nullptr);
   // New and Quick note: the note editor, then the note in `notebook`, opened
   // in its view. Nothing is created if the editor is cancelled or the title is empty.
-  // With `attachTo`, the note is attached to that item and opened in this
-  // screen's app, as linked items are (Link, New); without, made in Notes it
-  // takes the list's category.
-  void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{});
+  // With `attachTo`, the note joins that project (`link` JoinProject,
+  // pim-projects D11), otherwise is attached to that item, and is opened in
+  // this screen's app, as linked items are (Link, New); without, made in
+  // Notes it takes the list's category.
+  enum class NewLink : uint8_t { Attach, JoinProject };
+  void newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo = pim::RecordId{},
+               NewLink link = NewLink::Attach);
   // Search (design D34): the keyboard (with `again`, holding the last query),
   // then the results with `firstRole`'s group first (0: none), or with
   // `onlyFirst` only that group; with `again` they replace the current
@@ -173,11 +176,12 @@ class PimScreen : public Activity, protected UiAppHost {
   // The role whose group comes first when searching from `app`'s screens.
   static uint8_t searchRoleOf(pim::ui::AppSlot app);
   // New task: the keyboard, then the task in `notebook` (last subtask of
-  // `parent` if given, with its category; attached to `attachTo` if given),
+  // `parent` if given, with its category; with `attachTo`, joining that
+  // project or attached to that item, as `link` says),
   // opened in its view in this screen's app. A top-level task made in Tasks
   // takes the list's category.
   void newTask(const pim::RecordId& notebook, const pim::RecordId& parent = pim::RecordId{},
-               const pim::RecordId& attachTo = pim::RecordId{});
+               const pim::RecordId& attachTo = pim::RecordId{}, NewLink link = NewLink::Attach);
   // New contact (design D29): the first name, then the last name (either
   // may be empty, not both), in `notebook` (made in Contacts, with the list's
   // category); then `onCreated` with its id.
@@ -201,10 +205,10 @@ class PimScreen : public Activity, protected UiAppHost {
   void pickTime(const char* title, uint16_t current, std::function<void(uint16_t)> onTime, uint8_t step = 15);
   // Spec "New in the Calendar": types a title, then (if `start` is
   // negative) picks the start time, makes an appointment an hour long
-  // (ending by 23:59) on `date` in `notebook` (attached to `attachTo` if
-  // given) and opens its view.
+  // (ending by 23:59) on `date` in `notebook` (with `attachTo`, joining
+  // that project or attached to that item, as `link` says) and opens its view.
   void newAppointment(uint32_t date, const pim::RecordId& notebook, int start = -1,
-                      const pim::RecordId& attachTo = pim::RecordId{});
+                      const pim::RecordId& attachTo = pim::RecordId{}, NewLink link = NewLink::Attach);
   // The book read last whose file is still there, as Books' Continue
   // reading picks it: false if none. Used by the Open reader action.
   static bool bookBeingRead(std::string& path, std::string& title);

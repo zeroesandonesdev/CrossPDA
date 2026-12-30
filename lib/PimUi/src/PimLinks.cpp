@@ -48,20 +48,29 @@ PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id) {
 
 namespace {
 
-// The items `id` is already attached to, either way.
+// The items `id` is already attached to, either way, and the members that
+// link in to it when it is a project (pim-projects D11); sorted.
 PVector<RecordId> attachedTo(const PimStore& store, const RecordId& id) {
   PVector<RecordId> linked;
   for (const PimStore::LinkView& link : store.linksOf(id)) {
-    if (link.type == LinkType::Attached) linked.push_back(link.other);
+    const bool member = link.type == LinkType::InProject && !link.outgoing;
+    if (link.type == LinkType::Attached || member) linked.push_back(link.other);
   }
+  std::sort(linked.begin(), linked.end());
   return linked;
 }
 
-// Not trashed, not `id` itself, with a role, not a file (pim-projects D7)
-// and not already linked.
-bool canLink(const ItemSummary& summary, const RecordId& id, const PVector<RecordId>& linked) {
-  return !summary.is(ItemSummary::kTrashed) && summary.id != id && summary.roles != 0 && !summary.has(kRoleFile) &&
-         std::find(linked.begin(), linked.end(), summary.id) == linked.end();
+// Not trashed, not `id` itself, with a role, not a file (pim-projects D7),
+// not a project or file when `id` is a project, and not in the sorted `linked`.
+bool canLink(const ItemSummary& summary, const RecordId& id, const bool toProject, const PVector<RecordId>& linked) {
+  const uint8_t refused = toProject ? kNoNotebookRoles : static_cast<uint8_t>(kRoleFile);
+  return !summary.is(ItemSummary::kTrashed) && summary.id != id && summary.roles != 0 && !(summary.roles & refused) &&
+         !std::binary_search(linked.begin(), linked.end(), summary.id);
+}
+
+bool isProject(const PimStore& store, const RecordId& id) {
+  const ItemSummary* s = store.summary(id);
+  return s != nullptr && s->has(kRoleProject);
 }
 
 }  // namespace
@@ -69,11 +78,12 @@ bool canLink(const ItemSummary& summary, const RecordId& id, const PVector<Recor
 PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PString& query, const uint8_t roles,
                                   const size_t limit, const bool leaveOutLinked) {
   const PVector<RecordId> linked = leaveOutLinked ? attachedTo(store, id) : PVector<RecordId>();
+  const bool toProject = isProject(store, id);
   PVector<RecordId> items;
   for (const PimStore::SearchHit& hit : store.search(query)) {
     if (items.size() >= limit) break;
     const ItemSummary* summary = store.summary(hit.item);
-    if (summary && (roles == 0 || (summary->roles & roles)) && canLink(*summary, id, linked)) {
+    if (summary && (roles == 0 || (summary->roles & roles)) && canLink(*summary, id, toProject, linked)) {
       items.push_back(hit.item);
     }
   }
@@ -83,6 +93,7 @@ PVector<RecordId> linkableMatches(PimStore& store, const RecordId& id, const PSt
 PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, const uint8_t roles, const size_t limit,
                                 const bool leaveOutLinked) {
   const PVector<RecordId> linked = leaveOutLinked ? attachedTo(store, id) : PVector<RecordId>();
+  const bool toProject = isProject(store, id);
   // The newest `limit` kept in order as the items go by: one pass, no copy of the store.
   struct Candidate {
     RecordId id;
@@ -94,7 +105,7 @@ PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, const
     return a.changed != b.changed ? a.changed > b.changed : a.id < b.id;
   };
   store.forEachItem([&](const ItemSummary& summary) {
-    if (limit == 0 || !canLink(summary, id, linked)) return;
+    if (limit == 0 || !canLink(summary, id, toProject, linked)) return;
     if (roles != 0 && !(summary.roles & roles)) return;
     // A done task is left out, unless it is wanted for another role (a note that was a task).
     const uint8_t wanted = roles != 0 ? roles : 0xFF;

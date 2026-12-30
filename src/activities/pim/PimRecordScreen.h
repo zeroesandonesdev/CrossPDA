@@ -54,6 +54,9 @@ class PimRecordScreen : public PimScreen {
   // Delete: asks first, naming what happens to linked items and the 30 days
   // in Trash, then moves the item to Trash and goes Back.
   virtual void confirmDelete();
+  // The sentence after the Trash one in Delete's question (empty: none);
+  // by default, what happens to the linked items.
+  virtual void deleteEffectSentence(char* out, size_t size) const;
 
   // Linked items. loadLinked() reads them (loop task, takes RenderLock);
   // linkedHeight() and drawLinked() run on the render task. Call
@@ -70,6 +73,11 @@ class PimRecordScreen : public PimScreen {
   // (a note, task or event linked to this record) or Existing (the link
   // search). Loop task.
   void showLink();
+  // The link search screen (D36) for items with one of `roles` (0: any,
+  // with tabs) that can be linked; `onChosen` runs with the item tapped.
+  // `startRole`: with tabs, the tab shown first.
+  void chooseItem(const char* title, uint8_t roles, std::function<void(const pim::RecordId&)> onChosen,
+                  uint8_t startRole = 0);
   // Long presses reach the linked rows (Modify link); every other control
   // takes them as taps (PimScreen::loop()).
   // Not while a handle is dragged: a long press would end the contact unseen.
@@ -95,6 +103,11 @@ class PimRecordScreen : public PimScreen {
                        uint8_t headTaps, uint16_t* starts, uint16_t& pages);
   // Render task: "2/3" and the arrows at the bottom right (owner, 2026-12-10).
   void drawPageArrows(UiScreen& screen, freeink::ui::Rect content, uint16_t shown, uint16_t pages);
+  // Render task, for a view that pages itself in place of layoutPages():
+  // how many pages the page turns go through.
+  void setPageCount(uint16_t pages) { pageCount = std::max<uint16_t>(pages, 1); }
+  // Turns `delta` pages; false, and nothing changes, past the first or last. Loop task.
+  bool turnPage(int delta);
   // Render task: "Label:" in small text on the value's baseline, then the value.
   void drawLabelled(UiScreen& screen, freeink::ui::Rect row, const char* label, const char* value);
   // Render task: `text` wrapped to `width` in the small font into
@@ -121,7 +134,8 @@ class PimRecordScreen : public PimScreen {
   static constexpr size_t kMaxDetails = 24;
   // The view's own lines, then Move, Category (notes and contacts), Link, a
   // settings line for each other role the item has, Private and Copy (design
-  // D40). `view` is the view's role (one role). Loop task.
+  // D40). A project has no Move or Link (pim-projects D11). `view` is the
+  // view's role (one role). Loop task.
   void showDetails(uint8_t view, const DetailsEntry* own, size_t count);
   virtual void editPart(uint8_t /*part*/) {}
   // Appends `role`'s settings to `out` (room for 11); returns how many. A
@@ -205,6 +219,10 @@ class PimRecordScreen : public PimScreen {
   void editTaskPart(TaskPart part);
   void editEventPart(EventPart part);
   void editCategory();
+  // A date's quick choices (design D40): Today, Tomorrow, Week today, Other
+  // date... (the date picker at `shown`) and, with `noneLabel`, that choice
+  // giving 0. `onDate` isn't called while today is unknown. Loop task.
+  void pickQuickDate(const char* title, uint32_t shown, const char* noneLabel, std::function<void(uint32_t)> onDate);
 
   const pim::RecordId item;
   pim::RecordId notebook;  // loop task: where New puts a new item
@@ -274,7 +292,6 @@ class PimRecordScreen : public PimScreen {
   void newNotebookForItem();
   void moveToNotebook(const pim::RecordId& to);
   void editDueDate();
-  void pickDueDate(uint32_t shown);
   void typeCategory();
   void chooseCategory();
   // The category for the item and, for a task, its subtasks; empty removes it.
@@ -326,19 +343,13 @@ class PimRecordScreen : public PimScreen {
   void replaceLink(const pim::RecordId& old, const pim::RecordId& chosen);
   // Links `chosen` to this record and shows it.
   void linkHere(const pim::RecordId& chosen);
-  // The link search screen (D36) for items with one of `roles` (0: any,
-  // with tabs) that can be linked; `onChosen` runs with the item tapped.
-  // `startRole`: with tabs, the tab shown first.
-  void chooseItem(const char* title, uint8_t roles, std::function<void(const pim::RecordId&)> onChosen,
-                  uint8_t startRole = 0);
   static void onLinkedEvent(const freeink::ui::ActionEvent& event, void* user);
   // The ticked days, re-shown after each tick until Done.
   // `focus`: the line focused first (the day just ticked, when shown again).
   void pickWeekdays(uint8_t weekdays, std::function<void(uint8_t)> onDone, int focus = 0);
   static constexpr freeink::ui::ActionId kPageAction = kFirstScreenAction + 14;
-  bool turnPage(int delta);
   static void onPageEvent(const freeink::ui::ActionEvent& event, void* user);
-  // Written by the render task: how many pages the last drawing had.
+  // Written by the render task (layoutPages(), setPageCount()): how many pages the last drawing had.
   std::atomic<uint16_t> pageCount{1};
 
   pim::PVector<LinkedRow> linked;  // read by the render task under RenderLock

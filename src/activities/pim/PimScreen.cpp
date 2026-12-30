@@ -72,6 +72,12 @@ void ruleAbove(fui::DrawTarget& target, const fui::Rect& rect) {
   target.fill(fui::Rect{rect.x, rect.y, rect.width, kRuleWidth}, fui::Paint::solid(fui::Color::Black));
 }
 
+// A new item made from `to`'s view: it joins the project `to`
+// (pim-projects D11) or is attached to `to`.
+bool linkNewItem(pim::PimStore& store, const pim::RecordId& to, const pim::RecordId& made, const bool join) {
+  return join ? store.addToProject(made, to) : store.attach(to, made);
+}
+
 // Without a trusted clock the completion time is left out, not saved as 0.
 void markDone(pim::Item& item, const bool done) {
   const int64_t now = PIM_SERVICE.nowMs();
@@ -347,7 +353,7 @@ void PimScreen::ensurePopup() {
   popup->limitTo(toRect(frame.content));
 }
 
-void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo) {
+void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& attachTo, const NewLink link) {
   if (!PIM_SERVICE.isOpen()) return;
   // The note screen: Title and Body together, the caret in the title (design D42).
   auto editor = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_NOTE), "",
@@ -360,7 +366,7 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
   editor->editsItem(pim::RecordId{}, false);
   app.clearTapFlash();
   const AppSlot slot = pim::isZeroId(attachTo) ? AppSlot::Notes : appSlot();
-  startActivityForResult(std::move(editor), [this, notebook, attachTo, slot](const ActivityResult& result) {
+  startActivityForResult(std::move(editor), [this, notebook, attachTo, slot, link](const ActivityResult& result) {
     if (result.isCancelled) return;
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     pim::Item note;
@@ -373,7 +379,9 @@ void PimScreen::newNote(const pim::RecordId& notebook, const pim::RecordId& atta
       return;
     }
     // If the item went meanwhile, the note is kept on its own.
-    if (!pim::isZeroId(attachTo) && !store.attach(attachTo, note.id)) LOG_ERR("PIM", "Note not attached");
+    if (!pim::isZeroId(attachTo) && !linkNewItem(store, attachTo, note.id, link == NewLink::JoinProject)) {
+      LOG_ERR("PIM", "Note not attached");
+    }
     if (pim::isZeroId(attachTo) && appSlot() == AppSlot::Notes) takeFilterCategory(note.id);
     PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenNoteView, slot, note.id);
   });
@@ -426,7 +434,8 @@ void PimScreen::startSearch(const uint8_t firstRole, const bool again, const boo
                 });
 }
 
-void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& parent, const pim::RecordId& attachTo) {
+void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& parent, const pim::RecordId& attachTo,
+                        const NewLink link) {
   if (!PIM_SERVICE.isOpen()) return;
   const bool subtask = !pim::isZeroId(parent);
   auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput,
@@ -441,7 +450,7 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
   keyboard->editsItem(pim::RecordId{}, parentSummary != nullptr && PIM_SERVICE.store().privateItem(*parentSummary));
   app.clearTapFlash();
   startActivityForResult(
-      std::move(keyboard), [this, notebook, parent, subtask, attachTo](const ActivityResult& result) {
+      std::move(keyboard), [this, notebook, parent, subtask, attachTo, link](const ActivityResult& result) {
         if (result.isCancelled) return;
         const std::string& text = std::get<KeyboardResult>(result.data).text;
         pim::Item task;
@@ -469,7 +478,9 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
         } else if (pim::isZeroId(attachTo) && appSlot() == AppSlot::Tasks) {
           takeFilterCategory(task.id);
         }
-        if (!pim::isZeroId(attachTo) && !store.attach(attachTo, task.id)) LOG_ERR("PIM", "Task not attached");
+        if (!pim::isZeroId(attachTo) && !linkNewItem(store, attachTo, task.id, link == NewLink::JoinProject)) {
+          LOG_ERR("PIM", "Task not attached");
+        }
         PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenTaskView, appSlot(), task.id);
       });
 }
@@ -591,7 +602,7 @@ void PimScreen::pickTime(const char* title, const uint16_t current, std::functio
 }
 
 void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& notebook, const int start,
-                               const pim::RecordId& attachTo) {
+                               const pim::RecordId& attachTo, const NewLink link) {
   if (!PIM_SERVICE.isOpen() || date == 0) return;
   auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_APPOINTMENT), "",
                                                        PimEditorActivity::Mode::Title, pim::ui::kTitleEditMax);
@@ -601,12 +612,13 @@ void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& noteboo
   }
   keyboard->editsItem(pim::RecordId{}, false);
   app.clearTapFlash();
-  startActivityForResult(std::move(keyboard), [this, date, notebook, start, attachTo](const ActivityResult& result) {
+  startActivityForResult(std::move(keyboard), [this, date, notebook, start, attachTo,
+                                               link](const ActivityResult& result) {
     if (result.isCancelled) return;
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     pim::PString title;
     if (!pim::ui::titleFromTyping(text.c_str(), text.size(), title)) return;  // nothing typed
-    const auto create = [this, date, notebook, title, attachTo](const uint16_t at) {
+    const auto create = [this, date, notebook, title, attachTo, link](const uint16_t at) {
       if (!PIM_SERVICE.isOpen()) return;
       pim::Item event;
       event.title = title;
@@ -617,7 +629,9 @@ void PimScreen::newAppointment(const uint32_t date, const pim::RecordId& noteboo
         LOG_ERR("PIM", "Event not created: %u", static_cast<unsigned>(store.lastError()));
         return;
       }
-      if (!pim::isZeroId(attachTo) && !store.attach(attachTo, event.id)) LOG_ERR("PIM", "Event not attached");
+      if (!pim::isZeroId(attachTo) && !linkNewItem(store, attachTo, event.id, link == NewLink::JoinProject)) {
+        LOG_ERR("PIM", "Event not attached");
+      }
       PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenEventView, AppSlot::Calendar, event.id,
                               date);
     };

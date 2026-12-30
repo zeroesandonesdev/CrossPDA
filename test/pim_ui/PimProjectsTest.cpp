@@ -566,3 +566,124 @@ TEST(PimProjects, SearchLeavesOutTrashedAndHiddenProjects) {
   s.store.setPrivateShown(true);
   EXPECT_EQ(ids().size(), 2u);
 }
+
+namespace {
+
+// Page starts as "group:row", "-" for a page with no rows.
+std::vector<std::string> pagesOf(const size_t (&counts)[kProjectGroupCount], const OverviewSizes& sizes) {
+  PVector<OverviewPage> pages;
+  pages.push_back(OverviewPage{1, 1});  // cleared first
+  overviewPages(counts, sizes, pages);
+  std::vector<std::string> out;
+  for (const OverviewPage& p : pages) {
+    out.push_back(p.group == kProjectGroupCount ? "-" : std::to_string(p.group) + ":" + std::to_string(p.row));
+  }
+  return out;
+}
+
+// Headings and rows 44 px; page 1 has 4 lines under the summary, later pages 6.
+constexpr OverviewSizes kSizes{176, 264, 44, 44};
+
+}  // namespace
+
+// Design D11: an empty project is one page, the summary alone.
+TEST(PimProjects, OverviewOfAnEmptyProject) {
+  const size_t counts[kProjectGroupCount] = {0, 0, 0, 0};
+  EXPECT_EQ(pagesOf(counts, kSizes), (Titles{"-"}));
+}
+
+TEST(PimProjects, OverviewOnOnePage) {
+  const size_t counts[kProjectGroupCount] = {1, 0, 1, 0};  // empty groups get no heading
+  EXPECT_EQ(pagesOf(counts, kSizes), (Titles{"0:0"}));
+}
+
+// A section that runs on starts the next page with its "(continued)" heading.
+TEST(PimProjects, OverviewContinuesASection) {
+  const size_t counts[kProjectGroupCount] = {9, 0, 0, 0};
+  // Page 1: heading + rows 0-2; page 2: heading + rows 3-7; page 3: heading + row 8.
+  EXPECT_EQ(pagesOf(counts, kSizes), (Titles{"0:0", "0:3", "0:8"}));
+}
+
+// A heading that would be last on a page moves on with its first row.
+TEST(PimProjects, OverviewNeverEndsAPageWithAHeading) {
+  const size_t counts[kProjectGroupCount] = {2, 3, 0, 0};
+  // Page 1: tasks heading, 2 rows, then room for one line: the events heading
+  // would be alone, so events start page 2.
+  EXPECT_EQ(pagesOf(counts, kSizes), (Titles{"0:0", "1:0"}));
+  const size_t fits[kProjectGroupCount] = {1, 3, 0, 0};
+  // Page 1: tasks heading, 1 row, events heading, 1 row; page 2 continues events.
+  EXPECT_EQ(pagesOf(fits, kSizes), (Titles{"0:0", "1:1"}));
+}
+
+// A summary with no room for a heading and a row under it is page 1 alone.
+TEST(PimProjects, OverviewSummaryAloneOnPageOne) {
+  const size_t counts[kProjectGroupCount] = {0, 0, 2, 1};
+  const OverviewSizes sizes{60, 264, 44, 44};
+  EXPECT_EQ(pagesOf(counts, sizes), (Titles{"-", "2:0"}));
+}
+
+// Pages too small for a heading and a row still take one row each.
+TEST(PimProjects, OverviewTinyPagesStillMoveOn) {
+  const size_t counts[kProjectGroupCount] = {3, 0, 0, 1};
+  const OverviewSizes sizes{0, 50, 44, 44};
+  EXPECT_EQ(pagesOf(counts, sizes), (Titles{"-", "0:0", "0:1", "0:2", "3:0"}));
+}
+
+// Design D11: Delete names every member kept, done tasks too.
+TEST(PimProjects, MemberCountsForDelete) {
+  ProjectCase c;
+  c.task("Order tiles", 0);
+  c.task("Pick grout", 0, 2, true);
+  c.event("Site meeting", 20270104);
+  Item both = store_test::withRoles("Plumber visit", kRoleTask | kRoleEvent);
+  both.startDate = 20270105;
+  both.allDay = true;
+  c.add(both);
+  const RecordId gone = c.add(store_test::withRoles("Old note", kRoleNote));
+  ASSERT_TRUE(c.s.store.trashItem(gone));
+  c.add(store_test::withRoles("Dan Hughes", kRoleContact));
+  c.add(store_test::withRoles("Not a member", kRoleNote), false);
+  Item secret = store_test::withRoles("Budget", kRoleNote);
+  secret.isPrivate = true;
+  c.add(secret);
+  c.s.store.setPrivateShown(false);
+  size_t counts[kProjectGroupCount] = {9, 9, 9, 9};
+  projectMemberCounts(c.s.store, c.project, counts);
+  EXPECT_EQ(counts[0], 3u);
+  EXPECT_EQ(counts[1], 2u);
+  EXPECT_EQ(counts[2], 0u);  // the private note is hidden, the trashed one gone
+  EXPECT_EQ(counts[3], 1u);
+  c.s.store.setPrivateShown(true);
+  projectMemberCounts(c.s.store, c.project, counts);
+  EXPECT_EQ(counts[2], 1u);
+}
+
+// Headings and rows each take a tap area: a page holds no more than the budget.
+TEST(PimProjects, OverviewKeepsToTheTapBudget) {
+  const size_t counts[kProjectGroupCount] = {6, 0, 0, 0};
+  OverviewSizes sizes{1000, 1000, 44, 44};
+  sizes.maxTaps = 4;
+  sizes.firstTaps = 1;
+  // Page 1: 3 taps, heading + 2 rows; then heading + 3 rows a page.
+  EXPECT_EQ(pagesOf(counts, sizes), (Titles{"0:0", "0:2", "0:5"}));
+  sizes.firstTaps = 3;  // one tap left: page 1 can't take a heading and a row
+  EXPECT_EQ(pagesOf(counts, sizes), (Titles{"-", "0:0", "0:3"}));
+}
+
+// New, Existing item... (design D11): members already in the project are left out.
+TEST(PimProjects, LinkSearchLeavesOutMembers) {
+  ProjectCase c;
+  const RecordId member = c.task("Order tiles", 0);
+  const RecordId other = c.add(store_test::withRoles("Buy grout", kRoleTask), false);
+  const PVector<RecordId> items = linkableItems(c.s.store, c.project, kRoleTask, 20);
+  EXPECT_FALSE(store_test::contains(items, member));
+  EXPECT_TRUE(store_test::contains(items, other));
+  const PVector<RecordId> matches = linkableMatches(c.s.store, c.project, PString("grout"), kRoleTask, 20);
+  EXPECT_TRUE(store_test::contains(matches, other));
+  EXPECT_FALSE(store_test::contains(linkableMatches(c.s.store, c.project, PString("tiles"), kRoleTask, 20), member));
+  // No projects or files join a project; another item still links to a member.
+  Item other_project = store_test::withRoles("Kitchen", kRoleProject | kRoleNote);
+  ASSERT_TRUE(c.s.store.createItem(other_project));
+  EXPECT_FALSE(store_test::contains(linkableItems(c.s.store, c.project, kRoleNote, 20), other_project.id));
+  EXPECT_TRUE(store_test::contains(linkableItems(c.s.store, other, kRoleTask, 20), member));
+}

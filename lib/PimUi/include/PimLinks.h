@@ -21,10 +21,11 @@ struct LinkedItem {
 PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id);
 
 // Items that can be linked to `id`: with one of `roles` (0: any role), not
-// trashed, not `id` itself and not already linked to it, most recently changed
-// first, at most `limit`. A done task is left out unless another of its roles
-// is wanted. With `leaveOutLinked` false only `id` itself is left out (Share,
-// Add to).
+// trashed, not a file, not `id` itself and not already linked to it; for a
+// project `id`, not a project or already a member either. Most recently
+// changed first, at most `limit`. A done
+// task is left out unless another of its roles is wanted. With
+// `leaveOutLinked` false only `id` itself is left out (Share, Add to).
 PVector<RecordId> linkableItems(const PimStore& store, const RecordId& id, uint8_t roles, size_t limit,
                                 bool leaveOutLinked = true);
 

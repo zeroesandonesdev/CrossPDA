@@ -51,7 +51,50 @@ void eventRow(const PimStore& store, const EventTimes& times, const uint32_t tod
   row.time = search.shown.startTime;
 }
 
+// The D9 order of each group; one type, so the four sorts share one std::sort.
+struct RowLess {
+  const PimStore& store;
+  ProjectGroup group;
+
+  bool operator()(const ProjectRow& a, const ProjectRow& b) const {
+    const ItemSummary& x = *store.summary(a.id);
+    const ItemSummary& y = *store.summary(b.id);
+    switch (group) {
+      case ProjectGroup::OpenTasks:
+        if ((a.date == 0) != (b.date == 0)) return a.date != 0;  // no date last
+        if (a.date != b.date) return a.date < b.date;
+        if (x.priority != y.priority) return x.priority < y.priority;
+        break;
+      case ProjectGroup::Events:
+        if (a.earlier != b.earlier) return !a.earlier;
+        if ((a.date == 0) != (b.date == 0)) return a.date != 0;  // upcoming with no date last
+        if (a.date != b.date) return a.earlier ? a.date > b.date : a.date < b.date;
+        if (a.time != b.time) return a.earlier ? a.time > b.time : a.time < b.time;
+        break;
+      case ProjectGroup::Notes:
+        return x.changed != y.changed ? x.changed > y.changed : a.id < b.id;
+      case ProjectGroup::Contacts:
+        if (contactBefore(x, y)) return true;
+        if (contactBefore(y, x)) return false;
+        return a.id < b.id;
+    }
+    if (x.title != y.title) return x.title < y.title;
+    return a.id < b.id;
+  }
+};
+
 }  // namespace
+
+PVector<RecordId> projectMembers(const PimStore& store, const RecordId& project) {
+  PVector<RecordId> members = store.membersOf(project);
+  members.erase(std::remove_if(members.begin(), members.end(),
+                               [&store](const RecordId& id) {
+                                 const ItemSummary* s = store.summary(id);
+                                 return s == nullptr || !store.listed(*s);
+                               }),
+                members.end());
+  return members;
+}
 
 void projectGroups(const PimStore& store, const EventTimes& times, const RecordId& project, const uint32_t today,
                    ProjectGroups& out) {
@@ -60,9 +103,8 @@ void projectGroups(const PimStore& store, const EventTimes& times, const RecordI
   auto& events = out.rows[static_cast<size_t>(ProjectGroup::Events)];
   auto& notes = out.rows[static_cast<size_t>(ProjectGroup::Notes)];
   auto& contacts = out.rows[static_cast<size_t>(ProjectGroup::Contacts)];
-  for (const RecordId& id : store.membersOf(project)) {
+  for (const RecordId& id : projectMembers(store, project)) {
     const ItemSummary* s = store.summary(id);
-    if (s == nullptr || !store.listed(*s)) continue;
     ProjectRow row;
     row.id = id;
     row.repeating = store.hasRepeat(id);
@@ -89,38 +131,9 @@ void projectGroups(const PimStore& store, const EventTimes& times, const RecordI
     if (s->has(kRoleContact)) contacts.push_back(row);
   }
 
-  const auto summaryOf = [&store](const ProjectRow& row) { return store.summary(row.id); };
-  std::sort(tasks.begin(), tasks.end(), [&](const ProjectRow& a, const ProjectRow& b) {
-    if ((a.date == 0) != (b.date == 0)) return a.date != 0;  // no date last
-    if (a.date != b.date) return a.date < b.date;
-    const ItemSummary* x = summaryOf(a);
-    const ItemSummary* y = summaryOf(b);
-    if (x->priority != y->priority) return x->priority < y->priority;
-    if (x->title != y->title) return x->title < y->title;
-    return a.id < b.id;
-  });
-  std::sort(events.begin(), events.end(), [&](const ProjectRow& a, const ProjectRow& b) {
-    if (a.earlier != b.earlier) return !a.earlier;
-    if ((a.date == 0) != (b.date == 0)) return a.date != 0;  // upcoming with no date last
-    if (a.date != b.date) return a.earlier ? a.date > b.date : a.date < b.date;
-    if (a.time != b.time) return a.earlier ? a.time > b.time : a.time < b.time;
-    const ItemSummary* x = summaryOf(a);
-    const ItemSummary* y = summaryOf(b);
-    if (x->title != y->title) return x->title < y->title;
-    return a.id < b.id;
-  });
-  std::sort(notes.begin(), notes.end(), [&](const ProjectRow& a, const ProjectRow& b) {
-    const int64_t x = summaryOf(a)->changed;
-    const int64_t y = summaryOf(b)->changed;
-    return x != y ? x > y : a.id < b.id;
-  });
-  std::sort(contacts.begin(), contacts.end(), [&](const ProjectRow& a, const ProjectRow& b) {
-    const ItemSummary& x = *summaryOf(a);
-    const ItemSummary& y = *summaryOf(b);
-    if (contactBefore(x, y)) return true;
-    if (contactBefore(y, x)) return false;
-    return a.id < b.id;
-  });
+  for (size_t g = 0; g < kProjectGroupCount; ++g) {
+    std::sort(out.rows[g].begin(), out.rows[g].end(), RowLess{store, static_cast<ProjectGroup>(g)});
+  }
 }
 
 PVector<RecordId> projectList(const PimStore& store, const ProjectShow show) {
@@ -171,6 +184,73 @@ size_t projectRowText(const ItemSummary& project, const ProjectRowLabels& labels
   const auto status = static_cast<size_t>(projectStatusOf(project)) - 1;
   const int n = snprintf(out, size, labels.format, labels.status[status], target);
   return n < 0 ? 0 : std::min<size_t>(static_cast<size_t>(n), size - 1);
+}
+
+namespace {
+
+// The first group from `from` on with rows, or kProjectGroupCount.
+uint8_t groupWithRows(const size_t (&counts)[kProjectGroupCount], size_t from) {
+  for (; from < kProjectGroupCount; ++from) {
+    if (counts[from] > 0) return static_cast<uint8_t>(from);
+  }
+  return kProjectGroupCount;
+}
+
+}  // namespace
+
+void overviewPages(const size_t (&counts)[kProjectGroupCount], const OverviewSizes& sizes, PVector<OverviewPage>& out) {
+  out.clear();
+  const int need = sizes.headingHeight + sizes.rowHeight;  // a heading and its first row
+  // A line fits in the height and the taps left; a heading is a tap too.
+  const auto fits = [](const int room, const int taps, const int height, const int tapsNeeded) {
+    return room >= height && taps >= tapsNeeded;
+  };
+  uint8_t group = groupWithRows(counts, 0);
+  int room = sizes.firstHeight;
+  int taps = sizes.maxTaps - sizes.firstTaps;
+  bool open = group != kProjectGroupCount && fits(room, taps, need, 2);  // a page taking rows
+  out.push_back(open ? OverviewPage{group, 0} : OverviewPage{});
+  room -= sizes.headingHeight;
+  --taps;
+  size_t row = 0;
+  while (group != kProjectGroupCount) {
+    const size_t rows = std::min<size_t>(counts[group], UINT16_MAX);
+    if (!open) {  // a new page: the heading (maybe "(continued)") and at least one row
+      out.push_back(OverviewPage{group, static_cast<uint16_t>(row)});
+      room = sizes.height - need;
+      taps = sizes.maxTaps - 2;
+      ++row;
+      open = true;
+    }
+    while (row < rows && fits(room, taps, sizes.rowHeight, 1)) {
+      room -= sizes.rowHeight;
+      --taps;
+      ++row;
+    }
+    if (row < rows) {
+      open = false;
+      continue;
+    }
+    group = groupWithRows(counts, group + 1);
+    row = 0;
+    if (fits(room, taps, need, 2)) {
+      room -= sizes.headingHeight;
+      --taps;
+    } else {
+      open = false;
+    }
+  }
+}
+
+void projectMemberCounts(const PimStore& store, const RecordId& project, size_t (&counts)[kProjectGroupCount]) {
+  static constexpr uint8_t kRoles[kProjectGroupCount] = {kRoleTask, kRoleEvent, kRoleNote, kRoleContact};
+  for (size_t& count : counts) count = 0;
+  for (const RecordId& id : projectMembers(store, project)) {
+    const ItemSummary* member = store.summary(id);
+    for (size_t g = 0; g < kProjectGroupCount; ++g) {
+      if (member->roles & kRoles[g]) ++counts[g];
+    }
+  }
 }
 
 }  // namespace pim::ui

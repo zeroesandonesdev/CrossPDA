@@ -42,7 +42,11 @@ struct ProjectGroups {
   size_t count(ProjectGroup group) const { return of(group).size(); }
 };
 
-// Fills `out` (cleared first). Open tasks use taskOpen() (PimList.h), and are
+// The project's members the screens show: explicit members only, not
+// trashed, and private ones only while private items are shown. In no order.
+PVector<RecordId> projectMembers(const PimStore& store, const RecordId& project);
+
+// Fills `out` (cleared first) from projectMembers(). Open tasks use taskOpen() (PimList.h), and are
 // ordered by due date (none last), then priority, then title. Events: those
 // with an occurrence still going on `today` or later (a changed occurrence
 // counts for its series) by that date and time; then Earlier ones, newest
@@ -52,6 +56,35 @@ struct ProjectGroups {
 // event is upcoming with no date.
 void projectGroups(const PimStore& store, const EventTimes& times, const RecordId& project, uint32_t today,
                    ProjectGroups& out);
+
+// The Overview's pages (design D11). After the summary, each group with
+// members is a heading, then its rows; empty groups have no heading. Every
+// page with rows starts with a heading: the group's own when the page starts
+// at its first row, else its "(continued)" heading. A heading is never last
+// on a page: it moves to the next page with its first row. Each page after
+// the first holds at least one row, however small the sizes.
+struct OverviewPage {
+  uint8_t group = kProjectGroupCount;  // the page's first group; kProjectGroupCount: no rows on it
+  uint16_t row = 0;                    // its first row there; above 0, the heading is "(continued)"
+};
+struct OverviewSizes {
+  int16_t firstHeight = 0;  // page 1, below the summary
+  int16_t height = 0;       // later pages
+  int16_t headingHeight = 0;
+  int16_t rowHeight = 0;
+  uint8_t maxTaps = 255;  // tap areas a page's headings and rows may use
+  uint8_t firstTaps = 0;  // of those, used on page 1 above the sections
+};
+// Fills `out` (cleared first, at least one page) for groups of `counts`
+// rows; headings and rows take one tap area each. Page 1 has no rows (the
+// summary alone, or the empty project) when no group has members or a
+// heading and a row don't fit under the summary.
+void overviewPages(const size_t (&counts)[kProjectGroupCount], const OverviewSizes& sizes, PVector<OverviewPage>& out);
+
+// The members Delete names as kept (design D11): tasks (done ones too),
+// events, notes and contacts, in ProjectGroup order; an item with two roles
+// counts in both. Counts projectMembers().
+void projectMemberCounts(const PimStore& store, const RecordId& project, size_t (&counts)[kProjectGroupCount]);
 
 // The Projects list's Show... choices (design D11): Open is Not started
 // and In progress.

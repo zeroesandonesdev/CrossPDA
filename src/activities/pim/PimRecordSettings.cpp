@@ -64,9 +64,11 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   // Design D40, owner 2026-12-15: Move in every app, a Category line for
   // notes and contacts (tasks and events have theirs among their own lines);
   // "Also a" is gone.
-  add(tr(STR_PIM_MOVE), kMovePart);
-  if (view == pim::kRoleNote || view == pim::kRoleContact) add(tr(STR_PIM_CATEGORY), kCategoryPart);
-  add(tr(STR_PIM_LINK), kLinkPart);
+  // A project is in no notebook and has members, not links (pim-projects D11).
+  const bool project = view == pim::kRoleProject;
+  if (!project) add(tr(STR_PIM_MOVE), kMovePart);
+  if (view == pim::kRoleNote || view == pim::kRoleContact || project) add(tr(STR_PIM_CATEGORY), kCategoryPart);
+  if (!project) add(tr(STR_PIM_LINK), kLinkPart);
   // A line for each other role with settings (owner 2026-12-10), for items
   // made with several roles before D40 or by sync; a note has none.
   if (view != pim::kRoleTask && (self->roles & pim::kRoleTask)) add(tr(STR_PIM_TASK_SETTINGS), kTaskSettings);
@@ -360,21 +362,7 @@ void PimRecordScreen::editDueDate() {
     if (next != 0) shown = next;
   }
   if (shown == 0) shown = now;
-  // The owner's list (design D40): Week today is the same weekday next week;
-  // Other date... opens the date picker.
-  const char* options[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TOMORROW), tr(STR_PIM_WEEK_TODAY), tr(STR_PIM_OTHER_DATE),
-                           tr(STR_PIM_NO_DUE_DATE)};
-  showOptions(tr(STR_PIM_DUE_DATE), options, canClear ? 5 : 4, 0, [this, shown](const int choice) {
-    if (choice == 3) {
-      pickDueDate(shown);
-      return;
-    }
-    static constexpr pim::ui::QuickDue kQuick[] = {pim::ui::QuickDue::Today, pim::ui::QuickDue::Tomorrow,
-                                                   pim::ui::QuickDue::InAWeek, pim::ui::QuickDue::None,
-                                                   pim::ui::QuickDue::None};
-    if (choice < 0 || choice > 4) return;
-    const uint32_t date = pim::ui::quickDueDate(kQuick[choice], today());
-    if (choice != 4 && date == 0) return;  // today is unknown
+  pickQuickDate(tr(STR_PIM_DUE_DATE), shown, canClear ? tr(STR_PIM_NO_DUE_DATE) : nullptr, [this](const uint32_t date) {
     saveItem([date](pim::Item& record) {
       if (date == 0) {
         if (!record.repeatRule.empty()) return false;
@@ -388,14 +376,26 @@ void PimRecordScreen::editDueDate() {
   });
 }
 
-void PimRecordScreen::pickDueDate(const uint32_t shown) {
-  pickDate(tr(STR_PIM_DUE_DATE), shown, [this](const uint32_t date) {
-    saveItem([date](pim::Item& record) {
-      record.dueDate = date;
-      pim::ui::restartRepeat(record, today());
-      return true;
-    });
-  });
+// The owner's list (design D40): Week today is the same weekday next week;
+// Other date... opens the date picker.
+void PimRecordScreen::pickQuickDate(const char* title, const uint32_t shown, const char* noneLabel,
+                                    std::function<void(uint32_t)> onDate) {
+  const char* options[] = {tr(STR_PIM_TODAY), tr(STR_PIM_TOMORROW), tr(STR_PIM_WEEK_TODAY), tr(STR_PIM_OTHER_DATE),
+                           noneLabel};
+  showOptions(title, options, noneLabel != nullptr ? 5 : 4, 0,
+              [this, title, shown, onDate = std::move(onDate)](const int choice) {
+                if (choice == 3) {
+                  pickDate(title, shown, onDate);
+                  return;
+                }
+                static constexpr pim::ui::QuickDue kQuick[] = {pim::ui::QuickDue::Today, pim::ui::QuickDue::Tomorrow,
+                                                               pim::ui::QuickDue::InAWeek, pim::ui::QuickDue::None,
+                                                               pim::ui::QuickDue::None};
+                if (choice < 0 || choice > 4) return;
+                const uint32_t date = pim::ui::quickDueDate(kQuick[choice], today());
+                if (choice != 4 && date == 0) return;  // today is unknown
+                onDate(date);
+              });
 }
 
 // Spec "Categories in every app" (owner review 2026-12-14): New category,

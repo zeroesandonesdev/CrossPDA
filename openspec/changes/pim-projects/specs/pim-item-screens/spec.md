@@ -45,7 +45,7 @@ New in the Projects list SHALL ask for the project's title and then open the new
 - **THEN** the Project view of "Garden shed" opens and it is listed under Open
 
 ### Requirement: Project view tabs
-The Project view SHALL show the project's name in the title row and, under it, the tabs Overview, Tasks, Events, Notes and Contacts. Each tab other than Overview SHALL list that group's members with the rows of the matching app, paged with the Left and Right buttons. It SHALL use the record action bar (Back, New, Delete, Details).
+The Project view SHALL be laid out as the other record views: the tabs Overview, Tasks, Events, Notes and Contacts under the title row, and the project's name at the top of the Overview's first page. Each tab other than Overview SHALL list that group's members with the rows of the matching app, paged with the Left and Right buttons. It SHALL use the record action bar (Back, New, Delete, Details).
 
 #### Scenario: Ticking a task in the project
 - **GIVEN** the Tasks tab of a project lists open task "Order tiles"
@@ -53,7 +53,7 @@ The Project view SHALL show the project's name in the title row and, under it, t
 - **THEN** "Order tiles" is done and leaves the Overview's open tasks, whose count goes down by one
 
 ### Requirement: Project Overview
-The Overview tab SHALL show the project's status, priority and dates, then every member in a section per group, with the count in each heading. Tapping a heading SHALL open its tab, and a row its item. A long Overview SHALL page with Left and Right, show the page in the title row and repeat a continuing heading with "(continued)". Left on the first page and Right on the last SHALL open the previous or next project.
+The Overview tab SHALL show the project's status, priority and dates, then every member in a section per group, with the count in each heading. Tapping a heading SHALL open its tab, and a row its item. A long Overview SHALL page with Left and Right, show the page beside the page arrows and repeat a continuing heading with "(continued)". Left on the first page and Right on the last SHALL open the previous or next project.
 
 #### Scenario: Section heading
 - **WHEN** "Open tasks (6)" is tapped on the Overview
@@ -62,7 +62,7 @@ The Overview tab SHALL show the project's status, priority and dates, then every
 #### Scenario: Second page
 - **GIVEN** an Overview of three pages shows page 1, which ends inside the Open tasks section
 - **WHEN** Right is tapped
-- **THEN** page 2 shows, starting with "Open tasks (continued)", and the title row shows "2/3"
+- **THEN** page 2 shows, starting with "Open tasks (continued)", and "2/3" shows beside the page arrows
 
 #### Scenario: Past the last page
 - **GIVEN** the Overview of "Bathroom renovation" shows its last page and "Kitchen" is next in the Projects list

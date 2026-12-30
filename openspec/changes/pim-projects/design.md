@@ -450,14 +450,20 @@ Projects opens from the Launcher.
   Done projects with the others, by target date (owner, 2026-12-28). Action bar:
   Back, New, Search, Show... (the list bar rule). Show... picks Open (the
   default), All or Done. Sorted by target date (none last), then name.
-- **Project view:** the name in the title row; a tab row of 44 px with
-  Overview, Tasks, Events, Notes and Contacts (widths from `fitSlots`).
+- **Project view:** laid out as the other record views (owner,
+  2026-12-30): the title row says "Projects"; a tab row of 44 px with
+  Overview, Tasks, Events, Notes and Contacts (widths from `fitSlots`);
+  then, on the Overview's first page, the project's name in the views'
+  title font (tapping it renames), the summary lines (each tap opens its
+  choice) and the description (at most three lines, then "..."; tapping it
+  opens the editor).
   Action bar: Back, New, Delete, Details (the record bar rule, owner's
   answer 11).
   - New offers Task, Event, Note, Contact and Existing item.... A new item
     joins the project without asking for a notebook (owner, 2026-12-28),
     because the project has none. A new task goes in no notebook, as every
-    task does (`tasks-without-notebooks`); a new event, note or contact goes
+    task does (`tasks-without-notebooks`; until that change, the store files
+    it in the default notebook); a new event, note or contact goes
     in the default notebook. Existing item... opens the link search, and the chosen item
     joins the project.
   - Details offers Title, Status, Priority, Start date, Target date,
@@ -469,7 +475,8 @@ Projects opens from the Launcher.
   heading opens its tab; tapping a row opens the item.
 - **A long Overview pages, it doesn't scroll** (the e-ink rule for long
   screens, pim-navigation "Long screens page with Previous and Next"). Left
-  and Right turn the page, and the title row shows the page, such as "1/3".
+  and Right turn the page, and the page shows beside the arrows at the
+  bottom, such as "1/3", as on the other views.
   A section that goes on to the next page repeats its heading there with
   "(continued)", and a page never ends with a heading alone. The tabs stay
   on every page. Left on the first page and Right on the last open the
@@ -489,9 +496,10 @@ Projects opens from the Launcher.
   choices save at once.
 - **Delete project:** Delete in the Project view asks first. The
   confirmation names the project and what it holds: ""Bathroom renovation"
-  goes to Trash, where it can be restored for 30 days. Its 6 tasks, 3
-  events, 3 notes and 2 contacts are kept. They leave the project only if
-  it is deleted for good." This follows D3: members are never deleted or
+  goes to Trash, where it can be restored for 30 days. Kept: tasks 6,
+  events 3, notes 3, contacts 2. They leave the project only if it is
+  deleted for good." (A label list, so no plural forms are needed.) This
+  follows D3: members are never deleted or
   changed, and only the "in project" links go, when the project is deleted
   for good. While it is in the Trash, the links stay, so Restore brings the
   project back whole.
