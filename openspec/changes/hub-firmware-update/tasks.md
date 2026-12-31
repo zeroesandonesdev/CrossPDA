@@ -36,4 +36,5 @@ checks and a review, as for hub-desktop-redesign.
 
 ## 5. Wrap-up
 
-- [ ] 5.1 `hub/README.md` and HANDOVER: how to update firmware from the hub, and the esptool version
+- [x] 5.1 `hub/README.md` and HANDOVER: how to update firmware from the hub, and the esptool version
+  - As built: `hub/README.md` "Updating the X4 Pro's firmware" (where the page is, release or file, Update and Reinstall everything and what each keeps, the download-mode steps still to be confirmed in 4.2, esptool 5.3.0). HANDOVER is done by the main session.

@@ -90,6 +90,49 @@ It installs to `/opt/crosspda-hub` with a menu entry (Office). Data lives in
 (the data folder stays). If a firewall runs, allow UDP 47320 and TCP 47321
 and 47322 from the local network.
 
+## Updating the X4 Pro's firmware
+
+The hub writes firmware to an X4 Pro over USB (Windows packages only: they
+carry esptool 5.3.0, see Packaging; elsewhere the page says the tool is
+missing). Open it from the Sync page (This computer › "Update firmware...")
+or from Help › "Update firmware...". Plug the X4 Pro in with a USB cable;
+when it isn't found and you say it is plugged in, the page shows the
+download-mode steps: hold the left button while you press Power (or while
+you plug the cable in), let go after two seconds, then Look again. These
+steps are still to be confirmed on a real X4 Pro (task 4.2).
+
+Firmware comes from one of two places:
+
+- **The newest release:** found on the releases page the hub was built with
+  (`hub.releasesUrl` in `gradle.properties`, the GitHub releases API
+  address; with none set this choice doesn't show). The hub downloads
+  `crosspda-<version>-x4pro.bin`, and `-x4pro-factory.bin` for Reinstall,
+  to its `firmware` cache folder and checks the digest GitHub gives.
+- **Choose a file...:** a `.bin` from a local build, such as
+  `.pio/build/x4pro/firmware.bin` (or `firmware.factory.bin` for Reinstall).
+
+Every image is checked before anything is written: size, ESP32-S3 image
+format, checksum and hash, and the board tag (another board's firmware is
+refused). Its version comes from the `CROSSPDA-VERSION-V1` tag, if it has
+one.
+
+Two actions:
+
+- **Update** writes the app image to the first app slot and clears the
+  boot choice (otadata), so the X4 Pro starts the new firmware. It needs an
+  app image (`firmware.bin`).
+- **Reinstall everything...**, after a question, writes a full image
+  (`firmware.factory.bin`): the bootloader, partition table, otadata and
+  app. Use it when an update doesn't fix a problem. It skips the NVS area,
+  which holds the keys for protected books and the plugin device ID, and
+  refuses an image whose partition table differs from the X4 Pro's.
+
+Both keep the SD card (books, settings, Wi-Fi, pairings) and NVS. Sync is
+paused while firmware is written and resumes after. Cancel works until
+writing starts; after that the hub won't close until it ends. If writing
+stops (cable pulled), plug the X4 Pro back in and Try again: it may not
+start until firmware is written. Details: `openspec/changes/hub-firmware-update`.
+
 ## Packaging
 
 Gradle builds the installers with jpackage (`compose.desktop` in
