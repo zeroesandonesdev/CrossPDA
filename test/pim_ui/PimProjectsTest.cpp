@@ -1127,3 +1127,32 @@ TEST(PimProjects, TasksListNoProject) {
       taskTitles(store, nonMemberTaskRows(store, anyProjectMembers(store), TaskShow::Open, TaskSort::DueDate, kToday)),
       (Titles{"Fix tap", "Paint hall", "Send invoice"}));
 }
+
+// No project counts listed members only, as projectMembers() and the hub
+// do (PimStore::membersOf() skips trashed and hidden members, and parentOf()
+// hidden parents): the subtasks of a hidden private member, and of a
+// trashed member, are in no project.
+TEST(PimProjects, NoProjectListsSubtasksOfUnlistedMembers) {
+  ProjectCase c;
+  PimStore& store = c.s.store;
+  Item diary = store_test::withRoles("Plan surprise", kRoleTask);
+  diary.isPrivate = true;
+  const RecordId secret = c.add(diary);
+  const RecordId card = c.add(store_test::withRoles("Buy card", kRoleTask), false);
+  ASSERT_TRUE(store.addSubtask(secret, card, RecordId{}));
+  const RecordId old = c.task("Old plan", 0);
+  const RecordId skip = c.add(store_test::withRoles("Hire skip", kRoleTask), false);
+  ASSERT_TRUE(store.addSubtask(old, skip, RecordId{}));
+  ASSERT_TRUE(store.trashItem(old));
+  const RecordId order = c.task("Order tiles", 0);
+
+  store.setPrivateShown(false);
+  const PVector<RecordId> any = anyProjectMembers(store);
+  EXPECT_EQ(any, PVector<RecordId>{order});
+  EXPECT_EQ(taskTitles(store, nonMemberTaskRows(store, any, TaskShow::Open, TaskSort::DueDate, kToday)),
+            (Titles{"Buy card", "Hire skip"}));
+  store.setPrivateShown(true);  // shown again: Buy card is under its member
+  EXPECT_EQ(
+      taskTitles(store, nonMemberTaskRows(store, anyProjectMembers(store), TaskShow::Open, TaskSort::DueDate, kToday)),
+      Titles{"Hire skip"});
+}
