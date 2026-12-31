@@ -204,9 +204,9 @@ folder as the app's `resources\esptool`:
 
 Gradle copies the folder in when `-Phub.esptoolDir=<folder>` is given (and
 fails if it has no `esptool.exe`); a Windows MSI without it fails unless
-`-Phub.noEsptool=true` is given. Setup.exe grows by about 14 MB. The app will
-find it with `bundledEsptool()` and choose where to run it with
-`esptoolWorkDir()` (`EsptoolRunner.kt`) once the page (group 4) calls them.
+`-Phub.noEsptool=true` is given. Setup.exe grows by about 14 MB. "Update firmware..."
+(`FirmwarePage.kt`) finds it with `bundledEsptool()` and chooses where to run
+it with `esptoolWorkDir()` (`EsptoolRunner.kt`).
 
 The packaged esptool ignores `PYTHONUTF8` and `PYTHONIOENCODING`
 (PyInstaller ignores the `PYTHON*` variables) and writes piped output in the

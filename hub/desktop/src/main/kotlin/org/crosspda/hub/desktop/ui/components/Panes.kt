@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -291,11 +292,15 @@ fun DialogWindow(
     width: Dp = DIALOG_WIDTH.dp,
     closeEnabled: Boolean = true,
     initialFocus: FocusRequester? = null,
+    /** A change takes the focus back to the dialog (after a question on its own card closes). */
+    refocus: Any? = Unit,
     message: @Composable ColumnScope.() -> Unit = {},
     footerStart: @Composable RowScope.() -> Unit = {},
+    /** A question on its own card over this one, inside its focus group (so the focus can go to it and come back). */
+    over: @Composable BoxScope.() -> Unit = {},
     body: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    ModalScrim(initialFocus = initialFocus, onPreviewKey = {
+    ModalScrim(initialFocus = initialFocus, refocus = refocus, onPreviewKey = {
         val esc = it.key == Key.Escape
         if (esc && it.type == KeyEventType.KeyDown && closeEnabled) onClose()
         esc
@@ -311,6 +316,7 @@ fun DialogWindow(
             footerEnd = footerEnd,
             body = body,
         )
+        over()
     }
 }
 

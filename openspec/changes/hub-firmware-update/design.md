@@ -13,7 +13,8 @@
   either slot.
 - Releases (`.github/workflows/release.yml:92-94`) carry
   `crosspda-<version>-x4pro.bin` (app image) and
-  `crosspda-<version>-x4pro-factory.bin` (full image for offset 0; erases NVS).
+  `crosspda-<version>-x4pro-factory.bin` (full image for offset 0; its NVS
+  area is blank, so writing it whole would erase NVS).
   The device updater uses the same names (`OtaUpdater.cpp`).
 - Every image carries the board tag `CROSSPOINT-BOARD-V1:<board>;`
   (`src/network/FirmwareBoardTag.h`), and the device's checks are in
@@ -57,8 +58,46 @@ change is caught by a packaging test.
   connection, one hash check and one restart. esptool writes the files in
   address order, so otadata is cleared first; if the app write is then cut,
   the bootloader finds no valid image in app0 and tries the other slot.
-  NVS (settings, pairing) and the SD card are kept.
-- Reinstall everything: `write-flash 0x0 <factory.bin>` after a confirmation.
+  NVS and the SD card are kept.
+- Reinstall everything, after a confirmation: the factory image in two
+  parts in one run, `write-flash 0x0 <full-boot.bin> 0xe000 <full-rest.bin>`:
+  the bootloader and partition table (0x0-0x8FFF), then otadata and the app
+  (0xE000 to the end). NVS (0x9000-0xDFFF) is not written: it holds the
+  protected-book keys (DeviceSecret), the plugin device ID and the
+  TrustedTime floor, which writing the image whole would wipe (its NVS is
+  all 0xFF). Settings, Wi-Fi and pairings are on the SD card, so both
+  actions keep them. The NVS offset and size come from the image's own
+  partition table at 0x8000 (MD5 entry checked); the image is refused unless
+  it has one NVS partition before otadata, otadata at 0xE000 (0x2000) and
+  app0 at 0x10000 (0x640000), NVS offset and size in whole 4 KB sectors (so
+  writing around it erases none of it), and no factory app partition (the
+  bootloader would start that instead of app0). The bootloader's chip ID
+  must be the ESP32-S3's. The file is read once: the bytes checked are the
+  bytes split and written. (Owner, 2026-12-30.)
+- Reinstall starts app0: the real `firmware.factory.bin` (checked
+  2026-12-30) has otadata entry 0 at 0xE000 with seq 1 and a valid CRC, which
+  selects ota_0 (app0), and entry 1 at 0xF000 unused (seq 0, the rest 0xFF).
+- The image is written as it is. esptool v5.3.0 `write-flash` defaults flash
+  mode, frequency and size to `keep` (`esptool/__init__.py` lines 290, 297
+  and 322, `@add_spi_flash_options(allow_keep=True)` on `write_flash_cli`,
+  line 782), so it does not patch the bootloader header.
+- Cancel is allowed only until esptool says writing has started, and that
+  line reaches the hub before the first erase: in v5.3.0 (upstream sdist),
+  `log.print` flushes while a stage is active (`logger.py` lines 154-161),
+  and `write_flash` starts a stage (`cmds.py` line 1416) before it prints
+  `Compressed ... bytes to ...` (`loader.py` line 1436, in
+  `flash_defl_begin`, before it sends FLASH_DEFL_BEGIN, which erases) or,
+  uncompressed without the stub, `Erasing flash...` (`cmds.py` line 1420).
+  The flush also sends the unflushed lines before it (`Flash will be
+  erased...`). Left open: a Cancel in the few milliseconds between that
+  flush and the hub reading the line still stops esptool.
+- Each run writes its files under new names (`createTempFile`) in that
+  folder and deletes them when it ends, so two runs, or two Windows users of
+  the shared folder, never use the same file.
+- esptool prints each file's path when it writes more than one, and the
+  Windows build crashes on a path the code page can't encode, so the files
+  it writes live in a folder it can print (the hub's firmware folder, else
+  `%ProgramData%\CrossPDA Hub\firmware`); an app image elsewhere is copied in.
 - Why not the other slot like the device does: the hub cannot easily tell
   which slot runs; writing app0 and clearing otadata is always correct.
 
@@ -98,14 +137,24 @@ sent beyond a plain HTTP request with a generic User-Agent.
 The hub lists serial ports and picks those with Espressif's USB ID
 (303A:1001, USB-Serial/JTAG). One port: used. Several: a drop-down. None:
 the "plug in" message; if the owner says it is plugged in, the page shows the
-download-mode steps (hold the button the owner confirms on hardware while
-plugging in; recorded in task 4.2).
+download-mode steps: hold the left button while pressing Power (or while
+plugging in). The left button is GPIO0, the ESP32-S3's boot strap pin, which
+the chip reads at reset: held low then, it starts the ROM download mode.
+To be confirmed on hardware in task 4.2.
 
 ### D6. Sync and flashing do not overlap
 
 Starting an update stops "always in sync" and waits for any running sync to
 end; they use different links (Wi-Fi vs USB) but a device restarting mid-sync
 would leave a needless error. Sync resumes after.
+
+The hold covers every Go the hub sends: the sync page's automatic and Sync
+now requests, and Go already queued in the server (`HubServer.pauseGo`, which
+`advanceGo` honours). The page waits until the server is idle: no Go out
+waiting for its session and no session running (`HubServer.goIdle`). A
+session a device starts on its own (without a Go) is not held back: the hub
+can't refuse one politely, and the owner who is updating firmware over USB
+is not also starting a sync on the device.
 
 ## Risks / Trade-offs
 

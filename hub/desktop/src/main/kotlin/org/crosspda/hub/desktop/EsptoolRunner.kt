@@ -17,20 +17,20 @@ const val OTADATA_SIZE = 0x2000
 const val APP0_OFFSET = 0x10000L
 
 const val FLASH_DONE = "The X4 Pro has the new firmware and is restarting."
-const val FLASH_CANCELLED = "The update was cancelled. Nothing was written."
+const val FLASH_CANCELLED = "Cancelled. Nothing was written."
 const val FLASH_NOT_REACHED = "Can't reach the X4 Pro."
 const val FLASH_PORT_BUSY = "Another program is using the X4 Pro's port. Close it and try again."
 const val FLASH_NOT_X4PRO = "The device on this port is not an X4 Pro."
-const val FLASH_STOPPED = "The update stopped. Plug the X4 Pro back in and try again; it may not start until an update succeeds."
+const val FLASH_STOPPED = "Writing stopped. Plug the X4 Pro back in and try again; it may not start until firmware is written."
 const val FLASH_TOOL_MISSING = "The hub's firmware tool is missing or won't start. Reinstall the hub."
-const val FLASH_NOT_STARTED = "The update didn't start, so nothing was written."
+const val FLASH_NOT_STARTED = "Writing didn't start, so nothing was written."
 
 /**
  * The esptool the Windows packages carry (task 3.2): `esptool/esptool.exe`
  * in the app's resources folder, beside its licence, source, notices and
  * esptool.cfg. Null when there is none (Linux packages, a checkout, an MSI
- * built with -Phub.noEsptool=true). The page (group 4) will call it and
- * pass [esptoolWorkDir] to [FlashRun].
+ * built with -Phub.noEsptool=true). The "Update firmware..." page
+ * ([FirmwareController]) runs it in [esptoolWorkDir].
  */
 fun bundledEsptool(resourcesDir: String? = System.getProperty("compose.application.resources.dir")): File? =
     resourcesDir?.let { File(it, "esptool/esptool.exe") }?.takeIf { it.isFile }
@@ -52,9 +52,8 @@ private const val ESPTOOL_CFG = "[esptool]"
  */
 fun esptoolWorkDir(esptool: File, charset: Charset = esptoolOutputCharset(), programData: String? = System.getenv("ProgramData")): File? {
     val own = esptool.absoluteFile.parentFile
-    if (charset.newEncoder().canEncode(own.path) && hasOnlyEmptyConfig(File(own, "esptool.cfg"))) return own
-    val root = programData?.takeIf { charset.newEncoder().canEncode(File(it, "CrossPDA Hub").path) } ?: return null
-    val dir = File(File(root, "CrossPDA Hub"), "esptool")
+    if (canPrint(own, charset) && hasOnlyEmptyConfig(File(own, "esptool.cfg"))) return own
+    val dir = sharedFolder(programData, charset, "esptool") ?: return null
     val cfg = File(dir, "esptool.cfg")
     return try {
         if (!hasOnlyEmptyConfig(cfg)) {
@@ -66,6 +65,23 @@ fun esptoolWorkDir(esptool: File, charset: Charset = esptoolOutputCharset(), pro
         null
     }
 }
+
+/**
+ * Where the files esptool writes go. With more than one file esptool prints
+ * each one's path ("Writing '<path>' at 0x...", cmds.py write_flash in the
+ * v5.3.0 source) and crashes as above when [charset] can't encode it. So:
+ * [preferred] when its path can be encoded, else `CrossPDA Hub\firmware`
+ * under [programData]; null when neither works.
+ */
+fun esptoolFileFolder(preferred: File, charset: Charset = esptoolOutputCharset(), programData: String? = System.getenv("ProgramData")): File? =
+    preferred.absoluteFile.takeIf { canPrint(it, charset) } ?: sharedFolder(programData, charset, "firmware")
+
+/** Whether esptool can print [file]'s path in [charset]. */
+fun canPrint(file: File, charset: Charset): Boolean = charset.newEncoder().canEncode(file.absolutePath)
+
+/** `CrossPDA Hub\<name>` under [programData] (C:\ProgramData, never localised), if [charset] can encode it. */
+private fun sharedFolder(programData: String?, charset: Charset, name: String): File? =
+    programData?.let { File(File(it, "CrossPDA Hub"), name) }?.takeIf { canPrint(it, charset) }
 
 private fun hasOnlyEmptyConfig(cfg: File) = try {
     cfg.isFile && cfg.readText().trim() == ESPTOOL_CFG
@@ -84,15 +100,24 @@ data class FlashFile(val offset: Long, val file: File)
  */
 fun updateFiles(app: File, blankOtadata: File) = listOf(FlashFile(OTADATA_OFFSET, blankOtadata), FlashFile(APP0_OFFSET, app))
 
-/** Writes the blank otadata image (8 KB of 0xFF) for [updateFiles] into [dir]. */
-fun writeBlankOtadata(dir: File): File =
-    File(dir, "otadata-blank.bin").apply {
-        dir.mkdirs()
-        writeBytes(ByteArray(OTADATA_SIZE) { 0xFF.toByte() })
-    }
+/** Writes the blank otadata image (8 KB of 0xFF) for [updateFiles] to [file]. */
+fun writeBlankOtadata(file: File): File = file.apply { writeBytes(ByteArray(OTADATA_SIZE) { 0xFF.toByte() }) }
 
-/** Reinstall everything (D2): the factory image from offset 0. It erases the saved settings. */
-fun reinstallFiles(factory: File) = listOf(FlashFile(0, factory))
+/**
+ * Reinstall everything (D2): the full image in two parts in one run, [boot]
+ * (bootloader and partition table) at 0 and [rest] (otadata and the app)
+ * from [restOffset], the end of NVS. NVS, which holds the protected-book
+ * keys, the plugin device ID and the trusted-time floor, is not written
+ * (owner, 2026-12-30).
+ */
+fun reinstallFiles(boot: File, restOffset: Long, rest: File) = listOf(FlashFile(0, boot), FlashFile(restOffset, rest))
+
+/** Splits the full image [bytes] around NVS ([layout]) into [boot] and [rest], for [reinstallFiles]. */
+fun writeReinstallParts(bytes: ByteArray, layout: FactoryLayout, boot: File, rest: File): List<FlashFile> {
+    boot.writeBytes(bytes.copyOfRange(0, layout.nvsOffset.toInt()))
+    rest.writeBytes(bytes.copyOfRange(layout.nvsEnd.toInt(), bytes.size))
+    return reinstallFiles(boot, layout.nvsEnd, rest)
+}
 
 /** The esptool arguments for writing [files] through [port]. */
 fun esptoolArgs(port: String, files: List<FlashFile>): List<String> =
@@ -156,6 +181,15 @@ object ProcessToolLauncher : ToolLauncher {
     }
 }
 
+/** A firmware write: [FlashRun], or a stand-in in tests. */
+interface Flasher {
+    /** Blocks until the write ends; [progress] hears each step and percent. */
+    fun run(progress: (FlashProgress) -> Unit = {}): FlashOutcome
+
+    /** Stops the write if nothing has been written yet; false once writing has started. */
+    fun cancel(): Boolean
+}
+
 /**
  * One esptool run. [run] blocks (call off the UI thread); [cancel] from any
  * thread stops it, but only before writing starts.
@@ -167,7 +201,7 @@ class FlashRun(
     private val workDir: File,
     private val launcher: ToolLauncher = ProcessToolLauncher,
     private val outputCharset: Charset = esptoolOutputCharset(),
-) {
+) : Flasher {
     private val lock = Any()
     private var process: ToolProcess? = null
     private var writing = false
@@ -180,7 +214,7 @@ class FlashRun(
      * first file. The device then still starts, possibly from app0 when it
      * last ran app1, and can be updated again.
      */
-    fun cancel(): Boolean {
+    override fun cancel(): Boolean {
         val p = synchronized(lock) {
             if (writing) return false
             cancelled = true
@@ -190,7 +224,7 @@ class FlashRun(
         return true
     }
 
-    fun run(progress: (FlashProgress) -> Unit = {}): FlashOutcome {
+    override fun run(progress: (FlashProgress) -> Unit): FlashOutcome {
         val parser = EsptoolOutput(files.sortedBy { it.offset }.map { it.offset to it.file.length() })
         val p = try {
             synchronized(lock) {
@@ -200,7 +234,11 @@ class FlashRun(
         } catch (e: IOException) {
             return FlashOutcome.Failed(FlashFailure.TOOL_MISSING, FLASH_TOOL_MISSING, e.message.orEmpty())
         }
-        progress(FlashProgress(FlashStep.Connecting))
+        try {
+            progress(FlashProgress(FlashStep.Connecting))
+        } catch (e: Exception) {
+            // As below.
+        }
         var last = FlashProgress(FlashStep.Connecting)
         try {
             forEachLine(p.output, outputCharset) { line ->
@@ -211,7 +249,12 @@ class FlashRun(
                 val now = parser.progress
                 if (now != last) {
                     last = now
-                    progress(now)
+                    // A failing listener must not stop the reading: esptool would block on a full pipe.
+                    try {
+                        progress(now)
+                    } catch (e: Exception) {
+                        // Shown again with the next step.
+                    }
                 }
             }
         } catch (e: IOException) {

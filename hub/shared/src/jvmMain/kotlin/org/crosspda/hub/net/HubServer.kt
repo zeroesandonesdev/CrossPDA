@@ -147,6 +147,8 @@ class HubServer(
      */
     private val goQueue = ArrayDeque<Waiter>()
     private var goCurrent: Waiter? = null
+    /** No Go goes out while set (guarded by [goLock]): "Update firmware..." writes firmware (hub-firmware-update D6). */
+    private var goPaused = false
     private val goLock = Any()
     /** Sends Go, off the session, connection and UI threads. */
     private val goSender = Executors.newSingleThreadExecutor { r -> Thread(r, "hub-go").apply { isDaemon = true } }
@@ -510,6 +512,20 @@ class HubServer(
         return queued
     }
 
+    /** Holds back every Go, queued or asked for later, until [resumeGo]. A Go already out is not recalled: see [goIdle]. */
+    fun pauseGo() {
+        synchronized(goLock) { goPaused = true }
+    }
+
+    /** Ends [pauseGo]; Go queued meanwhile goes out. */
+    fun resumeGo() {
+        synchronized(goLock) { goPaused = false }
+        scheduleGo()
+    }
+
+    /** No Go is out waiting for its session, and no session runs. Sessions a device starts on its own are not held back. */
+    val goIdle: Boolean get() = synchronized(goLock) { goCurrent == null } && !sync.busy
+
     private fun goFinished(w: Waiter) {
         val wasCurrent = synchronized(goLock) {
             (goCurrent === w).also { if (it) goCurrent = null }
@@ -525,7 +541,7 @@ class HubServer(
     private fun advanceGo() {
         while (true) {
             val w = synchronized(goLock) {
-                if (goCurrent != null || stopped || sync.busy) return
+                if (goCurrent != null || stopped || sync.busy || goPaused) return
                 var next: Waiter? = null
                 // A connection that stopped waiting since Sync now was asked is skipped.
                 while (next == null && goQueue.isNotEmpty()) next = goQueue.removeFirst().takeIf { waiters[it.pairingId] === it }

@@ -22,8 +22,9 @@ change.
   the app slot, and its board tag is not another board's.
 - **Settings and the SD card are kept.** The hub writes the app image to the
   first app slot and clears the boot choice so the device starts that slot.
-  A "Reinstall everything" choice writes the full factory image and warns
-  that saved settings on the device are erased.
+  A "Reinstall everything" choice, after a confirmation, writes the full
+  factory image except its NVS area, so the protected-book keys, the plugin
+  device ID and the trusted-time floor are kept too.
 - **The hub bundles Espressif's esptool** (a standalone program) to do the
   writing, and shows its progress in the hub's own words.
 

@@ -5,6 +5,7 @@ import org.crosspda.hub.desktop.ui.panels.SyncDialogs
 import androidx.compose.runtime.remember
 import org.crosspda.hub.desktop.ui.panels.SyncPanel
 import org.crosspda.hub.desktop.ui.panels.ThisComputerSection
+import org.crosspda.hub.desktop.ui.panels.FirmwareDialog
 import org.crosspda.hub.desktop.ui.components.CustomFrame
 
 import org.crosspda.hub.desktop.ui.skin.SkinController
@@ -111,6 +112,9 @@ fun describePairingEnd(e: PairingEvent.Cancelled): String = when {
     else -> if (e.byDevice) "The device stopped pairing. Try again." else "Pairing failed. Try again."
 }
 
+/** Longest [SyncController.holdSync] waits for a Go being sent. */
+private const val GO_DRAIN_SECONDS = 5L
+
 private val WHEN = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
 private val SHORT_WHEN = DateTimeFormatter.ofPattern("d MMM HH:mm", java.util.Locale.ENGLISH)
 
@@ -180,7 +184,45 @@ class SyncController(
     /** Options > Sync automatically; read on the auto-sync timer. Set by the window. */
     @Volatile var syncAutomatically: () -> Boolean = { true }
     private val autoGo = AutoSyncGo({ syncAutomatically() }) {
-        goWorker.execute { server?.syncNow(start = SessionStart.Automatic) }
+        goWorker.execute {
+            // Checked on the worker, so a hold that came in after the timer still stops it.
+            val send = synchronized(holdLock) {
+                if (holding) goAfterHold = true
+                !holding
+            }
+            if (send) server?.syncNow(start = SessionStart.Automatic)
+        }
+    }
+
+    // "Update firmware..." holds sync while it writes (hub-firmware-update D6): no Go is sent.
+    private val holdLock = Any()
+    private var holding = false
+    private var goAfterHold = false
+
+    /** Sync is held by [holdSync]. */
+    val held: Boolean get() = synchronized(holdLock) { holding }
+
+    /**
+     * Holds sync: Sync now and automatic syncs send no Go until
+     * [releaseSync], and a Go already being sent is waited for (up to a few
+     * seconds). A session already running carries on. Call off the UI thread.
+     */
+    fun holdSync() {
+        synchronized(holdLock) { holding = true }
+        try {
+            goWorker.submit {}.get(GO_DRAIN_SECONDS, TimeUnit.SECONDS)
+        } catch (e: Exception) {
+            // Closed, or a Go still sending: the session it starts is waited for as any other.
+        }
+    }
+
+    /** Ends [holdSync]; an automatic sync that came due meanwhile goes out after the usual delay. */
+    fun releaseSync() {
+        val again = synchronized(holdLock) {
+            holding = false
+            goAfterHold.also { goAfterHold = false }
+        }
+        if (again) autoGo.changed()
     }
 
     /**
@@ -239,6 +281,7 @@ class SyncController(
      * thread; a device that stopped waiting meanwhile is skipped.
      */
     fun syncNow(id: RecordId? = null) = goWorker.execute {
+        if (held) return@execute
         val s = server ?: return@execute
         if (id == null) s.syncNow() else s.syncNow(listOf(id))
     }
@@ -415,6 +458,25 @@ class SyncController(
         syncLog?.close()
     }
 
+    /**
+     * What "Update firmware..." holds while it writes (D6): no Go from this
+     * page or the server's queue, and idle once no Go is out and no session
+     * runs. A session a device starts on its own is not held back.
+     */
+    val firmwareHold: SyncHold = object : SyncHold {
+        override fun hold() {
+            holdSync()
+            server?.pauseGo()
+        }
+
+        override fun release() {
+            server?.resumeGo()
+            releaseSync()
+        }
+
+        override fun idle() = server?.goIdle ?: !running
+    }
+
     /** Waits for the store worker and the log's writer (tests). */
     internal fun awaitIdle() {
         storeWorker.submit {}.get()
@@ -440,6 +502,8 @@ fun HubWindow(
     frame: CustomFrame? = null,
     /** The start-up notice, shown over the window while given. */
     notice: PageDialog? = null,
+    /** "Update firmware..." (hub-firmware-update 4.1); null leaves it out. */
+    firmware: FirmwareController? = null,
 ) {
     // Follows sync.running from outside composition, so a change during the first
     // composition isn't missed. Display only: HubSync.edit queues edits itself.
@@ -456,11 +520,13 @@ fun HubWindow(
         onDispose { model.onSyncNow = {} }
     }
     val syncFocus = remember { SyncFocus() }
+    val openFirmware = firmware?.let { f -> { f.open() } }
     HubApp(
-        model, files, options, skins, onFirewallNote, onExit, frame = frame,
-        syncFoot = { ThisComputerSection(sync, folder) },
+        model, files, options, skins, onFirewallNote, onExit, onUpdateFirmware = openFirmware, frame = frame,
+        syncFoot = { ThisComputerSection(sync, folder, openFirmware) },
         pageDialogs = listOfNotNull(
             PageDialog(sync.removing != null, syncFocus::restore) { SyncDialogs(sync, syncFocus) },
+            firmware?.let { f -> PageDialog(f.isOpen, { false }) { FirmwareDialog(f, files) } },
             notice,
         ),
     ) { SyncPanel(sync, model, syncFocus) }

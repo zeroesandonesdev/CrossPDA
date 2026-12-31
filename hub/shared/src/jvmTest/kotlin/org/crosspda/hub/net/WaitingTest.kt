@@ -257,6 +257,27 @@ class WaitingTest {
         assertTrue(next<HubEvent.SessionDone>().result.ok)
     }
 
+    /** "Update firmware..." pauses Go: none goes out, and a Go already out keeps the hub from being idle until its session ends. */
+    @Test
+    fun pausedGoWaitsUntilResumed() {
+        val dev = device(1, 0xA0)
+        server.start()
+        val w = waitWith(dev)
+        next<HubEvent.WaitingStarted>()
+        assertTrue(server.goIdle)
+        server.pauseGo()
+        assertEquals(1, server.syncNow())
+        assertNull(w.next(800), "no Go while paused")
+        assertTrue(server.goIdle)
+        server.resumeGo()
+        assertIs<Msg.Go>(w.next(5_000))
+        // The Go is out: not idle until its session has run.
+        assertFalse(server.goIdle)
+        w.session()
+        assertTrue(next<HubEvent.SessionDone>().result.ok)
+        waitFor("idle after the session") { server.goIdle }
+    }
+
     /** A Go sent just after the device's own Hello arrived: that session ends Sync now's turn, so a later device still gets Go. */
     @Test
     fun aGoCrossingTheDevicesHelloDoesNotStallSyncNow() {

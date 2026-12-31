@@ -339,15 +339,19 @@ private fun LogNotes(entry: SyncLogEntry, model: AppModel?) {
     )
 }
 
-/** This computer, the Sync page's last section (owner, 2026-12-28): its addresses, the ports and the store folder. */
+/**
+ * This computer, the Sync page's last section (owner, 2026-12-28): its
+ * addresses, the ports and the store folder; Update firmware... at the right
+ * when [onUpdateFirmware] is given (hub-firmware-update 4.1).
+ */
 @Composable
-fun ThisComputerSection(sync: SyncController, folder: File) {
+fun ThisComputerSection(sync: SyncController, folder: File, onUpdateFirmware: (() -> Unit)? = null) {
     val p = LocalSkin.current.colors
     // Asks the network interfaces off the UI thread.
     val addresses by produceState<List<String>?>(null) {
         value = withContext(Dispatchers.IO) { runCatching { localAddresses() }.getOrDefault(emptyList()) }
     }
-    FieldGroup("This computer", "this-computer") {
+    FieldGroup("This computer", "this-computer", actions = onUpdateFirmware?.let { open -> { ActionLink("Update firmware…", "update-firmware", open) } }) {
         val shown = addresses?.ifEmpty { listOf("no network address") }?.joinToString(", ") ?: "\u2026"
         Label("Address: $shown", tag = "addresses")
         val (discovery, session, pairing) = sync.ports

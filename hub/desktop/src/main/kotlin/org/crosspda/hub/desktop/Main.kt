@@ -79,6 +79,14 @@ fun markFirewallNoteShown(folder: File) {
     }
 }
 
+/** Asked before the hub closes; the firmware page says no while it writes. */
+class ExitGuard {
+    @Volatile var mayExit: () -> Boolean = { true }
+}
+
+/** The store folder's subfolder for release downloads and the blank otadata image. */
+const val FIRMWARE_CACHE_FOLDER = "firmware"
+
 /** Longest the saved skin may take to load before the window opens with the built-in one. */
 private const val SKIN_FIRST_FRAME_WAIT_MS = 300L
 
@@ -125,7 +133,10 @@ private class WindowStateControls(private val state: WindowState, private val cl
 /** [frameMarker] non-null: install the custom frame (Windows only) and remove the marker once it drew. */
 private fun hubApplication(folder: File, options: Options, skins: SkinController, frameMarker: File?) = application {
     val windowState = rememberWindowState(width = 1100.dp, height = 720.dp)
-    Window(onCloseRequest = ::exitApplication, title = APP_TITLE, icon = remember { appIcon() }, state = windowState) {
+    // The window's close, the title bar's close and File > Exit ask first: not while firmware is written.
+    val exitGuard = remember { ExitGuard() }
+    val exit = { if (exitGuard.mayExit()) exitApplication() }
+    Window(onCloseRequest = exit, title = APP_TITLE, icon = remember { appIcon() }, state = windowState) {
         var frame by remember { mutableStateOf<CustomFrame?>(null) }
         if (frameMarker != null) {
             DisposableEffect(window) {
@@ -135,7 +146,7 @@ private fun hubApplication(folder: File, options: Options, skins: SkinController
                     val pointer = CaptionPointer()
                     procedure = WindowProcedure.install(window, geometry, pointer)
                     if (procedure != null) {
-                        frame = CustomFrame(WindowStateControls(windowState, ::exitApplication), appIcon(), { geometry.value = it }, pointer)
+                        frame = CustomFrame(WindowStateControls(windowState, exit), appIcon(), { geometry.value = it }, pointer)
                     } else {
                         frameMarker.delete()
                     }
@@ -165,7 +176,7 @@ private fun hubApplication(folder: File, options: Options, skins: SkinController
             window.addWindowListener(listener)
             onDispose { window.removeWindowListener(listener) }
         }
-        MainWindow(folder, options, skins, files = remember { systemFileChooser(window) }, frame = frame, onMinimumSize = { window.minimumSize = it?.let { m -> fitToScreen(m, usableScreen(window)) } }, onExit = ::exitApplication, onFatal = { message ->
+        MainWindow(folder, options, skins, files = remember { systemFileChooser(window) }, frame = frame, onMinimumSize = { window.minimumSize = it?.let { m -> fitToScreen(m, usableScreen(window)) } }, onExit = exit, exitGuard = exitGuard, onFatal = { message ->
             JOptionPane.showMessageDialog(null, message, "CrossPDA Hub", JOptionPane.ERROR_MESSAGE)
             exitApplication()
         })
@@ -199,8 +210,18 @@ fun MainWindow(
     folder: File, options: Options, skins: SkinController, files: FileChooser,
     frame: CustomFrame? = null,
     onMinimumSize: (Dimension?) -> Unit = {}, onExit: () -> Unit, onFatal: (String) -> Unit,
+    exitGuard: ExitGuard? = null,
 ) {
     val sync = remember { SyncController(logFolder = folder) }
+    // Release downloads are kept in the store folder's firmware folder (D4).
+    val firmware = remember {
+        val cache = File(folder, FIRMWARE_CACHE_FOLDER)
+        FirmwareController(FirmwareReleases(configuredReleasesUrl(), cache), cache, sync = sync.firmwareHold)
+    }
+    DisposableEffect(exitGuard, firmware) {
+        exitGuard?.mayExit = firmware::mayExit
+        onDispose { exitGuard?.mayExit = { true } }
+    }
     var model by remember { mutableStateOf<AppModel?>(null) }
     var appOptions by remember { mutableStateOf<AppOptions?>(null) }
     // The note comes before the hub listens, so it explains the firewall prompt before Windows shows it.
@@ -297,7 +318,7 @@ fun MainWindow(
             } else {
                 // Help's firewall note on the window's dialog layer, so the frame's keys wait and the focus comes back.
                 val notice = if (firewallHelp) PageDialog(true, { false }) { FirewallNote { firewallHelp = false } } else null
-                HubWindow(m, sync, folder, files, appOptions, skins, onFirewallNote = { firewallHelp = true }, onExit = onExit, frame = frame, notice = notice)
+                HubWindow(m, sync, folder, files, appOptions, skins, onFirewallNote = { firewallHelp = true }, onExit = onExit, frame = frame, notice = notice, firmware = firmware)
             }
             // Before the window's status bar exists: why the chosen skin isn't fully in use.
             if (m == null) skins.notice?.let { notice -> SkinNotice(notice, Modifier.align(Alignment.BottomStart)) { skins.dismissNotice() } }

@@ -41,7 +41,12 @@ The hub SHALL refuse a file that is smaller than 64 KB, that is not an ESP32-S3 
 - **THEN** the image check fails, the page says "The download was incomplete" and offers Try again
 
 ### Requirement: Update keeps settings
-An update SHALL write the app image to the first app slot (offset 0x10000) and clear the boot choice (otadata, 0xE000-0xFFFF) so the device starts that slot, and SHALL NOT write any other area. "Reinstall everything" SHALL write the factory image from offset 0 only after a confirmation saying that the device's saved settings will be erased; the SD card is never touched.
+An update SHALL write the app image to the first app slot (offset 0x10000) and clear the boot choice (otadata, 0xE000-0xFFFF) so the device starts that slot, and SHALL NOT write any other area. "Reinstall everything" SHALL, only after a confirmation, write the factory image except its NVS partition (0x9000-0xDFFF, found from the image's partition table), so the protected-book keys, the plugin device ID and the trusted-time floor are kept; an image whose partition layout is not the X4 Pro's SHALL be refused. The SD card is never touched.
+
+#### Scenario: Reinstall everything
+- **WHEN** the owner chooses Reinstall everything with a full image
+- **THEN** the hub asks first, saying "This reinstalls the X4 Pro's firmware from the start. Your books, settings, Wi-Fi and pairings are kept."
+- **AND** after the owner confirms it writes 0x0-0x8FFF and 0xE000 to the end of the image in one run, leaving NVS as it was
 
 #### Scenario: Normal update
 - **GIVEN** the device last updated itself into its second app slot
@@ -53,4 +58,4 @@ The page SHALL show the steps (Connecting, Writing with a percentage, Checking, 
 
 #### Scenario: Unplugged while writing
 - **WHEN** the cable is pulled at 40%
-- **THEN** the page says "The update stopped. Plug the X4 Pro back in and try again; it may not start until an update succeeds." and offers Try again
+- **THEN** the page says "Writing stopped. Plug the X4 Pro back in and try again; it may not start until firmware is written." and offers Try again

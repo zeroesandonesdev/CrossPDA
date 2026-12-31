@@ -65,9 +65,11 @@ class EsptoolRunnerTest {
                 "write-flash", "0xe000", blank.path, "0x10000", app.path),
             esptoolArgs("COM5", updateFiles(app, blank)),
         )
-        val factory = File(dir, "factory.bin")
-        assertEquals(listOf("write-flash", "0x0", factory.path), esptoolArgs("COM5", reinstallFiles(factory)).takeLast(3))
-        val written = writeBlankOtadata(File(dir, "work"))
+        // Reinstall: the full image's two parts in one run, NVS (0x9000-0xDFFF) left out.
+        val boot = File(dir, "full-boot.bin")
+        val rest = File(dir, "full-rest.bin")
+        assertEquals(listOf("write-flash", "0x0", boot.path, "0xe000", rest.path), esptoolArgs("COM5", reinstallFiles(boot, 0xE000, rest)).takeLast(5))
+        val written = writeBlankOtadata(File(dir, "otadata-blank.bin"))
         assertEquals(OTADATA_SIZE.toLong(), written.length())
         assertTrue(written.readBytes().all { it == 0xFF.toByte() })
         // otadata is 0xE000-0xFFFF; app0 starts right after it (partitions.csv).
@@ -92,10 +94,13 @@ class EsptoolRunnerTest {
     }
 
     @Test
-    fun aReinstallIsOneFileFromZero() {
-        val (outcome, seen) = replay("reinstall-ok.txt", 0, reinstallFiles(sized("factory.bin", 6389760)))
+    fun aReinstallWritesTwoPartsAroundNvs() {
+        val (outcome, seen) = replay("reinstall-ok.txt", 0, reinstallFiles(sized("full-boot.bin", 0x9000), 0xE000, sized("full-rest.bin", 6389760 - 0xE000)))
         assertEquals(FlashOutcome.Done, outcome)
         assertEquals(listOf(FlashStep.Connecting, FlashStep.Writing, FlashStep.Checking, FlashStep.Restarting), seen.map { it.step }.distinct())
+        val percents = seen.filter { it.step == FlashStep.Writing }.map { it.percent }
+        assertEquals(percents.sorted(), percents)
+        assertEquals(100, percents.last())
     }
 
     @Test
@@ -103,7 +108,7 @@ class EsptoolRunnerTest {
         val (outcome, seen) = replay("unplugged.txt", 1)
         val failed = assertIs<FlashOutcome.Failed>(outcome)
         assertEquals(FlashFailure.STOPPED_WHILE_WRITING, failed.failure)
-        assertEquals("The update stopped. Plug the X4 Pro back in and try again; it may not start until an update succeeds.", failed.message)
+        assertEquals(FLASH_STOPPED, failed.message)
         assertTrue(failed.detail.startsWith("A serial exception error occurred: ClearCommError failed"))
         assertEquals(39, seen.last().percent)
     }
@@ -229,6 +234,25 @@ class EsptoolRunnerTest {
         File(resources, "esptool/esptool.exe").delete()
         File(resources, "esptool/esptool.exe").mkdirs() // a folder is not the program
         assertEquals(null, bundledEsptool(resources.path))
+    }
+
+    @Test
+    fun aListenerThatThrowsDoesNotStopTheReading() {
+        val (outcome, _) = replay("update-ok.txt", 0)
+        assertEquals(FlashOutcome.Done, outcome)
+        val thrown = FlashRun(esptool, "COM5", update, dir, Replay(recorded("update-ok.txt"), 0)).run { throw IllegalStateException("listener") }
+        assertEquals(FlashOutcome.Done, thrown)
+    }
+
+    @Test
+    fun theFilesEsptoolWritesLiveWhereItCanPrintTheirPaths() {
+        val cp1252 = charset("windows-1252")
+        val plain = File(dir, "firmware")
+        assertEquals(plain.absoluteFile, esptoolFileFolder(plain, cp1252, File(dir, "ProgramData").path))
+        val far = File(dir, "\u6d4b\u8bd5/firmware")
+        assertEquals(File(dir, "ProgramData/CrossPDA Hub/firmware"), esptoolFileFolder(far, cp1252, File(dir, "ProgramData").path))
+        assertEquals(null, esptoolFileFolder(far, cp1252, null))
+        assertEquals(far.absoluteFile, esptoolFileFolder(far, Charsets.UTF_8, null))
     }
 
     @Test

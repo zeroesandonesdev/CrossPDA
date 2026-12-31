@@ -62,11 +62,29 @@ class FirmwareSourcesTest {
         )
 
     @Test
+    fun anAppDownloadKeepsTheCachedFullImage() {
+        cache.mkdirs()
+        val full = File(cache, "crosspda-0.0.9-x4pro-factory.bin").apply { writeBytes(ByteArray(10)) }
+        val oldApp = File(cache, "crosspda-0.0.9-x4pro.bin").apply { writeBytes(image) }
+        val r = FirmwareReleases(API, cache, api(mapOf(ASSET_URL to ok(image)))).download(release)
+        assertIs<DownloadResult.Ready>(r)
+        // Only an older app image is replaced; a full image is kept until a full image replaces it.
+        assertTrue(full.isFile)
+        assertFalse(oldApp.exists())
+    }
+
+    @Test
     fun theNewestPublishedReleaseWithAnX4ProImageIsFound() {
         val http = api()
         val found = assertIs<ReleaseLookup.Found>(FirmwareReleases(API, cache, http).latest())
         // The draft, the pre-release and the release with no X4 Pro image are passed over; the factory image is not the app image.
-        assertEquals(release, found.release)
+        assertEquals(release, found.release.copy(factory = null))
+        // The same release's full image, for Reinstall everything.
+        val factory = found.release.factory!!
+        assertEquals(FirmwareKind.Factory, factory.kind)
+        assertEquals("crosspda-0.1.0-x4pro-factory.bin", factory.assetName)
+        assertEquals(ASSET_URL.replace("x4pro.bin", "x4pro-factory.bin"), factory.url)
+        assertEquals(0x10000L + image.size, factory.size)
         assertEquals(listOf("$API application/vnd.github+json"), http.requests)
     }
 

@@ -41,6 +41,9 @@ interface FileChooser {
 
     /** A backup file to restore; null if cancelled. */
     fun openFile(): File?
+
+    /** A firmware .bin for "Update firmware..."; null if cancelled. */
+    fun openFirmware(): File? = null
 }
 
 /** The system's own file dialogs (java.awt.FileDialog: native on Windows and macOS). Call on the UI thread. */
@@ -52,6 +55,13 @@ class AwtFileChooser(private val parent: Frame?) : FileChooser {
             // The filter works on Linux and macOS; Windows takes the pattern as the file name.
             setFilenameFilter { _, name -> name.endsWith(".log") }
             file = "*.log"
+        },
+    )
+
+    override fun openFirmware(): File? = show(
+        FileDialog(parent, FIRMWARE_DIALOG_TITLE, FileDialog.LOAD).apply {
+            setFilenameFilter { _, name -> name.lowercase().endsWith(".bin") }
+            file = "*.bin"
         },
     )
 

@@ -27,3 +27,14 @@ fun BusyBar(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** A bar filled to [percent] (0-100): work under way, amount known (a firmware write). */
+@Composable
+fun ProgressBar(percent: Int, modifier: Modifier = Modifier) {
+    val c = LocalSkin.current.colors
+    val part = percent.coerceIn(0, 100) / 100f
+    Canvas(modifier.height(6.dp).testTag("progress-bar")) {
+        drawRect(c.accentSoft)
+        drawRect(c.accent, Offset.Zero, Size(size.width * part, size.height))
+    }
+}

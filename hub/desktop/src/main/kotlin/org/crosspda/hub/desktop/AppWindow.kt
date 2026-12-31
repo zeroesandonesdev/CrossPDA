@@ -162,6 +162,8 @@ fun HubApp(
     skins: SkinController? = null,
     onFirewallNote: (() -> Unit)? = null,
     onExit: (() -> Unit)? = null,
+    /** Help > Update firmware... (hub-firmware-update 4.1); null greys it. */
+    onUpdateFirmware: (() -> Unit)? = null,
     /** Opens a note's web link (tests put their own in). */
     browse: (java.net.URI) -> Unit = ::desktopBrowse,
     frame: CustomFrame? = null,
@@ -248,7 +250,7 @@ fun HubApp(
     val pickedRow = model.agendaPick?.let { p -> model.agendaDays.firstOrNull { it.date == p.date }?.rows?.firstOrNull { it.key == p.key } }
     val actions = FrameActions(model, opts, files, clipboard, agendaScroll, findRequest, pickedRow, { overlay = it; returnFocus = null }, typing = typingIn.values.any { it }) { noteView = !noteView }
 
-    val menuList = menus(model, opts, actions, onFirewallNote, onExit)
+    val menuList = menus(model, opts, actions, onFirewallNote, onExit, onUpdateFirmware)
     val menuState = remember { MenuBarState() }
 
     val inputMode = remember { InputMode() }
@@ -867,7 +869,7 @@ private class FrameActions(
     }
 }
 
-private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: (() -> Unit)?, exit: (() -> Unit)?): List<Menu> {
+private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: (() -> Unit)?, exit: (() -> Unit)?, firmware: (() -> Unit)?): List<Menu> {
     val inText = "In a text box"
     return listOf(
         Menu(
@@ -932,6 +934,7 @@ private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: 
             listOf(
                 MenuEntry("about", "About CrossPDA Hub", action = { a.open(Overlay.About) }),
                 MenuEntry("firewall", "Firewall note", enabled = firewall != null, action = { firewall?.invoke() }),
+                MenuEntry("update-firmware", "Update firmware…", enabled = firmware != null, separatorBefore = true, action = { firmware?.invoke() }),
             ),
         ),
     )

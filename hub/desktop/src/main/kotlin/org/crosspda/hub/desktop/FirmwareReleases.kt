@@ -37,6 +37,9 @@ const val HUB_USER_AGENT = "CrossPDA-Hub"
 /** Release app images: `crosspda-<version>-x4pro.bin` (.github/workflows/release.yml). Not the `-factory` image. */
 private val ASSET_NAME = Regex("""crosspda-([0-9A-Za-z.+-]+)-x4pro\.bin""")
 
+/** The same release's full image, `crosspda-<version>-x4pro-factory.bin`, for Reinstall everything. */
+private val FACTORY_NAME = Regex("""crosspda-([0-9A-Za-z.+-]+)-x4pro-factory\.bin""")
+
 /** GitHub's asset digest, "sha256:<hex>". */
 private val DIGEST = Regex("""sha256:([0-9a-f]{64})""")
 
@@ -52,9 +55,10 @@ fun configuredReleasesUrl(): String? {
 }
 
 /**
- * A release's X4 Pro app image. [digest] is the SHA-256 in hex that GitHub
- * gives for newer uploads, else null; [assetId] and [updatedAt] identify
- * the upload when there is none.
+ * A release's X4 Pro app image ([kind] App) or full image (Factory).
+ * [digest] is the SHA-256 in hex that GitHub gives for newer uploads, else
+ * null; [assetId] and [updatedAt] identify the upload when there is none.
+ * [factory] is the same release's full image, if it has one.
  */
 data class FirmwareRelease(
     val version: String,
@@ -64,6 +68,8 @@ data class FirmwareRelease(
     val assetId: Long = 0,
     val updatedAt: String? = null,
     val digest: String? = null,
+    val kind: FirmwareKind = FirmwareKind.App,
+    val factory: FirmwareRelease? = null,
 )
 
 sealed interface ReleaseLookup {
@@ -171,19 +177,23 @@ fun newestFirmwareRelease(json: String): FirmwareRelease? {
     for (release in releases) {
         if (release !is JsonObject) throw IllegalArgumentException("not a release")
         if (release.flag("draft") || release.flag("prerelease")) continue
-        val assets = release["assets"] as? JsonArray ?: continue
-        for (asset in assets) {
-            if (asset !is JsonObject) continue
-            if (asset.text("state").let { it != null && it != "uploaded" }) continue // still uploading
-            val name = asset.text("name") ?: continue
-            val version = ASSET_NAME.matchEntire(name)?.groupValues?.get(1) ?: continue
-            val url = asset.text("browser_download_url") ?: continue
-            val size = asset.number("size")?.takeIf { it > 0 } ?: continue
-            val digest = asset.text("digest")?.let { DIGEST.matchEntire(it.lowercase())?.groupValues?.get(1) }
-            return FirmwareRelease(version, name, url, size, asset.number("id") ?: 0, asset.text("updated_at"), digest)
-        }
+        val assets = (release["assets"] as? JsonArray)?.filterIsInstance<JsonObject>() ?: continue
+        val app = assets.firstNotNullOfOrNull { releaseAsset(it, ASSET_NAME, FirmwareKind.App) } ?: continue
+        val factory = assets.firstNotNullOfOrNull { releaseAsset(it, FACTORY_NAME, FirmwareKind.Factory) }?.takeIf { it.version == app.version }
+        return app.copy(factory = factory)
     }
     return null
+}
+
+/** [asset] as a [kind] image if its name matches [name] and it is complete. */
+private fun releaseAsset(asset: JsonObject, name: Regex, kind: FirmwareKind): FirmwareRelease? {
+    if (asset.text("state").let { it != null && it != "uploaded" }) return null // still uploading
+    val assetName = asset.text("name") ?: return null
+    val version = name.matchEntire(assetName)?.groupValues?.get(1) ?: return null
+    val url = asset.text("browser_download_url") ?: return null
+    val size = asset.number("size")?.takeIf { it > 0 } ?: return null
+    val digest = asset.text("digest")?.let { DIGEST.matchEntire(it.lowercase())?.groupValues?.get(1) }
+    return FirmwareRelease(version, assetName, url, size, asset.number("id") ?: 0, asset.text("updated_at"), digest, kind)
 }
 
 private fun JsonObject.flag(key: String) = (this[key] as? JsonPrimitive)?.booleanOrNull == true
@@ -222,18 +232,25 @@ class FirmwareReleases(
     }
 
     /**
-     * Downloads [release] into the cache, or uses the copy already there if
-     * it is the same upload, then checks its size, its digest and the image
-     * (task 1.1). [progress] gets bytes received and the total. Blocks: call
-     * off the UI thread, and cancel from another with [cancel].
+     * Downloads [release] (an app or a full image) into the cache, or uses
+     * the copy already there if it is the same upload, then checks its size,
+     * its digest and the image (task 1.1). [progress] gets bytes received
+     * and the total. Blocks: call off the UI thread, and cancel from another
+     * with [cancel].
      */
     fun download(release: FirmwareRelease, progress: (Long, Long) -> Unit = { _, _ -> }, cancel: DownloadCancel = DownloadCancel()): DownloadResult {
-        if (release.size > FirmwareImage.APP_SLOT_SIZE) return DownloadResult.Failed(imageProblemMessage(ImageProblem.TOO_LARGE)!!)
+        val factory = release.kind == FirmwareKind.Factory
+        if (release.size > (if (factory) FACTORY_MAX_SIZE else FirmwareImage.APP_SLOT_SIZE)) return DownloadResult.Failed(imageProblemMessage(ImageProblem.TOO_LARGE)!!)
+        val check = { file: File, bytes: ByteArray -> if (factory) checkFactoryImage(file, bytes) else checkedFirmware(file, FirmwareImage.check(bytes)) }
         val target = File(cacheDir, release.assetName)
         val key = File(cacheDir, release.assetName + KEY_SUFFIX)
         if (isKept(release, target, key)) {
-            val kept = checkFirmwareFile(target)
-            if (kept.usable) return DownloadResult.Ready(kept.copy(version = kept.version ?: release.version))
+            val kept = try {
+                check(target, target.readBytes())
+            } catch (e: IOException) {
+                null
+            }
+            if (kept != null && kept.usable) return DownloadResult.Ready(kept.copy(version = kept.version ?: release.version))
         }
         if (!release.url.startsWith("https://")) return DownloadResult.Failed(RELEASES_UNREACHABLE)
         val bytes = try {
@@ -244,7 +261,7 @@ class FirmwareReleases(
         } ?: return DownloadResult.Cancelled
         if (bytes.size.toLong() != release.size) return DownloadResult.Failed(DOWNLOAD_INCOMPLETE)
         if (release.digest != null && sha256Hex(bytes) != release.digest) return DownloadResult.Failed(DOWNLOAD_INCOMPLETE)
-        val checked = checkedFirmware(target, FirmwareImage.check(bytes))
+        val checked = check(target, bytes)
         if (!checked.usable) return DownloadResult.Failed(checked.problem!!)
         val part = File(cacheDir, release.assetName + ".part")
         try {
@@ -261,7 +278,7 @@ class FirmwareReleases(
             part.delete()
             return DownloadResult.Failed(FIRMWARE_UNREADABLE)
         }
-        removeOlder(target)
+        removeOlder(target, if (factory) FACTORY_NAME else ASSET_NAME)
         return DownloadResult.Ready(checked.copy(version = checked.version ?: release.version))
     }
 
@@ -310,12 +327,12 @@ class FirmwareReleases(
         }
     }
 
-    /** Older downloads, their keys and leftover parts, once [kept] has replaced them. */
-    private fun removeOlder(kept: File) {
+    /** Older downloads of the same kind ([names]), their keys and leftover parts, once [kept] has replaced them. */
+    private fun removeOlder(kept: File, names: Regex) {
         val keep = setOf(kept.name, kept.name + KEY_SUFFIX)
         cacheDir.listFiles()?.forEach { f ->
             val base = f.name.removeSuffix(KEY_SUFFIX).removeSuffix(".part")
-            if (f.name !in keep && ASSET_NAME.matches(base)) f.delete()
+            if (f.name !in keep && names.matches(base)) f.delete()
         }
     }
 

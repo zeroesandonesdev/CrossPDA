@@ -25,12 +25,18 @@ data class FileRequest(
 
 val BACKUP_FILES = FileType("Backup files (*.log)", "*.log")
 val ALL_FILES = FileType("All files (*.*)", "*.*")
+val FIRMWARE_FILES = FileType("Firmware images (*.bin)", "*.bin")
+
+const val FIRMWARE_DIALOG_TITLE = "Choose firmware"
 
 /** File > Back up…: the same title and suggested name as the AWT dialog, with the .log type. */
 fun backupSaveRequest(defaultName: String) = FileRequest(save = true, title = "Save backup", defaultName = defaultName, types = listOf(BACKUP_FILES), defaultExtension = "log")
 
 /** File > Restore…: backups first, everything else on request. */
 fun backupOpenRequest() = FileRequest(save = false, title = "Choose a backup", types = listOf(BACKUP_FILES, ALL_FILES))
+
+/** "Update firmware...": Choose a file... */
+fun firmwareOpenRequest() = FileRequest(save = false, title = FIRMWARE_DIALOG_TITLE, types = listOf(FIRMWARE_FILES, ALL_FILES))
 
 /**
  * [primary], and [fallback] whenever it throws; after one failure the
@@ -42,6 +48,8 @@ class FallbackFileChooser(private val primary: FileChooser, private val fallback
     override fun saveFile(defaultName: String): File? = pick({ it.saveFile(defaultName) })
 
     override fun openFile(): File? = pick({ it.openFile() })
+
+    override fun openFirmware(): File? = pick({ it.openFirmware() })
 
     private fun pick(ask: (FileChooser) -> File?): File? {
         if (!broken) {
@@ -69,6 +77,8 @@ class WindowsFileChooser(
     override fun saveFile(defaultName: String): File? = ask(backupSaveRequest(defaultName))
 
     override fun openFile(): File? = ask(backupOpenRequest())
+
+    override fun openFirmware(): File? = ask(firmwareOpenRequest())
 
     private fun ask(r: FileRequest): File? {
         val hwnd = owner()

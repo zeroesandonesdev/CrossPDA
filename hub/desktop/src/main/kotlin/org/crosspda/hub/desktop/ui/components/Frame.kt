@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
@@ -249,9 +250,9 @@ fun CheckLine(label: String, checked: Boolean, tag: String, onChange: (Boolean) 
     }
 }
 
-/** A choice from a short list as a column of radio lines, tagged "[tag]-<n>". */
+/** A choice from a short list as a column of radio lines, tagged "[tag]-<n>"; greyed and fixed when not [enabled]. */
 @Composable
-fun RadioList(items: List<String>, selected: Int, tag: String, onSelect: (Int) -> Unit) {
+fun RadioList(items: List<String>, selected: Int, tag: String, enabled: Boolean = true, onSelect: (Int) -> Unit) {
     val skin = LocalSkin.current
     val c = skin.colors
     Column(Modifier.testTag(tag)) {
@@ -260,19 +261,19 @@ fun RadioList(items: List<String>, selected: Int, tag: String, onSelect: (Int) -
             if (skin.fluent) {
                 val source = remember { MutableInteractionSource() }
                 Row(
-                    Modifier.fillMaxWidth().focusOutline().clickable(source, indication = null) { onSelect(i) }
-                        .semantics { role = Role.RadioButton; this.selected = on }
+                    Modifier.fillMaxWidth().focusOutline().clickable(source, indication = null, enabled = enabled) { onSelect(i) }
+                        .semantics { role = Role.RadioButton; this.selected = on; if (!enabled) disabled() }
                         .padding(vertical = skin.metrics.xsDp).testTag("$tag-$i"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(skin.metrics.mDp),
                 ) {
                     FluentRadioMark(on, source)
-                    Label(item, TextRole.Detail)
+                    Label(item, TextRole.Detail, if (enabled) c.text else c.faint)
                 }
                 continue
             }
             Row(
-                Modifier.fillMaxWidth().focusOutline().clickable { onSelect(i) }.semantics { role = Role.RadioButton; this.selected = on }
+                Modifier.fillMaxWidth().focusOutline().clickable(enabled = enabled) { onSelect(i) }.semantics { role = Role.RadioButton; this.selected = on; if (!enabled) disabled() }
                     .padding(vertical = skin.metrics.xsDp).testTag("$tag-$i"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp),
@@ -283,7 +284,7 @@ fun RadioList(items: List<String>, selected: Int, tag: String, onSelect: (Int) -
                 ) {
                     if (on) Box(Modifier.size(skin.metrics.sDp * 1.5f).background(c.accent, CircleShape))
                 }
-                Label(item, TextRole.Detail)
+                Label(item, TextRole.Detail, if (enabled) c.text else c.faint)
             }
         }
     }
