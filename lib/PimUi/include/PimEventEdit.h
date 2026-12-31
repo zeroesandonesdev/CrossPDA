@@ -31,6 +31,14 @@ void setEventStart(Item& event, uint16_t start);
 // before or at its start, or the event has no start time.
 bool setEventEnd(Item& event, uint16_t end);
 void setAllDay(Item& event);
+// A task's Event time (tasks-without-notebooks D3): makes it an all-day
+// event on `date` too (startEvent() gives a timed one).
+void startAllDayEvent(Item& item, uint32_t date);
+// Remove event time: the event role and its fields go, and the excluded
+// dates (changed dates stay as one-off events). The start's date becomes
+// the due date when the item repeats (the repeat keeps its anchor) or has
+// no due date (it keeps its only date).
+void removeEventTime(Item& item);
 
 // Moving a whole series so its occurrence `shown` falls on `to`: daily,
 // weekly and custom rules by days; monthly by months onto `to`'s day;

@@ -190,8 +190,7 @@ void ProjectViewScreen::newLinked() {
         newNote(inbox, item, kJoin);
         return;
       case 1:
-        // No notebook asked; the store files it in the default notebook until tasks-without-notebooks.
-        newTask(pim::RecordId{}, pim::RecordId{}, item, kJoin);
+        newTask(pim::RecordId{}, item, kJoin);
         return;
       case 2: {
         const uint32_t date = todayOrZero();

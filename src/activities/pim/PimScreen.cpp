@@ -434,8 +434,8 @@ void PimScreen::startSearch(const uint8_t firstRole, const bool again, const boo
                 });
 }
 
-void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& parent, const pim::RecordId& attachTo,
-                        const NewLink link, const bool fromList) {
+void PimScreen::newTask(const pim::RecordId& parent, const pim::RecordId& attachTo, const NewLink link,
+                        const bool fromList) {
   if (!PIM_SERVICE.isOpen()) return;
   const bool subtask = !pim::isZeroId(parent);
   auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput,
@@ -450,12 +450,11 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
   keyboard->editsItem(pim::RecordId{}, parentSummary != nullptr && PIM_SERVICE.store().privateItem(*parentSummary));
   app.clearTapFlash();
   startActivityForResult(
-      std::move(keyboard), [this, notebook, parent, subtask, attachTo, link, fromList](const ActivityResult& result) {
+      std::move(keyboard), [this, parent, subtask, attachTo, link, fromList](const ActivityResult& result) {
         if (result.isCancelled) return;
         const std::string& text = std::get<KeyboardResult>(result.data).text;
         pim::Item task;
-        task.roles = pim::kRoleTask;
-        task.notebook = notebook;
+        task.roles = pim::kRoleTask;  // in no notebook (tasks-without-notebooks D1)
         if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;
         pim::PimStore& store = PIM_SERVICE.store();
         // A private task's new subtask is private too (owner, 2026-12-12).
@@ -868,7 +867,7 @@ void PimScreen::runButtonAction(const pim::ui::ButtonAction action) {
       toggleFrontlight();
       return;
     case ButtonAction::NewTask:
-      if (PIM_SERVICE.isOpen()) newTask(pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()));
+      if (PIM_SERVICE.isOpen()) newTask();
       return;
     case ButtonAction::NewNote:
       if (PIM_SERVICE.isOpen()) newNote(pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()));

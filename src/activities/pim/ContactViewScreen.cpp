@@ -76,7 +76,7 @@ void ContactViewScreen::load() {
 }
 
 // Spec "Record action bar": a new item of the app the contact was opened
-// from, in its notebook.
+// from, in its notebook (a task in none).
 void ContactViewScreen::onNew() {
   if (!PIM_SERVICE.isOpen() || !found) return;
   const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
@@ -85,7 +85,7 @@ void ContactViewScreen::onNew() {
       newNote(into);
       break;
     case pim::ui::AppSlot::Tasks:
-      newTask(into);
+      newTask();
       break;
     case pim::ui::AppSlot::Calendar:
       newAppointment(today(), into);

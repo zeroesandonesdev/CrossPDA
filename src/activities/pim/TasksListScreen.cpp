@@ -122,13 +122,11 @@ const char* TasksListScreen::actionLabel(const uint8_t index) const {
   }
 }
 
-// Every notebook is shown, so new tasks go to the default one; newTask()
-// gives them the shown category, and they join the chosen project (D17).
+// New tasks are in no notebook; newTask() gives them the shown category,
+// and they join the chosen project (D17).
 void TasksListScreen::newTopTask() {
-  const pim::PimStore& store = PIM_SERVICE.store();
-  const pim::ItemSummary* project = chosenProjectOrReset(store);
-  newTask(store.defaultNotebook(), pim::RecordId{}, project != nullptr ? project->id : pim::RecordId{},
-          NewLink::JoinProject, true);
+  const pim::ItemSummary* project = chosenProjectOrReset(PIM_SERVICE.store());
+  newTask(pim::RecordId{}, project != nullptr ? project->id : pim::RecordId{}, NewLink::JoinProject, true);
 }
 
 void TasksListScreen::onAction(const uint8_t index) {

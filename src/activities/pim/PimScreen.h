@@ -175,14 +175,14 @@ class PimScreen : public Activity, protected UiAppHost {
                      bool needsStore = true);
   // The role whose group comes first when searching from `app`'s screens.
   static uint8_t searchRoleOf(pim::ui::AppSlot app);
-  // New task: the keyboard, then the task in `notebook` (last subtask of
+  // New task: the keyboard, then the task, in no notebook (last subtask of
   // `parent` if given, with its category; with `attachTo`, joining that
   // project or attached to that item, as `link` says),
   // opened in its view in this screen's app. A top-level task made in Tasks
   // with no `attachTo`, or with `fromList` (the Tasks list's New joining
   // its chosen project, pim-projects D17), takes the list's category.
-  void newTask(const pim::RecordId& notebook, const pim::RecordId& parent = pim::RecordId{},
-               const pim::RecordId& attachTo = pim::RecordId{}, NewLink link = NewLink::Attach, bool fromList = false);
+  void newTask(const pim::RecordId& parent = pim::RecordId{}, const pim::RecordId& attachTo = pim::RecordId{},
+               NewLink link = NewLink::Attach, bool fromList = false);
   // New contact (design D29): the first name, then the last name (either
   // may be empty, not both), in `notebook` (made in Contacts, with the list's
   // category); then `onCreated` with its id.

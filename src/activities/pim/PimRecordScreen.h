@@ -80,7 +80,7 @@ class PimRecordScreen : public PimScreen {
   // search). Loop task.
   void showLink();
   // Link, New: New note, New task or New event, made in the record's
-  // notebook, linked to it and opened. Link, Existing: links `chosen` to
+  // notebook (a task in none), linked to it and opened. Link, Existing: links `chosen` to
   // this record and shows it. A project overrides both: the item joins it
   // (pim-projects D18).
   virtual void newLinked();
@@ -158,7 +158,9 @@ class PimRecordScreen : public PimScreen {
   virtual void editPart(uint8_t /*part*/) {}
   // Appends `role`'s settings to `out` (room for 11); returns how many. A
   // subtask has no Category: it follows its parent's (design D27, D40).
-  size_t addRoleSettings(uint8_t role, DetailsEntry* out) const;
+  // `taskView`: the task view's own Details, which also set or remove the
+  // event time (tasks-without-notebooks D3).
+  size_t addRoleSettings(uint8_t role, DetailsEntry* out, bool taskView = false) const;
 
   // ---- Saving (loop task) ----
   // Re-reads the item, lets `change` edit it (false: nothing to save),
@@ -232,7 +234,7 @@ class PimRecordScreen : public PimScreen {
   static const char* contactLineLabel(const pim::ui::ContactLine& line, const pim::PString (&custom)[4]);
 
   // ---- Task and event settings, for Details and the views' taps ----
-  enum class TaskPart : uint8_t { DueDate, Priority, Repeat, Category, SkipMissed };
+  enum class TaskPart : uint8_t { DueDate, Priority, Repeat, Category, SkipMissed, EventTime, RemoveEventTime };
   enum class EventPart : uint8_t { EventTime, Repeat, Location, Category };
   void editTaskPart(TaskPart part);
   void editEventPart(EventPart part);
@@ -316,7 +318,11 @@ class PimRecordScreen : public PimScreen {
   // The category for the item and, for a task, its subtasks; empty removes it.
   void setItemCategory(pim::PString name);
   // Event time (design D40): Date (the date picker), All day, Start, End.
-  void editEventTime();
+  // On a task with no time (tasks-without-notebooks D3), All day and Start
+  // on `newDate` (0: the due date).
+  void editEventTime(uint32_t newDate = 0);
+  // Remove event time on a task (D3).
+  void removeTaskTime();
   void editLocation();
 
   // ---- Contact editing (PimRecordContact.cpp) ----

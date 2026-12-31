@@ -145,7 +145,8 @@ void ShareScreen::createNew(const uint8_t role) {
     return;
   }
   pim::Item item;
-  item.notebook = pim::ui::newItemNotebook(pim::RecordId{}, store);
+  // A task is in no notebook (tasks-without-notebooks D1).
+  if (role != pim::kRoleTask) item.notebook = pim::ui::newItemNotebook(pim::RecordId{}, store);
   item.isPrivate = isPrivate;
   switch (role) {
     case pim::kRoleNote:

@@ -10,7 +10,7 @@ no notebook.
 ## MODIFIED Requirements
 
 ### Requirement: Details menu for settings and links
-A Details action SHALL open a menu of the item's settings, saving each choice at once. Notes SHALL offer Move, Category, Link, Private and Copy; tasks Title, Due date, Event time, Priority, Repeat, Category, Link, Private and Copy, without Move; events Title, Event time, Repeat, Location, Category, Move (except for a task and event, which has no notebook), Link, Private and Copy; contacts their fields, Move, Category, Link, Private and Copy (design D40, owner 2026-12-15), without "Also a".
+A Details action SHALL open a menu of the item's settings, saving each choice at once. Notes SHALL offer Move, Category, Link, Private and Copy; tasks Title, Due date, Event time, Remove event time (only when the task has a time), Priority, Repeat, Category, Link, Private and Copy, without Move; events Title, Event time, Repeat, Location, Category, Move (except for a task and event, which has no notebook), Link, Private and Copy; contacts their fields, Move, Category, Link, Private and Copy (design D40, owner 2026-12-15), without "Also a".
 
 #### Scenario: Moving a note to a new notebook
 - **GIVEN** note "Fencing ideas" is open
@@ -45,7 +45,7 @@ A Details action SHALL open a menu of the item's settings, saving each choice at
 #### Scenario: Task Details has no Move
 - **GIVEN** task "Bins" is open
 - **WHEN** Details is chosen
-- **THEN** it offers Title, Due date, Event time, Priority, Repeat, Category, Link, Private and Copy, and no Move
+- **THEN** it offers Title, Due date, Event time, Priority, Repeat, Category, Link, Private and Copy, and no Move (Remove event time is added once the task has a time)
 
 #### Scenario: Copying a whole note
 - **WHEN** Copy is chosen in a note's Details
@@ -96,14 +96,19 @@ After a split, the note's view SHALL list the task among its linked items, and t
 - **THEN** the task "Fencing ideas" opens with its due date and priority
 
 ### Requirement: A task can be given a time
-A task's Details SHALL offer Event time, which sets a start and end (or all day) and makes the task also an event, and Remove event time, which takes the event role away. The task view SHALL show the time. The item SHALL stay one task, in no notebook, and the Calendar and Agenda SHALL show it at its time.
+A task's Details SHALL offer Event time, which sets a start and end (or all day) on the task's due date and makes the task also an event, and, once it has a time, Remove event time, which asks first and then takes the event role away, keeping the start's date as the due date when the task repeats or has no due date. On a task with a time, Repeat SHALL count from the event start. The task view SHALL show the time. The item SHALL stay one task, in no notebook, and the Calendar and Agenda SHALL show it at its time.
 
 #### Scenario: Giving a task a time
 - **GIVEN** task "Fix fence" is due Saturday 12 December
-- **WHEN** Details, Event time is chosen and 10:00 to 12:00 on 12 December is set
-- **THEN** the task view shows the time, and the Calendar shows "Fix fence" on 12 December at 10:00 with its tick box
+- **WHEN** Details, Event time, Start is chosen and 10:00 is set, then Details, Event time, End is chosen and 12:00 is set
+- **THEN** the task view shows 10:00 to 12:00 on 12 December, and the Calendar shows "Fix fence" on 12 December at 10:00 with its tick box
 
 #### Scenario: Removing the time
 - **GIVEN** task "Fix fence" has an event time
-- **WHEN** Details, Event time, Remove event time is chosen
-- **THEN** "Fix fence" is a task only and is not on the Calendar's events
+- **WHEN** Details, Remove event time is chosen and confirmed
+- **THEN** "Fix fence" is a task only, due 12 December, and is not on the Calendar's events
+
+#### Scenario: A repeating task keeps its dates when the time goes
+- **GIVEN** task "Bins" repeats weekly from its event start on Wednesday 6 January at 18:00, and its due date is Monday 4 January
+- **WHEN** Details, Remove event time is chosen and confirmed
+- **THEN** "Bins" is due Wednesday 6 January and still repeats every Wednesday

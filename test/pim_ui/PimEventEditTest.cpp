@@ -144,3 +144,49 @@ TEST(PimEventEdit, RepeatCountsFromTheStart) {
   ASSERT_TRUE(setEventRepeat(e, RepeatChoice::None));
   EXPECT_TRUE(e.repeatRule.empty());
 }
+
+// tasks-without-notebooks D3: a task given an event time is one item; the
+// time can be taken off again, keeping the date the user has been seeing.
+TEST(PimEventEdit, TaskEventTime) {
+  Item task;
+  task.roles = kRoleTask;
+  task.dueDate = 20270104;
+  startEvent(task, 20270105, 9 * 60);
+  EXPECT_EQ(task.roles, kRoleTask | kRoleEvent);
+  EXPECT_EQ(*task.startTime, 9 * 60);
+  EXPECT_EQ(*task.endTime, 10 * 60);
+  EXPECT_EQ(validateItem(task), ItemError::None);
+
+  removeEventTime(task);  // not repeating, with a due date: it stays
+  EXPECT_EQ(task.roles, kRoleTask);
+  EXPECT_EQ(task.startDate, 0u);
+  EXPECT_FALSE(task.startTime.has_value());
+  EXPECT_EQ(*task.dueDate, 20270104u);
+
+  Item call;  // no due date: the start's date becomes it
+  call.roles = kRoleTask;
+  startAllDayEvent(call, 20270106);
+  EXPECT_TRUE(call.allDay);
+  EXPECT_EQ(call.startDate, 20270106u);
+  removeEventTime(call);
+  EXPECT_EQ(*call.dueDate, 20270106u);
+}
+
+// A repeat counted from the start keeps that anchor when the time goes,
+// even where the due date differs; the excluded dates go.
+TEST(PimEventEdit, RemovingARepeatingTaskTime) {
+  for (const RepeatChoice choice : {RepeatChoice::Weekly, RepeatChoice::Monthly}) {
+    Item task;
+    task.roles = kRoleTask;
+    task.dueDate = 20270104;  // a Monday; the start is a Wednesday
+    startEvent(task, 20270106, 18 * 60);
+    ASSERT_TRUE(setEventRepeat(task, choice));
+    task.excludedDates.push_back(20270113);
+    removeEventTime(task);
+    EXPECT_EQ(task.roles, kRoleTask);
+    EXPECT_EQ(*task.dueDate, 20270106u);
+    EXPECT_EQ(repeatChoiceOf(task.repeatRule, *task.dueDate), choice);
+    EXPECT_TRUE(task.excludedDates.empty());
+    EXPECT_EQ(validateItem(task), ItemError::None);
+  }
+}

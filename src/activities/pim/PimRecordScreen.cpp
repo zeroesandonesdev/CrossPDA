@@ -486,8 +486,8 @@ void PimRecordScreen::showLink() {
   });
 }
 
-// New note, New task or New event: made in the record's notebook, linked to
-// it and opened; Back returns here.
+// New note, New task or New event: made in the record's notebook (a task in
+// none), linked to it and opened; Back returns here.
 void PimRecordScreen::newLinked() {
   const char* options[] = {tr(STR_PIM_NEW_NOTE), tr(STR_PIM_NEW_TASK), tr(STR_PIM_NEW_EVENT)};
   showOptions(tr(STR_PIM_NEW), options, 3, 0, [this](const int choice) {
@@ -498,7 +498,7 @@ void PimRecordScreen::newLinked() {
         newNote(into, item);
         return;
       case 1:
-        newTask(into, pim::RecordId{}, item);
+        newTask(pim::RecordId{}, item);
         return;
       case 2: {
         const uint32_t today = todayOrZero();

@@ -64,15 +64,17 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   // Design D40, owner 2026-12-15: Move in every app, a Category line for
   // notes and contacts (tasks and events have theirs among their own lines);
   // "Also a" is gone.
-  // A project is in no notebook and has members, not links (pim-projects D11).
+  // A project is in no notebook and has members, not links (pim-projects D11);
+  // nor is a task, or a task and event (tasks-without-notebooks D1).
   const bool project = view == pim::kRoleProject;
-  if (!project) add(tr(STR_PIM_MOVE), kMovePart);
+  if (pim::inNotebook(self->roles)) add(tr(STR_PIM_MOVE), kMovePart);
   if (view == pim::kRoleNote || view == pim::kRoleContact || project) add(tr(STR_PIM_CATEGORY), kCategoryPart);
   if (!project) add(tr(STR_PIM_LINK), kLinkPart);
   if (!project) add(tr(STR_PIM_PROJECTS), kProjectsPart);
   // A line for each other role with settings (owner 2026-12-10), for items
-  // made with several roles before D40 or by sync; a note has none.
-  if (view != pim::kRoleTask && (self->roles & pim::kRoleTask)) add(tr(STR_PIM_TASK_SETTINGS), kTaskSettings);
+  // made with several roles before D40 or by sync; a note has none. Only an
+  // event can also be a task (tasks-without-notebooks D2).
+  if (view == pim::kRoleEvent && (self->roles & pim::kRoleTask)) add(tr(STR_PIM_TASK_SETTINGS), kTaskSettings);
   if (view != pim::kRoleEvent && (self->roles & pim::kRoleEvent)) add(tr(STR_PIM_EVENT_SETTINGS), kEventSettings);
   if (view != pim::kRoleContact && (self->roles & pim::kRoleContact)) {
     add(tr(STR_PIM_CONTACT_SETTINGS), kContactSettings);
@@ -91,12 +93,19 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
               });
 }
 
-size_t PimRecordScreen::addRoleSettings(const uint8_t role, DetailsEntry* out) const {
+size_t PimRecordScreen::addRoleSettings(const uint8_t role, DetailsEntry* out, const bool taskView) const {
   size_t count = 0;
   switch (role) {
     case pim::kRoleTask: {
       const bool topLevel = PIM_SERVICE.isOpen() && pim::isZeroId(PIM_SERVICE.store().parentOf(item));
       out[count++] = {tr(STR_PIM_DUE_DATE), kTaskPart + static_cast<uint8_t>(TaskPart::DueDate)};
+      if (taskView) {
+        out[count++] = {tr(STR_PIM_EVENT_TIME), kTaskPart + static_cast<uint8_t>(TaskPart::EventTime)};
+        const pim::ItemSummary* self = PIM_SERVICE.isOpen() ? PIM_SERVICE.store().summary(item) : nullptr;
+        if (self != nullptr && self->has(pim::kRoleEvent)) {
+          out[count++] = {tr(STR_PIM_REMOVE_EVENT_TIME), kTaskPart + static_cast<uint8_t>(TaskPart::RemoveEventTime)};
+        }
+      }
       out[count++] = {tr(STR_PIM_PRIORITY), kTaskPart + static_cast<uint8_t>(TaskPart::Priority)};
       out[count++] = {tr(STR_PIM_REPEAT), kTaskPart + static_cast<uint8_t>(TaskPart::Repeat)};
       // Owner 2026-12-15: Skip lives here, offered while a date is missed.
@@ -305,6 +314,23 @@ void PimRecordScreen::editTaskPart(const TaskPart part) {
     editCategory();
     return;
   }
+  if (part == TaskPart::EventTime) {
+    editEventTime();
+    return;
+  }
+  if (part == TaskPart::RemoveEventTime) {
+    removeTaskTime();
+    return;
+  }
+  // A task with a time repeats from its event start (D3), as the Calendar
+  // shows it.
+  if (part == TaskPart::Repeat && PIM_SERVICE.isOpen()) {
+    const pim::ItemSummary* self = PIM_SERVICE.store().summary(item);
+    if (self != nullptr && self->has(pim::kRoleEvent)) {
+      editEventPart(EventPart::Repeat);
+      return;
+    }
+  }
   if (part == TaskPart::SkipMissed) {
     // The missed date is passed over without being done (spec "Skipping").
     const uint32_t now = today();
@@ -319,6 +345,8 @@ void PimRecordScreen::editTaskPart(const TaskPart part) {
     case TaskPart::DueDate:
     case TaskPart::Category:
     case TaskPart::SkipMissed:
+    case TaskPart::EventTime:
+    case TaskPart::RemoveEventTime:
       return;
     case TaskPart::Priority: {
       char labels[5][32];
@@ -372,7 +400,8 @@ void PimRecordScreen::editDueDate() {
         record.dueDate.reset();
       } else {
         record.dueDate = date;
-        pim::ui::restartRepeat(record, today());
+        // A task with a time repeats from its event start, not the due date.
+        if (!record.has(pim::kRoleEvent)) pim::ui::restartRepeat(record, today());
       }
       return true;
     });
@@ -572,9 +601,19 @@ void PimRecordScreen::editEventPart(const EventPart part) {
 // many days it spans), All day, the start (keeping the length) or the end,
 // each time with the hour-then-minutes picker. Dates and times are in the
 // event's own zone, which the title names.
-void PimRecordScreen::editEventTime() {
+void PimRecordScreen::editEventTime(uint32_t newDate) {
   pim::Item event;
   if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().getItem(item, event)) return;
+  // A task with no time yet (tasks-without-notebooks D3): All day or Starts
+  // at on the due date, so a repeating task keeps its anchor; today without
+  // one, the date picker without a clock.
+  if (!event.has(pim::kRoleEvent) && newDate == 0) {
+    newDate = event.dueDate ? *event.dueDate : today();
+    if (newDate == 0) {
+      pickDate(tr(STR_PIM_DATE), 0, [this](const uint32_t date) { editEventTime(date); });
+      return;
+    }
+  }
   const bool timed = !event.allDay && event.startTime.has_value();
   const uint16_t startTime = timed ? *event.startTime : 0;
   const uint16_t endTime = timed ? (event.endTime ? *event.endTime : startTime) : 0;
@@ -596,10 +635,12 @@ void PimRecordScreen::editEventTime() {
   char dateLabel[pim::ui::kDateTextSize + 16];
   snprintf(dateLabel, sizeof(dateLabel), tr(STR_PIM_DATE_LINE_FORMAT), day);
   const char* options[] = {dateLabel, tr(STR_PIM_ALL_DAY), startLabel, endLabel};
+  const int skip = newDate != 0 ? 1 : 0;  // no time yet: no Date or End line, no zone
   char title[64];
-  const char* zone = eventZoneShown();
+  const char* zone = skip != 0 ? nullptr : eventZoneShown();
   snprintf(title, sizeof(title), zone != nullptr ? "%s  %s" : "%s", tr(STR_PIM_EVENT_TIME), zone);
-  showOptions(title, options, timed ? 4 : 3, 0, [this, timed, startTime, endTime](const int pick) {
+  showOptions(title, options + skip, timed ? 4 : 3 - skip, 0, [this, timed, startTime, endTime, newDate](int pick) {
+    pick += newDate != 0 ? 1 : 0;
     if (pick == 0) {
       char pickerTitle[64];
       const char* shownZone = eventZoneShown();
@@ -608,7 +649,20 @@ void PimRecordScreen::editEventTime() {
       return;
     }
     const int choice = pick - 1;
-    if (choice == 0) {
+    if (newDate != 0 && choice == 0) {
+      saveItem([newDate](pim::Item& record) {
+        pim::ui::startAllDayEvent(record, newDate);
+        return true;
+      });
+    } else if (newDate != 0 && choice == 1) {
+      const auto from = static_cast<uint16_t>(PIM_SERVICE.settings().calendar.dayStartHour * 60);
+      pickTime(tr(STR_PIM_STARTS_AT), from, [this, newDate](const uint16_t at) {
+        saveItem([newDate, at](pim::Item& record) {
+          pim::ui::startEvent(record, newDate, at);
+          return true;
+        });
+      });
+    } else if (choice == 0) {
       saveShown([](pim::Item& record) {
         pim::ui::setAllDay(record);
         return true;
@@ -630,6 +684,17 @@ void PimRecordScreen::editEventTime() {
         });
       });
     }
+  });
+}
+
+// After a confirmation: the alarms and location go with the time.
+void PimRecordScreen::removeTaskTime() {
+  confirmAction(tr(STR_PIM_REMOVE_EVENT_TIME), tr(STR_PIM_REMOVE_TIME_CONFIRM), tr(STR_PIM_REMOVE), [this] {
+    saveItem([](pim::Item& record) {
+      if (!record.has(pim::kRoleEvent)) return false;
+      pim::ui::removeEventTime(record);
+      return true;
+    });
   });
 }
 

@@ -669,20 +669,21 @@ TEST(PimAgenda, NoneShowsUncategorised) {
   EXPECT_EQ(countOf(today, work), 1u);
 }
 
-// A task that is also an event is filtered as an event; agendaFilter()
-// takes the stored categories.
-TEST(PimAgenda, TimedTaskFollowsEvents) {
+// A task that is also an event is filtered as a task (tasks-without-notebooks
+// D6, which replaces "follows Events" of pim-apps-ui D28's per-kind filters);
+// agendaFilter() takes the stored categories.
+TEST(PimAgenda, TimedTaskFollowsTasks) {
   Agenda a;
   const RecordId call = a.timedTask("Call", kToday, hm(14, 0));
   categorise(a, call, "Work", at(20261201, 9, 0));
   const RecordId workTag = a.s.store.findTag(PString("Work"));
   TimelineSettings settings;
-  settings.categories[static_cast<uint8_t>(AgendaKind::Tasks)] = only({}, true);
+  settings.categories[static_cast<uint8_t>(AgendaKind::Events)] = only({}, true);
   a.filter = agendaFilter(settings);
   EXPECT_EQ(countOf(a.day(kToday), call), 1u);
-  categoriesOf(a, AgendaKind::Events) = only({}, true);
+  categoriesOf(a, AgendaKind::Tasks) = only({}, true);
   EXPECT_EQ(countOf(a.day(kToday), call), 0u);
-  categoriesOf(a, AgendaKind::Events) = only({workTag});
+  categoriesOf(a, AgendaKind::Tasks) = only({workTag});
   EXPECT_EQ(countOf(a.day(kToday), call), 1u);
 }
 
@@ -795,4 +796,34 @@ TEST(PimAgenda, CaseDuplicateCategoriesAreOne) {
   const std::vector<AgendaEntry> entries(out.begin(), out.end());
   EXPECT_EQ(countOf(entries, a), 1u);
   EXPECT_EQ(countOf(entries, b), 1u);
+}
+
+// tasks-without-notebooks D6: a task, and a task and event, are in no
+// notebook, so the timeline notebooks don't hide them; the task categories
+// still apply. A plain event outside the notebooks stays hidden.
+TEST(PimAgenda, TasksShowWhateverTheNotebooks) {
+  Agenda a;
+  RecordId work{};
+  ASSERT_TRUE(a.s.store.createNotebook("Work", RecordId{}, work));
+  const RecordId pay = a.task("Pay rent", kToday);
+  const RecordId call = a.timedTask("Call plumber", kToday, hm(14, 0));
+  const RecordId gym = a.event("Gym", kToday, hm(7, 0));  // in the default notebook
+  a.filter.notebooks.push_back(work);
+  std::vector<AgendaEntry> today = a.day(kToday);
+  EXPECT_EQ(countOf(today, pay), 1u);
+  EXPECT_EQ(countOf(today, call), 1u);
+  EXPECT_EQ(countOf(today, gym), 0u);
+  categorise(a, pay, "Home", at(20261201, 9, 0));
+  categorise(a, call, "Work", at(20261201, 9, 0));
+  // The task with a time follows the task categories, not the event ones.
+  categoriesOf(a, AgendaKind::Tasks) = only({a.s.store.findTag(PString("Work"))});
+  categoriesOf(a, AgendaKind::Events) = only({a.s.store.findTag(PString("Home"))});
+  today = a.day(kToday);
+  EXPECT_EQ(countOf(today, pay), 0u);
+  EXPECT_EQ(countOf(today, call), 1u);
+  categoriesOf(a, AgendaKind::Tasks) = only({a.s.store.findTag(PString("Home"))});
+  categoriesOf(a, AgendaKind::Events) = only({a.s.store.findTag(PString("Work"))});
+  today = a.day(kToday);
+  EXPECT_EQ(countOf(today, pay), 1u);
+  EXPECT_EQ(countOf(today, call), 0u);
 }

@@ -263,8 +263,9 @@ void CalendarScreen::onAction(const uint8_t index) {
   }
 }
 
-// Spec "New in the Calendar": on the shown day, in the default notebook (the
-// Calendar has no notebook choice); events or tasks by the mode.
+// Spec "New in the Calendar": on the shown day, events in the default
+// notebook (the Calendar has no notebook choice), tasks in none; events or
+// tasks by the mode.
 void CalendarScreen::newMenu() {
   if (!PIM_SERVICE.isOpen()) return;
   if (mode != CalendarMode::Tasks) {
@@ -275,11 +276,11 @@ void CalendarScreen::newMenu() {
   const char* options[] = {tr(STR_PIM_TODO), tr(STR_PIM_FLOATING_TODO)};
   showOptions(tr(STR_PIM_NEW), options, 2, 0, [this](const int choice) {
     if (!PIM_SERVICE.isOpen() || choice < 0) return;
-    newTodo(pim::ui::newItemNotebook(pim::RecordId{}, PIM_SERVICE.store()), choice == 1);
+    newTodo(choice == 1);
   });
 }
 
-void CalendarScreen::newTodo(const pim::RecordId& notebook, const bool floating) {
+void CalendarScreen::newTodo(const bool floating) {
   auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput, tr(STR_PIM_NEW_TASK), "",
                                                        PimEditorActivity::Mode::Title, pim::ui::kTitleEditMax);
   if (!keyboard) {
@@ -289,12 +290,11 @@ void CalendarScreen::newTodo(const pim::RecordId& notebook, const bool floating)
   keyboard->editsItem(pim::RecordId{}, false);
   app.clearTapFlash();
   const uint32_t due = date;
-  startActivityForResult(std::move(keyboard), [this, notebook, floating, due](const ActivityResult& result) {
+  startActivityForResult(std::move(keyboard), [this, floating, due](const ActivityResult& result) {
     if (result.isCancelled || !PIM_SERVICE.isOpen()) return;
     const std::string& text = std::get<KeyboardResult>(result.data).text;
     pim::Item task;
-    task.roles = pim::kRoleTask;
-    task.notebook = notebook;
+    task.roles = pim::kRoleTask;  // in no notebook (tasks-without-notebooks D1)
     task.dueDate = due;
     task.floating = floating;
     if (!pim::ui::titleFromTyping(text.c_str(), text.size(), task.title)) return;

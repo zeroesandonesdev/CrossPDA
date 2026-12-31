@@ -113,7 +113,9 @@ class DayBuilder {
 
   bool shown(const ItemSummary* s) const {
     if (s == nullptr || !store.listed(*s)) return false;
-    if (allowed.empty()) return true;
+    // An item in no notebook (a task, or a task and event) shows whatever
+    // the timeline notebooks are (tasks-without-notebooks D6).
+    if (allowed.empty() || !inNotebook(s->roles)) return true;
     return std::find(allowed.begin(), allowed.end(), store.notebookOf(*s)) != allowed.end();
   }
 
@@ -157,7 +159,8 @@ class DayBuilder {
     stats.occurrences += occurrences.size();
     for (const PimStore::Occurrence& o : occurrences) {
       const ItemSummary* s = store.summary(o.item);
-      if (!shown(s) || !inCategories(AgendaKind::Events, o.item)) continue;
+      // A task with a time follows the task categories (tasks-without-notebooks D6).
+      if (!shown(s) || !inCategories(s->has(kRoleTask) ? AgendaKind::Tasks : AgendaKind::Events, o.item)) continue;
       const uint32_t end = std::max(o.endDate, o.date);
       if (day.date < o.date || day.date > end) continue;
       const int32_t index = dayNumber(day.date) - dayNumber(o.date);

@@ -117,6 +117,21 @@ void setAllDay(Item& event) {
   event.endTime.reset();
 }
 
+void startAllDayEvent(Item& item, const uint32_t date) {
+  item.roles = static_cast<uint8_t>(item.roles | kRoleEvent);
+  item.startDate = date;
+  item.endDate.reset();
+  setAllDay(item);
+}
+
+void removeEventTime(Item& item) {
+  // The start is the date the user has been seeing: a repeat's anchor, or
+  // the item's only date.
+  if (!item.repeatRule.empty() || !item.dueDate) item.dueDate = item.startDate;
+  item.excludedDates.clear();  // changed dates stay as one-off events, as with Repeat > None
+  removeRole(item, kRoleEvent);
+}
+
 RepeatChoice eventRepeat(const Item& event) { return repeatChoiceOf(event.repeatRule, event.startDate); }
 
 bool setEventRepeat(Item& event, const RepeatChoice choice) {

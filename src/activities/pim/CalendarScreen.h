@@ -51,7 +51,7 @@ class CalendarScreen final : public PimScreen {
   void turnPage(int direction);
   void onBox(const pim::ui::CalendarBox& box);
   void newMenu();
-  void newTodo(const pim::RecordId& notebook, bool floating);
+  void newTodo(bool floating);
   static void onViewRowEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onContentEvent(const freeink::ui::ActionEvent& event, void* user);
 

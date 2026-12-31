@@ -187,6 +187,30 @@ in; an event is in unless it is also a task.
   (`rememberRepeat`, unchanged). So giving a repeating task a time moves
   its repeat anchor from the due date to the event start; the Event time
   choice says so when the task repeats.
+- **As built (4.3):**
+  - *Adding a time:* task Details, **Event time** on a task with none
+    offers All day and Start (the same `editEventTime()` popup, without
+    the Date and End lines). The event starts on the due date, so a
+    repeating task (which always has a due date) keeps its anchor date and
+    no warning is needed; without a due date it starts today, and without
+    a clock the date picker comes first. Start makes a one-hour event
+    (`startEvent`); End is then set from Event time again, which now shows
+    the full Date, All day, Start and End popup.
+  - *Removing it:* **Remove event time** is its own Details line, shown
+    only when the task has a time, after a confirmation ("Remove the event
+    time? Its alarms and location go too."). `removeEventTime()` makes the
+    start's date the due date when the task repeats (the anchor the user
+    has been seeing, even if the due date was different) or has no due
+    date (its only date), clears the excluded dates and removes the event
+    role. Changed dates of a series stay as one-off events, as Repeat >
+    None already leaves them; there is no refusal.
+  - *Repeat and Due date:* on a task with a time, task Details **Repeat**
+    opens the event's Repeat (`editEventPart(EventPart::Repeat)`), so both
+    count from the start. **Due date** stays shown and settable but does
+    not restart the repeat (the simpler choice: hiding it would need a
+    second Details list); the schedule follows the start.
+  - *Event settings* stay on the task view of a task with a time, for
+    Location and alarms.
 - **Hub:** the Task dialog gains a **Time** row (start, end, all day) in
   its dates group; setting it adds the event role, clearing it removes it.
   A task and event opens in the Task dialog. The Event dialog, if it opens a
@@ -380,8 +404,8 @@ applies.
 - **New tasks:** made with no notebook from every place listed in Context,
   including New task from a record (`PimRecordScreen.cpp:333-339`).
   `normaliseItem` zeros it anyway, so a missed place is harmless.
-- **Task Details:** Title, Due date, Event time, Priority, Repeat,
-  Category, Link, Private and Copy. Move goes (`PimRecordSettings.cpp:67`
+- **Task Details:** Title, Due date, Event time, Remove event time (only
+  with a time), Priority, Repeat, Category, Link, Private and Copy. Move goes (`PimRecordSettings.cpp:67`
   for the task view). `pim-projects` adds Projects later.
 - **Event Details** for a task and event: no Move (it has no notebook).
   Plain events keep Move.
@@ -389,7 +413,11 @@ applies.
   task view lists the note. No new screen.
 - **Agenda:** `PimAgenda.cpp` `shown()` passes an item that is not
   `inNotebook`, so tasks and task-and-event items show whatever the
-  timeline notebooks say; the Agenda's task categories still apply.
+  timeline notebooks say; the Agenda's task categories still apply. A task
+  and event is filtered by the **task** categories, not the event ones
+  (replacing "A task that is also an event follows Events" in
+  `pim-apps-ui` design D28's per-kind filters), so the Tasks category
+  filter covers every task.
 - **Calendar:** shows task and event items as today; it has no notebook
   filter. New tasks from its Tasks mode get no notebook.
 - **Notebook screens:** counts and "is it empty" leave out tasks (D1), so

@@ -153,13 +153,11 @@ void TaskViewScreen::load() {
   requestUpdate();
 }
 
-// Spec pim-item-screens "Record action bar": a new task in this task's notebook,
-// then opened; opened from Tasks, it is made a subtask of this task.
+// Spec pim-item-screens "Record action bar": a new task, then opened; opened
+// from Tasks, it is made a subtask of this task.
 void TaskViewScreen::onNew() {
   if (!PIM_SERVICE.isOpen()) return;
-  const pim::RecordId into = pim::ui::newItemNotebook(notebook, PIM_SERVICE.store());
-  const pim::RecordId parent = appSlot() == pim::ui::AppSlot::Tasks ? item : pim::RecordId{};
-  newTask(into, parent);
+  newTask(appSlot() == pim::ui::AppSlot::Tasks ? item : pim::RecordId{});
 }
 
 // Spec pim-item-screens "Details menu for settings and links"; each choice
@@ -168,7 +166,7 @@ void TaskViewScreen::onDetails() {
   DetailsEntry own[kMaxDetails];
   size_t count = 0;
   own[count++] = {tr(STR_PIM_TITLE), kTitlePart};
-  count += addRoleSettings(pim::kRoleTask, own + count);
+  count += addRoleSettings(pim::kRoleTask, own + count, true);
   showDetails(pim::kRoleTask, own, count);
 }
 
@@ -193,6 +191,9 @@ void TaskViewScreen::editField(const int16_t field) {
       return;
     case kPriorityField:
       editTaskPart(TaskPart::Priority);
+      return;
+    case kTimeField:
+      editTaskPart(TaskPart::EventTime);
       return;
     default:
       return;
@@ -343,7 +344,8 @@ void TaskViewScreen::buildContent(UiScreen& screen, const fui::Rect content) {
         break;
       }
       case Kind::Event:
-        drawLabelled(screen, line, roleLabel(pim::kRoleEvent), eventText);
+        drawLabelled(screen, line, tr(STR_PIM_TIME), eventText);
+        field(kTimeField);
         break;
       case Kind::Note:
         drawNoteLine(screen, fui::Rect{content.x, y, content.width, smallHeight}, taskBody, kinds[i].index);

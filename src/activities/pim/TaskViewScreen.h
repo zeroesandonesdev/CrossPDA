@@ -41,7 +41,7 @@ class TaskViewScreen final : public PimRecordScreen {
   static constexpr freeink::ui::ActionId kOpenAction = kFirstScreenAction + 1;  // value: a subtask
   static constexpr freeink::ui::ActionId kFieldAction = kFirstScreenAction + 2;  // value: a Field
   static constexpr int16_t kSubtaskRowHeight = 48;
-  enum Field : int16_t { kTitleField, kDueField, kRepeatField, kCategoryField, kPriorityField };
+  enum Field : int16_t { kTitleField, kDueField, kRepeatField, kCategoryField, kPriorityField, kTimeField };
 
   // Loop task: reads the task and its subtasks, then swaps them in under RenderLock.
   void load();
