@@ -127,7 +127,7 @@ Global search SHALL list matching projects in a Projects group after the Contact
 - **THEN** the note is under Notes and the project is under Projects, after Contacts
 
 ### Requirement: Items show their projects
-The view of a task, event, note or contact SHALL show a Projects row naming its projects; tapping a name SHALL open that project. Details SHALL offer Projects: a list of open projects with tick boxes, and New project....
+The view of a task, event, note or contact SHALL show a Projects row naming its projects when it is in any; tapping the row SHALL open its project, or with several a list of them to choose from. Details SHALL offer Projects: a list of open projects, and Done projects the item is in, with tick boxes, and New project....
 
 #### Scenario: Adding a note to a project from the note
 - **GIVEN** note "Tile sizes" is in no project

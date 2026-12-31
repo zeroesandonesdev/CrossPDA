@@ -49,9 +49,9 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   const pim::PimStore& store = PIM_SERVICE.store();
   const pim::ItemSummary* self = store.summary(item);
   if (!self) return;
-  // Room for the fixed lines added below: Move, Category, Link, up to three
-  // other roles' settings, Private, Copy and Export.
-  constexpr size_t kFixedLines = 9;
+  // Room for the fixed lines added below: Move, Category, Link, Projects,
+  // up to three other roles' settings, Private, Copy and Export.
+  constexpr size_t kFixedLines = 10;
   count = std::min(count, kMaxDetails - kFixedLines);
   const char* options[kMaxDetails];
   uint8_t parts[kMaxDetails];
@@ -69,6 +69,7 @@ void PimRecordScreen::showDetails(const uint8_t view, const DetailsEntry* own, s
   if (!project) add(tr(STR_PIM_MOVE), kMovePart);
   if (view == pim::kRoleNote || view == pim::kRoleContact || project) add(tr(STR_PIM_CATEGORY), kCategoryPart);
   if (!project) add(tr(STR_PIM_LINK), kLinkPart);
+  if (!project) add(tr(STR_PIM_PROJECTS), kProjectsPart);
   // A line for each other role with settings (owner 2026-12-10), for items
   // made with several roles before D40 or by sync; a note has none.
   if (view != pim::kRoleTask && (self->roles & pim::kRoleTask)) add(tr(STR_PIM_TASK_SETTINGS), kTaskSettings);
@@ -169,6 +170,8 @@ void PimRecordScreen::runPart(const uint8_t view, const uint8_t part) {
     copyText(view);
   } else if (part == kExportPart) {
     exportNote();
+  } else if (part == kProjectsPart) {
+    pickProjects();
   }
 }
 

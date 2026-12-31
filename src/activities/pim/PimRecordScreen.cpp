@@ -9,6 +9,7 @@
 #include <PimEventEdit.h>
 #include <PimNoteEdit.h>
 #include <PimNotebookPicker.h>
+#include <PimProjects.h>
 #include <PimSettings.h>
 #include <PimTrash.h>
 #include <PimViewSelection.h>
@@ -153,7 +154,7 @@ namespace {
 constexpr int16_t kLinkedRowHeight = 44;
 constexpr int16_t kSide = 16;
 constexpr int16_t kRoleWidth = 92;  // "Contact" in the bold small font
-constexpr size_t kMaxListed = 40;   // in the list of all linked items
+constexpr size_t kMaxListed = 40;   // in a popup list (all linked items, an item's projects)
 const fui::BitmapRef kLinkMark = fui::bitmapFromIcon(icon_pim_link_20);
 
 }  // namespace
@@ -190,8 +191,21 @@ void PimRecordScreen::registerLinked() { app.on(kLinkedAction, &PimRecordScreen:
 
 void PimRecordScreen::loadLinked() {
   pim::PVector<LinkedRow> rows;
+  pim::PVector<pim::RecordId> projects;
+  pim::PString names;
   if (PIM_SERVICE.isOpen()) {
     const pim::PimStore& store = PIM_SERVICE.store();
+    // The Projects row, in the Projects list's order; most items are in no
+    // project, so the projects aren't listed for them.
+    if (!store.projectsOf(item).empty()) {
+      for (const pim::ui::ProjectChoice& choice : pim::ui::projectChoices(store, item)) {
+        if (!choice.member) continue;
+        const pim::ItemSummary* project = store.summary(choice.id);
+        if (!names.empty()) names += ", ";
+        names += project->title.empty() ? tr(STR_PIM_UNTITLED) : project->title.c_str();
+        projects.push_back(choice.id);
+      }
+    }
     const pim::PVector<pim::ui::LinkedItem> items = pim::ui::linkedItems(store, item);
     rows.reserve(items.size());
     for (const pim::ui::LinkedItem& linkedItem : items) {
@@ -207,12 +221,12 @@ void PimRecordScreen::loadLinked() {
   {
     RenderLock lock;
     linked.swap(rows);
+    projectIds.swap(projects);
+    projectNames.swap(names);
   }  // the old rows are freed after the lock
 }
 
-int16_t PimRecordScreen::linkedHeight() const {
-  return static_cast<int16_t>(std::min<size_t>(linked.size(), kMaxLinkedRows) * kLinkedRowHeight);
-}
+int16_t PimRecordScreen::linkedHeight() const { return static_cast<int16_t>(linkedTaps() * kLinkedRowHeight); }
 
 void PimRecordScreen::drawLinked(UiScreen& screen, const fui::Rect area) {
   auto& target = screen.target();
@@ -227,8 +241,18 @@ void PimRecordScreen::drawLinked(UiScreen& screen, const fui::Rect area) {
   const auto left = static_cast<int16_t>(area.x + kSide);
   const auto iconY = static_cast<int16_t>((kLinkedRowHeight - kLinkMark.height) / 2);
   const auto textX = static_cast<int16_t>(left + kLinkMark.width + 8);
+  auto top = area.y;
+  if (!projectIds.empty()) {  // "Projects: Bathroom renovation, Kitchen" (pim-projects D11)
+    const fui::Rect rect{area.x, top, area.width, kLinkedRowHeight};
+    drawLabelled(
+        screen,
+        fui::Rect{area.x, static_cast<int16_t>(top + (kLinkedRowHeight - bodyHeight) / 2), area.width, bodyHeight},
+        tr(STR_PIM_PROJECTS), projectNames.c_str());
+    screen.frame().hit(rect, kLinkedAction, kProjectsRow, fui::InputTouch);
+    top = static_cast<int16_t>(top + kLinkedRowHeight);
+  }
   for (size_t i = 0; i < rows; ++i) {
-    const fui::Rect rect{area.x, static_cast<int16_t>(area.y + i * kLinkedRowHeight), area.width, kLinkedRowHeight};
+    const fui::Rect rect{area.x, static_cast<int16_t>(top + i * kLinkedRowHeight), area.width, kLinkedRowHeight};
     const bool moreRow = more && i + 1 == rows;
     target.bitmap(fui::Rect{left, static_cast<int16_t>(rect.y + iconY), static_cast<int16_t>(kLinkMark.width),
                             static_cast<int16_t>(kLinkMark.height)},
@@ -262,6 +286,10 @@ void PimRecordScreen::onLinkedEvent(const fui::ActionEvent& event, void* user) {
     self->showAllLinked();
     return;
   }
+  if (event.value == kProjectsRow) {
+    self->openProjects();
+    return;
+  }
   // The loop task is the only writer of `linked`, so it reads without the lock.
   if (event.value < 0 || static_cast<size_t>(event.value) >= self->linked.size()) return;
   const LinkedRow& row = self->linked[event.value];
@@ -287,26 +315,109 @@ void PimRecordScreen::openLinked(const pim::RecordId& id, const uint8_t role) {
 
 void PimRecordScreen::showAllLinked() {
   const size_t count = std::min(linked.size(), kMaxListed);
-  // Short-lived: the popup copies the labels.
   std::vector<std::string> labels;
-  std::vector<const char*> options;
-  pim::PVector<std::pair<pim::RecordId, uint8_t>> ids;  // and the main role
+  pim::PVector<std::pair<pim::RecordId, uint8_t>> targets;  // and the main role
   labels.reserve(count);
-  options.reserve(count);
-  ids.reserve(count);
+  targets.reserve(count);
   for (size_t i = 0; i < count; ++i) {
     const LinkedRow& row = linked[i];
     char label[96];
     snprintf(label, sizeof(label), tr(STR_PIM_LINKED_ROW_FORMAT), roleLabel(row.role),
              row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str());
     labels.emplace_back(label);
-    ids.emplace_back(row.id, row.role);
+    targets.emplace_back(row.id, row.role);
   }
+  // Short-lived: the popup copies the labels.
+  std::vector<const char*> options;
+  options.reserve(count);
   for (const std::string& label : labels) options.push_back(label.c_str());
-  showOptions(tr(STR_PIM_LINKED), options.data(), static_cast<int>(options.size()), 0,
-              [this, ids = std::move(ids)](const int choice) {
-                if (choice >= 0 && static_cast<size_t>(choice) < ids.size())
-                  openLinked(ids[choice].first, ids[choice].second);
+  openFromList(tr(STR_PIM_LINKED), options.data(), std::move(targets));
+}
+
+void PimRecordScreen::openFromList(const char* title, const char* const* labels,
+                                   pim::PVector<std::pair<pim::RecordId, uint8_t>> targets) {
+  // Counted before the call: the capture below moves `targets` away.
+  const int count = static_cast<int>(targets.size());
+  showOptions(title, labels, count, 0, [this, targets = std::move(targets)](const int choice) {
+    if (choice >= 0 && static_cast<size_t>(choice) < targets.size()) {
+      openLinked(targets[choice].first, targets[choice].second);
+    }
+  });
+}
+
+void PimRecordScreen::openProjects() {
+  // The loop task is the only writer of `projectIds`, so it reads without the lock.
+  if (projectIds.size() == 1) {
+    openLinked(projectIds[0], pim::kRoleProject);
+    return;
+  }
+  if (!PIM_SERVICE.isOpen() || projectIds.empty()) return;
+  const size_t count = std::min(projectIds.size(), kMaxListed);
+  std::vector<const char*> labels;                          // the popup copies them
+  pim::PVector<std::pair<pim::RecordId, uint8_t>> targets;  // a copy: a reload may change the row meanwhile
+  labels.reserve(count);
+  targets.reserve(count);
+  for (size_t i = 0; i < count; ++i) {
+    const pim::ItemSummary* project = PIM_SERVICE.store().summary(projectIds[i]);
+    labels.push_back(project == nullptr || project->title.empty() ? tr(STR_PIM_UNTITLED) : project->title.c_str());
+    targets.emplace_back(projectIds[i], pim::kRoleProject);
+  }
+  openFromList(tr(STR_PIM_PROJECTS), labels.data(), std::move(targets));
+}
+
+void PimRecordScreen::pickProjects(const pim::RecordId& focusOn) {
+  if (!PIM_SERVICE.isOpen()) return;
+  const pim::PimStore& store = PIM_SERVICE.store();
+  // The item's projects first, so a cut list can still untick each.
+  pim::PVector<pim::ui::ProjectChoice> choices = pim::ui::projectChoices(store, item);
+  const size_t shown = std::min(choices.size(), kMaxListed);
+  std::vector<std::string> labels;
+  labels.reserve(shown);
+  // A project that left the list (an unticked Done one): the last project line.
+  int focus = pim::isZeroId(focusOn) || shown == 0 ? 0 : static_cast<int>(shown) - 1;
+  for (size_t i = 0; i < shown; ++i) {
+    const pim::ItemSummary* project = store.summary(choices[i].id);
+    char title[80];
+    pim::ui::shortTitle(project->title.empty() ? tr(STR_PIM_UNTITLED) : project->title.c_str(), title, sizeof(title),
+                        72);
+    char label[96];
+    snprintf(label, sizeof(label), choices[i].member ? "[x] %s" : "[  ] %s", title);
+    labels.emplace_back(label);
+    if (choices[i].id == focusOn) focus = static_cast<int>(i);
+  }
+  std::vector<const char*> options;
+  options.reserve(labels.size() + 1);
+  for (const std::string& label : labels) options.push_back(label.c_str());
+  options.push_back(tr(STR_PIM_PROJECT_NEW_ENTRY));
+  showOptions(tr(STR_PIM_PROJECTS), options.data(), static_cast<int>(options.size()), focus,
+              [this, shown, choices = std::move(choices)](const int choice) {
+                if (!PIM_SERVICE.isOpen() || choice < 0) return;
+                pim::PimStore& store = PIM_SERVICE.store();
+                if (static_cast<size_t>(choice) == shown) {
+                  newProject([this](const pim::RecordId& project) {
+                    if (!PIM_SERVICE.store().addToProject(item, project)) {
+                      LOG_ERR("PIM", "Not added to the new project: %u",
+                              static_cast<unsigned>(PIM_SERVICE.store().lastError()));
+                      showMessage(tr(STR_PIM_PROJECTS), tr(STR_PIM_NOT_SAVED));
+                    }
+                    reload();
+                  });
+                  return;
+                }
+                if (static_cast<size_t>(choice) > shown) return;
+                // The tick asks for the opposite of the line shown; a store that
+                // already matches (a sync, or another view) is left as it is.
+                const pim::ui::ProjectChoice picked = choices[choice];
+                const bool want = !picked.member;
+                const bool saved =
+                    pim::ui::inProject(store, item, picked.id) == want ||
+                    (want ? store.addToProject(item, picked.id) : store.removeFromProject(item, picked.id));
+                if (!saved) {
+                  LOG_ERR("PIM", "Project not changed: %u", static_cast<unsigned>(store.lastError()));
+                  showMessage(tr(STR_PIM_PROJECTS), tr(STR_PIM_NOT_SAVED));
+                }
+                reload();
+                if (saved) pickProjects(picked.id);  // the focus stays on the project ticked
               });
 }
 

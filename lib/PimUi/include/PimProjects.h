@@ -109,6 +109,19 @@ enum class ProjectShow : uint8_t { Open, All, Done };
 // caller owns the PSRAM vector.
 PVector<RecordId> projectList(const PimStore& store, ProjectShow show);
 
+// An item's projects (design D11), for its Projects row and Details >
+// Projects: the projects `item` is in (Done ones too), then the other open
+// projects, each part in projectList()'s order, so a list cut to 40 keeps
+// every membership unless the item is in more than 40 projects. Trashed projects, and private ones while hidden,
+// are left out.
+struct ProjectChoice {
+  RecordId id{};
+  bool member = false;
+};
+PVector<ProjectChoice> projectChoices(const PimStore& store, const RecordId& item);
+// Whether `member` is in `project` (an "in project" link).
+bool inProject(const PimStore& store, const RecordId& member, const RecordId& project);
+
 // A project's status from its summary alone (design D10): kDone, kStarted,
 // else Not started.
 ProjectStatus projectStatusOf(const ItemSummary& project);

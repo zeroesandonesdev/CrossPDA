@@ -813,6 +813,48 @@ TEST(PimProjects, ContactRowsShowACompanyUnlikeTheName) {
   EXPECT_FALSE(showsCompany(PString("Hughes, Dan"), PString()));
 }
 
+// Details > Projects and the Projects row (design D11): the item's projects
+// (Done ones too) first, then the other open projects, each in the Projects
+// list's order.
+TEST(PimProjects, ProjectChoicesForAnItem) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item note = store_test::withRoles("Tile sizes", kRoleNote);
+  ASSERT_TRUE(s.store.createItem(note));
+  const auto project = [&](const char* title, uint32_t target, bool done, bool member) {
+    Item p = store_test::withRoles(title, kRoleProject);
+    p.projectTarget = target;
+    if (done) p.projectStatus = static_cast<uint8_t>(ProjectStatus::Done);
+    EXPECT_TRUE(s.store.createItem(p));
+    if (member) {
+      EXPECT_TRUE(s.store.addToProject(note.id, p.id));
+    }
+    return p.id;
+  };
+  const auto shown = [&] {
+    std::vector<std::string> out;
+    for (const ProjectChoice& c : projectChoices(s.store, note.id)) {
+      out.push_back(std::string(c.member ? "[x] " : "[ ] ") + s.store.summary(c.id)->title.c_str());
+    }
+    return out;
+  };
+  const RecordId kitchen = project("Kitchen", 20270301, false, false);
+  const RecordId bathroom = project("Bathroom", 20270201, false, true);
+  project("Attic", 20270105, false, false);  // sooner, but after the item's own
+  project("Garden", 20270101, true, false);  // Done, not in it: left out
+  project("Shed", 20270115, true, true);     // Done, in it: kept, so it can be left
+  const RecordId old = project("Old", 20270110, false, true);
+  ASSERT_TRUE(s.store.trashItem(old));
+  EXPECT_EQ(shown(), (Titles{"[x] Shed", "[x] Bathroom", "[ ] Attic", "[ ] Kitchen"}));
+  EXPECT_TRUE(inProject(s.store, note.id, bathroom));
+  EXPECT_FALSE(inProject(s.store, note.id, kitchen));
+  // Unticking removes only the membership; ticking adds it.
+  ASSERT_TRUE(s.store.removeFromProject(note.id, bathroom));
+  ASSERT_TRUE(s.store.addToProject(note.id, kitchen));
+  EXPECT_NE(s.store.summary(note.id), nullptr);
+  EXPECT_EQ(shown(), (Titles{"[x] Shed", "[x] Kitchen", "[ ] Attic", "[ ] Bathroom"}));
+}
+
 // A member tab's paging (design D11): rows by height and by taps, the
 // arrows' room only when there are several pages.
 TEST(PimProjects, MemberTabPages) {

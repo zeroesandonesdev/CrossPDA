@@ -13,6 +13,9 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include "PimEditorActivity.h"
 #include "PimNavigation.h"
@@ -58,16 +61,19 @@ class PimRecordScreen : public PimScreen {
   // by default, what happens to the linked items.
   virtual void deleteEffectSentence(char* out, size_t size) const;
 
-  // Linked items. loadLinked() reads them (loop task, takes RenderLock);
-  // linkedHeight() and drawLinked() run on the render task. Call
-  // registerLinked() from onEnterScreen(). The rows use 1 of the 6 handlers
-  // and up to kMaxLinkedRows tap areas (the task view then uses all 6
-  // handlers).
+  // Linked items, after a "Projects:" row naming the item's projects
+  // (pim-projects D11). loadLinked() reads them (loop task, takes
+  // RenderLock); linkedHeight() and drawLinked() run on the render task.
+  // Call registerLinked() from onEnterScreen(). The rows use 1 of the 6
+  // handlers and up to kMaxLinkedRows + 1 tap areas (the task view then
+  // uses all 6 handlers).
   static constexpr uint8_t kMaxLinkedRows = 3;
   void registerLinked();
   void loadLinked();
   int16_t linkedHeight() const;
-  uint8_t linkedTaps() const { return static_cast<uint8_t>(std::min<size_t>(linked.size(), kMaxLinkedRows)); }
+  uint8_t linkedTaps() const {
+    return static_cast<uint8_t>(std::min<size_t>(linked.size(), kMaxLinkedRows) + (projectIds.empty() ? 0 : 1));
+  }
   void drawLinked(UiScreen& screen, freeink::ui::Rect area);
   // Link in Details (spec "Link offers New and Existing", design D40): New
   // (a note, task or event linked to this record) or Existing (the link
@@ -286,7 +292,8 @@ class PimRecordScreen : public PimScreen {
     kContactSettings,
     kPrivatePart,
     kCopyPart,
-    kExportPart,  // notes only (spec pim-export)
+    kExportPart,    // notes only (spec pim-export)
+    kProjectsPart,  // not for a project (pim-projects D11)
   };
   static_assert(kEventPart + static_cast<uint8_t>(EventPart::Category) < kContactPart, "event parts overlap");
   static_assert(kContactPart + static_cast<uint8_t>(ContactPart::Custom) < kLinkPart, "contact parts overlap");
@@ -335,7 +342,8 @@ class PimRecordScreen : public PimScreen {
   // ---- Linked items and Link (PimRecordScreen.cpp) ----
   // Kept high, clear of the views' own ids.
   static constexpr freeink::ui::ActionId kLinkedAction = kFirstScreenAction + 15;
-  static constexpr int16_t kMoreLinked = -1;  // tap value of the "N more" row
+  static constexpr int16_t kMoreLinked = -1;   // tap value of the "N more" row
+  static constexpr int16_t kProjectsRow = -2;  // tap value of the "Projects:" row
   struct LinkedRow {
     pim::RecordId id;
     uint8_t role = 0;
@@ -344,6 +352,16 @@ class PimRecordScreen : public PimScreen {
   // Opens the view of `role` (the row's main role).
   void openLinked(const pim::RecordId& id, uint8_t role);
   void showAllLinked();
+  // A popup of `labels`, one per target; the line chosen opens its target
+  // (id and role).
+  void openFromList(const char* title, const char* const* labels,
+                    pim::PVector<std::pair<pim::RecordId, uint8_t>> targets);
+  // The Projects row's tap: its project, or with several a list of them.
+  void openProjects();
+  // Details > Projects (pim-projects D11): the item's projects, ticked, then
+  // the other open projects; a tick saves at once and shows the list again
+  // with the focus on `focusOn`. New project... makes one with the item in it.
+  void pickProjects(const pim::RecordId& focusOn = pim::RecordId{});
   // Link, New: New note, New task or New event, made in the record's
   // notebook, linked to it and opened.
   void newLinked();
@@ -364,6 +382,10 @@ class PimRecordScreen : public PimScreen {
   std::atomic<uint16_t> pageCount{1};
 
   pim::PVector<LinkedRow> linked;  // read by the render task under RenderLock
+  // The item's projects, in the Projects list's order, and their names
+  // joined by ", "; written under RenderLock like `linked`.
+  pim::PVector<pim::RecordId> projectIds;
+  pim::PString projectNames;
 
   // Selection. Spans: written by the render task, read by the loop task
   // under RenderLock; their text is copied, so a reload can't leave them

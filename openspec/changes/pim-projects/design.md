@@ -524,6 +524,10 @@ Projects opens from the Launcher.
 - **Item views:** a "Projects" row lists the item's projects; tapping one
   opens it. Details gains Projects: a list of open projects with ticks, and
   New project....
+  As built (4.4): the row is the first row of the linked block and appears
+  only when the item is in a project; with several projects a tap lists
+  them to choose from. The Details list puts the item's projects first,
+  Done ones too, so it can leave them, then the other open projects.
 - **No project picture on the device** (D12).
 
 ### D12. No project picture in v1

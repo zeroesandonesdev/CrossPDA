@@ -170,6 +170,25 @@ PVector<RecordId> projectList(const PimStore& store, const ProjectShow show) {
   return out;
 }
 
+PVector<ProjectChoice> projectChoices(const PimStore& store, const RecordId& item) {
+  PVector<RecordId> in = store.projectsOf(item);
+  std::sort(in.begin(), in.end());
+  const PVector<RecordId> all = projectList(store, ProjectShow::All);
+  PVector<ProjectChoice> out;
+  for (const bool members : {true, false}) {
+    for (const RecordId& id : all) {
+      const bool member = std::binary_search(in.begin(), in.end(), id);
+      if (member == members && (member || !store.summary(id)->is(ItemSummary::kDone))) out.push_back({id, member});
+    }
+  }
+  return out;
+}
+
+bool inProject(const PimStore& store, const RecordId& member, const RecordId& project) {
+  const PVector<RecordId> projects = store.projectsOf(member);
+  return std::find(projects.begin(), projects.end(), project) != projects.end();
+}
+
 ProjectStatus projectStatusOf(const ItemSummary& project) {
   if (project.is(ItemSummary::kDone)) return ProjectStatus::Done;
   return project.is(ItemSummary::kStarted) ? ProjectStatus::InProgress : ProjectStatus::NotStarted;

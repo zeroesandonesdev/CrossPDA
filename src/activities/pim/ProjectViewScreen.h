@@ -87,6 +87,8 @@ class ProjectViewScreen final : public PimRecordScreen {
   // Sets the start or target date (0: none); a target before the start is refused.
   void saveDate(bool target, uint32_t date);
   void editDescription();
+  // `group`: a ProjectGroup, whose role opens the item.
+  void showRowMenu(const pim::RecordId& id, size_t group, uint32_t date);
   void showTab(uint8_t shown);
   // The member tab's paging for `count` rows, from the frame (either task).
   pim::ui::TabPages tabPaging(size_t count, bool taskTab) const;

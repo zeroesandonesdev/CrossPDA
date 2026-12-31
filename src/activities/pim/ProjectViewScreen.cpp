@@ -48,6 +48,9 @@ constexpr int kTitleFont =
 // The role each group's rows open as.
 constexpr uint8_t kGroupRoles[kProjectGroupCount] = {pim::kRoleTask, pim::kRoleEvent, pim::kRoleNote,
                                                      pim::kRoleContact};
+// What Remove from project says is kept, by group.
+const StrId kKept[kProjectGroupCount] = {StrId::STR_PIM_PROJECT_KEPT_TASK, StrId::STR_PIM_PROJECT_KEPT_EVENT,
+                                         StrId::STR_PIM_PROJECT_KEPT_NOTE, StrId::STR_PIM_PROJECT_KEPT_CONTACT};
 
 uint32_t today() {
   uint32_t date = 0;
@@ -465,21 +468,57 @@ void ProjectViewScreen::onRowEvent(const fui::ActionEvent& event, void* user) {
   if (!self->drawn || !self->found || event.value < 0) return;
   // The loop task is the only writer of the rows and the tab, so it reads without the lock.
   const auto index = static_cast<size_t>(event.value);
+  pim::RecordId id;
+  size_t group = 0;   // ProjectGroup
+  uint32_t date = 0;  // an event row's occurrence
   if (self->tab == kTasksTab) {
     if (index >= self->tasks.size()) return;
-    self->app.clearTapFlash();
-    PimNavigation::openItem(self->renderer, self->mappedInput, viewOf(pim::kRoleTask), self->appSlot(),
-                            self->tasks[index].task.id);
-    return;
+    id = self->tasks[index].task.id;
+  } else {
+    if (index >= self->rows.size()) return;
+    while (group + 1 < kProjectGroupCount && index >= self->groupStart[group + 1]) ++group;
+    id = self->rows[index].id;
+    if (static_cast<ProjectGroup>(group) == ProjectGroup::Events) date = self->rows[index].date;
   }
-  if (index >= self->rows.size()) return;
-  size_t group = 0;
-  while (group + 1 < kProjectGroupCount && index >= self->groupStart[group + 1]) ++group;
-  const uint8_t role = kGroupRoles[group];
-  const Row& row = self->rows[index];
   self->app.clearTapFlash();
-  PimNavigation::openItem(self->renderer, self->mappedInput, viewOf(role), self->appSlot(), row.id,
-                          role == pim::kRoleEvent ? row.date : 0);
+  // Only the Tasks tab lists non-members: members' subtasks.
+  const bool member =
+      event.longPress &&
+      (self->tab != kTasksTab || (PIM_SERVICE.isOpen() && pim::ui::inProject(PIM_SERVICE.store(), id, self->item)));
+  if (member) {
+    self->showRowMenu(id, group, date);
+  } else {
+    PimNavigation::openItem(self->renderer, self->mappedInput, viewOf(kGroupRoles[group]), self->appSlot(), id, date);
+  }
+}
+
+// D11: a long press on a member offers Open and Remove from project, as
+// Modify link does for links; Remove asks first and keeps the item.
+void ProjectViewScreen::showRowMenu(const pim::RecordId& id, const size_t group, const uint32_t date) {
+  const char* options[] = {tr(STR_OPEN), tr(STR_PIM_PROJECT_REMOVE)};
+  showOptions(tr(STR_PIM_PROJECTS), options, 2, 0, [this, id, group, date](const int choice) {
+    if (choice == 0) {
+      PimNavigation::openItem(renderer, mappedInput, viewOf(kGroupRoles[group]), appSlot(), id, date);
+      return;
+    }
+    const pim::ItemSummary* summary = PIM_SERVICE.isOpen() ? PIM_SERVICE.store().summary(id) : nullptr;
+    if (choice != 1 || summary == nullptr) return;
+    char title[48];
+    char project[48];
+    pim::ui::shortTitle(summary->title.empty() ? tr(STR_PIM_UNTITLED) : summary->title.c_str(), title, sizeof(title),
+                        40);
+    pim::ui::shortTitle(name.empty() ? tr(STR_PIM_UNTITLED) : name.c_str(), project, sizeof(project), 40);
+    char message[200];
+    snprintf(message, sizeof(message), tr(STR_PIM_PROJECT_REMOVE_FORMAT), title, project,
+             I18n::getInstance().get(kKept[group]));
+    confirmAction(tr(STR_PIM_PROJECT_REMOVE), message, tr(STR_PIM_REMOVE), [this, id] {
+      if (!PIM_SERVICE.isOpen() || !PIM_SERVICE.store().removeFromProject(id, item)) {
+        LOG_ERR("PIM", "Not removed from the project");
+        showMessage(tr(STR_PIM_PROJECT_REMOVE), tr(STR_PIM_NOT_SAVED));
+      }
+      load();
+    });
+  });
 }
 
 // A tapped line opens its choices at once, as on the other views (design
@@ -626,20 +665,20 @@ void ProjectViewScreen::drawMemberTab(UiScreen& screen, const fui::Rect content,
       const auto value = static_cast<int16_t>(i);
       const fui::Rect rect{content.x, top, content.width, rowHeight};
       // Registered first, so the tick box registered after it wins where they overlap.
-      screen.frame().hit(rect, kRowAction, value, fui::InputTouch);
+      screen.frame().hit(rect, kRowAction, value, fui::InputTouch | fui::InputLongPress);
       const fui::Rect box = drawTaskRow(*this, screen, tasks[i], rect, tasks[i].task.depth);
       if (box.width > 0) screen.frame().hit(box, kTickAction, value, fui::InputTouch);
       top = static_cast<int16_t>(top + rowHeight);
     }
   } else if (end > from) {
-    // The apps' list rows; long presses wait for Remove from project (4.4).
+    // The apps' list rows; a long press offers Remove from project.
     screen.insetContent(fui::Insets{static_cast<int16_t>(top - content.y), 0, 0, 0});
     ListPage page{this, first + from, tab == kContactsTab};
     PimListRows list;
     list.count = static_cast<uint16_t>(end - from);
     list.provider = &ProjectViewScreen::fillListRow;
     list.context = &page;
-    drawPimList(screen, list, kRowAction, false, static_cast<int16_t>(list.count * rowHeight));
+    drawPimList(screen, list, kRowAction, true, static_cast<int16_t>(list.count * rowHeight));
   }
   drawPageArrows(screen, content, static_cast<uint16_t>(shown), paging.pages);
 }
@@ -765,7 +804,7 @@ void ProjectViewScreen::buildContent(UiScreen& screen, const fui::Rect content) 
       drawRow(screen, rows[index], fui::Rect{content.x, y, content.width, kRowHeight});
       if (index <= INT16_MAX) {  // a tap's value is 16 bits
         screen.frame().hit(fui::Rect{content.x, y, content.width, kRowHeight}, kRowAction, static_cast<int16_t>(index),
-                           fui::InputTouch);
+                           fui::InputTouch | fui::InputLongPress);
       }
       y = static_cast<int16_t>(y + kRowHeight);
     }
