@@ -1,8 +1,8 @@
 // Projects and file items in the app queries (pim-projects tasks 3.3-3.5):
 // a project is never listed as a task, the target marker query takes no
 // notebook, file items are left out of search and the link search, and a
-// project's members are grouped as in D9. The Agenda-level marker test is
-// task 4.5's.
+// project's members are grouped as in D9; target markers show in the
+// Agenda and the Calendar (task 4.5).
 #include <PimAgenda.h>
 #include <PimCalendar.h>
 #include <PimContacts.h>
@@ -55,13 +55,17 @@ TEST(PimProjects, NoTaskQueryListsAProject) {
   ASSERT_EQ(rows.size(), 1u);
   EXPECT_EQ(rows[0].id, task.id);
 
-  // The Calendar's Tasks mode.
+  // The Calendar's Tasks mode: the task, and the project only as its
+  // target marker.
   CalendarDataSource source;
   source.build(s.store, DateRange{kToday, kToday}, kToday, CalendarMode::Tasks, kTimes);
   size_t count = 0;
   const CalendarEntry* entries = source.entries(kToday, count);
-  ASSERT_EQ(count, 1u);
-  EXPECT_EQ(entries[0].item, task.id);
+  ASSERT_EQ(count, 2u);
+  EXPECT_EQ(entries[0].kind, CalendarEntry::Kind::Target);
+  EXPECT_EQ(entries[0].item, project.id);
+  EXPECT_EQ(entries[1].kind, CalendarEntry::Kind::Task);
+  EXPECT_EQ(entries[1].item, task.id);
 
   // The Agenda's day: due and undated tasks, done tasks, notes and contacts.
   AgendaDay day;
@@ -71,8 +75,76 @@ TEST(PimProjects, NoTaskQueryListsAProject) {
   PVector<AgendaEntry> out;
   buildAgendaDay(s.store, kTimes, AgendaFilter{}, day, out);
   EXPECT_TRUE(listsItem(out, task.id));
-  EXPECT_FALSE(listsItem(out, project.id));
+  for (const AgendaEntry& e : out) {
+    if (e.item == project.id) EXPECT_EQ(e.kind, AgendaEntry::Kind::Target);
+  }
   EXPECT_FALSE(listsItem(out, undated.id));
+}
+
+// Design D10: a marker on its target date in the Agenda's all-day part and
+// in both Calendar modes, whatever the Agenda's notebook filter; none for a
+// Done or trashed project.
+TEST(PimProjects, TargetMarkersInTheAgendaAndCalendar) {
+  store_test::Device device;
+  device.clock.now = kUtc.join(kToday, 9 * 60);
+  store_test::Device::Session s(device);
+  Item project = store_test::withRoles("Bathroom renovation", kRoleProject);
+  project.projectTarget = kToday;
+  Item done = store_test::withRoles("Old flat", kRoleProject);
+  done.projectTarget = kToday;
+  done.projectStatus = static_cast<uint8_t>(ProjectStatus::Done);
+  Item trashed = store_test::withRoles("Shed", kRoleProject);
+  trashed.projectTarget = kToday;
+  Item later = store_test::withRoles("Garden", kRoleProject);
+  later.projectTarget = 20270130;
+  Item fair = store_test::withRoles("Fair", kRoleEvent);
+  fair.allDay = true;
+  fair.startDate = kToday;
+  Item call = store_test::withRoles("Call the tiler", kRoleEvent);
+  call.startDate = kToday;
+  call.startTime = 8 * 60;
+  call.endTime = 9 * 60;
+  for (Item* i : {&project, &done, &trashed, &later, &fair, &call}) ASSERT_TRUE(s.store.createItem(*i));
+  ASSERT_TRUE(s.store.trashItem(trashed.id));
+  RecordId work{};
+  ASSERT_TRUE(s.store.createNotebook("Work", RecordId{}, work));
+
+  AgendaFilter filter;
+  filter.notebooks.push_back(work);
+  AgendaDay day;
+  day.date = kToday;
+  day.today = kToday;
+  day.nowMinute = 10 * 60;
+  PVector<AgendaEntry> out;
+  buildAgendaDay(s.store, kTimes, filter, day, out);
+  ASSERT_EQ(out.size(), 1u);  // the events are outside the notebook filter
+  EXPECT_EQ(out[0].kind, AgendaEntry::Kind::Target);
+  EXPECT_EQ(out[0].item, project.id);
+  EXPECT_EQ(out[0].minute, -1);
+
+  // Unfiltered: in the all-day part, after the all-day event and before
+  // the timed one.
+  out.clear();
+  buildAgendaDay(s.store, kTimes, AgendaFilter{}, day, out);
+  ASSERT_EQ(out.size(), 3u);
+  EXPECT_EQ(out[0].item, fair.id);
+  EXPECT_EQ(out[1].item, project.id);
+  EXPECT_EQ(out[1].kind, AgendaEntry::Kind::Target);
+  EXPECT_EQ(out[2].item, call.id);
+
+  for (const CalendarMode mode : {CalendarMode::Events, CalendarMode::Tasks}) {
+    CalendarDataSource source;
+    source.build(s.store, DateRange{kToday, 20270130}, kToday, mode, kTimes);
+    size_t count = 0;
+    const CalendarEntry* entries = source.entries(kToday, count);
+    const size_t first = mode == CalendarMode::Events ? 1 : 0;  // after the all-day event
+    ASSERT_EQ(count, mode == CalendarMode::Events ? 3u : 1u);
+    EXPECT_EQ(entries[first].kind, CalendarEntry::Kind::Target);
+    EXPECT_EQ(entries[first].item, project.id);
+    entries = source.entries(20270130, count);
+    ASSERT_EQ(count, 1u);
+    EXPECT_EQ(entries[0].item, later.id);
+  }
 }
 
 // A project's notebook is zero (design D4), and the marker query takes no

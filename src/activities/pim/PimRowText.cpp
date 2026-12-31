@@ -5,11 +5,14 @@
 #include <I18n.h>
 #include <PimCalendar.h>
 #include <PimDateFormat.h>
+#include <PimTrash.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 #include "CrossPointSettings.h"
+#include "PimClockIcons.h"
 
 namespace fui = freeink::ui;
 
@@ -48,6 +51,18 @@ const char* calendarViewName(const pim::ui::CalendarViewId view) {
 void birthdayText(const bool birthday, const char* name, char* out, const size_t size) {
   std::snprintf(out, size, birthday ? tr(STR_PIM_BIRTHDAY_FORMAT) : tr(STR_PIM_ANNIVERSARY_FORMAT), name);
 }
+
+void targetText(const char* name, char* out, const size_t size) {
+  if (size == 0) return;
+  if (name == nullptr || name[0] == '\0') name = tr(STR_PIM_UNTITLED);
+  const char* format = tr(STR_PIM_PROJECT_TARGET_FORMAT);
+  const size_t fixed = strlen(format) - 2;  // the format without its "%s"
+  char cut[120];
+  pim::ui::shortTitle(name, cut, sizeof(cut), size > fixed + 1 ? size - fixed - 1 : 0);
+  std::snprintf(out, size, format, cut);
+}
+
+fui::BitmapRef targetFlagIcon() { return fui::bitmapFromIcon(icon_clk_lap_20); }
 
 }  // namespace pim_rows
 

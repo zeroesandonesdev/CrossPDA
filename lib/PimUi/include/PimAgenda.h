@@ -22,6 +22,8 @@
 //   once, as its occurrence;
 // - tasks done that day, at their completion;
 // - birthdays and anniversaries, at the top of the day;
+// - projects' target dates (PimStore::targetsBetween), at the top of the
+//   day, whatever the filter: a project is in no notebook or Agenda kind;
 // - notes and contacts at their latest creation or change, if it was that
 //   day (an item that is also a task or event is listed as that instead);
 // - books opened that day (PimReadingLog.h), at the time of opening.
@@ -52,8 +54,8 @@ struct AgendaFilter {
   // Only these categories of each kind (AgendaKind); a kind with every
   // ticked tag gone and None not ticked shows all. Entries are filtered by
   // the kind they are listed as: an event that is also a task by Events, a
-  // contact's birthday or anniversary by Contacts. Alarms and reading are
-  // never filtered.
+  // contact's birthday or anniversary by Contacts. Alarms, reading and
+  // target markers are never filtered.
   AgendaCategories categories[kAgendaKinds];
 };
 // `stored` as the store has it now: each tag as its category
@@ -68,11 +70,12 @@ uint32_t firstAgendaDay(uint32_t today, const AgendaFilter& filter);
 uint32_t lastAgendaDay(uint32_t today, const AgendaFilter& filter);
 
 struct AgendaEntry {
-  enum class Kind : uint8_t { Alarm, Event, Birthday, Anniversary, Task, TaskDone, Note, Contact, Reading };
+  // In rank order: entries at one minute sort by kind (rankOf()).
+  enum class Kind : uint8_t { Alarm, Event, Birthday, Anniversary, Target, Task, TaskDone, Note, Contact, Reading };
   Kind kind = Kind::Event;
   int16_t minute = -1;      // local minute of the day; -1: the top of the day
   bool floating = false;    // today's task, at the current minute
-  RecordId item{};          // Event, Birthday, Anniversary, Task, TaskDone, Note, Contact
+  RecordId item{};          // all but Alarm and Reading; Target: the project
   uint32_t occurrence = 0;  // Event: its start date in its own zone, to open it
   uint16_t dayIndex = 0;    // Event: this day of the occurrence, 0 = the first
   uint16_t dayCount = 1;    // Event: the days it covers

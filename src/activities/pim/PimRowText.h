@@ -32,6 +32,11 @@ void drawIconText(freeink::ui::DrawTarget& target, freeink::ui::Rect rect, const
 const char* calendarViewName(pim::ui::CalendarViewId view);
 // "Ann Lee's birthday" or "...'s anniversary".
 void birthdayText(bool birthday, const char* name, char* out, size_t size);
+// "Target: Bathroom renovation" (design D10): an empty name reads Untitled,
+// a long one is cut between characters.
+void targetText(const char* name, char* out, size_t size);
+// The target marker's flag, defined once (PimClockIcons.h's clk-lap).
+freeink::ui::BitmapRef targetFlagIcon();
 
 }  // namespace pim_rows
 

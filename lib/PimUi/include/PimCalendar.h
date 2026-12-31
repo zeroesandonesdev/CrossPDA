@@ -140,9 +140,9 @@ int weekNumber(uint32_t weekStart);
 
 // One entry on one day.
 struct CalendarEntry {
-  enum class Kind : uint8_t { Event, Task, Birthday, Anniversary };
+  enum class Kind : uint8_t { Event, Task, Birthday, Anniversary, Target };
   Kind kind = Kind::Event;
-  RecordId item{};
+  RecordId item{};                            // Target: the project
   uint8_t day = 0;                            // index of the day shown on, from the range's first
   RecordId series{};                          // event: its series, zero for a single event
   uint32_t date = 0;                          // event: this occurrence's start; task: its due date
@@ -198,14 +198,15 @@ class CalendarDataSource {
   // notebook. A range longer than kMaxDays is cut to kMaxDays from its start
   // (see range()). `today` (0 if unknown) is where undone tasks due earlier
   // are carried to; repeating tasks show only their latest missed date
-  // before it.
+  // before it. Both modes add projects' target markers (design D10).
   static constexpr uint32_t kMaxDays = 42;  // six weeks: the Month view
   // Events with a time zone are shown in the device's time (`times`).
   void build(const PimStore& store, DateRange range, uint32_t today, CalendarMode mode, const EventTimes& times);
   DateRange range() const { return shown; }
-  // The entries of `date`: events, birthdays and anniversaries untimed
-  // first, then timed events by start time; or carried tasks (the oldest
-  // first), then the day's tasks. None outside the range. Valid until the next build().
+  // The entries of `date`: untimed events, then birthdays, anniversaries
+  // and target markers together by title, then timed events by start time;
+  // or target markers, carried tasks (the oldest first), then the day's
+  // tasks. None outside the range. Valid until the next build().
   const CalendarEntry* entries(uint32_t date, size_t& count) const;
   // All the entries, day by day, and where `date`'s entries start; a screen keeps
   // what it draws for each (titles) in the same order.

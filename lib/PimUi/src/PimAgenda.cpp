@@ -15,7 +15,8 @@ namespace {
 
 using Kind = AgendaEntry::Kind;
 
-constexpr uint8_t kFloatingRank = 9;  // after every other entry at the same minute
+// After every other entry at the same minute.
+constexpr uint8_t kFloatingRank = static_cast<uint8_t>(Kind::Reading) + 1;
 
 // The order of kinds at one minute.
 uint8_t rankOf(const AgendaEntry& e) {
@@ -65,6 +66,7 @@ class DayBuilder {
     if (filter.dueTasks) addDueTasks();
     addTimed();
     if (filter.birthdays) addBirthdays();
+    addTargets();
     addReading();
     std::sort(out.begin(), out.end(), before);
   }
@@ -270,6 +272,11 @@ class DayBuilder {
       if (birthday) add(Kind::Birthday, -1, s.id);
       if (anniversary) add(Kind::Anniversary, -1, s.id);
     });
+  }
+
+  // Not through shown(): a project is in no notebook (design D10).
+  void addTargets() {
+    for (const PimStore::TargetMarker& m : store.targetsBetween(day.date, day.date)) add(Kind::Target, -1, m.project);
   }
 
   void addReading() {

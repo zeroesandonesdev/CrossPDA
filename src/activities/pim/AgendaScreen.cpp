@@ -69,6 +69,8 @@ uint8_t screenOf(const AgendaEntry::Kind kind) {
       return PimNavigation::kScreenTaskView;
     case AgendaEntry::Kind::Note:
       return PimNavigation::kScreenNoteView;
+    case AgendaEntry::Kind::Target:
+      return PimNavigation::kScreenProjectView;  // anchor time 0: its first tab
     default:
       return PimNavigation::kScreenContactView;
   }
@@ -299,6 +301,13 @@ AgendaScreen::Row AgendaScreen::entryRow(const AgendaEntry& entry, const uint32_
       pim_rows::birthdayText(birthday, titleOf(entry.item).c_str(), text, sizeof(text));
       row.label = text;
       row.mark = birthday ? Mark::Birthday : Mark::Anniversary;
+      break;
+    }
+    case AgendaEntry::Kind::Target: {
+      char text[96];
+      pim_rows::targetText(titleOf(entry.item).c_str(), text, sizeof(text));
+      row.label = text;
+      row.mark = Mark::Target;
       break;
     }
     default:
@@ -555,6 +564,9 @@ void AgendaScreen::buildContent(UiScreen& screen, const fui::Rect content) {
             break;
           case Mark::Anniversary:
             icon = kAnniversaryIcon;
+            break;
+          case Mark::Target:
+            icon = pim_rows::targetFlagIcon();  // made here: a new global would add RAM
             break;
           case Mark::Reading:
             icon = kBookIcon;

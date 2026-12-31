@@ -81,6 +81,7 @@ int order(const CalendarEntry& e) {
       return 0;
     case CalendarEntry::Kind::Birthday:
     case CalendarEntry::Kind::Anniversary:
+    case CalendarEntry::Kind::Target:
       return 1;
     default:
       return e.carried ? 2 : 3;
@@ -189,6 +190,13 @@ void CalendarDataSource::build(const PimStore& store, const DateRange range, con
         }
       }
     });
+  }
+  for (const PimStore::TargetMarker& m : store.targetsBetween(shown.first, shown.last)) {
+    CalendarEntry e;
+    e.kind = CalendarEntry::Kind::Target;
+    e.item = m.project;
+    e.date = e.endDate = m.date;
+    add(m.date, e);
   }
 
   std::sort(all.begin(), all.end(), [&store](const CalendarEntry& a, const CalendarEntry& b) {

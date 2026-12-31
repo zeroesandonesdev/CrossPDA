@@ -12,6 +12,8 @@ clk-timer = hourglass
 clk-alarm = alarm-clock
 clk-start = play
 clk-pause = pause
+# clk-lap is also the projects target-marker flag (pim_rows::targetFlagIcon,
+# PimRowText.cpp): Agenda and Calendar rows.
 clk-lap = flag
 clk-reset = rotate-ccw
 clk-cancel = x

@@ -56,6 +56,7 @@ class AgendaScreen final : public PimScreen {
     Contact,
     Birthday,
     Anniversary,
+    Target,
     Reading,
     Rain
   };

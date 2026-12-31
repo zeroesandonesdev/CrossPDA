@@ -170,7 +170,7 @@ void CalendarScreen::show(const CalendarViewId shown, const uint32_t day) {
           pim_rows::birthdayText(entries[i].kind == CalendarEntry::Kind::Birthday, summary->title.c_str(), text,
                                  sizeof(text));
           loadedTitles[index] = text;
-        } else {
+        } else {  // a target marker too: drawBox() adds "Target: " on full rows
           loadedTitles[index] = summary->title;
         }
       }
@@ -386,6 +386,10 @@ void CalendarScreen::onBox(const CalendarBox& box) {
         app.clearTapFlash();
         PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenEventView, pim::ui::AppSlot::Calendar,
                                 entry.item, entry.occurrence);
+      } else if (entry.kind == CalendarEntry::Kind::Target) {
+        app.clearTapFlash();  // anchor time 0: the project's first tab
+        PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenProjectView, pim::ui::AppSlot::Calendar,
+                                entry.item);
       } else {  // a birthday or anniversary: its contact
         app.clearTapFlash();
         PimNavigation::openItem(renderer, mappedInput, PimNavigation::kScreenContactView, pim::ui::AppSlot::Calendar,
@@ -575,6 +579,7 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
       const fui::TextStyle& style = compact ? small : body;
       const int16_t lineHeight = target.lineHeight(style.font);
       const auto textY = static_cast<int16_t>(rect.y + (rect.height - lineHeight) / 2);
+      char label[120];
       if (entry->kind == CalendarEntry::Kind::Task) {
         // A small tick box, ticked when done.
         const int16_t size = compact ? 10 : 16;
@@ -582,6 +587,17 @@ void CalendarScreen::drawBox(UiScreen& screen, const CalendarBox& box) const {
         target.stroke(tick, ink, compact ? 1 : 2);
         if (entry->done) target.fill(tick.inset(fui::Insets{3, 3, 3, 3}), ink);
         x = static_cast<int16_t>(x + size + kPad);
+      } else if (entry->kind == CalendarEntry::Kind::Target) {
+        // The flag, at the tick box's size; full rows say "Target: <name>",
+        // compact ones only the name (owner, 2026-12-31).
+        const int16_t size = compact ? 10 : 20;
+        target.bitmap(fui::Rect{x, static_cast<int16_t>(rect.y + (rect.height - size) / 2), size, size},
+                      pim_rows::targetFlagIcon(), fui::BitmapMode::Contain, ink);
+        x = static_cast<int16_t>(x + size + kPad);
+        if (!compact) {
+          pim_rows::targetText(name, label, sizeof(label));
+          name = label;
+        }
       }
       if (!compact) {
         if (entry->carried) {
