@@ -10,6 +10,7 @@ import org.crosspda.hub.store.PimStore
 import org.crosspda.hub.store.SecureRandomSource
 import org.crosspda.hub.store.SyncFile
 import org.crosspda.hub.store.SystemWallClock
+import org.crosspda.hub.store.tidyTasksWithBackup
 import org.crosspda.hub.sync.HubSync
 import java.io.File
 import java.nio.channels.FileChannel
@@ -95,10 +96,14 @@ class HubService(val folder: File, onEvent: (HubEvent) -> Unit) {
             // Before anything can write: tidies files/ and empties open/, only after a clean open (D8).
             attachments = AttachmentFiles(JvmBlobFiles(), folder.path, SecureRandomSource)
             runCatching { attachments.tidyAfterOpen(store, opened) }.onFailure { System.err.println("CrossPDA Hub: files not tidied: $it") }
+            tidyTasksAtOpen(store, opened)
             val peers = SyncFile(JvmFiles(), folder.path, store.clock) { store.copyId }
             check(peers.open()) { "Can't open the sync file in $folder" }
             ownerOnly(folder)
-            sync = HubSync(store, peers) { LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth } }
+            sync = HubSync(store, peers, { java.time.LocalTime.now().toSecondOfDay() }) {
+                LocalDate.now().let { it.year * 10000 + it.monthValue * 100 + it.dayOfMonth }
+            }
+            sync.onLog = { System.err.println("CrossPDA Hub: $it") }
             server = HubServer(sync, hubName(), SecureRandomSource, onEvent = onEvent)
             server.start()
         } catch (e: Exception) {
@@ -113,5 +118,25 @@ class HubService(val folder: File, onEvent: (HubEvent) -> Unit) {
         ownerOnly(folder)
         runCatching { lock.release() }
         runCatching { lockChannel.close() }
+    }
+}
+
+/**
+ * The one-time tidy of tasks-without-notebooks (D4) at open: an "update"
+ * backup of the store first when it will split items (in `backups`, as the
+ * device writes before its own splitting tidy), then the tidy. If the backup
+ * fails, nothing is tidied until the next start. Skipped, and logged, after
+ * an unfinished restore or with damaged fields ([opened]).
+ */
+internal fun tidyTasksAtOpen(store: PimStore, opened: PimStore.OpenResult, now: java.time.LocalDateTime = java.time.LocalDateTime.now()) {
+    // Old and restored records mixed: the restore run again tidies when it is Done. Damaged fields: left for the
+    // owner to see as they are, not rewritten by a tidy.
+    if (opened.restoreUnfinished) return System.err.println("CrossPDA Hub: a restore is unfinished; tasks are tidied once it is done")
+    if (opened.damagedFields > 0) return System.err.println("CrossPDA Hub: ${opened.damagedFields} damaged fields; tasks are not tidied at this start")
+    val date = now.year * 10000 + now.monthValue * 100 + now.dayOfMonth
+    when (val failed = store.tidyTasksWithBackup(date, now.toLocalTime().toSecondOfDay())) {
+        null -> System.err.println("CrossPDA Hub: no backup before tidying tasks; they are tidied at the next start")
+        0 -> {}
+        else -> System.err.println("CrossPDA Hub: $failed task tidy steps failed; they are tried again at the next start")
     }
 }

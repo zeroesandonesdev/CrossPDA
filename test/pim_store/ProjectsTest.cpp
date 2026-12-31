@@ -168,9 +168,7 @@ TEST(Projects, StoreFixtureReadsAsExpected) {
     ASSERT_NE(s, nullptr);
     EXPECT_EQ(s->roles, e["roles"].number);
     const RecordId nb = store.notebookOf(*s);
-    // The shared expectation predates tasks-without-notebooks (D1: a task is
-    // in no notebook); it changes with that change's hub task 5.1.
-    if (e["notebook"].kind == Json::Kind::Null || !pim::inNotebook(s->roles)) {
+    if (e["notebook"].kind == Json::Kind::Null) {
       EXPECT_TRUE(pim::isZeroId(nb));
     } else {
       EXPECT_EQ(hex(nb), e["notebook"].text);
@@ -221,12 +219,8 @@ TEST(Projects, StoreFixtureReadsAsExpected) {
     EXPECT_TRUE(found) << l["id"].text;
   }
   for (const auto& nb : expect["inNotebook"].fields) {
-    std::vector<std::string> want;
-    for (const std::string& id : texts(nb.second)) {
-      const pim::ItemSummary* s = store.summary(idFrom(id));
-      if (s != nullptr && pim::inNotebook(s->roles)) want.push_back(id);  // tasks: see above
-    }
-    EXPECT_EQ(sortedHex(store.itemsInNotebook(idFrom(nb.first), 0xFF, true, PimStore::Hidden::Include)), want)
+    EXPECT_EQ(sortedHex(store.itemsInNotebook(idFrom(nb.first), 0xFF, true, PimStore::Hidden::Include)),
+              texts(nb.second))
         << nb.first;
   }
   for (const auto& m : expect["projectsOf"].fields) {

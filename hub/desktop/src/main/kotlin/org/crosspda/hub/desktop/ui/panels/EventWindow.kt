@@ -79,6 +79,7 @@ fun EventWindow(
     timeZone: String,
     today: Int,
     tagNames: List<String>,
+    /** The notebooks for its Notebook row; empty for a task with a time, which shows none. */
     notebooks: List<NotebookRow>,
     linked: List<LinkedRow>,
     hits: List<LinkedRow>,
@@ -279,7 +280,8 @@ private fun EventPage(
     }
 
     FieldGroup("Organise", "event-organise") {
-        FieldRow("Notebook") { NotebookDropDown(d.notebook, notebooks) { change(d.copy(notebook = it)) } }
+        // A task with a time is in no notebook (tasks-without-notebooks D1): [notebooks] is empty for it.
+        if (notebooks.isNotEmpty()) FieldRow("Notebook") { NotebookDropDown(d.notebook, notebooks) { change(d.copy(notebook = it)) } }
         FieldRow("Category and tags") { TagChips(d.tags, tagNames, boxes.tag, { boxes.tag = it }) { change(d.copy(tags = it)) } }
         projectsRow()
         FieldRow("Private") { CheckLine("Private item", d.isPrivate, "private") { change(d.copy(isPrivate = it)) } }

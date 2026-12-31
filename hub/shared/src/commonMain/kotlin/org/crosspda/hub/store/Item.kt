@@ -16,13 +16,24 @@ object Role {
 /** Roles that take an item out of every notebook (pim-projects D4, D6). */
 const val NO_NOTEBOOK_ROLES = Role.PROJECT or Role.FILE
 
+/** Roles that put an item in a notebook (tasks-without-notebooks D1), unless it has a [NO_NOTEBOOK_ROLES] role. */
+const val NOTEBOOK_ROLES = Role.NOTE or Role.CONTACT
+
 /**
- * Whether an item with [roles] is in a notebook: not if it has the project
- * or file role (pim-projects D4, D6), whatever its tag 6 holds. The one
- * place the rule lives; tasks-without-notebooks D1 widens it to take tasks
- * out too, with its fixtures and the hub's Tasks screen.
+ * Whether an item with [roles] is in a notebook (docs/pim-record-format.md,
+ * "Which items are in a notebook"; tasks-without-notebooks D1; device
+ * `inNotebook` in PimItem.h): never with the project or file role; then a
+ * note or contact is, and an event is unless it is also a task. Tasks and
+ * items with no known role are not, whatever their tag 6 holds.
  */
-fun inNotebook(roles: Int): Boolean = roles and NO_NOTEBOOK_ROLES == 0
+fun inNotebook(roles: Int): Boolean =
+    roles and NO_NOTEBOOK_ROLES == 0 && (roles and NOTEBOOK_ROLES != 0 || roles and (Role.EVENT or Role.TASK) == Role.EVENT)
+
+/** Writers zero tag 6 of a task, project or file in no notebook; an item with no known role keeps its stored tag 6 (never edited). */
+fun dropsNotebook(roles: Int): Boolean = roles and (Role.TASK or NO_NOTEBOOK_ROLES) != 0 && !inNotebook(roles)
+
+/** A task with the note or contact role: refused on save ([ItemError.TaskMixed]) and split by [PimStore.tidyTasks]. */
+fun taskMixed(roles: Int): Boolean = roles and Role.TASK != 0 && roles and NOTEBOOK_ROLES != 0
 
 object ItemTag {
     const val TITLE = 1
@@ -161,6 +172,8 @@ enum class ItemError {
     TargetBeforeStart,
     /** A file item's fields (1536-1540) or its file role changed (pim-projects D6). */
     FileChanged,
+    /** A task with the note or contact role (tasks-without-notebooks D2). */
+    TaskMixed,
 }
 
 /** A file item's fields (docs/pim-record-format.md, "File role"). */
@@ -247,8 +260,8 @@ fun normaliseItem(item: Item) {
         item.repeatRule = ""
         item.excludedDates = mutableListOf()
     }
-    // Written as all-zero when not in a notebook.
-    if (!inNotebook(item.roles)) item.notebook = RecordId.ZERO
+    // Written as all-zero for a task, project or file.
+    if (dropsNotebook(item.roles)) item.notebook = RecordId.ZERO
 }
 
 fun setDone(item: Item, done: Boolean, now: Long) {
@@ -271,6 +284,7 @@ fun isValidDate(yyyymmdd: Int, yearOptional: Boolean = false): Boolean {
 }
 
 fun validateItem(item: Item): ItemError {
+    if (taskMixed(item.roles)) return ItemError.TaskMixed
     if (item.excludedDates.any { !isValidDate(it) }) return ItemError.BadDate
     if (item.repeatRule.isNotEmpty()) {
         if (!item.has(Role.EVENT) && !(item.has(Role.TASK) && item.dueDate != null)) return ItemError.RepeatWithoutStart

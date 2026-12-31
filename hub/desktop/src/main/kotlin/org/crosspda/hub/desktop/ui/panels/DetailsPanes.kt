@@ -37,6 +37,7 @@ import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.RecordId
+import org.crosspda.hub.store.Role
 
 // The Tasks and Contacts details panes (design D7, D8; mock-up view j): the
 // picked item in the dialog's groups, read only, beside the table, with
@@ -149,7 +150,8 @@ private fun ColumnScope.Common(data: PaneData, onOpen: (RecordId) -> Unit, tag: 
     val skin = LocalSkin.current
     val c = skin.colors
     PaneGroup("Organise", "$tag-organise") {
-        DetailLine("Notebook", data.notebook.ifEmpty { "None" })
+        // A task is in no notebook (tasks-without-notebooks D1): no line for it.
+        if (!item.has(Role.TASK)) DetailLine("Notebook", data.notebook.ifEmpty { "None" })
         if (data.tags.isNotEmpty()) {
             Row {
                 Label("Tags", TextRole.Small, c.secondary, modifier = Modifier.width(DETAIL_LABEL_WIDTH.dp))

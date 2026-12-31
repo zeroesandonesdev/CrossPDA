@@ -540,6 +540,150 @@ class PimStore(
         return setDefaultNotebook(chosen)
     }
 
+    // --- The one-time tidy (tasks-without-notebooks D4; docs/pim-record-format.md, "The one-time tidy") ---
+
+    /** Whether [tidyTasks] has a split to do (the hub backs up first). */
+    fun tidyNeedsSplit(): Boolean = items.values.any { taskMixed(it.roles) }
+
+    private fun needsClear(item: Item) = !taskMixed(item.roles) && dropsNotebook(item.roles) && !item.notebook.isZero
+
+    /**
+     * Splits every note-and-task and task-and-contact item into the note (or
+     * contact) and a linked task, then zeros tag 6 of every task, project and
+     * file in no notebook, as the device's PimStore::tidyTasks
+     * (lib/PimStore/src/PimTidy.cpp) and with the same records. Every item is
+     * looked at, trashed and hidden private ones too. With nothing to do it
+     * writes nothing. Returns how many steps failed (each is logged by the
+     * store's state and tried again at the next run).
+     */
+    fun tidyTasks(): Int {
+        if (!writable) return 0
+        // The work list first: the items change while the tidy writes. Splits before clears, so a reused task's
+        // tag 6 is zeroed by its split and its clear then writes nothing.
+        val splits = items.values.filter { taskMixed(it.roles) }.map { it.id }.sorted()
+        val clears = items.values.filter { needsClear(it) }.map { it.id }.sorted()
+        var failed = 0
+        for (id in splits) if (!tidySplit(id)) failed++
+        for (id in clears) if (!clearNotebookField(id)) failed++
+        return failed
+    }
+
+    /**
+     * The first free or reusable ID from [base] with its first byte XOR
+     * [first], [first] + 2, ...: free if no record has it; reusable if it
+     * holds a task that isn't mixed (an item) or a live link of [linkType]
+     * to [linkTo] (a link). Zero if every one is taken.
+     */
+    private fun workedOutId(base: RecordId, first: Int, type: Int, linkTo: RecordId = RecordId.ZERO, linkType: Int = 0): RecordId {
+        var mask = first
+        while (mask < 256) {
+            val bytes = base.bytes()
+            bytes[0] = (bytes[0].toInt() xor mask).toByte()
+            val id = RecordId(bytes)
+            mask += 2
+            val slot = log.find(id) ?: return id
+            if (slot.entry.flags != 0 || slot.entry.type != type) continue // a marker or another record type
+            if (type == TYPE_ITEM) {
+                val it = items[id]
+                if (it != null && it.has(Role.TASK) && !taskMixed(it.roles)) return id
+            } else {
+                val l = links[id]
+                if (l != null && l.type == linkType && l.to == linkTo) return id
+            }
+        }
+        return RecordId.ZERO
+    }
+
+    /** Writes [link] at an ID worked out from [base]; nothing if the same link is already there. */
+    private fun writeTidyLink(link: Link, base: RecordId, first: Int): Boolean {
+        val id = workedOutId(base, first, TYPE_LINK, link.to, link.type)
+        if (id.isZero) return false
+        val l = link.copy(id = id)
+        val held = links[id]
+        if (held != null && sameLink(held, l)) return true
+        return writeLink(l)
+    }
+
+    private fun sameLink(a: Link, b: Link) = a.from == b.from && a.to == b.to && a.type == b.type && a.position == b.position &&
+        a.originalDate == b.originalDate && a.unknown.size == b.unknown.size &&
+        a.unknown.indices.all { a.unknown[it].tag == b.unknown[it].tag && a.unknown[it].value.contentEquals(b.unknown[it].value) }
+
+    /**
+     * Tag 6 of [id] set to all-zero on the stored entry, not decoded and
+     * encoded again: every other field stays as it is, odd values and tag 4
+     * included, so only tag 6 gets a new stamp.
+     */
+    private fun clearNotebookField(id: RecordId): Boolean {
+        val held = items[id] ?: return true
+        if (!dropsNotebook(held.roles) || held.notebook.isZero) return true
+        val entry = log.find(id)?.entry ?: return false
+        if (entry.flags != 0) return true
+        val fields = entry.fields.map { if (it.tag == ItemTag.NOTEBOOK) Field(it.tag, ByteArray(16)) else it }
+        return writeRecord(TYPE_ITEM, id, fields) != null
+    }
+
+    /** Splits mixed item [xid]: write the task, its links, then the note or contact without the task (D4's order). */
+    private fun tidySplit(xid: RecordId): Boolean {
+        lastError = ItemError.None
+        val x = item(xid) ?: return true // gone since the list was made
+        if (!taskMixed(x.roles)) return true
+        val hasEvent = x.has(Role.EVENT)
+        val hasRepeat = x.repeatRule.isNotEmpty() || x.excludedDates.isNotEmpty()
+
+        // 1. The task: written new, or a task left by an earlier run reused.
+        val yid = workedOutId(xid, 0x01, TYPE_ITEM)
+        if (yid.isZero) return false
+        val held = item(yid)
+        val reused = held != null
+        if (!reused && log.find(yid) != null) return false // a task there that couldn't be read: left for the next run
+        val y = held ?: Item(
+            id = yid, title = x.title, isPrivate = x.isPrivate, trashedAt = x.trashedAt, sourceKind = x.sourceKind,
+            sourceFrom = x.sourceFrom, sourceDate = x.sourceDate, sourceReference = x.sourceReference, created = now(),
+        ).also { copyRaw(x, it, ItemTag.SOURCE_KIND, 36) }
+        // A reused task is written only if its fields change (tag 4 aside).
+        val before = if (reused) encodeItemFields(y) else null
+        y.roles = y.roles or Role.TASK
+        copyTask(x, y)
+        if (hasEvent) {
+            y.roles = y.roles or Role.EVENT
+            copyEvent(x, y)
+            copyRepeat(x, y)
+        } else {
+            // Without X's event, the repeat needs a start on the task: its event or its due date.
+            // A reused task keeps its own repeat otherwise.
+            val repeatHasStart = y.has(Role.EVENT) || y.dueDate != null
+            if (if (reused) hasRepeat && repeatHasStart else repeatHasStart) copyRepeat(x, y)
+        }
+        normaliseItem(y) // tag 6 zero, as every task
+        if (before == null || !sameFieldsBut4(before, encodeItemFields(y))) {
+            y.changed = now()
+            if (!writeItem(y, false)) return false
+        }
+
+        // 2. The links, each at an ID worked out from X or from the link copied.
+        var ok = writeTidyLink(Link(RecordId.ZERO, yid, xid, LinkType.Attached.code), xid, 0x02)
+        val touching = (linksFrom[xid].orEmpty() + linksTo[xid].orEmpty()).toSortedSet()
+        for (id in touching) {
+            val link = links[id] ?: continue
+            val subtask = link.type == LinkType.SubtaskOf.code
+            val occurrence = link.type == LinkType.OccurrenceOf.code && link.to == xid && hasEvent
+            if (subtask || occurrence) {
+                ok = writeLink(link.copy(from = if (link.from == xid) yid else link.from, to = if (link.to == xid) yid else link.to)) && ok
+            } else if ((link.type == LinkType.HasTag.code || link.type == LinkType.InProject.code) && link.from == xid &&
+                linkBetween(yid, link.to, LinkType.of(link.type)!!) == null
+            ) {
+                ok = writeTidyLink(link.copy(from = yid), id, 0x01) && ok
+            }
+        }
+        if (!ok) return false // X stays mixed; the next run finishes
+
+        // 3. Last, X loses the task and event roles. A note and project ends in no notebook, so tag 6 goes too.
+        removeRole(x, Role.TASK)
+        removeRole(x, Role.EVENT)
+        x.changed = now()
+        return writeItem(x, false)
+    }
+
     // --- Settings (one record per area; fields kept as raw tagged values) ---
 
     fun readSettings(area: Int): List<Field>? {
@@ -1063,4 +1207,46 @@ private fun placeBefore(
         high = low + if (k == order.size) 2 * gap else gap
     }
     return set(moving, low + ((high.toULong() - low.toULong()) / 2uL).toLong())
+}
+
+// The tidy's field copies (device PimTidy.cpp): keep in step with the role fields in Item.
+
+/** [from]'s raw fields with tags in [first]..[last] put in [to] in place of its own. */
+private fun copyRaw(from: Item, to: Item, first: Int, last: Int) {
+    to.unknown.removeAll { it.tag in first..last }
+    to.unknown.addAll(from.unknown.filter { it.tag in first..last })
+}
+
+private fun copyTask(from: Item, to: Item) {
+    to.dueDate = from.dueDate
+    to.priority = from.priority
+    to.done = from.done
+    to.completedAt = from.completedAt
+    to.floating = from.floating
+    to.lastHandled = from.lastHandled
+    copyRaw(from, to, 512, 767)
+}
+
+private fun copyEvent(from: Item, to: Item) {
+    to.allDay = from.allDay
+    to.startDate = from.startDate
+    to.startTime = from.startTime
+    to.endDate = from.endDate
+    to.endTime = from.endTime
+    to.timeZone = from.timeZone
+    to.location = from.location
+    to.alarms = from.alarms.toMutableList()
+    copyRaw(from, to, 768, 1023)
+}
+
+private fun copyRepeat(from: Item, to: Item) {
+    to.repeatRule = from.repeatRule
+    to.excludedDates = from.excludedDates.toMutableList()
+}
+
+/** The same fields in the same order, tag 4 (changed) aside. */
+private fun sameFieldsBut4(a: List<Field>, b: List<Field>): Boolean {
+    val x = a.filter { it.tag != ItemTag.CHANGED }
+    val y = b.filter { it.tag != ItemTag.CHANGED }
+    return x.size == y.size && x.indices.all { x[it].tag == y[it].tag && x[it].value.contentEquals(y[it].value) }
 }

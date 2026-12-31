@@ -129,7 +129,6 @@ fun ColumnScope.NoteStrip(model: AppModel, item: Item, saving: Boolean) = key(it
                 ToolButton(IconId.Private, "Private", "private", editable, toggled = item.isPrivate) { model.setPrivate(item.id, !item.isPrivate) }
                 val more = buildList {
                     if (item.has(Role.EVENT)) add("Edit event\u2026" to "edit-event")
-                    if (item.has(Role.TASK)) add("Edit task\u2026" to "edit-task")
                     if (item.has(Role.CONTACT)) add("Edit contact\u2026" to "edit-contact")
                     // A note's place in its notebook, when one notebook is shown (as the device's Move up / down).
                     if (item.has(Role.NOTE) && model.notebook != null) {
@@ -150,7 +149,6 @@ fun ColumnScope.NoteStrip(model: AppModel, item: Item, saving: Boolean) = key(it
                 }) { i ->
                     when (more[i].second) {
                         "edit-event" -> model.openEventWindow(item.id)
-                        "edit-task" -> model.openWindow(item.id, WindowKind.Task)
                         "edit-contact" -> model.openWindow(item.id, WindowKind.Contact)
                         "note-up" -> model.moveNote(item.id, up = true)
                         "note-down" -> model.moveNote(item.id, up = false)

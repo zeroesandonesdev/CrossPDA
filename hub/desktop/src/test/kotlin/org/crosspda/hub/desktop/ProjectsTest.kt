@@ -864,7 +864,7 @@ class ProjectsTest {
     }
 
     // D17 gaps: a member subtask under a parent that isn't a member; a member three levels up is past the depth limit;
-    // a project ignores the notebook chosen while No project keeps it; Category and Look up narrow a project's tasks.
+    // No project lists the tasks in no project; Category and Look up narrow a project's tasks.
     @Test
     fun theProjectFilterWithTheOtherFilters() {
         openStore()
@@ -883,16 +883,14 @@ class ProjectsTest {
         join(top, kitchen)
         assertTrue(store.tagItem(top, "Shop"))
         val one = TaskView(project = ProjectFilter.One(kitchen))
-        fun titles(v: TaskView, root: RecordId? = null) = filteredTaskLines(store, v, P_TODAY, root).map { it.title }
+        fun titles(v: TaskView) = filteredTaskLines(store, v, P_TODAY).map { it.title }
         // The member subtask is listed, its parent isn't; Level c (three below the member) is past the limit.
         assertEquals(setOf("Order tiles", "Renovate", "Level a", "Level b"), titles(one).toSet())
         assertTrue("Plan the house" !in titles(one))
         assertTrue("Level c" !in titles(one))
-        // A chosen notebook: a project lists from every notebook; No project keeps to it.
-        val nb = store.createNotebook("Elsewhere")!!
-        assertEquals(titles(one), titles(one, nb))
-        assertEquals(taskLines(store, TaskView(), P_TODAY, nb).map { it.title }.filter { it == "Plan the house" || it == "Level c" },
-            titles(TaskView(project = ProjectFilter.None), nb).filter { it == "Plan the house" || it == "Level c" })
+        // No project: the tasks in no project (tasks have no notebook to keep to, tasks-without-notebooks D1).
+        val none = titles(TaskView(project = ProjectFilter.None))
+        assertTrue("Plan the house" in none && "Renovate" !in none && "Order tiles" !in none, "$none")
         // Category and Look up still apply.
         // Subtasks follow their task's category.
         assertEquals(setOf("Renovate", "Level a", "Level b"), titles(one.copy(category = CategoryFilter.Named("Shop"))).toSet())

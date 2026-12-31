@@ -4,6 +4,10 @@ import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.PimStore
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.Role
+import org.crosspda.hub.store.addDays
+import org.crosspda.hub.store.removeRole
+import org.crosspda.hub.store.addRole
+import org.crosspda.hub.store.dayNumber
 
 // The Tasks table's rows (design D7): a port of the device's taskRows
 // (lib/PimUi PimList.cpp), with the desktop's own orders and header sort on
@@ -52,18 +56,17 @@ sealed class ProjectFilter {
 
 /**
  * The Tasks table for [view] with its Project filter, as TasksListScreen:
- * a project lists its tasks from every notebook ([root] is not used); No
- * project lists, in [root], the tasks in no project; a project gone (or
- * hidden) reads as All.
+ * a project lists its tasks; No project the tasks in no project; a project
+ * gone (or hidden) reads as All.
  */
-fun filteredTaskLines(store: PimStore, view: TaskView, today: Int, root: RecordId?): List<TaskLine> = when (val p = view.project) {
-    ProjectFilter.All -> taskLines(store, view, today, root)
+fun filteredTaskLines(store: PimStore, view: TaskView, today: Int): List<TaskLine> = when (val p = view.project) {
+    ProjectFilter.All -> taskLines(store, view, today)
     ProjectFilter.None -> {
         val members = HashSet<RecordId>()
         for (project in store.itemsWithRole(Role.PROJECT)) members += store.membersOf(project)
-        taskLines(store, view, today, root, members, excludeMembers = true)
+        taskLines(store, view, today, members, excludeMembers = true)
     }
-    is ProjectFilter.One -> taskLines(store, view, today, null, store.membersOf(p.id).toHashSet())
+    is ProjectFilter.One -> taskLines(store, view, today, store.membersOf(p.id).toHashSet())
 }
 
 /** [filter] still names a listed project (or isn't one): else the screen goes back to All projects. */
@@ -116,9 +119,8 @@ fun topAncestor(store: PimStore, id: RecordId): RecordId {
  * sorted, each followed by its subtasks in their order, two levels deep. A
  * subtask whose parent isn't listed (done with Open, hidden as private) is
  * listed at the top level. The category is matched against each task's
- * topmost parent, so subtasks stay with their tree. With a [root]
- * notebook, only tasks in it and the notebooks below it are listed at the
- * top level; subtasks show under their parent whatever their notebook.
+ * topmost parent, so subtasks stay with their tree. Tasks are in no
+ * notebook (tasks-without-notebooks D1): every task is listed.
  *
  * With [members] (pim-projects D17, PimList.cpp memberTaskRows), only the
  * tasks in the project ([inProjectTasks]) are listed, so a member's
@@ -127,15 +129,8 @@ fun topAncestor(store: PimStore, id: RecordId): RecordId {
  * tasks are left out wherever they are.
  */
 fun taskLines(
-    store: PimStore, view: TaskView, today: Int, root: RecordId? = null,
-    members: Set<RecordId>? = null, excludeMembers: Boolean = false,
+    store: PimStore, view: TaskView, today: Int, members: Set<RecordId>? = null, excludeMembers: Boolean = false,
 ): List<TaskLine> {
-    val inTree: Set<RecordId>? = root?.let { r ->
-        val tree = HashSet<RecordId>().apply { add(r) }
-        val queue = ArrayDeque(listOf(r))
-        while (queue.isNotEmpty()) for (c in store.childNotebooks(queue.removeFirst())) if (tree.add(c)) queue += c
-        tree
-    }
     val due = HashMap<RecordId, PimStore.TaskDue>()
     val listedIds = HashSet<RecordId>()
     val listed = ArrayList<Item>()
@@ -157,10 +152,7 @@ fun taskLines(
         if (view.show == TaskShow.Completed && open(t)) return false
         return anyRowInRange(t)
     }
-    fun inList(t: Item): Boolean {
-        if (inTree != null && store.notebookOf(t) !in inTree) return false
-        return members == null || inProjectTasks(store, members, t.id) != excludeMembers
-    }
+    fun inList(t: Item): Boolean = members == null || inProjectTasks(store, members, t.id) != excludeMembers
     // A subtask under its parent; No project leaves a member out even there.
     fun childShown(c: Item) = shown(c) && !(excludeMembers && members != null && c.id in members)
     store.forEachItem { if (inList(it) && shown(it)) listed += it.also { t -> listedIds += t.id } }
@@ -369,8 +361,20 @@ data class TaskDraft(
     val links: List<RecordId> = emptyList(),
     /** A repeat was picked, even the same one: OK counts it again from today, as on the device. */
     val restart: Boolean = false,
-    /** The notebook it is in (the store's default for none). */
-    val notebook: RecordId = RecordId.ZERO,
+    /**
+     * A time (tasks-without-notebooks D3): while [timed] the task is also an
+     * event, one item, on [timeDate] (YYYY-MM-DD) all day or from [timeStart]
+     * to [timeEnd] (HH:MM); [timeSpan] keeps the days an event over several
+     * days had.
+     */
+    val timed: Boolean = false,
+    val timeDate: String = "",
+    val timeAllDay: Boolean = false,
+    val timeStart: String = "",
+    val timeEnd: String = "",
+    val timeSpan: Int = 0,
+    /** It had a time when the window opened: Remove time then gives it a due date (see [removeTaskTime]). */
+    val wasTimed: Boolean = false,
     /** Remove from parent: OK makes the subtask a top-level task. */
     val leaveParent: Boolean = false,
     /** Subtasks ticked or unticked in the window (id to done; only those changed): Save writes them after the task. */
@@ -383,23 +387,91 @@ data class TaskDraft(
     val newProjects: List<String> = emptyList(),
 )
 
-fun taskDraftOf(task: Item, tags: List<String>, links: List<RecordId>, notebook: RecordId = RecordId.ZERO): TaskDraft {
-    val start = task.dueDate ?: 0
+fun taskDraftOf(task: Item, tags: List<String>, links: List<RecordId>): TaskDraft {
+    val timed = task.has(Role.EVENT)
+    // A task with a time repeats from its time's date (the device's rememberRepeat).
+    val start = if (timed) task.startDate else task.dueDate ?: 0
     return TaskDraft(
         title = task.title, body = task.body, due = task.dueDate?.let { formatDate(it) }.orEmpty(), priority = task.priority,
         done = task.done, handle = TaskHandle.None, repeat = repeatChoiceOf(task.repeatRule, start),
         weekdays = repeatWeekdays(task.repeatRule, start), isPrivate = task.isPrivate, tags = tags, links = links,
-        notebook = notebook,
+        timed = timed, timeDate = if (timed) formatDate(task.startDate) else "", timeAllDay = timed && task.allDay,
+        timeStart = task.startTime?.takeIf { timed }?.let { formatTime(it) }.orEmpty(),
+        timeEnd = task.endTime?.takeIf { timed }?.let { formatTime(it) }.orEmpty(),
+        timeSpan = if (timed) maxOf(0, dayNumber(lastDay(task)) - dayNumber(task.startDate)) else 0,
+        wasTimed = timed,
     )
+}
+
+/** The task field the time's problems name. */
+const val TASK_TIME_FIELD = "time"
+
+/** [d] given a time: on its due date (else [today]), from the first hour of the day for an hour, as a new event. */
+fun withTaskTime(d: TaskDraft, today: Int): TaskDraft {
+    val date = parseDate(d.due) ?: today
+    return d.copy(
+        timed = true, timeDate = formatDate(date), timeAllDay = false,
+        timeStart = formatTime(DAY_START_MINUTES), timeEnd = formatTime(DAY_START_MINUTES + NEW_EVENT_MINUTES), timeSpan = 0,
+    )
+}
+
+/** [d] with All day off: it keeps its times, or gets the first hour of the day for an hour. */
+fun timedTask(d: TaskDraft): TaskDraft = d.copy(
+    timeAllDay = false,
+    timeStart = d.timeStart.ifBlank { formatTime(DAY_START_MINUTES) },
+    timeEnd = d.timeEnd.ifBlank { formatTime(DAY_START_MINUTES + NEW_EVENT_MINUTES) },
+)
+
+/**
+ * [task] given [d]'s time, or without one (tasks-without-notebooks D3): a
+ * time adds the event role and its fields; none is [removeTaskTime]. True if
+ * anything changed. [d] must have passed [taskDraftProblem].
+ */
+fun applyTaskTime(task: Item, d: TaskDraft): Boolean {
+    val before = task.deepCopy()
+    if (!d.timed) {
+        if (task.has(Role.EVENT)) removeTaskTime(task)
+        return task != before
+    }
+    addRole(task, Role.EVENT)
+    task.startDate = parseDate(d.timeDate) ?: return false
+    task.allDay = d.timeAllDay
+    task.startTime = if (d.timeAllDay) null else parseTime(d.timeStart)
+    task.endTime = if (d.timeAllDay) null else parseTime(d.timeEnd)
+    task.endDate = if (d.timeSpan > 0) addDays(task.startDate, d.timeSpan) else null
+    return task != before
 }
 
 /** The task field a [DraftProblem] names (a task has no title problem: untitled tasks are allowed). */
 const val TASK_DUE_FIELD = "due"
 
+/**
+ * Remove time (PimEventEdit.cpp removeEventTime): the start's date becomes
+ * the due date when the task repeats (the anchor shown so far) or has none
+ * (its only date); excluded dates go (changed dates stay as one-off events);
+ * then the event role and its fields.
+ */
+fun removeTaskTime(task: Item) {
+    if (task.repeatRule.isNotEmpty() || task.dueDate == null) task.dueDate = task.startDate
+    task.excludedDates = mutableListOf()
+    removeRole(task, Role.EVENT)
+}
+
 /** Why [d] can't be saved, or null. A repeating task keeps a due date: it counts from it. */
 fun taskDraftProblem(d: TaskDraft): DraftProblem? {
     if (d.due.isNotBlank() && parseDate(d.due) == null) return DraftProblem(TASK_DUE_FIELD, "Type the due date as YYYY-MM-DD")
-    if (d.due.isBlank() && d.repeat != RepeatChoice.None) return DraftProblem(TASK_DUE_FIELD, "A repeating task needs a due date")
+    // A task with a time repeats from the time's date, so it needs no due date; Remove time gives it one.
+    if (d.due.isBlank() && d.repeat != RepeatChoice.None && !d.timed && !d.wasTimed) {
+        return DraftProblem(TASK_DUE_FIELD, "A repeating task needs a due date")
+    }
+    if (d.timed) {
+        if (parseDate(d.timeDate) == null) return DraftProblem(TASK_TIME_FIELD, "Type the date as YYYY-MM-DD")
+        if (!d.timeAllDay) {
+            val start = parseTime(d.timeStart) ?: return DraftProblem(TASK_TIME_FIELD, "Type the start as HH:MM")
+            val end = parseTime(d.timeEnd) ?: return DraftProblem(TASK_TIME_FIELD, "Type the end as HH:MM")
+            if (d.timeSpan == 0 && end <= start) return DraftProblem(TASK_TIME_FIELD, "The end must be after the start")
+        }
+    }
     return null
 }
 
@@ -410,6 +482,13 @@ fun taskDraftProblem(d: TaskDraft): DraftProblem? {
  */
 fun withTaskRepeat(d: TaskDraft, choice: RepeatChoice, weekdays: Int, today: Int): TaskDraft {
     if (choice == RepeatChoice.None) return d.copy(repeat = choice, weekdays = 0, restart = true)
+    // A task with a time repeats as its event (setEventRepeat): from the time's date, with no due date added;
+    // On days moves the time to the first ticked day.
+    if (d.timed) {
+        val start = parseDate(d.timeDate) ?: today
+        val moved = if (choice == RepeatChoice.Weekdays) firstWeekdayFrom(start, weekdays) else start
+        return d.copy(repeat = choice, weekdays = if (choice == RepeatChoice.Weekdays) weekdays else 0, timeDate = formatDate(moved), restart = true)
+    }
     val from = parseDate(d.due) ?: today
     val due = if (choice == RepeatChoice.Weekdays) firstWeekdayFrom(from, weekdays) else from
     return d.copy(repeat = choice, weekdays = if (choice == RepeatChoice.Weekdays) weekdays else 0, due = formatDate(due), restart = true)

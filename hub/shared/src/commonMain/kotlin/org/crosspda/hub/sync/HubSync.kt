@@ -13,6 +13,7 @@ import org.crosspda.hub.store.TYPE_SETTINGS
 import org.crosspda.hub.store.VersionClock
 import org.crosspda.hub.store.export
 import org.crosspda.hub.store.idList
+import org.crosspda.hub.store.tidyTasksWithBackup
 import org.crosspda.hub.store.versionCompare
 import kotlin.concurrent.Volatile
 import kotlin.jvm.Synchronized
@@ -30,15 +31,21 @@ private const val CLOCK_AHEAD_MS = 86_400_000L
  * The hub's sync engine around one store and its sync file: one session at a
  * time (design D12), UI edits queued while it runs, and compaction with the
  * marker rule (design D8). [localDate] gives today's local date as YYYYMMDD
- * for conflict-note titles.
+ * for conflict-note titles; it and [localSeconds] (seconds since local
+ * midnight) name the update backup before a session's splitting tidy.
  */
-class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: () -> Int) {
+class HubSync(
+    val store: PimStore, val peers: SyncFile, private val localSeconds: () -> Int = { 0 }, private val localDate: () -> Int,
+) {
     private var active: HubSession? = null
     private var draining = false
     private val queued = ArrayList<(PimStore) -> Unit>()
 
     /** Called with what a queued or direct edit threw; the edits after it still run. */
     var onEditError: (Throwable) -> Unit = {}
+
+    /** Called with a line for the hub's log: a session's task tidy that didn't run or had failed steps. */
+    var onLog: (String) -> Unit = {}
 
     /** Set once the hub has removed a deletion marker; kept as a file in the store folder (design D8). */
     val markersRemovedPath: String get() = "${store.dir}/markers-removed"
@@ -145,6 +152,7 @@ class HubSync(val store: PimStore, val peers: SyncFile, private val localDate: (
     }
 
     internal fun localDateNow(): Int = localDate()
+    internal fun localSecondsNow(): Int = localSeconds()
 
     /**
      * Deletion markers compaction may drop: at least one pairing, every
@@ -391,6 +399,15 @@ class HubSession internal constructor(private val sync: HubSync, private val tls
         if (tooManyOrigins(v)) return abort(ABORT_CANT_STORE, "too many copies")
         if (!peers.raiseVector(m.vector)) return abort(ABORT_CANT_STORE, "sync file")
         if (!adoptInbox()) return abort(ABORT_CANT_STORE, "could not save")
+        // What the device sent may hold mixed items or tasks with a notebook from older copies: tidied here
+        // (tasks-without-notebooks D4), so the splits and clears go back in step 5 and both copies end the same.
+        // An update backup first if it splits; if that fails nothing is tidied, as at open. A step that fails is
+        // tried again by the next session or the next open.
+        when (val failed = store.tidyTasksWithBackup(sync.localDateNow(), sync.localSecondsNow())) {
+            null -> sync.onLog("no backup before tidying tasks; they are tidied at the next session or start")
+            0 -> {}
+            else -> sync.onLog("$failed task tidy steps failed; they are tried again at the next session or start")
+        }
         outgoing = batchesOf(store.export(deviceHello!!.vector, shared, previousShared))
         outIndex = 0
         state = State.Sending

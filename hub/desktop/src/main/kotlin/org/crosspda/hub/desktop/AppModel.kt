@@ -222,7 +222,7 @@ class AppModel(
 
     var section by mutableStateOf(start, rp.policy())
         private set
-    /** The notebook filter for Notes and Tasks; null = every notebook. */
+    /** The notebook filter for Notes; null = every notebook. */
     var notebook by mutableStateOf<RecordId?>(null, rp.policy())
         private set
     var rows by mutableStateOf(emptyList<Row>(), rp.policy())
@@ -952,21 +952,18 @@ class AppModel(
 
     // --- Edits (task 9.2) ---
 
-    /** A new note or task in the notebook shown (else the default one), selected for editing; a task opens in its window. */
     /**
      * New: a task opens on a draft in its window (nothing is written until
-     * OK), in the notebook Tasks shows or the default one; a note is made at
-     * once, in the notebook Notes shows.
+     * OK), in no notebook; a note is made at once, in the notebook Notes shows.
      */
     fun createItem(role: Int) {
         if (role == Role.TASK) {
             post {
                 synchronized(lock) {
-                    val nb = wantNotebook?.takeIf { wantSection == Section.Tasks && store.notebook(it) != null } ?: RecordId.ZERO
                     // The Project filter's project, as on the device (D17): the new task joins it.
                     val joins = (wantTaskView.project as? ProjectFilter.One)?.id
                         ?.takeIf { wantSection == Section.Tasks && projectFilterLive(store, wantTaskView.project) }
-                    openDraft(store, WindowKind.Task, Item(roles = Role.TASK, notebook = nb), projects = listOfNotNull(joins))
+                    openDraft(store, WindowKind.Task, Item(roles = Role.TASK), projects = listOfNotNull(joins))
                 }
             }
             return
@@ -1576,7 +1573,7 @@ class AppModel(
     }
 
     /**
-     * New subtask: a task as the last subtask of [parent], in its notebook,
+     * New subtask: a task as the last subtask of [parent], in no notebook,
      * private if it is and with its tags (PimScreen::newTask copies the
      * category; every tag is the desktop's equivalent), selected and opened
      * in its window for its title.
@@ -1584,7 +1581,7 @@ class AppModel(
     fun newSubtask(parent: RecordId, title: String = "") = post {
         synchronized(lock) {
             val p = store.item(parent)?.takeIf { it.trashedAt == null && !store.hiddenPrivate(it) } ?: return@synchronized
-            val child = Item(title = title.trim(), roles = Role.TASK, notebook = store.notebookOf(p), isPrivate = p.isPrivate)
+            val child = Item(title = title.trim(), roles = Role.TASK, isPrivate = p.isPrivate)
             openDraft(store, WindowKind.Task, child, store.tagsOf(parent).mapNotNull { store.tag(it)?.name }, parent)
         }
     }
@@ -1628,7 +1625,7 @@ class AppModel(
     }
 
     /**
-     * Paste: a new task for each line of [text], in the default notebook,
+     * Paste: a new task for each line of [text], in no notebook,
      * all in one write (a failed paste leaves none); the last is selected.
      * Through [edit], so it waits for a running sync. Never private.
      */
@@ -1776,7 +1773,8 @@ class AppModel(
         val from = st.item(id)?.takeIf { it.trashedAt == null } ?: return null
         // Link, New on a project page: the new item joins it, in the default notebook (pim-projects D11, D18).
         val toProject = r.join && from.has(Role.PROJECT)
-        val made = Item(title = clean, roles = r.role, notebook = st.notebookOf(from))
+        // A task is in no notebook (tasks-without-notebooks D1); another item goes in [from]'s, else the default one.
+        val made = Item(title = clean, roles = r.role, notebook = if (r.role == Role.TASK) RecordId.ZERO else st.notebookOf(from))
         if (r.role == Role.EVENT) startEvent(made, today(), r.start)
         if (r.role == Role.CONTACT) nameContact(made, clean)
         if (!st.createItem(made)) {
@@ -2304,15 +2302,23 @@ class AppModel(
             TaskHandle.None -> {}
         }
         if (d.done != base.done) steps += { st -> doneIn(st, id, d.done, null) }
+        // The time first (tasks-without-notebooks D3): it adds or takes away the event role the repeat and due date
+        // steps follow. Remove time may set the due date (removeTaskTime); a due date typed in the same OK is
+        // written after it, so the typed one wins.
+        val timeChanged = d.timed != base.timed || (d.timed && (d.timeDate != base.timeDate || d.timeAllDay != base.timeAllDay ||
+            d.timeStart != base.timeStart || d.timeEnd != base.timeEnd))
+        if (timeChanged) steps += { st -> changeItem(st, id) { item -> applyTaskTime(item, d) } }
         val repeatPicked = d.repeat != base.repeat || d.weekdays != base.weekdays || d.restart
-        if (repeatPicked) steps += { st -> changeItem(st, id, taskRepeatChange(d.repeat, d.weekdays)) }
+        // With a time it repeats as its event, from the start (as the device's Repeat on a task with a time).
+        if (repeatPicked) steps += { st -> changeItem(st, id, if (d.timed) repeatChange(d.repeat, d.weekdays) else taskRepeatChange(d.repeat, d.weekdays)) }
         val dueTyped = d.due.trim() != base.due.trim()
         val dueDate = if (d.due.isBlank()) null else parseDate(d.due) ?: return
         if (dueTyped) steps += { st -> changeItem(st, id, dueChange(dueDate)) }
         if (d.priority != base.priority) steps += { st -> changeItem(st, id, priorityChange(d.priority)) }
         // Remove from parent; already a top-level task counts as done.
         if (d.leaveParent && !base.leaveParent) steps += { st -> st.removeFromParent(id) || st.parentOf(id).isZero }
-        steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links, base.notebook, d.notebook)
+        // Tasks are in no notebook (tasks-without-notebooks D1): only privacy, tags and links.
+        steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links, at.notebook, at.notebook)
         steps += projectSteps({ id }, base.projects, d.projects, d.newProjects)
         // Then the subtasks (15.6): the new ones first, taking the task's notebook, privacy and tags as just saved, then the
         // ticks, so ticking the last open one while adding another doesn't offer to mark the task done.
@@ -2346,7 +2352,12 @@ class AppModel(
                     throw Refused("the task's repeat was changed on another copy: check it and try again")
                 }
                 val repeatsAfter = if (repeatPicked) d.repeat != RepeatChoice.None else item.repeatRule.isNotEmpty()
-                val hasDue = if (dueTyped) dueDate != null else item.dueDate != null || repeatPicked
+                // A task with a time repeats from the time's date; Remove time gives it a due date unless one is typed.
+                val hasDue = d.timed || when {
+                    dueTyped -> dueDate != null
+                    base.timed -> true
+                    else -> item.dueDate != null || repeatPicked
+                }
                 if (repeatsAfter && !hasDue) throw Refused("a repeating task needs a due date")
             },
         )
@@ -2365,12 +2376,17 @@ class AppModel(
                 val p = st.item(parent)
                 if (p == null || p.trashedAt != null || st.hiddenPrivate(p)) throw Refused("the parent task was deleted on another copy")
             }
-            if (!d.notebook.isZero && st.notebook(d.notebook) == null) throw Refused("that notebook was deleted on another copy")
+            // In no notebook (tasks-without-notebooks D1); a time makes it also an event (D3).
             val t = Item(
-                title = d.title.trim(), body = d.body, roles = Role.TASK, notebook = d.notebook, priority = d.priority,
+                title = d.title.trim(), body = d.body, roles = Role.TASK, priority = d.priority,
                 isPrivate = d.isPrivate, dueDate = if (d.due.isBlank()) null else parseDate(d.due),
             )
-            if (d.repeat == RepeatChoice.Weekdays) setTaskRepeatWeekdays(t, d.weekdays, today())
+            applyTaskTime(t, d)
+            if (d.timed && d.repeat != RepeatChoice.None) {
+                // With a time it repeats as its event, from the start, with no due date added.
+                if (d.repeat == RepeatChoice.Weekdays) setEventRepeatWeekdays(t, d.weekdays) else setEventRepeat(t, d.repeat)
+                restartRepeat(t, today())
+            } else if (d.repeat == RepeatChoice.Weekdays) setTaskRepeatWeekdays(t, d.weekdays, today())
             else if (d.repeat != RepeatChoice.None) setTaskRepeat(t, d.repeat, today())
             if (d.done && t.repeatRule.isEmpty()) setDone(t, true, nowMs())
             if (!st.createItem(t)) {
@@ -2429,7 +2445,7 @@ class AppModel(
      */
     private fun newSubtaskIn(st: PimStore, parent: RecordId, title: String): Boolean {
         val p = st.item(parent) ?: return false
-        val child = Item(title = title.trim(), roles = Role.TASK, notebook = st.notebookOf(p), isPrivate = p.isPrivate)
+        val child = Item(title = title.trim(), roles = Role.TASK, isPrivate = p.isPrivate)
         if (!st.createItem(child)) return false
         val name = displayTitle(child)
         if (!st.addSubtask(parent, child.id)) throw Made("Subtask \"$name\" made, but not under its task: ${storeWhy(st)}")
@@ -2580,14 +2596,16 @@ class AppModel(
     }
 
     private fun dueChange(date: Int?) = { item: Item ->
+        // A task with a time repeats from its start, so the due date neither restarts nor anchors it (D3, as built).
+        val anchors = item.repeatRule.isNotEmpty() && !item.has(Role.EVENT)
         when {
             item.dueDate == date -> false
             // A repeating task counts from its due date, so it keeps one.
-            date == null && item.repeatRule.isNotEmpty() -> throw Refused("a repeating task needs a due date")
+            date == null && anchors -> throw Refused("a repeating task needs a due date")
             else -> {
                 item.dueDate = date
                 // As the device's restartRepeat: no date before today shows as missed.
-                if (date != null && item.repeatRule.isNotEmpty()) item.lastHandled = addDays(today(), -1)
+                if (date != null && anchors) item.lastHandled = addDays(today(), -1)
                 true
             }
         }
@@ -2856,14 +2874,14 @@ class AppModel(
         shownBefore = shownNow
         store.privateShown = shownNow
         val s = wantSection
-        // Notes and Tasks are filtered by notebook (the device's taskRows root).
-        val nb = wantNotebook?.takeIf { store.notebook(it) != null && (s == Section.Notes || s == Section.Tasks) }
+        // Notes are filtered by notebook; tasks are in none (tasks-without-notebooks D1).
+        val nb = wantNotebook?.takeIf { store.notebook(it) != null && s == Section.Notes }
         // The chosen project went (deleted, trashed, hidden): All projects, as the device's chosenProjectOrReset.
         if (!projectFilterLive(store, wantTaskView.project)) wantTaskView = wantTaskView.copy(project = ProjectFilter.All)
         val taskView = wantTaskView
         val contactCategory = wantContactCategory
         val contactQuery = wantContactQuery
-        val tasks = if (s == Section.Tasks) filteredTaskLines(store, taskView, today(), nb) else null
+        val tasks = if (s == Section.Tasks) filteredTaskLines(store, taskView, today()) else null
         val contacts = if (s == Section.Contacts) contactLines(store, contactCategory, contactQuery) else null
         val noteQuery = wantNoteQuery
         val notes = if (s == Section.Notes) noteLines(store, nb, noteQuery, zone()) else null

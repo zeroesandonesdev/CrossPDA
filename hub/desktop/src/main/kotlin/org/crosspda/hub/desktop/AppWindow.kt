@@ -318,7 +318,6 @@ fun HubApp(
                         entered = model.agendaEntered,
                         focus = agendaFocus,
                     )
-                    Panels.TASK_NOTEBOOKS -> TaskNotebooks(model)
                     Panels.NOTEBOOKS -> NotebookColumn(model, opts, notebookDrop)
                     Panels.NOTE_LIST -> NoteList(model, notebookDrop, filters) { noteView = false }
                     Panels.NOTE -> NotePane(model, noteView, { noteView = it }, links::open)
@@ -491,7 +490,7 @@ private fun EventEditWindow(model: AppModel, at: EventWindowAt) {
         timeZone = item.timeZone,
         today = model.today(),
         tagNames = model.tagNames,
-        notebooks = model.notebooks,
+        notebooks = if (item.has(Role.TASK)) emptyList() else model.notebooks,
         linked = at.links,
         hits = if (model.linkSearch?.forId == item.id) model.linkHits else emptyList(),
         editable = model.editable,
@@ -518,13 +517,12 @@ private fun EventEditWindow(model: AppModel, at: EventWindowAt) {
 @Composable
 private fun TaskEditWindow(model: AppModel, at: ItemWindowAt) {
     val item = at.item
-    val base = remember { taskDraftOf(item, at.tags.map { it.name }, at.links.map { it.id }, at.notebook).copy(projects = at.projects) }
+    val base = remember { taskDraftOf(item, at.tags.map { it.name }, at.links.map { it.id }).copy(projects = at.projects) }
     val facts = remember { TaskWindowFacts(item.repeatRule, at.due.missed, at.due.next, at.repeats, at.parent, at.subtasks, model.today(), at.isNew) }
     TaskWindow(
         base = base,
         facts = facts,
         tagNames = model.tagNames,
-        notebooks = model.notebooks,
         linked = at.links,
         hits = if (model.linkSearch?.forId == item.id) model.linkHits else emptyList(),
         editable = model.editable,
@@ -1163,30 +1161,6 @@ private fun AboutBox(version: String, close: () -> Unit) {
         Label(APP_TITLE, TextRole.Body, bold = true)
         Label(version, TextRole.Detail, skin.colors.secondary, tag = "about-version")
         Label("Keeps your CrossPDA notes, tasks, calendar and contacts in step with this computer.", TextRole.Detail)
-    }
-}
-
-/** Tasks' notebooks: the Tasks table lists the notebook picked (and the notebooks below it). */
-@Composable
-private fun TaskNotebooks(model: AppModel) {
-    ScrollPane(Modifier.fillMaxSize().background(LocalSkin.current.colors.sidebar).padding(8.dp)) {
-        Label("Notebooks", TextRole.Small, LocalSkin.current.colors.secondary)
-        Line("All tasks", selected = model.notebook == null, bold = true, tag = "notebook-all") { model.show(Section.Tasks) }
-        for (nb in model.notebooks) {
-            Line(nb.name, selected = model.notebook == nb.id, indent = 12 + nb.depth * 12, tag = "notebook-${nb.name}") {
-                model.show(Section.Tasks, nb.id)
-            }
-        }
-    }
-}
-
-@Composable
-private fun Line(text: String, selected: Boolean, bold: Boolean = false, indent: Int = 0, tag: String, onClick: () -> Unit) {
-    Box(
-        Modifier.fillMaxWidth().then(rowSurface(selected)).clickable(onClick = onClick)
-            .padding(start = (6 + indent).dp, top = 5.dp, bottom = 5.dp, end = 6.dp).testTag(tag),
-    ) {
-        Label(text, TextRole.Body, bold = bold)
     }
 }
 

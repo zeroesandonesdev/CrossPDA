@@ -21,10 +21,10 @@ import org.crosspda.hub.desktop.ProjectLine
 import org.crosspda.hub.desktop.DraftProblem
 import org.crosspda.hub.desktop.LinkRequest
 import org.crosspda.hub.desktop.LinkedRow
-import org.crosspda.hub.desktop.NotebookRow
 import org.crosspda.hub.desktop.RepeatChoice
 import org.crosspda.hub.desktop.SubtaskRow
 import org.crosspda.hub.desktop.TASK_DUE_FIELD
+import org.crosspda.hub.desktop.TASK_TIME_FIELD
 import org.crosspda.hub.desktop.TaskDraft
 import org.crosspda.hub.desktop.TaskHandle
 import org.crosspda.hub.desktop.WEEKDAY_SHORT
@@ -44,11 +44,14 @@ import org.crosspda.hub.desktop.ui.components.FieldRow
 import org.crosspda.hub.desktop.ui.components.Label
 import org.crosspda.hub.desktop.ui.components.Switch
 import org.crosspda.hub.desktop.ui.components.TextBox
+import org.crosspda.hub.desktop.ui.components.TimeField
 import org.crosspda.hub.desktop.ui.components.TitleBox
 import org.crosspda.hub.desktop.ui.components.checkBoxSize
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
 import org.crosspda.hub.desktop.ui.skin.TextRole
 import org.crosspda.hub.desktop.withTaskRepeat
+import org.crosspda.hub.desktop.timedTask
+import org.crosspda.hub.desktop.withTaskTime
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.Role
 import org.crosspda.hub.store.addDays
@@ -88,7 +91,6 @@ fun TaskWindow(
     base: TaskDraft,
     facts: TaskWindowFacts,
     tagNames: List<String>,
-    notebooks: List<NotebookRow>,
     linked: List<LinkedRow>,
     hits: List<LinkedRow>,
     editable: Boolean,
@@ -146,7 +148,7 @@ fun TaskWindow(
         typing = boxes.tag.isNotBlank() || boxes.subtask.isNotBlank(),
     ) {
         when (page) {
-            0 -> TaskPage(d, facts, tagNames, notebooks, open, state.problem, state.focusOf(TASK_DUE_FIELD), boxes, {
+            0 -> TaskPage(d, facts, tagNames, open, state.problem, state.focusOf(TASK_DUE_FIELD), state.focusOf(TASK_TIME_FIELD), boxes, {
                 DraftProjects(state, d.projects, d.newProjects, projects, onCancel, onOpen) { p, n -> state.d = state.d.copy(projects = p, newProjects = n) }
             }) {
                 state.d = it
@@ -173,8 +175,8 @@ private fun repeatItems(current: RepeatChoice): List<RepeatChoice> =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TaskPage(
-    d: TaskDraft, facts: TaskWindowFacts, tagNames: List<String>, notebooks: List<NotebookRow>, open: (RecordId) -> Unit,
-    problem: DraftProblem?, dueFocus: FocusRequester, boxes: TypedBoxes, projectsRow: @Composable () -> Unit, change: (TaskDraft) -> Unit,
+    d: TaskDraft, facts: TaskWindowFacts, tagNames: List<String>, open: (RecordId) -> Unit,
+    problem: DraftProblem?, dueFocus: FocusRequester, timeFocus: FocusRequester, boxes: TypedBoxes, projectsRow: @Composable () -> Unit, change: (TaskDraft) -> Unit,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -211,7 +213,7 @@ private fun TaskPage(
     }
 
     FieldGroup("When", "task-when") {
-        FieldRow(if (facts.repeats) "Counts from" else "Due", "due-row") {
+        FieldRow(if (facts.repeats && !d.timed) "Counts from" else "Due", "due-row") {
             DateField(
                 d.due, { change(d.copy(due = it)) }, "task-due", localDate(today),
                 problem = problem?.takeIf { it.field == TASK_DUE_FIELD }?.text, focusRequester = dueFocus, problemTag = "task-problem",
@@ -222,7 +224,8 @@ private fun TaskPage(
                 Chip("Tomorrow", "due-tomorrow", enabled = today != 0) { change(d.copy(due = formatDate(addDays(today, 1)))) }
                 Chip("Week today", "due-week", enabled = today != 0) { change(d.copy(due = formatDate(addDays(today, 7)))) }
                 // A repeating task counts from its due date, so it can't lose it.
-                Chip("No date", "due-none", enabled = d.repeat == RepeatChoice.None && d.due.isNotEmpty()) { change(d.copy(due = "")) }
+                // With a time it repeats from the start, so it can.
+                Chip("No date", "due-none", enabled = (d.repeat == RepeatChoice.None || d.timed) && d.due.isNotEmpty()) { change(d.copy(due = "")) }
             }
         }
         val items = repeatItems(d.repeat)
@@ -239,7 +242,7 @@ private fun TaskPage(
         }
         if (d.repeat == RepeatChoice.Weekly || d.repeat == RepeatChoice.Weekdays) {
             FieldRow("On", "task-weekdays") {
-                val from = parseDate(d.due) ?: today
+                val from = parseDate(if (d.timed) d.timeDate else d.due) ?: today
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(skin.metrics.xsDp), verticalArrangement = gap) {
                     for ((i, name) in WEEKDAY_SHORT.withIndex()) {
                         val bit = 1 shl i
@@ -253,9 +256,33 @@ private fun TaskPage(
                 }
             }
         }
-        if (facts.repeats && facts.next != 0) {
+        if (facts.repeats && facts.next != 0 && !d.timed) {
             FieldRow("") {
                 Label("Next due ${formatDate(facts.next)}. A repeating task keeps its date, so No date is off.", TextRole.Small, c.secondary, tag = "task-next")
+            }
+        }
+        // A time makes the task also an event, one item on the calendar (tasks-without-notebooks D3).
+        val timeProblem = problem?.takeIf { it.field == TASK_TIME_FIELD }?.text
+        FieldRow("Time", "time-row") {
+            if (!d.timed) {
+                ActionLink("Add time", "task-time-add", { change(withTaskTime(d, today)) })
+            } else {
+                FlowRow(horizontalArrangement = gap, verticalArrangement = gap, itemVerticalAlignment = Alignment.Top) {
+                    DateField(
+                        d.timeDate, { change(d.copy(timeDate = it)) }, "task-time-date", localDate(parseDate(d.timeDate) ?: today),
+                        problem = timeProblem, focusRequester = timeFocus, problemTag = "task-problem",
+                    )
+                    if (!d.timeAllDay) {
+                        TimeField(d.timeStart, { change(d.copy(timeStart = it)) }, "task-time-start", name = "Start time")
+                        TimeField(d.timeEnd, { change(d.copy(timeEnd = it)) }, "task-time-end", name = "End time")
+                    }
+                }
+                Row(horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+                    CheckLine("All day", d.timeAllDay, "task-time-allday") { on ->
+                        change(if (on) d.copy(timeAllDay = true) else timedTask(d))
+                    }
+                    ActionLink("Remove time", "task-time-remove", { change(d.copy(timed = false)) })
+                }
             }
         }
     }
@@ -282,7 +309,6 @@ private fun TaskPage(
     }
 
     FieldGroup("Organise", "task-organise") {
-        FieldRow("Notebook") { NotebookDropDown(d.notebook, notebooks) { change(d.copy(notebook = it)) } }
         FieldRow("Category and tags") { TagChips(d.tags, tagNames, boxes.tag, { boxes.tag = it }) { change(d.copy(tags = it)) } }
         projectsRow()
         FieldRow("Private") { CheckLine("Private item", d.isPrivate, "private") { change(d.copy(isPrivate = it)) } }

@@ -22,8 +22,6 @@ import org.crosspda.hub.desktop.ui.skin.LocalSkin
 /** Panel ids the screens use. */
 object Panels {
     const val AGENDA = "agenda"
-    /** Tasks' notebooks: the table lists the notebook picked. */
-    const val TASK_NOTEBOOKS = "task-notebooks"
     /** Notes (design D9): the notebook tree, the note list and the note. */
     const val NOTEBOOKS = "notebooks"
     const val NOTE_LIST = "note-list"
@@ -47,9 +45,6 @@ object Panels {
 /** The screens, by the icon bar entry's key. */
 object ScreenLayouts {
     // Default widths and the limits a divider drags between (design D19).
-    private const val TASK_NOTEBOOKS_WIDTH = 170f
-    private const val TASK_NOTEBOOKS_MIN = 140f
-    private const val TASK_NOTEBOOKS_MAX = 320f
     private const val NOTEBOOKS_WIDTH = 200f
     private const val NOTEBOOKS_MIN = 150f
     private const val NOTEBOOKS_MAX = 360f
@@ -77,7 +72,7 @@ object ScreenLayouts {
     )
     val sync = listOf(Slot.Fill(Panels.SYNC))
     val tasks = listOf(
-        Slot.Fixed(Panels.TASK_NOTEBOOKS, TASK_NOTEBOOKS_WIDTH, TASK_NOTEBOOKS_MIN, TASK_NOTEBOOKS_MAX, "Notebooks"),
+        // No notebook column: tasks are in no notebook (tasks-without-notebooks D8).
         Slot.Fill(Panels.TASKS),
         Slot.Fixed(Panels.TASK_DETAILS, DETAILS_WIDTH, DETAILS_MIN, DETAILS_MAX, "Details pane"),
     )

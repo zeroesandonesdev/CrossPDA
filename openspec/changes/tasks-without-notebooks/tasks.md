@@ -89,17 +89,17 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
 
 ## 5. Hub store (`hub/shared`)
 
-- [ ] 5.1 The `inNotebook` helper in `Store.kt` (`notebookOf` :368, `createItem` :171-176, the notebook queries) and in `Item.kt` `normaliseItem` (:158), which zeros tag 6 for an item not in a notebook, shared with `pim-projects` 5.1; the `TaskMixed` refusal in `createItem` and `saveItem` for the hub's own edits (D1, D2). Verify shared tests with the fixtures
+- [x] 5.1 The `inNotebook` helper in `Store.kt` (`notebookOf` :368, `createItem` :171-176, the notebook queries) and in `Item.kt` `normaliseItem` (:158), which zeros tag 6 for an item not in a notebook, shared with `pim-projects` 5.1; the `TaskMixed` refusal in `createItem` and `saveItem` for the hub's own edits (D1, D2). Verify shared tests with the fixtures
   - [x] Regenerate the sync transcripts (`test/pim_fixtures/sync/transcripts/`, by `PimSyncTest` with `PIM_SYNC_WRITE_TRANSCRIPTS=1`) and `projects/store.json` and `projects/merge/two-projects.json` with tasks in no notebook (`python3 -I test/pim_fixtures/sync/make_sync_fixtures.py`)
   - [x] Then remove the firmware tests' stand-ins for them: `addInNotebook` in `test/pim_sync/SessionTest.cpp`, and the `inNotebook` filters in `test/pim_store/ProjectsTest.cpp` `StoreFixtureReadsAsExpected`
-- [ ] 5.2 `tidyTasks` in Kotlin, at store open and at the end of every sync session, with the same rules as 3.2 and giving the same records as the C++ side apart from versions, times and fresh IDs; the tag 6 clear through a tag-6-only `Store.writeRecord` (`Store.kt:111`) with tag 4 unchanged; Inbox adoption skips items not in a notebook (D4). Verify shared tests with the fixtures of 2.1 and a `SyncHarness` test where a mixed item from old firmware is split at the end of the session
+- [x] 5.2 `tidyTasks` in Kotlin, at store open and at the end of every sync session, with the same rules as 3.2 and giving the same records as the C++ side apart from versions, times and fresh IDs; the tag 6 clear through a tag-6-only `Store.writeRecord` (`Store.kt:111`) with tag 4 unchanged; Inbox adoption skips items not in a notebook (D4). Verify shared tests with the fixtures of 2.1 and a `SyncHarness` test where a mixed item from old firmware is split at the end of the session
 
 ## 6. Hub UI (`hub/desktop`, after `hub-desktop-redesign` group 16)
 
-- [ ] 6.1 Tasks screen: remove `Panels.TASK_NOTEBOOKS` (`Screens.kt:26`, :74) and `TaskNotebooks` (`AppWindow.kt:310`, :1073), and the notebook root of `taskLines` (`TasksData.kt:92-120`, `AppModel.kt:2322`); the filter row as design D8. Verify `TasksTest`
-- [ ] 6.2 Task dialog: no Notebook row (`TaskWindow.kt:280`, `TaskDraft.notebook` `TasksData.kt:298`, `taskDraftOf` :307); a Time row that adds or removes the event role (D3); the Event dialog hides its Notebook row for a task and event; every new-task path with no notebook (`AppModel.kt:903-908`, :1123, :1175, :1313 `linkNewIn`, :1394, :1867, :1919); no notebook in the details pane or the status bar for a task (`AppWindow.kt:619`). Verify `EditingTest` and `DetailsTest`
-- [ ] 6.3 Notes: a split note's info strip shows its task as a link chip that opens the Task dialog. Verify a desktop test with the fixture store
-- [ ] 6.4 Clean-up, the hub's counterpart of 4.6: remove note-and-task and task-and-contact code; keep task and event. Verify the desktop tests
+- [x] 6.1 Tasks screen: remove `Panels.TASK_NOTEBOOKS` (`Screens.kt:26`, :74) and `TaskNotebooks` (`AppWindow.kt:310`, :1073), and the notebook root of `taskLines` (`TasksData.kt:92-120`, `AppModel.kt:2322`); the filter row as design D8. Verify `TasksTest`
+- [x] 6.2 Task dialog: no Notebook row (`TaskWindow.kt:280`, `TaskDraft.notebook` `TasksData.kt:298`, `taskDraftOf` :307); a Time row that adds or removes the event role (D3); the Event dialog hides its Notebook row for a task and event; every new-task path with no notebook (`AppModel.kt:903-908`, :1123, :1175, :1313 `linkNewIn`, :1394, :1867, :1919); no notebook in the details pane or the status bar for a task (`AppWindow.kt:619`). Verify `EditingTest` and `DetailsTest`
+- [x] 6.3 Notes: a split note's info strip shows its task as a link chip that opens the Task dialog. Verify a desktop test with the fixture store
+- [x] 6.4 Clean-up, the hub's counterpart of 4.6: remove note-and-task and task-and-contact code; keep task and event. Verify the desktop tests
 
 ## 7. Wrap-up
 

@@ -61,10 +61,34 @@ fun PimStore.backupNow(localDate: Int, localSeconds: Int): String? {
     return name
 }
 
-private fun PimStore.writeBackupFile(localDate: Int, localSeconds: Int): String? {
+/**
+ * An "update" backup (`YYYY-MM-DD-HHMMSS-update.log`, as the device writes
+ * before an install and before a tidy that splits items,
+ * tasks-without-notebooks D4): the newest two are kept, apart from the
+ * regular ones. The name, or null if it couldn't be written.
+ */
+fun PimStore.updateBackupNow(localDate: Int, localSeconds: Int): String? {
+    val name = writeBackupFile(localDate, localSeconds, UPDATE_SUFFIX) ?: return null
+    pruneBackups(name, null)
+    return name
+}
+
+/**
+ * The one-time tidy (tasks-without-notebooks D4) with the device's backup
+ * rule: an update backup first when it will split items; if that can't be
+ * written, the splits wait for the next run (null) and nothing is tidied.
+ * Returns the steps that failed.
+ */
+fun PimStore.tidyTasksWithBackup(localDate: Int, localSeconds: Int): Int? {
+    if (!writable) return 0
+    if (tidyNeedsSplit() && updateBackupNow(localDate, localSeconds) == null) return null
+    return tidyTasks()
+}
+
+private fun PimStore.writeBackupFile(localDate: Int, localSeconds: Int, suffix: String = ".log"): String? {
     if (!isValidDate(localDate) || localSeconds !in 0 until 24 * 60 * 60) return null
     if (!files.makeDirs(backupDir)) return null
-    val name = backupName(localDate, localSeconds)
+    val name = backupName(localDate, localSeconds).removeSuffix(".log") + suffix
     return if (log.writeBackup("$backupDir/$name")) name else null
 }
 

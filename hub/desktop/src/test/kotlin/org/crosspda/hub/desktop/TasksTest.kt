@@ -117,6 +117,8 @@ class TasksTest {
         TASK_FIXTURES.resolve("logs/basic.log").copyTo(File(dir, "records-1.log"))
         store = PimStore(JvmFiles(), clock, SecureRandomSource, dir.path).also {
             assertNotEquals(Log.OpenStatus.Failed, it.open().log.status)
+            // As the hub at open: the fixture's note-and-task "Plan the shed" becomes a note and a task (tasks-without-notebooks D4).
+            assertEquals(0, it.tidyTasks())
         }
         val peers = SyncFile(JvmFiles(), dir.path, store.clock) { store.copyId }
         assertTrue(peers.open())
@@ -124,7 +126,9 @@ class TasksTest {
         return AppModel(store, Any(), sync, today = { T_TODAY }, nowMs = { clock.now }).also { models += it }
     }
 
-    private fun id(title: String): RecordId = store.itemsWithRole(0xFF, PimStore.Hidden.Include).first { store.item(it)!!.title == title }
+    // A task first: after the tidy, "Plan the shed" is a note and a task.
+    private fun id(title: String): RecordId = store.itemsWithRole(0xFF, PimStore.Hidden.Include).filter { store.item(it)!!.title == title }
+        .sortedByDescending { store.item(it)!!.has(Role.TASK) }.first()
 
     private fun task(title: String, due: Int? = null, category: String = "", done: Boolean = false, rule: String = "", handled: Int? = null): RecordId {
         val t = Item(title = title, roles = Role.TASK, dueDate = due, repeatRule = rule, lastHandled = handled)
@@ -343,7 +347,7 @@ class TasksTest {
     }
 
     // 16.8 review: a dropdown fits its text and never stretches to fill its line, so at 960 x 600 with the details pane
-    // the filter row keeps Sort by beside the switches; in Classic and Native.
+    // the filter row keeps each label with its control; in Classic and Native.
     @Test
     fun theFilterDropDownsFitTheirText() = taskStyles(Size(960f, 600f)) { skin ->
         val model = model()
@@ -358,11 +362,14 @@ class TasksTest {
         onRoot().performKeyInput { withKeyDown(Key.CtrlLeft) { pressKey(Key.D) } }
         settle(model)
         onNodeWithTag("task-details").assertDoesNotExist()
+        // With no notebook column the date range switch fits on the first line; Sort by wraps with its label.
         val range = onNodeWithTag("task-range").getBoundsInRoot()
-        val sort = onNodeWithTag("task-sort").getBoundsInRoot()
-        assertTrue(sort.top < range.bottom && range.top < sort.bottom && sort.left > range.right, "Sort by beside the switch: $range $sort")
-        val category = onNodeWithTag("task-category").getBoundsInRoot()
         val show = onNodeWithTag("task-show").getBoundsInRoot()
+        assertTrue(show.top < range.bottom && range.top < show.bottom && range.left > show.right, "the range beside Show: $show $range")
+        val sort = onNodeWithTag("task-sort").getBoundsInRoot()
+        val sortLabel = onNodeWithText("Sort by").getBoundsInRoot()
+        assertTrue(sort.top < sortLabel.bottom && sortLabel.top < sort.bottom && sort.left > sortLabel.right, "Sort by beside its label: $sortLabel $sort")
+        val category = onNodeWithTag("task-category").getBoundsInRoot()
         assertTrue(show.top < category.bottom && category.top < show.bottom, "Show beside Category: $category $show")
     }
 
@@ -693,36 +700,171 @@ class TasksTest {
         assertEquals(before, store.log.slots.size)
     }
 
-    // Review M3: the notebook is a field of the window, and Tasks lists one notebook's tasks as the device's taskRows root.
+    // tasks-without-notebooks D1 and D8: no notebook column and no Notebook row; a new task is in no notebook,
+    // whatever notebook Notes shows, and Tasks lists every task.
     @Test
-    fun theNotebookFieldAndTheTasksNotebookFilter() = runSkikoComposeUiTest(size = T_WINDOW) {
+    fun tasksAreInNoNotebook() = runSkikoComposeUiTest(size = T_WINDOW) {
         val model = model()
-        val orchard = store.createNotebook("Orchard")!!
+        store.createNotebook("Orchard")!!
         tasks(model)
+        onNodeWithTag("notebook-all").assertDoesNotExist()
+        onNodeWithTag("notebook-Orchard").assertDoesNotExist()
         openTask(model, "Plan the shed")
-        onNodeWithTag("notebook-field").performScrollTo().performClick()
-        settle(model)
-        onNodeWithTag("notebook-pick-Orchard").performScrollTo().performClick()
-        settle(model)
-        assertNotEquals(orchard, store.item(id("Plan the shed"))!!.notebook) // nothing before OK
-        press(model, "task-window-ok")
-        assertEquals(orchard, store.item(id("Plan the shed"))!!.notebook)
-        press(model, "notebook-Orchard")
-        assertEquals(listOf("Plan the shed"), model.taskLines.map { it.title })
-        // New task from Tasks goes into the notebook Tasks shows, not one left picked in Notes.
-        press(model, "tool-new")
-        onNodeWithTag("task-title").performTextReplacement("Prune")
-        press(model, "task-window-ok")
-        assertEquals(orchard, store.item(id("Prune"))!!.notebook)
-        press(model, "notebook-all")
-        assertTrue(model.taskLines.size > 2)
+        onNodeWithTag("notebook-field").assertDoesNotExist()
+        press(model, "task-window-cancel")
+        val all = model.taskLines.size
         press(model, "section-Notes")
         press(model, "notebook-Orchard")
-        press(model, "section-Tasks") // All tasks: the Notes notebook isn't used
+        press(model, "section-Tasks")
+        assertEquals(all, model.taskLines.size) // the Notes notebook isn't used
         press(model, "tool-new")
         onNodeWithTag("task-title").performTextReplacement("Weed")
         press(model, "task-window-ok")
-        assertEquals(store.defaultNotebook(), store.item(id("Weed"))!!.notebook)
+        assertTrue(store.item(id("Weed"))!!.notebook.isZero)
+        assertEquals(all + 1, model.taskLines.size)
+    }
+
+    // tasks-without-notebooks D3: the Time row gives a task the event role, and takes it away again.
+    @Test
+    fun theTimeRowAddsAndRemovesTheEventRole() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        tasks(model)
+        val shed = id("Plan the shed")
+        openTask(model, "Plan the shed")
+        press(model, "task-time-add")
+        onNodeWithTag("task-time-date").performTextReplacement("2027-01-08")
+        onNodeWithTag("task-time-start").performTextReplacement("10:00")
+        onNodeWithTag("task-time-end").performTextReplacement("09:00")
+        press(model, "task-window-ok")
+        onNodeWithTag("task-problem").assertIsDisplayed() // the end before the start
+        assertFalse(store.item(shed)!!.has(Role.EVENT))
+        onNodeWithTag("task-time-end").performTextReplacement("11:30")
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        val timed = store.item(shed)!!
+        assertEquals(Role.TASK or Role.EVENT, timed.roles)
+        assertEquals(20270108, timed.startDate)
+        assertEquals(10 * 60, timed.startTime)
+        assertEquals(11 * 60 + 30, timed.endTime)
+        assertTrue(timed.notebook.isZero)
+        // All day, then Remove time.
+        openTask(model, "Plan the shed")
+        press(model, "task-time-allday")
+        press(model, "task-window-ok")
+        assertTrue(store.item(shed)!!.allDay)
+        assertNull(store.item(shed)!!.startTime)
+        openTask(model, "Plan the shed")
+        press(model, "task-time-remove")
+        press(model, "task-window-ok")
+        val untimed = store.item(shed)!!
+        assertEquals(Role.TASK, untimed.roles)
+        assertEquals(0, untimed.startDate)
+        // A new task with a time is made as a task and event in one write.
+        press(model, "tool-new")
+        onNodeWithTag("task-title").performTextReplacement("Call the builder")
+        press(model, "task-time-add")
+        press(model, "task-window-ok")
+        val call = store.item(id("Call the builder"))!!
+        assertEquals(Role.TASK or Role.EVENT, call.roles)
+        assertEquals(T_TODAY, call.startDate)
+    }
+
+    /** A task with a time: 10:00-11:00 on [start], as the device makes one. */
+    private fun timedTask(title: String, start: Int, due: Int? = null, rule: String = "", handled: Int? = null, excluded: List<Int> = emptyList()): RecordId {
+        val t = Item(
+            title = title, roles = Role.TASK or Role.EVENT, startDate = start, startTime = 600, endTime = 660, dueDate = due,
+            repeatRule = rule, lastHandled = handled, excludedDates = excluded.toMutableList(),
+        )
+        assertTrue(store.createItem(t))
+        return t.id
+    }
+
+    // Review M2, the Bins case: weekly from Wednesday with a Monday due date. Remove time makes the start's date the
+    // due date, so it keeps Wednesdays, and the excluded dates go.
+    @Test
+    fun removeTimeKeepsTheRepeatsDay() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val bins = timedTask("Bins", start = 20270106, due = 20270104, rule = "FREQ=WEEKLY", handled = 20270104, excluded = listOf(20270113))
+        tasks(model)
+        openTask(model, "Bins")
+        press(model, "task-time-remove")
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        val t = store.item(bins)!!
+        assertEquals(Role.TASK, t.roles)
+        assertEquals(20270106, t.dueDate)
+        assertEquals("FREQ=WEEKLY", t.repeatRule)
+        assertEquals(emptyList(), t.excludedDates)
+        assertEquals(20270104, t.lastHandled) // not restarted
+    }
+
+    // Review M2: a task with a time and no due date keeps its date when the time goes; a typed due date wins.
+    @Test
+    fun removeTimeGivesTheStartAsTheDueDate() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val call = timedTask("Call the builder", start = 20270110)
+        val skip = timedTask("Skip hire", start = 20270111, rule = "FREQ=WEEKLY")
+        tasks(model)
+        openTask(model, "Call the builder")
+        press(model, "task-time-remove")
+        press(model, "task-window-ok")
+        assertEquals(Role.TASK, store.item(call)!!.roles)
+        assertEquals(20270110, store.item(call)!!.dueDate)
+        // A repeating one with no due date: the draft accepts the blank due date, and the typed one wins.
+        openTask(model, "Skip hire")
+        press(model, "task-time-remove")
+        onNodeWithTag("task-due").performTextReplacement("2027-01-12")
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertEquals(Role.TASK, store.item(skip)!!.roles)
+        assertEquals(20270112, store.item(skip)!!.dueDate)
+    }
+
+    // Review M1: On days on a task with a time repeats its event: the start moves to the first ticked day, no due
+    // date is added, and it counts again from today.
+    @Test
+    fun onDaysOnATaskWithATimeMovesItsStart() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val gym = timedTask("Gym", start = 20270106) // a Wednesday
+        tasks(model)
+        openTask(model, "Gym")
+        onNodeWithTag("task-repeat").performScrollTo().performClick()
+        settle(model)
+        onNodeWithTag("task-repeat-Weekly").performClick()
+        settle(model)
+        onNodeWithTag("task-weekday-Wed").assertIsSelected() // the time's day, not a due date's
+        onNodeWithTag("task-weekday-Fri").performScrollTo().performClick()
+        settle(model)
+        onNodeWithTag("task-weekday-Wed").performScrollTo().performClick() // Fridays only
+        settle(model)
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        val t = store.item(gym)!!
+        assertEquals(Role.TASK or Role.EVENT, t.roles)
+        assertEquals(20270108, t.startDate)
+        assertNull(t.dueDate)
+        assertEquals("FREQ=WEEKLY", t.repeatRule) // Fridays only is every week from a Friday start
+        assertEquals(T_TODAY - 1, t.lastHandled)
+    }
+
+    // Review L2: on a task with a time that repeats, the due date neither restarts the repeat nor is required.
+    @Test
+    fun theDueDateOfATimedRepeatingTaskIsItsOwn() = runSkikoComposeUiTest(size = T_WINDOW) {
+        val model = model()
+        val bins = timedTask("Bins", start = 20270106, due = 20270104, rule = "FREQ=WEEKLY", handled = 20270101)
+        tasks(model)
+        openTask(model, "Bins")
+        onNodeWithTag("task-due").performTextReplacement("2027-01-07")
+        press(model, "task-window-ok")
+        assertEquals(20270107, store.item(bins)!!.dueDate)
+        assertEquals(20270101, store.item(bins)!!.lastHandled)
+        openTask(model, "Bins")
+        press(model, "due-none")
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertDoesNotExist()
+        assertNull(store.item(bins)!!.dueDate)
+        assertEquals("FREQ=WEEKLY", store.item(bins)!!.repeatRule)
+        assertEquals(20270101, store.item(bins)!!.lastHandled)
     }
 
     // Review M3: Link, New in the window: with changes typed it asks first; Save, then the new item is made, linked and opened.
@@ -974,7 +1116,7 @@ class TasksTest {
         press(model, "link-tab-Tasks")
         onNodeWithTag("hit-Order gravel").performScrollTo().performClick()
         settle(model)
-        onNodeWithTag("task-page-2-badge", useUnmergedTree = true).assertTextEquals("1")
+        onNodeWithTag("task-page-2-badge", useUnmergedTree = true).assertTextEquals("2") // with the note the tidy split it from
     }
 
     // 15.5: text the Task dialog draws on its groups (Native: the sidebar fill over the background) reads at 4.5:1.
@@ -1348,7 +1490,7 @@ class TasksTest {
         openTask(model, "Fix fence")
         val order = listOf(
             "task-title", "task-page", "task-done", "priority", "task-due", "task-due-pick", "due-today", "due-tomorrow", "due-week",
-            "due-none", "task-repeat", "subtask-Buy posts-tick", "subtask-Buy posts", "subtask-add", "notebook-field",
+            "due-none", "task-repeat", "task-time-add", "subtask-Buy posts-tick", "subtask-Buy posts", "subtask-add",
             "tag-remove-Home", "tag-input", "project-add", "private", "task-delete", "task-window-cancel", "task-window-ok", "task-title",
         )
         val seen = mutableListOf(focusedTag())

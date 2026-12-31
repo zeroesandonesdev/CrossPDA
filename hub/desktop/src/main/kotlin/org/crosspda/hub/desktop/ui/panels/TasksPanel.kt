@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -141,16 +142,25 @@ fun TasksPanel(data: TasksData, actions: TasksActions, modifier: Modifier = Modi
     Column(modifier.fillMaxSize().padding(skin.metrics.mDp), verticalArrangement = gap) {
         // [filters] reports a focused filter box as typing, so the frame's keys leave it alone.
         FlowRow(filters, horizontalArrangement = gap, verticalArrangement = gap, itemVerticalAlignment = Alignment.CenterVertically) {
-            Label("Category", TextRole.Detail, c.secondary)
-            CategoryChooser(view.category, data.categories, "task-category") { actions.view(view.copy(category = it)) }
-            Label("Show", TextRole.Detail, c.secondary)
-            Switch(TaskShow.entries.map { it.label }, view.show.ordinal, "task-show") { actions.view(view.copy(show = TaskShow.entries[it])) }
+            // Each label wraps with its control, never apart from it.
+            Row(horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+                Label("Category", TextRole.Detail, c.secondary)
+                CategoryChooser(view.category, data.categories, "task-category") { actions.view(view.copy(category = it)) }
+            }
+            Row(horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+                Label("Show", TextRole.Detail, c.secondary)
+                Switch(TaskShow.entries.map { it.label }, view.show.ordinal, "task-show") { actions.view(view.copy(show = TaskShow.entries[it])) }
+            }
             Switch(TaskRange.entries.map { it.label }, view.range.ordinal, "task-range") { actions.view(view.copy(range = TaskRange.entries[it])) }
-            Label("Sort by", TextRole.Detail, c.secondary)
-            SortChooser(view) { actions.view(view.copy(order = it, header = null)) }
+            Row(horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+                Label("Sort by", TextRole.Detail, c.secondary)
+                SortChooser(view) { actions.view(view.copy(order = it, header = null)) }
+            }
             // After Sort by, so the filters already there keep their places (D17: a filter beside Category on the device).
-            Label("Project", TextRole.Detail, c.secondary)
-            ProjectChooser(view.project, data.projects) { actions.view(view.copy(project = it)) }
+            Row(horizontalArrangement = gap, verticalAlignment = Alignment.CenterVertically) {
+                Label("Project", TextRole.Detail, c.secondary)
+                ProjectChooser(view.project, data.projects) { actions.view(view.copy(project = it)) }
+            }
             // Starts from the model's text, so the box and the table agree when the screen comes back.
             var query by remember { mutableStateOf(view.query) }
             TextBox(

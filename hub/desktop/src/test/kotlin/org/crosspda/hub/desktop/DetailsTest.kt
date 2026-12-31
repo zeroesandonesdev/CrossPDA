@@ -96,6 +96,8 @@ class DetailsTest {
         DETAIL_FIXTURES.resolve("logs/basic.log").copyTo(File(dir, "records-1.log"))
         store = PimStore(files, clock, SecureRandomSource, dir.path).also {
             assertNotEquals(Log.OpenStatus.Failed, it.open().log.status)
+            // As the hub at open: the fixture's note-and-task "Plan the shed" becomes a note and a task (tasks-without-notebooks D4).
+            assertEquals(0, it.tidyTasks())
         }
         val peers = SyncFile(JvmFiles(), dir.path, store.clock) { store.copyId }
         assertTrue(peers.open())
@@ -153,7 +155,9 @@ class DetailsTest {
         settle(model)
     }
 
-    private fun id(title: String): RecordId = store.itemsWithRole(0xFF, PimStore.Hidden.Include).first { store.item(it)!!.title == title }
+    // A task first: after the tidy, "Plan the shed" is a note and a task.
+    private fun id(title: String): RecordId = store.itemsWithRole(0xFF, PimStore.Hidden.Include).filter { store.item(it)!!.title == title }
+        .sortedByDescending { store.item(it)!!.has(Role.TASK) }.first()
 
     private fun attached(a: RecordId, b: RecordId) = store.linksOf(a).any { it.type == LinkType.Attached && it.other == b }
 
@@ -208,7 +212,7 @@ class DetailsTest {
         val t = assertNotNull(d.item(task)) // the hub's ID on the device
         assertEquals(Role.TASK, t.roles)
         assertEquals(20261230, t.dueDate)
-        assertEquals(n.notebook, t.notebook) // made in the note's notebook
+        assertTrue(t.notebook.isZero) // in no notebook (tasks-without-notebooks D1)
         assertTrue(d.linksOf(note.id).any { it.type == LinkType.Attached && it.other == task && it.outgoing })
         assertTrue(task in d.itemsWithRole(Role.TASK))
         val day = calendarDays(d, 20261230, 20261230, 20261224, CalendarMode.Tasks, java.time.ZoneOffset.UTC) { "" }.single()
@@ -600,6 +604,24 @@ class DetailsTest {
         onNodeWithTag("event-window").assertDoesNotExist()
     }
 
+    // tasks-without-notebooks 6.3: the fixture's note-and-task, split by the tidy at open, shows its task as a link chip
+    // in the note's info strip; a click opens the Task dialog.
+    @Test
+    fun aSplitNoteShowsItsTaskAsALinkChip() = runSkikoComposeUiTest(size = DETAIL_WINDOW) {
+        val model = basicModel()
+        show(model)
+        val task = id("Plan the shed")
+        val note = store.itemsWithRole(Role.NOTE).single { store.item(it)!!.title == "Plan the shed" }
+        assertEquals(Role.NOTE, store.item(note)!!.roles)
+        assertEquals(Role.TASK, store.item(task)!!.roles)
+        open(model, Section.Notes, "Plan the shed")
+        assertEquals(note, model.selected?.id)
+        click(model, "linked-Plan the shed")
+        assertEquals(Section.Tasks, model.section)
+        assertEquals(task, model.itemWindow?.item?.id)
+        onNodeWithTag("task-window").assertIsDisplayed()
+    }
+
     // --- Links ---
 
     @Test
@@ -614,7 +636,7 @@ class DetailsTest {
         click(model, "link-new-ok")
         val call = id("Call the supplier")
         assertTrue(attached(fence, call))
-        assertEquals(store.item(fence)!!.notebook, store.item(call)!!.notebook) // in the item's notebook
+        assertTrue(store.item(call)!!.notebook.isZero) // a task is in no notebook (tasks-without-notebooks D1)
         assertEquals(Section.Tasks, model.section)
         assertEquals(call, model.selected?.id)
         assertEquals(call, model.itemWindow?.item?.id) // in its window
@@ -776,6 +798,9 @@ class DetailsTest {
         // against the ID order a tie falls back to.
         clock.now += 1000
         assertTrue(store.saveItem(store.item(id("Plan the shed"))!!.apply { priority = 3 }))
+        // The note the tidy split from it too.
+        val shedNote = store.itemsWithRole(Role.NOTE).first { store.item(it)!!.title == "Plan the shed" }
+        assertTrue(store.saveItem(store.item(shedNote)!!.apply { body += " Soon." }))
         click(model, "section-Contacts")
         onNodeWithTag("row-Sam Field").performMouseInput { doubleClick() }
         settle(model)

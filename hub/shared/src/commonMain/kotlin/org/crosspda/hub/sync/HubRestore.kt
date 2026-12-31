@@ -16,6 +16,7 @@ import org.crosspda.hub.store.TYPE_NOTEBOOK
 import org.crosspda.hub.store.decodeItem
 import org.crosspda.hub.store.encodeNotebook
 import org.crosspda.hub.store.restoreBackup
+import org.crosspda.hub.store.tidyTasksWithBackup
 
 /** What a restore on the hub did: the status, the safety backup's name, and conflict notes made or lost. */
 data class HubRestoreResult(
@@ -25,6 +26,12 @@ data class HubRestoreResult(
     val conflictNotesFailed: Int = 0,
     /** Why it was refused, when known (e.g. the file couldn't be read). */
     val reason: String? = null,
+    /**
+     * The task tidy after a Done restore (tasks-without-notebooks D4): the
+     * steps that failed, or null when the update backup failed, so nothing
+     * was tidied. Both are tried again at the next start.
+     */
+    val tidyFailed: Int? = 0,
 )
 
 /**
@@ -66,7 +73,9 @@ internal fun PimStore.restoreOnHub(
         afterNotes()
         failed == 0 // text that couldn't be kept stops the restore: nothing is overwritten
     }
-    return HubRestoreResult(status, safety, made, failed)
+    // Restored records may hold mixed items or tasks with a notebook: tidied as at open (tasks-without-notebooks D4).
+    val tidyFailed = if (status == RestoreStatus.Done) tidyTasksWithBackup(localDate, localSeconds) else 0
+    return HubRestoreResult(status, safety, made, failed, tidyFailed = tidyFailed)
 }
 
 private class KeptText(

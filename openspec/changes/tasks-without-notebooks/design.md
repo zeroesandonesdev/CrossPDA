@@ -255,6 +255,14 @@ pass over the in-memory summaries and writes nothing, so it can run often.
 - **Device, background sync** waits while the tidy is due
   (`tidyPending()` pauses it), so no session reads a mixed item.
 - **Hub:** when the store opens, and at the end of every sync session [M2].
+  As built (5.2, 2026-12-31): the hub's session tidy runs at the end of the
+  device's direction (after Inbox adoption, before the hub sends its
+  records), not after Done, so its splits and clears go back to the device
+  in the same session and both copies end the same; an aborted session is
+  tidied at the next session or start. The open tidy is skipped after an
+  unclean open (unfinished restore, damaged fields); a hub restore tidies
+  afterwards. Every hub tidy that splits takes an update backup first and
+  does nothing if that fails.
 
 **Work list first [M10].** The summaries change while the tidy writes, so it
 first collects its work in a PSRAM `PVector` of `{RecordId, kind}` (17 bytes

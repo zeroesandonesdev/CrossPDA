@@ -204,7 +204,7 @@ it creates an item.
 | 1 | `store.json`, "Bathroom renovation" | A project with every field (status done, priority high, start and target dates, finished at), a description, a tag, and an all-zero notebook |
 | 2 | `store.json`, "Garden" | A project whose tag 6 names the default notebook, as older firmware may write it: still in no notebook; status and priority absent, read as not started and medium |
 | 3 | `store.json`, "Quote - tiler" | A file item (name, size, SHA-256, media type, added on; all-zero notebook) with its "attachment of" link to the note "Tile sizes" |
-| 4 | `store.json`, "Order tiles" and "Tile sizes" | "In project" links: a task and a note in "Bathroom renovation"; "Garden" has no members |
+| 4 | `store.json`, "Order tiles" and "Tile sizes" | "In project" links: a task (in no notebook, tasks-without-notebooks D1) and a note in "Bathroom renovation"; "Garden" has no members |
 | 5 | `store.json`, "Written by newer firmware" | A note with the unknown role bit 64 (roles 65) and an unknown field (tag 1792): shown as a note, both kept |
 | 4 | `store.json`, "Order tiles" again | A second "in project" link for the same task and project: one membership; removing it deletes both links |
 | 3 | `store.json`, "Bathroom photo" | A file with "attachment of" links to two notes: only the lower link ID counts |

@@ -1,8 +1,5 @@
 package org.crosspda.hub.desktop
 
-import org.crosspda.hub.desktop.ui.components.ActionLink
-import org.crosspda.hub.desktop.ui.components.MessageBar
-import org.crosspda.hub.desktop.ui.components.MessageKind
 import org.crosspda.hub.desktop.ui.components.NoticeBar
 import java.net.URI
 import java.nio.file.Paths
@@ -111,15 +108,9 @@ fun NotePane(model: AppModel, view: Boolean, onView: (Boolean) -> Unit, onLink: 
     }
 }
 
-/** The pane's notices: a parent whose subtasks are all done, and the last edit's note, as the other screens show them. */
+/** The pane's notice: the last edit's note, as the other screens show it. A note is never a task, so no parent offer. */
 @Composable
 private fun Notices(model: AppModel) {
-    model.parentOffer?.let { parent ->
-        MessageBar("All subtasks of \"${parent.title}\" are done. Mark it done too?", "parent-offer", MessageKind.Question) {
-            ActionLink("Mark done", "parent-done", { model.markParentDone(parent.id) }, enabled = model.editable)
-            ActionLink("Leave open", "parent-leave", { model.leaveParentOpen() })
-        }
-    }
     model.editNotice?.let { NoticeBar(it) { model.dismissNotice() } }
 }
 

@@ -699,7 +699,8 @@ def item(name, origin, version, title=None, body=None, roles=ROLE_NOTE, notebook
         f.append((1, text(title)))
     if body is not None:
         f.append((2, text(body)))
-    f += [(3, ts(T0 - 86400000)), (5, u8(roles)), (6, rid("notebook " + notebook))]
+    # notebook None: in no notebook (a task, tasks-without-notebooks D1)
+    f += [(3, ts(T0 - 86400000)), (5, u8(roles)), (6, rid("notebook " + notebook) if notebook else NONE_ID)]
     f += list(extra)
     return Rec(ITEM, rid(name), origin, version, f, stamps if stamps is not None else Stamps(version))
 
@@ -1238,7 +1239,7 @@ def store_case():
         project("kitchen", DEV, v(18), "Kitchen", fields=[
             (1280, u8(3)), (1281, u8(1)), (1283, date(20270601)), (1284, ts(T0 - 2 * 86400000))]),
         project("garden", DEV, v(11), "Garden", fields=[(1283, date(20270301))], notebook_id=inbox),
-        plain_item("order tiles", DEV, v(12), "Order tiles", ROLE_TASK, home, [(512, date(20270115))]),
+        plain_item("order tiles", DEV, v(12), "Order tiles", ROLE_TASK, NONE_ID, [(512, date(20270115))]),
         plain_item("tile sizes", HUB, v(13), "Tile sizes", ROLE_NOTE, home, body="30 x 60 cm"),
         file_item("quote", HUB, v(14)),
         plain_item("newer firmware", HUB, v(15), "Written by newer firmware", ROLE_NOTE | 64, inbox,
@@ -1258,7 +1259,7 @@ def store_case():
     items = []
     for r in sorted((r for r in recs if r.type == ITEM), key=lambda r: r.id):
         roles = r.roles()
-        nb = None if roles & (ROLE_PROJECT | ROLE_FILE) else r.values(6)[0].hex()
+        nb = r.values(6)[0].hex() if in_notebook(roles) else None  # D1 of tasks-without-notebooks
         e = {"id": r.id.hex(), "name": names[r.id], "title": r.values(1)[0].decode(), "roles": roles, "notebook": nb}
         if roles & ROLE_PROJECT:
             e["project"] = project_view(r)
@@ -1292,7 +1293,7 @@ def store_case():
             "items": items,
             "links": links,
             "inNotebook": {inbox.hex(): ids("newer firmware"),
-                           home.hex(): ids("order tiles", "tile sizes", "old sizes")},
+                           home.hex(): ids("tile sizes", "old sizes")},
             "projectsOf": {rid("order tiles").hex(): ids("bathroom"), rid("tile sizes").hex(): ids("bathroom")},
             "membersOf": {rid("bathroom").hex(): ids("order tiles", "tile sizes"), rid("garden").hex(): [],
                           rid("kitchen").hex(): []},
@@ -1358,7 +1359,7 @@ def checked_merge_case(about, hub, incoming):
 
 def project_cases():
     """Cases 6-8: merges, and deleteItem on a note that has a file."""
-    task = item("order tiles", DEV, v(10), "Order tiles", None, ROLE_TASK, notebook="home")
+    task = item("order tiles", DEV, v(10), "Order tiles", None, ROLE_TASK, notebook=None)
     bathroom = project("bathroom", HUB, v(5), "Bathroom renovation")
     kitchen = project("kitchen", HUB, v(6), "Kitchen")
     merges = {}

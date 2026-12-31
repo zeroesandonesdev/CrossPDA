@@ -106,17 +106,18 @@ class StoreTest {
     @Test
     fun removingARoleRemovesItsWholeTagRange() {
         val s = newStore().store
-        val item = Item(title = "both", roles = Role.NOTE or Role.TASK, dueDate = 20270110, priority = 3)
+        // A task and event (a note and task can't be saved: tasks-without-notebooks D2).
+        val item = Item(title = "both", roles = Role.EVENT or Role.TASK, dueDate = 20270110, priority = 3, startDate = 20270110, allDay = true)
         item.unknown.add(Field(700, byteArrayOf(1)))
-        item.unknown.add(Field(300, byteArrayOf(2)))
+        item.unknown.add(Field(800, byteArrayOf(2)))
         assertTrue(s.createItem(item))
         val edit = s.getItem(item.id)!!
         removeRole(edit, Role.TASK)
         assertTrue(s.saveItem(edit))
         val back = s.getItem(item.id)!!
-        assertEquals(Role.NOTE, back.roles)
+        assertEquals(Role.EVENT, back.roles)
         assertNull(back.dueDate)
-        assertEquals(listOf(300), back.unknown.map { it.tag })
+        assertEquals(listOf(800), back.unknown.map { it.tag })
         val stamps = FieldStamps.of(s.log.find(item.id)!!.entry)
         val v = s.log.find(item.id)!!.entry.version
         for (tag in listOf(ItemTag.ROLES, ItemTag.DUE_DATE, ItemTag.PRIORITY, 700)) assertEquals(v, stamps.listed[tag], "tag $tag")

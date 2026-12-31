@@ -155,6 +155,12 @@ fun restoreResultText(r: HubRestoreResult): String {
         if (r.conflictNotes > 0 && r.status != RestoreStatus.Refused) add("Text typed on other copies was kept in ${r.conflictNotes} conflict note${if (r.conflictNotes == 1) "" else "s"}.")
         if (r.conflictNotesFailed > 0 && r.status != RestoreStatus.Refused) add("${r.conflictNotesFailed} conflict note${if (r.conflictNotesFailed == 1) "" else "s"} could not be saved.")
         if (r.safetyBackup != null) add("The data from before is in the hub folder's backups as ${r.safetyBackup}.")
+        // The task tidy after the restore (tasks-without-notebooks D4); tried again at the next start.
+        when (r.tidyFailed) {
+            0 -> {}
+            null -> add("Notes that are also tasks were not split yet: the backup before it could not be saved. The hub tries again at the next start.")
+            else -> add("Some tasks could not be tidied. The hub tries again at the next start.")
+        }
     }
     return (listOf(main) + extra).joinToString(" ")
 }
