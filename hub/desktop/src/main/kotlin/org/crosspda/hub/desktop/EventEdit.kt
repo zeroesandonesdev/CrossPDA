@@ -286,7 +286,9 @@ data class EventDraft(
     val tags: List<String>,
     /** The items linked to it (either way), in the order shown. */
     val links: List<RecordId> = emptyList(),
-    val notebook: RecordId = RecordId.ZERO,
+    val notebook: RecordId = RecordId.ZERO,    /** The projects it is in (pim-projects 6.4), and the names of new projects Save makes for it. */
+    val projects: List<RecordId> = emptyList(),
+    val newProjects: List<String> = emptyList(),
 )
 
 /** The window's starting values for [event] shown on [shown] (its start date for a single event). */

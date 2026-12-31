@@ -68,13 +68,13 @@ fun toDevice(o: PimStore.Occurrence, event: Item, device: ZoneId): PimStore.Occu
  * [PimStore.eventOccurrences] in this PC's days ([device]), as
  * deviceOccurrences (lib/PimUi/src/PimEventTime.cpp): the range widened by
  * two days, timed events with a known zone moved, those touching
- * [from]..[to] kept, sorted again by date, start and item.
+ * [from]..[to] kept, sorted again by date, start and item. [only] as the store's.
  */
-fun deviceOccurrences(store: PimStore, from: Int, to: Int, device: ZoneId): List<PimStore.Occurrence> {
+fun deviceOccurrences(store: PimStore, from: Int, to: Int, device: ZoneId, only: Set<RecordId>? = null): List<PimStore.Occurrence> {
     var moved = false
     // One copy of each event, not one per occurrence (the store hands out copies).
     val events = HashMap<RecordId, Item?>()
-    val out = store.eventOccurrences(addDays(from, -ZONE_SLACK_DAYS), addDays(to, ZONE_SLACK_DAYS)).mapNotNull { o ->
+    val out = store.eventOccurrences(addDays(from, -ZONE_SLACK_DAYS), addDays(to, ZONE_SLACK_DAYS), only = only).mapNotNull { o ->
         val event = if (o.item in events) events[o.item] else store.item(o.item).also { events[o.item] = it }
         val shown = event?.let { toDevice(o, it, device) }?.also { moved = true } ?: o
         shown.takeIf { it.date <= to && from <= maxOf(it.endDate, it.date) }

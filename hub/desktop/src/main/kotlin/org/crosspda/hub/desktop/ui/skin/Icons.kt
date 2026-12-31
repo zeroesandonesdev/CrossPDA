@@ -25,7 +25,9 @@ import androidx.compose.ui.unit.dp
 enum class IconId {
     Agenda, Calendar, Contacts, Tasks, Notes, Sync,
     New, Delete, Cut, Copy, Paste, Find, Private,
-    Event, Task, Note, Contact, Birthday;
+    Event, Task, Note, Contact, Birthday,
+    /** The Projects screen and a project (pim-projects), and a project's target date (D10). */
+    Projects, Project, Target;
 
     /** File name in a skin folder: `agenda.svg`. */
     val fileName: String get() = name.lowercase() + ".svg"
@@ -197,6 +199,24 @@ private fun PathBuilder.shape(id: IconId) {
             curveTo(8.5f, 3.5f, 15.5f, 3.5f, 15.5f, 8f)
             lineTo(15.5f, 10.5f)
             line(12f, 14f, 12f, 16.5f)
+        }
+        IconId.Projects, IconId.Project -> {
+            moveTo(3.5f, 6f)
+            lineTo(9.5f, 6f)
+            lineTo(11.5f, 8.5f)
+            lineTo(20.5f, 8.5f)
+            lineTo(20.5f, 19f)
+            lineTo(3.5f, 19f)
+            close()
+            if (id == IconId.Projects) line(3.5f, 11.5f, 20.5f, 11.5f)
+        }
+        IconId.Target -> {
+            line(6f, 3.5f, 6f, 20.5f)
+            moveTo(6f, 4.5f)
+            lineTo(18.5f, 4.5f)
+            lineTo(15f, 8.5f)
+            lineTo(18.5f, 12.5f)
+            lineTo(6f, 12.5f)
         }
         IconId.Birthday -> {
             box(5f, 12f, 19f, 20f)

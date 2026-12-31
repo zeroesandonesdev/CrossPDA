@@ -88,8 +88,17 @@ fun topAncestor(store: PimStore, id: RecordId): RecordId {
  * topmost parent, so subtasks stay with their tree. With a [root]
  * notebook, only tasks in it and the notebooks below it are listed at the
  * top level; subtasks show under their parent whatever their notebook.
+ *
+ * With [members] (pim-projects D17, PimList.cpp memberTaskRows), only the
+ * tasks in the project ([inProjectTasks]) are listed, so a member's
+ * subtasks stay under it; a member only the depth limit would hide is
+ * listed at the top level. With [excludeMembers] too (No project), those
+ * tasks are left out wherever they are.
  */
-fun taskLines(store: PimStore, view: TaskView, today: Int, root: RecordId? = null): List<TaskLine> {
+fun taskLines(
+    store: PimStore, view: TaskView, today: Int, root: RecordId? = null,
+    members: Set<RecordId>? = null, excludeMembers: Boolean = false,
+): List<TaskLine> {
     val inTree: Set<RecordId>? = root?.let { r ->
         val tree = HashSet<RecordId>().apply { add(r) }
         val queue = ArrayDeque(listOf(r))
@@ -117,7 +126,13 @@ fun taskLines(store: PimStore, view: TaskView, today: Int, root: RecordId? = nul
         if (view.show == TaskShow.Completed && open(t)) return false
         return anyRowInRange(t)
     }
-    store.forEachItem { if (shown(it) && (inTree == null || store.notebookOf(it) in inTree)) listed += it.also { t -> listedIds += t.id } }
+    fun inList(t: Item): Boolean {
+        if (inTree != null && store.notebookOf(t) !in inTree) return false
+        return members == null || inProjectTasks(store, members, t.id) != excludeMembers
+    }
+    // A subtask under its parent; No project leaves a member out even there.
+    fun childShown(c: Item) = shown(c) && !(excludeMembers && members != null && c.id in members)
+    store.forEachItem { if (inList(it) && shown(it)) listed += it.also { t -> listedIds += t.id } }
 
     // Look up: a task shows when it, or a subtask shown under it, has the text (hidden private ones never do).
     val query = view.query.trim()
@@ -155,7 +170,7 @@ fun taskLines(store: PimStore, view: TaskView, today: Int, root: RecordId? = nul
         for (child in store.subtasks(t.id)) {
             val c = store.item(child) ?: continue
             // Subtasks show under their parent whatever their own notebook.
-            if (shown(c)) add(c, depth + 1)
+            if (childShown(c)) add(c, depth + 1)
         }
     }
 
@@ -189,6 +204,20 @@ fun taskLines(store: PimStore, view: TaskView, today: Int, root: RecordId? = nul
         while (!up.isZero && up != t.id && seen.add(up)) up = store.parentOf(up)
         if (up == t.id) addGroup(t)
     }
+    // A project lists each member: one below the depth limit goes to the top level, from its
+    // topmost unplaced listed parent, so the nesting doesn't depend on the store's order.
+    if (members != null && !excludeMembers) {
+        for (t in listed.sortedBy { it.id }) {
+            if (t.id in placed || t.id !in members) continue
+            var from = t
+            for (steps in listed.indices) {
+                val parent = store.item(store.parentOf(from.id))
+                if (parent == null || parent.id == t.id || parent.id !in listedIds || parent.id in placed) break
+                from = parent
+            }
+            addGroup(from)
+        }
+    }
 
     val byOrder: Comparator<Group> = when (view.order) {
         TaskOrder.PriorityDue -> compareBy<Group>({ it.task.priority }, { it.due })
@@ -213,6 +242,21 @@ fun taskLines(store: PimStore, view: TaskView, today: Int, root: RecordId? = nul
 
 private const val NO_DUE = Int.MAX_VALUE
 const val MAX_TASK_DEPTH = 2
+
+/**
+ * Whether [task] is in a project with [members] (pim-projects D17, as
+ * PimList.cpp inProjectTasks): it, or a task up to [MAX_TASK_DEPTH] above
+ * it, is a member. The depth limit also ends a loop of parents.
+ */
+fun inProjectTasks(store: PimStore, members: Set<RecordId>, task: RecordId): Boolean {
+    var id = task
+    for (level in 0..MAX_TASK_DEPTH) {
+        if (id.isZero) return false
+        if (id in members) return true
+        id = store.parentOf(id)
+    }
+    return false
+}
 const val TASK_RANGE_DAYS = 30
 
 /** PimList.cpp dueInRange: no due date (or no today) is always in. */
@@ -301,7 +345,9 @@ data class TaskDraft(
     /** Subtasks ticked or unticked in the window (id to done; only those changed): Save writes them after the task. */
     val subtaskDone: Map<RecordId, Boolean> = emptyMap(),
     /** Titles of subtasks added in the window: Save makes them last under the task, after it and its ticks. */
-    val newSubtasks: List<String> = emptyList(),
+    val newSubtasks: List<String> = emptyList(),    /** The projects it is in (pim-projects 6.4), and the names of new projects Save makes for it. */
+    val projects: List<RecordId> = emptyList(),
+    val newProjects: List<String> = emptyList(),
 )
 
 fun taskDraftOf(task: Item, tags: List<String>, links: List<RecordId>, notebook: RecordId = RecordId.ZERO): TaskDraft {

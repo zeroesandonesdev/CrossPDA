@@ -38,6 +38,7 @@ enum class Section(val label: String, val role: Int, val key: String) {
     Contacts("Contacts", Role.CONTACT, "contacts"),
     Tasks("Tasks", Role.TASK, "tasks"),
     Notes("Notes", Role.NOTE, "notes"),
+    Projects("Projects", Role.PROJECT, "projects"),
     Sync("Sync", 0, "sync"),
     ;
 
@@ -80,7 +81,7 @@ data class TagRow(val id: RecordId, val name: String)
 data class NoteRef(val id: RecordId, val title: String)
 
 /** Which edit window (design D10). */
-enum class WindowKind(val noun: String) { Event("event"), Task("task"), Contact("contact") }
+enum class WindowKind(val noun: String) { Event("event"), Task("task"), Contact("contact"), Project("project") }
 
 /**
  * An edit window (design D10) open on [item] as it was when the window
@@ -98,10 +99,12 @@ class ItemWindowAt(
     val isNew: Boolean = false,
     /** For a new subtask: the task it goes under. */
     val newParent: RecordId = RecordId.ZERO,
+    /** The projects it is in, in the project order (pim-projects 6.4). */
+    val projects: List<RecordId> = emptyList(),
 )
 
 /** Link, New from an edit window: the item to make and link once the window is saved or left. */
-data class LinkRequest(val role: Int, val title: String, val start: Int = DAY_START_MINUTES)
+data class LinkRequest(val role: Int, val title: String, val start: Int = DAY_START_MINUTES, val join: Boolean = false)
 
 /** An event's window is an item window of kind [WindowKind.Event]. */
 typealias EventWindowAt = ItemWindowAt
@@ -164,6 +167,8 @@ class AppModel(
     @Volatile private var wantContactCategory: CategoryFilter = CategoryFilter.All
     @Volatile private var wantContactQuery = ""
     @Volatile private var wantNoteQuery = ""
+    /** The project list's Look up text (pim-projects 6.1). */
+    @Volatile private var wantProjectQuery = ""
     /** The conflict notes the chosen sync log entry names, read with every publish; null for none chosen. */
     @Volatile private var wantLogNotes: List<RecordId>? = null
     /** An item whose edit window opens with the next publish, which reads it under the same lock. */
@@ -174,6 +179,8 @@ class AppModel(
     private var windowSeq = 0
     /** The link search open: its text and tab role, for [LinkSearch.forId]; null when closed. */
     @Volatile private var wantSearch: LinkSearch? = null
+    /** The item of the edit window open, which may differ from the selection (a project's member): its link search stays. */
+    @Volatile private var windowItem: RecordId? = null
     /** An item just made private while private items are hidden: it stays open until another is opened (PimRecordSettings.cpp togglePrivateItem). */
     @Volatile private var keptOpen: RecordId? = null
     /**
@@ -305,6 +312,14 @@ class AppModel(
     var noteQuery by mutableStateOf("", rp.policy())
         private set
     var noteLines by mutableStateOf(emptyList<NoteLine>(), rp.policy())
+    var projectQuery by mutableStateOf("", rp.policy())
+    /** The project list (pim-projects 6.1), and the selected project's page (6.2; null when none is selected). */
+    var projectLines by mutableStateOf(emptyList<ProjectLine>(), rp.policy())
+    var projectPage by mutableStateOf<ProjectPage?>(null, rp.policy())
+    /** Every listed project, in the project order: the item dialogs' and the strip's "+ Project" (6.4). */
+    var allProjects by mutableStateOf(emptyList<ProjectLine>(), rp.policy())
+    /** The projects the selected item is in, in the project order (the Notes strip's chips). */
+    var selectedProjects by mutableStateOf(emptyList<RecordId>(), rp.policy())
         private set
     /** The Tasks table's selected rows ([TaskLine.key]) and the Contacts table's. UI thread only. */
     var taskSelection by mutableStateOf(emptySet<String>())
@@ -439,6 +454,9 @@ class AppModel(
     /** The Notes list's Look up: notes in the notebook shown (all notes if none) holding every word. */
     fun lookUpNotes(query: String) = post { wantNoteQuery = query }
 
+    /** The project list's Look up: projects holding every word, as the store's search. */
+    fun lookUpProjects(query: String) = post { wantProjectQuery = query }
+
     /** The Contacts table's category filter or Look up text; null keeps it. */
     fun setContactFilter(category: CategoryFilter? = null, query: String? = null) = post {
         category?.let { wantContactCategory = it }
@@ -462,9 +480,10 @@ class AppModel(
     /**
      * Opens [id]'s edit window over the screen shown, selected (the
      * Calendar's tasks and contacts): [kind], or by its main role. A note
-     * has none: it opens in Notes, as [openItem].
+     * has none: it opens in Notes, as [openItem]. [select] false keeps the
+     * selection (a project's member opened from its page).
      */
-    fun openWindow(id: RecordId, kind: WindowKind? = null) {
+    fun openWindow(id: RecordId, kind: WindowKind? = null, select: Boolean = true) {
         opened++
         post {
             val item = store.item(id) ?: return@post
@@ -473,8 +492,10 @@ class AppModel(
                 openNow(id)
                 return@post
             }
-            wantSelected = id
-            wantOccurrence = 0
+            if (select) {
+                wantSelected = id
+                wantOccurrence = 0
+            }
             pendingWindow = PendingWindow(id, 0, k)
         }
     }
@@ -483,7 +504,10 @@ class AppModel(
         itemWindow = null
         windowSaving = false
         windowSaveProblem = null
-        closeLinkSearch()
+        post {
+            windowItem = null
+            wantSearch = null
+        }
     }
 
     fun closeEventWindow() = closeWindow()
@@ -916,6 +940,94 @@ class AppModel(
         }
     }
 
+    /** New project (pim-projects D18): a project titled [title], with no other field, selected on the Projects screen. */
+    fun createProject(title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        edit("New project") { st ->
+            val project = Item(title = clean, roles = Role.PROJECT)
+            st.createItem(project).also {
+                if (it) {
+                    wantSection = Section.Projects
+                    wantSelected = project.id
+                }
+            }
+        }
+    }
+
+    /** Edit... on a project page: the Project dialog (6.3). */
+    fun openProjectWindow(id: RecordId) {
+        opened++
+        post { pendingWindow = PendingWindow(id, 0, WindowKind.Project) }
+    }
+
+    /**
+     * Save in the Project dialog (6.3): the name and description as the
+     * other windows' text, both dates in one write (so moving both never
+     * passes through a target before the start), then private, tags and links.
+     */
+    fun saveProject(at: ItemWindowAt, base: ProjectDraft, d: ProjectDraft, openAfter: RecordId? = null, linkAfter: LinkRequest? = null) {
+        val id = at.item.id
+        if (projectDraftProblem(d) != null) return
+        val text = TextEdit(id, d.title.takeIf { it != base.title }, d.body.takeIf { it != base.body }, listOf(base.body), d.title, d.body, at.isPrivate, at.notebook)
+        val textChanged = d.title != base.title || d.body != base.body
+        val steps = ArrayList<(PimStore) -> Boolean>()
+        val startTyped = d.start.trim() != base.start.trim()
+        val targetTyped = d.target.trim() != base.target.trim()
+        if (startTyped || targetTyped) {
+            val start = if (d.start.isBlank()) null else parseDate(d.start)
+            val target = if (d.target.isBlank()) null else parseDate(d.target)
+            steps += { st ->
+                changeItem(st, id) { p ->
+                    val newStart = if (startTyped) start else p.projectStart
+                    val newTarget = if (targetTyped) target else p.projectTarget
+                    // A date changed on another copy and kept here can't put the target before the start.
+                    if (newStart != null && newTarget != null && newTarget < newStart) throw Refused("the target date would be before the start date")
+                    (newStart != p.projectStart || newTarget != p.projectTarget).also {
+                        p.projectStart = newStart
+                        p.projectTarget = newTarget
+                    }
+                }
+            }
+        }
+        steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links)
+        saveWindow(at, text.takeIf { textChanged }, steps, openAfter, linkAfter = linkAfter, check = { st -> checkItemSave(st, at) })
+    }
+
+    /**
+     * The Projects row of an item dialog (6.4), saved with it: joins [now]
+     * not in [was], leaves those gone, and makes each of [newNames] as a new
+     * project that it joins.
+     */
+    private fun projectSteps(id: () -> RecordId, was: List<RecordId>, now: List<RecordId>, newNames: List<String>): List<(PimStore) -> Boolean> {
+        val steps = ArrayList<(PimStore) -> Boolean>()
+        for (p in was - now.toSet()) steps += { st -> notHidden(st, p) && (st.removeFromProject(id(), p) || p !in st.projectsOf(id(), PimStore.Hidden.Include)) }
+        for (p in now - was.toSet()) {
+            steps += { st ->
+                val project = st.item(p)
+                if (project == null || project.trashedAt != null) throw Refused("a project was deleted on another copy")
+                notHidden(st, p) && st.addToProject(id(), p)
+            }
+        }
+        for (name in newNames) steps += { st -> newProjectWith(st, id(), name) }
+        return steps
+    }
+
+    /** A new project named [name] (trimmed), with [member] joined; false if either write fails. */
+    private fun newProjectWith(st: PimStore, member: RecordId, name: String): Boolean {
+        val project = Item(title = name.trim(), roles = Role.PROJECT)
+        return st.createItem(project) && st.addToProject(member, project.id)
+    }
+
+    /** The Notes strip's "+ Project" (6.4): [member] joins [project] at once. */
+    fun joinProject(member: RecordId, project: RecordId) = edit("Project") { st -> notHidden(st, project) && st.addToProject(member, project) }
+
+    /** The Notes strip's New project...: a project named [name], which [member] joins at once. */
+    fun newProjectFor(member: RecordId, name: String) {
+        if (name.isBlank()) return
+        edit("New project") { st -> newProjectWith(st, member, name) }
+    }
+
     /** Opens [item] (not in the store) as a new item's draft window; [tagNames] and [parent] start it. Worker, in the lock. */
     private fun openDraft(st: PimStore, kind: WindowKind, item: Item, tagNames: List<String> = emptyList(), parent: RecordId = RecordId.ZERO) {
         val tags = tagNames.mapNotNull { n -> st.tagNamed(n)?.let { TagRow(it, n) } }
@@ -1291,13 +1403,13 @@ class AppModel(
      * notebook, linked to it and opened (PimRecordScreen::newLinked). An event
      * is today from [start] (the day-start hour, 08:00, unless asked), an hour long.
      */
-    fun linkNew(id: RecordId, role: Int, title: String, start: Int = DAY_START_MINUTES) {
+    fun linkNew(id: RecordId, role: Int, title: String, start: Int = DAY_START_MINUTES, join: Boolean = false) {
         val clean = title.trim()
         if (clean.isEmpty()) return
         opened++
         val warning = Warning()
         edit("New ${roleLabel(role).lowercase()}", warning = warning) { st ->
-            linkNewIn(st, id, LinkRequest(role, clean, start))?.let { warning.text = it }
+            linkNewIn(st, id, LinkRequest(role, clean, start, join))?.let { warning.text = it }
             true
         }
     }
@@ -1310,23 +1422,37 @@ class AppModel(
     private fun linkNewIn(st: PimStore, id: RecordId, r: LinkRequest): String? {
         val clean = r.title.trim()
         val from = st.item(id)?.takeIf { it.trashedAt == null } ?: return null
+        // Link, New on a project page: the new item joins it, in the default notebook (pim-projects D11, D18).
+        val toProject = r.join && from.has(Role.PROJECT)
         val made = Item(title = clean, roles = r.role, notebook = st.notebookOf(from))
         if (r.role == Role.EVENT) startEvent(made, today(), r.start)
+        if (r.role == Role.CONTACT) nameContact(made, clean)
         if (!st.createItem(made)) {
             val why = "New ${roleLabel(r.role).lowercase()} not saved: ${storeWhy(st)}"
             Snapshot.withMutableSnapshot { editError = why }
             return null
         }
-        val failed = if (!st.attach(id, made.id)) "\"$clean\" made, but not linked: ${storeWhy(st)}" else null
+        val joined = if (toProject) st.addToProject(made.id, id) else st.attach(id, made.id)
+        val failed = if (!joined) "\"$clean\" made, but not ${if (toProject) "added to the project" else "linked"}: ${storeWhy(st)}" else null
         if (failed != null) Snapshot.withMutableSnapshot { editError = failed }
-        openNow(made.id)
+        // From a project page, a task, event or contact opens over it; a note opens in Notes.
+        if (toProject && windowKindOf(made.roles) != null) {
+            pendingWindow = PendingWindow(made.id, 0, null)
+        } else {
+            openNow(made.id)
+        }
         return failed
     }
 
-    /** Link, Existing: attaches [chosen] to the item. */
+    /** Link, Existing: attaches [chosen] to the item; [chosen] joins a project instead (pim-projects D18). */
     fun linkExisting(id: RecordId, chosen: RecordId) {
         wantSearch = null
-        edit("Link") { it.attach(id, chosen) }
+        edit("Link") { st -> if (st.item(id)?.has(Role.PROJECT) == true) st.addToProject(chosen, id) else st.attach(id, chosen) }
+    }
+
+    /** Remove from project: the item and the project are both kept. */
+    fun removeFromProject(member: RecordId, project: RecordId) = edit("Remove from project") { st ->
+        notHidden(st, member) && (st.removeFromProject(member, project) || st.projectsOf(member, PimStore.Hidden.Include).none { it == project })
     }
 
     /** Modify link, Edit link: [chosen] in place of [old]; linked first, so a failure keeps the old link. */
@@ -1353,6 +1479,15 @@ class AppModel(
 
     private fun openNow(id: RecordId) {
         val item = store.item(id) ?: return
+        if (item.has(Role.PROJECT)) {
+            wantSection = Section.Projects
+            wantNotebook = null
+            wantSelected = id
+            wantOccurrence = 0
+            // Look up could hide it: the project opened shows.
+            if (wantProjectQuery.isNotBlank() && id !in store.search(wantProjectQuery)) wantProjectQuery = ""
+            return
+        }
         val section = sectionFor(mainRole(item.roles))
         wantSection = section
         wantNotebook = null
@@ -1635,6 +1770,7 @@ class AppModel(
         if (only == 0) {
             if (d.repeat != base.repeat || d.weekdays != base.weekdays) steps += { st -> changeItem(st, id, repeatChange(d.repeat, d.weekdays)) }
             steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links, base.notebook, d.notebook)
+            steps += projectSteps({ id }, base.projects, d.projects, d.newProjects)
         }
         saveWindow(
             at, text.takeIf { textChanged }, steps, openAfter, linkAfter = linkAfter,
@@ -1750,7 +1886,14 @@ class AppModel(
                 }
                 if (problem == null) onSaved?.invoke()
                 // Nothing written: the window stays open with the reason, the typing kept.
-                val mine = finish { if (problem != null && !wrote) windowSaveProblem = problem else itemWindow = null }
+                val mine = finish {
+                    if (problem != null && !wrote) {
+                        windowSaveProblem = problem
+                    } else {
+                        itemWindow = null
+                        windowItem = null
+                    }
+                }
                 finished = true
                 if (problem != null && closing) System.err.println("CrossPDA Hub: $noun not saved while closing: $problem")
                 if (problem == null || wrote) {
@@ -1812,6 +1955,7 @@ class AppModel(
         // Remove from parent; already a top-level task counts as done.
         if (d.leaveParent && !base.leaveParent) steps += { st -> st.removeFromParent(id) || st.parentOf(id).isZero }
         steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links, base.notebook, d.notebook)
+        steps += projectSteps({ id }, base.projects, d.projects, d.newProjects)
         // Then the subtasks (15.6): the new ones first, taking the task's notebook, privacy and tags as just saved, then the
         // ticks, so ticking the last open one while adding another doesn't offer to mark the task done.
         for (title in d.newSubtasks) {
@@ -1883,6 +2027,9 @@ class AppModel(
                 }
                 for (other in d.links) {
                     if (!notHidden(st, other) || !st.attach(t.id, other)) throw Made("Task \"$name\" made, but not linked: ${storeWhy(st)}")
+                }
+                for (step in projectSteps({ t.id }, emptyList(), d.projects, d.newProjects)) {
+                    if (!step(st)) throw Made("Task \"$name\" made, but not added to its projects: ${storeWhy(st)}")
                 }
                 // Its new subtasks last: they need its id.
                 for (title in d.newSubtasks) {
@@ -1992,6 +2139,7 @@ class AppModel(
             }
         }
         steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links, base.notebook, d.notebook)
+        steps += projectSteps({ id }, base.projects, d.projects, d.newProjects)
         saveWindow(
             at, text.takeIf { textChanged }, steps, openAfter, next = next, linkAfter = linkAfter,
             onSaved = { keptBoth?.let { n -> Snapshot.withMutableSnapshot { editNotice = n } } },
@@ -2031,6 +2179,9 @@ class AppModel(
                 if (missed.isNotEmpty()) throw Made("Contact \"$name\" made, but not tagged ${missed.joinToString(", ")}: ${storeWhy(st)}")
                 for (other in d.links) {
                     if (!notHidden(st, other) || !st.attach(c.id, other)) throw Made("Contact \"$name\" made, but not linked: ${storeWhy(st)}")
+                }
+                for (step in projectSteps({ c.id }, emptyList(), d.projects, d.newProjects)) {
+                    if (!step(st)) throw Made("Contact \"$name\" made, but not added to its projects: ${storeWhy(st)}")
                 }
                 true
             }
@@ -2170,6 +2321,8 @@ class AppModel(
         val calMarks: Set<Int>, val sideTab: SideTab, val sideCategory: CategoryFilter, val sideQuery: String, val sideRows: List<SideRow>,
         val taskView: TaskView, val taskLines: List<TaskLine>?, val contactCategory: CategoryFilter, val contactQuery: String,
         val contactLines: List<ContactLine>?, val noteQuery: String, val noteLines: List<NoteLine>?,
+        val projectQuery: String, val projectLines: List<ProjectLine>?, val projectPage: ProjectPage?,
+        val allProjects: List<ProjectLine>, val selectedProjects: List<RecordId>,
     )
 
     /** The messages publish() doesn't write, written again for [windowShown]. */
@@ -2200,6 +2353,7 @@ class AppModel(
                 pendingWindow = null
                 opening = pendingNew ?: window?.let { readWindow(it) }
                 pendingNew = null
+                opening?.let { windowItem = it.item.id }
                 // A window over an item a sync (or hiding) made hidden-private closes; so does an offer of such a parent.
                 // A save on its way decides itself (its check refuses a hidden item).
                 windowHidden = itemWindow?.takeIf { !it.isNew && !windowSaving }?.let { w ->
@@ -2216,6 +2370,7 @@ class AppModel(
             } else if (windowHidden) {
                 itemWindow?.let { editNotice = "The ${it.kind.noun} was made private and is hidden: its window closed without saving." }
                 itemWindow = null
+                windowItem = null
                 windowSaving = false
                 windowSaveProblem = null
             }
@@ -2270,6 +2425,11 @@ class AppModel(
             v.contactLines?.let { contactLines = it }
             noteQuery = v.noteQuery
             v.noteLines?.let { noteLines = it }
+            projectQuery = v.projectQuery
+            v.projectLines?.let { projectLines = it }
+            projectPage = v.projectPage
+            allProjects = v.allProjects
+            selectedProjects = v.selectedProjects
         }
         publishedSection = v.section
     }
@@ -2287,6 +2447,7 @@ class AppModel(
             WindowKind.Event -> Role.EVENT
             WindowKind.Task -> Role.TASK
             WindowKind.Contact -> Role.CONTACT
+            WindowKind.Project -> Role.PROJECT
         }
         if (!item.has(role)) return null
         val occurrence = p.occurrence.takeIf { kind == WindowKind.Event && item.repeatRule.isNotEmpty() && store.producesDate(item.id, it) } ?: 0
@@ -2299,6 +2460,7 @@ class AppModel(
             parent = if (!task) null else store.item(store.parentOf(item.id))?.takeIf { !store.hiddenPrivate(it) }?.let { Row(it.id, displayTitle(it), "") },
             due = if (task) store.taskDue(item.id, today()) else PimStore.TaskDue(),
             repeats = task && repeating(item),
+            projects = projectsInOrder(store, item.id),
         )
     }
 
@@ -2323,10 +2485,13 @@ class AppModel(
         val contacts = if (s == Section.Contacts) contactLines(store, contactCategory, contactQuery) else null
         val noteQuery = wantNoteQuery
         val notes = if (s == Section.Notes) noteLines(store, nb, noteQuery, zone()) else null
+        val projectQuery = wantProjectQuery
+        val projects = if (s == Section.Projects) projectLines(store, projectQuery) else null
         val list = when {
             tasks != null -> tasks.distinctBy { it.id }.map { Row(it.id, it.title, "") }
             contacts != null -> contacts.map { Row(it.id, it.name, it.primary) }
             notes != null -> notes.map { Row(it.id, it.title, it.detail) }
+            projects != null -> projects.map { Row(it.id, it.title, it.targetText) }
             else -> emptyList()
         }
         // The calendar opens events, tasks and contacts (birthdays) alike: any listed item.
@@ -2335,11 +2500,14 @@ class AppModel(
         } else {
             wantSelected?.takeIf { id -> list.any { it.id == id } }?.let { store.item(it) }
                 ?: wantSelected?.takeIf { it == keptOpen }?.let { store.item(it) }?.takeIf { it.trashedAt == null }
+                // The Projects screen always shows a project when there is one (its page fills the screen).
+                ?: list.firstOrNull()?.takeIf { s == Section.Projects }?.let { store.item(it.id) }
         }
         if (keptOpen != null && keptOpen != wantSelected) keptOpen = null
         val occurrence = wantOccurrence.takeIf { item != null && item.has(Role.EVENT) && item.repeatRule.isNotEmpty() && store.producesDate(item.id, it) } ?: 0
         val seriesOf = item?.let { i -> store.linksOf(i.id).firstOrNull { it.type == LinkType.OccurrenceOf && it.outgoing }?.other } ?: RecordId.ZERO
-        val search = wantSearch?.takeIf { item != null && it.forId == item.id }.also { if (it == null) wantSearch = null }
+        // The selection's search, or the open window's (a project member's window over the project).
+        val search = wantSearch?.takeIf { (item != null && it.forId == item.id) || it.forId == windowItem }.also { if (it == null) wantSearch = null }
         val calDate = calDate()
         val titleOf = { id: RecordId -> store.item(id)?.let { displayTitle(it) }.orEmpty() }
         val inCalendar = s == Section.Calendar
@@ -2390,6 +2558,8 @@ class AppModel(
             agenda, agendaToday, agendaNow,
             calMarks, sideTab, sideCategory, sideQuery, sideRows,
             taskView, tasks, contactCategory, contactQuery, contacts, noteQuery, notes,
+            projectQuery, projects, item?.takeIf { s == Section.Projects && it.has(Role.PROJECT) }?.let { projectPage(store, it.id, today(), zone()) },
+            projectLines(store, ""), item?.let { projectsInOrder(store, it.id) }.orEmpty(),
         )
     }
 

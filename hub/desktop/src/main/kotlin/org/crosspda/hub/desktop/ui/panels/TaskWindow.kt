@@ -99,6 +99,8 @@ fun TaskWindow(
     onOpen: (RecordId) -> Unit,
     onNew: (LinkRequest) -> Unit,
     onDelete: () -> Unit,
+    /** Every project, for the Projects row (6.4). */
+    projects: List<org.crosspda.hub.desktop.ProjectLine> = emptyList(),
 ) {
     // The parent and subtasks are named in the open question as links are.
     val state = rememberDraft(base, linked + (listOfNotNull(facts.parent?.let { it.id to it.title }) + facts.subtasks.map { it.id to it.title })
@@ -143,7 +145,9 @@ fun TaskWindow(
         typing = boxes.tag.isNotBlank() || boxes.subtask.isNotBlank(),
     ) {
         when (page) {
-            0 -> TaskPage(d, facts, tagNames, notebooks, open, state.problem, state.focusOf(TASK_DUE_FIELD), boxes) {
+            0 -> TaskPage(d, facts, tagNames, notebooks, open, state.problem, state.focusOf(TASK_DUE_FIELD), boxes, {
+                DraftProjects(state, d.projects, d.newProjects, projects, onCancel, onOpen) { p, n -> state.d = state.d.copy(projects = p, newProjects = n) }
+            }) {
                 state.d = it
                 state.problem = null
             }
@@ -169,7 +173,7 @@ private fun repeatItems(current: RepeatChoice): List<RepeatChoice> =
 @Composable
 private fun TaskPage(
     d: TaskDraft, facts: TaskWindowFacts, tagNames: List<String>, notebooks: List<NotebookRow>, open: (RecordId) -> Unit,
-    problem: DraftProblem?, dueFocus: FocusRequester, boxes: TypedBoxes, change: (TaskDraft) -> Unit,
+    problem: DraftProblem?, dueFocus: FocusRequester, boxes: TypedBoxes, projectsRow: @Composable () -> Unit, change: (TaskDraft) -> Unit,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -279,6 +283,7 @@ private fun TaskPage(
     FieldGroup("Organise", "task-organise") {
         FieldRow("Notebook") { NotebookDropDown(d.notebook, notebooks) { change(d.copy(notebook = it)) } }
         FieldRow("Category and tags") { TagChips(d.tags, tagNames, boxes.tag, { boxes.tag = it }) { change(d.copy(tags = it)) } }
+        projectsRow()
         FieldRow("Private") { CheckLine("Private item", d.isPrivate, "private") { change(d.copy(isPrivate = it)) } }
     }
 }

@@ -100,6 +100,7 @@ import org.crosspda.hub.desktop.ui.layouts.Panels
 import org.crosspda.hub.desktop.ui.layouts.Screen
 import org.crosspda.hub.desktop.ui.layouts.ScreenLayouts
 import org.crosspda.hub.desktop.ui.panels.AgendaPanel
+import org.crosspda.hub.desktop.ui.panels.ProjectWindow
 import org.crosspda.hub.desktop.ui.panels.AgendaScroll
 import org.crosspda.hub.desktop.ui.panels.CalendarActions
 import org.crosspda.hub.desktop.ui.panels.CalendarData
@@ -134,6 +135,8 @@ private sealed class Overlay {
     data object About : Overlay()
     /** Change category for these tasks (the Tasks table's menu). */
     data class Category(val ids: List<org.crosspda.hub.store.RecordId>) : Overlay()
+    /** Delete on the Projects screen: the question naming the members kept (pim-projects D14). */
+    data class DeleteProject(val id: org.crosspda.hub.store.RecordId, val title: String, val kept: String) : Overlay()
 }
 
 /** The version jpackage stamps on the installed app; none when run from Gradle. */
@@ -248,7 +251,13 @@ fun HubApp(
     val links = remember(model) { LinkOpener(model::notice, browse) }
     DisposableEffect(links) { onDispose { links.close() } }
     val pickedRow = model.agendaPick?.let { p -> model.agendaDays.firstOrNull { it.date == p.date }?.rows?.firstOrNull { it.key == p.key } }
-    val actions = FrameActions(model, opts, files, clipboard, agendaScroll, findRequest, pickedRow, { overlay = it; returnFocus = null }, typing = typingIn.values.any { it }) { noteView = !noteView }
+    // New on the Projects screen asks for the new project's name in the list (counted, so each ask opens it).
+    var newProjectAsked by remember { mutableStateOf(0) }
+    var newProjectHandled by remember { mutableStateOf(0) }
+    val actions = FrameActions(
+        model, opts, files, clipboard, agendaScroll, findRequest, pickedRow, { overlay = it; returnFocus = null }, typing = typingIn.values.any { it },
+        askNewProject = { newProjectAsked++ },
+    ) { noteView = !noteView }
 
     val menuList = menus(model, opts, actions, onFirewallNote, onExit, onUpdateFirmware)
     val menuState = remember { MenuBarState() }
@@ -329,6 +338,8 @@ fun HubApp(
                     }
                     Panels.TASKS -> TasksScreen(model, actions, filters) { overlay = Overlay.Category(it) }
                     Panels.CONTACTS -> ContactsScreen(model, filters)
+                    Panels.PROJECT_LIST -> ProjectList(model, filters, newProjectAsked, newProjectHandled) { newProjectHandled = it }
+                    Panels.PROJECT_PAGE -> ProjectPagePane(model)
                     Panels.TASK_DETAILS -> TaskDetailsPane(paneData(model, Role.TASK), { model.openItem(it) }, actions::toggleDetails, actions::openSelected)
                     Panels.CONTACT_DETAILS -> ContactDetailsPane(paneData(model, Role.CONTACT), { model.openItem(it) }, actions::toggleDetails, actions::openSelected)
                 }
@@ -359,6 +370,7 @@ fun HubApp(
                 onPick = { model.changeCategory(o.ids, it); overlay = null },
                 onCancel = { overlay = null },
             )
+            is Overlay.DeleteProject -> DeleteProjectQuestion(o.title, o.kept, onDelete = { model.trashItem(o.id); overlay = null }, onCancel = { overlay = null })
             null -> {}
         }
         for (d in pageDialogs) d.content()
@@ -368,6 +380,7 @@ fun HubApp(
                     WindowKind.Event -> EventEditWindow(model, at)
                     WindowKind.Task -> TaskEditWindow(model, at)
                     WindowKind.Contact -> ContactEditWindow(model, at)
+                    WindowKind.Project -> ProjectEditWindow(model, at) { page -> overlay = Overlay.DeleteProject(page.id, page.title, projectDeleteText(page)) }
                 }
             }
         }
@@ -387,10 +400,10 @@ class PageDialog(val open: Boolean, val refocus: () -> Boolean, val content: @Co
 private const val NOTHING_TO_FIND = "Nothing to find here"
 
 /** The panels with text boxes. */
-private val TYPING_PANELS = setOf(Panels.NOTE, Panels.NOTEBOOKS, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE)
+private val TYPING_PANELS = setOf(Panels.NOTE, Panels.NOTEBOOKS, Panels.SYNC, Panels.CALENDAR, Panels.CALENDAR_SIDE, Panels.PROJECT_PAGE)
 
 /** The table screens: only their filter boxes count as typing, so the frame's keys reach the table. */
-private val TABLE_PANELS = setOf(Panels.TASKS, Panels.CONTACTS, Panels.NOTE_LIST)
+private val TABLE_PANELS = setOf(Panels.TASKS, Panels.CONTACTS, Panels.NOTE_LIST, Panels.PROJECT_LIST)
 
 /** The Calendar's main panel, fed from the model. */
 @Composable
@@ -454,7 +467,7 @@ private fun CalendarSide(model: AppModel) {
 private fun EventEditWindow(model: AppModel, at: EventWindowAt) {
     val item = at.item
     val shown = if (at.occurrence != 0) at.occurrence else item.startDate
-    val base = remember { eventDraftOf(item, shown, at.tags.map { it.name }, at.links.map { it.id }, at.notebook) }
+    val base = remember { eventDraftOf(item, shown, at.tags.map { it.name }, at.links.map { it.id }, at.notebook).copy(projects = at.projects) }
     EventWindow(
         base = base,
         occurrence = at.occurrence,
@@ -481,6 +494,7 @@ private fun EventEditWindow(model: AppModel, at: EventWindowAt) {
             model.trashItem(item.id)
             model.closeEventWindow()
         },
+        projects = model.allProjects,
     )
 }
 
@@ -488,7 +502,7 @@ private fun EventEditWindow(model: AppModel, at: EventWindowAt) {
 @Composable
 private fun TaskEditWindow(model: AppModel, at: ItemWindowAt) {
     val item = at.item
-    val base = remember { taskDraftOf(item, at.tags.map { it.name }, at.links.map { it.id }, at.notebook) }
+    val base = remember { taskDraftOf(item, at.tags.map { it.name }, at.links.map { it.id }, at.notebook).copy(projects = at.projects) }
     val facts = remember { TaskWindowFacts(item.repeatRule, at.due.missed, at.due.next, at.repeats, at.parent, at.subtasks, model.today(), at.isNew) }
     TaskWindow(
         base = base,
@@ -509,6 +523,37 @@ private fun TaskEditWindow(model: AppModel, at: ItemWindowAt) {
             model.trashItem(item.id)
             model.closeWindow()
         },
+        projects = model.allProjects,
+    )
+}
+
+/**
+ * The Project dialog open on [at] (pim-projects 6.3), as [TaskEditWindow].
+ * Move to Trash closes it and asks as Delete does ([askDelete]), naming what stays.
+ */
+@Composable
+private fun ProjectEditWindow(model: AppModel, at: ItemWindowAt, askDelete: (ProjectPage) -> Unit) {
+    val item = at.item
+    val base = remember { projectDraftOf(item, at.tags.map { it.name }, at.links.map { it.id }) }
+    ProjectWindow(
+        base = base,
+        today = model.today(),
+        tagNames = model.tagNames,
+        linked = at.links,
+        hits = if (model.linkSearch?.forId == item.id) model.linkHits else emptyList(),
+        editable = model.editable,
+        saving = model.windowSaving,
+        saveProblem = model.windowSaveProblem,
+        onSearch = { q, role -> model.searchLinks(item.id, q, role) },
+        onSave = { d, then, link -> model.saveProject(at, base, d, then, link) },
+        onCancel = { model.closeWindow() },
+        onOpen = { model.openItem(it) },
+        onNew = { model.linkNew(item.id, it.role, it.title, it.start) },
+        onDelete = {
+            val page = model.projectPage?.takeIf { it.id == item.id }
+            model.closeWindow()
+            if (page != null) askDelete(page) else model.trashItem(item.id)
+        },
     )
 }
 
@@ -516,7 +561,7 @@ private fun TaskEditWindow(model: AppModel, at: ItemWindowAt) {
 @Composable
 private fun ContactEditWindow(model: AppModel, at: ItemWindowAt) {
     val item = at.item
-    val base = remember { contactDraftOf(item, at.tags.map { it.name }, at.links.map { it.id }, at.notebook) }
+    val base = remember { contactDraftOf(item, at.tags.map { it.name }, at.links.map { it.id }, at.notebook).copy(projects = at.projects) }
     ContactWindow(
         base = base,
         customLabels = model.customLabels,
@@ -539,6 +584,7 @@ private fun ContactEditWindow(model: AppModel, at: ItemWindowAt) {
             model.trashItem(item.id)
             model.closeWindow()
         },
+        projects = model.allProjects,
     )
 }
 
@@ -635,6 +681,7 @@ private fun iconFor(s: Section): IconId = when (s) {
     Section.Contacts -> IconId.Contacts
     Section.Tasks -> IconId.Tasks
     Section.Notes -> IconId.Notes
+    Section.Projects -> IconId.Projects
     Section.Sync -> IconId.Sync
 }
 
@@ -651,6 +698,8 @@ private class FrameActions(
     val open: (Overlay?) -> Unit,
     /** A text box has the focus: keys that edit text, or move in it, stay with it. */
     val typing: Boolean,
+    /** New on the Projects screen: the list asks for the new project's name. */
+    val askNewProject: () -> Unit = {},
     /** Notes: View | Edit (Ctrl+E). */
     val toggleNoteView: () -> Unit = {},
 ) {
@@ -665,6 +714,7 @@ private class FrameActions(
             Section.Notes, Section.Tasks -> model.createItem(section.role)
             Section.Contacts -> model.createContact()
             Section.Calendar -> model.createOnCalendarDay()
+            Section.Projects -> askNewProject()
             else -> {}
         }
     }
@@ -687,6 +737,8 @@ private class FrameActions(
             Section.Agenda -> picked?.let { model.deleteFromAgenda(it) }
             Section.Tasks -> model.trashItems(pickedTasks.map { it.id })
             Section.Contacts -> model.trashItems(pickedContacts.map { it.id })
+            // The question names the members, which stay.
+            Section.Projects -> model.projectPage?.let { open(Overlay.DeleteProject(it.id, it.title, projectDeleteText(it))) }
             else -> {
                 val item = model.selected ?: return
                 if (item.has(Role.EVENT) && item.repeatRule.isNotEmpty()) model.notice("Open the event to delete one date or all dates")
@@ -835,7 +887,7 @@ private class FrameActions(
     /**
      * The frame's shortcuts (design D11). They come here only when the
      * focused control didn't use the key. While a text box has the focus
-     * ([typing]) only the app-wide chords act (Ctrl+1-6, Ctrl+N, Ctrl+T,
+     * ([typing]) only the app-wide chords act (Ctrl+1-7, Ctrl+N, Ctrl+T,
      * Ctrl+F, F9): Delete, Enter, Ctrl+A, Ctrl+C, Alt+arrows and Ctrl+D stay
      * the text box's. On the Agenda, Enter, Delete, Ctrl+C and Ctrl+E are the
      * timeline's own; here they act on a hosted screen's selection.
@@ -843,7 +895,7 @@ private class FrameActions(
     fun shortcut(e: KeyEvent): Boolean {
         // Ctrl+Alt is AltGr on many keyboards (AltGr+E types €): never a shortcut.
         val ctrl = (e.isCtrlPressed || e.isMetaPressed) && !e.isAltPressed
-        val n = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six).indexOf(e.key)
+        val n = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven).indexOf(e.key)
         val hosted = section != Section.Agenda && section != Section.Sync && !typing
         when {
             ctrl && n >= 0 -> model.show(Section.entries[n])
@@ -926,7 +978,7 @@ private fun menus(model: AppModel, opts: AppOptions, a: FrameActions, firewall: 
             listOf(
                 MenuEntry("sync-now", "Sync now", "F9", enabled = model.deviceWaiting, reason = SYNC_NOW_HINT, action = a::syncNow),
                 MenuEntry("pair", "Pair a device\u2026", action = { model.show(Section.Sync) }),
-                MenuEntry("page", "Sync page", "Ctrl+6", action = { model.show(Section.Sync) }),
+                MenuEntry("page", "Sync page", "Ctrl+7", action = { model.show(Section.Sync) }),
             ),
         ),
         Menu(
@@ -1054,6 +1106,22 @@ private fun StatusBar(model: AppModel, opts: AppOptions, skins: SkinController?,
         )
         StatusSeparator()
         StatusText(longDate(date), "status-date")
+    }
+}
+
+/** Delete on the Projects screen: "Move "<project>" to the Trash?", naming the members kept; Cancel, Escape or the close mark keep it. */
+@Composable
+private fun DeleteProjectQuestion(title: String, kept: String, onDelete: () -> Unit, onCancel: () -> Unit) {
+    DialogWindow(
+        title = "Move \"$title\" to the Trash?", tag = "project-delete", onClose = onCancel, width = SMALL_DIALOG_WIDTH.dp,
+        // A destructive answer stays a plain button.
+        footerEnd = {
+            ActionLink("Move to Trash", "project-delete-yes", onDelete, minWidth = DIALOG_BUTTON_MIN_WIDTH.dp)
+            ActionLink("Cancel", "project-delete-no", onCancel, minWidth = DIALOG_BUTTON_MIN_WIDTH.dp)
+        },
+    ) {
+        Label(kept, TextRole.Detail, tag = "project-delete-kept")
+        Label("Only the project goes; nothing in it is deleted.", TextRole.Detail, LocalSkin.current.colors.secondary)
     }
 }
 

@@ -566,8 +566,9 @@ Projects opens from the Launcher.
 - **Other tabs** (superseded by D18: their rows are the one list's
   sections; the Tasks section keeps this rule): (tick boxes on tasks),
   paged with Left and Right. The Tasks tab lists open tasks, as the
-  Overview's group, by the D17 rule: members, and tasks whose parent is a
-  member, each with its subtasks under it. So a member's own subtasks show
+  Overview's group, by the D17 rule: members, and tasks with a member
+  anywhere above them (up to the depth limit, as PimList.cpp
+  inProjectTasks), each with its subtasks under it. So a member's own subtasks show
   there even when they are not members; the Overview's count is members
   only. Back from an item returns to the tab and page it was opened from
   (after D18: to the page).
@@ -762,8 +763,9 @@ summary block of D11):
   Contacts list's name form (no company, to keep the card reads of 4.3 out
   of the one list).
 - **Tasks section**: the open tasks of the 4.3 Tasks tab, by the same D17
-  member rule (members, and tasks whose parent is a member, each with its
-  subtasks nested under it, two levels), with tick boxes that tick in place.
+  member rule (members, and any task above which a member sits, up to the
+  depth limit, as PimList.cpp inProjectTasks; each with its subtasks nested
+  under it, two levels), with tick boxes that tick in place.
   The heading counts the task rows shown (open subtasks under a member
   included), so it never contradicts the rows: an open subtask of a done
   member would otherwise sit under "Tasks (0)".

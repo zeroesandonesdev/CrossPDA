@@ -36,6 +36,9 @@ object Panels {
     const val TASK_DETAILS = "task-details"
     const val CONTACTS = "contacts"
     const val CONTACT_DETAILS = "contact-details"
+    /** Projects (pim-projects D14, D18): the project list and the project page. */
+    const val PROJECT_LIST = "project-list"
+    const val PROJECT_PAGE = "project-page"
 
     /** The details panes, which Hide details and View > Details pane turn off. */
     val DETAILS = setOf(TASK_DETAILS, CONTACT_DETAILS)
@@ -58,6 +61,9 @@ object ScreenLayouts {
     private const val CALENDAR_SIDE_MAX = 600f
     private const val DETAILS_MIN = 240f
     private const val DETAILS_MAX = 480f
+    private const val PROJECT_LIST_WIDTH = 300f
+    private const val PROJECT_LIST_MIN = 240f
+    private const val PROJECT_LIST_MAX = 480f
 
     val agenda = listOf(Slot.Fill(Panels.AGENDA))
     val calendar = listOf(
@@ -75,6 +81,10 @@ object ScreenLayouts {
         Slot.Fill(Panels.TASKS),
         Slot.Fixed(Panels.TASK_DETAILS, DETAILS_WIDTH, DETAILS_MIN, DETAILS_MAX, "Details pane"),
     )
+    val projects = listOf(
+        Slot.Fixed(Panels.PROJECT_LIST, PROJECT_LIST_WIDTH, PROJECT_LIST_MIN, PROJECT_LIST_MAX, "Project list"),
+        Slot.Fill(Panels.PROJECT_PAGE),
+    )
     val contacts = listOf(Slot.Fill(Panels.CONTACTS), Slot.Fixed(Panels.CONTACT_DETAILS, DETAILS_WIDTH, DETAILS_MIN, DETAILS_MAX, "Details pane"))
 
     fun of(key: String): List<Slot> = when (key) {
@@ -84,6 +94,7 @@ object ScreenLayouts {
         "tasks" -> tasks
         "contacts" -> contacts
         "notes" -> notes
+        "projects" -> projects
         else -> notes
     }
 }

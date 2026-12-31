@@ -862,12 +862,14 @@ class PimStore(
     /**
      * Occurrences overlapping [from]..[to], single events included, by date,
      * then start time (untimed last), then item; a series leaves out excluded
-     * dates and dates replaced by changed occurrences.
+     * dates and dates replaced by changed occurrences. With [only], just the
+     * events in it and the changed occurrences of series in it.
      */
-    fun eventOccurrences(from: Int, to: Int, hidden: Hidden = Hidden.Skip): List<Occurrence> {
+    fun eventOccurrences(from: Int, to: Int, hidden: Hidden = Hidden.Skip, only: Set<RecordId>? = null): List<Occurrence> {
         val out = ArrayList<Occurrence>()
         for (item in items.values) {
             if (!listed(item, hidden) || !item.has(Role.EVENT)) continue
+            if (only != null && item.id !in only && occurrenceLinkOf(item.id)?.to !in only) continue
             val repeat = repeatOf(item)
             if (repeat == null) {
                 val link = occurrenceLinkOf(item.id)

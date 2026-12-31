@@ -272,7 +272,8 @@ them offers only All dates, as private and tags do.
   errors), the selected item's details, "3 of 41" for lists, the waiting or
   live device or the last sync time, today's date.
 - *(default, owner to review)* **Shortcuts:** Ctrl+1-5 Agenda, Calendar,
-  Contacts, Tasks, Notes; Ctrl+6 Sync page; Ctrl+N new; Enter open; Ctrl+E
+  Contacts, Tasks, Notes; Ctrl+6 Projects and Ctrl+7 Sync page (pim-projects
+  6.1, 2026-12-31: Sync moved from Ctrl+6 when Projects came after Notes); Ctrl+N new; Enter open; Ctrl+E
   edit (the View | Edit switch in Notes); Delete; Ctrl+F find; Ctrl+T today
   or now; Alt+Left / Alt+Right previous and next day; Ctrl+D details pane;
   F9 Sync now.

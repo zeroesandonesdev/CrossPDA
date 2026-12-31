@@ -85,6 +85,8 @@ fun ContactWindow(
     onDelete: () -> Unit,
     /** A new contact, not yet in the store: Save makes it. */
     isNew: Boolean = false,
+    /** Every project, for the Projects row (6.4). */
+    projects: List<org.crosspda.hub.desktop.ProjectLine> = emptyList(),
 ) {
     val state = rememberDraft(base, linked, isNew)
     val d = state.d
@@ -145,7 +147,9 @@ fun ContactWindow(
         typing = typing,
     ) {
         when (page) {
-            CONTACT_PAGE -> ContactPage(d, state, tagNames, notebooks, boxes, { nextKey++ }, change)
+            CONTACT_PAGE -> ContactPage(d, state, tagNames, notebooks, boxes, { nextKey++ }, {
+                DraftProjects(state, d.projects, d.newProjects, projects, onCancel, onOpen) { p, n -> state.d = state.d.copy(projects = p, newProjects = n) }
+            }, change)
             ADDRESS_PAGE -> FieldGroup("Address", "contact-address") {
                 Field("Street", d.street, "contact-Street") { change(d.copy(street = it)) }
                 Field("City", d.city, "contact-City") { change(d.copy(city = it)) }
@@ -186,7 +190,7 @@ fun ContactWindow(
 @Composable
 private fun ContactPage(
     d: ContactDraft, state: DraftState<ContactDraft>, tagNames: List<String>, notebooks: List<NotebookRow>, boxes: TypedBoxes,
-    newKey: () -> Int, change: (ContactDraft) -> Unit,
+    newKey: () -> Int, projectsRow: @Composable () -> Unit, change: (ContactDraft) -> Unit,
 ) {
     val skin = LocalSkin.current
     val gap = Arrangement.spacedBy(skin.metrics.sDp)
@@ -215,6 +219,7 @@ private fun ContactPage(
     FieldGroup("Organise", "contact-organise") {
         FieldRow("Notebook") { NotebookDropDown(d.notebook, notebooks) { change(d.copy(notebook = it)) } }
         FieldRow("Category and tags") { TagChips(d.tags, tagNames, boxes.tag, { boxes.tag = it }) { change(d.copy(tags = it)) } }
+        projectsRow()
         FieldRow("Private") { CheckLine("Private item", d.isPrivate, "private") { change(d.copy(isPrivate = it)) } }
     }
 }

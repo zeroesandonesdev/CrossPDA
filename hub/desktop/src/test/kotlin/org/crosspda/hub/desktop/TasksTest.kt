@@ -1349,7 +1349,7 @@ class TasksTest {
         val order = listOf(
             "task-title", "task-page", "task-done", "priority", "task-due", "task-due-pick", "due-today", "due-tomorrow", "due-week",
             "due-none", "task-repeat", "subtask-Buy posts-tick", "subtask-Buy posts", "subtask-add", "notebook-field",
-            "tag-remove-Home", "tag-input", "private", "task-delete", "task-window-cancel", "task-window-ok", "task-title",
+            "tag-remove-Home", "tag-input", "project-add", "private", "task-delete", "task-window-cancel", "task-window-ok", "task-title",
         )
         val seen = mutableListOf(focusedTag())
         repeat(order.size - 1) {

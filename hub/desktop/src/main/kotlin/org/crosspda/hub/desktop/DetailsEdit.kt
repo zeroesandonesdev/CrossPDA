@@ -4,6 +4,7 @@ import org.crosspda.hub.desktop.ui.components.parseMarkdown
 import org.crosspda.hub.desktop.ui.components.BlockKind
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.LinkType
+import org.crosspda.hub.store.NO_NOTEBOOK_ROLES
 import org.crosspda.hub.store.PimStore
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.Role
@@ -55,9 +56,21 @@ fun linkedItems(store: PimStore, id: RecordId): List<LinkedRow> {
 fun attachedTo(store: PimStore, id: RecordId): Set<RecordId> =
     store.linksOf(id).filter { it.type == LinkType.Attached }.map { it.other }.toSet()
 
-/** Not trashed, not [id] itself, with a role and not already linked (PimLinks.cpp canLink). */
-private fun canLink(item: Item, id: RecordId, linked: Set<RecordId>) =
-    item.trashedAt == null && item.id != id && item.roles != 0 && item.id !in linked
+/** What the link search leaves out as already there: [attachedTo], and a project's members (PimLinks.cpp attachedTo). */
+private fun alreadyLinked(store: PimStore, id: RecordId): Set<RecordId> =
+    store.linksOf(id).filter { it.type == LinkType.Attached || (it.type == LinkType.InProject && !it.outgoing) }.map { it.other }.toSet()
+
+/**
+ * Not trashed, not [id] itself, with a role, not a file, not a project or
+ * file when [id] is a project ([toProject]), and not already linked
+ * (PimLinks.cpp canLink).
+ */
+private fun canLink(item: Item, id: RecordId, toProject: Boolean, linked: Set<RecordId>): Boolean {
+    val refused = if (toProject) NO_NOTEBOOK_ROLES else Role.FILE
+    return item.trashedAt == null && item.id != id && item.roles != 0 && item.roles and refused == 0 && item.id !in linked
+}
+
+private fun isProject(store: PimStore, id: RecordId) = store.item(id)?.has(Role.PROJECT) == true
 
 /**
  * What the link search lists with no search text (pim::ui::linkableItems):
@@ -65,11 +78,12 @@ private fun canLink(item: Item, id: RecordId, linked: Set<RecordId>) =
  * at most [limit]. A done task is left out unless it is wanted for another role.
  */
 fun linkableItems(store: PimStore, id: RecordId, role: Int, limit: Int = LINK_SEARCH_MAX): List<RecordId> {
-    val linked = attachedTo(store, id)
+    val linked = alreadyLinked(store, id)
+    val toProject = isProject(store, id)
     val wanted = if (role != 0) role else 0xFF
     val found = ArrayList<Item>()
     store.forEachItem { item ->
-        if (!canLink(item, id, linked)) return@forEachItem
+        if (!canLink(item, id, toProject, linked)) return@forEachItem
         if (role != 0 && item.roles and role == 0) return@forEachItem
         if (item.has(Role.TASK) && item.done && item.roles and wanted and Role.TASK.inv() == 0) return@forEachItem
         found += item
@@ -79,9 +93,10 @@ fun linkableItems(store: PimStore, id: RecordId, role: Int, limit: Int = LINK_SE
 
 /** The hits of [query] with [role] that can be linked to [id], in the store's search order (pim::ui::linkableMatches). */
 fun linkableMatches(store: PimStore, id: RecordId, query: String, role: Int, limit: Int = LINK_SEARCH_MAX): List<RecordId> {
-    val linked = attachedTo(store, id)
+    val linked = alreadyLinked(store, id)
+    val toProject = isProject(store, id)
     return store.search(query).asSequence().mapNotNull { store.item(it) }
-        .filter { (role == 0 || it.roles and role != 0) && canLink(it, id, linked) }
+        .filter { (role == 0 || it.roles and role != 0) && canLink(it, id, toProject, linked) }
         .take(limit).map { it.id }.toList()
 }
 

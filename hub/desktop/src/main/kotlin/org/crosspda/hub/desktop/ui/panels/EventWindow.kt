@@ -91,6 +91,8 @@ fun EventWindow(
     onNew: (LinkRequest) -> Unit,
     onDeleteDate: () -> Unit,
     onDeleteAll: () -> Unit,
+    /** Every project, for the Projects row (6.4). */
+    projects: List<org.crosspda.hub.desktop.ProjectLine> = emptyList(),
 ) {
     val state = rememberDraft(base, linked)
     val d = state.d
@@ -161,7 +163,9 @@ fun EventWindow(
         },
     ) {
         when (page) {
-            0 -> EventPage(d, base, repeatRule, timeZone, today, tagNames, notebooks, endTyped, { endTyped = true }, state, boxes) {
+            0 -> EventPage(d, base, repeatRule, timeZone, today, tagNames, notebooks, endTyped, { endTyped = true }, state, boxes, {
+                DraftProjects(state, d.projects, d.newProjects, projects, onCancel, onOpen) { p, n -> state.d = state.d.copy(projects = p, newProjects = n) }
+            }) {
                 state.d = it
                 state.problem = null
             }
@@ -187,7 +191,8 @@ private fun repeatItems(current: RepeatChoice): List<RepeatChoice> =
 @Composable
 private fun EventPage(
     d: EventDraft, base: EventDraft, repeatRule: String, timeZone: String, todayDate: Int, tagNames: List<String>, notebooks: List<NotebookRow>,
-    endTyped: Boolean, onEndTyped: () -> Unit, state: DraftState<EventDraft>, boxes: TypedBoxes, change: (EventDraft) -> Unit,
+    endTyped: Boolean, onEndTyped: () -> Unit, state: DraftState<EventDraft>, boxes: TypedBoxes, projectsRow: @Composable () -> Unit,
+    change: (EventDraft) -> Unit,
 ) {
     val skin = LocalSkin.current
     val c = skin.colors
@@ -275,6 +280,7 @@ private fun EventPage(
     FieldGroup("Organise", "event-organise") {
         FieldRow("Notebook") { NotebookDropDown(d.notebook, notebooks) { change(d.copy(notebook = it)) } }
         FieldRow("Category and tags") { TagChips(d.tags, tagNames, boxes.tag, { boxes.tag = it }) { change(d.copy(tags = it)) } }
+        projectsRow()
         FieldRow("Private") { CheckLine("Private item", d.isPrivate, "private") { change(d.copy(isPrivate = it)) } }
     }
 }

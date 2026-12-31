@@ -163,7 +163,9 @@ data class ContactDraft(
     val isPrivate: Boolean,
     val tags: List<String>,
     val links: List<RecordId> = emptyList(),
-    val notebook: RecordId = RecordId.ZERO,
+    val notebook: RecordId = RecordId.ZERO,    /** The projects it is in (pim-projects 6.4), and the names of new projects Save makes for it. */
+    val projects: List<RecordId> = emptyList(),
+    val newProjects: List<String> = emptyList(),
 )
 
 fun contactDraftOf(c: Item, tags: List<String>, links: List<RecordId>, notebook: RecordId = RecordId.ZERO): ContactDraft {
@@ -203,6 +205,23 @@ val CONTACT_TEXT_FIELDS = listOf(
 /** The title the draft's names give, as the device's contactTitle. */
 fun contactTitleOf(d: ContactDraft): String =
     contactTitle(Item(firstName = d.firstName.trim(), lastName = d.lastName.trim(), company = d.company.trim()))
+
+/**
+ * Names a contact made from a typed [name] (every Link, New contact): one
+ * word is the first name; with more, the last word is the last name and the
+ * rest the first name. The title follows them as the device's contactTitle.
+ */
+fun nameContact(c: Item, name: String) {
+    val words = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    if (words.size == 1) {
+        c.firstName = words[0]
+        c.lastName = ""
+    } else {
+        c.firstName = words.dropLast(1).joinToString(" ")
+        c.lastName = words.lastOrNull().orEmpty()
+    }
+    c.title = contactTitle(c)
+}
 
 /** The contact fields a [DraftProblem] names. */
 object ContactField {

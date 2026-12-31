@@ -41,6 +41,8 @@ import org.crosspda.hub.desktop.ui.components.TextBox
 import org.crosspda.hub.desktop.ui.components.ToolButton
 import org.crosspda.hub.desktop.ui.components.WrapItem
 import org.crosspda.hub.desktop.ui.components.WrapRow
+import org.crosspda.hub.desktop.ui.panels.ProjectAdder
+import org.crosspda.hub.desktop.ui.panels.ProjectChipList
 import org.crosspda.hub.desktop.ui.panels.categoryOf
 import org.crosspda.hub.desktop.ui.skin.IconId
 import org.crosspda.hub.desktop.ui.skin.LocalSkin
@@ -104,6 +106,14 @@ fun ColumnScope.NoteStrip(model: AppModel, item: Item, saving: Boolean) = key(it
         add(WrapItem(false, divider = true) { StripDivider() })
         for (row in model.linked) add(WrapItem { LinkChip(model, item, row, editable) })
         add(WrapItem(false) { LinkAdder(model, item, editable) })
+        // Its projects (pim-projects 6.4), saved at once as the rest of the strip.
+        add(WrapItem(false, divider = true) { StripDivider() })
+        for (p in model.selectedProjects) {
+            add(WrapItem { ProjectChipList(listOf(p), model.allProjects, editable, { model.openItem(it) }, { model.removeFromProject(item.id, it) }) })
+        }
+        add(WrapItem(false) {
+            ProjectAdder(model.selectedProjects, model.allProjects, editable, { model.joinProject(item.id, it) }, { model.newProjectFor(item.id, it) })
+        })
     }
     // Private and More stay at the right of the first line; the chips wrap under them onto the full width.
     // Expanded, the chips scroll past a few lines, so the note keeps its height.
@@ -309,7 +319,7 @@ private val TABS = listOf(Role.NOTE to "Notes", Role.TASK to "Tasks", Role.EVENT
  * link, replaces the link).
  */
 @Composable
-private fun LinkSearchPanel(model: AppModel, search: LinkSearch, editable: Boolean) {
+fun LinkSearchPanel(model: AppModel, search: LinkSearch, editable: Boolean) {
     val skin = LocalSkin.current
     val c = skin.colors
     var query by remember(search.forId, search.replacing) { mutableStateOf(search.query) }

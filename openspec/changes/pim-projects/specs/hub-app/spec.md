@@ -8,7 +8,7 @@ attachments on notes, and target markers.
 ## ADDED Requirements
 
 ### Requirement: Tasks filtered by project in the hub
-The hub's Tasks filter row SHALL have a Project drop-down beside Category, offering All projects, No project and every project by name, with the same rule as the device: a task is shown when it, or the task it is a subtask of, is in the chosen project.
+The hub's Tasks filter row SHALL have a Project drop-down beside Category, offering All projects, No project and every project by name, with the same rule as the device: a task is shown when it, or any task above it (up to the subtask depth limit), is in the chosen project; No project leaves out those tasks.
 
 #### Scenario: Filtering by project
 - **WHEN** Project, Kitchen is chosen in the Tasks filter row
@@ -26,7 +26,7 @@ The hub SHALL have a Projects screen in the rail between Notes and Sync, with th
 A project page SHALL be one list with no tabs: a header with the name, the start and target dates, Link and Edit..., and the description, with no status, priority or progress bar; then the sections Tasks, Events, Notes and Contacts, each heading with its count, every row with its type's mark (a tick box for a task, the type icon otherwise) and a dividing line. Sections with no items SHALL be left out.
 
 #### Scenario: Opening a member
-- **WHEN** a task row is double-clicked in the Tasks section
+- **WHEN** a task row is clicked once in the Tasks section
 - **THEN** the Task dialog opens for it
 
 #### Scenario: An empty project

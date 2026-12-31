@@ -179,7 +179,7 @@ class FrameTest {
         assertEquals(Section.Tasks, model.section)
         onNodeWithTag("status-position").assertTextEquals("3 tasks")
         // Every bar entry has its number, in the bar's order.
-        val numbers = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six)
+        val numbers = listOf(Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven)
         for ((i, s) in Section.entries.withIndex()) {
             keys(model, ctrl = true, key = numbers[i])
             assertEquals(s, model.section)
@@ -769,7 +769,7 @@ class FrameTest {
         waitUntil(timeoutMillis = 5_000) { focusedTag() == "note-lookup" } // Find (16.12)
         keys(model, key = Key.F9)
         assertEquals(SYNC_NOW_HINT, model.editError)
-        keys(model, ctrl = true, key = Key.Six)
+        keys(model, ctrl = true, key = Key.Seven)
         assertEquals(Section.Sync, model.section)
         // Not while a window is over the frame.
         menu(model, "tools", "options")
@@ -787,7 +787,8 @@ class FrameTest {
         menu(model, "tools", "options")
         onNodeWithTag("options-start").performClick()
         onNodeWithTag("options-start-4").assertTextEquals("Notes")
-        onNodeWithTag("options-start-5").assertDoesNotExist()
+        onNodeWithTag("options-start-5").assertTextEquals("Projects")
+        onNodeWithTag("options-start-6").assertDoesNotExist()
         onNodeWithTag("options-start-4").performClick()
         onNodeWithTag("options-cancel").performClick()
         settle(model)
