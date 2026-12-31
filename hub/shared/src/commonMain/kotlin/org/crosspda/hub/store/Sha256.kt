@@ -1,8 +1,9 @@
 package org.crosspda.hub.store
 
 // SHA-256 (FIPS 180-4) in common code, for the fixed IDs of design D7, the
-// pairing maths and the firmware image check. No streaming: the input is
-// hashed where it lies, with only the last block or two copied for padding.
+// pairing maths and the firmware image check: the input is hashed where it
+// lies, with only the last block or two copied for padding. [Sha256] hashes a
+// stream (attachments, pim-projects D8).
 
 private val K = intArrayOf(
     0x428a2f98u.toInt(), 0x71374491u.toInt(), 0xb5c0fbcfu.toInt(), 0xe9b5dba5u.toInt(),
@@ -44,33 +45,84 @@ fun sha256(data: ByteArray, from: Int, to: Int): ByteArray {
     tail[total - full] = 0x80.toByte()
     val bits = total.toLong() * 8
     for (i in 0 until 8) tail[tail.size - 1 - i] = (bits ushr (8 * i)).toByte()
-    val h = intArrayOf(0x6a09e667u.toInt(), 0xbb67ae85u.toInt(), 0x3c6ef372u.toInt(), 0xa54ff53au.toInt(), 0x510e527fu.toInt(), 0x9b05688cu.toInt(), 0x1f83d9abu.toInt(), 0x5be0cd19u.toInt())
+    val h = initialHash()
     val w = IntArray(64)
     for (block in 0 until (full + tail.size) / 64) {
         val m = if (block * 64 < full) data else tail
         val base = if (block * 64 < full) from + block * 64 else block * 64 - full
-        for (i in 0 until 16) {
-            val o = base + i * 4
-            w[i] = ((m[o].toInt() and 0xFF) shl 24) or ((m[o + 1].toInt() and 0xFF) shl 16) or
-                ((m[o + 2].toInt() and 0xFF) shl 8) or (m[o + 3].toInt() and 0xFF)
-        }
-        for (i in 16 until 64) {
-            val s0 = w[i - 15].rotateRight(7) xor w[i - 15].rotateRight(18) xor (w[i - 15] ushr 3)
-            val s1 = w[i - 2].rotateRight(17) xor w[i - 2].rotateRight(19) xor (w[i - 2] ushr 10)
-            w[i] = w[i - 16] + s0 + w[i - 7] + s1
-        }
-        var a = h[0]; var b = h[1]; var c = h[2]; var d = h[3]
-        var e = h[4]; var f = h[5]; var g = h[6]; var hh = h[7]
-        for (i in 0 until 64) {
-            val s1 = e.rotateRight(6) xor e.rotateRight(11) xor e.rotateRight(25)
-            val ch = (e and f) xor (e.inv() and g)
-            val t1 = hh + s1 + ch + K[i] + w[i]
-            val s0 = a.rotateRight(2) xor a.rotateRight(13) xor a.rotateRight(22)
-            val maj = (a and b) xor (a and c) xor (b and c)
-            val t2 = s0 + maj
-            hh = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2
-        }
-        h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh
+        compress(h, w, m, base)
     }
-    return ByteArray(32) { (h[it / 4] ushr (24 - 8 * (it % 4))).toByte() }
+    return digestOf(h)
+}
+
+private fun initialHash() = intArrayOf(
+    0x6a09e667u.toInt(), 0xbb67ae85u.toInt(), 0x3c6ef372u.toInt(), 0xa54ff53au.toInt(),
+    0x510e527fu.toInt(), 0x9b05688cu.toInt(), 0x1f83d9abu.toInt(), 0x5be0cd19u.toInt(),
+)
+
+private fun digestOf(h: IntArray) = ByteArray(32) { (h[it / 4] ushr (24 - 8 * (it % 4))).toByte() }
+
+/** Hashes the 64-byte block of [m] at [base] into [h]; [w] is scratch space. */
+private fun compress(h: IntArray, w: IntArray, m: ByteArray, base: Int) {
+    for (i in 0 until 16) {
+        val o = base + i * 4
+        w[i] = ((m[o].toInt() and 0xFF) shl 24) or ((m[o + 1].toInt() and 0xFF) shl 16) or
+            ((m[o + 2].toInt() and 0xFF) shl 8) or (m[o + 3].toInt() and 0xFF)
+    }
+    for (i in 16 until 64) {
+        val s0 = w[i - 15].rotateRight(7) xor w[i - 15].rotateRight(18) xor (w[i - 15] ushr 3)
+        val s1 = w[i - 2].rotateRight(17) xor w[i - 2].rotateRight(19) xor (w[i - 2] ushr 10)
+        w[i] = w[i - 16] + s0 + w[i - 7] + s1
+    }
+    var a = h[0]; var b = h[1]; var c = h[2]; var d = h[3]
+    var e = h[4]; var f = h[5]; var g = h[6]; var hh = h[7]
+    for (i in 0 until 64) {
+        val s1 = e.rotateRight(6) xor e.rotateRight(11) xor e.rotateRight(25)
+        val ch = (e and f) xor (e.inv() and g)
+        val t1 = hh + s1 + ch + K[i] + w[i]
+        val s0 = a.rotateRight(2) xor a.rotateRight(13) xor a.rotateRight(22)
+        val maj = (a and b) xor (a and c) xor (b and c)
+        val t2 = s0 + maj
+        hh = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh
+}
+
+/** SHA-256 of a stream: [update] with each part in order, then [digest] once. */
+class Sha256 {
+    private val h = initialHash()
+    private val w = IntArray(64)
+    private val block = ByteArray(64)
+    private var filled = 0
+    private var total = 0L
+
+    fun update(data: ByteArray, from: Int = 0, to: Int = data.size) {
+        var at = from
+        total += to - from
+        if (filled > 0) {
+            val n = minOf(64 - filled, to - at)
+            data.copyInto(block, filled, at, at + n)
+            filled += n
+            at += n
+            if (filled < 64) return
+            compress(h, w, block, 0)
+            filled = 0
+        }
+        while (to - at >= 64) {
+            compress(h, w, data, at)
+            at += 64
+        }
+        data.copyInto(block, 0, at, to)
+        filled = to - at
+    }
+
+    fun digest(): ByteArray {
+        val bits = total * 8
+        val tail = ByteArray(if (filled + 9 <= 64) 64 else 128)
+        block.copyInto(tail, 0, 0, filled)
+        tail[filled] = 0x80.toByte()
+        for (i in 0 until 8) tail[tail.size - 1 - i] = (bits ushr (8 * i)).toByte()
+        for (b in 0 until tail.size / 64) compress(h, w, tail, b * 64)
+        return digestOf(h)
+    }
 }

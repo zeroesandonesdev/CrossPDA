@@ -35,6 +35,36 @@ class Log(
     /** The CRC of the entry with this ID, origin and version if the log files hold one, else null. */
     fun heldCrc(id: RecordId, origin: CopyId, version: Long): Long? = held[HeldKey(id, origin, version)]
 
+    /** What one "attachment of" entry with fields named: its note, at its version and origin. */
+    class Named(val note: RecordId, val version: Long, val origin: CopyId)
+
+    /**
+     * For each file item, the note of every "attachment of" link entry with
+     * fields still in the log files (live entries and labelled markers,
+     * superseded ones included), newest kept per note. The orphan sweep reads
+     * it (pim-projects D6): a plain marker names no note, so the note comes
+     * from an older entry.
+     */
+    private val attachmentNotes = HashMap<RecordId, HashMap<RecordId, Named>>()
+
+    /** The notes [file]'s "attachment of" entries in the log name. */
+    fun notesNamed(file: RecordId): Set<RecordId> = attachmentNotes[file]?.keys.orEmpty().toSet()
+
+    /** The note named by [file]'s newest "attachment of" entry with fields, or null. */
+    fun lastNoteNamed(file: RecordId): RecordId? =
+        attachmentNotes[file]?.values?.reduceOrNull { a, b -> if (wins(b.version, b.origin, a.version, a.origin)) b else a }?.note
+
+    private fun noteAttachment(e: Entry) {
+        if (e.type != TYPE_LINK || e.fields.isEmpty()) return
+        val type = e.field(3)?.takeIf { it.size == 1 }?.u8(0) ?: return
+        if (type != LinkType.AttachmentOf.code) return
+        val from = e.field(1)?.takeIf { it.size == 16 }?.let { RecordId(it) } ?: return
+        val to = e.field(2)?.takeIf { it.size == 16 }?.let { RecordId(it) } ?: return
+        val notes = attachmentNotes.getOrPut(from) { HashMap() }
+        val old = notes[to]
+        if (old == null || wins(e.version, e.origin, old.version, old.origin)) notes[to] = Named(to, e.version, e.origin)
+    }
+
     var copyId: CopyId = CopyId.ZERO
         private set
     var generation: Long = 0
@@ -67,6 +97,7 @@ class Log(
     fun open(): OpenReport {
         index.clear()
         held.clear()
+        attachmentNotes.clear()
         copyId = CopyId.ZERO
         generation = 0
         liveSize = 0
@@ -192,6 +223,7 @@ class Log(
     private fun index(data: ByteArray, header: EntryHeader, at: Int, g: Long) {
         if (header.id.isZero) return
         held[HeldKey(header.id, header.origin, header.version)] = data.u32(at + header.size - 4)
+        if (header.type == TYPE_LINK) EntryCodec.decode(data.copyOfRange(at, at + header.size))?.let(::noteAttachment)
         val old = index[header.id]
         if (old != null) {
             if (!wins(header.version, header.origin, old.entry.version, old.entry.origin)) return
@@ -280,6 +312,7 @@ class Log(
             clock.observe(e.version)
             if (e.isRecord && !e.id.isZero) {
                 held[HeldKey(e.id, e.origin, e.version)] = bytes.u32(bytes.size - 4)
+                noteAttachment(e)
                 val old = index[e.id]
                 if (old == null || wins(e.version, e.origin, old.entry.version, old.entry.origin)) {
                     if (old != null) recordBytes -= old.bytes.size
@@ -349,7 +382,11 @@ class Log(
         for (id in drop) index.remove(id)?.let { recordBytes -= it.bytes.size }
         // Only the winning entries are left in the files.
         held.clear()
-        for (slot in index.values) held[HeldKey(slot.entry.id, slot.entry.origin, slot.entry.version)] = slot.bytes.u32(slot.bytes.size - 4)
+        attachmentNotes.clear()
+        for (slot in index.values) {
+            held[HeldKey(slot.entry.id, slot.entry.origin, slot.entry.version)] = slot.bytes.u32(slot.bytes.size - 4)
+            noteAttachment(slot.entry)
+        }
         generation = next
         liveSize = bytes.size.toLong()
         totalBytes = liveSize

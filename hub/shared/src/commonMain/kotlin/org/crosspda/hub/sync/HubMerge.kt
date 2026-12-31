@@ -6,6 +6,8 @@ import org.crosspda.hub.store.Entry
 import org.crosspda.hub.store.Field
 import org.crosspda.hub.store.FieldStamps
 import org.crosspda.hub.store.ItemTag
+import org.crosspda.hub.store.LinkType
+import org.crosspda.hub.store.Role
 import org.crosspda.hub.store.PimStore
 import org.crosspda.hub.store.RecordId
 import org.crosspda.hub.store.TAG_FIELD_STAMPS
@@ -26,7 +28,7 @@ val CONFLICTS_NOTEBOOK: RecordId = RecordId(sha256("CrossPDA Conflicts".encodeTo
 private const val ROLE_NOTE = 1
 private const val ROLE_TASK = 2
 private const val ROLE_EVENT = 4
-private val ROLE_RANGES = listOf(1 to (256..511), 2 to (512..767), 4 to (768..1023), 8 to (1024..1279))
+private val ROLE_RANGES = listOf(1 to (256..511), 2 to (512..767), 4 to (768..1023), 8 to (1024..1279), 16 to (1280..1535), 32 to (1536..1791))
 
 /**
  * The hub's merge on arrival (design D6-D8; docs/pim-sync-protocol.md,
@@ -95,7 +97,7 @@ class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
         } else if (h == null || e.winsOver(h)) {
             // No stamps, or nothing held: whole-record newest wins, as on the device.
             if (!write(e)) return
-            if (e.type == TYPE_LINK && !e.isDeleted) deletedEndpoint(e)?.let { sweep(e.id, it) }
+            if (e.type == TYPE_LINK && !e.isDeleted) deletedEndpoint(e)?.let { sweepLink(e, it) }
             if (!failed) afterWrite(e)
         }
         repair(e.id)
@@ -105,18 +107,41 @@ class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
      * Finishes the follow-up writes of an earlier merge of this record that a
      * cut or a failed write left undone (protocol, "Details settled"): a
      * deleted item's live links are swept, a live link to a deleted item is
-     * swept, and a live item brings back the markers labelled with it. Each
-     * step writes nothing once done, so it runs after every received entry,
-     * held ones included.
+     * swept, a live item brings back the markers labelled with it, and a
+     * live file whose note is deleted is swept. Each step writes nothing once
+     * done, so it runs after every received entry, held ones included.
      */
     private fun repair(id: RecordId) {
         if (failed || abort != null) return
         val c = current(id) ?: return
         when {
             c.type == TYPE_ITEM && c.isDeleted -> afterWrite(c)
-            c.type == TYPE_LINK && !c.isDeleted -> deletedEndpoint(c)?.let { sweep(c.id, it) }
-            c.type == TYPE_ITEM -> if (bring(id) > 0) restored++
+            c.type == TYPE_LINK && !c.isDeleted -> deletedEndpoint(c)?.let { sweepLink(c, it) }
+            c.type == TYPE_ITEM -> {
+                val n = bring(id)
+                if (n > 0) restored++ else if (n == 0 && isFile(c)) deletedNoteOf(id)?.let { sweepFile(id, it) }
+            }
         }
+    }
+
+    /**
+     * The end of a direction, after its last batch (pim-projects D6): a live
+     * file with no live "attachment of" link is swept. Its marker is labelled
+     * "swept for" the note its newest link named if that note is deleted,
+     * else "swept for" the file itself, so a late link brings it back
+     * ([sweepLink]). Waiting for the end means a file is never swept while
+     * its link is on the way. Returns false if a write failed.
+     */
+    fun endOfDirection(): Boolean {
+        if (failed || abort != null) return false
+        val files = store.log.slots.values.map { it.entry }.filter { it.type == TYPE_ITEM && isFile(it) }.map { it.id }.sorted()
+        for (file in files) {
+            if (countingLink(file) != null) continue
+            val named = store.log.lastNoteNamed(file)
+            sweepFile(file, if (named != null && isDeletedItem(named)) named else file)
+            if (failed) return false
+        }
+        return true
     }
 
     /** Brings back what [item]'s deletion took (design D8); -1 and [failed] if a write failed. */
@@ -148,6 +173,75 @@ class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
         if (!store.deleteRecord(TYPE_LINK, linkId, TAG_SWEPT_FOR to item)) failed = true
     }
 
+    /**
+     * Sweeps a live link whose end [deleted] is a deleted item. An
+     * "attachment of" link whose note is deleted takes its live file with it
+     * when the note takes the file ([takesFile]). One whose file was swept
+     * "for" itself (no link had arrived by the end of a direction) brings the
+     * file back while the note lives: the link was only late.
+     */
+    private fun sweepLink(link: Entry, deleted: RecordId) {
+        val ends = linkEnds(link)
+        val from = ends.getOrNull(0)
+        val note = ends.getOrNull(1)
+        val attachment = link.field(3)?.firstOrNull()?.toInt() == LinkType.AttachmentOf.code
+        if (attachment && from != null && note != null) {
+            val file = current(from)
+            if (deleted == note && file != null && isFile(file) && takesFile(note, from)) return sweepFile(from, note)
+            if (deleted == from && file != null && file.isDeleted && sweptFor(file) == from && !isDeletedItem(note) && current(note) != null) {
+                val n = bring(from)
+                if (n > 0) restored++
+                return
+            }
+        }
+        sweep(link.id, deleted)
+    }
+
+    private fun linkType(l: Entry): Int? = l.field(3)?.firstOrNull()?.toInt()
+
+    /** The item a marker's "swept for" label names, or null. */
+    private fun sweptFor(e: Entry): RecordId? = e.field(TAG_SWEPT_FOR)?.takeIf { it.size == 16 }?.let { RecordId(it) }
+
+    /** The file's counting "attachment of" link (the lowest live ID) to a live note, or null. */
+    private fun countingLink(file: RecordId): Entry? = liveLinksTouching(file)
+        .filter { linkType(it) == LinkType.AttachmentOf.code && linkEnds(it).firstOrNull() == file }
+        .minByOrNull { it.id }
+
+    /**
+     * Whether deleting [note] takes [file], as the device's deleteItem decides
+     * (its counting link only): the file's lowest live "attachment of" link
+     * names [note], or the file has no live one and [note] is a note its
+     * links named.
+     */
+    private fun takesFile(note: RecordId, file: RecordId): Boolean {
+        val counting = countingLink(file)
+        return if (counting != null) linkEnds(counting).getOrNull(1) == note else note in store.log.notesNamed(file)
+    }
+
+    private fun isFile(e: Entry): Boolean =
+        !e.isDeleted && (e.field(ItemTag.ROLES)?.firstOrNull()?.toInt()?.and(Role.FILE) ?: 0) != 0
+
+    private fun isDeletedItem(id: RecordId): Boolean = current(id)?.let { it.isDeleted && it.type == TYPE_ITEM } == true
+
+    /** A deleted note that takes [file] ([takesFile]), or null. */
+    private fun deletedNoteOf(file: RecordId): RecordId? = store.log.notesNamed(file).sorted().firstOrNull { isDeletedItem(it) && takesFile(it, file) }
+
+    private fun liveLinksTouching(item: RecordId): List<Entry> = store.log.slots.values.map { it.entry }
+        .filter { it.type == TYPE_LINK && !it.isDeleted && item in linkEnds(it) }.sortedBy { it.id }
+
+    /**
+     * Sweeps a file: each live link of it is labelled with the deleted item it
+     * joined ([label] for a link to it, else the file), then the file is
+     * labelled with [label]: the deleted note, or the file itself.
+     */
+    private fun sweepFile(file: RecordId, label: RecordId) {
+        for (l in liveLinksTouching(file)) {
+            sweep(l.id, if (label in linkEnds(l)) label else file)
+            if (failed) return
+        }
+        if (!store.deleteRecord(TYPE_ITEM, file, TAG_SWEPT_FOR to label)) failed = true
+    }
+
     private fun linkEnds(link: Entry): List<RecordId> =
         listOf(1, 2).mapNotNull { t -> link.fields.firstOrNull { it.tag == t }?.value?.takeIf { it.size == 16 }?.let { RecordId(it) } }
 
@@ -155,9 +249,15 @@ class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
         current(end)?.let { it.isDeleted && it.type == TYPE_ITEM } == true
     }
 
-    /** A deleted item takes the hub's remaining live links with it. */
+    /** A deleted item takes the hub's remaining live links with it, and a deleted note its live files first. */
     private fun afterWrite(e: Entry?) {
         if (e == null || e.type != TYPE_ITEM || !e.isDeleted) return
+        val files = store.log.slots.values.map { it.entry }.filter { it.type == TYPE_ITEM && isFile(it) && takesFile(e.id, it.id) }
+            .map { it.id }.sorted()
+        for (file in files) {
+            sweepFile(file, e.id)
+            if (failed) return
+        }
         val touching = store.log.slots.values.map { it.entry }
             .filter { it.type == TYPE_LINK && !it.isDeleted && e.id in linkEnds(it) }
             .map { it.id }.sorted()
@@ -182,11 +282,12 @@ class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
     }
 
     private fun reissue(rec: Entry) {
-        val plain = rec.fields.filter { it.tag != TAG_FIELD_STAMPS }
+        val plain = rec.fields.filter { it.tag != TAG_FIELD_STAMPS && !(rec.type == TYPE_ITEM && it.tag in ItemTag.RETIRED) }
         writeNew(rec.type, 0, rec.id) { version, origin ->
             if (rec.type == TYPE_ITEM || rec.type == TYPE_SETTINGS) {
                 val s = FieldStamps.of(rec)
-                withStamps(plain, FieldStamps(version, s.base, s.listed, s.body, true), origin, rec.type)
+                val listed = if (rec.type == TYPE_ITEM) s.listed.filterKeys { it !in ItemTag.RETIRED } else s.listed
+                withStamps(plain, FieldStamps(version, s.base, listed, s.body, true), origin, rec.type)
             } else {
                 plain
             }
@@ -246,7 +347,11 @@ class HubMerge(private val store: PimStore, private val localDate: () -> Int) {
         val se = FieldStamps.of(e)
         val tags = (tagsOf(h) + tagsOf(e) + sh.listed.keys + se.listed.keys).toMutableSet()
         tags -= TAG_FIELD_STAMPS
-        if (item) tags -= ItemTag.BODY
+        if (item) {
+            tags -= ItemTag.BODY
+            // Retired project tags are dropped with their stamps (pim-projects D18).
+            tags -= ItemTag.RETIRED
+        }
         val result = HashMap<Int, List<ByteArray>>()
         val stamps = HashMap<Int, Long>()
         for (t in tags.sorted()) {

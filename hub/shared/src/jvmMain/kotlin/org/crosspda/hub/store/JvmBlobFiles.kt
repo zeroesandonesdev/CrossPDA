@@ -1,0 +1,105 @@
+package org.crosspda.hub.store
+
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+import java.nio.file.StandardCopyOption
+
+/** The desktop's [BlobFiles]: a finished file is forced to the disk. */
+class JvmBlobFiles : BlobFiles {
+    override fun makeDirs(dir: String): Boolean = File(dir).let { it.isDirectory || it.mkdirs() }
+
+    override fun list(dir: String): List<String>? = File(dir).listFiles()?.filter { it.isFile }?.map { it.name }
+
+    override fun exists(path: String) = File(path).isFile
+
+    override fun size(path: String): Long? = File(path).takeIf { it.isFile }?.length()
+
+    override fun openRead(path: String): ByteSource? {
+        val input = try {
+            FileInputStream(path)
+        } catch (_: IOException) {
+            return null
+        }
+        return object : ByteSource {
+            override fun read(buffer: ByteArray, from: Int, count: Int): Int = try {
+                input.read(buffer, from, count).let { if (it < 0) ByteSource.END else it }
+            } catch (_: IOException) {
+                ByteSource.FAILED
+            }
+
+            override fun close() {
+                try {
+                    input.close()
+                } catch (_: IOException) {
+                }
+            }
+        }
+    }
+
+    override fun create(path: String): ByteSink? {
+        val target = File(path)
+        val out = try {
+            FileOutputStream(target)
+        } catch (_: IOException) {
+            return null
+        }
+        return object : ByteSink {
+            override fun write(buffer: ByteArray, from: Int, count: Int): Boolean = try {
+                out.write(buffer, from, count)
+                true
+            } catch (_: IOException) {
+                false
+            }
+
+            override fun finish(): Boolean = try {
+                out.flush()
+                out.fd.sync()
+                out.close()
+                true
+            } catch (_: IOException) {
+                abandon()
+                false
+            }
+
+            override fun abandon() {
+                try {
+                    out.close()
+                } catch (_: IOException) {
+                }
+                target.delete()
+            }
+        }
+    }
+
+    override fun move(from: String, to: String): Boolean = try {
+        val target = File(to).toPath()
+        Files.move(File(from).toPath(), target, StandardCopyOption.REPLACE_EXISTING)
+        syncDir(target.parent)
+        true
+    } catch (_: IOException) {
+        false
+    }
+
+    /**
+     * Forces the folder's entries (the rename) to the disk where the JVM can:
+     * on Linux opening a folder works; on Windows it throws, and a power cut
+     * just after a move can leave the file under its old name (a `.part`
+     * copy, then removed at start, so an attachment added just before the
+     * cut may need adding again).
+     */
+    private fun syncDir(dir: java.nio.file.Path?) {
+        if (dir == null) return
+        try {
+            FileChannel.open(dir, StandardOpenOption.READ).use { it.force(true) }
+        } catch (_: IOException) {
+        } catch (_: UnsupportedOperationException) {
+        }
+    }
+
+    override fun remove(path: String): Boolean = File(path).delete()
+}

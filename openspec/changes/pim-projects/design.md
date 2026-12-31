@@ -275,7 +275,10 @@ with the name. The hub shows them as links that open the file.
   note), so the hub can bring them back if the note is kept elsewhere
   (hub-sync D8).
 - Old firmware doesn't know this rule. The hub's orphan sweep deletes a file
-  item whose note is deleted. As for any swept link, the file's type 6 link
+  item whose note is deleted, as the device's `deleteItem` decides: only
+  when the deleted note is the one the file's counting link (the lowest live
+  link ID) names, or the file has no live type 6 link at all. A file whose
+  other, non-counting note is deleted stays. As for any swept link, the file's type 6 link
   is labelled "swept for" the note (the deleted item it joined), and the
   file's marker is labelled "swept for" the note too, so bringing the note
   back brings the file and its link back.
@@ -283,8 +286,15 @@ with the name. The hub shows them as links that open the file.
   lives, or it never had one) is also an orphan. The hub sweeps it when a
   direction of a sync session ends, after its last batch, so a file is never
   swept while its link is still on the way. Its marker is labelled "swept
-  for" the note its newest type 6 link named, or is plain if it never had
-  one. The device never sweeps in v1.
+  for" the note its newest type 6 link named when that note is deleted;
+  otherwise (the note still lives, or there was never a link) it is labelled
+  "swept for" the file itself, so a later arrival of the note never brings
+  it back (review 2026-12-31). **A late link brings it back:** if a type 6
+  link arrives whose file was swept "for" itself and whose note lives, the
+  hub brings the file back instead of sweeping the link (a relay cut between
+  the file and its link, for example). The hub makes a file item and its
+  link in one append (`createAttachedFile`), so it never leaves a file
+  without its link itself. The device never sweeps in v1.
 
 ### D7. What syncs in v1, and what the device does with attachments
 
@@ -347,10 +357,17 @@ new PC without its `files\` folder.
   picks a file on disk, and if its SHA-256 matches, it is copied in and
   works from then on. It also offers **Remove**.
 - **Deleting:** when a file item is deleted for good, its bytes move to
-  `files\deleted\`. They are removed when the item's deletion marker is
-  removed (the existing marker rule, hub-sync D8), so a kept note can bring
-  its file back. At start, the hub deletes byte files whose ID has no live
-  record.
+  `files\deleted\`, and stay there while the item's deletion marker does, so
+  a kept note can bring its file back. At start, after a clean open of a
+  writable store only (no damaged regions, torn tail, damaged copies,
+  damaged fields or unfinished restore), the hub tidies the folders: partial
+  copies and `open\` are emptied; a live item's bytes stay or come back from
+  `deleted\`; a deleted item's bytes move to `deleted\`; bytes of a live
+  item with another hash are removed. **Bytes with no readable record are
+  never deleted:** they move to `files\stray\` (review 2026-12-31), because
+  a damaged log may have lost the record. That includes bytes in
+  `deleted\` whose marker has gone (removed at compaction). `stray\` is
+  plain files the user can open or delete.
 - **Backups** stay log-only (owner). The `files\` folder is plain files that
   the PC's own backup covers. A restored file item whose bytes are gone shows
   as "not on this computer".
@@ -727,7 +744,7 @@ summary block of D11):
   font (a tap renames), then the Start date and Target date lines (a tap
   opens the date choice, as before), then the description (at most three
   lines, then "..."; a tap opens the editor). A date that is not set shows
-  "None", as other optional lines do.
+  "No date", the date choice's own wording.
 - **Sections**, in the D9 order: Tasks, Events, Notes, Contacts. Each heading
   shows the type's icon, the name and the count, such as "Tasks (6)".
   Headings are not tap targets (there are no tabs to open).
@@ -744,8 +761,9 @@ summary block of D11):
 - **Tasks section**: the open tasks of the 4.3 Tasks tab, by the same D17
   member rule (members, and tasks whose parent is a member, each with its
   subtasks nested under it, two levels), with tick boxes that tick in place.
-  The heading count is the open member tasks (the D9 group count), as the
-  Overview counted; open subtasks shown under a member are not counted.
+  The heading counts the task rows shown (open subtasks under a member
+  included), so it never contradicts the rows: an open subtask of a done
+  member would otherwise sit under "Tasks (0)".
 - **Empty sections are left out.** A project with no items shows the header,
   then "Nothing in this project yet" and a hint naming Link.
 - **Paging**: the list pages with Left and Right and shows "1/3" beside the
@@ -778,15 +796,15 @@ finished at, and the parts of D10 and D11 that use them):
   A project stays in the Projects list until it is deleted, and its target
   marker shows while the project exists and is not in the Trash (private
   projects follow the PIN rule).
-- **Projects list**: each row is the name, then the target date or "No
-  target". **Show... is removed** from the Projects list, because its only
+- **Projects list**: each row is the name, then "Target: 30 Sep 2025" or "No
+  target" (the word keeps it from being read as the start date). **Show... is removed** from the Projects list, because its only
   choices were status choices; the action bar is Back, New, Search. The
   previous/next project order uses the whole list.
 - **Sort** (list, previous/next, item Details > Projects, the Tasks list's
   Project choices, global search): target date (none last), then title
   ignoring case, then exact title, then ID. This is the 4.1 sort without
   the status filter, so no new code.
-- **Global search** shows a project with its target date (or "No target").
+- **Global search** shows a project with "Target: 30 Sep 2025" (or "No target").
 - **Item Details > Projects** lists every project, the item's own first,
   then the others; there is no Done group to add back.
 - **The summary** (`ItemSummary`) no longer marks projects with `kDone` or

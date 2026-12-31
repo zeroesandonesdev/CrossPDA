@@ -14,7 +14,11 @@ data class Notebook(
 data class Tag(val id: RecordId, val name: String = "", val unknown: List<Field> = emptyList())
 
 enum class LinkType(val code: Int) {
-    Attached(1), SubtaskOf(2), OccurrenceOf(3), HasTag(4);
+    Attached(1), SubtaskOf(2), OccurrenceOf(3), HasTag(4),
+    /** From a member (task, event, note or contact) to its project (pim-projects D3). */
+    InProject(5),
+    /** From a file item to its note (D6). */
+    AttachmentOf(6);
 
     companion object {
         fun of(code: Int) = entries.firstOrNull { it.code == code }

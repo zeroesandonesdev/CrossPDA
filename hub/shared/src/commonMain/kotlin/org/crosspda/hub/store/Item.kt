@@ -7,7 +7,22 @@ object Role {
     const val TASK = 2
     const val EVENT = 4
     const val CONTACT = 8
+    /** A project (pim-projects design D1). */
+    const val PROJECT = 16
+    /** An attachment of a note (design D6). */
+    const val FILE = 32
 }
+
+/** Roles that take an item out of every notebook (pim-projects D4, D6). */
+const val NO_NOTEBOOK_ROLES = Role.PROJECT or Role.FILE
+
+/**
+ * Whether an item with [roles] is in a notebook: not if it has the project
+ * or file role (pim-projects D4, D6), whatever its tag 6 holds. The one
+ * place the rule lives; tasks-without-notebooks D1 widens it to take tasks
+ * out too, with its fixtures and the hub's Tasks screen.
+ */
+fun inNotebook(roles: Int): Boolean = roles and NO_NOTEBOOK_ROLES == 0
 
 object ItemTag {
     const val TITLE = 1
@@ -53,11 +68,25 @@ object ItemTag {
     const val BIRTHDAY = 1035
     const val ANNIVERSARY = 1036
     const val CUSTOM1 = 1037
+    const val PROJECT_START = 1282
+    const val PROJECT_TARGET = 1283
+    const val FILE_NAME = 1536
+    const val FILE_SIZE = 1537
+    const val FILE_HASH = 1538
+    const val FILE_MEDIA_TYPE = 1539
+    const val FILE_ADDED_ON = 1540
+
+    /**
+     * Retired project tags (status, priority, finished at; pim-projects D18):
+     * never written, and dropped with their stamps when read.
+     */
+    val RETIRED: Set<Int> = setOf(1280, 1281, 1284)
 }
 
 /** Each role's tag range: removing a role removes the whole range, known or not. */
 val ROLE_RANGES: List<Triple<Int, Int, Int>> = listOf(
     Triple(Role.NOTE, 256, 511), Triple(Role.TASK, 512, 767), Triple(Role.EVENT, 768, 1023), Triple(Role.CONTACT, 1024, 1279),
+    Triple(Role.PROJECT, 1280, 1535), Triple(Role.FILE, 1536, 1791),
 )
 
 data class LabelledText(val label: Int, val text: String)
@@ -108,7 +137,14 @@ data class Item(
     var birthday: Int? = null,
     var anniversary: Int? = null,
     var custom: MutableList<String> = mutableListOf("", "", "", ""),
-    /** Fields this version doesn't know, written back unchanged. */
+    /** A project's start and target dates (YYYYMMDD); the target is not before the start. */
+    var projectStart: Int? = null,
+    var projectTarget: Int? = null,
+    /**
+     * Fields this version doesn't know, written back unchanged. A file item's
+     * fields (1536-1540) are kept here too, as the device keeps them: they are
+     * written once and never changed ([fileInfo], [fileFields]).
+     */
     var unknown: MutableList<Field> = mutableListOf(),
 ) {
     fun has(role: Int) = roles and role != 0
@@ -119,7 +155,49 @@ data class Item(
     )
 }
 
-enum class ItemError { None, BadPriority, BadDate, EventWithoutStart, EndBeforeStart, RepeatWithoutStart, BadRepeatRule, TooLarge }
+enum class ItemError {
+    None, BadPriority, BadDate, EventWithoutStart, EndBeforeStart, RepeatWithoutStart, BadRepeatRule, TooLarge,
+    /** A project's target date before its start date. */
+    TargetBeforeStart,
+    /** A file item's fields (1536-1540) or its file role changed (pim-projects D6). */
+    FileChanged,
+}
+
+/** A file item's fields (docs/pim-record-format.md, "File role"). */
+data class FileInfo(val name: String, val size: Long, val sha256: ByteArray, val mediaType: String, val addedOn: String) {
+    override fun equals(other: Any?) = other is FileInfo && name == other.name && size == other.size &&
+        sha256.contentEquals(other.sha256) && mediaType == other.mediaType && addedOn == other.addedOn
+    override fun hashCode() = name.hashCode() * 31 + sha256.contentHashCode()
+}
+
+/** The item's file fields, or null if it isn't a file or they can't be read (a missing name, size or hash). */
+fun fileInfo(item: Item): FileInfo? {
+    if (!item.has(Role.FILE)) return null
+    fun last(tag: Int) = item.unknown.lastOrNull { it.tag == tag }?.value
+    val name = last(ItemTag.FILE_NAME)?.decodeToString() ?: return null
+    val size = last(ItemTag.FILE_SIZE)?.takeIf { it.size == 8 }?.uintLe(0, 8) ?: return null
+    val hash = last(ItemTag.FILE_HASH)?.takeIf { it.size == 32 } ?: return null
+    return FileInfo(name, size, hash.copyOf(), last(ItemTag.FILE_MEDIA_TYPE)?.decodeToString() ?: "", last(ItemTag.FILE_ADDED_ON)?.decodeToString() ?: "")
+}
+
+/** The raw fields for [info], to put in a new file item's [Item.unknown]; an empty media type is left out. */
+fun fileFields(info: FileInfo): List<Field> = buildList {
+    add(Field(ItemTag.FILE_NAME, info.name.encodeToByteArray()))
+    add(Field(ItemTag.FILE_SIZE, uintBytes(info.size, 8)))
+    add(Field(ItemTag.FILE_HASH, info.sha256.copyOf()))
+    if (info.mediaType.isNotEmpty()) add(Field(ItemTag.FILE_MEDIA_TYPE, info.mediaType.encodeToByteArray()))
+    add(Field(ItemTag.FILE_ADDED_ON, info.addedOn.encodeToByteArray()))
+}
+
+private fun isFileField(f: Field) = f.tag in ItemTag.FILE_NAME..ItemTag.FILE_ADDED_ON
+
+/** Both have the file role or neither, with the same file fields in the same order (device `sameFileFields`). */
+internal fun sameFileFields(a: Item, b: Item): Boolean {
+    if (a.has(Role.FILE) != b.has(Role.FILE)) return false
+    val x = a.unknown.filter(::isFileField)
+    val y = b.unknown.filter(::isFileField)
+    return x.size == y.size && x.indices.all { x[it].tag == y[it].tag && x[it].value.contentEquals(y[it].value) }
+}
 
 private fun clearRoleFields(item: Item, role: Int) {
     when (role) {
@@ -138,6 +216,10 @@ private fun clearRoleFields(item: Item, role: Int) {
             item.region = ""; item.postcode = ""; item.country = ""; item.birthday = null; item.anniversary = null
             item.custom = mutableListOf("", "", "", "")
         }
+        Role.PROJECT -> {
+            item.projectStart = null; item.projectTarget = null
+        }
+        // A file's fields are raw ones, cleared with the range below.
     }
     val range = ROLE_RANGES.first { it.first == role }
     item.unknown.removeAll { it.tag in range.second..range.third }
@@ -165,6 +247,8 @@ fun normaliseItem(item: Item) {
         item.repeatRule = ""
         item.excludedDates = mutableListOf()
     }
+    // Written as all-zero when not in a notebook.
+    if (!inNotebook(item.roles)) item.notebook = RecordId.ZERO
 }
 
 fun setDone(item: Item, done: Boolean, now: Long) {
@@ -214,6 +298,12 @@ fun validateItem(item: Item): ItemError {
     if (item.has(Role.CONTACT)) {
         if (item.birthday?.let { !isValidDate(it, true) } == true) return ItemError.BadDate
         if (item.anniversary?.let { !isValidDate(it, true) } == true) return ItemError.BadDate
+    }
+    if (item.has(Role.PROJECT)) {
+        if (item.projectStart?.let { !isValidDate(it) } == true || item.projectTarget?.let { !isValidDate(it) } == true) return ItemError.BadDate
+        val start = item.projectStart
+        val target = item.projectTarget
+        if (start != null && target != null && target < start) return ItemError.TargetBeforeStart
     }
     return ItemError.None
 }
@@ -282,6 +372,10 @@ fun encodeItemFields(item: Item): List<Field> {
             item.anniversary?.let { w.uint(ANNIVERSARY, it.toLong(), 4) }
             for (i in 0 until 4) w.text(CUSTOM1 + i, item.custom[i])
         }
+        if (item.has(Role.PROJECT)) {
+            item.projectStart?.let { w.uint(PROJECT_START, it.toLong(), 4) }
+            item.projectTarget?.let { w.uint(PROJECT_TARGET, it.toLong(), 4) }
+        }
     }
     for (f in item.unknown) w.bytes(f.tag, f.value)
     return w.fields.sortedBy { it.tag } // stable
@@ -342,6 +436,10 @@ fun decodeItem(entry: Entry): Pair<Item, Int> {
                 BIRTHDAY -> fixed(4)?.let { out.birthday = it.toInt() }
                 ANNIVERSARY -> fixed(4)?.let { out.anniversary = it.toInt() }
                 in CUSTOM1 until CUSTOM1 + 4 -> out.custom[f.tag - CUSTOM1] = text()
+                PROJECT_START -> fixed(4)?.let { out.projectStart = it.toInt() }
+                PROJECT_TARGET -> fixed(4)?.let { out.projectTarget = it.toInt() }
+                // Retired project tags: dropped (D18), so a save never writes them again.
+                in RETIRED -> {}
                 // The store manages stamps; markers' labels never reach an item.
                 TAG_FIELD_STAMPS -> {}
                 else -> out.unknown.add(f)

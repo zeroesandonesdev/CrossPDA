@@ -38,8 +38,24 @@ Moving a note to the trash SHALL keep its attachments and restoring it SHALL bri
 - **WHEN** the note is deleted for good on the device and the device syncs
 - **THEN** the attachment's record is deleted on the hub too
 
+### Requirement: The hub's file sweep follows the counting link
+The hub's orphan sweep SHALL delete a file for a deleted note only when that note is the one the file's counting "attachment of" link names (the lowest live link ID), or the file has no live link. At the end of a direction it SHALL sweep a file with no live link, labelled with its deleted note, or with the file itself when no deleted note is named.
+
+#### Scenario: The other note is deleted
+- **GIVEN** a file has two "attachment of" links, and the counting one names note "Tile sizes"
+- **WHEN** the other note is deleted
+- **THEN** the file stays, attached to "Tile sizes"
+
+### Requirement: A late link brings a swept file back
+A link that arrives for a file the hub swept with its own label SHALL bring the file back while its note lives.
+
+#### Scenario: A late link
+- **GIVEN** a file reached the hub without its link, and the hub swept it at the end of the session
+- **WHEN** its link to the live note "Tile sizes" arrives in a later session
+- **THEN** the file is back, attached to "Tile sizes"
+
 ### Requirement: The hub keeps the bytes, with no size limit
-The hub SHALL keep each attachment's bytes in its store folder's `files/` folder, named by the item ID, the first 8 hex characters of the hash, and the lower-case extension. It SHALL accept files of any size, showing progress while it copies and hashes them. Opening an attachment SHALL open a copy under the original file name with the computer's own program.
+The hub SHALL keep each attachment's bytes in its store folder's `files/` folder, named by the item ID, the first 8 hex characters of the hash, and the lower-case extension. It SHALL never delete bytes for which its store has no readable record: such bytes SHALL be moved to `files/stray/`. It SHALL accept files of any size, showing progress while it copies and hashes them. Opening an attachment SHALL open a copy under the original file name with the computer's own program.
 
 #### Scenario: A large file
 - **WHEN** a 2 GB video is attached to a note in the hub

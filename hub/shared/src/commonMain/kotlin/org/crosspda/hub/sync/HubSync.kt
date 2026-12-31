@@ -385,6 +385,8 @@ class HubSession internal constructor(private val sync: HubSync, private val tls
     }
 
     private fun deviceEnd(m: Msg.End): List<Msg> {
+        // The device's direction is over: files left with no note are swept, and their markers go back in step 5.
+        if (!merge.endOfDirection()) return abort(ABORT_CANT_STORE, "could not save")
         val v = peers.vector.also { it.raiseAll(m.vector.without(store.copyId)) }
         if (tooManyOrigins(v)) return abort(ABORT_CANT_STORE, "too many copies")
         if (!peers.raiseVector(m.vector)) return abort(ABORT_CANT_STORE, "sync file")

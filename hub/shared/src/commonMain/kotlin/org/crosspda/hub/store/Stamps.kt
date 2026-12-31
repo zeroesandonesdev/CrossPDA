@@ -107,6 +107,8 @@ data class FieldStamps(
             val listed = HashMap<Int, Long>()
             var body = old.body
             for (tag in (before.keys + after.keys + old.listed.keys)) {
+                // Retired item tags leave with their stamps (pim-projects D18).
+                if (item && tag in ItemTag.RETIRED) continue
                 val changed = !sameValues(before[tag], after[tag])
                 if (item && tag == ItemTag.BODY) {
                     if (changed) {

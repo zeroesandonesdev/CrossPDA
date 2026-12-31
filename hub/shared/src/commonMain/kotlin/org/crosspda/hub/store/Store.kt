@@ -167,13 +167,13 @@ class PimStore(
         return writeRecord(TYPE_ITEM, item.id, fields) != null
     }
 
-    /** Sets the ID, times and (if unset) the default notebook. A failed create clears the ID. */
+    /** Sets the ID, times and (if unset, for an item in a notebook) the default notebook. A failed create clears the ID. */
     fun createItem(item: Item): Boolean {
         item.id = RecordId.random(random)
         item.created = now()
         item.changed = item.created
         item.trashedAt = null
-        if (item.notebook.isZero) item.notebook = defaultNotebook()
+        if (item.notebook.isZero && inNotebook(item.roles)) item.notebook = defaultNotebook()
         if (item.has(Role.NOTE) && item.notePosition == 0L) item.notePosition = nextNotePosition(item.notebook)
         if (writeItem(item, true)) return true
         item.id = RecordId.ZERO
@@ -203,7 +203,7 @@ class PimStore(
             item.created = at
             item.changed = at
             item.trashedAt = null
-            if (item.notebook.isZero) item.notebook = defaultNotebook()
+            if (item.notebook.isZero && inNotebook(item.roles)) item.notebook = defaultNotebook()
             if (item.has(Role.NOTE) && item.notePosition == 0L) {
                 // Each new note after the one before it in the same notebook.
                 val next = positions[item.notebook]?.plus(NOTE_GAP) ?: nextNotePosition(item.notebook)
@@ -233,12 +233,20 @@ class PimStore(
         return true
     }
 
-    /** Keeps the created time and the trash state; sets the changed time. */
+    /**
+     * Keeps the created time and the trash state; sets the changed time.
+     * Refuses ([ItemError.FileChanged]) a change to a file item's fields or
+     * to the file role (pim-projects D6).
+     */
     fun saveItem(item: Item): Boolean {
         val current = items[item.id] ?: return false
         item.created = current.created
         item.changed = now()
         item.trashedAt = current.trashedAt
+        if ((current.has(Role.FILE) || item.has(Role.FILE)) && !sameFileFields(current, item)) {
+            lastError = ItemError.FileChanged
+            return false
+        }
         return writeItem(item, true)
     }
 
@@ -269,9 +277,17 @@ class PimStore(
     fun deleteItem(id: RecordId): Boolean = deleteItem(id, null)
 
     private fun deleteItem(id: RecordId, takenBy: RecordId?): Boolean {
-        if (items[id] == null || !writable) return false
-        val changed = linksTo[id].orEmpty().mapNotNull { links[it] }.filter { it.type == LinkType.OccurrenceOf.code }.map { it.from }
-        for (occurrence in changed) if (items[occurrence] != null && !deleteItem(occurrence, id)) return false
+        val item = items[id] ?: return false
+        if (!writable) return false
+        // A series takes its changed occurrences, and a note its files (pim-projects D6); a taken
+        // occurrence takes no occurrences, and a file takes nothing.
+        if (takenBy == null) {
+            val changed = linksTo[id].orEmpty().mapNotNull { links[it] }.filter { it.type == LinkType.OccurrenceOf.code }.map { it.from }
+            for (occurrence in changed) if (items[occurrence] != null && !deleteItem(occurrence, id)) return false
+        }
+        if (item.has(Role.NOTE) && !item.has(Role.FILE)) {
+            for (file in attachmentsOf(id, Hidden.Include, trashed = true)) if (items[file] != null && !deleteItem(file, id)) return false
+        }
         if (takenBy == null) {
             val link = occurrenceLinkOf(id)
             val series = link?.let { item(it.to) }
@@ -319,7 +335,9 @@ class PimStore(
         for (m in labelled) {
             // A brought-back occurrence may already have brought this one back.
             if (log.find(m.id)?.entry != m) continue
-            val kept = m.fields.filter { it.tag != TAG_DELETED_WITH && it.tag != TAG_SWEPT_FOR && it.tag != TAG_FIELD_STAMPS }
+            val kept = m.fields.filter {
+                it.tag != TAG_DELETED_WITH && it.tag != TAG_SWEPT_FOR && it.tag != TAG_FIELD_STAMPS && !(m.type == TYPE_ITEM && it.tag in ItemTag.RETIRED)
+            }
             val e = log.append { version, origin ->
                 val f = if (stamped(m.type)) withStamps(kept, FieldStamps.fresh(version, origin), origin, m.type) else kept
                 Entry(m.type, 0, m.id, origin, version, f)
@@ -351,6 +369,9 @@ class PimStore(
 
     private fun listed(item: Item, hidden: Hidden) = item.trashedAt == null && (hidden == Hidden.Include || !hiddenPrivate(item))
 
+    /** Not trashed and, unless [hidden] is [Hidden.Include], not a hidden private item. */
+    fun isListed(id: RecordId, hidden: Hidden = Hidden.Skip): Boolean = items[id]?.let { listed(it, hidden) } == true
+
     // --- Queries ---
 
     fun forEachItem(hidden: Hidden = Hidden.Skip, visit: (Item) -> Unit) {
@@ -365,7 +386,12 @@ class PimStore(
     fun trash(hidden: Hidden = Hidden.Skip): List<RecordId> =
         items.values.filter { it.trashedAt != null && (hidden == Hidden.Include || !hiddenPrivate(it)) }.map { it.id }.sorted()
 
-    fun notebookOf(item: Item): RecordId = if (notebooks.containsKey(item.notebook)) item.notebook else defaultNotebook()
+    /** The notebook the item is shown in; zero for an item in no notebook ([inNotebook]), whatever its tag 6 holds. */
+    fun notebookOf(item: Item): RecordId = when {
+        !inNotebook(item.roles) -> RecordId.ZERO
+        notebooks.containsKey(item.notebook) -> item.notebook
+        else -> defaultNotebook()
+    }
 
     private fun nextNotePosition(notebook: RecordId): Long =
         (items.values.filter { it.has(Role.NOTE) && notebookOf(it) == notebook }.maxOfOrNull { it.notePosition } ?: 0L)
@@ -401,7 +427,8 @@ class PimStore(
             val queue = ArrayDeque(listOf(id))
             while (queue.isNotEmpty()) for (c in childNotebooks(queue.removeFirst())) if (wanted.add(c)) queue += c
         }
-        return items.values.filter { listed(it, hidden) && it.roles and roleMask != 0 && notebookOf(it) in wanted }.map { it.id }.sorted()
+        return items.values.filter { listed(it, hidden) && it.roles and roleMask != 0 && inNotebook(it.roles) && notebookOf(it) in wanted }
+            .map { it.id }.sorted()
     }
 
     /**
@@ -486,12 +513,14 @@ class PimStore(
     /**
      * Inbox adoption on a pairing's first session (hub-sync design D13): every
      * item of [from] (trashed and private ones too) and every child notebook
-     * moves to [to], keeping their times, then [from] is deleted. The caller
-     * writes area 1. False if a write failed (what was moved stays moved).
+     * moves to [to], keeping their times, then [from] is deleted. Items in no
+     * notebook ([inNotebook]: projects and files) are left as they are.
+     * The caller writes area 1. False if a write failed (what was moved stays
+     * moved).
      */
     internal fun adoptNotebook(from: RecordId, to: RecordId): Boolean {
         if (from == to || notebooks[to] == null) return false
-        for (id in items.values.filter { it.notebook == from }.map { it.id }.sorted()) {
+        for (id in items.values.filter { it.notebook == from && inNotebook(it.roles) }.map { it.id }.sorted()) {
             val item = item(id) ?: continue
             item.notebook = to
             if (!writeItem(item, false)) return false
@@ -652,6 +681,119 @@ class PimStore(
         val l = parentLink(child) ?: return false
         return deleteRecord(TYPE_LINK, l.id)
     }
+
+    // --- Projects and attachments (pim-projects D3, D6) ---
+
+    /** A task, event, note or contact, never a project or a file. */
+    private fun canBeMember(item: Item) = item.roles and MEMBER_ROLES != 0 && item.roles and NO_NOTEBOOK_ROLES == 0
+
+    /**
+     * Makes [member] belong to [project]. Refused unless [member] is a task,
+     * event, note or contact (not a project or a file), [project] has the
+     * project role, and neither is in the trash. True if it already belongs.
+     */
+    fun addToProject(member: RecordId, project: RecordId): Boolean {
+        val m = items[member] ?: return false
+        val p = items[project] ?: return false
+        if (member == project || !canBeMember(m) || !p.has(Role.PROJECT) || m.trashedAt != null || p.trashedAt != null) return false
+        if (linkBetween(member, project, LinkType.InProject) != null) return true
+        return writeLink(Link(RecordId.random(random), member, project, LinkType.InProject.code))
+    }
+
+    /** Deletes every "in project" link from [member] to [project] (synced copies may have made two); false if there was none. */
+    fun removeFromProject(member: RecordId, project: RecordId): Boolean {
+        val found = linksFrom[member].orEmpty().mapNotNull { links[it] }.filter { it.to == project && it.type == LinkType.InProject.code }
+        for (l in found.sortedBy { it.id }) if (!deleteRecord(TYPE_LINK, l.id)) return false
+        return found.isNotEmpty()
+    }
+
+    /** The file's "attachment of" link that counts (the lowest ID), or null. */
+    private fun attachmentLink(file: RecordId): Link? =
+        linksFrom[file].orEmpty().mapNotNull { links[it] }.filter { it.type == LinkType.AttachmentOf.code }.minByOrNull { it.id }
+
+    /**
+     * Attaches [file] to [note]. Refused unless [file] has the file role and
+     * no note role, [note] has the note role and neither is in the trash; a
+     * file has one note, so true only if it is already on this one.
+     */
+    fun attachFile(file: RecordId, note: RecordId): Boolean {
+        val f = items[file] ?: return false
+        val n = items[note] ?: return false
+        if (file == note || !f.has(Role.FILE) || f.has(Role.NOTE) || !n.has(Role.NOTE) || f.trashedAt != null || n.trashedAt != null) return false
+        attachmentLink(file)?.let { return it.to == note }
+        return writeLink(Link(RecordId.random(random), file, note, LinkType.AttachmentOf.code))
+    }
+
+    /** The projects [member] belongs to (shown ones, not in the trash), sorted by ID; two links for one pair count once. */
+    fun projectsOf(member: RecordId, hidden: Hidden = Hidden.Skip): List<RecordId> =
+        linksFrom[member].orEmpty().mapNotNull { links[it] }.filter { it.type == LinkType.InProject.code }.map { it.to }
+            .filter { p -> items[p]?.let { it.has(Role.PROJECT) && listed(it, hidden) } == true }.distinct().sorted()
+
+    /** The members of [project] (shown ones, not in the trash), sorted by ID; two links for one pair count once. */
+    fun membersOf(project: RecordId, hidden: Hidden = Hidden.Skip): List<RecordId> =
+        linksTo[project].orEmpty().mapNotNull { links[it] }.filter { it.type == LinkType.InProject.code }.map { it.from }
+            .filter { m -> items[m]?.let { canBeMember(it) && listed(it, hidden) } == true }.distinct().sorted()
+
+    /** The files attached to [note], sorted by ID: those whose counting link names it. Files are never trashed by themselves. */
+    fun attachmentsOf(note: RecordId, hidden: Hidden = Hidden.Skip): List<RecordId> = attachmentsOf(note, hidden, trashed = false)
+
+    private fun attachmentsOf(note: RecordId, hidden: Hidden, trashed: Boolean): List<RecordId> =
+        linksTo[note].orEmpty().mapNotNull { links[it] }.filter { it.type == LinkType.AttachmentOf.code && attachmentLink(it.from)?.id == it.id }
+            .map { it.from }
+            .filter { f -> items[f]?.let { it.has(Role.FILE) && (trashed || listed(it, hidden)) } == true }.distinct().sorted()
+
+    /**
+     * Creates file item [file] (file role, its fields in [Item.unknown]) and
+     * its "attachment of" link to [note] in one append, so a cut never leaves
+     * the file without its link for the sweep to take. The note must be a
+     * live note. A failed create clears the ID; [lastError] says why when
+     * the item was refused. The hub attaches files only through this.
+     */
+    fun createAttachedFile(file: Item, note: RecordId): Boolean {
+        lastError = ItemError.None
+        val n = items[note]
+        if (!writable || n == null || !n.has(Role.NOTE) || n.has(Role.FILE) || n.trashedAt != null || !file.has(Role.FILE) || file.has(Role.NOTE)) {
+            return false
+        }
+        if (fileInfo(file) == null) return false
+        file.id = RecordId.random(random)
+        file.created = now()
+        file.changed = file.created
+        file.trashedAt = null
+        normaliseItem(file)
+        val err = validateItem(file)
+        if (err != ItemError.None) {
+            lastError = err
+            file.id = RecordId.ZERO
+            return false
+        }
+        val fields = encodeItemFields(file)
+        if (EntryCodec.encodedSize(Entry(TYPE_ITEM, fields = fields)) + 1024 > ENTRY_MAX_SIZE) {
+            lastError = ItemError.TooLarge
+            file.id = RecordId.ZERO
+            return false
+        }
+        val fileId = file.id
+        val link = Link(RecordId.random(random), fileId, note, LinkType.AttachmentOf.code)
+        val written = log.appendMany(
+            listOf(
+                { version, origin ->
+                    val kept = keepRawText(null, fields, TYPE_ITEM)
+                    Entry(TYPE_ITEM, 0, fileId, origin, version, withStamps(kept, FieldStamps.forSave(null, kept, version, origin, TYPE_ITEM), origin, TYPE_ITEM))
+                },
+                { version, origin -> Entry(TYPE_LINK, 0, link.id, origin, version, encodeLink(link).fields) },
+            ),
+        )
+        if (written == null) {
+            file.id = RecordId.ZERO
+            return false
+        }
+        for (e in written) refresh(e.id)
+        return true
+    }
+
+    /** The note [file] is attached to (its counting link), or zero. */
+    fun noteOf(file: RecordId): RecordId = attachmentLink(file)?.to ?: RecordId.ZERO
 
     // --- Repeating tasks ---
 
@@ -886,6 +1028,7 @@ class PimStore(
     companion object {
         const val TRASH_KEEP_MS = 30L * 24 * 60 * 60 * 1000
         const val NOTE_GAP = 1024L
+        private const val MEMBER_ROLES = Role.NOTE or Role.TASK or Role.EVENT or Role.CONTACT
         const val POSITION_GAP = 1024L
         /** Sorts untimed occurrences after timed ones, as the device's kNoTime. */
         const val NO_TIME = 0xFFFF
