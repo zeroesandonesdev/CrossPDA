@@ -3,8 +3,9 @@
 ## Purpose
 
 Defines projects: items outside notebooks that collect tasks, events, notes
-and contacts under one view, with a status, a priority, dates and plain
-member counts, and a target date shown on the calendar.
+and contacts under one view, with dates and plain member counts, and a
+target date shown on the calendar. Projects have no status and no priority
+(owner, 2026-12-31).
 
 ## ADDED Requirements
 
@@ -34,11 +35,16 @@ A project SHALL be in no notebook: its notebook field SHALL be written as the al
 - **THEN** "Garden" is in no notebook and appears only in the Projects app
 
 ### Requirement: Project fields
-A project SHALL have a status (Not started, In progress or Done; Not started when not set), a priority (High, Medium or Low; Medium when not set), an optional start date and an optional target date not before the start date. Setting the status to Done SHALL record when; setting it back SHALL clear that time.
+A project SHALL have an optional start date and an optional target date not before the start date. A project SHALL have no status, no priority and no finished time, and SHALL never be Done: it stays a project until it is deleted. The retired project tags for status, priority and finished at (1280, 1281 and 1284) SHALL NOT be written by the device or the hub, and a reader that finds them SHALL ignore them and drop them, with their field stamps, when it stores the item.
 
 #### Scenario: A new project
-- **WHEN** a project is made without choosing a status or priority
-- **THEN** it is Not started with priority Medium
+- **WHEN** a project "Garden shed" is made
+- **THEN** it has a title and no dates, and no status or priority field is written
+
+#### Scenario: Old test data with a status
+- **GIVEN** a project record written by an earlier test build holds a status of Done and a priority of High
+- **WHEN** the device or the hub reads and stores it
+- **THEN** the project is shown as any other project, and the stored item no longer holds the status or the priority
 
 #### Scenario: Target before start is refused
 - **GIVEN** a project starts on 12 January 2027
@@ -79,20 +85,20 @@ Deleting a project for good SHALL remove its memberships and SHALL NOT delete or
 - **THEN** "Fit shower" is in the project again
 
 ### Requirement: Projects show counts, not progress
-A project SHALL show how many members each group holds, such as "Open tasks (4)". It SHALL NOT show a progress bar, a percentage or "done of total", and SHALL NOT store any count (owner, 2026-12-28).
+A project SHALL show how many members each group holds, such as "Tasks (4)" for its open member tasks. It SHALL NOT show a progress bar, a percentage or "done of total", and SHALL NOT store any count (owner, 2026-12-28).
 
 #### Scenario: Counts in headings
 - **GIVEN** a project holds 6 open tasks, 4 done tasks and 2 notes
-- **WHEN** its Overview is shown
-- **THEN** the headings read "Open tasks (6)" and "Notes (2)", and no progress bar is shown
+- **WHEN** the project is shown
+- **THEN** the section headings read "Tasks (6)" and "Notes (2)", and no progress bar is shown
 
 ### Requirement: A project shows its members in groups
-A project SHALL show its members in four groups in this order: open tasks (by due date, then priority), events (upcoming first, by next date), notes (newest change first) and contacts (by last name). An item with two roles SHALL appear in each matching group. Only explicit members SHALL be shown.
+A project SHALL show its members in four groups, shown as sections of one list in this order: open tasks (by due date, then task priority), events (upcoming first, by next date), notes (newest change first) and contacts (by last name). An item with two roles SHALL appear in each matching group. Only explicit members SHALL be shown and counted, except that the tasks section SHALL also list the open subtasks of a member task under it, without counting them.
 
 #### Scenario: A task that is also an event
 - **GIVEN** "Plumber visit" is a task and an event and belongs to the project
 - **WHEN** the project is shown
-- **THEN** "Plumber visit" is in both Open tasks and Events
+- **THEN** "Plumber visit" is in both the Tasks and the Events sections
 
 #### Scenario: A note attached to a member is not a member
 - **GIVEN** note "Pipe sizes" is attached to member task "Fit shower" but is not in the project
@@ -108,15 +114,15 @@ A private project SHALL be hidden until the PIN is entered, as other private ite
 - **THEN** "Budget" is not listed and the Notes count leaves it out
 
 ### Requirement: A project's target date is marked on its day
-A project that is not Done and not in the trash, and has a target date, SHALL show a target marker ("Target:" and its name) on that day in the Agenda and in every Calendar view and mode, on the device and in the hub. Opening the marker SHALL open the project. The marker SHALL NOT be stored as an item.
+A project that is not in the trash and has a target date SHALL show a target marker ("Target:" and its name) on that day in the Agenda and in every Calendar view and mode, on the device and in the hub. Opening the marker SHALL open the project. The marker SHALL NOT be stored as an item.
 
 #### Scenario: Marker in the Agenda
-- **GIVEN** project "Bathroom renovation" is In progress with target date Friday 29 January 2027
+- **GIVEN** project "Bathroom renovation" has target date Friday 29 January 2027
 - **WHEN** the Agenda shows 29 January 2027
 - **THEN** it shows "Target: Bathroom renovation" with the all-day items
 
-#### Scenario: A done project has no marker
-- **GIVEN** the same project is set to Done
+#### Scenario: A project in the trash has no marker
+- **GIVEN** the same project is moved to the trash
 - **WHEN** the Calendar shows 29 January 2027
 - **THEN** no target marker is shown
 

@@ -26,59 +26,64 @@ The Tasks list's Show... SHALL have a Project row offering All projects (the def
 
 
 ### Requirement: Projects list
-The Projects list SHALL show one row per project: its name, then its status and target date, or "No target". With no projects it SHALL say "No projects yet". It SHALL use the list action bar (Back, New, Search, Show...). Show... SHALL offer Open (Not started and In progress; the default), All and Done. Rows SHALL be sorted by target date, projects without one last, then by name.
+The Projects list SHALL show one row per project: its name, then its target date, or "No target". With no projects it SHALL say "No projects yet". It SHALL use the action bar Back, New and Search, with no Show... filter, because projects have no status. Rows SHALL be sorted by target date, projects without one last, then by name. Every project not in the trash SHALL be listed until it is deleted.
 
-#### Scenario: Default filter
-- **GIVEN** projects "Bathroom" (In progress), "Kitchen" (Not started) and "Old flat" (Done)
+#### Scenario: Every project is listed
+- **GIVEN** projects "Bathroom" (target 29 January 2027), "Kitchen" (no target) and "Old flat" (target 3 March 2026)
 - **WHEN** the Projects list opens
-- **THEN** it lists "Bathroom" and "Kitchen" but not "Old flat"
-
-#### Scenario: Show All
-- **WHEN** Show..., All is chosen
-- **THEN** "Old flat" is listed too, with the status "Done", in target-date order with the others
+- **THEN** it lists "Old flat", "Bathroom", then "Kitchen" with "No target"
 
 ### Requirement: New project
-New in the Projects list SHALL ask for the project's title and then open the new project's view, Not started, with priority Medium and no dates. Its other fields SHALL be set through Details.
+New in the Projects list SHALL ask for the project's title and then open the new project's view, with no dates. Its other fields SHALL be set through Details.
 
 #### Scenario: Making a project on the device
 - **WHEN** New is tapped in the Projects list and "Garden shed" is typed
-- **THEN** the Project view of "Garden shed" opens and it is listed under Open
+- **THEN** the Project view of "Garden shed" opens and it is listed in the Projects list
 
-### Requirement: Project view tabs
-The Project view SHALL be laid out as the other record views: the tabs Overview, Tasks, Events, Notes and Contacts under the title row, and the project's name at the top of the Overview's first page. Each tab other than Overview SHALL list that group's members with the rows of the matching app, paged with the Left and Right buttons. It SHALL use the record action bar (Back, New, Delete, Details).
+### Requirement: Project view is one list
+The Project view SHALL be laid out as the other record views, with no tabs, and SHALL use the record action bar Back, Link, Delete and Details. Its first page SHALL start with a header: the project's name (a tap renames it), its start and target dates (a tap changes them) and its description. Then SHALL come the sections Tasks, Events, Notes and Contacts, in that order. Sections with no items SHALL be left out.
 
-#### Scenario: Ticking a task in the project
-- **GIVEN** the Tasks tab of a project lists open task "Order tiles"
-- **WHEN** its tick box is tapped
-- **THEN** "Order tiles" is done and leaves the Overview's open tasks, whose count goes down by one
-
-### Requirement: Project Overview
-The Overview tab SHALL show the project's status, priority and dates, then every member in a section per group, with the count in each heading. Tapping a heading SHALL open its tab, and a row its item. A long Overview SHALL page with Left and Right, show the page beside the page arrows and repeat a continuing heading with "(continued)". Left on the first page and Right on the last SHALL open the previous or next project.
-
-#### Scenario: Section heading
-- **WHEN** "Open tasks (6)" is tapped on the Overview
-- **THEN** the Tasks tab opens
-
-#### Scenario: Second page
-- **GIVEN** an Overview of three pages shows page 1, which ends inside the Open tasks section
-- **WHEN** Right is tapped
-- **THEN** page 2 shows, starting with "Open tasks (continued)", and "2/3" shows beside the page arrows
-
-#### Scenario: Past the last page
-- **GIVEN** the Overview of "Bathroom renovation" shows its last page and "Kitchen" is next in the Projects list
-- **WHEN** Right is tapped
-- **THEN** the Overview of "Kitchen" opens on its first page
+#### Scenario: Empty sections are left out
+- **GIVEN** a project holds two notes and nothing else
+- **WHEN** the project is shown
+- **THEN** only the Notes section is shown, headed "Notes (2)"
 
 #### Scenario: Empty project
 - **GIVEN** project "Garden shed" has no members
-- **WHEN** its Overview is shown
-- **THEN** it shows the summary and "Nothing in this project yet"
+- **WHEN** its view is shown
+- **THEN** it shows the header and "Nothing in this project yet"
+
+### Requirement: Project view rows are clearly marked
+Each section heading of the Project view SHALL show the type's icon, the name and the count. Every row SHALL show its type's mark (the tick box for a task, the type icon for an event, note or contact) and SHALL be separated from the next by a dividing line. The Tasks section SHALL list open tasks with their tick boxes and their subtasks nested under them.
+
+#### Scenario: Ticking a task in the project
+- **GIVEN** the Tasks section of a project lists open task "Order tiles"
+- **WHEN** its tick box is tapped
+- **THEN** "Order tiles" is done and leaves the Tasks section, whose count goes down by one
+
+#### Scenario: Rows are clearly marked
+- **GIVEN** a project holds task "Order tiles", event "Plumber visit" and note "Tile sizes"
+- **WHEN** the project is shown
+- **THEN** each row starts with its tick box or type icon and has a dividing line under it, under the headings "Tasks (1)", "Events (1)" and "Notes (1)"
+
+### Requirement: A long Project view pages
+A long Project view SHALL page with Left and Right, show the page beside the page arrows and repeat a continuing heading with "(continued)", and a page SHALL NOT end with a heading alone. Left on the first page and Right on the last SHALL open the previous or next project in the Projects list's order.
+
+#### Scenario: Second page
+- **GIVEN** a Project view of three pages shows page 1, which ends inside the Tasks section
+- **WHEN** Right is tapped
+- **THEN** page 2 shows, starting with "Tasks (continued)", and "2/3" shows beside the page arrows
+
+#### Scenario: Past the last page
+- **GIVEN** the view of "Bathroom renovation" shows its last page and "Kitchen" is next in the Projects list
+- **WHEN** Right is tapped
+- **THEN** the view of "Kitchen" opens on its first page
 
 ### Requirement: Removing an item from a project
 A long press on a row in the Project view SHALL open a popup with Open and Remove from project. Remove from project SHALL ask first, naming the item and the project and saying the item is kept, and SHALL then remove only the membership.
 
 #### Scenario: Removing a task
-- **GIVEN** the Tasks tab of "Bathroom renovation" lists "Pick grout colour"
+- **GIVEN** the Tasks section of "Bathroom renovation" lists "Pick grout colour"
 - **WHEN** it is long-pressed, Remove from project is chosen and the confirmation is accepted
 - **THEN** "Pick grout colour" leaves the project and still exists in Tasks
 
@@ -90,36 +95,32 @@ Delete in the Project view SHALL ask first. The confirmation SHALL say the proje
 - **WHEN** Delete is tapped and the confirmation is accepted
 - **THEN** the project is in the Trash and all 14 items still exist
 
-### Requirement: New in a project
-New in the Project view SHALL offer Task, Event, Note, Contact and Existing item.... A new item SHALL be made in the project without asking for a notebook: a task in no notebook, and an event, note or contact in the default notebook. Existing item... SHALL open the link search, and the chosen item SHALL join the project.
+### Requirement: Link in a project
+Link in the Project view SHALL offer New and Existing, as Link does on task, event and note views. New SHALL offer Note, Task, Event and Contact; the new item SHALL be made in the project without asking for a notebook: a task in no notebook, and an event, note or contact in the default notebook. Existing SHALL open the link search with its Notes, Tasks, Events and Contacts tabs, and the chosen item SHALL join the project. The project's own members SHALL NOT be offered.
 
 #### Scenario: New task from a project
 - **GIVEN** project "Bathroom renovation" is open
-- **WHEN** New, Task is chosen and "Buy grout" is typed
+- **WHEN** Link, New, Task is chosen and "Buy grout" is typed
 - **THEN** task "Buy grout" is in the project and in no notebook
 
 #### Scenario: New note from a project
 - **GIVEN** project "Bathroom renovation" is open and the default notebook is "Inbox"
-- **WHEN** New, Note is chosen and "Tile ideas" is typed
+- **WHEN** Link, New, Note is chosen and "Tile ideas" is typed
 - **THEN** note "Tile ideas" is in "Inbox" and in the project
 
 #### Scenario: Adding an existing contact
-- **WHEN** New, Existing item... is chosen, the Contacts tab is picked and "Dan Hughes" is tapped
-- **THEN** "Dan Hughes" is in the project's Contacts tab
+- **WHEN** Link, Existing is chosen, the Contacts tab is picked and "Dan Hughes" is tapped
+- **THEN** "Dan Hughes" is in the project's Contacts section
 
 ### Requirement: Project Details
-Details in the Project view SHALL offer Title, Status, Priority, Start date, Target date, Description, Category, Private and Copy, each saved at once as other Details choices are. It SHALL NOT offer Move, because projects are in no notebook.
-
-#### Scenario: Starting work
-- **WHEN** Details, Status, In progress is chosen
-- **THEN** the project is In progress and still listed under Open
+Details in the Project view SHALL offer Title, Start date, Target date, Description, Category, Private and Copy, each saved at once as other Details choices are. It SHALL NOT offer Status or Priority, which projects do not have, nor Move, because projects are in no notebook.
 
 #### Scenario: Setting the target date
 - **WHEN** Details, Target date, Other date... is chosen and 2027, Jan, 29 are tapped in the date picker
 - **THEN** the project's target date is Friday 29 January 2027
 
 ### Requirement: Global search finds projects
-Global search SHALL list matching projects in a Projects group after the Contacts group, each with its status and target date. Tapping one SHALL open the Project view.
+Global search SHALL list matching projects in a Projects group after the Contacts group, each with its target date. Tapping one SHALL open the Project view.
 
 #### Scenario: Searching for a project
 - **GIVEN** project "Bathroom renovation" and a note mentioning "bathroom"
@@ -127,7 +128,7 @@ Global search SHALL list matching projects in a Projects group after the Contact
 - **THEN** the note is under Notes and the project is under Projects, after Contacts
 
 ### Requirement: Items show their projects
-The view of a task, event, note or contact SHALL show a Projects row naming its projects when it is in any; tapping the row SHALL open its project, or with several a list of them to choose from. Details SHALL offer Projects: a list of open projects, and Done projects the item is in, with tick boxes, and New project....
+The view of a task, event, note or contact SHALL show a Projects row naming its projects when it is in any; tapping the row SHALL open its project, or with several a list of them to choose from. Details SHALL offer Projects: every project, the item's own first, with tick boxes, and New project....
 
 #### Scenario: Adding a note to a project from the note
 - **GIVEN** note "Tile sizes" is in no project
@@ -138,6 +139,6 @@ The view of a task, event, note or contact SHALL show a Projects row naming its 
 Every Calendar view and both Calendar modes SHALL show target markers (pim-projects): a row in the Day view's all-day strip, a line in the Week box after all-day events, and the day marked in the Month view. Tapping a marker SHALL open the project.
 
 #### Scenario: Day view
-- **GIVEN** project "Bathroom renovation" has target date Friday 29 January 2027 and is not Done
+- **GIVEN** project "Bathroom renovation" has target date Friday 29 January 2027
 - **WHEN** the Day view shows 29 January 2027
 - **THEN** its all-day strip shows "Target: Bathroom renovation"

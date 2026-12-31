@@ -14,8 +14,9 @@ for now.
 ## What Changes
 
 - **A project is an item with a new role**, "project" (role bit 16):
-  - Its fields: a status (Not started, In progress, Done), a priority (High,
-    Medium, Low), a start date and a target date.
+  - Its fields: a start date and a target date. It has no status and no
+    priority (owner, 2026-12-31, design D18; the tags first planned for
+    them are reserved, never written, and dropped on read).
   - It is in no notebook: its notebook field holds "none" and new readers
     ignore it. It appears only in the Projects app.
   - It keeps what items have: a title, a Markdown description, tags,
@@ -39,12 +40,16 @@ for now.
 - **Device:**
   - a Projects app on the Launcher;
   - a Projects list;
-  - a Project view with the tabs Overview, Tasks, Events, Notes and
-    Contacts, and the usual action bar Back, New, Delete, Details;
+  - a Project view that is one list: a header (name, dates, description),
+    then Tasks, Events, Notes and Contacts sections with a type mark and a
+    dividing line per row, and the action bar Back, Link, Delete, Details,
+    where Link offers New and Existing as on other item views (owner,
+    2026-12-31, design D18);
   - a Projects row on every item view;
   - target markers in the Agenda and the Calendar.
 - **Hub:**
-  - a Projects screen in the rail;
+  - a Projects screen in the rail, whose project page is the same one
+    list with Link (New and Existing);
   - a Project dialog on the item dialog card;
   - project chips in item dialogs and the Notes strip;
   - attachments on notes;

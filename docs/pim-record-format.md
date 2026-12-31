@@ -280,12 +280,17 @@ but keeps the stored number.
 
 | Tag | Field | Type | Notes |
 | --- | --- | --- | --- |
-| 1280 | status | `u8` | 1 not started, 2 in progress, 3 done. Absent = 1. An unknown value is shown as not started and kept. |
-| 1281 | priority | `u8` | 1 high, 2 medium, 3 low. Absent = 2 (medium). An unknown value is shown as medium and kept. Not the task role's 1–5 scale. |
+| 1280 | *(reserved)* | — | Was status (retired 2026-12-31, design D18). Never written. A reader ignores it and drops it, with its field stamp, when it stores the item. Never used for anything else. |
+| 1281 | *(reserved)* | — | Was priority (retired 2026-12-31, design D18). As 1280. |
 | 1282 | start date | `date` | Optional. |
 | 1283 | target date | `date` | Optional. Not before the start date: a writer refuses such a change. |
-| 1284 | finished at | `timestamp` | Set when the status becomes done, removed when it changes from done. |
+| 1284 | *(reserved)* | — | Was finished at (retired 2026-12-31, design D18). As 1280. |
 | 1285 | *(reserved)* | — | For a project picture (design "Later"). Never used for anything else. |
+
+A project has no status and no priority. Tags 1280, 1281 and 1284 held
+them in early test builds; dropping them on read is a deliberate exception
+to the rule that unknown fields are kept, because they are known, retired
+tags and only test data has them. The device and the hub never write them.
 
 The apps never add the project role to an item that has another role, and
 never add another role to a project. The store does not refuse it, because
@@ -1007,8 +1012,8 @@ Every field the specs require has a tag above:
 - **`pim-sync`, `hub-app`** (`hub-sync`): field stamps (tag 65520), the synced
   PIN (settings area 13), the sync file (pairings, keys, vectors), the two
   restore modes, and Reset sync identity.
-- **`pim-projects`:** the project role (roles bit 16), status, priority, start
-  date, target date and finished at (items tags 1280–1284; 1285 reserved); no
+- **`pim-projects`:** the project role (roles bit 16), start date and target
+  date (items tags 1282–1283; 1280, 1281, 1284 and 1285 reserved); no
   notebook (items tag 6 all-zero and ignored); membership (link type 5).
 - **`pim-attachments`:** the file role (roles bit 32), file name, size, hash,
   media type and added on (items tags 1536–1540); no notebook (items tag 6

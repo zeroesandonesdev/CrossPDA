@@ -9,7 +9,8 @@ device file view moved to "Later".
 
 The owner asked on 2026-12-28 for **Projects** on the device and in the hub:
 one place that collects the tasks, events, notes and contacts of a piece of
-work, with a status, a priority and a target date. The owner's
+work, with a status, a priority and a target date (status and priority
+were dropped on 2026-12-31, D18). The owner's
 sketch ("Project: Bathroom renovation") has tabs Overview, Tasks, Agenda,
 Notes and Contacts, an overview card, and sections for open tasks,
 appointments, notes, contacts and documents. The owner also wants files
@@ -62,8 +63,8 @@ What exists today, with the evidence:
 
 - A project that tasks, events, notes and contacts can each belong to, with
   any number of projects per item, on the device and in the hub.
-- A Project view on both, with status, priority, dates and the
-  members grouped by kind.
+- A Project view on both, with dates and the members grouped by kind in
+  one list (D18; status and priority were dropped on 2026-12-31).
 - A project's target date in the Calendar and the Agenda on both.
 - Files attached to notes in the hub. Their records pass through the device
   unchanged, so nothing is lost.
@@ -117,6 +118,10 @@ project leaves the list unless the user picks All or Done.
 wants words, so storing exactly three values means one word for each value
 and no mapping to explain. Device and hub show the same words. Tasks are
 unchanged.
+
+**Superseded by D18 (2026-12-31):** status (1280), priority (1281) and
+finished at (1284) are removed and their tags reserved: never written,
+ignored and dropped on read. There is no Done and no status filter.
 
 ### D3. Membership is a link: "in project", type 5
 
@@ -217,7 +222,9 @@ tab labels. The counts come from the pass that builds the groups (D9), so
 they cost nothing extra and are never stored.
 
 The status is the user's own. It does not change by itself, even when
-every task is done.
+every task is done. (Superseded by D18: there is no status. The counts now
+head the one list's sections, such as "Tasks (4)", and there are no hub
+tab labels.)
 
 ### D6. Attachments: files belong to notes, and only the hub has the bytes
 
@@ -390,7 +397,9 @@ The rules both apps follow (device: `projectGroups` in
 
 **Tabs:** Overview, Tasks, Events, Notes, Contacts. The sketch's "Agenda"
 is called **Events**, because both apps already use "Agenda" for the day
-timeline.
+timeline. (Superseded by D18: no tabs and no Overview; the groups are the
+sections of one list, headed Tasks, Events, Notes and Contacts. The name
+Events stays.)
 
 **No Documents card** (owner, 2026-12-28): a project's Overview does not
 gather files. Files show only inside their notes, on the hub and, by name,
@@ -401,7 +410,8 @@ on the device (D7).
 A project's target date is shown as a **target marker** on its day: a flag
 icon and "Target: Bathroom renovation". Tapping or double-clicking it opens
 the project. Markers are shown for projects that are not done and not in
-the trash; private projects follow the PIN rule.
+the trash; private projects follow the PIN rule. (Superseded by D18: there
+is no Done, so every project not in the trash shows its marker.)
 
 | Screen | Device | Hub |
 | --- | --- | --- |
@@ -426,8 +436,16 @@ summary (no task role), and an In progress one sets `kStarted`, the
 summary's last free flag bit (128), so the Projects list and search show
 the status without reading cards; no project flag means Not started. Like
 the target date, this reuses room the summary already has: no RAM. About 4 KB of flash (D13).
+(Superseded by D18: projects no longer set `kDone` or `kStarted`, and
+`targetsBetween` no longer skips Done ones. The target date in `dueDate`
+and the role check stay.)
 
 ### D11. Device screens
+
+**Superseded in part by D18 (2026-12-31):** the Project view is one list
+with no tabs, no Overview and no summary block; New becomes Link (New and
+Existing); Status, Priority, Done and the Projects list's Show... are gone.
+The bullets below that describe those parts are kept as history and marked.
 
 All screens use the existing frame. The app strip does not change;
 Projects opens from the Launcher.
@@ -445,11 +463,14 @@ Projects opens from the Launcher.
 - **New project:** New in the Projects list asks for the title with the
   organiser's keyboard, then opens the new project's view. The project is
   Not started, Medium priority, with no dates; the rest is set in Details.
+  (Superseded by D18: no status or priority is written.)
 - **Projects list:** title "Projects". Each row shows the name, then the
   status and target date ("No target" when there is none). Show All lists
   Done projects with the others, by target date (owner, 2026-12-28). Action bar:
   Back, New, Search, Show... (the list bar rule). Show... picks Open (the
   default), All or Done. Sorted by target date (none last), then name.
+  (Superseded by D18: rows show the name and target date; no Show...; the
+  bar is Back, New, Search; the sort is unchanged.)
 - **Project view:** laid out as the other record views (owner,
   2026-12-30): the title row says "Projects"; a tab row of 44 px with
   Overview, Tasks, Events, Notes and Contacts (widths from `fitSlots`);
@@ -458,18 +479,20 @@ Projects opens from the Launcher.
   choice) and the description (at most three lines, then "..."; tapping it
   opens the editor).
   Action bar: Back, New, Delete, Details (the record bar rule, owner's
-  answer 11).
+  answer 11). (Superseded by D18: no tab row; the header is the name, the
+  two dates and the description; the bar is Back, Link, Delete, Details.)
   - New offers Task, Event, Note, Contact and Existing item.... A new item
     joins the project without asking for a notebook (owner, 2026-12-28),
     because the project has none. A new task goes in no notebook, as every
     task does (`tasks-without-notebooks`; until that change, the store files
     it in the default notebook); a new event, note or contact goes
     in the default notebook. Existing item... opens the link search, and the chosen item
-    joins the project.
+    joins the project. (Superseded by D18: Link with New and Existing.)
   - Details offers Title, Status, Priority, Start date, Target date,
     Description, Category, Private and Copy. There is no Move, because there
-    is no notebook.
-- **Overview tab:** a summary block (status, priority, start and target
+    is no notebook. (Superseded by D18: no Status or Priority.)
+- **Overview tab** (superseded by D18: the one list's sections, with no
+  tappable headings): a summary block (status, priority, start and target
   dates), then a section per group with its count in the heading, such as
   "Open tasks (6)". Every member is listed, in the D9 order. Tapping a
   heading opens its tab; tapping a row opens the item.
@@ -483,12 +506,15 @@ Projects opens from the Launcher.
   previous or next project in the Projects list's order, as other record
   views open the next item (owner, 2026-12-28). The member tabs page the
   same way, but stop at their first and last page (4.3), so a tab is never
-  left for another project's Overview by a page turn.
+  left for another project's Overview by a page turn. (D18 keeps this
+  paging, with the previous and next project at the ends, for the one
+  list.)
 - **Empty states:** with no projects, the list says "No projects yet" and
   "Tap New to start one". A project with no members shows its summary, then
   "Nothing in this project yet" and "Tap New to add a task, event, note,
   contact or an existing item". An empty member tab says "No tasks in this
-  project" (or events, notes, contacts).
+  project" (or events, notes, contacts). (Superseded by D18: no summary and
+  no tabs; the hint names Link.)
 - **Remove from project:** a long press on a row in the Overview or a member
   tab opens a popup with Open and Remove from project, as the Modify link
   popup does for links. The confirmation says "Remove "Order tiles" from
@@ -506,21 +532,24 @@ Projects opens from the Launcher.
   project back whole.
 - **Edit project:** there is no separate edit screen; Details is the edit
   menu, as for other items. Status and Priority open a choice popup with the
-  current value marked. Start date and Target date offer the choices of a
+  current value marked (superseded by D18: removed). Start date and Target date offer the choices of a
   task's Due date (`PimRecordSettings.cpp:365`): Today, Tomorrow, Week today,
   Other date... and No date. Other date... opens the device's date picker
   (`DatePickerScreen`: years, months, then days). A target date before the
   start date is refused with a message.
 - **Global search** lists projects in their own "Projects" group, after
   Contacts (owner, 2026-12-28),
-  with status and target date; tapping one opens the Project view. The
+  with status and target date (superseded by D18: target date only);
+  tapping one opens the Project view. The
   Projects list's own Search finds projects only.
-- **Other tabs:** the rows of the matching app (tick boxes on tasks),
+- **Other tabs** (superseded by D18: their rows are the one list's
+  sections; the Tasks section keeps this rule): (tick boxes on tasks),
   paged with Left and Right. The Tasks tab lists open tasks, as the
   Overview's group, by the D17 rule: members, and tasks whose parent is a
   member, each with its subtasks under it. So a member's own subtasks show
   there even when they are not members; the Overview's count is members
-  only. Back from an item returns to the tab and page it was opened from.
+  only. Back from an item returns to the tab and page it was opened from
+  (after D18: to the page).
 - **Item views:** a "Projects" row lists the item's projects; tapping one
   opens it. Details gains Projects: a list of open projects with ticks, and
   New project....
@@ -528,6 +557,7 @@ Projects opens from the Launcher.
   only when the item is in a project; with several projects a tap lists
   them to choose from. The Details list puts the item's projects first,
   Done ones too, so it can leave them, then the other open projects.
+  (Superseded by D18: the item's projects first, then every other project.)
 - **No project picture on the device** (D12).
 
 ### D12. No project picture in v1
@@ -563,13 +593,20 @@ block, and the default build, which must not change (all code is under
 to headings and counts, with no rows; (2) ask the owner to raise the limit
 to 98%; (3) ask the owner about an X4 Pro partition table with larger app
 slots, which needs a full USB flash. The picture, first in the old order,
-is already out.
+is already out. (D18 replaces the tabs and the Overview with one list, which
+should lower the total; task 4.8 measures it. Fallback (1) now means the
+one list's sections with headings and counts only.)
 
 ### D14. Hub screens
 
 The hub tasks build on hub-desktop-redesign: the dialog card and pickers
 (D18, group 15), and the pane dividers, Cut, Paste and Find (D19, group 16).
 They start after those groups are done.
+
+**Superseded in part by D18 (2026-12-31):** the project page is one list
+with sections and a type icon per row, not tabs, an Overview or cards; Add
+is Link (New and Existing); there are no status or priority chips, no
+Show filter, and no Status or Priority in the Project dialog.
 
 - **Rail:** Projects, between Notes and Sync.
 - **Layout:** the project list on the left (fixed slot 300 dp, 240-480, with
@@ -657,6 +694,147 @@ two rows in the title picker, were turned down).
   Estimated 1.5 KB of flash, inside D13.
 - **Hub:** the Tasks filter row gets a Project drop-down beside Category,
   with the same choices and the same rule.
+- Superseded in part by D18 (2026-12-31): the project choices are every
+  project by name; there is no Done to include.
+
+### D18. One simple Project screen; no status or priority (owner 2026-12-31)
+
+After using the device build of 4.2-4.5, the owner found the tabbed Project
+view too complex, and said a project's status and priority are not needed.
+The owner chose: one list with no tabs, the Link button of other item
+pages for adding, and nothing special for a finished project. The hub
+follows the same model. This decision replaces parts of D2, D5, D9, D10,
+D11, D13, D14 and D17, which are marked "Superseded by D18" where they
+differ; their text is kept as history. Task 4.8 builds it on the device;
+5.1 and group 6 build the hub this way from the start.
+
+**Why:** five tabs, an Overview that repeats the tabs, and a summary block
+gave one project three ways to reach the same rows. One scrolling (paged)
+list shows everything in one place. Status and priority were fields the
+owner never set; without them a project is simply a name, dates, a
+description and its items.
+
+**The device Project view** (replaces the tabs, the Overview and the
+summary block of D11):
+
+- The title row says "Projects", as the other record views. The tab row
+  is gone.
+- **Header**, on the first page: the project's name in the views' title
+  font (a tap renames), then the Start date and Target date lines (a tap
+  opens the date choice, as before), then the description (at most three
+  lines, then "..."; a tap opens the editor). A date that is not set shows
+  "None", as other optional lines do.
+- **Sections**, in the D9 order: Tasks, Events, Notes, Contacts. Each heading
+  shows the type's icon, the name and the count, such as "Tasks (6)".
+  Headings are not tap targets (there are no tabs to open).
+- **Rows**: every row starts with its type's icon and ends with a thin
+  dividing line under it, so each item is clearly marked and separated.
+  Event, note and contact rows show the type icon from the list icons.
+  **A task row's mark is its tick box**, which is the task's mark in every
+  app and must stay tappable; a second task icon beside it would crowd the
+  480 px row. The rest of each row is as the 4.3 member tabs drew it: tasks
+  with priority, title, link mark and due or "Missed 2 Dec"; events with
+  date and time or "Earlier"; notes with the link mark; contacts with the
+  Contacts list's name form (no company, to keep the card reads of 4.3 out
+  of the one list).
+- **Tasks section**: the open tasks of the 4.3 Tasks tab, by the same D17
+  member rule (members, and tasks whose parent is a member, each with its
+  subtasks nested under it, two levels), with tick boxes that tick in place.
+  The heading count is the open member tasks (the D9 group count), as the
+  Overview counted; open subtasks shown under a member are not counted.
+- **Empty sections are left out.** A project with no items shows the header,
+  then "Nothing in this project yet" and a hint naming Link.
+- **Paging**: the list pages with Left and Right and shows "1/3" beside the
+  arrows (the base's page bar), with "(continued)" headings and no heading
+  alone at a page end, as the 4.2 Overview paging does. **Left on the first
+  page and Right on the last still open the previous or next project** in
+  the Projects list's order (owner answer 18). It still fits: with no tabs
+  there is no member tab that had to stop at its ends (the 4.3 rule), so the
+  one list behaves as the Overview did, and the code exists.
+- **Action bar**: Back, Link, Delete, Details (the record bar rule; Link in
+  New's place).
+- **Link** opens the "Link" popup with New and Existing, as on task, event
+  and note views (pim-apps-ui D40, `PimRecordScreen::showLink`). New offers
+  Note, Task, Event and Contact; the new item joins the project, with the
+  notebook rule of D11 (a task in no notebook; an event, note or contact in
+  the default notebook). Existing opens the usual link search with its
+  Notes, Tasks, Events and Contacts tabs, leaving out the project's members
+  and project and file items (as 4.2); the chosen item joins the project.
+  Opened over Share or another screen, Link goes straight to the search, as
+  other views do. This replaces the New menu with "Existing item...".
+- **Long press** on a row: Open and Remove from project, as built in 4.4.
+- **Details**: Title, Start date, Target date, Description, Category,
+  Private, Copy. No Status, no Priority, no Move.
+- **Delete**: unchanged (D11), naming the members kept.
+
+**No status or priority anywhere** (replaces D2's status, priority and
+finished at, and the parts of D10 and D11 that use them):
+
+- No Status or Priority lines, popups, chips or dialog fields; no Done.
+  A project stays in the Projects list until it is deleted, and its target
+  marker shows while the project exists and is not in the Trash (private
+  projects follow the PIN rule).
+- **Projects list**: each row is the name, then the target date or "No
+  target". **Show... is removed** from the Projects list, because its only
+  choices were status choices; the action bar is Back, New, Search. The
+  previous/next project order uses the whole list.
+- **Sort** (list, previous/next, item Details > Projects, the Tasks list's
+  Project choices, global search): target date (none last), then title
+  ignoring case, then exact title, then ID. This is the 4.1 sort without
+  the status filter, so no new code.
+- **Global search** shows a project with its target date (or "No target").
+- **Item Details > Projects** lists every project, the item's own first,
+  then the others; there is no Done group to add back.
+- **The summary** (`ItemSummary`) no longer marks projects with `kDone` or
+  `kStarted`; bit 128 is free again. `targetsBetween` returns every listed
+  project with a target date in the range.
+- **New project** writes only the title (and the role and the all-zero
+  notebook); no status or priority fields.
+
+**Record format** (replaces D2's tags 1280, 1281 and 1284):
+
+- Tags **1280** (status), **1281** (priority) and **1284** (finished at)
+  become **reserved**: never written again, and never used for anything
+  else. A reader that finds them **ignores them and drops them**: the item
+  is stored and written back without them and without their field stamps.
+  This is a deliberate exception to "unknown fields are kept", allowed
+  because these tags are known and retired, and the only data that has them
+  is temporary test data from builds 4.1-4.5 (owner: no migration needed).
+- Tags 1282 (start date), 1283 (target date) and 1285 (reserved for a
+  picture) are unchanged.
+- **The hub must never write them either.** The hub has no project code yet
+  (5.1 is not built), so it is built without them, and it drops them on read
+  as the device does, so test data from the device does not live on in the
+  hub's store.
+- No record format version change and no protocol change: a field that was
+  optional is simply never written.
+
+**The hub project page** (replaces D14's header chips, tabs, Overview
+cards and the Project dialog's Status and Priority):
+
+- The page is one list: a header with the name, the start and target
+  dates and Edit..., the description under it, then the sections Tasks,
+  Events, Notes and Contacts with counts in their headings, each row with
+  its type icon and a divider (task rows with their tick box). Empty
+  sections are left out; an empty project says "Nothing in this project
+  yet".
+- **Add** is **Link**, a button in the page header with New (Note, Task,
+  Event, Contact) and Existing (the hub's link search, with the same four
+  kinds). Both make the item join the project. There is no "Add existing..."
+  per tab, and no Show all.
+- The project list has Look up and New project, and **no Show** filter.
+- The Project dialog has the tabs Project, Description and Links, and the
+  groups Dates and Organise. No Status dropdown and no Priority segmented
+  control.
+
+**Flash:** the device change should save flash: the tab row, the
+Overview's tap layout, two popups and their strings, the status and
+priority code, the summary flags and the Show... popup go, while the
+section icons and dividers reuse existing drawing. Task 4.8 measures it.
+
+**The mock-up** (referenced in D12 and in the As-built notes of 4.4 and
+4.5) predates this decision. Its tabs, Overview, status and priority are
+no longer the plan; it is not updated. Where it and D18 differ, D18 wins.
 
 ## Risks / Trade-offs
 
@@ -669,7 +847,10 @@ two rows in the title picker, were turned down).
 - **Reusing `dueDate` for target dates** (D10) needs every task query to
   check the role. Host tests cover each query.
 - **Reusing `kDone` for a Done project** (D10): every reader of `kDone`
-  must check the task role.
+  must check the task role. (Gone with D18: projects no longer set it.)
+- **Dropping retired tags on read** (D18): tags 1280, 1281 and 1284 are an
+  exception to "unknown fields are kept". Accepted because they are known,
+  retired tags held only by test data; host tests pin that they go.
 - **Notes, events and contacts placed in the default notebook when made
   from a project** (D11): the user may want them elsewhere. They can be
   moved as usual. Tasks have no notebook (`tasks-without-notebooks`).
@@ -706,7 +887,8 @@ None. Every question has an owner answer (below).
 ## Owner answers applied (2026-12-28)
 
 1. No sub-projects. 2. Statuses Not started, In progress, Done. 3. Priority
-High, Medium, Low. 4. No notebook; tags allowed. 5. Files attached only to
+High, Medium, Low (2 and 3 superseded by D18, 2026-12-31: no status or
+priority). 4. No notebook; tags allowed. 5. Files attached only to
 notes. 6. Attachments in v1 on the hub, no device copy. 7. PDFs later, by
 hub conversion to XTCH. 8. No file bytes in backups. 9. Target dates in the
 Calendar and Agenda. 10. Tab named Events; no Files tab. 11. The usual
@@ -717,6 +899,15 @@ on page 1 of the Launcher, unless the user rearranged it. 17. New items
 made in a project are made without asking for a notebook: notes, events and
 contacts go to the default notebook, and tasks go in no notebook (as
 `tasks-without-notebooks` decided for every task). 18. Left and
-Right at the ends of a long Overview open the previous or next project.
-19. Show All sorts Done projects with the others. 20. Projects come after
+Right at the ends of a long Overview open the previous or next project
+(kept by D18 for the one list). 19. Show All sorts Done projects with the
+others (superseded by D18: no Show... and no Done). 20. Projects come after
 Contacts in global search.
+
+## Owner answers applied (2026-12-31)
+
+See D18. One list with no tabs; Link with New and Existing in place of
+New; nothing special for a finished project; status and priority removed
+on the device and in the hub; the hub follows the same model and is built
+straight away. Answer 10's tab names and the Overview of answer 18 are
+superseded; the name Events stays.
