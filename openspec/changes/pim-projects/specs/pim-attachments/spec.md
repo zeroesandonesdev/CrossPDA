@@ -58,12 +58,12 @@ A hub that holds an attachment's record but not its bytes SHALL show the attachm
 - **THEN** it is not kept and the hub says it is a different file
 
 ### Requirement: The device names attachments but keeps no bytes
-In this change the device SHALL NOT download or store attachment bytes, and SHALL NOT list file items in any list, search or link picker. A note's view SHALL list its attachments by name and size, each marked "On the computer", and tapping one SHALL only say that it can be opened on the computer (design D7). A note body's `[name](:/id)` links SHALL still show as placeholders naming the file.
+In this change the device SHALL NOT download or store attachment bytes, and SHALL NOT list file items in any list, search or link picker. A note's view SHALL list its attachments by name (the file item's title, which the hub can change; the original file name when the title is empty) and size, each marked "On the computer", and tapping one SHALL only say that it can be opened on the computer (design D7). A note body's `[name](:/id)` links SHALL still show as placeholders naming the file.
 
 #### Scenario: A note with an attachment on the device
-- **GIVEN** note "Tile sizes" has "Quote - tiler.pdf" attached in the hub
+- **GIVEN** note "Tile sizes" has "Quote - tiler.pdf" attached in the hub, so its title is "Quote - tiler"
 - **WHEN** the note is opened on the device after a sync
-- **THEN** its view lists "Quote - tiler.pdf, 1.2 MB, On the computer", and no file item is listed anywhere else on the device
+- **THEN** its view lists "Quote - tiler, 1.2 MB, On the computer", and no file item is listed anywhere else on the device
 
 ### Requirement: Backups keep no file bytes
 Backups SHALL hold records only. A restored attachment whose bytes are missing SHALL show as "not on this computer".

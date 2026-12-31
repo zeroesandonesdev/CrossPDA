@@ -298,8 +298,12 @@ with the name. The hub shows them as links that open the file.
   the link search also leave out the file role. Deleting a note deletes its
   files (D6). Links in the body show as today's placeholders.
 - **The note view names its attachments** (owner, 2026-12-28).
-  Under the body, an "Attachments" section lists each file by name and size
-  with the mark "On the computer". Tapping one only says "Open it on the
+  Each file is listed by name (its title, which the hub can rename) and size
+  with the mark "On the computer". As built (4.6), the attachment rows sit
+  in the note's linked block on the first page, first, before linked items,
+  not in a section under the body: the body is laid out in pages, and the
+  linked block is the details model every record view shares. With three or
+  more files, the linked items are behind the "N more" row. Tapping one only says "Open it on the
   computer." It uses the records the device already holds, so no bytes are
   needed, and costs about 1.5 KB of flash. Without it, a user can't tell on
   the device that a note has files.

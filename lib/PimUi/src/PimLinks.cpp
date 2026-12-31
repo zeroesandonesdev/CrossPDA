@@ -1,6 +1,7 @@
 #include "PimLinks.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 
 namespace pim::ui {
@@ -44,6 +45,34 @@ PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id) {
     return order != 0 ? order < 0 : a.id < b.id;
   });
   return items;
+}
+
+void forEachAttachment(PimStore& store, const RecordId& note, const AttachmentVisit visit, void* context) {
+  PString name;
+  uint64_t size = 0;
+  for (const RecordId& id : store.attachmentsOf(note)) {
+    const ItemSummary* file = store.summary(id);
+    if (file == nullptr || !store.fileFields(id, name, size)) continue;
+    // The title is the name shown, and the hub can rename it.
+    visit(context, id, file->title.empty() ? name : file->title, size);
+  }
+}
+
+void formatFileSize(const uint64_t bytes, char* out, const size_t size) {
+  if (bytes < 1024) {
+    snprintf(out, size, "%u B", static_cast<unsigned>(bytes));
+    return;
+  }
+  if (bytes < 1024 * 1024 - 512) {  // else it would round to "1024 KB"
+    snprintf(out, size, "%u KB", static_cast<unsigned>((bytes + 512) / 1024));
+    return;
+  }
+  // Tenths of a MB, or of a GB from 1024.0 MB.
+  uint64_t tenths = (bytes * 10 + 512 * 1024) / (1024 * 1024);
+  const bool giga = tenths >= 10240;
+  if (giga) tenths = (bytes * 10 + 512ULL * 1024 * 1024) / (1024ULL * 1024 * 1024);
+  const auto shown = static_cast<unsigned>(tenths);
+  snprintf(out, size, "%u.%u %s", shown / 10, shown % 10, giga ? "GB" : "MB");
 }
 
 bool hasAttachedLinks(const PimStore& store, const RecordId& id) {

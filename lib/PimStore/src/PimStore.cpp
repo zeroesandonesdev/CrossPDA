@@ -276,6 +276,29 @@ bool PimStore::readItem(const RecordId& id, bool withBody, Item& out) {
   return true;
 }
 
+bool PimStore::fileFields(const RecordId& file, PString& name, uint64_t& size) {
+  name.clear();
+  size = 0;
+  const LogSlot* slot = log.find(file);
+  if (slot == nullptr || slot->type != kTypeItem || slot->flags != 0) return false;
+  PsramBuffer bytes(slot->size);
+  if (!bytes.ok() || !log.readRaw(*slot, bytes.data())) return false;
+  FieldReader reader(bytes.data(), slot->size);
+  FieldRef ref;
+  while (reader.next(ref)) {  // the last field with a tag counts, as rawField()
+    const uint8_t* value = bytes.data() + ref.offset;
+    if (ref.tag == kFileNameTag) {
+      name.assign(reinterpret_cast<const char*>(value), ref.length);
+    } else if (ref.tag == kFileSizeTag) {
+      size = 0;
+      if (ref.length == 8 && (value[7] & 0x80) == 0) {
+        for (int i = 7; i >= 0; --i) size = size << 8 | value[i];
+      }
+    }
+  }
+  return true;
+}
+
 // Trash, restore and note moves change only fields the store manages, so they
 // skip validation: an old record with a bad value can still be moved.
 bool PimStore::writeItem(Item& item, bool validate) {

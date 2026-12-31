@@ -76,7 +76,9 @@ TEST(PimProjects, NoTaskQueryListsAProject) {
   buildAgendaDay(s.store, kTimes, AgendaFilter{}, day, out);
   EXPECT_TRUE(listsItem(out, task.id));
   for (const AgendaEntry& e : out) {
-    if (e.item == project.id) EXPECT_EQ(e.kind, AgendaEntry::Kind::Target);
+    if (e.item == project.id) {
+      EXPECT_EQ(e.kind, AgendaEntry::Kind::Target);
+    }
   }
   EXPECT_FALSE(listsItem(out, undated.id));
 }
@@ -877,6 +879,83 @@ TEST(PimProjects, HasAttachedLinks) {
   EXPECT_TRUE(hasAttachedLinks(c.s.store, task));
   EXPECT_TRUE(hasAttachedLinks(c.s.store, note));
   EXPECT_FALSE(hasAttachedLinks(c.s.store, sub));
+}
+
+// Design D7: a note's view names its attachments by their titles (the hub
+// can rename them), the file name field when the title is empty, with the
+// size field when it is 8 bytes and not negative; in the store's link order.
+TEST(PimProjects, NoteAttachments) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  Item note = store_test::withRoles("Tile sizes", kRoleNote);
+  Item other = store_test::withRoles("Other", kRoleNote);
+  Item quote = store_test::withRoles("Quote - tiler", kRoleFile);
+  quote.unknown.push_back(RawField{kFileNameTag, {'Q', '.', 'p', 'd', 'f'}});
+  quote.unknown.push_back(RawField{kFileSizeTag, {0x00, 0x50, 0x12, 0x00, 0, 0, 0, 0}});  // 1,200,128
+  Item untitled = store_test::withRoles("", kRoleFile);
+  untitled.unknown.push_back(RawField{kFileNameTag, {'P', '.', 'p', 'n', 'g'}});
+  untitled.unknown.push_back(RawField{kFileSizeTag, {0x00, 0x04, 0, 0}});  // 4 bytes: not a size
+  Item negative = store_test::withRoles("Negative", kRoleFile);
+  negative.unknown.push_back(RawField{kFileSizeTag, {1, 0, 0, 0, 0, 0, 0, 0x80}});
+  Item plan = store_test::withRoles("Plan", kRoleFile);  // no file fields
+  Item elsewhere = store_test::withRoles("Elsewhere", kRoleFile);
+  for (Item* i : {&note, &other, &quote, &untitled, &negative, &plan, &elsewhere}) {
+    ASSERT_TRUE(s.store.createItem(*i));
+  }
+  for (Item* i : {&plan, &quote, &untitled, &negative}) ASSERT_TRUE(s.store.attachFile(i->id, note.id));
+  ASSERT_TRUE(s.store.attachFile(elsewhere.id, other.id));
+
+  struct Seen {
+    RecordId id;
+    std::string name;
+    uint64_t size;
+  };
+  std::vector<Seen> files;
+  const auto visit = [](void* context, const RecordId& id, const PString& name, const uint64_t size) {
+    static_cast<std::vector<Seen>*>(context)->push_back(Seen{id, std::string(name.c_str()), size});
+  };
+  forEachAttachment(s.store, note.id, visit, &files);
+  ASSERT_EQ(files.size(), 4u);
+  EXPECT_EQ(files[0].id, plan.id);  // the store's link order
+  EXPECT_EQ(files[0].name, "Plan");
+  EXPECT_EQ(files[0].size, 0u);
+  EXPECT_EQ(files[1].id, quote.id);
+  EXPECT_EQ(files[1].name, "Quote - tiler");  // the title, not the file name
+  EXPECT_EQ(files[1].size, 1200128u);
+  EXPECT_EQ(files[2].name, "P.png");  // no title: the file name
+  EXPECT_EQ(files[2].size, 0u);
+  EXPECT_EQ(files[3].name, "Negative");
+  EXPECT_EQ(files[3].size, 0u);
+
+  // A hub rename reaches the view.
+  Item renamed;
+  ASSERT_TRUE(s.store.getItem(quote.id, renamed));
+  renamed.title = "Tiler's quote";
+  ASSERT_TRUE(s.store.saveItem(renamed));
+  files.clear();
+  forEachAttachment(s.store, note.id, visit, &files);
+  ASSERT_EQ(files.size(), 4u);
+  EXPECT_EQ(files[1].name, "Tiler's quote");
+  files.clear();
+  forEachAttachment(s.store, quote.id, visit, &files);
+  EXPECT_TRUE(files.empty());
+}
+
+TEST(PimProjects, FormatFileSize) {
+  char text[24];
+  const auto shown = [&text](const uint64_t bytes) {
+    formatFileSize(bytes, text, sizeof(text));
+    return std::string(text);
+  };
+  EXPECT_EQ(shown(0), "0 B");
+  EXPECT_EQ(shown(1023), "1023 B");
+  EXPECT_EQ(shown(1024), "1 KB");
+  EXPECT_EQ(shown(300 * 1024), "300 KB");
+  EXPECT_EQ(shown(1024 * 1024 - 1), "1.0 MB");  // never "1024 KB"
+  EXPECT_EQ(shown(1200128), "1.1 MB");
+  EXPECT_EQ(shown(1258291), "1.2 MB");
+  EXPECT_EQ(shown(1024ULL * 1024 * 1024 - 1), "1.0 GB");
+  EXPECT_EQ(shown(5ULL * 1024 * 1024 * 1024 / 2), "2.5 GB");
 }
 
 TEST(PimProjects, ContactRowsShowACompanyUnlikeTheName) {

@@ -24,6 +24,16 @@ PVector<LinkedItem> linkedItems(const PimStore& store, const RecordId& id);
 // mark it.
 bool hasAttachedLinks(const PimStore& store, const RecordId& id);
 
+// A note's attachments (pim-projects D7), in the store's link order:
+// `visit` gets the name shown (the title, or the file name field when the
+// title is empty; may be empty) and the size in bytes (0 if the size field
+// is missing or not 8 bytes with the top bit clear). Each file's card is read
+// for its fields. The device holds no bytes in v1.
+using AttachmentVisit = void (*)(void* context, const RecordId& id, const PString& name, uint64_t size);
+void forEachAttachment(PimStore& store, const RecordId& note, AttachmentVisit visit, void* context);
+// "512 B", "300 KB", "1.2 MB" or "2.5 GB" (1 KB = 1024 B).
+void formatFileSize(uint64_t bytes, char* out, size_t size);
+
 // Items that can be linked to `id`: with one of `roles` (0: any role), not
 // trashed, not a file, not `id` itself and not already linked to it; for a
 // project `id`, not a project or already a member either. Most recently

@@ -302,6 +302,10 @@ class PimStore {
   PVector<RecordId> projectsOf(const RecordId& member) const;
   PVector<RecordId> membersOf(const RecordId& project) const;
   PVector<RecordId> attachmentsOf(const RecordId& note) const;
+  // A file item's file name (field 1536) and size (1537, used only as 8
+  // bytes with the top bit clear, else 0), read from its card without
+  // building an Item. False if it can't be read.
+  bool fileFields(const RecordId& file, PString& name, uint64_t& size);
 
   // Tags (spec pim-organisation): names are unique ignoring ASCII case.
   bool tagItem(const RecordId& item, const PString& name);

@@ -62,7 +62,7 @@ class PimRecordScreen : public PimScreen {
   virtual void deleteEffectSentence(char* out, size_t size) const;
 
   // Linked items, after a "Projects:" row naming the item's projects
-  // (pim-projects D11). loadLinked() reads them (loop task, takes
+  // (pim-projects D11) and a note's attachments, first (D7). loadLinked() reads them (loop task, takes
   // RenderLock); linkedHeight() and drawLinked() run on the render task.
   // Call registerLinked() from onEnterScreen(). The rows use 1 of the 6
   // handlers and up to kMaxLinkedRows + 1 tap areas (the task view then
@@ -348,8 +348,10 @@ class PimRecordScreen : public PimScreen {
     pim::RecordId id;
     uint8_t role = 0;
     pim::PString title;
+    pim::PString detail;  // a file: ", 1.2 MB, On the computer", never cut
   };
-  // Opens the view of `role` (the row's main role).
+  // Opens the view of `role` (the row's main role); a file (kRoleFile)
+  // only says it opens on the computer (pim-projects D7).
   void openLinked(const pim::RecordId& id, uint8_t role);
   void showAllLinked();
   // A popup of `labels`, one per target; the line chosen opens its target

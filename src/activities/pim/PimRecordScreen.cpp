@@ -167,6 +167,8 @@ const char* PimRecordScreen::roleLabel(const uint8_t role) {
       return tr(STR_PIM_ROLE_EVENT);
     case pim::kRoleContact:
       return tr(STR_PIM_ROLE_CONTACT);
+    case pim::kRoleFile:
+      return tr(STR_PIM_ROLE_FILE);
     default:
       return tr(STR_PIM_ROLE_NOTE);
   }
@@ -206,8 +208,24 @@ void PimRecordScreen::loadLinked() {
         projects.push_back(choice.id);
       }
     }
+    // A note's attachments first, by name and size (pim-projects D7).
+    pim::ui::forEachAttachment(
+        PIM_SERVICE.store(), item,
+        [](void* context, const pim::RecordId& id, const pim::PString& name, const uint64_t bytes) {
+          char size[24];
+          pim::ui::formatFileSize(bytes, size, sizeof(size));
+          char text[64];
+          snprintf(text, sizeof(text), tr(STR_PIM_ATTACHMENT_SUFFIX_FORMAT), size);
+          LinkedRow row;
+          row.id = id;
+          row.role = pim::kRoleFile;
+          row.title = name;
+          row.detail = text;
+          static_cast<pim::PVector<LinkedRow>*>(context)->push_back(std::move(row));
+        },
+        &rows);
     const pim::PVector<pim::ui::LinkedItem> items = pim::ui::linkedItems(store, item);
-    rows.reserve(items.size());
+    rows.reserve(rows.size() + items.size());
     for (const pim::ui::LinkedItem& linkedItem : items) {
       const pim::ItemSummary* summary = store.summary(linkedItem.id);
       if (!summary) continue;
@@ -257,8 +275,10 @@ void PimRecordScreen::drawLinked(UiScreen& screen, const fui::Rect area) {
     target.bitmap(fui::Rect{left, static_cast<int16_t>(rect.y + iconY), static_cast<int16_t>(kLinkMark.width),
                             static_cast<int16_t>(kLinkMark.height)},
                   kLinkMark, fui::BitmapMode::Center);
-    // The title in the labelled rows' value column (drawLabelled).
-    const auto titleX = static_cast<int16_t>(moreRow ? textX : left + kLabelWidth);
+    // The title in the labelled rows' value column (drawLabelled); a file
+    // has no role label, so its name and size get the room.
+    const bool file = !moreRow && linked[i].role == pim::kRoleFile;
+    const auto titleX = static_cast<int16_t>(moreRow || file ? textX : left + kLabelWidth);
     const auto titleWidth = static_cast<int16_t>(area.x + area.width - kSide - titleX);
     char text[48];
     const char* shown = text;
@@ -266,15 +286,28 @@ void PimRecordScreen::drawLinked(UiScreen& screen, const fui::Rect area) {
       // At least 2: the row shows only with more than kMaxLinkedRows items.
       snprintf(text, sizeof(text), tr(STR_PIM_MORE_LINKED_FORMAT), static_cast<unsigned>(linked.size() - i));
     } else {
-      target.text(
-          fui::Rect{textX, static_cast<int16_t>(rect.y + (kLinkedRowHeight - roleHeight) / 2), kRoleWidth, roleHeight},
-          roleLabel(linked[i].role), role);
+      if (!file) {
+        target.text(fui::Rect{textX, static_cast<int16_t>(rect.y + (kLinkedRowHeight - roleHeight) / 2), kRoleWidth,
+                              roleHeight},
+                    roleLabel(linked[i].role), role);
+      }
       shown = linked[i].title.empty() ? tr(STR_PIM_UNTITLED) : linked[i].title.c_str();
     }
-    const fui::Rect titleRect{titleX, static_cast<int16_t>(rect.y + (kLinkedRowHeight - bodyHeight) / 2), titleWidth,
-                              bodyHeight};
+    fui::Rect titleRect{titleX, static_cast<int16_t>(rect.y + (kLinkedRowHeight - bodyHeight) / 2), titleWidth,
+                        bodyHeight};
+    if (file) {  // the name is cut, never the size and mark after it
+      const char* detail = linked[i].detail.c_str();
+      const int16_t detailWidth = target.measureText(body.font, detail, body).width;
+      titleRect.width = static_cast<int16_t>(
+          std::max(0, std::min<int>(target.measureText(body.font, shown, body).width, titleWidth - detailWidth)));
+      target.text(titleRect, shown, body);
+      titleRect.x = static_cast<int16_t>(titleRect.x + titleRect.width);
+      titleRect.width = static_cast<int16_t>(titleX + titleWidth - titleRect.x);
+      shown = detail;
+    }
     target.text(titleRect, shown, body);
-    // A long press opens Modify link (spec "Linked items are on the view").
+    // A long press opens Modify link (spec "Linked items are on the view");
+    // on a file it only shows the message, as a tap.
     screen.frame().hit(rect, kLinkedAction, moreRow ? kMoreLinked : static_cast<int16_t>(i),
                        fui::InputTouch | fui::InputLongPress);
   }
@@ -293,7 +326,7 @@ void PimRecordScreen::onLinkedEvent(const fui::ActionEvent& event, void* user) {
   // The loop task is the only writer of `linked`, so it reads without the lock.
   if (event.value < 0 || static_cast<size_t>(event.value) >= self->linked.size()) return;
   const LinkedRow& row = self->linked[event.value];
-  if (event.longPress) {
+  if (event.longPress && row.role != pim::kRoleFile) {  // an attachment's link can't change
     self->modifyLink(row.id, row.role);
   } else {
     self->openLinked(row.id, row.role);
@@ -303,6 +336,10 @@ void PimRecordScreen::onLinkedEvent(const fui::ActionEvent& event, void* user) {
 // Spec pim-navigation "Following a link": pushed in the current app, so Back returns here.
 // Not from a view opened over Share: it would leave the screens below.
 void PimRecordScreen::openLinked(const pim::RecordId& id, const uint8_t role) {
+  if (role == pim::kRoleFile) {  // no bytes on the device in v1 (D7): a message, over Share too
+    showMessage(tr(STR_PIM_ROLE_FILE), tr(STR_PIM_OPEN_ON_COMPUTER));
+    return;
+  }
   if (!PIM_SERVICE.isOpen() || isOpenedOver()) return;
   const pim::ItemSummary* summary = PIM_SERVICE.store().summary(id);
   if (!summary || summary->is(pim::ItemSummary::kTrashed) || !(summary->roles & role)) {
@@ -322,8 +359,16 @@ void PimRecordScreen::showAllLinked() {
   for (size_t i = 0; i < count; ++i) {
     const LinkedRow& row = linked[i];
     char label[96];
-    snprintf(label, sizeof(label), tr(STR_PIM_LINKED_ROW_FORMAT), roleLabel(row.role),
-             row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str());
+    const char* role = roleLabel(row.role);
+    const char* title = row.title.empty() ? tr(STR_PIM_UNTITLED) : row.title.c_str();
+    char name[96];
+    if (!row.detail.empty()) {  // a file: the name cut so the size and mark stay
+      const size_t fixed = strlen(tr(STR_PIM_LINKED_ROW_FORMAT)) - 4 + strlen(role) + row.detail.size();
+      pim::ui::shortTitle(title, name, sizeof(name), fixed + 1 < sizeof(label) ? sizeof(label) - fixed - 1 : 0);
+      strncat(name, row.detail.c_str(), sizeof(name) - strlen(name) - 1);
+      title = name;
+    }
+    snprintf(label, sizeof(label), tr(STR_PIM_LINKED_ROW_FORMAT), role, title);
     labels.emplace_back(label);
     targets.emplace_back(row.id, row.role);
   }
