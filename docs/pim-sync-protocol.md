@@ -517,7 +517,10 @@ the messages.
 - **Inbox adoption** (design D13, owner confirmed), only when the two
   default notebooks have **different IDs** (after a re-pairing they already
   share one, which must not be deleted): after step 4 the hub moves
-  the items of its own default notebook into the device's default notebook,
+  the items of its own default notebook into the device's default notebook
+  (only items that are in a notebook by their roles: tasks, projects,
+  files and items with no roles or only unknown roles are skipped,
+  `tasks-without-notebooks` D1),
   deletes its own default notebook, and takes the device's settings area 1
   default. **The device's area 1 values win for the whole area** on this
   session, custom field labels included (decided 2026-12-24, main agent
@@ -697,7 +700,11 @@ where the sections above are silent. Both implementations follow them.
   is set, the device's area 1 entry as received (tag 65). When the device's
   End arrives (before step 5), if both are held and the hub holds the
   device's default notebook: every item of the hub's default notebook
-  (trashed and private items too) and every child notebook moves to the
+  (trashed and private items too) that is in a notebook by its roles
+  (`docs/pim-record-format.md`, *Which items are in a notebook*: tasks,
+  projects, files and items with no roles or only unknown roles are
+  skipped, whatever their tag 6 holds) and every
+  child notebook moves to the
   device's, keeping its times; the hub's default notebook gets a deletion
   marker; area 1 is written with exactly the device's values (new field
   stamps, so they win on every copy); then tags 64 and 65 are removed. Every
@@ -785,6 +792,16 @@ hub's listeners (group 8); the device should match them.
   version change: projects, file items and links of types 5 and 6 are
   ordinary records, sent and kept like any other. Attachment bytes are never
   sent in a session.
+- **Tasks without notebooks** (`tasks-without-notebooks`) need no protocol
+  or format version change either. Each copy runs the one-time tidy
+  (`docs/pim-record-format.md`, *The one-time tidy*) at the next open and
+  at the end of every sync session; its writes are ordinary records sent in
+  the next session. The tidy has no sync safeguards (design D5): if two
+  copies split the same item before they sync, they make the task with the
+  same worked-out ID but different stamps, so the merge may keep either copy's version
+  of a field changed in between, and a deletion made on one copy after its
+  tidy can come back. **Sync once after updating each copy**, before editing
+  tasks; if a split task comes back or looks doubled, delete the extra one.
 
 ## Worked example
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Writes the shared sync fixtures: export/, merge/, clock/ and idlist/, and
-the pim-projects cases in ../projects/.
+"""Writes the shared sync fixtures: export/, merge/, clock/ and idlist/, the
+pim-projects cases in ../projects/ and the tasks-without-notebooks cases in
+../tasks/.
 
 This is a reference written from docs/pim-record-format.md ("Field stamps")
 and docs/pim-sync-protocol.md, separately from the C++ store and the Kotlin
@@ -10,11 +11,17 @@ the C++ codec reads them. Run it after changing a case:
     python3 -I test/pim_fixtures/sync/make_sync_fixtures.py
 
 The output is deterministic: running it twice gives the same files.
+
+    python3 -I test/pim_fixtures/sync/make_sync_fixtures.py --card DIR
+
+writes only DIR/CrossPDA/records-1.log, the large store for timing the
+tasks-without-notebooks tidy (test/pim_fixtures/README.md, "tasks/").
 """
 import hashlib
 import json
 import pathlib
 import struct
+import sys
 import zlib
 
 OUT = pathlib.Path(__file__).resolve().parent
@@ -1447,6 +1454,482 @@ def write_projects():
         dump(PROJECTS / "delete" / f"{name}.json", case)
 
 
+# ---------------------------------------------------------------- tasks-without-notebooks
+
+TASKS = OUT.parent / "tasks"
+ROLE_UNKNOWN = 64  # a role bit this version doesn't know
+TIDY_TIME = T0 + 3600 * 1000  # the copy's wall clock when it tidies
+TASK_TAGS, EVENT_TAGS, REPEAT_TAGS = range(512, 768), range(768, 1024), (9, 10)
+SOURCE_TAGS = range(32, 37)  # source fields, copied to the task (design D4)
+LINK_ATTACHED, LINK_SUBTASK, LINK_OCCURRENCE, LINK_TAG = 1, 2, 3, 4
+
+
+def in_notebook(roles):
+    """Design D1: project and file take an item out; note and contact put it
+    in; an event is in unless it is also a task."""
+    if roles & (ROLE_PROJECT | ROLE_FILE):
+        return False
+    if roles & (ROLE_NOTE | ROLE_CONTACT):
+        return True
+    return roles & (ROLE_EVENT | ROLE_TASK) == ROLE_EVENT
+
+
+def task_mixed(roles):
+    """Design D2: the task role with the note or contact role is refused."""
+    return bool(roles & ROLE_TASK) and bool(roles & (ROLE_NOTE | ROLE_CONTACT))
+
+
+def needs_clear(rec):
+    """Design D4 part 2: a task, project or file in no notebook whose tag 6
+    is not all-zero."""
+    roles = rec.roles()
+    return bool(roles & (ROLE_TASK | ROLE_PROJECT | ROLE_FILE)) and not in_notebook(roles) \
+        and rec.values(6) and rec.values(6)[-1] != NONE_ID
+
+
+def titem(name, origin, version, title, roles, notebook_id, extra=(), body=None):
+    """An item as encodeItem writes it: a changed time (tag 4) two hours
+    before T0, a note position (tag 256, 0) on a note, and no roles field
+    when it has none."""
+    extra = [(4, ts(T0 - 7200000))] + list(extra)
+    if roles & ROLE_NOTE and not any(t == 256 for t, _ in extra):
+        extra.append((256, i64(0)))
+    rec = plain_item(name, origin, version, title, roles, notebook_id, extra, body)
+    if roles == 0:
+        rec.fields = [(t, b) for t, b in rec.fields if t != 5]
+    return rec
+
+
+def flip(id_, mask):
+    """An ID worked out from another: its first byte XOR mask (design D4)."""
+    return bytes([id_[0] ^ mask]) + id_[1:]
+
+
+def by_tag(fields):
+    out = {}
+    for t, b in fields:
+        out.setdefault(t, []).append(b)
+    return out
+
+
+def is_task_only(rec):
+    """A live item that can be the split's task: the task role, no note or
+    contact role."""
+    return rec.type == ITEM and not rec.marker and rec.roles() & ROLE_TASK and not task_mixed(rec.roles())
+
+
+class TidyStore:
+    """A store copy that runs the tidy (design D4) as the format describes
+    it: every write is one log entry, stamped as any save (format: "What a
+    writer does on every save"). Its clock starts above the highest version
+    held; each new version is the larger of the wall clock (counter 0) and
+    the last version plus one."""
+
+    def __init__(self, entries, wall_ms, origin=DEV):
+        self.log = list(entries)
+        self.wall_ms, self.origin = wall_ms, origin
+        self.clock = max(e.version for e in self.log)
+        self.written = []
+
+    def next(self):
+        self.clock = max(self.wall_ms << 16, self.clock + 1)
+        return self.clock
+
+    def current(self, id_):
+        best = None
+        for e in self.log:
+            if e.id == id_ and (best is None or wins(e.version, e.origin, best.version, best.origin)):
+                best = e
+        return best
+
+    def live(self, rtype):
+        cur = {}
+        for e in self.log:
+            if e.type == rtype and e.id not in cur:
+                cur[e.id] = self.current(e.id)
+        return sorted((r for r in cur.values() if not r.marker), key=lambda r: r.id)
+
+    def append(self, rec):
+        self.log.append(rec)
+        self.written.append(rec)
+
+    def worked_out(self, base, first, usable):
+        """The first of base XOR first, first + 2, first + 4, ... (byte 0)
+        that holds no record or a record `usable` accepts; None if all are
+        taken."""
+        for mask in range(first, 256, 2):
+            id_ = flip(base, mask)
+            prev = self.current(id_)
+            if prev is None or usable(prev):
+                return id_
+        return None
+
+    def write_item(self, id_, fields, touch_changed=True):
+        """Writes the item with the format's stamp diff against the stored
+        entry, or as new. Tag 4 is set to now only when another field
+        differs (touch_changed). Writes nothing when nothing differs."""
+        prev = self.current(id_)
+        new = by_tag(fields)
+        if prev is None or prev.marker:
+            ver = self.next()
+            self.append(Rec(ITEM, id_, self.origin, ver, fields, Stamps(ver)))
+            return
+        old = by_tag(prev.fields)
+        changed = {t for t in set(old) | set(new) if t != 4 and old.get(t) != new.get(t)}
+        if not changed:
+            return
+        if touch_changed:
+            new[4] = [ts(self.wall_ms)]
+            if old.get(4) != new[4]:
+                changed.add(4)
+        else:
+            new[4] = old.get(4, [])
+        ver = self.next()
+        base, stamps, body = effective(prev)
+        stamp = {t: (ver if t in changed else stamps.get(t, base)) for t in set(old) | set(new) | set(stamps)}
+        stamp.pop(2, None)  # the tidy never changes a body: its stamp stays
+        listed = {t: s for t, s in stamp.items() if s != base}
+        keep_body = body if body != (base, self.origin, 0, ZERO8) else None
+        out = [(t, b) for t in sorted(new) for b in new[t]]
+        self.append(Rec(ITEM, id_, self.origin, ver, out, Stamps(base, listed, keep_body)))
+
+    def ensure_link(self, base, first, fields):
+        """Writes the link at its worked-out ID: a live link of the same
+        type to the same record there is rewritten if it differs; anything
+        else there is taken."""
+        def usable(prev):
+            want = by_tag(fields)
+            return prev.type == LINK and not prev.marker and list(prev.values(2)) == want[2] \
+                and list(prev.values(3)) == want[3]
+        id_ = self.worked_out(base, first, usable)
+        if id_ is None:
+            return
+        prev = self.current(id_)
+        if prev is not None and sorted(prev.fields) == sorted(fields):
+            return
+        self.append(Rec(LINK, id_, self.origin, self.next(), fields))
+
+    def tidy(self):
+        """Design D4. The work list first, then each item read again."""
+        work = []
+        for r in self.live(ITEM):
+            if task_mixed(r.roles()):
+                work.append((r.id, "split"))
+            elif needs_clear(r):
+                work.append((r.id, "clear"))
+        for id_, kind in work:
+            r = self.current(id_)
+            if r is None or r.marker or r.type != ITEM:
+                continue
+            if kind == "split" and task_mixed(r.roles()):
+                self.split(r)
+            elif kind == "clear" and needs_clear(r):
+                fields = [(t, b) for t, b in r.fields if t != 6] + [(6, NONE_ID)]
+                self.write_item(r.id, fields, touch_changed=False)
+        return len(work)
+
+    def split(self, x):
+        roles = x.roles()
+        has_event = bool(roles & ROLE_EVENT)
+        xf = by_tag(x.fields)
+        task_f = [(t, b) for t, b in x.fields if t in TASK_TAGS]
+        event_f = [(t, b) for t, b in x.fields if t in EVENT_TAGS] if has_event else []
+        repeat_f = [(t, b) for t, b in x.fields if t in REPEAT_TAGS]
+
+        yid = self.worked_out(x.id, 0x01, is_task_only)
+        if yid is None:
+            return  # every worked-out ID taken: X stays mixed
+        prev = self.current(yid)
+        if prev is None:
+            y_roles = ROLE_TASK | (ROLE_EVENT if has_event else 0)
+            f = [(1, b) for b in xf.get(1, [])] + [(3, ts(self.wall_ms)), (4, ts(self.wall_ms)),
+                                                  (5, u8(y_roles)), (6, NONE_ID)]
+            f += [(t, b) for t, b in x.fields if t in (7, 8) or t in SOURCE_TAGS]
+            f += task_f + event_f
+            if has_event or 512 in xf:
+                f += repeat_f
+            self.write_item(yid, sorted(f, key=lambda p: p[0]))
+        else:
+            # A resume, or old firmware gave X the task role back: the task
+            # there gets X's task fields in place of its own, and X's event
+            # fields and repeat if X has the event role.
+            y_roles = prev.roles() | ROLE_TASK | (ROLE_EVENT if has_event else 0)
+            drop = set(TASK_TAGS) | {5, 6}
+            if has_event:
+                drop |= set(EVENT_TAGS) | set(REPEAT_TAGS)
+            elif repeat_f:
+                drop |= set(REPEAT_TAGS)
+            f = [(t, b) for t, b in prev.fields if t not in drop] + [(5, u8(y_roles)), (6, NONE_ID)] + task_f
+            if has_event:
+                f += event_f + repeat_f
+            elif repeat_f and (y_roles & ROLE_EVENT or 512 in xf):
+                f += repeat_f
+            self.write_item(yid, sorted(f, key=lambda p: p[0]))
+
+        self.ensure_link(x.id, 0x02, [(1, yid), (2, x.id), (3, u8(LINK_ATTACHED))])
+        links = self.live(LINK)
+        for ln in links:
+            lf, lt, ltype = ln.values(1)[0], ln.values(2)[0], ln.values(3)[0][0]
+            moves = (ltype == LINK_SUBTASK and x.id in (lf, lt)) or \
+                (ltype == LINK_OCCURRENCE and lt == x.id and has_event)
+            if moves:
+                f = [(t, yid if t in (1, 2) and b == x.id else b) for t, b in ln.fields]
+                self.append(Rec(LINK, ln.id, self.origin, self.next(), f))
+        for ln in links:
+            ltype, lt = ln.values(3)[0][0], ln.values(2)[0]
+            if ltype not in (LINK_TAG, LINK_IN_PROJECT) or ln.values(1)[0] != x.id:
+                continue
+            # At most one per pair: a task that already has it gets no copy.
+            if any(o.values(1)[0] == yid and o.values(2)[0] == lt and o.values(3)[0][0] == ltype
+                   for o in self.live(LINK)):
+                continue
+            self.ensure_link(ln.id, 0x01, [(t, yid if t == 1 else b) for t, b in ln.fields])
+
+        x_roles = roles & ~(ROLE_TASK | ROLE_EVENT)
+        f = [(t, b) for t, b in x.fields
+             if t not in TASK_TAGS and t not in EVENT_TAGS and t not in REPEAT_TAGS and t != 5]
+        if not in_notebook(x_roles):  # a note and project: in no notebook after the split
+            f = [(t, b) for t, b in f if t != 6] + [(6, NONE_ID)]
+        self.write_item(x.id, sorted(f + [(5, u8(x_roles))], key=lambda p: p[0]))
+
+
+def tidied(entries, wall_ms=TIDY_TIME):
+    s = TidyStore(entries, wall_ms)
+    s.tidy()
+    again = TidyStore(s.log, wall_ms)
+    again.tidy()
+    assert not again.written, "a second run writes nothing"
+    return s
+
+
+def tasks_view(store, before):
+    """What the store holds after the tidy: every live item and link,
+    fields as hex (stamps left out)."""
+    items = [{"id": r.id.hex(), "roles": r.roles(), "fields": [[t, b.hex()] for t, b in r.fields]}
+             for r in store.live(ITEM)]
+    links = [{"id": r.id.hex(), "from": r.values(1)[0].hex(), "to": r.values(2)[0].hex(),
+              "type": r.values(3)[0][0], "fields": [[t, b.hex()] for t, b in r.fields if t not in (1, 2)]}
+             for r in store.live(LINK)]
+    # Stamps that changed on items that were there before.
+    restamped = {}
+    old = TidyStore(before, store.wall_ms)
+    for r in store.live(ITEM):
+        p = old.current(r.id)
+        if p is None or p.marker or p.version == r.version:
+            continue
+        eb, ef, _ = effective(p)
+        nb, nf, _ = effective(r)
+        tags = sorted(t for t in set(ef) | set(nf) | {t for t, _ in p.fields} | {t for t, _ in r.fields}
+                      if stamp_of((eb, ef, None), t) != stamp_of((nb, nf, None), t))
+        restamped[r.id.hex()] = tags
+    return items, links, restamped
+
+
+def notebooks_view(store):
+    """Design D1 read: the items in each notebook, that notebook only."""
+    out = {}
+    for nb in store.live(NOTEBOOK):
+        out[nb.id.hex()] = []
+    for r in store.live(ITEM):
+        if in_notebook(r.roles()) and r.values(6) and r.values(6)[-1].hex() in out:
+            out[r.values(6)[-1].hex()].append(r.id.hex())
+    return {k: sorted(v) for k, v in sorted(out.items())}
+
+
+def tidy_case(about, store, cuts=False):
+    s = tidied(store)
+    items, links, restamped = tasks_view(s, store)
+    before = TidyStore(store, TIDY_TIME)
+    if cuts:
+        # A power cut after each write: the next run finishes the same store.
+        for k in range(1, len(s.written)):
+            c = tidied(store + s.written[:k])
+            ci, cl, _ = tasks_view(c, store)
+            assert (ci, cl) == (items, links), f"cut after write {k}"
+    return {
+        "about": about,
+        "copyId": DEV.hex(),
+        "wallClock": TIDY_TIME,
+        "store": entries_json(store),
+        "before": {
+            "mixed": sorted(r.id.hex() for r in before.live(ITEM) if task_mixed(r.roles())),
+            "inNotebook": notebooks_view(before),
+        },
+        "expect": {
+            "writes": len(s.written),
+            "items": items,
+            "links": links,
+            "inNotebook": notebooks_view(s),
+            "restamped": dict(sorted(restamped.items())),
+        },
+        "referenceWrites": entries_json(s.written),
+        "cutAfterEachWrite": cuts,
+    }
+
+
+def tasks_base():
+    inbox, home = rid("notebook inbox"), rid("notebook home")
+    return inbox, home, [
+        Rec(NOTEBOOK, inbox, DEV, v(1), [(1, text("01 INBOX"))]),
+        Rec(NOTEBOOK, home, DEV, v(2), [(1, text("02 LIFE"))]),
+        Rec(SETTINGS, settings_id(1), DEV, v(3), [(1, inbox)], Stamps(v(3))),
+        Rec(TAG, rid("tag home"), DEV, v(4), [(1, text("Home"))]),
+    ]
+
+
+def tidy_store_case():
+    inbox, home, recs = tasks_base()
+    joplin = [(32, u8(5)), (35, text("joplin:0f1e2d3c4b5a69788796a5b4c3d2e1f0")),
+              (36, bytes.fromhex("8877665544332211"))]
+    recs += [
+        project("bathroom", HUB, v(5), "Bathroom renovation", notebook_id=inbox),
+        titem("fencing", DEV, v(10), "Fencing ideas", ROLE_NOTE | ROLE_TASK, home,
+                   [(256, i64(1000)), (512, date(20270102)), (513, u8(2))] + joplin,
+                   body="Featheredge, 1.8 m. Ask about gravel boards."),
+        titem("ring yard", DEV, v(11), "Ring the timber yard", ROLE_TASK, home, [(512, date(20261231))]),
+        file_item("quote", HUB, v(12)),
+        titem("plumber", DEV, v(13), "Dave the plumber", ROLE_TASK | ROLE_CONTACT, inbox,
+                   [(512, date(20270105)), (1024, text("Dave"))]),
+        titem("old idea", DEV, v(14), "Old idea", ROLE_NOTE | ROLE_TASK, home,
+                   [(8, ts(T0 - 3 * 86400000)), (512, date(20261201))], body="Not needed now."),
+        titem("diary", DEV, v(15), "Diary", ROLE_NOTE | ROLE_TASK, home,
+                   [(7, u8(1)), (513, u8(3))], body="Private."),
+        titem("training", DEV, v(16), "Training", ROLE_NOTE | ROLE_TASK | ROLE_EVENT, home,
+                   [(9, text("FREQ=WEEKLY;BYDAY=MO")), (10, date(20270111)), (517, date(20261228)),
+                    (769, date(20261228)), (770, struct.pack("<H", 18 * 60)), (772, struct.pack("<H", 19 * 60)),
+                    (774, text("Leisure centre"))], body="Bring the knee strap."),
+        titem("training moved", DEV, v(17), "Training", ROLE_EVENT, home,
+                   [(769, date(20270106)), (770, struct.pack("<H", 18 * 60)), (772, struct.pack("<H", 19 * 60))]),
+        titem("fix fence", DEV, v(18), "Fix fence", ROLE_TASK | ROLE_EVENT, home,
+                   [(512, date(20270102)), (769, date(20270102)), (770, struct.pack("<H", 10 * 60))]),
+        titem("pay tax", HUB, v(19), "Pay council tax", ROLE_TASK, inbox, [(512, date(20270201))]),
+        titem("done task", DEV, v(20), "Post the cards", ROLE_TASK, NONE_ID, [(514, u8(1))]),
+        titem("shopping", DEV, v(21), "Shopping list", ROLE_NOTE, inbox, body="Milk"),
+        titem("dentist", DEV, v(22), "Dentist", ROLE_EVENT, home, [(769, date(20270108))]),
+        titem("newer roles", HUB, v(23), "Written by newer firmware", ROLE_UNKNOWN, home, [(1792, b"\x01")]),
+        titem("no roles", HUB, v(24), "No roles", 0, home),
+        titem("odd mix", HUB, v(25), "Shed plan", ROLE_NOTE | ROLE_TASK | ROLE_PROJECT, home,
+              [(512, date(20270120))], body="Written by another copy."),
+        link("fencing tag", DEV, v(30), "fencing", "tag home", LINK_TAG),
+        link("ring yard sub", DEV, v(31), "ring yard", "fencing", LINK_SUBTASK, [(4, i64(1))]),
+        link("fencing in bathroom", HUB, v(32), "fencing", "bathroom", LINK_IN_PROJECT),
+        link("quote of fencing", HUB, v(33), "quote", "fencing", LINK_ATTACHMENT_OF),
+        link("training moved occ", DEV, v(34), "training moved", "training", LINK_OCCURRENCE,
+             [(5, date(20270104))]),
+        link("shopping on plumber", DEV, v(35), "plumber", "shopping", LINK_ATTACHED),
+        link("plumber tag", DEV, v(36), "plumber", "tag home", LINK_TAG),
+    ]
+    return tidy_case(
+        "The tidy (tasks-without-notebooks design D4) on one store. Split: a note and task with a "
+        "subtask, a category, a project, a file and Joplin source fields (fencing); a task and contact with an "
+        "attached note (plumber); a trashed note and task (old idea); a private one (diary); a note, task and "
+        "project, whose note ends in no notebook (odd mix); a repeating note, "
+        "task and event with a changed occurrence (training: the event, repeat, excluded date and occurrence "
+        "link go to the task, and the note is a plain note). Tag 6 cleared, nothing else stamped and the "
+        "changed time kept: a task and event (fix fence), tasks (ring yard, pay tax) and a project whose tag 6 "
+        "names the default notebook (bathroom). Left alone: a task already in no notebook (done task), a note, "
+        "an event, the file, an item with only an unknown role and one with no roles, both with a notebook. "
+        "The generator checks a power cut after each write, then a re-run, gives the same store.",
+        recs, cuts=True)
+
+
+def remix_case():
+    inbox, home, recs = tasks_base()
+    recs += [titem("fencing", DEV, v(10), "Fencing ideas", ROLE_NOTE | ROLE_TASK, home,
+                        [(512, date(20270102))], body="Featheredge."),
+             link("fencing tag", DEV, v(11), "fencing", "tag home", LINK_TAG)]
+    first = TidyStore(recs, T0 + 600 * 1000)
+    first.tidy()
+    # Old firmware: the note given the task role again, due Friday; the
+    # task saved, with the default notebook written back.
+    old = TidyStore(first.log, T0 + 1200 * 1000)
+    x = old.current(rid("fencing"))
+    old.write_item(x.id, sorted([(t, b) for t, b in x.fields if t != 5] +
+                                [(5, u8(ROLE_NOTE | ROLE_TASK)), (512, date(20270101))], key=lambda p: p[0]))
+    y = old.current(flip(rid("fencing"), 1))
+    old.write_item(y.id, [(t, inbox if t == 6 else b) for t, b in y.fields])
+    return tidy_case(
+        "\"Fencing ideas\" was split (due Saturday 2 January); then firmware older than tasks-without-notebooks "
+        "gave the note the task role again with due date Friday 1 January, and wrote the default notebook into "
+        "the task. The tidy puts the new due date on the existing task (no second task), clears its tag 6, and "
+        "the note ends a plain note.",
+        old.log, cuts=True)
+
+
+def marker_case():
+    inbox, home, recs = tasks_base()
+    shed = rid("paint shed")
+    other = titem("other note", HUB, v(8), "Colours", ROLE_NOTE, home, body="Sage or slate.")
+    other.id = flip(shed, 0x03)
+    recs += [titem("paint shed", DEV, v(10), "Paint shed", ROLE_NOTE | ROLE_TASK, home,
+                   [(512, date(20270109))], body="Green."),
+             marker(ITEM, flip(shed, 0x01), HUB, v(9)), other]
+    expect_y = flip(shed, 0x05)
+    case = tidy_case(
+        "A note and task whose first worked-out task ID (first byte XOR 0x01) holds a deletion marker and "
+        "whose next (XOR 0x03) holds a note: both are taken, so the task is written at XOR 0x05. The attached "
+        "link keeps its worked-out ID (XOR 0x02). The generator checks a power cut after each write, then a "
+        "re-run, gives the same store.",
+        recs, cuts=True)
+    assert any(e["id"] == expect_y.hex() for e in case["expect"]["items"])
+    return case
+
+
+def rules_cases():
+    """Design D1 and D2 for every role mix of the six known bits, and the
+    unknown bit 64 alone and with a note."""
+    out = []
+    for roles in list(range(64)) + [ROLE_UNKNOWN, ROLE_UNKNOWN | ROLE_NOTE]:
+        out.append({"roles": roles, "inNotebook": in_notebook(roles), "refused": task_mixed(roles)})
+    return {"about": "tasks-without-notebooks design D1 and D2: for each roles value (item tag 5), whether "
+                     "the item is in a notebook, and whether a save is refused (task with note or contact).",
+            "cases": out}
+
+
+def card_log():
+    """CrossPDA/records-1.log for --card: 2,000 tasks in ten notebooks and 20 note
+    and task items, for the emulator and the owner's timing (task 3.5)."""
+    nbs = [rid(f"card notebook {n}") for n in range(10)]
+    recs = [Rec(1, bytes(16), DEV, v(0), [(1, struct.pack("<H", 1)), (2, struct.pack("<I", 1))])]
+    recs += [Rec(NOTEBOOK, nb, DEV, v(1, n), [(1, text(f"{n + 1:02d} Notebook"))]) for n, nb in enumerate(nbs)]
+    recs.append(Rec(SETTINGS, settings_id(1), DEV, v(2), [(1, nbs[0])], Stamps(v(2))))
+    for n in range(2000):
+        f = [(1, text(f"Task {n + 1:04d}")), (3, ts(T0 - 86400000)), (4, ts(T0 - 7200000)), (5, u8(ROLE_TASK)),
+             (6, nbs[n % 10])]
+        if n % 3 == 0:
+            f.append((512, date(20270101 + n % 28)))
+        if n % 7 == 0 and n % 5 != 0:
+            f.append((513, u8(1 + n % 5)))
+        if n % 11 == 0:
+            f.append((514, u8(1)))
+        ver = v(10 + n)
+        recs.append(Rec(ITEM, rid(f"card task {n}"), DEV, ver, f, Stamps(ver)))
+    for n in range(20):
+        ver = v(3000 + n)
+        recs.append(Rec(ITEM, rid(f"card mixed {n}"), DEV, ver,
+                        [(1, text(f"Note and task {n + 1:02d}")), (2, text(f"Notes for job {n + 1}.")),
+                         (3, ts(T0 - 86400000)), (4, ts(T0 - 7200000)), (5, u8(ROLE_NOTE | ROLE_TASK)),
+                         (6, nbs[n % 10]), (256, i64(0)), (512, date(20270110 + n))], Stamps(ver)))
+    s = TidyStore(recs[1:], TIDY_TIME)
+    s.tidy()
+    return b"".join(r.encode() for r in recs), len(s.written)
+
+
+def write_tasks():
+    dump(TASKS / "rules.json", rules_cases())
+    dump(TASKS / "tidy" / "store.json", tidy_store_case())
+    dump(TASKS / "tidy" / "remix.json", remix_case())
+    dump(TASKS / "tidy" / "marker.json", marker_case())
+
+
+def write_card(folder):
+    """--card DIR: writes DIR/CrossPDA/records-1.log (not committed)."""
+    log, writes = card_log()
+    (folder / "CrossPDA").mkdir(parents=True, exist_ok=True)
+    (folder / "CrossPDA" / "records-1.log").write_bytes(log)
+    print(f"{folder / 'CrossPDA' / 'records-1.log'}: {len(log)} bytes; the tidy writes {writes} entries")
+
+
 # ---------------------------------------------------------------- write
 
 def dump(path, data):
@@ -1455,6 +1938,9 @@ def dump(path, data):
 
 
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--card":
+        write_card(pathlib.Path(sys.argv[2]))
+        return
     for name, case in merge_cases().items():
         dump(OUT / "merge" / f"{name}.json", case)
     for name, case in export_cases().items():
@@ -1462,6 +1948,7 @@ def main():
     dump(OUT / "clock" / "cases.json", clock_cases())
     dump(OUT / "idlist" / "cases.json", idlist_cases())
     write_projects()
+    write_tasks()
 
 
 if __name__ == "__main__":

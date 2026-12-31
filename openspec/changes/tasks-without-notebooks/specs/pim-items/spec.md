@@ -61,7 +61,7 @@ When a mixed item is split, its subtask links, and its occurrence links if the t
 - **THEN** "Buy posts" is a subtask of the task "Fix fence", and both the note and the task have the category "Home"
 
 ### Requirement: The split is safe to cut off and to repeat
-The split SHALL write the task and its links with IDs worked out from the split item's ID, and save the split item last, so a split cut off by a power cut completes at the next open without a second task. A live item at the task's ID SHALL get the split item's current task and event fields; a deletion marker there SHALL give the task a new ID. A run with nothing to do SHALL write nothing. Hidden private and trashed items SHALL be included.
+The split SHALL write the task and its links with IDs worked out from the split item's ID, and save the split item last, so a cut-off split completes at the next open without a second task. A live task at the task's ID SHALL be reused, with its task fields replaced; anything else there SHALL make the split try the next worked-out ID. A run with nothing to do SHALL write nothing. Hidden private and trashed items SHALL be included.
 
 #### Scenario: Power lost during the split
 - **GIVEN** the new task was written but the note was not yet saved without the task role

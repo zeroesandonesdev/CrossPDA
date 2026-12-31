@@ -232,7 +232,7 @@ start fields left, which `validateItem` refuses (`EventWithoutStart`,
 
 | What | X (the note or contact) | Y (the task) |
 | --- | --- | --- |
-| ID | X | X with its first byte XOR 0x01, unless that ID is taken (see "Y's ID") |
+| ID | X | worked out from X, first XOR 0x01 (see "Y's ID") |
 | Roles | X's roles without task and event | task, plus event if X had the event role |
 | Title, private | kept | copied |
 | Trashed at (tag 8) [M5] | kept | copied: a trashed X gives a trashed Y |
@@ -254,10 +254,10 @@ Links:
 
 | Link | What happens |
 | --- | --- |
-| New type 1 "attached", from Y to X | made, ID = X with its first byte XOR 0x02 |
+| New type 1 "attached", from Y to X | made, ID worked out from X, first XOR 0x02 |
 | Type 2 "subtask of", X at either end | re-pointed to Y, same link ID |
 | Type 3 "occurrence of", to X [M1] | re-pointed to Y, same link ID, if Y takes the event role (the changed occurrences belong to the series) |
-| Type 4 "has tag" from X | stays, and a copy from Y is made, ID = the link's ID with its first byte XOR 0x01 |
+| Type 4 "has tag" from X | stays, and a copy from Y is made unless Y has it, ID worked out from the link's ID, first XOR 0x01 |
 | Type 5 "in project" from X | stays, and a copy from Y as for tags |
 | Types 1, 6 and unknown types | stay on X |
 
@@ -272,25 +272,30 @@ the task and event roles and their fields.
   entry, so writing an unchanged record stamps nothing new. Tag 4 is set to
   now only when another field differs. A new Y is an ordinary new record:
   no stamp exception. The hub does the same with its own `writeItem`.
-- **Y's ID [H2]:** the flipped ID is used as follows.
+- **Y's ID [H2]:** worked out from X in a fixed order: first byte XOR
+  0x01, then 0x03, 0x05, ... (review of groups 1-2, 2026-12-31).
   - **No record:** Y is written there as new.
-  - **A live item** (a resume after a power cut, or old firmware put the
-    task role back on X after an earlier split): Y is read, X's current task
-    and event fields (with tags 9 and 10) are put on it, and it is written
-    with the diff above. On a plain resume nothing differs, so nothing new
-    is stamped; after an old-firmware edit, the edited fields are carried
-    over.
-  - **A deletion marker, or a record that is not an item:** a fresh random
-    ID is used. Accepted: if that tidy is then cut off by a power cut, the
-    next run makes another fresh Y, and the user deletes the extra task.
-  - Link IDs follow the same rule: a flipped link ID that is a marker or not
-    a link gets a fresh random ID.
-  - X is always saved last without the task role, so X is never left mixed
-    after a full run.
+  - **A live task** (task role, no note or contact role; a resume after a
+    power cut, or old firmware put the task role back on X after an earlier
+    split): Y is reused. Its task fields are replaced by X's current ones,
+    and its event fields and tags 9 and 10 by X's if X has the event role;
+    its tag 6 is zeroed; it is written with the diff above. On a plain
+    resume nothing differs, so nothing new is stamped.
+  - **Anything else** (a deletion marker, a record that is not an item, a
+    note, contact or mixed item): taken; the next ID in the order is tried.
+    Reusing only a real task stops X and Y flipping roles on every open.
+  - Link IDs follow the same order from their base (X from XOR 0x02 by
+    even steps; a copied link's ID from XOR 0x01 by odd steps); a live link
+    of the same type to the same record is reused.
+  - Category and project copies are skipped when Y already has that link
+    (at most one per pair).
+  - X is always saved last without the task role (and with tag 6 zeroed if
+    it is in no notebook after the split, a note and project), so X is never
+    left mixed after a full run.
 - **Why IDs worked out from X:** so a tidy cut off by a power cut finds the
-  task and links it already wrote and doesn't make a second task. This is
-  for one copy only: a simple bit flip, not a hash, and it does not make two
-  copies agree (D5).
+  task and links it already wrote and doesn't make a second task. The fixed
+  order also gives two copies the same IDs; it does not make their edits
+  agree (D5).
 - **Safe against a power cut:** each write is one log entry, already atomic.
   X is saved last, so a cut leaves X still mixed; the next run finds Y, the
   link and the copies by their IDs, writes only what is missing or

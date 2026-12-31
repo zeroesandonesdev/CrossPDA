@@ -25,14 +25,14 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
 
 ## 1. Record format docs
 
-- [ ] 1.1 In `docs/pim-record-format.md`:
+- [x] 1.1 In `docs/pim-record-format.md`:
   - tag 5's row: note, event and contact combine freely; the task role is alone or with event only (design D2);
   - tag 6's rule: the item is in a notebook only as design D1 says; every other item writes all-zero and readers ignore it. This replaces "Project and file items have no notebook", keeping its old-reader notes; an item with no roles or only unknown roles keeps its stored tag 6, which may name a deleted notebook, harmlessly;
   - the one-time tidy: the split of note-and-task and task-and-contact items, with the field and link tables (the event goes with the task), the flipped IDs and what happens when one is taken, and the tag 6 clear (D4);
   - the spec coverage list.
 
   Verify with a review against design D1, D2 and D4
-- [ ] 1.2 In `docs/pim-sync-protocol.md`: Inbox adoption skips items that are not in a notebook (D1); a note that both copies should sync once after updating (D5). Verify with a review
+- [x] 1.2 In `docs/pim-sync-protocol.md`: Inbox adoption skips items that are not in a notebook (D1); a note that both copies should sync once after updating (D5). Verify with a review
 
 ## 2. Shared fixtures
 
@@ -44,7 +44,7 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
   - an item with only unknown roles and a notebook, and one with no roles, left alone;
   - `card/`: a store log with 2,000 tasks in ten notebooks and 20 mixed items.
 
-  Verify both the C++ and Kotlin tests read them (they fail until groups 3 and 5 are done), and that regenerating leaves every existing fixture byte for byte the same
+  Verify both the C++ and Kotlin tests read them (they fail until groups 3 and 5 are done), and that regenerating leaves every existing fixture byte for byte the same. The fixtures and generator are written (2026-12-31; `card/` is made with `--card DIR`, not committed); the "both read them" check lands with 3.2 (C++) and 5.2 (Kotlin)
 
 ## 3. Firmware store (`lib/PimStore`, `lib/PimUi`)
 
@@ -59,7 +59,7 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
 - [ ] 3.2 `tidyTasks` (D4):
   - the work list first, in a PSRAM `PVector` of `{RecordId, kind}` (about 34 KB for 2,000 items), freed at the end; hidden private and trashed items included;
   - the split: X loses the task and event roles, Y takes task, and event if X had it, with the event fields, tags 9 and 10 and the type 3 links; trashed at copied; source fields (tags 32-36) copied;
-  - Y's ID: the flipped ID when free; an existing item there gets X's current task and event fields by a diff-stamped write; a deletion marker or a non-item gets a fresh random ID; the same for link IDs;
+  - Y's ID: worked out in a fixed order (XOR 0x01, 0x03, ...); a live task there is reused, its task fields replaced by X's, by a diff-stamped write; anything else is taken; the same for link IDs; no copy of a category or project link Y already has;
   - every write through `writeItem(..., validate=false)`, failures logged; X saved last;
   - the tag 6 clear through `clearNotebookField` (tag 4 untouched; items with no roles or only unknown roles left alone).
 

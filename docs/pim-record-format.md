@@ -186,7 +186,8 @@ Written once, after the compacted records of a new generation. ID is all zeros.
 
 ### `0x10` Item
 
-One item can carry any combination of the roles. When a role is removed,
+The note, event and contact roles combine freely. The task role is alone or
+with the event role only (*Which roles combine* below). When a role is removed,
 every field in that role's tag range is removed, including fields this version
 does not know. Fields outside the role ranges are kept.
 
@@ -198,8 +199,8 @@ does not know. Fields outside the role ranges are kept.
 | 2 | body | `text` (Markdown) | Items have a title and a Markdown body |
 | 3 | created | `timestamp` | Items have a title and a Markdown body |
 | 4 | changed | `timestamp` | Items have a title and a Markdown body |
-| 5 | roles | `u8` bit set: 1 note, 2 task, 4 event, 8 contact, 16 project, 32 file | Items carry any combination of the roles; `pim-projects` *A project is an item with the project role*; `pim-attachments` *A file is attached to exactly one note*. Unknown bits are kept. Absent = no roles. |
-| 6 | notebook | `id` | Every item except a project or a file is in exactly one notebook. Always written. If it names no existing notebook, the item is shown in the default notebook. A project or file is in no notebook: see *Project and file items have no notebook* below. |
+| 5 | roles | `u8` bit set: 1 note, 2 task, 4 event, 8 contact, 16 project, 32 file | Note, event and contact combine freely; the task role is alone or with the event role only (`tasks-without-notebooks` *Items carry any combination of four roles*, *A task is never a note or a contact*); `pim-projects` *A project is an item with the project role*; `pim-attachments` *A file is attached to exactly one note*. Unknown bits are kept. Absent = no roles. |
+| 6 | notebook | `id` | Always written. The item is in a notebook only as *Which items are in a notebook* below says; then, if tag 6 names no existing notebook, the item is shown in the default notebook. Every other item writes the all-zero ID ("none"), and readers ignore tag 6. |
 | 7 | private | `bool` | Items can be marked private. Absent = false. |
 | 8 | trashed at | `timestamp` | Deleting moves items to the trash first. Absent = not in the trash. |
 | 9 | repeat rule | `text`, RRULE | Supported repeat patterns; repeat rules use iCalendar form. See *Repeat rules* below. |
@@ -317,18 +318,119 @@ item records an attachment of a note. Its bytes are not in the store:
 - A file item belongs to exactly one note, through one link of type 6
   "attachment of" (see *`0x13` Link*).
 
-**Project and file items have no notebook** (design D4, D6). A writer writes
-tag 6 of an item with the project or file role as the **all-zero ID**
-("none"). A reader ignores tag 6 of any item with either role, whatever it
-holds: such an item is in no notebook, is not listed or counted in any
-notebook, and does not stop a notebook from being deleted. Firmware older than
-`pim-projects` reads the all-zero ID as "names no existing notebook" and so
-places the item in the default notebook, and it may write the default
-notebook's ID into tag 6 when it saves the item. New readers still ignore it.
-Inbox adoption (`docs/pim-sync-protocol.md`, "Details settled") moves
-items whose tag 6 equals the hub's default notebook ID. A new hub skips items
-with the project or file role; an older one may move such an item, which new
-readers ignore.
+**Which items are in a notebook** (`tasks-without-notebooks` design D1;
+`pim-projects` design D4, D6). An item is in a notebook if and only if:
+
+1. it has neither the project nor the file role; and
+2. it has the note or contact role, or the event role without the task role.
+
+So notes, contacts and plain events are in a notebook. Tasks (with or
+without the event role), projects, files, items with no roles and items with
+only unknown roles are in no notebook. In short: project and file always take
+an item out; note and contact put it in; an event is in unless it is also a
+task.
+
+- A writer writes tag 6 of an item in no notebook as the **all-zero ID**
+  ("none"). A reader ignores tag 6 of such an item, whatever it holds: the
+  item is not listed or counted in any notebook, and does not stop a notebook
+  from being deleted.
+- An item with no roles, or with only unknown roles, keeps its stored tag 6:
+  writers never edit such items, and the tidy below leaves them alone. Its
+  tag 6 may name a notebook that was deleted later; that is harmless, because
+  it is never read.
+- **Older readers.** Firmware older than `pim-projects` (for projects and
+  files) or `tasks-without-notebooks` (for tasks) reads the all-zero ID as
+  "names no existing notebook" and so places the item in the default
+  notebook, and it may write the default notebook's ID into tag 6 when it
+  saves the item. New readers still ignore it, and the tidy clears it again.
+- Inbox adoption (`docs/pim-sync-protocol.md`, "Details settled") moves
+  items whose tag 6 equals the hub's default notebook ID. A new hub skips
+  every item in no notebook (tasks, projects, files, and items with no roles
+  or only unknown roles); an older one may move such an item, which new
+  readers ignore.
+
+**Which roles combine** (`tasks-without-notebooks` design D2). A writer
+refuses to save an item with the task role and the note or contact role
+(task and event is one item and is allowed). The check uses only the item
+being saved. The apps never make task with project or file; such an item is
+not refused, and the tidy splits it only if it also has the note or contact
+role. A received item with a refused mix is stored as received and split by
+the tidy below at the next open, or at the end of the sync session.
+
+**The one-time tidy** (`tasks-without-notebooks` design D4). Each copy runs
+it at the next open, and after every sync session (and, on the device, after
+a restore). It reads every item, hidden private and trashed ones included.
+When nothing needs doing it writes nothing, so running it again is safe. It
+does two things.
+
+1. **Split note-and-task and task-and-contact items.** An item X with the
+   task role and the note or contact role becomes a note (or contact) X and
+   a linked task Y. If X also has the event role, the event goes with the
+   task: X would otherwise be an event with no start, and a task with a time
+   is one item.
+
+   | What | X (the note or contact) | Y (the task) |
+   | --- | --- | --- |
+   | ID | X | worked out from X, first XOR 0x01 (see below) |
+   | Roles (tag 5) | X's roles without task and event | task, plus event if X had it |
+   | Title, private (tags 1, 7) | kept | copied |
+   | Trashed at (tag 8) | kept | copied |
+   | Body (tag 2) | kept | none (the note is linked) |
+   | Notebook (tag 6) | kept; all-zero if X is in no notebook after the split (a note and project) | all-zero |
+   | Task fields (tags 512–767) | removed | moved |
+   | Event fields (tags 768–1023) | removed | moved, if X had the event role |
+   | Repeat rule, excluded dates (tags 9, 10) | removed | see below |
+   | Source fields (tags 32–36) | kept | copied, so a re-import finds the task |
+   | Note position, contact fields, other fields | kept | none |
+   | Created, changed (tags 3, 4) | as for any write | now, for a new Y |
+
+   | Link | What happens |
+   | --- | --- |
+   | New type 1 "attached", from Y to X | made; ID worked out from X, first XOR 0x02 |
+   | Type 2 "subtask of", X at either end | X replaced by Y; same link ID |
+   | Type 3 "occurrence of", to X | `to` replaced by Y, same link ID, if Y takes the event role; else kept |
+   | Type 4 "has tag" from X | kept, and a copy from Y, unless Y already has a live link of that type to that tag; ID worked out from the link's ID, first XOR 0x01 |
+   | Type 5 "in project" from X | kept, and a copy from Y as for tags (at most one per pair) |
+   | Types 1, 6 and unknown types | kept on X |
+
+   - **Order:** write Y; write the new link; re-point the subtask and
+     occurrence links; write the tag and project copies; last, write X
+     without the task and event roles and their fields. Each write is one
+     log entry, stamped as any save is (only fields that differ from the
+     stored entry get a new stamp; tag 4 changes only when another field
+     does). A cut-off run therefore leaves X still mixed, and the next run
+     finds what it already wrote by its IDs.
+   - **Tags 9 and 10** (repeat rule and excluded dates) always leave X: a
+     note or contact keeps no repeat. A new Y takes them if X had the event
+     role or Y has a due date; otherwise they are dropped. A reused Y (below)
+     gets X's tags 9 and 10 in place of its own if X has the event role, or
+     if X holds either tag and Y has an event start or a due date; otherwise
+     it keeps its own.
+   - **Worked-out IDs.** Y's ID is X with its first byte XOR 0x01; if that
+     is taken, XOR 0x03, then 0x05, and so on up to 0xFF. An ID is free if
+     no record has it, and can be **reused** if it holds a live item with the
+     task role and no note or contact role. Anything else there (a deletion
+     marker, a record of another type, a note, a contact, a mixed item)
+     counts as taken and is skipped. A link's ID is worked out the same way
+     from its base (X, first XOR 0x02, then 0x04, 0x06, ...; or the copied
+     link's ID, first XOR 0x01, then 0x03, ...); a live link there of the
+     same type to the same record can be reused and is rewritten if its
+     other fields differ. If every ID is taken, X is left mixed.
+   - **A reused Y** (after a cut-off run, or when older firmware gave X the
+     task role back after an earlier split): its task fields are replaced
+     by X's current task fields; if X has the event role, Y gains it and its
+     event fields are replaced by X's; its tag 6 is set to all-zero. It is
+     written with the usual diff, so a plain resume stamps nothing new.
+     Its title, body and other fields stay.
+   - The IDs are worked out in a fixed order, so a run cut off by a power
+     cut finds what it already wrote, and two copies that split the same item
+     make the same task and links. They still do not make the two copies'
+     edits agree: copies that tidy the same item before they sync may keep
+     either one's version of a field (design D5).
+2. **Clear tag 6 on tasks.** Every item with the task, project or file role
+   that is in no notebook and whose tag 6 is not all-zero gets tag 6
+   cleared. Only tag 6 and its field stamp change; tag 4 and every other
+   field stay. Items with no roles or only unknown roles are left alone.
 
 ### Repeat rules
 
@@ -992,8 +1094,10 @@ Every field the specs require has a tag above:
 - **`pim-items`:** title, body, created, changed, roles, note position, task
   fields, event fields (start, end, all day, time zone, location, alarms),
   contact fields, custom labels (settings area 1), private, source.
-- **`pim-organisation`:** notebook name, parent and position; item notebook;
-  default notebook (settings area 1); tag name; tagging (link type 4).
+- **`pim-organisation`:** notebook name, parent and position; item notebook
+  (only notes, contacts and plain events; tag 6 all-zero and ignored
+  otherwise); default notebook (settings area 1); tag name; tagging (link
+  type 4).
 - **`pim-links`:** link from, to and type; subtask position.
 - **`pim-recurrence`:** repeat rule (iCalendar RRULE text, items tag 9);
   excluded dates (items tag 10); changed occurrences (link type 3 with its
@@ -1012,6 +1116,10 @@ Every field the specs require has a tag above:
 - **`pim-sync`, `hub-app`** (`hub-sync`): field stamps (tag 65520), the synced
   PIN (settings area 13), the sync file (pairings, keys, vectors), the two
   restore modes, and Reset sync identity.
+- **`tasks-without-notebooks`:** which roles combine (task alone or with
+  event only; roles tag 5); which items are in a notebook (tag 6); the
+  one-time tidy that splits old note-and-task and task-and-contact items
+  (flipped IDs, the field and link tables) and clears tag 6 on tasks.
 - **`pim-projects`:** the project role (roles bit 16), start date and target
   date (items tags 1282–1283; 1280, 1281, 1284 and 1285 reserved); no
   notebook (items tag 6 all-zero and ignored); membership (link type 5).

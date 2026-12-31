@@ -137,7 +137,7 @@ origin) and `P` (a third copy), and give versions as seconds after
 
 The records and expected results come from `sync/make_sync_fixtures.py`, a
 reference merge in Python written from the documents, separately from the C++
-and Kotlin code. It also writes `projects/` (below). `pairing.json` comes from `sync/make_pairing.py`, which
+and Kotlin code. It also writes `projects/` and `tasks/` (below). `pairing.json` comes from `sync/make_pairing.py`, which
 computes everything twice, with a pure-Python X25519, HMAC and HKDF and with
 the `cryptography` package, and stops if they differ. After changing a case
 or the protocol, run both with `python3 -I` and review the diff:
@@ -218,6 +218,64 @@ it creates an item.
 | 9 | `merge/file-never-linked` | A file arrives with no link: at the end of the direction it is swept "for" itself |
 | 10 | `merge/file-late-link` | After `file-never-linked`, the file's link arrives late: the file was swept "for" itself and its note lives, so it comes back |
 | 11 | `merge/file-other-note-deleted` | A file with two "attachment of" links; the note of the link that doesn't count (higher ID) is deleted: that link is swept and the file stays, as on the device |
+
+## `tasks/`
+
+Shared cases for tasks without notebooks (`openspec/changes/tasks-without-notebooks/`,
+design D1, D2, D4 and D12; `docs/pim-record-format.md`, *Which items are in a
+notebook*, *Which roles combine* and *The one-time tidy*).
+`sync/make_sync_fixtures.py` writes them (`write_tasks`), with the same hex
+entries, summaries, copies and versions as `sync/`. No test reads them yet:
+the firmware's store tests will from tasks-without-notebooks 3.2, and the
+hub's shared tests from 5.2. The folder sits outside `logs/` and `sync/` so
+the existing scans don't pick it up.
+
+- `rules.json`: for each roles value (item tag 5: the 64 mixes of the six
+  known bits, the unknown bit 64 alone and with a note), `inNotebook` (D1)
+  and `refused`, whether a save is refused as task with note or contact (D2).
+- `tidy/<case>.json`: the tidy on a store. The copy `copyId` holds `store`
+  (every entry, oldest first) with its wall clock at `wallClock` (ms), and
+  runs the tidy once.
+  - `before`: the store as read before the tidy: `mixed`, the items with the
+    task role and the note or contact role; `inNotebook`, the items in each
+    notebook by D1, that notebook only, sorted by ID.
+  - `expect.writes`: the number of entries the run appends. A second run
+    appends none.
+  - `expect.items` and `expect.links`: every live item and link after the
+    run, sorted by ID, with every field as `[tag, hex]` in tag order (the
+    stamps field, tag 65520, left out; links list their fields other than
+    `from` and `to`). Every ID is worked out in the format's fixed order,
+    so every writer gives the same IDs. Created and changed times are part of
+    the fields: a new task has both at `wallClock`; a split item's changed
+    time becomes `wallClock`; a tag 6 clear keeps it.
+  - `expect.inNotebook`: as `before`, after the run.
+  - `expect.restamped`: for each item that was there before and was
+    written, the tags whose field stamp changed (a removed field counts).
+    A tag 6 clear changes tag 6 only.
+  - `referenceWrites`: the entries this reference appends, in order. Not
+    compared byte for byte: another writer may order its writes or encode
+    its fields differently. When `cutAfterEachWrite` is true, the store
+    followed by the first *k* of them, for every *k* short of all, must
+    give the same `expect.items` and `expect.links` when tidied (a power
+    cut after write *k*, then the next open); the generator checks that.
+
+| Tidy case | Shows |
+| --- | --- |
+| `store` | The splits: a note and task with a subtask, a category, a project, a file and Joplin source fields; a task and contact; a trashed one; a private one; a note, task and project, whose note ends in no notebook; a repeating note, task and event with a changed occurrence. The tag 6 clear on tasks, a task and event and a project. Items left alone: a task already in no notebook, a note, an event, a file, an item with only an unknown role and one with no roles |
+| `remix` | A split item that older firmware gave the task role again with a new due date, and whose task it saved with the default notebook: the existing task gets the due date, no second task |
+| `marker` | The first worked-out task ID holds a deletion marker and the next a note: both are taken, and the task is written at the third |
+
+- **A large store, not committed.** `python3 -I
+  test/pim_fixtures/sync/make_sync_fixtures.py --card DIR` writes only
+  `DIR/CrossPDA/records-1.log` (about 290 KB, generation 1, copy
+  `1122334455667788`): 2,000 tasks in ten notebooks (every third with a due
+  date) and 20 note and task items; the reference tidy writes 2,060 entries
+  (20 splits of 3 writes each, and 2,000 tag 6 clears). It is for the
+  emulator and the owner's timing of the first open (task 3.5). To try it on
+  a card: back up the card's own store, rename the card's `/CrossPDA` to
+  `/CrossPDA.mine`, copy `DIR/CrossPDA` to the card, and after the test
+  delete it and rename `/CrossPDA.mine` back. **Never sync this store with
+  your real hub:** every copy of it has the same fixture copy ID.
 
 ## `sync/transcripts/`
 

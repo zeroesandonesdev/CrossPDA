@@ -1,0 +1,335 @@
+{
+ "about": "tasks-without-notebooks design D1 and D2: for each roles value (item tag 5), whether the item is in a notebook, and whether a save is refused (task with note or contact).",
+ "cases": [
+  {
+   "roles": 0,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 1,
+   "inNotebook": true,
+   "refused": false
+  },
+  {
+   "roles": 2,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 3,
+   "inNotebook": true,
+   "refused": true
+  },
+  {
+   "roles": 4,
+   "inNotebook": true,
+   "refused": false
+  },
+  {
+   "roles": 5,
+   "inNotebook": true,
+   "refused": false
+  },
+  {
+   "roles": 6,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 7,
+   "inNotebook": true,
+   "refused": true
+  },
+  {
+   "roles": 8,
+   "inNotebook": true,
+   "refused": false
+  },
+  {
+   "roles": 9,
+   "inNotebook": true,
+   "refused": false
+  },
+  {
+   "roles": 10,
+   "inNotebook": true,
+   "refused": true
+  },
+  {
+   "roles": 11,
+   "inNotebook": true,
+   "refused": true
+  },
+  {
+   "roles": 12,
+   "inNotebook": true,
+   "refused": false
+  },
+  {
+   "roles": 13,
+   "inNotebook": true,
+   "refused": false
+  },
+  {
+   "roles": 14,
+   "inNotebook": true,
+   "refused": true
+  },
+  {
+   "roles": 15,
+   "inNotebook": true,
+   "refused": true
+  },
+  {
+   "roles": 16,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 17,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 18,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 19,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 20,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 21,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 22,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 23,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 24,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 25,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 26,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 27,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 28,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 29,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 30,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 31,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 32,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 33,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 34,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 35,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 36,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 37,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 38,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 39,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 40,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 41,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 42,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 43,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 44,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 45,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 46,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 47,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 48,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 49,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 50,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 51,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 52,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 53,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 54,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 55,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 56,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 57,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 58,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 59,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 60,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 61,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 62,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 63,
+   "inNotebook": false,
+   "refused": true
+  },
+  {
+   "roles": 64,
+   "inNotebook": false,
+   "refused": false
+  },
+  {
+   "roles": 65,
+   "inNotebook": true,
+   "refused": false
+  }
+ ]
+}
