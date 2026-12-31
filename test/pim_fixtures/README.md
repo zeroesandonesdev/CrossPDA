@@ -191,7 +191,11 @@ it creates an item.
 - `merge/<case>.json`: the hub's merge, in the same form and with the same
   clock rules as `sync/merge/`. `endOfDirection` true means the direction
   ends after the last batch, and the hub then runs its sweep of files with no
-  live "attachment of" link; its markers are in `expect.written` too. Every
+  live "attachment of" link; its markers are in `expect.written` too. A
+  deleted note takes a file only through the file's counting link (the
+  lowest live link ID), or when the file has no live link; a file swept with
+  no deleted note to name is labelled "swept for" itself, and a link that
+  arrives later for it brings it back while its note lives. Every
   case also writes nothing when its batches arrive a second time and the
   direction ends again (the generator checks it).
 
@@ -210,8 +214,10 @@ it creates an item.
 | 7 | `merge/note-with-file-deleted-vs-later-edit` | That deletion against a later hub edit of the note: the note is kept, and the file and both links come back |
 | 8 | `merge/orphan-file-after-old-firmware-delete` | Older firmware deletes the note but not its file: the hub's sweep deletes the file, "swept for" the note |
 | 8 | `merge/file-after-note-deleted` | A file and its link arrive after the hub deleted the note: the link and the file are both swept "for" the note |
-| 9 | `merge/file-link-deleted-note-lives` | The file's link is deleted while the note lives: at the end of the direction the file is swept "for" the note its last link named |
-| 9 | `merge/file-never-linked` | A file arrives with no link: at the end of the direction it is swept with a plain marker |
+| 9 | `merge/file-link-deleted-note-lives` | The file's link is deleted while the note lives: at the end of the direction the file is swept "for" itself, not the live note, so the note arriving again doesn't bring it back |
+| 9 | `merge/file-never-linked` | A file arrives with no link: at the end of the direction it is swept "for" itself |
+| 10 | `merge/file-late-link` | After `file-never-linked`, the file's link arrives late: the file was swept "for" itself and its note lives, so it comes back |
+| 11 | `merge/file-other-note-deleted` | A file with two "attachment of" links; the note of the link that doesn't count (higher ID) is deleted: that link is swept and the file stays, as on the device |
 
 ## `sync/transcripts/`
 

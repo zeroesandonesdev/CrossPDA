@@ -395,14 +395,38 @@ class Hub:
 
     def sweep_link(self, link):
         """Orphan sweep of a live link with a deleted end. An "attachment of"
-        link whose note is deleted takes its live file with it."""
+        link whose note is deleted takes its live file with it when the note
+        takes the file (takes_file). One whose file was swept "for" itself
+        brings the file back while the note lives: the link was only late."""
         end = self.deleted_endpoint(link)
-        frm = self.current(link.values(1)[0])
-        if (link.values(3)[0][0] == LINK_ATTACHMENT_OF and end == link.values(2)[0] and frm is not None
-                and not frm.marker and frm.roles() & ROLE_FILE):
-            self.sweep_file(frm, end)
-        else:
-            self.write(labelled(link, HUB, self.new_version(), SWEPT_FOR, end))
+        file_id, note_id = link.values(1)[0], link.values(2)[0]
+        frm = self.current(file_id)
+        if link.values(3)[0][0] == LINK_ATTACHMENT_OF and frm is not None:
+            if end == note_id and not frm.marker and frm.roles() & ROLE_FILE and self.takes_file(note_id, file_id):
+                self.sweep_file(frm, end)
+                return
+            note = self.current(note_id)
+            if (end == file_id and frm.marker and label_of(frm) == file_id and note is not None
+                    and not note.marker):
+                if self.bring_back(file_id):
+                    self.restored += 1
+                return
+        self.write(labelled(link, HUB, self.new_version(), SWEPT_FOR, end))
+
+    def counting_link(self, file_id):
+        """The file's live "attachment of" link with the lowest ID, or None."""
+        live = [ln for ln in self.links_touching(file_id)
+                if ln.values(3)[0][0] == LINK_ATTACHMENT_OF and ln.values(1)[0] == file_id]
+        return min(live, key=lambda ln: ln.id) if live else None
+
+    def takes_file(self, note_id, file_id):
+        """Deleting the note takes the file, as the device's deleteItem
+        decides (its counting link only): the lowest live link names the
+        note, or the file has no live link and the note is one it named."""
+        counting = self.counting_link(file_id)
+        if counting is not None:
+            return counting.values(2)[0] == note_id
+        return note_id in self.notes_named(file_id)
 
     def notes_named(self, file_id):
         """The notes the file's "attachment of" links name, from every entry
@@ -414,30 +438,28 @@ class Hub:
     def deleted_note_of(self, file_id):
         for note in self.notes_named(file_id):
             cur = self.current(note)
-            if cur is not None and cur.marker and cur.type == ITEM:
+            if cur is not None and cur.marker and cur.type == ITEM and self.takes_file(note, file_id):
                 return note
         return None
 
     def files_of(self, note_id):
-        """Live file items attached to the note, by ID."""
+        """Live file items the note takes (takes_file), by ID."""
         out = []
         for rid_ in sorted({e.id for e in self.log if e.type == ITEM}):
             cur = self.current(rid_)
-            if cur is not None and not cur.marker and cur.roles() & ROLE_FILE and note_id in self.notes_named(rid_):
+            if cur is not None and not cur.marker and cur.roles() & ROLE_FILE and self.takes_file(note_id, rid_):
                 out.append(cur)
         return out
 
-    def sweep_file(self, f, note_id):
+    def sweep_file(self, f, label):
         """Sweeps a file: each live link of it is labelled with the deleted
-        item it joined (the note for its "attachment of" link, else the file),
-        then the file is labelled with the note, or plain if it has none."""
+        item it joined (the label for a link to it, else the file), then the
+        file is labelled with the label: its deleted note, or the file itself
+        (so a late link brings it back, sweep_link)."""
         for link in self.links_touching(f.id):
-            end = note_id if note_id in (link.values(1)[0], link.values(2)[0]) else f.id
+            end = label if label in (link.values(1)[0], link.values(2)[0]) else f.id
             self.write(labelled(link, HUB, self.new_version(), SWEPT_FOR, end))
-        if note_id is None:
-            self.write(Rec(ITEM, f.id, HUB, self.new_version(), marker=True))
-        else:
-            self.write(labelled(f, HUB, self.new_version(), SWEPT_FOR, note_id))
+        self.write(labelled(f, HUB, self.new_version(), SWEPT_FOR, label))
 
     def last_note_of(self, file_id):
         """The note named by the newest "attachment of" entry that has fields."""
@@ -450,16 +472,20 @@ class Hub:
 
     def end_of_direction(self):
         """After the last batch of a direction: a live file with no live
-        "attachment of" link is swept (pim-projects D6). Waiting for the end
-        means a file is never swept while its link is still on the way."""
+        "attachment of" link is swept (pim-projects D6), "for" the note its
+        newest link named if that note is deleted, else "for" the file itself.
+        Waiting for the end means a file is never swept while its link is
+        still on the way."""
         for rid_ in sorted({e.id for e in self.log if e.type == ITEM}):
             f = self.current(rid_)
             if f is None or f.marker or not f.roles() & ROLE_FILE:
                 continue
-            if any(ln.values(3)[0][0] == LINK_ATTACHMENT_OF and ln.values(1)[0] == rid_
-                   for ln in self.links_touching(rid_)):
+            if self.counting_link(rid_) is not None:
                 continue
-            self.sweep_file(f, self.last_note_of(rid_))
+            named = self.last_note_of(rid_)
+            cur = self.current(named) if named is not None else None
+            deleted = cur is not None and cur.marker and cur.type == ITEM
+            self.sweep_file(f, named if deleted else rid_)
 
     def max_stamp(self, rec):
         base, fields, body = effective(rec)
@@ -1382,13 +1408,33 @@ def project_cases():
     merges["file-link-deleted-note-lives"] = checked_merge_case(
         "Case 9. The file's \"attachment of\" link was deleted on another copy (a plain marker, relayed by the "
         "device) while the note lives. At the end of the direction the file has no live link, so the sweep "
-        "deletes it, \"swept for\" the note its last link named.",
+        "deletes it, \"swept for\" the file itself: the note still lives, so naming it would bring the file back "
+        "whenever the note arrived again.",
         held, [marker(LINK, "quote of sizes", PHONE, v(40))])
 
     merges["file-never-linked"] = checked_merge_case(
         "Case 9, no link at all: a file item arrives and no \"attachment of\" link comes with it by the end of "
-        "the direction. It names no note, so the sweep deletes it with a plain marker.",
+        "the direction. It names no note, so the sweep deletes it \"swept for\" the file itself.",
         [bathroom, note], [file_item("quote", PHONE, v(20))])
+
+    swept = Hub([bathroom, note], MERGE_TIME, LOCAL_DATE)
+    swept.receive_batch([file_item("quote", PHONE, v(20))])
+    swept.end_of_direction()
+    merges["file-late-link"] = checked_merge_case(
+        "Case 10. After file-never-linked, the file's \"attachment of\" link arrives in a later session (a relay "
+        "cut between the file and its link). The file was swept \"for\" itself and its note lives, so the hub "
+        "brings the file back instead of sweeping the link.",
+        list(swept.log), [link("quote of sizes", PHONE, v(21), "quote", "tile sizes", LINK_ATTACHMENT_OF)])
+
+    other = item("old sizes", HUB, v(15), "Old tile sizes", None, notebook="home")
+    two = held + [other, link("quote of old sizes", PHONE, v(16), "quote", "old sizes", LINK_ATTACHMENT_OF)]
+    counting = min(["quote of sizes", "quote of old sizes"], key=lambda n: rid(n))
+    deleted_name = "old sizes" if counting == "quote of sizes" else "tile sizes"
+    merges["file-other-note-deleted"] = checked_merge_case(
+        "Case 11. The file has two \"attachment of\" links (two copies attached it before syncing); the note "
+        "of the link that does not count (the higher link ID) is deleted. As on the device, only the counting "
+        "link's note takes the file: the other note's link is swept and the file stays.",
+        two, [marker(ITEM, deleted_name, DEV, v(50))])
     return merges, delete
 
 

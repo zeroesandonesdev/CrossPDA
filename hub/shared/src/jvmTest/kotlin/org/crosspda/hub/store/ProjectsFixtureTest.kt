@@ -119,20 +119,12 @@ class ProjectsFixtureTest {
         return m
     }
 
-    /**
-     * Cases whose expected markers the group 5 review changed (a file swept
-     * with no deleted note is labelled "swept for" itself, not plain or the
-     * live note); the reference hub and these fixtures are updated after
-     * device task 4.8. [FileSweepTest] checks the new labels until then.
-     */
-    private val pendingFixtureUpdate = setOf("file-link-deleted-note-lives", "file-never-linked")
-
     @Test
     fun everyProjectsMergeFixture() {
         val names = mergeNames()
-        assertEquals(7, names.size)
+        assertEquals(9, names.size)
         val failures = ArrayList<String>()
-        for (name in names - pendingFixtureUpdate) {
+        for (name in names) {
             val doc = fixtureJson("projects/merge/$name.json")
             val t = TestStore.withLog(logWith(CopyId.parse(doc["hubCopyId"]!!.str)!!, doc["hub"]!!.arr.map { entryOf(it) }), doc["hubWallClock"]!!.num)
             t.open()

@@ -1,5 +1,5 @@
 {
- "about": "Case 9. The file's \"attachment of\" link was deleted on another copy (a plain marker, relayed by the device) while the note lives. At the end of the direction the file has no live link, so the sweep deletes it, \"swept for\" the note its last link named.",
+ "about": "Case 9. The file's \"attachment of\" link was deleted on another copy (a plain marker, relayed by the device) while the note lives. At the end of the direction the file has no live link, so the sweep deletes it, \"swept for\" the file itself: the note still lives, so naming it would bring the file back whenever the note arrived again.",
  "hubCopyId": "99aabbccddeeff00",
  "hubWallClock": 1798117200000,
  "localDate": 20261224,
@@ -41,8 +41,8 @@
     "summary": "link c1d184ac P@+40s/0 DELETED"
    },
    {
-    "hex": "d73a050100001001c79085b40d129e5913457b1c7a2d2a4b99aabbccddeeff000000801023a8a20101000d00000051756f7465202d2074696c657203000800000000c6c5a2a2010000050001000000200600100000000000000000000000000000000000000000061100000051756f7465202d2074696c65722e70646601060800000087d61200000000000206200000000621da480ac66ef813ded8d1fa7c8d74515ffbd2a0f2570ff9e67365eafb3fd503060f0000006170706c69636174696f6e2f7064660406090000004f46464943452d5043f0ff100000000000e050eca7a2010000e050eca7a201f2ff100000007a9fb325228417c4d7203666f9ec93ea3146ae44",
-    "summary": "item c79085b4 H@+3600s/0 DELETED swept for 7a9fb325 (keeps 10 fields)"
+    "hex": "d73a050100001001c79085b40d129e5913457b1c7a2d2a4b99aabbccddeeff000000801023a8a20101000d00000051756f7465202d2074696c657203000800000000c6c5a2a2010000050001000000200600100000000000000000000000000000000000000000061100000051756f7465202d2074696c65722e70646601060800000087d61200000000000206200000000621da480ac66ef813ded8d1fa7c8d74515ffbd2a0f2570ff9e67365eafb3fd503060f0000006170706c69636174696f6e2f7064660406090000004f46464943452d5043f0ff100000000000e050eca7a2010000e050eca7a201f2ff10000000c79085b40d129e5913457b1c7a2d2a4bea6a3a88",
+    "summary": "item c79085b4 H@+3600s/0 DELETED swept for c79085b4 (keeps 10 fields)"
    }
   ],
   "conflicts": 0,

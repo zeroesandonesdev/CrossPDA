@@ -1,5 +1,5 @@
 {
- "about": "Case 9, no link at all: a file item arrives and no \"attachment of\" link comes with it by the end of the direction. It names no note, so the sweep deletes it with a plain marker.",
+ "about": "Case 9, no link at all: a file item arrives and no \"attachment of\" link comes with it by the end of the direction. It names no note, so the sweep deletes it \"swept for\" the file itself.",
  "hubCopyId": "99aabbccddeeff00",
  "hubWallClock": 1798117200000,
  "localDate": 20261224,
@@ -29,8 +29,8 @@
     "summary": "item c79085b4 P@+20s/0 1='Quote - tiler' 3=00c6c5a2a2010000 5=20 6=00000000… 1536='Quote - tiler.pdf' 1537=87d6120000000000 1538=0621da48… 1539='application/pdf' 1540='OFFICE-PC' stamps(base +20s)"
    },
    {
-    "hex": "d73a2c0000001001c79085b40d129e5913457b1c7a2d2a4b99aabbccddeeff000000801023a8a201569bc967",
-    "summary": "item c79085b4 H@+3600s/0 DELETED"
+    "hex": "d73a050100001001c79085b40d129e5913457b1c7a2d2a4b99aabbccddeeff000000801023a8a20101000d00000051756f7465202d2074696c657203000800000000c6c5a2a2010000050001000000200600100000000000000000000000000000000000000000061100000051756f7465202d2074696c65722e70646601060800000087d61200000000000206200000000621da480ac66ef813ded8d1fa7c8d74515ffbd2a0f2570ff9e67365eafb3fd503060f0000006170706c69636174696f6e2f7064660406090000004f46464943452d5043f0ff1000000000002070eca7a20100002070eca7a201f2ff10000000c79085b40d129e5913457b1c7a2d2a4b00f38e48",
+    "summary": "item c79085b4 H@+3600s/0 DELETED swept for c79085b4 (keeps 10 fields)"
    }
   ],
   "conflicts": 0,
