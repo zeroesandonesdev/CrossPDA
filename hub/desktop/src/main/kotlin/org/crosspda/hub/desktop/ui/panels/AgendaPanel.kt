@@ -404,6 +404,7 @@ private fun nowIndex(all: List<Line>, today: Int): Int {
 private fun iconOf(kind: AgendaEntry.Kind): IconId = when (kind) {
     AgendaEntry.Kind.Event -> IconId.Event
     AgendaEntry.Kind.Birthday, AgendaEntry.Kind.Anniversary -> IconId.Birthday
+    AgendaEntry.Kind.Target -> IconId.Target
     AgendaEntry.Kind.Task, AgendaEntry.Kind.TaskDone -> IconId.Task
     AgendaEntry.Kind.Note -> IconId.Note
     AgendaEntry.Kind.Contact -> IconId.Contact

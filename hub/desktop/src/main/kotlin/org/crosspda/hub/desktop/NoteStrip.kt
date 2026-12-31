@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.heightIn
@@ -78,6 +80,9 @@ private const val HITS_MAX = 160f
 /** The flyouts' box width. */
 private const val FLYOUT_BOX_WIDTH = 220f
 
+/** The widest a file's menu gets (the "not on this computer" text wraps in it). */
+private const val FILE_PANEL_WIDTH = 300f
+
 /**
  * The strip over [item] (the selected note), [saving] while the editor's
  * typing is still being saved. Below it, when open, the link search.
@@ -90,6 +95,7 @@ fun ColumnScope.NoteStrip(model: AppModel, item: Item, saving: Boolean) = key(it
     var expanded by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
+    val chooser = LocalFileChooser.current
     val parts = buildList {
         add(WrapItem(false) { NotebookPicker(model, item, editable) })
         add(WrapItem(false, divider = true) { StripDivider() })
@@ -130,16 +136,25 @@ fun ColumnScope.NoteStrip(model: AppModel, item: Item, saving: Boolean) = key(it
                         add("Move up" to "note-up")
                         add("Move down" to "note-down")
                     }
+                    // Attach file... (pim-projects D8); the chips show under the dates once there are any.
+                    if (item.has(Role.NOTE)) add("Attach file\u2026" to "file-attach")
                     add("Copy" to "copy")
                 }
                 // Copy reads only, so it works while a sync runs; the rest edit.
-                MenuButton("More", "note-more", more.map { it.first }, more.map { it.second }, itemEnabled = { editable || more[it].second == "copy" }) { i ->
+                MenuButton("More", "note-more", more.map { it.first }, more.map { it.second }, itemEnabled = { i ->
+                    when (more[i].second) {
+                        "copy" -> true
+                        "file-attach" -> editable && chooser != null && model.fileCopy == null
+                        else -> editable
+                    }
+                }) { i ->
                     when (more[i].second) {
                         "edit-event" -> model.openEventWindow(item.id)
                         "edit-task" -> model.openWindow(item.id, WindowKind.Task)
                         "edit-contact" -> model.openWindow(item.id, WindowKind.Contact)
                         "note-up" -> model.moveNote(item.id, up = true)
                         "note-down" -> model.moveNote(item.id, up = false)
+                        "file-attach" -> chooser?.attachFile()?.let { model.attachFiles(item.id, listOf(it.path)) }
                         else -> {
                             val text = itemCopyText(item)
                             clipboard.setText(AnnotatedString(text))
@@ -160,7 +175,106 @@ fun ColumnScope.NoteStrip(model: AppModel, item: Item, saving: Boolean) = key(it
         if (copied) Label("\u00B7 Copied", TextRole.Small, c.secondary, tag = "copied")
         if (saving) Label("\u00B7 Saving\u2026", TextRole.Small, c.secondary, tag = "note-saving")
     }
+    if (item.has(Role.NOTE) && (model.noteFiles.isNotEmpty() || model.fileCopy != null)) NoteFiles(model, item, editable)
     model.linkSearch?.takeIf { it.forId == item.id }?.let { LinkSearchPanel(model, it, editable) }
+}
+
+/**
+ * The note's attachments (pim-projects 6.5, D8): a chip per file (name and
+ * size), each opening a menu of Open, Save a copy..., Rename..., Replace...
+ * and Remove, or, for one not on this computer, the reason with Locate
+ * file... and Remove; then the copy's progress line. Attach file... is in
+ * the strip's More menu, so a note without files keeps its height.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun NoteFiles(model: AppModel, item: Item, editable: Boolean) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    val chooser = LocalFileChooser.current
+    val gap = Arrangement.spacedBy(skin.metrics.sDp)
+    FlowRow(Modifier.fillMaxWidth().testTag("note-files"), horizontalArrangement = gap, verticalArrangement = gap, itemVerticalAlignment = Alignment.CenterVertically) {
+        for (line in model.noteFiles) FileChip(model, line, editable, chooser)
+    }
+    model.fileCopy?.let { copy ->
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
+            val done = sizeText(copy.done)
+            Label("Copying \"${copy.name}\": " + (copy.total?.let { "$done of ${sizeText(it)}" } ?: done), TextRole.Small, c.secondary, tag = "file-copy")
+            ActionLink("Cancel", "file-copy-cancel", { model.cancelFileCopy() })
+        }
+    }
+}
+
+/** One attachment's chip and its menu; [chooser] null: the file dialogs are missing (tests without one). */
+@Composable
+private fun FileChip(model: AppModel, line: AttachmentLine, editable: Boolean, chooser: FileChooser?) {
+    val skin = LocalSkin.current
+    val c = skin.colors
+    var open by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf(line.title) }
+    val tag = "file-${line.name}"
+    Box {
+        val text = if (line.here) line.chipText else "${line.chipText} \u00B7 not on this computer"
+        Chip(text, tag, ChipKind.Input, icon = IconId.File) {
+            open = true
+            renaming = false
+            removing = false
+            typed = line.title
+        }
+        if (open) {
+            val close = { open = false }
+            Flyout("$tag-menu", close) {
+                Column(Modifier.padding(skin.metrics.sDp).widthIn(max = FILE_PANEL_WIDTH.dp), verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp)) {
+                    when {
+                        renaming -> {
+                            val save = {
+                                if (typed.isNotBlank()) {
+                                    model.renameAttachment(line.id, typed)
+                                    open = false
+                                }
+                            }
+                            TextBox(typed, { typed = it }, "file-rename-box", Modifier.width(FLYOUT_BOX_WIDTH.dp), "Name", enabled = editable, onSubmit = save)
+                            Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
+                                ActionLink("Rename", "file-rename-ok", save, enabled = editable && typed.isNotBlank(), primary = true)
+                                ActionLink("Cancel", "file-rename-cancel", close)
+                            }
+                        }
+                        removing -> {
+                            Label("Remove \"${line.name}\"? It is deleted for good.", TextRole.Detail, c.text, tag = "file-remove-ask")
+                            Row(horizontalArrangement = Arrangement.spacedBy(skin.metrics.sDp)) {
+                                ActionLink("Remove", "file-remove-yes", { model.removeAttachment(line.id); open = false }, enabled = editable, primary = true)
+                                ActionLink("Keep it", "file-remove-no", close)
+                            }
+                        }
+                        line.here -> {
+                            MenuRow("Open", "file-open", true) { model.openAttachment(line.id); open = false }
+                            MenuRow("Save a copy\u2026", "file-save", chooser != null) {
+                                open = false
+                                chooser?.saveCopy(line.name)?.let { model.saveAttachmentCopy(line.id, it.path) }
+                            }
+                            MenuRow("Rename\u2026", "file-rename", editable) { renaming = true }
+                            MenuRow("Replace\u2026", "file-replace", editable && chooser != null && model.fileCopy == null) {
+                                open = false
+                                chooser?.attachFile(replacing = line.name)?.let { model.replaceAttachment(line.id, it.path) }
+                            }
+                            MenuRow("Remove", "file-remove", editable) { removing = true }
+                        }
+                        else -> {
+                            val from = line.addedOn.takeIf { it.isNotBlank() }?.let { " It was added on $it." }.orEmpty()
+                            Label("This file isn't on this computer.$from Files don't move between computers yet.", TextRole.Detail, c.text, tag = "file-missing")
+                            MenuRow("Locate file\u2026", "file-locate", editable && chooser != null && model.fileCopy == null) {
+                                open = false
+                                chooser?.locateFile(line.name)?.let { model.locateAttachment(line.id, it.path) }
+                            }
+                            MenuRow("Remove", "file-remove", editable) { removing = true }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** The notebook dropdown: nested notebooks indented, then New notebook..., which moves the note into a new one. */

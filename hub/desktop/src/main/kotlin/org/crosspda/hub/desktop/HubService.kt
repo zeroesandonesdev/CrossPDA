@@ -2,6 +2,8 @@ package org.crosspda.hub.desktop
 
 import org.crosspda.hub.net.HubEvent
 import org.crosspda.hub.net.HubServer
+import org.crosspda.hub.store.JvmBlobFiles
+import org.crosspda.hub.store.AttachmentFiles
 import org.crosspda.hub.store.JvmFiles
 import org.crosspda.hub.store.Log
 import org.crosspda.hub.store.PimStore
@@ -73,6 +75,8 @@ class HubService(val folder: File, onEvent: (HubEvent) -> Unit) {
     val store: PimStore
     val sync: HubSync
     val server: HubServer
+    /** The attachments' bytes beside the log (pim-projects D8). */
+    val attachments: AttachmentFiles
     private val lockChannel: FileChannel
     private val lock: FileLock
 
@@ -88,6 +92,9 @@ class HubService(val folder: File, onEvent: (HubEvent) -> Unit) {
             store = PimStore(JvmFiles(), SystemWallClock, SecureRandomSource, folder.path)
             val opened = store.open()
             check(opened.log.status != Log.OpenStatus.Failed) { "Can't open the store in $folder" }
+            // Before anything can write: tidies files/ and empties open/, only after a clean open (D8).
+            attachments = AttachmentFiles(JvmBlobFiles(), folder.path, SecureRandomSource)
+            runCatching { attachments.tidyAfterOpen(store, opened) }.onFailure { System.err.println("CrossPDA Hub: files not tidied: $it") }
             val peers = SyncFile(JvmFiles(), folder.path, store.clock) { store.copyId }
             check(peers.open()) { "Can't open the sync file in $folder" }
             ownerOnly(folder)

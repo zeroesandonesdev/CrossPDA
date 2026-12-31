@@ -27,7 +27,9 @@ enum class IconId {
     New, Delete, Cut, Copy, Paste, Find, Private,
     Event, Task, Note, Contact, Birthday,
     /** The Projects screen and a project (pim-projects), and a project's target date (D10). */
-    Projects, Project, Target;
+    Projects, Project, Target,
+    /** A note's attachment (pim-projects D8). */
+    File;
 
     /** File name in a skin folder: `agenda.svg`. */
     val fileName: String get() = name.lowercase() + ".svg"
@@ -209,6 +211,17 @@ private fun PathBuilder.shape(id: IconId) {
             lineTo(3.5f, 19f)
             close()
             if (id == IconId.Projects) line(3.5f, 11.5f, 20.5f, 11.5f)
+        }
+        IconId.File -> {
+            moveTo(6f, 3.5f)
+            lineTo(14f, 3.5f)
+            lineTo(18.5f, 8f)
+            lineTo(18.5f, 20.5f)
+            lineTo(6f, 20.5f)
+            close()
+            moveTo(14f, 3.5f)
+            lineTo(14f, 8f)
+            lineTo(18.5f, 8f)
         }
         IconId.Target -> {
             line(6f, 3.5f, 6f, 20.5f)

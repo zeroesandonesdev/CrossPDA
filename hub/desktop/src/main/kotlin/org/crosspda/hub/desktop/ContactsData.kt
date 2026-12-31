@@ -163,8 +163,10 @@ data class ContactDraft(
     val isPrivate: Boolean,
     val tags: List<String>,
     val links: List<RecordId> = emptyList(),
-    val notebook: RecordId = RecordId.ZERO,    /** The projects it is in (pim-projects 6.4), and the names of new projects Save makes for it. */
+    val notebook: RecordId = RecordId.ZERO,
+    /** The projects it is in (pim-projects 6.4). */
     val projects: List<RecordId> = emptyList(),
+    /** The names of new projects Save makes for it. */
     val newProjects: List<String> = emptyList(),
 )
 

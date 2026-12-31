@@ -168,7 +168,7 @@ private fun pickWith(data: CalendarData, actions: CalendarActions, day: CalDay, 
 
 /** One untimed entry, a task (with its box) or a line in a Month day. */
 @Composable
-private fun EntryChip(data: CalendarData, actions: CalendarActions, day: CalDay, index: Int, role: TextRole = TextRole.Small) {
+private fun EntryChip(data: CalendarData, actions: CalendarActions, day: CalDay, index: Int, role: TextRole = TextRole.Small, narrow: Boolean = false) {
     val skin = LocalSkin.current
     val c = skin.colors
     val e = day.entries[index]
@@ -183,10 +183,13 @@ private fun EntryChip(data: CalendarData, actions: CalendarActions, day: CalDay,
         if (e.kind == CalEntry.Kind.Task) CheckBox(e.done, entryTag(day, index) + "-check") { actions.tick(e) }
         val icon = when (e.kind) {
             CalEntry.Kind.Birthday, CalEntry.Kind.Anniversary -> IconId.Birthday
+            CalEntry.Kind.Target -> IconId.Target
             else -> null
         }
         if (icon != null) SkinIcon(icon, c.accent, sizeDp = skin.type.small)
-        Label(e.text, role, if (e.done) c.faint else c.text, maxLines = 1, modifier = Modifier.weight(1f))
+        // In a narrow place (a Week column, a Month box) a target is its flag and the project's name (owner, 2026-12-30).
+        val text = if (narrow && e.kind == CalEntry.Kind.Target) e.title else e.text
+        Label(text, role, if (e.done) c.faint else c.text, maxLines = 1, modifier = Modifier.weight(1f))
         if (e.locked) SkinIcon(IconId.Private, c.faint, sizeDp = skin.type.small)
     }
 }
@@ -222,7 +225,7 @@ private fun HourView(data: CalendarData, actions: CalendarActions) {
                 for (d in days) {
                     ScrollPane(Modifier.weight(1f).fillMaxHeight().border(GRID_LINE_WIDTH.dp, c.divider), contentModifier = Modifier.padding(skin.metrics.xsDp)) {
                         if (d.entries.isEmpty() && !week) Label("No tasks due on this day", TextRole.Detail, c.faint)
-                        for (i in d.entries.indices) EntryChip(data, actions, d, i, if (week) TextRole.Small else TextRole.Detail)
+                        for (i in d.entries.indices) EntryChip(data, actions, d, i, if (week) TextRole.Small else TextRole.Detail, narrow = week)
                     }
                 }
             }
@@ -233,7 +236,7 @@ private fun HourView(data: CalendarData, actions: CalendarActions) {
             Box(Modifier.width(GUTTER_WIDTH.dp).padding(skin.metrics.xsDp)) { Label("All day", TextRole.Caption, c.faint) }
             for (d in days) {
                 Column(Modifier.weight(1f).padding(skin.metrics.xsDp), verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp / 2)) {
-                    for ((i, e) in d.entries.withIndex()) if (!e.timed) EntryChip(data, actions, d, i)
+                    for ((i, e) in d.entries.withIndex()) if (!e.timed) EntryChip(data, actions, d, i, narrow = week)
                 }
             }
         }
@@ -336,7 +339,7 @@ private fun RowScope.MonthDay(data: CalendarData, actions: CalendarActions, day:
         verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp / 2),
     ) {
         Label("${day.date % 100}", TextRole.Small, if (isToday) c.today else if (inMonth) c.text else c.faint, bold = isToday)
-        for (i in 0 until minOf(MONTH_LINES, day.entries.size)) EntryChip(data, actions, day, i, TextRole.Caption)
+        for (i in 0 until minOf(MONTH_LINES, day.entries.size)) EntryChip(data, actions, day, i, TextRole.Caption, narrow = true)
         if (day.entries.size > MONTH_LINES) Label("+${day.entries.size - MONTH_LINES} more", TextRole.Caption, c.faint, tag = "more-${day.date}")
     }
 }

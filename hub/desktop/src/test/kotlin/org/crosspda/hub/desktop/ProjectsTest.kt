@@ -6,6 +6,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.pressKey
@@ -548,11 +550,19 @@ class ProjectsTest {
         assertNull(store.item(p)!!.projectStart)
         // Move to Trash asks as Delete does; No keeps it.
         press(model, "project-edit")
+        // Move to Trash asks with the dialog still open under the question; No keeps the typing (review M3), Yes trashes and closes.
+        onNodeWithTag("project-window-title").performTextReplacement("Kitchen redo")
         press(model, "project-window-delete")
-        onNodeWithTag("project-window").assertDoesNotExist()
         onNodeWithTag("project-delete").assertExists()
+        onNodeWithTag("project-window").assertExists()
         press(model, "project-delete-no")
         assertNull(store.item(p)!!.trashedAt)
+        onNodeWithTag("project-window-title").assertTextEquals("Kitchen redo")
+        press(model, "project-window-delete")
+        onNodeWithTag("project-delete").assertExists()
+        press(model, "project-delete-yes")
+        assertNotNull(store.item(p)!!.trashedAt, model.editError)
+        onNodeWithTag("project-window").assertDoesNotExist()
     }
 
     // --- Projects on items (6.4) ---
@@ -570,19 +580,19 @@ class ProjectsTest {
         press(model, "section-Tasks")
         model.openWindow(tiles, WindowKind.Task)
         settle(model)
-        onNodeWithTag("project-chip-Kitchen").assertExists()
-        press(model, "project-chip-remove-Kitchen")
+        onNodeWithTag("project-chip-$kitchen").assertExists()
+        press(model, "project-chip-remove-$kitchen")
         press(model, "project-add")
-        press(model, "project-pick-Garden")
-        onNodeWithTag("project-chip-Garden").assertExists()
+        press(model, "project-pick-$garden")
+        onNodeWithTag("project-chip-$garden").assertExists()
         press(model, "task-window-cancel")
         assertEquals(listOf(kitchen), store.projectsOf(tiles))
 
         model.openWindow(tiles, WindowKind.Task)
         settle(model)
-        press(model, "project-chip-remove-Kitchen")
+        press(model, "project-chip-remove-$kitchen")
         press(model, "project-add")
-        press(model, "project-pick-Garden")
+        press(model, "project-pick-$garden")
         press(model, "project-add")
         press(model, "project-new")
         onNodeWithTag("project-new-name").performTextInput("Loft")
@@ -606,7 +616,7 @@ class ProjectsTest {
         model.openItem(note)
         settle(model)
         press(model, "project-add")
-        press(model, "project-pick-Kitchen")
+        press(model, "project-pick-$kitchen")
         assertEquals(listOf(kitchen), store.projectsOf(note))
         press(model, "project-add")
         press(model, "project-new")
@@ -615,10 +625,165 @@ class ProjectsTest {
         assertEquals(2, store.projectsOf(note).size)
         // At the narrowest width the strip may fold its last chips under "+N more".
         if (onAllNodesWithTag("strip-more").fetchSemanticsNodes().isNotEmpty()) press(model, "strip-more")
-        press(model, "project-chip-remove-Loft")
+        val loft = store.projectsOf(note).single { it != kitchen }
+        press(model, "project-chip-remove-$loft")
         assertEquals(listOf(kitchen), store.projectsOf(note))
-        press(model, "project-chip-Kitchen")
+        press(model, "project-chip-$kitchen")
         assertEquals(Section.Projects, model.section)
         onNodeWithTag("project-title").assertTextEquals("Kitchen")
+    }
+
+    // --- The 6.3-6.4 review fixes ---
+
+    // M1: a projects change on a repeating event belongs to every date, so "Only <day>" is greyed.
+    @Test
+    fun aProjectsChangeOnARepeatingEventIsForEveryDate() = runSkikoComposeUiTest(size = P_NARROW) {
+        val model = model()
+        val kitchen = project("Kitchen")
+        val weekly = event("Site meeting", 20270104, rule = "FREQ=WEEKLY")
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+        model.openEventWindow(weekly, 20270111)
+        settle(model)
+        // The Organise group is below the fold of the event's tab.
+        onNodeWithTag("project-add").performScrollTo()
+        press(model, "project-add")
+        press(model, "project-pick-$kitchen")
+        press(model, "event-window-ok")
+        onNodeWithTag("scope-only").assertIsNotEnabled()
+        onNodeWithTag("scope-why").assertTextContains("projects", substring = true)
+        press(model, "scope-all")
+        assertEquals(listOf(kitchen), store.projectsOf(weekly))
+    }
+
+    // M2: a start changed on another copy that would put the typed target before it refuses Save before anything is written.
+    @Test
+    fun theDatesAreCheckedAgainstTheStoreBeforeWriting() = runSkikoComposeUiTest(size = P_NARROW) {
+        val model = model()
+        val p = project("Kitchen", target = 20270301, start = 20270110)
+        projects(model)
+        press(model, "project-edit")
+        onNodeWithTag("project-target").performTextReplacement("2027-02-01")
+        onNodeWithTag("project-window-title").performTextReplacement("Kitchen and hall")
+        assertTrue(store.saveItem(store.item(p)!!.apply { projectStart = 20270215 }))
+        press(model, "project-window-ok")
+        onNodeWithTag("project-window").assertIsDisplayed()
+        assertTrue(model.windowSaveProblem!!.contains("before the start"), model.windowSaveProblem)
+        val kept = store.item(p)!!
+        assertEquals(Triple("Kitchen", 20270215, 20270301), Triple(kept.title, kept.projectStart, kept.projectTarget))
+        onNodeWithTag("project-window-title").assertTextEquals("Kitchen and hall")
+    }
+
+    // L1: a stored target before the start (another copy's) is fixed and the project renamed in one Save.
+    @Test
+    fun aBadStoredDateIsFixedWithARename() = runSkikoComposeUiTest(size = P_NARROW) {
+        val model = model()
+        val p = project("Kitchen", target = 20270301, start = 20270110)
+        projects(model)
+        press(model, "project-edit")
+        onNodeWithTag("project-target").performTextReplacement("2027-06-01")
+        onNodeWithTag("project-window-title").performTextReplacement("Kitchen and hall")
+        press(model, "project-window-ok")
+        onNodeWithTag("project-window").assertDoesNotExist()
+        assertEquals("Kitchen and hall" to 20270601, store.item(p)!!.let { it.title to it.projectTarget })
+    }
+
+    // New drafts: a task and a contact join an existing project and a new one; a project trashed before Save stops it, writing nothing.
+    @Test
+    fun newTaskAndContactDraftsJoinTheirProjects() = runSkikoComposeUiTest(size = P_NARROW) {
+        val model = model()
+        val kitchen = project("Kitchen")
+        val garden = project("Garden")
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+        press(model, "section-Tasks")
+        press(model, "tool-new")
+        onNodeWithTag("task-title").performTextReplacement("Order tiles")
+        press(model, "project-add")
+        press(model, "project-pick-$kitchen")
+        press(model, "project-add")
+        press(model, "project-new")
+        onNodeWithTag("project-new-name").performTextInput("Loft")
+        press(model, "project-new-name-ok")
+        press(model, "task-window-ok")
+        val tiles = store.itemsWithRole(Role.TASK).single()
+        val loft = store.itemsWithRole(Role.PROJECT).single { store.item(it)!!.title == "Loft" }
+        assertEquals(setOf(kitchen, loft), store.projectsOf(tiles).toSet())
+
+        press(model, "tool-new")
+        onNodeWithTag("task-title").performTextReplacement("Dig beds")
+        press(model, "project-add")
+        press(model, "project-pick-$garden")
+        assertTrue(store.trashItem(garden))
+        press(model, "task-window-ok")
+        onNodeWithTag("task-window").assertIsDisplayed()
+        assertEquals(1, store.itemsWithRole(Role.TASK).size)
+        press(model, "task-window-cancel")
+
+        // Typing an existing project's name joins it rather than making a second "Kitchen".
+        press(model, "section-Contacts")
+        press(model, "tool-new")
+        onNodeWithTag("contact-FirstName").performTextReplacement("Ann")
+        press(model, "project-add")
+        press(model, "project-new")
+        onNodeWithTag("project-new-name").performTextInput("kitchen")
+        onNodeWithTag("project-new-exists").assertExists()
+        press(model, "project-new-name-ok")
+        onNodeWithTag("project-chip-$kitchen").assertExists()
+        press(model, "contact-window-ok")
+        val ann = store.itemsWithRole(Role.CONTACT).single()
+        assertEquals(listOf(kitchen), store.projectsOf(ann))
+        assertEquals(1, store.itemsWithRole(Role.PROJECT).count { store.item(it)!!.title.equals("Kitchen", ignoreCase = true) })
+    }
+
+    // The contact dialog's Projects row saves with it; a chip clicked with changes typed asks first.
+    @Test
+    fun theContactRowSavesAndAChipAsksBeforeLeaving() = runSkikoComposeUiTest(size = P_NARROW) {
+        val model = model()
+        val kitchen = project("Kitchen", target = 20270301)
+        val ann = make(Item(title = "Ann", firstName = "Ann", roles = Role.CONTACT))
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+        press(model, "section-Contacts")
+        model.openWindow(ann, WindowKind.Contact)
+        settle(model)
+        press(model, "project-add")
+        onNodeWithTag("project-pick-$kitchen").assertTextContains("Target: 1 Mar 2027", substring = true)
+        press(model, "project-pick-$kitchen")
+        press(model, "contact-window-ok")
+        assertEquals(listOf(kitchen), store.projectsOf(ann))
+
+        model.openWindow(ann, WindowKind.Contact)
+        settle(model)
+        onNodeWithTag("contact-FirstName").performTextReplacement("Anne")
+        press(model, "project-chip-$kitchen")
+        onNodeWithTag("open-ask-save").assertIsDisplayed()
+        press(model, "open-ask-discard")
+        assertEquals(Section.Projects, model.section)
+        assertEquals("Ann", store.item(ann)!!.firstName)
+    }
+
+    // A private project's chip hides with a PIN and comes back with the lock once private items show.
+    @Test
+    fun aPrivateProjectsChipHidesAndComesBack() = runSkikoComposeUiTest(size = P_NARROW) {
+        val model = model()
+        val secret = make(Item(title = "Surprise", roles = Role.PROJECT, isPrivate = true))
+        val tiles = task("Order tiles")
+        join(tiles, secret)
+        assertTrue(store.setPin(ByteArray(32) { 7 }))
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+        press(model, "section-Tasks")
+        model.openWindow(tiles, WindowKind.Task)
+        settle(model)
+        onNodeWithTag("project-chip-$secret").assertDoesNotExist()
+        press(model, "task-window-cancel")
+        assertTrue(store.setPin(null))
+        model.reload()
+        settle(model)
+        model.openWindow(tiles, WindowKind.Task)
+        settle(model)
+        onNodeWithTag("project-chip-$secret").assertExists()
+        assertTrue(model.allProjects.single { it.id == secret }.locked)
     }
 }

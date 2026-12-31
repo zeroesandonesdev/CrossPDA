@@ -245,7 +245,10 @@ fun MainWindow(
                     val settings = readSettings(options)
                     opts.set(AppOptions(options, settings))
                     built.set(
-                        AppModel(svc.store, svc.server.storeLock, svc.sync, pinWaitFile = File(folder, "pin-wait"), start = settings.startIn)
+                        AppModel(
+                            svc.store, svc.server.storeLock, svc.sync, pinWaitFile = File(folder, "pin-wait"), start = settings.startIn,
+                            attachments = svc.attachments, computerName = hubName(),
+                        )
                             .also { it.setAgendaFilter(settings.agenda) },
                     )
                     // Edits HubSync ran from its queue after a session: log and show what threw.

@@ -65,7 +65,7 @@ data class AgendaEntry(
     val endTime: Int? = null,
 ) {
     /** In the device's order of kinds at one minute (Alarm and Reading, device-only, left out). */
-    enum class Kind { Event, Birthday, Anniversary, Task, TaskDone, Note, Contact }
+    enum class Kind { Event, Birthday, Anniversary, Target, Task, TaskDone, Note, Contact }
 }
 
 /** Ranks at one minute: a floating task after every other entry (kFloatingRank). */
@@ -225,6 +225,8 @@ fun buildAgendaDay(store: PimStore, filter: AgendaFilter, date: Int, today: Int,
                 }
             }
         }
+        // A project's target date (pim-projects D10, D18): every project not in the trash, all day, whatever the categories.
+        if (s.has(Role.PROJECT) && s.projectTarget == date) out += AgendaEntry(AgendaEntry.Kind.Target, -1, s.id)
         // Birthdays and anniversaries follow the Contacts categories (owner, 2026-12-16).
         val year = date / 10000
         val birthday = s.birthday?.let { it != 0 && yearlyDate(it % 10000, year) == date } == true
@@ -322,7 +324,7 @@ private fun agendaRow(store: PimStore, e: AgendaEntry, date: Int, today: Int): A
     val title = displayTitle(item)
     val category = categoryName(store, item.id)
     val time = if (e.floating || e.minute < 0) {
-        if (e.kind == AgendaEntry.Kind.Event || e.kind == AgendaEntry.Kind.Birthday || e.kind == AgendaEntry.Kind.Anniversary) "all day" else ""
+        if (e.kind == AgendaEntry.Kind.Event || e.kind == AgendaEntry.Kind.Birthday || e.kind == AgendaEntry.Kind.Anniversary || e.kind == AgendaEntry.Kind.Target) "all day" else ""
     } else {
         formatTime(e.minute)
     }
@@ -342,6 +344,7 @@ private fun agendaRow(store: PimStore, e: AgendaEntry, date: Int, today: Int): A
         }
         AgendaEntry.Kind.Birthday -> "$name's birthday${age(item.birthday)}" to category
         AgendaEntry.Kind.Anniversary -> "$name's anniversary${age(item.anniversary)}" to category
+        AgendaEntry.Kind.Target -> "Target: $title" to "Project"
         AgendaEntry.Kind.Task -> {
             val due = if (e.dueDate != 0 && e.dueDate < today) "due ${shortDate(e.dueDate)}" else ""
             title to listOf(due, category, "P${item.priority}").filter { it.isNotBlank() }.joinToString(" \u00b7 ")

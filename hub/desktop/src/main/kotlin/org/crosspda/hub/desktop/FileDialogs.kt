@@ -28,6 +28,8 @@ val ALL_FILES = FileType("All files (*.*)", "*.*")
 val FIRMWARE_FILES = FileType("Firmware images (*.bin)", "*.bin")
 
 const val FIRMWARE_DIALOG_TITLE = "Choose firmware"
+const val ATTACH_DIALOG_TITLE = "Attach file"
+const val SAVE_COPY_DIALOG_TITLE = "Save a copy"
 
 /** File > Back up…: the same title and suggested name as the AWT dialog, with the .log type. */
 fun backupSaveRequest(defaultName: String) = FileRequest(save = true, title = "Save backup", defaultName = defaultName, types = listOf(BACKUP_FILES), defaultExtension = "log")
@@ -50,6 +52,12 @@ class FallbackFileChooser(private val primary: FileChooser, private val fallback
     override fun openFile(): File? = pick({ it.openFile() })
 
     override fun openFirmware(): File? = pick({ it.openFirmware() })
+
+    override fun attachFile(replacing: String?): File? = pick({ it.attachFile(replacing) })
+
+    override fun saveCopy(defaultName: String): File? = pick({ it.saveCopy(defaultName) })
+
+    override fun locateFile(name: String): File? = pick({ it.locateFile(name) })
 
     private fun pick(ask: (FileChooser) -> File?): File? {
         if (!broken) {
@@ -79,6 +87,13 @@ class WindowsFileChooser(
     override fun openFile(): File? = ask(backupOpenRequest())
 
     override fun openFirmware(): File? = ask(firmwareOpenRequest())
+
+    override fun attachFile(replacing: String?): File? =
+        ask(FileRequest(save = false, title = if (replacing != null) "Replace \"$replacing\"" else ATTACH_DIALOG_TITLE, types = listOf(ALL_FILES)))
+
+    override fun saveCopy(defaultName: String): File? = ask(FileRequest(save = true, title = SAVE_COPY_DIALOG_TITLE, defaultName = defaultName, types = listOf(ALL_FILES)))
+
+    override fun locateFile(name: String): File? = ask(FileRequest(save = false, title = "Locate \"$name\"", defaultName = name, types = listOf(ALL_FILES)))
 
     private fun ask(r: FileRequest): File? {
         val hwnd = owner()

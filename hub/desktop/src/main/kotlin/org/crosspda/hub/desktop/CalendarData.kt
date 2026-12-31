@@ -34,7 +34,8 @@ data class CalEntry(
     /** Private (its own flag or its series'), shown because private items are shown. */
     val locked: Boolean = false,
 ) {
-    enum class Kind { Event, Task, Birthday, Anniversary }
+    /** Target: a project's target date (pim-projects D10), shown in both modes. */
+    enum class Kind { Event, Task, Birthday, Anniversary, Target }
 
     /** The occurrence to open: a repeating event's date in its own zone, else 0. */
     val occurrence: Int get() = if (kind == Kind.Event && repeating) eventDate else 0
@@ -47,6 +48,7 @@ data class CalEntry(
         get() = when (kind) {
             Kind.Birthday -> "$title's birthday"
             Kind.Anniversary -> "$title's anniversary"
+            Kind.Target -> "Target: $title"
             Kind.Task -> (if (done) "✓ " else "") + title + if (carried) " (due ${formatDate(date)})" else ""
             Kind.Event -> (if (timed) formatTime(startTime!!) + " " else "") + title
         }
@@ -162,11 +164,18 @@ fun calendarDays(
             }
         }
     }
+    // Target markers: every project not in the trash, in both modes (a target date is a deadline).
+    store.forEachItem { p ->
+        val target = p.projectTarget ?: return@forEachItem
+        if (p.has(Role.PROJECT)) add(target, CalEntry(CalEntry.Kind.Target, p.id, title(p.id), target, target, null, null, false, locked = store.privateItem(p)))
+    }
     fun order(e: CalEntry) = when {
-        e.timed -> 4
+        e.timed -> 5
         e.kind == CalEntry.Kind.Event -> 0
         e.kind == CalEntry.Kind.Birthday || e.kind == CalEntry.Kind.Anniversary -> 1
-        else -> if (e.carried) 2 else 3
+        // After the all-day events, as the device's Week box.
+        e.kind == CalEntry.Kind.Target -> 2
+        else -> if (e.carried) 3 else 4
     }
     val days = ArrayList<CalDay>()
     var d = from

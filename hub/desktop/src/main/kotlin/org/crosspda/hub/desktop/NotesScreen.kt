@@ -4,6 +4,13 @@ import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.MessageBar
 import org.crosspda.hub.desktop.ui.components.MessageKind
 import org.crosspda.hub.desktop.ui.components.NoticeBar
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.draganddrop.dragAndDropTarget
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.draganddrop.DragAndDropEvent
+import androidx.compose.ui.draganddrop.DragAndDropTarget
+import androidx.compose.ui.draganddrop.DragData
+import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -73,12 +80,20 @@ fun NoteList(model: AppModel, drop: DropTargets<RecordId>, filters: Modifier, on
  * Markdown buttons and the body filling the rest of the height. Read-only
  * while a sync runs.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun NotePane(model: AppModel, view: Boolean, onView: (Boolean) -> Unit, onLink: (String) -> Unit) {
     val skin = LocalSkin.current
     val c = skin.colors
     val item = model.selected
-    Column(Modifier.fillMaxSize().padding(skin.metrics.lDp + skin.metrics.xsDp).testTag("editor")) {
+    // Files dropped on a note are attached to it (pim-projects D8), saved at once as the strip is.
+    val dropTarget = remember(model) { FileDrop(model) }
+    dropTarget.note = item?.takeIf { it.has(Role.NOTE) && model.editable }?.id
+    Column(
+        Modifier.fillMaxSize()
+            .dragAndDropTarget(shouldStartDragAndDrop = { e -> dropTarget.note != null && e.dragData() is DragData.FilesList }, target = dropTarget)
+            .padding(skin.metrics.lDp + skin.metrics.xsDp).testTag("editor"),
+    ) {
         if (item == null) {
             Label("Select a note", TextRole.Body, c.faint)
             return@Column
@@ -104,4 +119,19 @@ private fun Notices(model: AppModel) {
         }
     }
     model.editNotice?.let { NoticeBar(it) { model.dismissNotice() } }
+}
+
+/** The note pane's drop target: dropped files are attached to [note] (null: not a note, or read-only). */
+@OptIn(ExperimentalComposeUiApi::class)
+private class FileDrop(private val model: AppModel) : DragAndDropTarget {
+    var note: RecordId? = null
+
+    override fun onDrop(event: DragAndDropEvent): Boolean {
+        val id = note ?: return false
+        val files = event.dragData() as? DragData.FilesList ?: return false
+        val paths = files.readFiles().mapNotNull { uri -> runCatching { java.io.File(java.net.URI(uri)).path }.getOrNull() }
+        if (paths.isEmpty()) return false
+        model.attachFiles(id, paths)
+        return true
+    }
 }

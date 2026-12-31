@@ -44,6 +44,15 @@ interface FileChooser {
 
     /** A firmware .bin for "Update firmware..."; null if cancelled. */
     fun openFirmware(): File? = null
+
+    /** A file for a note's Attach file... (pim-projects D8), or Replace... ([replacing] names the one replaced); null if cancelled. */
+    fun attachFile(replacing: String? = null): File? = null
+
+    /** Where Save a copy... writes an attachment named [defaultName]; null if cancelled. */
+    fun saveCopy(defaultName: String): File? = null
+
+    /** Locate file...: the copy of [name] on this computer; null if cancelled. */
+    fun locateFile(name: String): File? = null
 }
 
 /** The system's own file dialogs (java.awt.FileDialog: native on Windows and macOS). Call on the UI thread. */
@@ -64,6 +73,13 @@ class AwtFileChooser(private val parent: Frame?) : FileChooser {
             file = "*.bin"
         },
     )
+
+    override fun attachFile(replacing: String?): File? =
+        show(FileDialog(parent, if (replacing != null) "Replace \"$replacing\"" else ATTACH_DIALOG_TITLE, FileDialog.LOAD))
+
+    override fun saveCopy(defaultName: String): File? = show(FileDialog(parent, SAVE_COPY_DIALOG_TITLE, FileDialog.SAVE).apply { file = defaultName })
+
+    override fun locateFile(name: String): File? = show(FileDialog(parent, "Locate \"$name\"", FileDialog.LOAD).apply { file = name })
 
     private fun show(d: FileDialog): File? {
         d.isVisible = true

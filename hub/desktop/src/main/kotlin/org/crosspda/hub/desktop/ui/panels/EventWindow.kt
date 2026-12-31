@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
+import org.crosspda.hub.desktop.ProjectLine
 import org.crosspda.hub.desktop.ALARM_CHOICES
 import org.crosspda.hub.desktop.EventDraft
 import org.crosspda.hub.desktop.EventField
@@ -92,7 +93,7 @@ fun EventWindow(
     onDeleteDate: () -> Unit,
     onDeleteAll: () -> Unit,
     /** Every project, for the Projects row (6.4). */
-    projects: List<org.crosspda.hub.desktop.ProjectLine> = emptyList(),
+    projects: List<ProjectLine> = emptyList(),
 ) {
     val state = rememberDraft(base, linked)
     val d = state.d
@@ -153,7 +154,7 @@ fun EventWindow(
             if (asking) {
                 MessageBar(
                     "This event repeats. Save the changes for:", "scope-text", MessageKind.Question,
-                    note = if (seriesWide) "Repeat, private, tags, links and notebook belong to every date." else null, noteTag = "scope-why",
+                    note = if (seriesWide) "Repeat, private, tags, links, notebook and projects belong to every date." else null, noteTag = "scope-why",
                 ) {
                     ActionLink("Only ${shortDay(occurrence)}", "scope-only", { save(occurrence) }, enabled = !seriesWide)
                     ActionLink("All dates", "scope-all", { save(0) }, primary = true)

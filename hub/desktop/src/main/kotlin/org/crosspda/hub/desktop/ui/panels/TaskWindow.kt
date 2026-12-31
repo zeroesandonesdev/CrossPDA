@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
+import org.crosspda.hub.desktop.ProjectLine
 import org.crosspda.hub.desktop.DraftProblem
 import org.crosspda.hub.desktop.LinkRequest
 import org.crosspda.hub.desktop.LinkedRow
@@ -100,7 +101,7 @@ fun TaskWindow(
     onNew: (LinkRequest) -> Unit,
     onDelete: () -> Unit,
     /** Every project, for the Projects row (6.4). */
-    projects: List<org.crosspda.hub.desktop.ProjectLine> = emptyList(),
+    projects: List<ProjectLine> = emptyList(),
 ) {
     // The parent and subtasks are named in the open question as links are.
     val state = rememberDraft(base, linked + (listOfNotNull(facts.parent?.let { it.id to it.title }) + facts.subtasks.map { it.id to it.title })

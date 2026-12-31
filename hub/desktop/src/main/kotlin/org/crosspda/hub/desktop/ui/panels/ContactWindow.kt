@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import org.crosspda.hub.desktop.ProjectLine
 import org.crosspda.hub.desktop.ContactDraft
 import org.crosspda.hub.desktop.ContactEntry
 import org.crosspda.hub.desktop.ContactField
@@ -86,7 +87,7 @@ fun ContactWindow(
     /** A new contact, not yet in the store: Save makes it. */
     isNew: Boolean = false,
     /** Every project, for the Projects row (6.4). */
-    projects: List<org.crosspda.hub.desktop.ProjectLine> = emptyList(),
+    projects: List<ProjectLine> = emptyList(),
 ) {
     val state = rememberDraft(base, linked, isNew)
     val d = state.d

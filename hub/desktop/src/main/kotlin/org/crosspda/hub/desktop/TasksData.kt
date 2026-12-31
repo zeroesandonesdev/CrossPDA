@@ -345,8 +345,10 @@ data class TaskDraft(
     /** Subtasks ticked or unticked in the window (id to done; only those changed): Save writes them after the task. */
     val subtaskDone: Map<RecordId, Boolean> = emptyMap(),
     /** Titles of subtasks added in the window: Save makes them last under the task, after it and its ticks. */
-    val newSubtasks: List<String> = emptyList(),    /** The projects it is in (pim-projects 6.4), and the names of new projects Save makes for it. */
+    val newSubtasks: List<String> = emptyList(),
+    /** The projects it is in (pim-projects 6.4). */
     val projects: List<RecordId> = emptyList(),
+    /** The names of new projects Save makes for it. */
     val newProjects: List<String> = emptyList(),
 )
 

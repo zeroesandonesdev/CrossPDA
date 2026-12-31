@@ -4,6 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import org.crosspda.hub.store.AttachmentFiles
+import org.crosspda.hub.store.BlobFiles
+import org.crosspda.hub.store.ByteSource
+import org.crosspda.hub.store.FileInfo
+import org.crosspda.hub.store.JvmBlobFiles
+import org.crosspda.hub.store.fileFields
+import org.crosspda.hub.store.fileInfo
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.ItemError
 import org.crosspda.hub.store.LabelledText
@@ -143,6 +150,14 @@ class AppModel(
      * default); tests default to Notes, the screen they were written for.
      */
     start: Section = Section.Notes,
+    /** The attachments' bytes (pim-projects D8); null: attachments show as not on this computer and can't be added. */
+    private val attachments: AttachmentFiles? = null,
+    /** Where picked files are read and Save a copy... writes (the PC's own files; in memory in tests). */
+    private val outside: BlobFiles = JvmBlobFiles(),
+    /** This computer's name, kept with each file it adds (for "not on this computer"). */
+    private val computerName: String = "",
+    /** Asks the system to open a file (the copy in `open/`). */
+    private val openPath: (String) -> Unit = { java.awt.Desktop.getDesktop().open(java.io.File(it)) },
 ) : AutoCloseable {
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "hub-store").apply { isDaemon = true } }
     /** Salt for new PINs. */
@@ -318,6 +333,11 @@ class AppModel(
     var projectPage by mutableStateOf<ProjectPage?>(null, rp.policy())
     /** Every listed project, in the project order: the item dialogs' and the strip's "+ Project" (6.4). */
     var allProjects by mutableStateOf(emptyList<ProjectLine>(), rp.policy())
+    /** The selected note's attachments (pim-projects 6.5). */
+    var noteFiles by mutableStateOf(emptyList<AttachmentLine>(), rp.policy())
+    /** A file being copied in (Attach, Replace, Locate), for the progress line; null when none. */
+    var fileCopy by mutableStateOf<FileCopy?>(null)
+        private set
     /** The projects the selected item is in, in the project order (the Notes strip's chips). */
     var selectedProjects by mutableStateOf(emptyList<RecordId>(), rp.policy())
         private set
@@ -584,6 +604,7 @@ class AppModel(
         when {
             row.seriesEvent || row.repeating -> notice(AGENDA_REPEAT_DELETE)
             row.kind == AgendaEntry.Kind.Birthday || row.kind == AgendaEntry.Kind.Anniversary -> notice("Open the contact to change a birthday or anniversary")
+            row.kind == AgendaEntry.Kind.Target -> notice(TARGET_DELETE)
             else -> trashItem(row.item)
         }
     }
@@ -606,6 +627,9 @@ class AppModel(
      * that long rather than waiting on a stuck job for ever.
      */
     fun awaitIdle(timeoutSeconds: Long = 0) {
+        // A file copy first: it hands its edit to the store's worker when it ends.
+        val files = runCatching { fileWorker.submit {} }.getOrNull()
+        if (files != null) if (timeoutSeconds > 0) files.get(timeoutSeconds, TimeUnit.SECONDS) else files.get()
         val done = worker.submit {}
         if (timeoutSeconds > 0) done.get(timeoutSeconds, TimeUnit.SECONDS) else done.get()
     }
@@ -613,6 +637,8 @@ class AppModel(
     /** Lets queued edits finish (a draft saved as the window closes), then stops the worker. */
     override fun close() {
         closing = true
+        cancelCopy = true
+        fileWorker.shutdown()
         worker.shutdown()
         if (!worker.awaitTermination(5, TimeUnit.SECONDS)) {
             System.err.println("CrossPDA Hub: store work still running at close; text typed just before closing may not be saved")
@@ -971,18 +997,18 @@ class AppModel(
         if (projectDraftProblem(d) != null) return
         val text = TextEdit(id, d.title.takeIf { it != base.title }, d.body.takeIf { it != base.body }, listOf(base.body), d.title, d.body, at.isPrivate, at.notebook)
         val textChanged = d.title != base.title || d.body != base.body
-        val steps = ArrayList<(PimStore) -> Boolean>()
         val startTyped = d.start.trim() != base.start.trim()
         val targetTyped = d.target.trim() != base.target.trim()
+        val start = if (d.start.isBlank()) null else parseDate(d.start)
+        val target = if (d.target.isBlank()) null else parseDate(d.target)
+        // The dates as they will be: those typed, the others as the store has them now (another copy may have changed one).
+        fun after(p: Item) = (if (startTyped) start else p.projectStart) to (if (targetTyped) target else p.projectTarget)
+        // Both dates in one write, before the text, so a stored target before the start can be fixed and renamed in one Save.
+        val dates = ArrayList<(PimStore) -> Boolean>()
         if (startTyped || targetTyped) {
-            val start = if (d.start.isBlank()) null else parseDate(d.start)
-            val target = if (d.target.isBlank()) null else parseDate(d.target)
-            steps += { st ->
+            dates += { st ->
                 changeItem(st, id) { p ->
-                    val newStart = if (startTyped) start else p.projectStart
-                    val newTarget = if (targetTyped) target else p.projectTarget
-                    // A date changed on another copy and kept here can't put the target before the start.
-                    if (newStart != null && newTarget != null && newTarget < newStart) throw Refused("the target date would be before the start date")
+                    val (newStart, newTarget) = after(p)
                     (newStart != p.projectStart || newTarget != p.projectTarget).also {
                         p.projectStart = newStart
                         p.projectTarget = newTarget
@@ -990,8 +1016,19 @@ class AppModel(
                 }
             }
         }
-        steps += itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links)
-        saveWindow(at, text.takeIf { textChanged }, steps, openAfter, linkAfter = linkAfter, check = { st -> checkItemSave(st, at) })
+        val steps = itemWideSteps(at, base.isPrivate, d.isPrivate, base.tags, d.tags, base.links, d.links)
+        saveWindow(
+            at, text.takeIf { textChanged }, steps, openAfter, linkAfter = linkAfter, preText = dates,
+            check = { st ->
+                val p = checkItemSave(st, at) ?: return@saveWindow
+                if (startTyped || targetTyped) {
+                    val (newStart, newTarget) = after(p)
+                    if (newStart != null && newTarget != null && newTarget < newStart) {
+                        throw Refused("the target date would be before the start date (the start was changed on another copy)")
+                    }
+                }
+            },
+        )
     }
 
     /**
@@ -1004,19 +1041,29 @@ class AppModel(
         for (p in was - now.toSet()) steps += { st -> notHidden(st, p) && (st.removeFromProject(id(), p) || p !in st.projectsOf(id(), PimStore.Hidden.Include)) }
         for (p in now - was.toSet()) {
             steps += { st ->
-                val project = st.item(p)
-                if (project == null || project.trashedAt != null) throw Refused("a project was deleted on another copy")
-                notHidden(st, p) && st.addToProject(id(), p)
+                checkProjects(st, listOf(p))
+                st.addToProject(id(), p)
             }
         }
         for (name in newNames) steps += { st -> newProjectWith(st, id(), name) }
         return steps
     }
 
-    /** A new project named [name] (trimmed), with [member] joined; false if either write fails. */
+    /** Refuses, before anything is written, projects to join that were trashed or hidden as private meanwhile. */
+    private fun checkProjects(st: PimStore, projects: Collection<RecordId>) {
+        for (p in projects) {
+            val project = st.item(p)
+            if (project == null || project.trashedAt != null || !project.has(Role.PROJECT)) throw Refused("a project was deleted on another copy")
+            if (st.hiddenPrivate(project)) throw Refused("a project is private and hidden")
+        }
+    }
+
+    /** A new project named [name] (trimmed), with [member] joined; false if it wasn't made, [Made] if it was but not joined. */
     private fun newProjectWith(st: PimStore, member: RecordId, name: String): Boolean {
         val project = Item(title = name.trim(), roles = Role.PROJECT)
-        return st.createItem(project) && st.addToProject(member, project.id)
+        if (!st.createItem(project)) return false
+        if (!st.addToProject(member, project.id)) throw Made("Project \"${project.title}\" made, but not joined: ${storeWhy(st)}")
+        return true
     }
 
     /** The Notes strip's "+ Project" (6.4): [member] joins [project] at once. */
@@ -1026,6 +1073,195 @@ class AppModel(
     fun newProjectFor(member: RecordId, name: String) {
         if (name.isBlank()) return
         edit("New project") { st -> newProjectWith(st, member, name) }
+    }
+
+    // --- Attachments on notes (pim-projects 6.5, D8) ---
+
+    /** Copies of picked files run here, one at a time, so a large one never holds the store. */
+    private val fileWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "hub-files").apply { isDaemon = true } }
+    @Volatile private var cancelCopy = false
+
+    /** Stops the copy in progress; nothing of it is kept. */
+    fun cancelFileCopy() {
+        cancelCopy = true
+    }
+
+    private fun onFiles(work: () -> Unit) {
+        try {
+            fileWorker.execute {
+                try {
+                    work()
+                } catch (e: Exception) {
+                    logError("File work failed", e)
+                    notice("Not done: ${e.message ?: e}")
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Closed: the window is going away.
+        }
+    }
+
+    /** Copies [path] into `files/` with the progress line; null (with a notice) if it was cancelled or failed. */
+    private fun copyIn(path: String, verb: String): AttachmentFiles.CopyResult.Copied? {
+        val files = attachments ?: return null.also { notice("$verb not done: attachments can't be kept here") }
+        val name = fileNameOf(path)
+        val source = outside.openRead(path) ?: return null.also { notice("\"$name\" not attached: it can't be read") }
+        cancelCopy = false
+        val total = outside.size(path)
+        var shown = -1L
+        Snapshot.withMutableSnapshot { fileCopy = FileCopy(name, 0, total) }
+        val r = try {
+            files.copyIn(source, progress = { done ->
+                // About a hundred steps, so a large file doesn't flood the screen.
+                val step = maxOf(1L, (total ?: 0L) / 100)
+                if (done - shown >= step) {
+                    shown = done
+                    Snapshot.withMutableSnapshot { fileCopy = FileCopy(name, done, total) }
+                }
+            }, cancelled = { cancelCopy })
+        } finally {
+            Snapshot.withMutableSnapshot { fileCopy = null }
+        }
+        return when (r) {
+            is AttachmentFiles.CopyResult.Copied -> r
+            AttachmentFiles.CopyResult.Cancelled -> null.also { notice("$verb \"$name\" cancelled") }
+            AttachmentFiles.CopyResult.Failed -> null.also { notice("$verb \"$name\" not done: it couldn't be copied") }
+        }
+    }
+
+    /** A new file item for copied bytes from [fileName]. */
+    private fun fileItemFor(fileName: String, copied: AttachmentFiles.CopyResult.Copied): Item {
+        val type = runCatching { java.net.URLConnection.guessContentTypeFromName(fileName) }.getOrNull().orEmpty()
+        val info = FileInfo(fileName, copied.size, copied.sha256, type, computerName)
+        return Item(title = fileTitle(fileName), roles = Role.FILE, unknown = fileFields(info).toMutableList())
+    }
+
+    /** Makes [file] an attachment of [note] and gives the copied bytes their place; false if refused (the copy is dropped). */
+    private fun attachCopied(st: PimStore, note: RecordId, file: Item, fileName: String, copied: AttachmentFiles.CopyResult.Copied): Boolean {
+        val files = attachments ?: return false
+        val n = st.item(note)
+        if (n == null || n.trashedAt != null) {
+            files.discard(copied)
+            throw Refused("the note was deleted")
+        }
+        if (st.hiddenPrivate(n)) {
+            files.discard(copied)
+            throw Refused("the note is private and hidden")
+        }
+        if (!st.createAttachedFile(file, note)) {
+            files.discard(copied)
+            return false
+        }
+        // The record is written: bytes that can't be moved leave it "not on this computer", not lost.
+        if (!files.keep(copied, file.id, fileName)) throw Made("\"$fileName\" attached, but its copy couldn't be kept: Locate file... adds it")
+        return true
+    }
+
+    /** Attach file... or a drop: each of [paths] copied in and attached to [note], one after another. */
+    fun attachFiles(note: RecordId, paths: List<String>) = onFiles {
+        for (path in paths) {
+            val copied = copyIn(path, "Attaching") ?: continue
+            val name = fileNameOf(path)
+            val file = fileItemFor(name, copied)
+            edit("Attachment \"$name\"") { st -> attachCopied(st, note, file, name, copied) }
+        }
+    }
+
+    /** Replace...: [path] becomes a new file item on [file]'s note, with [file]'s title, and [file] is deleted (D6). */
+    fun replaceAttachment(file: RecordId, path: String) = onFiles {
+        val copied = copyIn(path, "Replacing") ?: return@onFiles
+        val name = fileNameOf(path)
+        val made = fileItemFor(name, copied)
+        edit("Replacement \"$name\"") { st ->
+            val old = st.item(file)
+            val note = st.noteOf(file)
+            if (old == null || note.isZero) {
+                attachments?.discard(copied)
+                throw Refused("the file was removed")
+            }
+            made.title = old.title
+            attachCopied(st, note, made, name, copied) && deleteFile(st, file)
+        }
+    }
+
+    /** Deletes file item [id] for good; its bytes move to `deleted/` (D8). */
+    private fun deleteFile(st: PimStore, id: RecordId): Boolean {
+        val info = st.item(id)?.let(::fileInfo)
+        if (!st.deleteItem(id)) return false
+        if (info != null && attachments?.delete(id, info) == false) System.err.println("CrossPDA Hub: the bytes of a removed file stayed in files/")
+        return true
+    }
+
+    /** Remove: the attachment is deleted for good (files have no trash of their own). */
+    fun removeAttachment(id: RecordId) = edit("Remove") { st -> notHidden(st, st.noteOf(id)) && deleteFile(st, id) }
+
+    /** Rename: the file's title; the file name and bytes stay (D6). */
+    fun renameAttachment(id: RecordId, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        edit("Rename") { st -> notHidden(st, st.noteOf(id)) && changeItem(st, id) { f -> (f.title != clean).also { f.title = clean } } }
+    }
+
+    /** The file fields of [id], read in the store lock; null (with a notice) if gone. */
+    private fun fileOf(id: RecordId): Pair<Item, FileInfo>? {
+        val found = synchronized(lock) { store.item(id)?.let { f -> fileInfo(f)?.let { f to it } } }
+        if (found == null) notice("That file was removed")
+        return found
+    }
+
+    /** Open: a copy in `open/` under its name, opened by the system, so editing it can't change the kept bytes. */
+    fun openAttachment(id: RecordId) = onFiles {
+        val (item, info) = fileOf(id) ?: return@onFiles
+        val files = attachments ?: return@onFiles
+        val path = files.copyToOpen(id, info.copy(name = shownFileName(item.title, info)))
+            ?: return@onFiles notice("\"${item.title}\" not opened: its copy couldn't be made")
+        try {
+            openPath(path)
+        } catch (e: Exception) {
+            notice("\"${item.title}\" not opened: ${e.message ?: "no program opens it"}")
+        }
+    }
+
+    /** Save a copy...: the bytes written to [dest]. */
+    fun saveAttachmentCopy(id: RecordId, dest: String) = onFiles {
+        val (item, info) = fileOf(id) ?: return@onFiles
+        val source = attachments?.openRead(id, info) ?: return@onFiles notice("\"${item.title}\" not saved: it isn't on this computer")
+        val ok = try {
+            val sink = outside.create(dest)
+            if (sink == null) {
+                false
+            } else {
+                val buffer = ByteArray(64 * 1024)
+                var good = true
+                while (good) {
+                    val n = source.read(buffer, 0, buffer.size)
+                    if (n == ByteSource.END) break
+                    good = n >= 0 && sink.write(buffer, 0, n)
+                }
+                if (good) sink.finish() else false.also { sink.abandon() }
+            }
+        } finally {
+            source.close()
+        }
+        notice(if (ok) "Saved a copy as ${fileNameOf(dest)}" else "Copy of \"${item.title}\" not saved")
+    }
+
+    /** Locate file...: [path] is copied in as [id]'s bytes if its SHA-256 matches (D8). */
+    fun locateAttachment(id: RecordId, path: String) = onFiles {
+        val (_, info) = fileOf(id) ?: return@onFiles
+        val copied = copyIn(path, "Locating") ?: return@onFiles
+        val files = attachments ?: return@onFiles
+        if (!copied.sha256.contentEquals(info.sha256)) {
+            files.discard(copied)
+            return@onFiles notice("That isn't the same file: its contents are different")
+        }
+        if (files.keep(copied, id, info.name)) {
+            notice("Found \"${info.name}\"")
+            post {}
+        } else {
+            files.discard(copied)
+            notice("\"${info.name}\" couldn't be kept")
+        }
     }
 
     /** Opens [item] (not in the store) as a new item's draft window; [tagNames] and [parent] start it. Worker, in the lock. */
@@ -1777,6 +2013,7 @@ class AppModel(
             check = { st ->
                 st.item(id)?.let { if (st.hiddenPrivate(it)) throw Refused("the event is private and hidden") }
                 if (fieldsChanged) checkEventSave(st, id, shown, date, only)
+                if (only == 0) checkProjects(st, d.projects - base.projects.toSet())
             },
         )
     }
@@ -1831,6 +2068,8 @@ class AppModel(
         at: ItemWindowAt, text: TextEdit?, steps: List<(PimStore) -> Boolean>, openAfter: RecordId?,
         check: ((PimStore) -> Unit)? = null, next: ((PimStore) -> Unit)? = null,
         linkAfter: LinkRequest? = null, itemId: () -> RecordId = { at.item.id }, onSaved: (() -> Unit)? = null,
+        /** Writes before the text (the Project dialog's dates). */
+        preText: List<(PimStore) -> Boolean> = emptyList(),
     ) {
         val noun = at.kind.noun
         val label = noun.replaceFirstChar { it.uppercase() }
@@ -1854,6 +2093,9 @@ class AppModel(
                 val before = st.clock.last
                 try {
                     check?.invoke(st)
+                    for (step in preText) {
+                        if (!step(st)) throw Refused(storeWhy(st))
+                    }
                     if (text != null) {
                         val result = writeText(st, text)
                         afterSave(result) {}
@@ -1981,6 +2223,7 @@ class AppModel(
                 if (skipped > 0) notice("$skipped subtask tick${if (skipped == 1) "" else "s"} not saved: ${if (skipped == 1) "it was" else "they were"} changed on another copy")
             },
             check = { st ->
+                checkProjects(st, d.projects - base.projects.toSet())
                 val item = checkItemSave(st, at, deleted = fieldsChanged) ?: return@saveWindow
                 // Done and Skip were picked for the repeat the window showed.
                 if ((d.done != base.done || d.handle != TaskHandle.None) && repeating(item) != at.repeats) {
@@ -2029,7 +2272,14 @@ class AppModel(
                     if (!notHidden(st, other) || !st.attach(t.id, other)) throw Made("Task \"$name\" made, but not linked: ${storeWhy(st)}")
                 }
                 for (step in projectSteps({ t.id }, emptyList(), d.projects, d.newProjects)) {
-                    if (!step(st)) throw Made("Task \"$name\" made, but not added to its projects: ${storeWhy(st)}")
+                    val why = try {
+                        if (step(st)) null else storeWhy(st)
+                    } catch (e: Refused) {
+                        e.message
+                    } catch (e: Made) {
+                        e.message
+                    }
+                    if (why != null) throw Made("Task \"$name\" made, but not added to its projects: $why")
                 }
                 // Its new subtasks last: they need its id.
                 for (title in d.newSubtasks) {
@@ -2038,7 +2288,7 @@ class AppModel(
                 true
             }
         }
-        saveWindow(at, null, listOf(step), openAfter, linkAfter = linkAfter, itemId = { made })
+        saveWindow(at, null, listOf(step), openAfter, linkAfter = linkAfter, itemId = { made }, check = { st -> checkProjects(st, d.projects) })
     }
 
     /**
@@ -2144,6 +2394,7 @@ class AppModel(
             at, text.takeIf { textChanged }, steps, openAfter, next = next, linkAfter = linkAfter,
             onSaved = { keptBoth?.let { n -> Snapshot.withMutableSnapshot { editNotice = n } } },
             check = { st ->
+                checkProjects(st, d.projects - base.projects.toSet())
                 val c = checkItemSave(st, at, deleted = fieldsChanged) ?: return@saveWindow
                 // The name as it will be: the fields typed, the others as the store has them now.
                 if (names.isNotEmpty()) {
@@ -2181,12 +2432,19 @@ class AppModel(
                     if (!notHidden(st, other) || !st.attach(c.id, other)) throw Made("Contact \"$name\" made, but not linked: ${storeWhy(st)}")
                 }
                 for (step in projectSteps({ c.id }, emptyList(), d.projects, d.newProjects)) {
-                    if (!step(st)) throw Made("Contact \"$name\" made, but not added to its projects: ${storeWhy(st)}")
+                    val why = try {
+                        if (step(st)) null else storeWhy(st)
+                    } catch (e: Refused) {
+                        e.message
+                    } catch (e: Made) {
+                        e.message
+                    }
+                    if (why != null) throw Made("Contact \"$name\" made, but not added to its projects: $why")
                 }
                 true
             }
         }
-        saveWindow(at, null, listOf(step), openAfter, next = next, linkAfter = linkAfter, itemId = { made })
+        saveWindow(at, null, listOf(step), openAfter, next = next, linkAfter = linkAfter, itemId = { made }, check = { st -> checkProjects(st, d.projects) })
     }
 
     /**
@@ -2261,11 +2519,16 @@ class AppModel(
     private fun edit(what: String, done: ((String?) -> Unit)? = null, warning: Warning? = null, change: (PimStore) -> Boolean) = post {
         val run = { st: PimStore ->
             var why = ""
+            var made: String? = null
             val ok = try {
                 change(st)
             } catch (e: Refused) {
                 why = ": ${e.message}"
                 false
+            } catch (e: Made) {
+                // Something was written; the message says what wasn't.
+                made = e.message
+                true
             } catch (e: Exception) {
                 logError("$what not saved", e)
                 why = ": ${e.message ?: e}"
@@ -2275,7 +2538,7 @@ class AppModel(
             if (!ok && closing) System.err.println("CrossPDA Hub: $what not saved while closing$why")
             // A later step that failed in an edit that saved is shown from here, so it also arrives
             // when a running session queued the edit.
-            Snapshot.withMutableSnapshot { editError = if (ok) warning?.text else "$what not saved$why" }
+            Snapshot.withMutableSnapshot { editError = if (ok) made ?: warning?.text else "$what not saved$why" }
             // After this task's publish, so the caller finds the window holding the result.
             if (done != null) {
                 val result = if (ok) null else why.removePrefix(": ").trim().ifEmpty { "not saved" }
@@ -2322,7 +2585,7 @@ class AppModel(
         val taskView: TaskView, val taskLines: List<TaskLine>?, val contactCategory: CategoryFilter, val contactQuery: String,
         val contactLines: List<ContactLine>?, val noteQuery: String, val noteLines: List<NoteLine>?,
         val projectQuery: String, val projectLines: List<ProjectLine>?, val projectPage: ProjectPage?,
-        val allProjects: List<ProjectLine>, val selectedProjects: List<RecordId>,
+        val allProjects: List<ProjectLine>, val selectedProjects: List<RecordId>, val noteFiles: List<AttachmentLine>,
     )
 
     /** The messages publish() doesn't write, written again for [windowShown]. */
@@ -2430,6 +2693,7 @@ class AppModel(
             projectPage = v.projectPage
             allProjects = v.allProjects
             selectedProjects = v.selectedProjects
+            noteFiles = v.noteFiles
         }
         publishedSection = v.section
     }
@@ -2560,6 +2824,7 @@ class AppModel(
             taskView, tasks, contactCategory, contactQuery, contacts, noteQuery, notes,
             projectQuery, projects, item?.takeIf { s == Section.Projects && it.has(Role.PROJECT) }?.let { projectPage(store, it.id, today(), zone()) },
             projectLines(store, ""), item?.let { projectsInOrder(store, it.id) }.orEmpty(),
+            item?.takeIf { it.has(Role.NOTE) }?.let { attachmentLines(store, attachments, it) }.orEmpty(),
         )
     }
 
@@ -2651,6 +2916,9 @@ private fun logError(what: String, e: Throwable) {
 
 /** An edit the rules refuse; its message is shown as the reason, without a stack trace. */
 class Refused(message: String) : Exception(message)
+
+/** Delete on a target marker: it is the project's date, not an item of its own (pim-projects D10). */
+const val TARGET_DELETE = "Open the project to change its target date"
 
 /** A save that made the item but not every later part of it: reported as it is, not as "not saved". */
 class Made(message: String) : Exception(message)

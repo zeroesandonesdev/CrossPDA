@@ -263,7 +263,7 @@ fun HubApp(
     val menuState = remember { MenuBarState() }
 
     val inputMode = remember { InputMode() }
-    CompositionLocalProvider(LocalInputMode provides inputMode, LocalFind provides findRequest) {
+    CompositionLocalProvider(LocalInputMode provides inputMode, LocalFind provides findRequest, LocalFileChooser provides files) {
     SkinMenus {
     Box(
         // Keys and presses anywhere in the window tell the focus outlines whether the keyboard is in use.
@@ -370,7 +370,8 @@ fun HubApp(
                 onPick = { model.changeCategory(o.ids, it); overlay = null },
                 onCancel = { overlay = null },
             )
-            is Overlay.DeleteProject -> DeleteProjectQuestion(o.title, o.kept, onDelete = { model.trashItem(o.id); overlay = null }, onCancel = { overlay = null })
+            // Drawn after the item windows, below.
+            is Overlay.DeleteProject -> {}
             null -> {}
         }
         for (d in pageDialogs) d.content()
@@ -383,6 +384,14 @@ fun HubApp(
                     WindowKind.Project -> ProjectEditWindow(model, at) { page -> overlay = Overlay.DeleteProject(page.id, page.title, projectDeleteText(page)) }
                 }
             }
+        }
+        // From the Project dialog's Move to Trash too: over the dialog, which stays open under it and closes only once trashed.
+        (overlay as? Overlay.DeleteProject)?.let { o ->
+            DeleteProjectQuestion(o.title, o.kept, onDelete = {
+                model.trashItem(o.id)
+                if (model.itemWindow?.item?.id == o.id) model.closeWindow()
+                overlay = null
+            }, onCancel = { overlay = null })
         }
     }
     }
@@ -422,14 +431,21 @@ private fun CalendarScreen(model: AppModel) {
         mode = { model.showCalendar(mode = it) },
         select = { model.selectEntry(it.item, it.occurrence) },
         // Tasks and birthdays open their task or contact window over the Calendar.
-        open = { e -> if (e.kind == CalEntry.Kind.Event) model.openEventWindow(e.item, e.occurrence) else model.openWindow(e.item) },
+        // A target marker opens its project's page (pim-projects D10).
+        open = { e ->
+            when (e.kind) {
+                CalEntry.Kind.Event -> model.openEventWindow(e.item, e.occurrence)
+                CalEntry.Kind.Target -> model.openItem(e.item)
+                else -> model.openWindow(e.item)
+            }
+        },
         // A repeating task is ticked as the device ticks it: whichever date is due (it is never done itself).
         tick = { e -> if (model.editable) model.toggleDone(e.item, !e.done) },
         pickDay = { model.showCalendar(date = it) },
         openDay = { model.showCalendar(view = CalendarView.Day, date = it) },
         // The day and mode as the worker has them: a click right after Today or the arrows uses the new day.
         new = { model.createOnCalendarDay() },
-        edit = { selected?.let { model.openEventWindow(it.id, model.selectedOccurrence) } },
+        edit = { selected?.let { if (it.has(Role.PROJECT)) model.openItem(it.id) else model.openEventWindow(it.id, model.selectedOccurrence) } },
         dismissNotice = { model.dismissNotice() },
     )
     CalendarPanel(data, actions, editEnabled = selected?.has(Role.EVENT) == true, modifier = Modifier.fillMaxSize())
@@ -529,7 +545,8 @@ private fun TaskEditWindow(model: AppModel, at: ItemWindowAt) {
 
 /**
  * The Project dialog open on [at] (pim-projects 6.3), as [TaskEditWindow].
- * Move to Trash closes it and asks as Delete does ([askDelete]), naming what stays.
+ * Move to Trash asks as Delete does ([askDelete]), naming what stays; the
+ * dialog stays open under the question, so No keeps the typing.
  */
 @Composable
 private fun ProjectEditWindow(model: AppModel, at: ItemWindowAt, askDelete: (ProjectPage) -> Unit) {
@@ -551,8 +568,12 @@ private fun ProjectEditWindow(model: AppModel, at: ItemWindowAt, askDelete: (Pro
         onNew = { model.linkNew(item.id, it.role, it.title, it.start) },
         onDelete = {
             val page = model.projectPage?.takeIf { it.id == item.id }
-            model.closeWindow()
-            if (page != null) askDelete(page) else model.trashItem(item.id)
+            if (page != null) {
+                askDelete(page)
+            } else {
+                model.trashItem(item.id)
+                model.closeWindow()
+            }
         },
     )
 }
@@ -741,8 +762,12 @@ private class FrameActions(
             Section.Projects -> model.projectPage?.let { open(Overlay.DeleteProject(it.id, it.title, projectDeleteText(it))) }
             else -> {
                 val item = model.selected ?: return
-                if (item.has(Role.EVENT) && item.repeatRule.isNotEmpty()) model.notice("Open the event to delete one date or all dates")
-                else model.trashItem(item.id)
+                when {
+                    item.has(Role.EVENT) && item.repeatRule.isNotEmpty() -> model.notice("Open the event to delete one date or all dates")
+                    // A Calendar target marker is the project's date (pim-projects D10).
+                    section == Section.Calendar && item.has(Role.PROJECT) -> model.notice(TARGET_DELETE)
+                    else -> model.trashItem(item.id)
+                }
             }
         }
     }
@@ -779,9 +804,11 @@ private class FrameActions(
 
     /** Delete would refuse the selection (and say why): a repeating or birthday line on the Agenda, a repeating event. */
     private val deleteRefused: Boolean get() = when (section) {
-        Section.Agenda -> picked?.let { it.seriesEvent || it.repeating || it.kind == AgendaEntry.Kind.Birthday || it.kind == AgendaEntry.Kind.Anniversary } ?: true
+        Section.Agenda -> picked?.let {
+            it.seriesEvent || it.repeating || it.kind == AgendaEntry.Kind.Birthday || it.kind == AgendaEntry.Kind.Anniversary || it.kind == AgendaEntry.Kind.Target
+        } ?: true
         Section.Tasks, Section.Contacts -> false
-        else -> model.selected?.let { it.has(Role.EVENT) && it.repeatRule.isNotEmpty() } ?: true
+        else -> model.selected?.let { (it.has(Role.EVENT) && it.repeatRule.isNotEmpty()) || (section == Section.Calendar && it.has(Role.PROJECT)) } ?: true
     }
 
     /**

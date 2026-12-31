@@ -286,8 +286,10 @@ data class EventDraft(
     val tags: List<String>,
     /** The items linked to it (either way), in the order shown. */
     val links: List<RecordId> = emptyList(),
-    val notebook: RecordId = RecordId.ZERO,    /** The projects it is in (pim-projects 6.4), and the names of new projects Save makes for it. */
+    val notebook: RecordId = RecordId.ZERO,
+    /** The projects it is in (pim-projects 6.4). */
     val projects: List<RecordId> = emptyList(),
+    /** The names of new projects Save makes for it. */
     val newProjects: List<String> = emptyList(),
 )
 
@@ -349,11 +351,11 @@ fun tagChanges(base: List<String>, d: List<String>): Pair<List<String>, List<Str
     return d.filter { key(it) !in had }.distinctBy(::key) to base.filter { key(it) !in now }
 }
 
-/** Fields that belong to the whole series (repeat, private, tags, links, notebook): a change to them can't be for one date only. */
+/** Fields that belong to the whole series (repeat, private, tags, links, notebook, projects): a change to them can't be for one date only. */
 fun seriesWideChanged(base: EventDraft, d: EventDraft): Boolean =
     base.repeat != d.repeat || base.weekdays != d.weekdays || base.isPrivate != d.isPrivate || base.notebook != d.notebook ||
         tagChanges(base.tags, d.tags).let { (added, removed) -> added.isNotEmpty() || removed.isNotEmpty() } ||
-        base.links.toSet() != d.links.toSet()
+        base.links.toSet() != d.links.toSet() || base.projects.toSet() != d.projects.toSet() || d.newProjects.isNotEmpty()
 
 /**
  * [d] with its start date typed as [text]: while the end date wasn't typed
