@@ -103,7 +103,8 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
 
 ## 7. Wrap-up
 
-- [ ] 7.1 Update `HANDOVER.md` and `SESSIONS.md`; note in `joplin-plugin` that its to-do mapping follows design D10; check that `pim-projects` has the edits listed in design, "Order with `pim-projects`"; archive this change only after `core-data-model` and `pim-apps-ui`, because its MODIFIED and REMOVED deltas need their specs
+- [x] 7.1 Update `HANDOVER.md` and `SESSIONS.md`; note in `joplin-plugin` that its to-do mapping follows design D10; check that `pim-projects` has the edits listed in design, "Order with `pim-projects`"; archive this change only after `core-data-model` and `pim-apps-ui`, because its MODIFIED and REMOVED deltas need their specs
+  - Done 2026-12-31: HANDOVER.md and SESSIONS.md updated (6c22b0a2); joplin-plugin's proposal notes the D10 to-do mapping; pim-projects has the listed design, task and spec edits (D11, D4 sample clean-up, 5.1 notebook rule). The mock-up generator (`proj/gen3.py`) is not in the repo, so view d8's caption is not changed. Archive waits for `core-data-model` and `pim-apps-ui`.
 
 ## 8. Owner checks
 

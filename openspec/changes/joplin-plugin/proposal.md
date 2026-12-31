@@ -17,6 +17,8 @@ roadmap. Design and tasks are written when the step starts.
 - A **Joplin plugin** for the desktop hub app (from `hub-sync`), syncing two ways
   with Joplin desktop through its Data API on the same computer.
 - **Notes and to-dos only:** contacts and calendar events stay in CrossPDA.
+  To-dos map to tasks in no notebook, with no category; a timed to-do is a
+  task and event (design D10 of `tasks-without-notebooks`).
 - **Text only:** attachments stay in Joplin; their links are kept untouched and
   shown on the device as placeholders.
 - **Notebooks and tags** map one-to-one with Joplin's notebook tree and tags.
