@@ -152,8 +152,10 @@ here (design, "Later").
 
 ## 7. Wrap-up
 
-- [ ] 7.1 Record the final sizes (flash, RAM, heap) against D13 in `HANDOVER.md` and `SESSIONS.md`, and update `HANDOVER.md` for Projects and attachments. Verify by review
-- [ ] 7.2 Run every check once more: `ctest`, the Kotlin shared and desktop tests (twice, as before), the i18n and clipping gates, clang-format, and `openspec validate pim-projects`
+- [x] 7.1 Record the final sizes (flash, RAM, heap) against D13 in `HANDOVER.md` and `SESSIONS.md`, and update `HANDOVER.md` for Projects and attachments. Verify by review
+  - Done 2026-12-31: x4pro 6,282,610 B before Projects -> 6,326,134 B after group 4 (+43,524 B, under the 50 KB budget D13; D18 removed 8.5 KB). Default env unchanged. Free heap and largest block need the device (owner, group 8). Recorded in HANDOVER.md and SESSIONS.md.
+- [x] 7.2 Run every check once more: `ctest`, the Kotlin shared and desktop tests (twice, as before), the i18n and clipping gates, clang-format, and `openspec validate pim-projects`
+  - Done 2026-12-31: host tests 2,378 pass; hub shared 263 and desktop 616 pass on two runs; i18n, clipping, translation spacing and confirmation gates pass; clang-format clean on the 69 changed C/C++ files that were clean at HEAD; `openspec validate pim-projects --strict` passes.
 
 ## 8. Owner checks
 

@@ -1626,7 +1626,7 @@ part after host tests and read-only reviews, without asking.
     Sync moved to Ctrl+7, Project dialog and project chips 6a841bc1; note
     attachments and target markers 82db921f; accessibility and the Tasks
     Project drop-down 3ba12285; review fixes 66b54a24).
-  - Left: 7.1-7.2 (final sizes and checks), owner group 8 (emulator/device,
+  - 7.1-7.2 done 2026-12-31. Left: owner group 8 (emulator/device,
     regenerate the Projects icon with `gen_icons.py` before a PR, Windows
     drag-and-drop and Open of attachments).
 - **`openspec/changes/tasks-without-notebooks/`**: tasks, projects and files
@@ -1651,6 +1651,8 @@ part after host tests and read-only reviews, without asking.
   so keys survive. Built through 5.1 (3aa467f0). Left: owner 4.2 hardware
   check with `C:\Users\Ben\Documents\CrossPDA Hub Setup-firmware.exe`
   (never run it ourselves), including the download-mode buttons.
+- Projects cost x4pro +43,524 B (6,282,610 -> 6,326,134 B, budget 50 KB);
+  tasks-without-notebooks +8,356 B since.
 - Sizes (x4pro, 2026-12-31): 6,334,490 B flash, RAM 117,068 B. Default
   X4/X3 env unchanged by all three changes (5,455,011 B, RAM 67,920 B).
 
@@ -1740,7 +1742,7 @@ part after host tests and read-only reviews, without asking.
    checklist sections E and F). Then archive the change.
 3d. `pim-projects`, `tasks-without-notebooks`, `hub-firmware-update`: see
    "Projects, tasks without notebooks, hub firmware update". Next: the
-   emulator checks agents may not run (owner), pim-projects 7.1-7.2 and
+   emulator checks agents may not run (owner) and
    tasks-without-notebooks 7.1, then the owner's device checks.
 4. Release process built (2026-12-24, see "Releases"); not yet run. Left:
    the owner publishes the first release (`crosspda-v0.1.0`), checks the
