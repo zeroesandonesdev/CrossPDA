@@ -2,6 +2,41 @@
 
 Newest first. Append-only: add a new dated entry at the top, never rewrite old ones.
 
+## 2026-12-31 (Projects simplified and on the hub; tasks without notebooks built; covers 2026-12-29/30 too)
+
+- **hub-firmware-update** (2026-12-29/30): plan a74f13a0, built through 5.1
+  (8ced5104, 4f8c49cd, 9b7c3ca1, 67b29747, 8d61cd27, 3aa467f0). Version tag
+  in every env; esptool in the installer; "Reinstall everything" keeps NVS
+  (owner choice). Setup-firmware.exe is in the owner's Documents for check 4.2.
+- **pim-projects device**: 4.2-4.8 and 4.7 (d25fd8a0 ... e165abc5). Owner
+  asked on 2026-12-31 to simplify: D18 = one list, Link New/Existing, no
+  status or priority (3227f286, 22ba99ea: -8.5 KB). Target markers show a
+  small flag and the name on narrow rows (owner choice).
+- **pim-projects hub**: groups 5-6 (ea3c8044, 86bef209, 6a841bc1, 82db921f,
+  3ba12285, 66b54a24). Owner: "build straight away".
+- **tasks-without-notebooks**: docs and fixtures (aab35a59), device store and
+  tidy (5fa4982b), device screens (550580f4), hub store, tidy and screens
+  (9c616f1b: hub store, tidy, Time row, shared fixtures following D1).
+- **Decisions:** the owner gave a standing approval to commit and push each
+  stage after checks and reviews. Tidy IDs are worked out by XOR order, not
+  random, so device and hub converge. The notebook clear rewrites the raw
+  entry (a review caught a decode/re-encode that would drop odd fields). The
+  hub tidies mid-session, at the end of the device's direction, so results go
+  back in the same session. A backup always comes first when the tidy splits;
+  update backups are used because a regular backup can share a name with the
+  one written at open. A timed task in the Agenda follows the task
+  categories (replaces pim-apps-ui D28). Remove event time takes the due
+  date from the start and clears excluded dates; no refusal for changed
+  occurrences (they become one-off events, like Repeat > None).
+- **Lessons:** LightGray 1 px dividers vanish (dither), use Black; a +16 B
+  default-env change was rodata alignment (worktree diff); an earlier forked
+  session made edits after agreeing not to and was stopped; the Workflow tool
+  was used once without opt-in and should not be; esptool crashed on a
+  non-UTF-8 console until its output encoding was forced.
+- **Open:** no emulator or device checks of Projects or the tidy yet; Projects
+  icon to regenerate; pim-projects 7.1-7.2; tasks-without-notebooks 7.1;
+  owner checks (hub-firmware-update 4.2, pim-projects 8.x, TWN 3.5 and 8.x).
+
 ## 2026-12-30 (build cache clean-up)
 
 - WSL had grown to 208 GB; 150 GB was this repo's `.cache`, which SCons never

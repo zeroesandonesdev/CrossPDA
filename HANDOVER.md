@@ -1604,42 +1604,55 @@ folder adds a note, a file `go` sends Sync now. Checked this way on
     output_height=...)`; it reproduces the 12 older launcher icons byte for
     byte.
 
-## Projects and tasks without notebooks (2026-12-28)
+## Projects, tasks without notebooks, hub firmware update (to 2026-12-31)
 
-Two OpenSpec changes, built by the Claude session that does firmware; the hub
-parts wait for the hub owner (see "Hub desktop app").
+Three OpenSpec changes, built on the PC by one Claude session (firmware and
+hub) under the owner's standing approval of 2026-12-31: commit and push each
+part after host tests and read-only reviews, without asking.
 
-- **`openspec/changes/pim-projects/`** (plan 77c94d00, updated b56b711b):
-  Projects collect tasks, events, notes and contacts by "in project" links
-  (link type 5); project items have role 16, fields 1280-1284, no notebook,
-  statuses Not started / In progress / Done, priority High/Medium/Low.
-  Files are attached to notes only (file role 32, link type 6), live on the
-  hub only in v1, and pass through the device untouched. Owner answers are
-  recorded in design.md (D1-D17); the mock-up is
-  `C:\Users\Ben\Documents\CrossPDA Projects mockup.html`.
-  - Done: 1.1, 2.1 (format doc, fixtures in `test/pim_fixtures/projects/`),
-    3.1-3.2 store and delete cascade (9fa21724), 3.3-3.4 target dates and file
-    pass-through (c8285e2d), 3.5 `projectGroups` for the Overview (47f8fc39),
-    4.1 Launcher tile, Projects list and a minimal Project view (186b59ca).
-  - Next: 4.2 (the full Project view on the `PimRecordScreen` base, tabs,
-    Overview, record bar; compute `ProjectGroups` on open and after edits,
-    not per draw), then 4.3-4.6. Hub groups 5-6 need the hub owner. Owner
-    checks are group 8.
-  - Flash so far: x4pro 6,282,610 -> 6,296,838 B (+14.2 KB of the 40 KB
-    budget D13); default env unchanged. 4.1 is not yet checked on the
-    emulator; its Projects icon came from a stand-in rasteriser and must be
-    regenerated with `gen_icons.py` (needs rsvg-convert and Pillow) before a PR.
-- **`openspec/changes/tasks-without-notebooks/`** (plan f6697007, not built):
-  tasks are in no notebook on the device and hub; a task may also be an event
-  (one item; a task with a time, set from task Details / the hub's Time row);
-  note+task and task+contact are refused, and a one-time tidy at store open
-  and after each sync splits existing ones into linked items and clears task
-  notebooks. No two-copy safeguards: the owner's data is temporary, so the
-  advice is "sync once after updating each copy". Tasks category filter stays
-  in the title bar. Joplin to-dos get no category; timed ones become
-  task+event (a due at local 00:00 counts as date only). Estimated ~3.6 KB.
-  Group 3 starts after pim-projects' store work (done); its device UI is
-  coordinated with pim-projects group 4.
+- **`openspec/changes/pim-projects/`**: Projects collect tasks, events,
+  notes and contacts by "in project" links (link type 5); project items have
+  role 16, no notebook, an optional start and target date. **D18
+  (2026-12-31, owner):** one simple list, no tabs, adding by Link (New /
+  Existing) like other apps, no status or priority. Tags 1280/1281/1284 are
+  retired: dropped on read with their stamps, never written. Files are
+  attached to notes only (role 32, link type 6, fields 1536 name / 1537
+  size); their bytes live on the hub (`files/`, quarantine `files/stray/`,
+  removed bytes in `files/deleted/`), never on the device in v1.
+  - Device: groups 1-4 done (4.1-4.8; 4.7 = Tasks list filtered by project,
+    D17). Project view = one list with section icons, counts and 1 px black
+    dividers (LightGray dithers away on odd rows).
+  - Hub: groups 5-6 done (store 5.1-5.2 ea3c8044; Projects screen Ctrl+6,
+    Sync moved to Ctrl+7, Project dialog and project chips 6a841bc1; note
+    attachments and target markers 82db921f; accessibility and the Tasks
+    Project drop-down 3ba12285; review fixes 66b54a24).
+  - Left: 7.1-7.2 (final sizes and checks), owner group 8 (emulator/device,
+    regenerate the Projects icon with `gen_icons.py` before a PR, Windows
+    drag-and-drop and Open of attachments).
+- **`openspec/changes/tasks-without-notebooks/`**: tasks, projects and files
+  are in no notebook (D1); a task may also be an event; note+task and
+  task+contact are refused (TaskMixed). A one-time tidy
+  (`lib/PimStore/src/PimTidy.cpp`, Kotlin `Store.tidyTasks`) splits mixed
+  items into linked items at worked-out IDs (XOR order, so device and hub
+  agree without talking) and clears tag 6 on tasks by rewriting only that
+  field of the stored entry. Device: runs after open and after each
+  sync/restore reload, before screens draw; update backup first when it
+  splits; up to 3 tries a boot; background sync waits. Hub: at open (skipped
+  after an unclean open), at the end of the device's direction in a sync
+  session (so results go back in the same session), after a restore; backup
+  first when it splits.
+  - Done: groups 1-4 on the device (3: 5fa4982b, 4: 550580f4), hub 5-6
+    (see SESSIONS). Left: emulator checks for 3.3, 4.1-4.3, 4.5, 4.6; owner
+    3.5 (time the tidy on a real store, heap before/after) and 8.x; 7.1.
+- **`openspec/changes/hub-firmware-update/`**: the hub's Update firmware page
+  flashes the device over USB with esptool (bundled in the Windows
+  installer). Every firmware env embeds `CROSSPDA-VERSION-V1`. "Reinstall
+  everything" writes 0x0 boot and 0xe000 rest, skipping NVS 0x9000-0xDFFF,
+  so keys survive. Built through 5.1 (3aa467f0). Left: owner 4.2 hardware
+  check with `C:\Users\Ben\Documents\CrossPDA Hub Setup-firmware.exe`
+  (never run it ourselves), including the download-mode buttons.
+- Sizes (x4pro, 2026-12-31): 6,334,490 B flash, RAM 117,068 B. Default
+  X4/X3 env unchanged by all three changes (5,455,011 B, RAM 67,920 B).
 
 ## Next steps
 
@@ -1725,12 +1738,29 @@ parts wait for the hub owner (see "Hub desktop app").
    go into the Settings > Sync warnings; recheck Always live's "about a
    day"), 13.1 skin and screen review on Windows, 13.2 X4 Pro tests (device
    checklist sections E and F). Then archive the change.
+3d. `pim-projects`, `tasks-without-notebooks`, `hub-firmware-update`: see
+   "Projects, tasks without notebooks, hub firmware update". Next: the
+   emulator checks agents may not run (owner), pim-projects 7.1-7.2 and
+   tasks-without-notebooks 7.1, then the owner's device checks.
 4. Release process built (2026-12-24, see "Releases"); not yet run. Left:
    the owner publishes the first release (`crosspda-v0.1.0`), checks the
    Actions run attaches the files, flashes one and tries Check for updates
    after a second release.
 
 ## Gotchas
+
+- **Grey dividers vanish on e-ink:** LightGray is dithered, so a 1 px line on
+  an odd row disappears. Use Black for thin lines.
+- **Default-env growth of a few bytes** can be rodata alignment only. Before
+  chasing it, build HEAD in a worktree and diff symbols and strings; the
+  version text alone differs.
+- **The tidy's notebook clear must never decode and re-encode:** the round
+  trip drops odd fields (no tag 4, priority 1, retired or unknown tags) and
+  stamps them, which can beat another copy's edits. Rewrite tag 6 of the
+  stored entry only.
+- **Hub tests log path:** run gradle from `hub/` with absolute log paths; a
+  relative path that doesn't exist makes the redirect fail and the old XML
+  results look like a pass.
 
 - **Two Claude sessions on one repo (2026-12-28):** one owned `hub/`, the other
   the firmware. Commit only with explicit paths (`git commit -- <paths>`),

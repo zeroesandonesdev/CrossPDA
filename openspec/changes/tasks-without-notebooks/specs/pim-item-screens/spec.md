@@ -96,7 +96,7 @@ After a split, the note's view SHALL list the task among its linked items, and t
 - **THEN** the task "Fencing ideas" opens with its due date and priority
 
 ### Requirement: A task can be given a time
-A task's Details SHALL offer Event time, which sets a start and end (or all day) on the task's due date and makes the task also an event, and, once it has a time, Remove event time, which asks first and then takes the event role away, keeping the start's date as the due date when the task repeats or has no due date. On a task with a time, Repeat SHALL count from the event start. The task view SHALL show the time. The item SHALL stay one task, in no notebook, and the Calendar and Agenda SHALL show it at its time.
+A task's Details SHALL offer Event time, which sets a start and end (or all day) on the task's due date and makes the task also an event, and, once it has a time, Remove event time, which asks first and then takes the event role away. The item SHALL stay one task, in no notebook, shown at its time in the task view, the Calendar and the Agenda.
 
 #### Scenario: Giving a task a time
 - **GIVEN** task "Fix fence" is due Saturday 12 December
@@ -107,6 +107,9 @@ A task's Details SHALL offer Event time, which sets a start and end (or all day)
 - **GIVEN** task "Fix fence" has an event time
 - **WHEN** Details, Remove event time is chosen and confirmed
 - **THEN** "Fix fence" is a task only, due 12 December, and is not on the Calendar's events
+
+### Requirement: A timed task's dates follow its start
+On a task with a time, Repeat SHALL count from the event start. Removing the time SHALL keep the start's date as the due date when the task repeats or has no due date.
 
 #### Scenario: A repeating task keeps its dates when the time goes
 - **GIVEN** task "Bins" repeats weekly from its event start on Wednesday 6 January at 18:00, and its due date is Monday 4 January
