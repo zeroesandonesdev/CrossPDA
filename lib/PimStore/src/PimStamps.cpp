@@ -125,7 +125,8 @@ void stampEntry(Entry& next, const uint8_t* stored, const EntryHeader* storedHea
   std::sort(tags.begin(), tags.end());
   tags.erase(std::unique(tags.begin(), tags.end()), tags.end());
   for (uint16_t tag : tags) {
-    if (tag == kStampsTag || (item && tag == kBodyTag)) continue;
+    // A retired item tag gets no stamp: it goes, and its removal isn't sent (pim-projects D18).
+    if (tag == kStampsTag || (item && (tag == kBodyTag || retiredItemTag(tag)))) continue;
     const uint64_t stamp = sameField(next, stored, storedHeader->size, tag) ? old.of(tag) : next.version;
     if (stamp != out.base) out.fields.push_back({tag, stamp});
   }

@@ -46,7 +46,7 @@ const char* PimRecordScreen::actionLabel(const uint8_t index) const {
   }
   switch (index) {
     case kNew:
-      return tr(STR_PIM_NEW);
+      return linkInNew() ? tr(STR_PIM_LINK) : tr(STR_PIM_NEW);
     case kDelete:
       return tr(STR_DELETE);
     default:
@@ -55,9 +55,10 @@ const char* PimRecordScreen::actionLabel(const uint8_t index) const {
 }
 
 // New is off in a view opened over Share: it would leave the screens below.
+// A view whose New is Link keeps it on: there it goes straight to the search.
 bool PimRecordScreen::actionEnabled(const uint8_t index) const {
   if (selection.active) return true;
-  return found && !(index == kNew && isOpenedOver());
+  return found && !(index == kNew && isOpenedOver() && !linkInNew());
 }
 
 bool PimRecordScreen::recordPrivate() const {
@@ -418,7 +419,7 @@ void PimRecordScreen::pickProjects(const pim::RecordId& focusOn) {
   const size_t shown = std::min(choices.size(), kMaxListed);
   std::vector<std::string> labels;
   labels.reserve(shown);
-  // A project that left the list (an unticked Done one): the last project line.
+  // A project no longer in the list (deleted meanwhile): the last project line.
   int focus = pim::isZeroId(focusOn) || shown == 0 ? 0 : static_cast<int>(shown) - 1;
   for (size_t i = 0; i < shown; ++i) {
     const pim::ItemSummary* project = store.summary(choices[i].id);
@@ -466,15 +467,11 @@ void PimRecordScreen::pickProjects(const pim::RecordId& focusOn) {
               });
 }
 
-namespace {
-
-uint32_t todayOrZero() {
+uint32_t PimRecordScreen::todayOrZero() {
   uint32_t date = 0;
   uint32_t seconds = 0;
   return PIM_SERVICE.localNow(date, seconds) ? date : 0;
 }
-
-}  // namespace
 
 // Spec "Link offers New and Existing" (design D40).
 void PimRecordScreen::showLink() {
@@ -708,7 +705,7 @@ void PimRecordScreen::registerPages() {
   // "Following a link and coming back"); the anchor's time holds the page.
   const pim::ui::ScreenHistory& history = PIM_SERVICE.history();
   if (!history.empty() && history.top().item == item) {
-    restorePageAnchor(history.top().anchor.time);
+    viewPage = static_cast<uint16_t>(std::clamp<int64_t>(history.top().anchor.time, 0, UINT16_MAX));
   }
 }
 
@@ -727,17 +724,12 @@ bool PimRecordScreen::turnPage(const int delta) {
     viewPage = static_cast<uint16_t>(next);
   }
   clearWordSelection();
-  saveViewAnchor();
-  pageTurned();
-  requestUpdate();
-  return true;
-}
-
-void PimRecordScreen::saveViewAnchor() {
   pim::ui::ScrollAnchor anchor;
-  anchor.time = pageAnchorTime();
+  anchor.time = viewPage;
   // Opened over Share, the history's top is another screen's.
   if (!isOpenedOver() && !PIM_SERVICE.history().empty()) PIM_SERVICE.history().setAnchor(anchor);
+  requestUpdate();
+  return true;
 }
 
 void PimRecordScreen::onPageEvent(const fui::ActionEvent& event, void* user) {

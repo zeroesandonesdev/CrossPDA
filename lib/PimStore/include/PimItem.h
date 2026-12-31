@@ -38,10 +38,10 @@ constexpr uint16_t kFileNameTag = 1536;
 constexpr uint16_t kFileSizeTag = 1537;
 constexpr uint16_t kFileLastTag = 1540;
 
-// docs/pim-record-format.md, "Project role": stored values; any other value
-// is kept and shown as the default.
-enum class ProjectStatus : uint8_t { NotStarted = 1, InProgress = 2, Done = 3 };
-enum class ProjectPriority : uint8_t { High = 1, Medium = 2, Low = 3 };
+// docs/pim-record-format.md, "Project role": tags 1280 (status), 1281
+// (priority) and 1284 (finished at) are retired (pim-projects D18): never
+// written, and dropped with their field stamps when read.
+constexpr bool retiredItemTag(const uint16_t tag) { return tag == 1280 || tag == 1281 || tag == 1284; }
 
 // docs/pim-record-format.md, "0x10 Item": phone and email labels.
 enum class PhoneLabel : uint8_t { Other = 0, Work, Home, Mobile, Main, Fax, Pager };
@@ -116,25 +116,13 @@ struct Item {
   std::optional<uint32_t> anniversary;
   PString custom[4];
 
-  // Project role. Absent status reads as not started, absent priority as
-  // medium; stored values are kept as they are.
-  std::optional<uint8_t> projectStatus;
-  std::optional<uint8_t> projectPriority;
-  std::optional<uint32_t> projectStart;      // YYYYMMDD
-  std::optional<uint32_t> projectTarget;     // not before projectStart
-  std::optional<int64_t> projectFinishedAt;  // set while the status is done
+  // Project role.
+  std::optional<uint32_t> projectStart;   // YYYYMMDD
+  std::optional<uint32_t> projectTarget;  // not before projectStart
 
   PVector<RawField> unknown;
 
   bool has(Role role) const { return (roles & role) != 0; }
-  ProjectStatus shownProjectStatus() const {
-    const uint8_t v = projectStatus.value_or(1);
-    return v >= 1 && v <= 3 ? static_cast<ProjectStatus>(v) : ProjectStatus::NotStarted;
-  }
-  ProjectPriority shownProjectPriority() const {
-    const uint8_t v = projectPriority.value_or(2);
-    return v >= 1 && v <= 3 ? static_cast<ProjectPriority>(v) : ProjectPriority::Medium;
-  }
 };
 
 // Adds a role in place; its fields start empty.
@@ -146,9 +134,6 @@ void removeRole(Item& item, Role role);
 void normaliseItem(Item& item);
 // Marks a task done (completion time `now`) or not done (time cleared).
 void setDone(Item& item, bool done, int64_t now);
-// Sets a project's status; projectFinishedAt is set to `now` when it becomes done
-// and cleared when it changes from done.
-void setProjectStatus(Item& item, ProjectStatus status, int64_t now);
 // The item's last raw field with `tag`, or null (file fields, for example).
 const RawField* rawField(const Item& item, uint16_t tag);
 

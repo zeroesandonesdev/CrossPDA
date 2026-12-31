@@ -1158,18 +1158,22 @@ def file_item(name, origin, version, file_name="Quote - tiler.pdf", size=1234567
                        (1539, text(media)), (1540, text("OFFICE-PC"))])
 
 
+RETIRED_PROJECT_TAGS = (1280, 1281, 1284)  # status, priority, finished at (pim-projects D18)
+
+
 def project_view(rec):
-    """What a reader sees of a project: defaults applied, unknown values kept
-    as stored (design D2)."""
+    """What a reader sees of a project: its dates. The retired tags (D18)
+    are listed apart: a reader drops them and writes the project without them."""
     def one(tag):
         vals = rec.values(tag)
         return vals[-1] if vals else None
-    out = {"status": one(1280)[0] if one(1280) else 1, "priority": one(1281)[0] if one(1281) else 2}
+    out = {}
     for tag, key in ((1282, "startDate"), (1283, "targetDate")):
         if one(tag):
             out[key] = struct.unpack("<I", one(tag))[0]
-    if one(1284):
-        out["finishedAt"] = struct.unpack("<q", one(1284))[0]
+    retired = [t for t in RETIRED_PROJECT_TAGS if t in rec.tags()]
+    if retired:
+        out["retiredFields"] = retired
     return out
 
 
@@ -1197,8 +1201,9 @@ def store_case():
         Rec(SETTINGS, settings_id(1), DEV, v(3), [(1, inbox)], Stamps(v(3))),
         Rec(TAG, rid("tag renovation"), HUB, v(4), [(1, text("Renovation"))]),
         project("bathroom", HUB, v(10), "Bathroom renovation", body="Retile and fit a new shower.", fields=[
-            (1280, u8(3)), (1281, u8(1)), (1282, date(20261201)), (1283, date(20261222)),
-            (1284, ts(T0 - 2 * 86400000))]),
+            (1282, date(20261201)), (1283, date(20261222))]),
+        project("kitchen", DEV, v(18), "Kitchen", fields=[
+            (1280, u8(3)), (1281, u8(1)), (1283, date(20270601)), (1284, ts(T0 - 2 * 86400000))]),
         project("garden", DEV, v(11), "Garden", fields=[(1283, date(20270301))], notebook_id=inbox),
         plain_item("order tiles", DEV, v(12), "Order tiles", ROLE_TASK, home, [(512, date(20270115))]),
         plain_item("tile sizes", HUB, v(13), "Tile sizes", ROLE_NOTE, home, body="30 x 60 cm"),
@@ -1215,7 +1220,7 @@ def store_case():
         link("photo of sizes", HUB, v(25), "photo", "tile sizes", LINK_ATTACHMENT_OF),
         link("photo of old sizes", PHONE, v(26), "photo", "old sizes", LINK_ATTACHMENT_OF),
     ]
-    names = {rid(n): n for n in ("bathroom", "garden", "order tiles", "tile sizes", "quote", "newer firmware",
+    names = {rid(n): n for n in ("bathroom", "garden", "kitchen", "order tiles", "tile sizes", "quote", "newer firmware",
                                  "old sizes", "photo")}
     items = []
     for r in sorted((r for r in recs if r.type == ITEM), key=lambda r: r.id):
@@ -1242,11 +1247,12 @@ def store_case():
     return {
         "about": "pim-projects cases 1-5 in one store: a project with every field and "
                  "an all-zero notebook (bathroom); a project whose notebook field names the default notebook, as "
-                 "older firmware may write it (garden); a file item with its \"attachment of\" link (quote); "
+                 "older firmware may write it (garden); a project with the retired status, priority and finished "
+                 "fields (kitchen, D18), which a reader drops: on its next write they are gone; a file item with its \"attachment of\" link (quote); "
                  "\"in project\" links (order tiles, tile sizes); an item with the unknown role bit 64 and an "
                  "unknown field (newer firmware); two \"in project\" links for one pair, which count as one "
                  "membership; a file with two \"attachment of\" links, where the lowest link ID counts (photo). "
-                 "Every entry loads and is written back byte for byte.",
+                 "Every entry loads and is held byte for byte until it is next written.",
         "store": entries_json(recs),
         "defaultNotebook": inbox.hex(),
         "expect": {
@@ -1255,7 +1261,8 @@ def store_case():
             "inNotebook": {inbox.hex(): ids("newer firmware"),
                            home.hex(): ids("order tiles", "tile sizes", "old sizes")},
             "projectsOf": {rid("order tiles").hex(): ids("bathroom"), rid("tile sizes").hex(): ids("bathroom")},
-            "membersOf": {rid("bathroom").hex(): ids("order tiles", "tile sizes"), rid("garden").hex(): []},
+            "membersOf": {rid("bathroom").hex(): ids("order tiles", "tile sizes"), rid("garden").hex(): [],
+                          rid("kitchen").hex(): []},
             "attachmentsOf": {rid(n).hex(): ids(*f) for n, f in sorted(attached.items())},
             "removeMembership": [{"member": rid("order tiles").hex(), "project": rid("bathroom").hex(),
                                   "deletes": ids("tiles in bathroom", "tiles in bathroom again")}],

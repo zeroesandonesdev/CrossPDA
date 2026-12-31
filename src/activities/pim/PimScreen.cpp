@@ -505,8 +505,6 @@ void PimScreen::newProject(std::function<void(const pim::RecordId&)> onCreated) 
     pim::Item project;
     project.roles = pim::kRoleProject;
     if (!pim::ui::titleFromTyping(text.c_str(), text.size(), project.title)) return;
-    project.projectStatus = static_cast<uint8_t>(pim::ProjectStatus::NotStarted);
-    project.projectPriority = static_cast<uint8_t>(pim::ProjectPriority::Medium);
     pim::PimStore& store = PIM_SERVICE.store();
     if (!store.createItem(project)) {
       LOG_ERR("PIM", "Project not created: %u", static_cast<unsigned>(store.lastError()));

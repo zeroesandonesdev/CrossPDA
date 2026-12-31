@@ -186,8 +186,8 @@ class PimScreen : public Activity, protected UiAppHost {
   // may be empty, not both), in `notebook` (made in Contacts, with the list's
   // category); then `onCreated` with its id.
   void newContact(const pim::RecordId& notebook, std::function<void(const pim::RecordId&)> onCreated);
-  // New project (pim-projects D11): the title, then a project with no
-  // notebook, Not started, Medium priority and no dates; then `onCreated`
+  // New project (pim-projects D11, D18): the title, then a project with no
+  // notebook and no dates; then `onCreated`
   // with its id. Nothing is made if the keyboard is cancelled or left blank.
   void newProject(std::function<void(const pim::RecordId&)> onCreated);
   // Ticks or unticks `task` (for a repeating task, completes its missed or

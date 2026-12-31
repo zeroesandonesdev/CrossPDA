@@ -7,7 +7,6 @@
 #include <PimDevice.h>
 #include <PimHistory.h>
 #include <PimList.h>
-#include <PimProjects.h>
 #include <PimRefreshPolicy.h>
 #include <PimSdFileSystem.h>
 #include <PimSettings.h>
@@ -171,8 +170,6 @@ class PimService {
   pim::ui::TaskShow taskShow = pim::ui::TaskShow::Open;
   pim::ui::TaskSort taskSort = pim::ui::TaskSort::Priority;
   pim::ui::TaskRange taskRange = pim::ui::TaskRange::Any;
-  // The Projects list's Show... choice, the same way.
-  pim::ui::ProjectShow projectShow = pim::ui::ProjectShow::Open;
 
   // The status strip's marks (pim::ui::markBit). Any task; screens redraw the
   // strip within a second of a change.

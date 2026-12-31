@@ -54,12 +54,9 @@ enum ItemTag : uint16_t {
   kCountry = 1034,
   kBirthday = 1035,
   kAnniversary = 1036,
-  kCustom1 = 1037,  // to kCustom1 + 3
-  kProjectStatus = 1280,
-  kProjectPriority = 1281,
-  kProjectStart = 1282,
+  kCustom1 = 1037,       // to kCustom1 + 3
+  kProjectStart = 1282,  // 1280, 1281 and 1284 are retired (retiredItemTag())
   kProjectTarget = 1283,
-  kFinishedAt = 1284,
 };
 
 struct RoleRange {
@@ -162,11 +159,8 @@ void clearRoleFields(Item& item, Role role) {
       for (PString& c : item.custom) c.clear();
       break;
     case kRoleProject:
-      item.projectStatus.reset();
-      item.projectPriority.reset();
       item.projectStart.reset();
       item.projectTarget.reset();
-      item.projectFinishedAt.reset();
       break;
     case kRoleFile:  // only raw fields, cleared below
       break;
@@ -214,16 +208,6 @@ void setDone(Item& item, bool done, int64_t now) {
     item.completedAt = now;
   } else {
     item.completedAt.reset();
-  }
-}
-
-void setProjectStatus(Item& item, ProjectStatus status, int64_t now) {
-  const bool wasDone = item.shownProjectStatus() == ProjectStatus::Done;
-  item.projectStatus = static_cast<uint8_t>(status);
-  if (status != ProjectStatus::Done) {
-    item.projectFinishedAt.reset();
-  } else if (!wasDone) {
-    item.projectFinishedAt = now;
   }
 }
 
@@ -340,11 +324,8 @@ bool encodeItem(const Item& item, Entry& out) {
     for (int i = 0; i < 4; ++i) w.text(static_cast<uint16_t>(kCustom1 + i), item.custom[i]);
   }
   if (item.has(kRoleProject)) {
-    if (item.projectStatus) w.uint(kProjectStatus, *item.projectStatus, 1);
-    if (item.projectPriority) w.uint(kProjectPriority, *item.projectPriority, 1);
     if (item.projectStart) w.uint(kProjectStart, *item.projectStart, 4);
     if (item.projectTarget) w.uint(kProjectTarget, *item.projectTarget, 4);
-    if (item.projectFinishedAt) w.uint(kFinishedAt, static_cast<uint64_t>(*item.projectFinishedAt), 8);
   }
   for (const RawField& f : item.unknown) w.bytes(f.tag, f.value.data(), f.value.size());
 
@@ -533,25 +514,16 @@ uint32_t decodeItem(const uint8_t* entry, const EntryHeader& header, bool withBo
       case kAnniversary:
         optional(4, out.anniversary);
         break;
-      case kProjectStatus:
-        optional(1, out.projectStatus);
-        break;
-      case kProjectPriority:
-        optional(1, out.projectPriority);
-        break;
       case kProjectStart:
         optional(4, out.projectStart);
         break;
       case kProjectTarget:
         optional(4, out.projectTarget);
         break;
-      case kFinishedAt:
-        optional(8, out.projectFinishedAt);
-        break;
       default:
         if (ref.tag >= kCustom1 && ref.tag < kCustom1 + 4) {
           text(out.custom[ref.tag - kCustom1]);
-        } else if (ref.tag != kStampsTag) {  // the store writes them on save
+        } else if (ref.tag != kStampsTag && !retiredItemTag(ref.tag)) {  // the store writes stamps on save
           RawField raw;
           raw.tag = ref.tag;
           raw.value.assign(v, v + len);

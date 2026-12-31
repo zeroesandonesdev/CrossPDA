@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 
-#include "PimDateFormat.h"
 #include "PimEventTime.h"
 
 namespace pim::ui {
@@ -62,58 +61,46 @@ void projectGroups(const PimStore& store, const EventTimes& times, const RecordI
 void projectGroups(const PimStore& store, const EventTimes& times, const PVector<RecordId>& members, uint32_t today,
                    ProjectGroups& out);
 
-// The Overview's pages (design D11). After the summary, each group with
-// members is a heading, then its rows; empty groups have no heading. Every
+// The Project view's pages (design D11, D18). After the header, each group
+// with rows is a heading, then its rows; empty groups have no heading. Every
 // page with rows starts with a heading: the group's own when the page starts
 // at its first row, else its "(continued)" heading. A heading is never last
 // on a page: it moves to the next page with its first row. Each page after
-// the first holds at least one row, however small the sizes.
+// the first holds at least one row, however small the sizes. ("Overview"
+// is historical: the view's first tab before D18.)
 struct OverviewPage {
   uint8_t group = kProjectGroupCount;  // the page's first group; kProjectGroupCount: no rows on it
   uint16_t row = 0;                    // its first row there; above 0, the heading is "(continued)"
 };
 struct OverviewSizes {
-  int16_t firstHeight = 0;  // page 1, below the summary
+  int16_t firstHeight = 0;  // page 1, below the header
   int16_t height = 0;       // later pages
   int16_t headingHeight = 0;
   int16_t rowHeight = 0;
-  uint8_t maxTaps = 255;  // tap areas a page's headings and rows may use
-  uint8_t firstTaps = 0;  // of those, used on page 1 above the sections
+  uint8_t maxTaps = 255;                               // tap areas a page's headings and rows may use
+  uint8_t firstTaps = 0;                               // of those, used on page 1 above the sections
+  uint8_t headingTaps = 1;                             // a heading's tap areas (0: not tapped)
+  uint8_t rowTaps[kProjectGroupCount] = {1, 1, 1, 1};  // a row's, by group (a task row and its tick box: 2)
 };
 // Fills `out` (cleared first, at least one page) for groups of `counts`
-// rows; headings and rows take one tap area each. Page 1 has no rows (the
-// summary alone, or the empty project) when no group has members or a
-// heading and a row don't fit under the summary.
+// rows. Page 1 has no rows (the header alone, or the empty project) when no
+// group has rows or a heading and a row don't fit under the header.
 void overviewPages(const size_t (&counts)[kProjectGroupCount], const OverviewSizes& sizes, PVector<OverviewPage>& out);
-
-// A member tab's paging (design D11): rows of `rowHeight` in `height`, each
-// taking `rowTaps` of the `maxTaps` tap areas. When one page can't hold
-// them all, the page arrows take kMinTouchSize of the height and 2 taps.
-struct TabPages {
-  uint16_t perPage = 1;
-  uint16_t pages = 1;
-};
-TabPages memberTabPages(size_t rows, int16_t height, int16_t rowHeight, uint8_t rowTaps, uint8_t maxTaps);
 
 // The members Delete names as kept (design D11): tasks (done ones too),
 // events, notes and contacts, in ProjectGroup order; an item with two roles
 // counts in both. Counts projectMembers().
 void projectMemberCounts(const PimStore& store, const RecordId& project, size_t (&counts)[kProjectGroupCount]);
 
-// The Projects list's Show... choices (design D11): Open is Not started
-// and In progress.
-enum class ProjectShow : uint8_t { Open, All, Done };
+// The projects (none trashed; private ones only while shown), by target
+// date, those without one last, then by title ignoring case (design D18:
+// no status filter). The caller owns the PSRAM vector.
+PVector<RecordId> projectList(const PimStore& store);
 
-// The projects `show` picks (none trashed; private ones only while shown),
-// by target date, those without one last, then by title ignoring case. The
-// caller owns the PSRAM vector.
-PVector<RecordId> projectList(const PimStore& store, ProjectShow show);
-
-// An item's projects (design D11), for its Projects row and Details >
-// Projects: the projects `item` is in (Done ones too), then the other open
-// projects, each part in projectList()'s order, so a list cut to 40 keeps
-// every membership unless the item is in more than 40 projects. Trashed projects, and private ones while hidden,
-// are left out.
+// An item's projects (design D11, D18), for its Projects row and Details >
+// Projects: the projects `item` is in, then every other project, each part in projectList()'s order, so a list cut to
+// 40 keeps every membership unless the item is in more than 40 projects. Trashed projects, and private ones while
+// hidden, are left out.
 struct ProjectChoice {
   RecordId id{};
   bool member = false;
@@ -121,20 +108,5 @@ struct ProjectChoice {
 PVector<ProjectChoice> projectChoices(const PimStore& store, const RecordId& item);
 // Whether `member` is in `project` (an "in project" link).
 bool inProject(const PimStore& store, const RecordId& member, const RecordId& project);
-
-// A project's status from its summary alone (design D10): kDone, kStarted,
-// else Not started.
-ProjectStatus projectStatusOf(const ItemSummary& project);
-
-// The words a project row uses, in the device's language.
-struct ProjectRowLabels {
-  const char* status[3];  // Not started, In progress, Done (ProjectStatus - 1)
-  const char* noTarget;
-  const char* format;  // "%s, %s": the status, then the target date or noTarget
-};
-// A Projects list or search row's detail, "In progress, 6 Dec 2025", from the
-// summary alone. Returns the length written (cut to fit).
-size_t projectRowText(const ItemSummary& project, const ProjectRowLabels& labels, DateOrder order,
-                      const DateNames& names, char* out, size_t size);
 
 }  // namespace pim::ui

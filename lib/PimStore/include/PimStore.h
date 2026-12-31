@@ -20,14 +20,13 @@ namespace pim {
 // and queries. The full item is read from the card by getItem().
 struct ItemSummary {
   enum Flag : uint8_t {
-    kDone = 1,  // also a project-only item's Done status (pim-projects D10)
+    kDone = 1,
     kFloating = 2,
     kAllDay = 4,
     kPrivate = 8,
     kRepeats = 16,
     kTrashed = 32,
-    kAlarms = 64,    // an event with at least one alarm
-    kStarted = 128,  // a project-only item In progress (pim-projects D10)
+    kAlarms = 64,  // an event with at least one alarm
   };
   static constexpr uint16_t kNoTime = 0xFFFF;
 
@@ -58,8 +57,8 @@ struct ItemSummary {
 
   bool has(Role role) const { return (roles & role) != 0; }
   bool is(Flag flag) const { return (flags & flag) != 0; }
-  // A project with no task role keeps its target date in `dueDate` and its
-  // Done status in kDone (pim-projects D10), so task queries check the role.
+  // A project with no task role keeps its target date in `dueDate`
+  // (pim-projects D10), so task queries check the role.
   bool isTask() const { return has(kRoleTask); }
   uint32_t taskDueDate() const { return isTask() ? dueDate : 0; }
   uint32_t targetDate() const { return has(kRoleProject) && !isTask() ? dueDate : 0; }
@@ -466,7 +465,7 @@ class PimStore {
     bool repeating = false;
   };
   PVector<DueTask> tasksDueBetween(uint32_t from, uint32_t to, uint32_t today) const;
-  // Target markers (pim-projects D10): each listed project that is not Done,
+  // Target markers (pim-projects D10, D18): each listed project,
   // on its target date from `from` to `to` (inclusive), in no particular
   // order. No notebook filter applies: projects have no notebook.
   struct TargetMarker {

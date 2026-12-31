@@ -79,6 +79,15 @@ class PimRecordScreen : public PimScreen {
   // (a note, task or event linked to this record) or Existing (the link
   // search). Loop task.
   void showLink();
+  // Link, New: New note, New task or New event, made in the record's
+  // notebook, linked to it and opened. Link, Existing: links `chosen` to
+  // this record and shows it. A project overrides both: the item joins it
+  // (pim-projects D18).
+  virtual void newLinked();
+  virtual void linkHere(const pim::RecordId& chosen);
+  // The bar's New is Link (a project, D18); on in a view opened over Share,
+  // where Link goes straight to the search.
+  virtual bool linkInNew() const { return false; }
   // The link search screen (D36) for items with one of `roles` (0: any,
   // with tabs) that can be linked; `onChosen` runs with the item tapped.
   // `startRole`: with tabs, the tab shown first.
@@ -112,19 +121,11 @@ class PimRecordScreen : public PimScreen {
   // Render task, for a view that pages itself in place of layoutPages():
   // how many pages the page turns go through.
   void setPageCount(uint16_t pages) { pageCount = std::max<uint16_t>(pages, 1); }
-  // Turns `delta` pages; false, and nothing changes, past the first or last. Loop task.
+  // Turns `delta` pages and keeps the page in the history anchor's time for
+  // Back; false, and nothing changes, past the first or last. Loop task.
   bool turnPage(int delta);
-  // The view's place in the history anchor's time, saved by saveViewAnchor()
-  // and read back by restorePageAnchor() (from registerPages()): by default
-  // the page alone; a view with tabs keeps its tab there too.
-  virtual int64_t pageAnchorTime() const { return viewPage; }
-  virtual void restorePageAnchor(int64_t time) {
-    viewPage = static_cast<uint16_t>(std::clamp<int64_t>(time, 0, UINT16_MAX));
-  }
-  // Loop task: after turnPage() moved, before the redraw is asked for.
-  virtual void pageTurned() {}
-  // Loop task: saves pageAnchorTime() for Back (not when opened over Share).
-  void saveViewAnchor();
+  // Today's local date, or 0 without a trusted clock.
+  static uint32_t todayOrZero();
   // Render task: "Label:" in small text on the value's baseline, then the value.
   void drawLabelled(UiScreen& screen, freeink::ui::Rect row, const char* label, const char* value);
   // Render task: `text` wrapped to `width` in the small font into
@@ -360,20 +361,15 @@ class PimRecordScreen : public PimScreen {
                     pim::PVector<std::pair<pim::RecordId, uint8_t>> targets);
   // The Projects row's tap: its project, or with several a list of them.
   void openProjects();
-  // Details > Projects (pim-projects D11): the item's projects, ticked, then
-  // the other open projects; a tick saves at once and shows the list again
+  // Details > Projects (pim-projects D11, D18): the item's projects, ticked,
+  // then every other project; a tick saves at once and shows the list again
   // with the focus on `focusOn`. New project... makes one with the item in it.
   void pickProjects(const pim::RecordId& focusOn = pim::RecordId{});
-  // Link, New: New note, New task or New event, made in the record's
-  // notebook, linked to it and opened.
-  void newLinked();
   // Modify link: Edit linked item (opens it), Edit link (links another item
   // in its place) or Remove link (both items kept).
   void modifyLink(const pim::RecordId& id, uint8_t role);
   // Links `chosen` to this record, then removes the link to `old`.
   void replaceLink(const pim::RecordId& old, const pim::RecordId& chosen);
-  // Links `chosen` to this record and shows it.
-  void linkHere(const pim::RecordId& chosen);
   static void onLinkedEvent(const freeink::ui::ActionEvent& event, void* user);
   // The ticked days, re-shown after each tick until Done.
   // `focus`: the line focused first (the day just ticked, when shown again).

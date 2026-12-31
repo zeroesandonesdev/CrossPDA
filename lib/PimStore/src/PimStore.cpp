@@ -89,8 +89,6 @@ ItemSummary summarise(const Item& item, uint32_t bodyLength) {
   s.roles = item.roles;
   s.priority = item.priority;
   if (item.done) s.flags |= ItemSummary::kDone;
-  if (projectOnly && item.shownProjectStatus() == ProjectStatus::Done) s.flags |= ItemSummary::kDone;
-  if (projectOnly && item.shownProjectStatus() == ProjectStatus::InProgress) s.flags |= ItemSummary::kStarted;
   if (item.floating) s.flags |= ItemSummary::kFloating;
   if (item.allDay) s.flags |= ItemSummary::kAllDay;
   if (item.isPrivate) s.flags |= ItemSummary::kPrivate;
@@ -640,7 +638,7 @@ PVector<PimStore::TargetMarker> PimStore::targetsBetween(uint32_t from, uint32_t
   if (from == 0 || to < from) return out;
   forEachItem([&](const ItemSummary& s) {
     const uint32_t date = s.targetDate();
-    if (date != 0 && date >= from && date <= to && !s.is(ItemSummary::kDone)) out.push_back(TargetMarker{s.id, date});
+    if (date != 0 && date >= from && date <= to) out.push_back(TargetMarker{s.id, date});
   });
   return out;
 }

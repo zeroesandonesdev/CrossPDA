@@ -3,9 +3,7 @@
 #include "ProjectsListScreen.h"
 
 #include <I18n.h>
-
-#include <algorithm>
-#include <iterator>
+#include <PimProjects.h>
 
 #include "PimNavigation.h"
 #include "PimService.h"
@@ -15,21 +13,7 @@ namespace fui = freeink::ui;
 
 namespace {
 
-enum ListAction : uint8_t { kNew, kSearch, kShow };
-constexpr pim::ui::ProjectShow kShows[] = {pim::ui::ProjectShow::Open, pim::ui::ProjectShow::All,
-                                           pim::ui::ProjectShow::Done};
-
-const char* showLabel(const pim::ui::ProjectShow show) {
-  switch (show) {
-    case pim::ui::ProjectShow::All:
-      return tr(STR_PIM_ALL_PROJECTS);
-    case pim::ui::ProjectShow::Done:
-      return tr(STR_PIM_DONE_PROJECTS);
-    case pim::ui::ProjectShow::Open:
-      break;
-  }
-  return tr(STR_PIM_OPEN_PROJECTS);
-}
+enum ListAction : uint8_t { kNew, kSearch };
 
 }  // namespace
 
@@ -38,9 +22,7 @@ ProjectsListScreen::ProjectsListScreen(GfxRenderer& renderer, MappedInputManager
 
 const char* ProjectsListScreen::title() const { return tr(STR_PIM_PROJECTS); }
 
-const char* ProjectsListScreen::emptyText() const {
-  return shown == pim::ui::ProjectShow::Done ? tr(STR_PIM_NO_DONE_PROJECTS) : tr(STR_PIM_NO_OPEN_PROJECTS);
-}
+const char* ProjectsListScreen::emptyText() const { return tr(STR_PIM_NO_PROJECTS); }
 
 void ProjectsListScreen::onEnterScreen() {
   PimListScreen::onEnterScreen();
@@ -48,12 +30,10 @@ void ProjectsListScreen::onEnterScreen() {
 }
 
 void ProjectsListScreen::loadProjects(const bool restorePage) {
-  const pim::ui::ProjectShow show = PIM_SERVICE.projectShow;
   pim::PVector<ProjectRowView> loaded;
-  bool any = false;
   if (PIM_SERVICE.isOpen()) {
     const pim::PimStore& store = PIM_SERVICE.store();
-    const pim::PVector<pim::RecordId> ids = pim::ui::projectList(store, show);
+    const pim::PVector<pim::RecordId> ids = pim::ui::projectList(store);
     loaded.resize(ids.size());
     for (size_t i = 0; i < ids.size(); ++i) {
       const pim::ItemSummary& summary = *store.summary(ids[i]);
@@ -61,13 +41,10 @@ void ProjectsListScreen::loadProjects(const bool restorePage) {
       loaded[i].name = summary.title;
       project_text::rowText(summary, loaded[i].detail, sizeof(loaded[i].detail));
     }
-    any = !loaded.empty() || !store.itemsWithRole(pim::kRoleProject).empty();
   }
   {
     RenderLock lock;
     rows.swap(loaded);  // the old rows are freed after the lock, below
-    shown = show;
-    anyProject = any;
     rowsChanged(restorePage);
   }
   requestUpdate();
@@ -80,7 +57,7 @@ void ProjectsListScreen::fillRow(const uint32_t index, fui::ListItem& item) cons
 }
 
 void ProjectsListScreen::buildContent(UiScreen& screen, const fui::Rect content) {
-  if (!rows.empty() || anyProject) {
+  if (!rows.empty()) {
     PimListScreen::buildContent(screen, content);
     return;
   }
@@ -107,10 +84,8 @@ const char* ProjectsListScreen::actionLabel(const uint8_t index) const {
   switch (index) {
     case kNew:
       return tr(STR_PIM_NEW);
-    case kSearch:
-      return tr(STR_SEARCH);
     default:
-      return tr(STR_PIM_SHOW);
+      return tr(STR_SEARCH);
   }
 }
 
@@ -125,30 +100,9 @@ void ProjectsListScreen::onAction(const uint8_t index) {
     case kSearch:
       searchHere();
       return;
-    case kShow:
-      pickShow();
-      return;
     default:
       return;
   }
-}
-
-void ProjectsListScreen::pickShow() {
-  const char* options[std::size(kShows)];
-  int current = 0;
-  for (size_t i = 0; i < std::size(kShows); ++i) {
-    options[i] = showLabel(kShows[i]);
-    if (kShows[i] == PIM_SERVICE.projectShow) current = static_cast<int>(i);
-  }
-  showOptions(tr(STR_PIM_SHOW), options, static_cast<int>(std::size(kShows)), current, [this](const int choice) {
-    if (choice < 0 || static_cast<size_t>(choice) >= std::size(kShows)) return;
-    PIM_SERVICE.projectShow = kShows[choice];
-    {
-      RenderLock lock;
-      listTop = 0;
-    }
-    loadProjects(false);
-  });
 }
 
 #endif  // CROSSPDA_PIM

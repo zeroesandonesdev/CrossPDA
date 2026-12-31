@@ -3,10 +3,8 @@
 #include <PimRecurrence.h>
 
 #include <algorithm>
-#include <cstdio>
 
 #include "PimContacts.h"
-#include "PimFrameLayout.h"
 #include "PimList.h"
 
 namespace pim::ui {
@@ -143,17 +141,14 @@ void projectGroups(const PimStore& store, const EventTimes& times, const PVector
   }
 }
 
-PVector<RecordId> projectList(const PimStore& store, const ProjectShow show) {
+PVector<RecordId> projectList(const PimStore& store) {
   // Looked up once each: a lookup per comparison costs more than the sort.
   const PVector<RecordId> ids = store.itemsWithRole(kRoleProject);  // listed ones
   PVector<const ItemSummary*> projects;
   projects.reserve(ids.size());
   for (const RecordId& id : ids) {
     const ItemSummary* s = store.summary(id);
-    if (s == nullptr) continue;
-    const bool done = s->is(ItemSummary::kDone);
-    if ((show == ProjectShow::Open && done) || (show == ProjectShow::Done && !done)) continue;
-    projects.push_back(s);
+    if (s != nullptr) projects.push_back(s);
   }
   std::sort(projects.begin(), projects.end(), [](const ItemSummary* a, const ItemSummary* b) {
     const uint32_t x = a->targetDate();
@@ -173,12 +168,12 @@ PVector<RecordId> projectList(const PimStore& store, const ProjectShow show) {
 PVector<ProjectChoice> projectChoices(const PimStore& store, const RecordId& item) {
   PVector<RecordId> in = store.projectsOf(item);
   std::sort(in.begin(), in.end());
-  const PVector<RecordId> all = projectList(store, ProjectShow::All);
+  const PVector<RecordId> all = projectList(store);
   PVector<ProjectChoice> out;
   for (const bool members : {true, false}) {
     for (const RecordId& id : all) {
       const bool member = std::binary_search(in.begin(), in.end(), id);
-      if (member == members && (member || !store.summary(id)->is(ItemSummary::kDone))) out.push_back({id, member});
+      if (member == members) out.push_back({id, member});
     }
   }
   return out;
@@ -187,29 +182,6 @@ PVector<ProjectChoice> projectChoices(const PimStore& store, const RecordId& ite
 bool inProject(const PimStore& store, const RecordId& member, const RecordId& project) {
   const PVector<RecordId> projects = store.projectsOf(member);
   return std::find(projects.begin(), projects.end(), project) != projects.end();
-}
-
-ProjectStatus projectStatusOf(const ItemSummary& project) {
-  if (project.is(ItemSummary::kDone)) return ProjectStatus::Done;
-  return project.is(ItemSummary::kStarted) ? ProjectStatus::InProgress : ProjectStatus::NotStarted;
-}
-
-size_t projectRowText(const ItemSummary& project, const ProjectRowLabels& labels, const DateOrder order,
-                      const DateNames& names, char* out, const size_t size) {
-  if (size == 0) return 0;
-  char target[kDateTextSize];
-  const uint32_t date = project.targetDate();
-  if (date != 0) {
-    formatDate(target, sizeof(target), date, DateStyle::Date, order, names);
-  } else {
-    snprintf(target, sizeof(target), "%s", labels.noTarget);
-  }
-  static_assert(static_cast<int>(ProjectStatus::NotStarted) == 1 && static_cast<int>(ProjectStatus::InProgress) == 2 &&
-                    static_cast<int>(ProjectStatus::Done) == 3,
-                "ProjectRowLabels::status is indexed by status - 1");
-  const auto status = static_cast<size_t>(projectStatusOf(project)) - 1;
-  const int n = snprintf(out, size, labels.format, labels.status[status], target);
-  return n < 0 ? 0 : std::min<size_t>(static_cast<size_t>(n), size - 1);
 }
 
 namespace {
@@ -227,30 +199,31 @@ uint8_t groupWithRows(const size_t (&counts)[kProjectGroupCount], size_t from) {
 void overviewPages(const size_t (&counts)[kProjectGroupCount], const OverviewSizes& sizes, PVector<OverviewPage>& out) {
   out.clear();
   const int need = sizes.headingHeight + sizes.rowHeight;  // a heading and its first row
-  // A line fits in the height and the taps left; a heading is a tap too.
-  const auto fits = [](const int room, const int taps, const int height, const int tapsNeeded) {
-    return room >= height && taps >= tapsNeeded;
+  // A heading and its group's first row: their height and taps.
+  const auto opens = [&](const int room, const int taps, const uint8_t group) {
+    return room >= need && taps >= sizes.headingTaps + sizes.rowTaps[group];
   };
   uint8_t group = groupWithRows(counts, 0);
   int room = sizes.firstHeight;
   int taps = sizes.maxTaps - sizes.firstTaps;
-  bool open = group != kProjectGroupCount && fits(room, taps, need, 2);  // a page taking rows
+  bool open = group != kProjectGroupCount && opens(room, taps, group);  // a page taking rows
   out.push_back(open ? OverviewPage{group, 0} : OverviewPage{});
   room -= sizes.headingHeight;
-  --taps;
+  taps -= sizes.headingTaps;
   size_t row = 0;
   while (group != kProjectGroupCount) {
     const size_t rows = std::min<size_t>(counts[group], UINT16_MAX);
+    const int rowTaps = sizes.rowTaps[group];
     if (!open) {  // a new page: the heading (maybe "(continued)") and at least one row
       out.push_back(OverviewPage{group, static_cast<uint16_t>(row)});
       room = sizes.height - need;
-      taps = sizes.maxTaps - 2;
+      taps = sizes.maxTaps - sizes.headingTaps - rowTaps;
       ++row;
       open = true;
     }
-    while (row < rows && fits(room, taps, sizes.rowHeight, 1)) {
+    while (row < rows && room >= sizes.rowHeight && taps >= rowTaps) {
       room -= sizes.rowHeight;
-      --taps;
+      taps -= rowTaps;
       ++row;
     }
     if (row < rows) {
@@ -259,28 +232,13 @@ void overviewPages(const size_t (&counts)[kProjectGroupCount], const OverviewSiz
     }
     group = groupWithRows(counts, group + 1);
     row = 0;
-    if (fits(room, taps, need, 2)) {
+    if (group != kProjectGroupCount && opens(room, taps, group)) {
       room -= sizes.headingHeight;
-      --taps;
+      taps -= sizes.headingTaps;
     } else {
       open = false;
     }
   }
-}
-
-TabPages memberTabPages(const size_t rows, const int16_t height, const int16_t rowHeight, const uint8_t rowTaps,
-                        const uint8_t maxTaps) {
-  const auto fit = [&](const int16_t h, const int taps) {
-    const int byHeight = rowHeight > 0 ? h / rowHeight : 1;
-    const int byTaps = rowTaps > 0 ? taps / rowTaps : byHeight;
-    return static_cast<uint16_t>(std::max(1, std::min(byHeight, byTaps)));
-  };
-  TabPages out;
-  out.perPage = fit(height, maxTaps);
-  if (rows <= out.perPage) return out;
-  out.perPage = fit(static_cast<int16_t>(height - kMinTouchSize), maxTaps - 2);
-  out.pages = static_cast<uint16_t>(std::min<size_t>((rows + out.perPage - 1) / out.perPage, UINT16_MAX));
-  return out;
 }
 
 void projectMemberCounts(const PimStore& store, const RecordId& project, size_t (&counts)[kProjectGroupCount]) {

@@ -177,11 +177,14 @@ TEST(Projects, StoreFixtureReadsAsExpected) {
     EXPECT_EQ(item.title, e["title"].text.c_str());
     if (e.has("project")) {
       const Json& p = e["project"];
-      EXPECT_EQ(static_cast<int>(item.shownProjectStatus()), p["status"].number);
-      EXPECT_EQ(static_cast<int>(item.shownProjectPriority()), p["priority"].number);
       EXPECT_EQ(item.projectStart.value_or(0), p.has("startDate") ? p["startDate"].number : 0);
       EXPECT_EQ(item.projectTarget.value_or(0), p.has("targetDate") ? p["targetDate"].number : 0);
-      EXPECT_EQ(item.projectFinishedAt.value_or(0), p.has("finishedAt") ? p["finishedAt"].number : 0);
+      // Retired tags (D18) are dropped on reading: not kept as unknown fields.
+      if (p.has("retiredFields")) {
+        for (const Json& t : p["retiredFields"].items) {
+          EXPECT_EQ(pim::rawField(item, static_cast<uint16_t>(t.number)), nullptr) << t.number;
+        }
+      }
     }
     if (e.has("file")) {
       const Json& file = e["file"];
@@ -248,8 +251,9 @@ TEST(Projects, RemovingAMembershipDeletesEveryLinkOfThePair) {
   }
 }
 
-// Pass-through: every item decodes and encodes to the same fields, and every
-// entry survives compaction byte for byte and is sent unchanged.
+// Pass-through: every item decodes and encodes to the same fields but the
+// retired ones (D18), and every entry survives compaction byte for byte and
+// is sent unchanged.
 TEST(Projects, StoreFixtureWritesBackByteForByte) {
   StoreCase c;
   for (const std::vector<uint8_t>& e : c.entries) {
@@ -266,7 +270,9 @@ TEST(Projects, StoreFixtureWritesBackByteForByte) {
     pim::FieldReader reader(e.data(), static_cast<uint32_t>(e.size()));
     pim::FieldRef ref;
     while (reader.next(ref)) {
-      if (ref.tag != pim::kStampsTag) want.emplace_back(ref.tag, hex(e.data() + ref.offset, ref.length));
+      if (ref.tag != pim::kStampsTag && !pim::retiredItemTag(ref.tag)) {
+        want.emplace_back(ref.tag, hex(e.data() + ref.offset, ref.length));
+      }
     }
     std::vector<std::pair<uint16_t, std::string>> got;
     for (const pim::Field& f : encoded.fields) {
@@ -361,25 +367,14 @@ TEST(Projects, ProjectFieldsAndRules) {
   Device::Session s(d);
   PimStore& store = s.store;
   Item project = withRoles("Garden", pim::kRoleProject);
-  EXPECT_EQ(project.shownProjectStatus(), pim::ProjectStatus::NotStarted);
-  EXPECT_EQ(project.shownProjectPriority(), pim::ProjectPriority::Medium);
   project.projectStart = 20270112;
   project.projectTarget = 20270105;
   EXPECT_FALSE(store.createItem(project));
   EXPECT_EQ(store.lastError(), pim::ItemError::TargetBeforeStart);
   project.projectTarget = 20270129;
-  project.projectStatus = 9;  // unknown: shown as not started, kept
   ASSERT_TRUE(store.createItem(project));
   Item read = fetch(store, project.id);
-  EXPECT_EQ(read.shownProjectStatus(), pim::ProjectStatus::NotStarted);
-  EXPECT_EQ(read.projectStatus.value_or(0), 9);
-
-  pim::setProjectStatus(read, pim::ProjectStatus::Done, 1000);
-  EXPECT_EQ(read.projectFinishedAt.value_or(0), 1000);
-  pim::setProjectStatus(read, pim::ProjectStatus::Done, 2000);  // already done: time kept
-  EXPECT_EQ(read.projectFinishedAt.value_or(0), 1000);
-  pim::setProjectStatus(read, pim::ProjectStatus::InProgress, 3000);
-  EXPECT_FALSE(read.projectFinishedAt.has_value());
+  EXPECT_EQ(read.projectTarget.value_or(0), 20270129u);
 
   // Removing the role removes its whole range, the reserved tag 1285 too.
   read.unknown.push_back(pim::RawField{1285, {1}});
@@ -599,18 +594,17 @@ TEST(Projects, AProjectIsNeverReadAsATask) {
   PimStore& store = s.store;
   constexpr uint32_t kDue = 20270129;
   Item open = projectDue("Bathroom", kDue);
-  Item done = projectDue("Shed", kDue);
-  pim::setProjectStatus(done, pim::ProjectStatus::Done, d.clock.now);
+  Item shed = projectDue("Shed", kDue);
   Item undated = projectDue("Garden", 0);
   Item task = withRoles("Order tiles", pim::kRoleTask);
   task.dueDate = kDue;
-  for (Item* i : {&open, &done, &undated, &task}) ASSERT_TRUE(store.createItem(*i));
+  for (Item* i : {&open, &shed, &undated, &task}) ASSERT_TRUE(store.createItem(*i));
 
   const pim::ItemSummary* o = store.summary(open.id);
   EXPECT_EQ(o->targetDate(), kDue);
   EXPECT_EQ(o->taskDueDate(), 0u);
   EXPECT_FALSE(o->isTask());
-  EXPECT_TRUE(store.summary(done.id)->is(pim::ItemSummary::kDone));
+  EXPECT_FALSE(store.summary(shed.id)->is(pim::ItemSummary::kDone));  // D18: a project is never done
   EXPECT_EQ(store.summary(task.id)->targetDate(), 0u);
 
   EXPECT_EQ(sortedHex(store.tasksDueOn(kDue)), sortedHex({task.id}));
@@ -621,7 +615,7 @@ TEST(Projects, AProjectIsNeverReadAsATask) {
     EXPECT_FALSE(due.empty());
   }
   EXPECT_TRUE(store.repeatingTasksDue(kDue).empty());
-  // A Done project's finished time is not a task's completion.
+  // A project is never a completed task.
   EXPECT_TRUE(store.itemsByTime(PimStore::kCompletedTime, 0, INT64_MAX, false).empty());
 
   // A project that is also a task (the format allows it) is read as the task.
@@ -633,31 +627,78 @@ TEST(Projects, AProjectIsNeverReadAsATask) {
   EXPECT_EQ(store.summary(both.id)->targetDate(), 0u);
 }
 
-// D10: In progress is kStarted, Done is kDone, Not started neither; a
-// change of status reaches the summary, and a task never gets kStarted.
-TEST(Projects, StatusIsInTheSummary) {
-  Device d;
-  Device::Session s(d);
-  PimStore& store = s.store;
-  Item project = projectDue("Bathroom", 0);
-  Item task = withRoles("Order tiles", pim::kRoleTask);
-  task.projectStatus = 2;  // not a project: ignored
-  ASSERT_TRUE(store.createItem(project));
-  ASSERT_TRUE(store.createItem(task));
-  const auto flags = [&store](const RecordId& id) {
-    return store.summary(id)->flags & (pim::ItemSummary::kStarted | pim::ItemSummary::kDone);
+// D18: the retired status, priority and finished tags are dropped on
+// reading; the project's next write leaves them and their stamps out, and
+// its summary is never Done.
+TEST(Projects, RetiredProjectFieldsAreDropped) {
+  StoreCase c;
+  PimStore& store = *c.f.store;
+  const RecordId kitchen = idFrom("d57b1495dc68178ee90d611c8ba5defa");
+  const auto has = [&c, &kitchen](const uint16_t tag) {
+    const std::vector<uint8_t> e = c.f.record(kitchen);
+    pim::FieldReader reader(e.data(), static_cast<uint32_t>(e.size()));
+    pim::FieldRef ref;
+    while (reader.next(ref)) {
+      if (ref.tag == tag) return true;
+    }
+    return false;
   };
-  EXPECT_EQ(flags(project.id), 0);
-  EXPECT_EQ(flags(task.id), 0);
-  pim::setProjectStatus(project, pim::ProjectStatus::InProgress, d.clock.now);
-  ASSERT_TRUE(store.saveItem(project));
-  EXPECT_EQ(flags(project.id), pim::ItemSummary::kStarted);
-  pim::setProjectStatus(project, pim::ProjectStatus::Done, d.clock.now);
-  ASSERT_TRUE(store.saveItem(project));
-  EXPECT_EQ(flags(project.id), pim::ItemSummary::kDone);
-  pim::setProjectStatus(project, pim::ProjectStatus::NotStarted, d.clock.now);
-  ASSERT_TRUE(store.saveItem(project));
-  EXPECT_EQ(flags(project.id), 0);
+  ASSERT_TRUE(has(1280));  // held as received until written
+  EXPECT_FALSE(store.summary(kitchen)->is(pim::ItemSummary::kDone));
+  Item item = fetch(store, kitchen);
+  EXPECT_TRUE(item.unknown.empty());
+  item.title = "Kitchen refit";
+  ASSERT_TRUE(store.saveItem(item));
+  for (const uint16_t tag : {1280, 1281, 1284}) EXPECT_FALSE(has(tag)) << tag;
+  const std::vector<uint8_t> e = c.f.record(kitchen);
+  pim::EntryHeader header;
+  ASSERT_EQ(pim::checkEntry(e.data(), e.size(), header), pim::DecodeResult::Ok);
+  pim::Stamps stamps;
+  ASSERT_TRUE(pim::readStamps(e.data(), header, stamps));
+  for (const pim::Stamps::FieldStamp& f : stamps.fields) EXPECT_FALSE(pim::retiredItemTag(f.tag)) << f.tag;
+  EXPECT_EQ(fetch(store, kitchen).projectTarget.value_or(0), 20270601u);
+}
+
+// D18: a retired tag listed in the stamps with its own version (written by a
+// copy that changed the status) goes with its stamp on the next save.
+TEST(Projects, RetiredFieldStampsAreDropped) {
+  const Json doc = loadJson("store.json");
+  const RecordId kitchen = idFrom("d57b1495dc68178ee90d611c8ba5defa");
+  std::vector<std::vector<uint8_t>> entries = entriesOf(doc["store"]);
+  bool replaced = false;
+  for (std::vector<uint8_t>& e : entries) {
+    if (idOf(e) != kitchen) continue;
+    Entry entry;
+    ASSERT_EQ(pim::decodeEntry(e.data(), e.size(), entry), pim::DecodeResult::Ok);
+    pim::Stamps stamps;
+    stamps.base = entry.version - 10;
+    stamps.body = pim::BodyStamp{stamps.base, entry.origin, 0, 0};
+    stamps.fields.push_back({1280, entry.version});
+    stamps.fields.push_back({1281, entry.version});
+    pim::writeStamps(entry, stamps);
+    std::vector<uint8_t> bytes;
+    ASSERT_TRUE(pim::encodeEntry(entry, bytes));
+    e = bytes;
+    replaced = true;
+  }
+  ASSERT_TRUE(replaced);
+  FixtureStore f{kDev, entries, kT0 + 3600 * 1000};
+  const auto stampedTags = [&f, &kitchen] {
+    const std::vector<uint8_t> e = f.record(kitchen);
+    pim::EntryHeader header;
+    EXPECT_EQ(pim::checkEntry(e.data(), e.size(), header), pim::DecodeResult::Ok);
+    pim::Stamps stamps;
+    EXPECT_TRUE(pim::readStamps(e.data(), header, stamps));
+    std::vector<int> tags;
+    for (const pim::Stamps::FieldStamp& s : stamps.fields) tags.push_back(s.tag);
+    return tags;
+  };
+  const std::vector<int> before = stampedTags();
+  ASSERT_TRUE(std::find(before.begin(), before.end(), 1280) != before.end());  // held as received
+  Item item = fetch(*f.store, kitchen);
+  item.title = "Kitchen refit";
+  ASSERT_TRUE(f.store->saveItem(item));
+  for (const int tag : stampedTags()) EXPECT_FALSE(pim::retiredItemTag(static_cast<uint16_t>(tag))) << tag;
 }
 
 TEST(Projects, TargetMarkersInADateRange) {
@@ -667,8 +708,7 @@ TEST(Projects, TargetMarkersInADateRange) {
   Item bathroom = projectDue("Bathroom", 20270129);
   Item attic = projectDue("Attic", 20270129);
   Item kitchen = projectDue("Kitchen", 20270110);
-  Item done = projectDue("Shed", 20270115);
-  pim::setProjectStatus(done, pim::ProjectStatus::Done, d.clock.now);
+  Item shed = projectDue("Shed", 20270115);
   Item trashed = projectDue("Porch", 20270116);
   Item secret = projectDue("Surprise party", 20270120);
   secret.isPrivate = true;
@@ -676,13 +716,15 @@ TEST(Projects, TargetMarkersInADateRange) {
   Item undated = projectDue("Garden", 0);
   Item task = withRoles("Order tiles", pim::kRoleTask);
   task.dueDate = 20270112;
-  for (Item* i : {&bathroom, &attic, &kitchen, &done, &trashed, &secret, &later, &undated, &task}) {
+  for (Item* i : {&bathroom, &attic, &kitchen, &shed, &trashed, &secret, &later, &undated, &task}) {
     ASSERT_TRUE(store.createItem(*i));
   }
   ASSERT_TRUE(store.trashItem(trashed.id));
 
   using V = std::vector<std::string>;
-  EXPECT_EQ(markerTitles(store, 20270101, 20270131), (V{"20270110 Kitchen", "20270129 Attic", "20270129 Bathroom"}));
+  // D18: every project with a target date is marked.
+  EXPECT_EQ(markerTitles(store, 20270101, 20270131),
+            (V{"20270110 Kitchen", "20270115 Shed", "20270129 Attic", "20270129 Bathroom"}));
   EXPECT_EQ(markerTitles(store, 20270129, 20270129), (V{"20270129 Attic", "20270129 Bathroom"}));
   EXPECT_TRUE(markerTitles(store, 20270130, 20270228).empty());
   EXPECT_TRUE(markerTitles(store, 20270131, 20270101).empty());  // an empty range
@@ -696,19 +738,12 @@ TEST(Projects, TargetMarkersInADateRange) {
   moved.projectTarget = 20270205;
   ASSERT_TRUE(store.saveItem(moved));
   EXPECT_EQ(markerTitles(store, 20270129, 20270205), (V{"20270129 Attic", "20270205 Bathroom"}));
-  // Done hides it; back in progress shows it again.
-  pim::setProjectStatus(moved, pim::ProjectStatus::Done, d.clock.now);
-  ASSERT_TRUE(store.saveItem(moved));
-  EXPECT_EQ(markerTitles(store, 20270205, 20270205), V{});
-  pim::setProjectStatus(moved, pim::ProjectStatus::InProgress, d.clock.now);
-  ASSERT_TRUE(store.saveItem(moved));
-  EXPECT_EQ(markerTitles(store, 20270205, 20270205), (V{"20270205 Bathroom"}));
 }
 
 TEST(Projects, StoreFixtureTargetMarkers) {
   StoreCase c;
-  // Bathroom renovation is Done, so only Garden is marked.
-  EXPECT_EQ(markerTitles(*c.f.store, 20261201, 20271231), std::vector<std::string>{"20270301 Garden"});
+  EXPECT_EQ(markerTitles(*c.f.store, 20261201, 20271231),
+            (std::vector<std::string>{"20261222 Bathroom renovation", "20270301 Garden", "20270601 Kitchen"}));
 }
 
 TEST(Projects, SearchLeavesOutFiles) {

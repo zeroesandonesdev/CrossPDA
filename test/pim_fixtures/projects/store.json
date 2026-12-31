@@ -1,5 +1,5 @@
 {
- "about": "pim-projects cases 1-5 in one store: a project with every field and an all-zero notebook (bathroom); a project whose notebook field names the default notebook, as older firmware may write it (garden); a file item with its \"attachment of\" link (quote); \"in project\" links (order tiles, tile sizes); an item with the unknown role bit 64 and an unknown field (newer firmware); two \"in project\" links for one pair, which count as one membership; a file with two \"attachment of\" links, where the lowest link ID counts (photo). Every entry loads and is written back byte for byte.",
+ "about": "pim-projects cases 1-5 in one store: a project with every field and an all-zero notebook (bathroom); a project whose notebook field names the default notebook, as older firmware may write it (garden); a project with the retired status, priority and finished fields (kitchen, D18), which a reader drops: on its next write they are gone; a file item with its \"attachment of\" link (quote); \"in project\" links (order tiles, tile sizes); an item with the unknown role bit 64 and an unknown field (newer firmware); two \"in project\" links for one pair, which count as one membership; a file with two \"attachment of\" links, where the lowest link ID counts (photo). Every entry loads and is held byte for byte until it is next written.",
  "store": [
   {
    "hex": "d73a370000001100369535d117590ea1effc6bf30b6aa88f11223344556677880000e825eca7a201010005000000496e626f78a7425337",
@@ -18,8 +18,12 @@
    "summary": "tag 4cde571e H@+4s/0 1='Renovation'"
   },
   {
-   "hex": "d73ad8000000100083eb387376de845dc4f34d539ca9b0cc99aabbccddeeff0000001049eca7a20101001300000042617468726f6f6d2072656e6f766174696f6e02001c000000526574696c6520616e64206669742061206e65772073686f7765722e03000800000000c6c5a2a2010000050001000000100600100000000000000000000000000000000000000000050100000003010501000000010205040000005129350103050400000066293501040508000000006a9f9da2010000f0ff1000000000001049eca7a20100001049eca7a201bf0102a1",
-   "summary": "item 83eb3873 H@+10s/0 1='Bathroom renovation' 2='Retile and fit a new shower.' 3=00c6c5a2a2010000 5=10 6=00000000… 1280=03 1281=01 1282=51293501 1283=66293501 1284=006a9f9da2010000 stamps(base +10s)"
+   "hex": "d73abc000000100083eb387376de845dc4f34d539ca9b0cc99aabbccddeeff0000001049eca7a20101001300000042617468726f6f6d2072656e6f766174696f6e02001c000000526574696c6520616e64206669742061206e65772073686f7765722e03000800000000c6c5a2a201000005000100000010060010000000000000000000000000000000000000000205040000005129350103050400000066293501f0ff1000000000001049eca7a20100001049eca7a201e02018ca",
+   "summary": "item 83eb3873 H@+10s/0 1='Bathroom renovation' 2='Retile and fit a new shower.' 3=00c6c5a2a2010000 5=10 6=00000000… 1282=51293501 1283=66293501 stamps(base +10s)"
+  },
+  {
+   "hex": "d73aa00000001000d57b1495dc68178ee90d611c8ba5defa112233445566778800005068eca7a2010100070000004b69746368656e03000800000000c6c5a2a201000005000100000010060010000000000000000000000000000000000000000005010000000301050100000001030504000000094e3501040508000000006a9f9da2010000f0ff1000000000005068eca7a20100005068eca7a201055902eb",
+   "summary": "item d57b1495 D@+18s/0 1='Kitchen' 3=00c6c5a2a2010000 5=10 6=00000000… 1280=03 1281=01 1283=094e3501 1284=006a9f9da2010000 stamps(base +18s)"
   },
   {
    "hex": "d73a830000001000551e49f2ab0326cfd498d90dbb115a5b11223344556677880000f84ceca7a20101000600000047617264656e03000800000000c6c5a2a201000005000100000010060010000000369535d117590ea1effc6bf30b6aa88f030504000000dd4c3501f0ff100000000000f84ceca7a2010000f84ceca7a2012bcbeb43",
@@ -102,8 +106,6 @@
     "roles": 16,
     "notebook": null,
     "project": {
-     "status": 1,
-     "priority": 2,
      "targetDate": 20270301
     }
    },
@@ -121,11 +123,8 @@
     "roles": 16,
     "notebook": null,
     "project": {
-     "status": 3,
-     "priority": 1,
      "startDate": 20261201,
-     "targetDate": 20261222,
-     "finishedAt": 1797940800000
+     "targetDate": 20261222
     }
    },
    {
@@ -147,6 +146,21 @@
      "sha256": "0621da480ac66ef813ded8d1fa7c8d74515ffbd2a0f2570ff9e67365eafb3fd5",
      "mediaType": "application/pdf",
      "addedOn": "OFFICE-PC"
+    }
+   },
+   {
+    "id": "d57b1495dc68178ee90d611c8ba5defa",
+    "name": "kitchen",
+    "title": "Kitchen",
+    "roles": 16,
+    "notebook": null,
+    "project": {
+     "targetDate": 20270601,
+     "retiredFields": [
+      1280,
+      1281,
+      1284
+     ]
     }
    },
    {
@@ -234,7 +248,8 @@
     "7a9fb325228417c4d7203666f9ec93ea",
     "a0eba6d3538e2dc3cd28646681285ab1"
    ],
-   "551e49f2ab0326cfd498d90dbb115a5b": []
+   "551e49f2ab0326cfd498d90dbb115a5b": [],
+   "d57b1495dc68178ee90d611c8ba5defa": []
   },
   "attachmentsOf": {
    "d684df838b0b888212164c9ecc01e9dc": [],

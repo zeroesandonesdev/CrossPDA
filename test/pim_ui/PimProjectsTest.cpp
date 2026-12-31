@@ -85,16 +85,13 @@ TEST(PimProjects, NoTaskQueryListsAProject) {
 
 // Design D10: a marker on its target date in the Agenda's all-day part and
 // in both Calendar modes, whatever the Agenda's notebook filter; none for a
-// Done or trashed project.
+// trashed project.
 TEST(PimProjects, TargetMarkersInTheAgendaAndCalendar) {
   store_test::Device device;
   device.clock.now = kUtc.join(kToday, 9 * 60);
   store_test::Device::Session s(device);
   Item project = store_test::withRoles("Bathroom renovation", kRoleProject);
   project.projectTarget = kToday;
-  Item done = store_test::withRoles("Old flat", kRoleProject);
-  done.projectTarget = kToday;
-  done.projectStatus = static_cast<uint8_t>(ProjectStatus::Done);
   Item trashed = store_test::withRoles("Shed", kRoleProject);
   trashed.projectTarget = kToday;
   Item later = store_test::withRoles("Garden", kRoleProject);
@@ -106,7 +103,7 @@ TEST(PimProjects, TargetMarkersInTheAgendaAndCalendar) {
   call.startDate = kToday;
   call.startTime = 8 * 60;
   call.endTime = 9 * 60;
-  for (Item* i : {&project, &done, &trashed, &later, &fair, &call}) ASSERT_TRUE(s.store.createItem(*i));
+  for (Item* i : {&project, &trashed, &later, &fair, &call}) ASSERT_TRUE(s.store.createItem(*i));
   ASSERT_TRUE(s.store.trashItem(trashed.id));
   RecordId work{};
   ASSERT_TRUE(s.store.createNotebook("Work", RecordId{}, work));
@@ -508,34 +505,30 @@ TEST(PimProjects, TimeTiesOnOneDate) {
             (Titles{"B early 20270205", "A late 20270205", "D late (earlier) 20270110", "C early (earlier) 20270110"}));
 }
 
-// Task 4.1, the Projects list (design D11): Show... Open (Not started and In
-// progress), All and Done; by target date, none last, then by name.
-TEST(PimProjects, ProjectListShowAndSort) {
+// The Projects list (design D11, D18): every project, by target date, none
+// last, then by name; no status filter.
+TEST(PimProjects, ProjectListSort) {
   store_test::Device device;
   store_test::Device::Session s(device);
-  auto make = [&s](const char* title, uint8_t status, uint32_t target) {
+  auto make = [&s](const char* title, uint32_t target) {
     Item p = store_test::withRoles(title, kRoleProject);
-    if (status != 0) p.projectStatus = status;
     if (target != 0) p.projectTarget = target;
     EXPECT_TRUE(s.store.createItem(p));
     return p.id;
   };
-  const RecordId kitchen = make("Kitchen", 0, 0);           // absent status: Not started
-  const RecordId bathroom = make("Bathroom", 2, 20270301);  // In progress
-  const RecordId oldFlat = make("Old flat", 3, 20260101);   // Done
-  const RecordId garden = make("Garden", 1, 20270301);
-  const RecordId attic = make("Attic", 2, 0);
-  const RecordId shed = make("Shed", 1, 20270215);
+  const RecordId kitchen = make("Kitchen", 0);
+  const RecordId bathroom = make("Bathroom", 20270301);
+  const RecordId oldFlat = make("Old flat", 20260101);
+  const RecordId garden = make("Garden", 20270301);
+  const RecordId attic = make("Attic", 0);
+  const RecordId shed = make("Shed", 20270215);
   Item task = store_test::withRoles("Order tiles", kRoleTask);
   ASSERT_TRUE(s.store.createItem(task));
   Item gone = store_test::withRoles("Gone", kRoleProject);
   ASSERT_TRUE(s.store.createItem(gone));
   ASSERT_TRUE(s.store.trashItem(gone.id));
 
-  EXPECT_EQ(projectList(s.store, ProjectShow::Open), (PVector<RecordId>{shed, bathroom, garden, attic, kitchen}));
-  EXPECT_EQ(projectList(s.store, ProjectShow::All),
-            (PVector<RecordId>{oldFlat, shed, bathroom, garden, attic, kitchen}));
-  EXPECT_EQ(projectList(s.store, ProjectShow::Done), (PVector<RecordId>{oldFlat}));
+  EXPECT_EQ(projectList(s.store), (PVector<RecordId>{oldFlat, shed, bathroom, garden, attic, kitchen}));
 }
 
 TEST(PimProjects, ProjectListHidesPrivateUntilThePin) {
@@ -545,9 +538,9 @@ TEST(PimProjects, ProjectListHidesPrivateUntilThePin) {
   secret.isPrivate = true;
   ASSERT_TRUE(s.store.createItem(secret));
   s.store.setPrivateShown(false);
-  EXPECT_TRUE(projectList(s.store, ProjectShow::All).empty());
+  EXPECT_TRUE(projectList(s.store).empty());
   s.store.setPrivateShown(true);
-  EXPECT_EQ(projectList(s.store, ProjectShow::All), (PVector<RecordId>{secret.id}));
+  EXPECT_EQ(projectList(s.store), (PVector<RecordId>{secret.id}));
 }
 
 // Global search lists projects in their own group after Contacts; the
@@ -590,34 +583,7 @@ TEST(PimProjects, ProjectNamesSortIgnoringCase) {
   Item apple = store_test::withRoles("apple", kRoleProject);
   Item mango = store_test::withRoles("Mango", kRoleProject);
   for (Item* i : {&zebra, &apple, &mango}) ASSERT_TRUE(s.store.createItem(*i));
-  EXPECT_EQ(projectList(s.store, ProjectShow::All), (PVector<RecordId>{apple.id, mango.id, zebra.id}));
-}
-
-// A row's detail from the summary alone (D10, D11).
-TEST(PimProjects, RowTextFromTheSummary) {
-  store_test::Device device;
-  store_test::Device::Session s(device);
-  Item started = store_test::withRoles("Bathroom", kRoleProject);
-  started.projectStatus = 2;
-  started.projectTarget = 20251206;
-  Item fresh = store_test::withRoles("Kitchen", kRoleProject);
-  Item done = store_test::withRoles("Old flat", kRoleProject);
-  done.projectStatus = 3;
-  done.projectTarget = 20260101;
-  for (Item* i : {&started, &fresh, &done}) ASSERT_TRUE(s.store.createItem(*i));
-  const ProjectRowLabels labels{{"Not started", "In progress", "Done"}, "No target", "%s, %s"};
-  const auto text = [&](const RecordId& id, size_t size = 64) {
-    char out[64];
-    projectRowText(*s.store.summary(id), labels, DateOrder::DayMonthYear, kEnglishDateNames, out, size);
-    return std::string(out);
-  };
-  EXPECT_EQ(projectStatusOf(*s.store.summary(started.id)), ProjectStatus::InProgress);
-  EXPECT_EQ(projectStatusOf(*s.store.summary(fresh.id)), ProjectStatus::NotStarted);
-  EXPECT_EQ(projectStatusOf(*s.store.summary(done.id)), ProjectStatus::Done);
-  EXPECT_EQ(text(started.id), "In progress, 6 Dec 2025");
-  EXPECT_EQ(text(fresh.id), "Not started, No target");
-  EXPECT_EQ(text(done.id), "Done, 1 Jan 2026");
-  EXPECT_EQ(text(fresh.id, 8), "Not sta");  // cut to fit
+  EXPECT_EQ(projectList(s.store), (PVector<RecordId>{apple.id, mango.id, zebra.id}));
 }
 
 // Search leaves out trashed projects, and private ones until the PIN.
@@ -964,18 +930,16 @@ TEST(PimProjects, ContactRowsShowACompanyUnlikeTheName) {
   EXPECT_FALSE(showsCompany(PString("Hughes, Dan"), PString()));
 }
 
-// Details > Projects and the Projects row (design D11): the item's projects
-// (Done ones too) first, then the other open projects, each in the Projects
-// list's order.
+// Details > Projects and the Projects row (design D11, D18): the item's
+// projects first, then every other project, each in the Projects list's order.
 TEST(PimProjects, ProjectChoicesForAnItem) {
   store_test::Device device;
   store_test::Device::Session s(device);
   Item note = store_test::withRoles("Tile sizes", kRoleNote);
   ASSERT_TRUE(s.store.createItem(note));
-  const auto project = [&](const char* title, uint32_t target, bool done, bool member) {
+  const auto project = [&](const char* title, uint32_t target, bool member) {
     Item p = store_test::withRoles(title, kRoleProject);
     p.projectTarget = target;
-    if (done) p.projectStatus = static_cast<uint8_t>(ProjectStatus::Done);
     EXPECT_TRUE(s.store.createItem(p));
     if (member) {
       EXPECT_TRUE(s.store.addToProject(note.id, p.id));
@@ -989,41 +953,21 @@ TEST(PimProjects, ProjectChoicesForAnItem) {
     }
     return out;
   };
-  const RecordId kitchen = project("Kitchen", 20270301, false, false);
-  const RecordId bathroom = project("Bathroom", 20270201, false, true);
-  project("Attic", 20270105, false, false);  // sooner, but after the item's own
-  project("Garden", 20270101, true, false);  // Done, not in it: left out
-  project("Shed", 20270115, true, true);     // Done, in it: kept, so it can be left
-  const RecordId old = project("Old", 20270110, false, true);
+  const RecordId kitchen = project("Kitchen", 20270301, false);
+  const RecordId bathroom = project("Bathroom", 20270201, true);
+  project("Attic", 20270105, false);  // sooner, but after the item's own
+  project("Garden", 20270101, false);
+  project("Shed", 20270115, true);
+  const RecordId old = project("Old", 20270110, true);
   ASSERT_TRUE(s.store.trashItem(old));
-  EXPECT_EQ(shown(), (Titles{"[x] Shed", "[x] Bathroom", "[ ] Attic", "[ ] Kitchen"}));
+  EXPECT_EQ(shown(), (Titles{"[x] Shed", "[x] Bathroom", "[ ] Garden", "[ ] Attic", "[ ] Kitchen"}));
   EXPECT_TRUE(inProject(s.store, note.id, bathroom));
   EXPECT_FALSE(inProject(s.store, note.id, kitchen));
   // Unticking removes only the membership; ticking adds it.
   ASSERT_TRUE(s.store.removeFromProject(note.id, bathroom));
   ASSERT_TRUE(s.store.addToProject(note.id, kitchen));
   EXPECT_NE(s.store.summary(note.id), nullptr);
-  EXPECT_EQ(shown(), (Titles{"[x] Shed", "[x] Kitchen", "[ ] Attic", "[ ] Bathroom"}));
-}
-
-// A member tab's paging (design D11): rows by height and by taps, the
-// arrows' room only when there are several pages.
-TEST(PimProjects, MemberTabPages) {
-  TabPages p = memberTabPages(5, 480, 48, 1, 21);
-  EXPECT_EQ(p.perPage, 10);
-  EXPECT_EQ(p.pages, 1);
-  p = memberTabPages(10, 480, 48, 1, 21);  // exactly full: no arrows
-  EXPECT_EQ(p.perPage, 10);
-  EXPECT_EQ(p.pages, 1);
-  p = memberTabPages(11, 480, 48, 1, 21);  // the arrows take a row's room
-  EXPECT_EQ(p.perPage, 9);
-  EXPECT_EQ(p.pages, 2);
-  p = memberTabPages(30, 2000, 48, 2, 21);  // task rows: the row and the tick box
-  EXPECT_EQ(p.perPage, 9);                  // (21 - 2 arrows) / 2
-  EXPECT_EQ(p.pages, 4);
-  p = memberTabPages(3, 20, 48, 1, 21);  // too small: still a row a page
-  EXPECT_EQ(p.perPage, 1);
-  EXPECT_EQ(p.pages, 3);
+  EXPECT_EQ(shown(), (Titles{"[x] Shed", "[x] Kitchen", "[ ] Garden", "[ ] Attic", "[ ] Bathroom"}));
 }
 
 // Headings and rows each take a tap area: a page holds no more than the budget.
@@ -1038,7 +982,27 @@ TEST(PimProjects, OverviewKeepsToTheTapBudget) {
   EXPECT_EQ(pagesOf(counts, sizes), (Titles{"-", "0:0", "0:3"}));
 }
 
-// New, Existing item... (design D11): members already in the project are left out.
+// The Project view's taps (D18): headings take none, a task row two (the row
+// and its tick box), other rows one.
+TEST(PimProjects, OverviewTapsByRowKind) {
+  const size_t counts[kProjectGroupCount] = {3, 0, 4, 0};
+  OverviewSizes sizes{1000, 1000, 44, 44};
+  sizes.maxTaps = 5;
+  sizes.firstTaps = 1;
+  sizes.headingTaps = 0;
+  sizes.rowTaps[0] = 2;
+  // Page 1: 4 taps, two task rows; page 2: the last task row (2) and three
+  // notes; page 3: the last note.
+  EXPECT_EQ(pagesOf(counts, sizes), (Titles{"0:0", "0:2", "2:3"}));
+  sizes.firstTaps = 4;  // one tap: no task row fits on page 1
+  EXPECT_EQ(pagesOf(counts, sizes), (Titles{"-", "0:0", "0:2", "2:3"}));
+  // Notes alone: one tap a row and none for the heading.
+  const size_t notes[kProjectGroupCount] = {0, 0, 6, 0};
+  sizes.firstTaps = 0;
+  EXPECT_EQ(pagesOf(notes, sizes), (Titles{"2:0", "2:5"}));
+}
+
+// Link, Existing (design D11, D18): members already in the project are left out.
 TEST(PimProjects, LinkSearchLeavesOutMembers) {
   ProjectCase c;
   const RecordId member = c.task("Order tiles", 0);
