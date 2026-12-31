@@ -58,6 +58,8 @@ private val F_WINDOW = Size(1200f, 800f)
 private class HookBlobs(val inner: MemoryBlobFiles) : BlobFiles by inner {
     var onRead: ((String) -> Unit)? = null
     var failMove: ((String) -> Boolean)? = null
+    var failRemove: ((String) -> Boolean)? = null
+    override fun remove(path: String): Boolean = if (failRemove?.invoke(path) == true) false else inner.remove(path)
     override fun openRead(path: String): ByteSource? {
         val source = inner.openRead(path) ?: return null
         val hook = onRead ?: return source
@@ -298,8 +300,9 @@ class ProjectFilesTest {
         model.showCalendar(view = CalendarView.Month, date = 20270129)
         press(model, "section-Calendar")
         val tag = "entry-20270129-Target: Bathroom renovation"
-        onNodeWithTag(tag).assertExists()
-        onNodeWithText("Bathroom renovation", useUnmergedTree = true).assertExists()
+        // Read once, as "Target: ..."; the name drawn beside the flag is not read again.
+        onNodeWithTag(tag).assertContentDescriptionEquals("Target: Bathroom renovation")
+        onNodeWithText("Bathroom renovation", useUnmergedTree = true).assertDoesNotExist()
         onNodeWithText("Target: Bathroom renovation", useUnmergedTree = true).assertDoesNotExist()
         model.showCalendar(view = CalendarView.Day, date = 20270129)
         settle(model)
@@ -398,9 +401,13 @@ class ProjectFilesTest {
     // are named in one notice.
     @Test
     fun dropsReadSharesAndRefuseFolders() = runSkikoComposeUiTest(size = F_WINDOW) {
+        // Compared as paths, so the test reads the same on Windows (where a share is \\\\server\\share).
         assertEquals(
-            listOf("/home/me/a b.pdf", "//server/share/q.pdf"),
-            dropPaths(listOf("file:///home/me/a%20b.pdf", "file://server/share/q.pdf", "https://example.com/x.pdf", "not a uri ::")),
+            listOf("/home/me/a b.pdf", "//server/share/q.pdf", "/home/me/c.pdf").map { java.nio.file.Paths.get(it) },
+            dropPaths(listOf(
+                "file:///home/me/a%20b.pdf", "file://server/share/q.pdf", "https://example.com/x.pdf", "not a uri ::",
+                "file://localhost/home/me/c.pdf",
+            )).map { java.nio.file.Paths.get(it) },
         )
         val model = model()
         val note = make(Item(title = "Tile sizes", roles = Role.NOTE))
@@ -424,6 +431,14 @@ class ProjectFilesTest {
         assertEquals("Copy of \"Quote\" not saved", model.editError)
         assertContentEquals("keep me".encodeToByteArray(), blobs.bytes("/pc/old.pdf"))
         assertEquals(listOf("Quote.pdf", "old.pdf"), blobs.list("/pc").orEmpty().sorted())
+        // The move fails and the old file is gone: the copy is kept under its temporary name, which the notice gives.
+        hooks.failMove = { it == "/pc/new.pdf" }
+        model.saveAttachmentCopy(file, "/pc/new.pdf")
+        settle(model)
+        val kept = blobs.list("/pc").orEmpty().single { it.startsWith("new.pdf.") && it.endsWith(".part") }
+        assertEquals("Copy of \"Quote\" not put in place: it is kept as $kept", model.editError)
+        assertContentEquals("quote".encodeToByteArray(), blobs.bytes("/pc/$kept"))
+        blobs.remove("/pc/$kept")
         hooks.failMove = null
         model.saveAttachmentCopy(file, "${store.dir}/files/x.pdf")
         settle(model)
@@ -474,17 +489,24 @@ class ProjectFilesTest {
         settle(model)
     }
 
-    // A file brought back (by a sync) finds its bytes in deleted/ and isn't shown as missing.
+    // A file brought back (by a sync) finds its bytes in deleted/: they move back on the file thread, not while the
+    // screen is read, and the chip then shows the file as here.
     @Test
     fun aFileBroughtBackFindsItsBytes() = runSkikoComposeUiTest(size = F_WINDOW) {
         val model = model()
         val (note, file) = noteWithFile(model)
         val info = fileInfo(store.item(file)!!)!!
+        show(model)
+        model.openItem(note)
+        settle(model)
         assertTrue(files.delete(file, info))
+        assertTrue(!attachmentLines(store, files, store.item(note)!!).single().here) // reading moves nothing
         assertTrue(!files.has(file, info))
-        val line = attachmentLines(store, files, store.item(note)!!).single()
-        assertTrue(line.here)
+        model.reload()
+        settle(model)
+        settle(model)
         assertTrue(files.has(file, info))
+        assertTrue(model.noteFiles.single().here)
     }
 
     // A private project's target is hidden with private items.
@@ -515,5 +537,26 @@ class ProjectFilesTest {
         settle(model)
         assertEquals(TARGET_DELETE, model.editError)
         assertNull(store.item(bath)!!.trashedAt)
+    }
+
+    // Open when the last copy was changed and can't be replaced (another program holds it): the notice says so.
+    @Test
+    fun openSaysWhenTheLastCopyIsHeld() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val (_, file) = noteWithFile(model)
+        model.openAttachment(file)
+        settle(model)
+        val path = opened.single()
+        blobs.remove(path)
+        blobs.put(path, "edited elsewhere".encodeToByteArray())
+        hooks.failRemove = { it == path }
+        model.openAttachment(file)
+        settle(model)
+        assertEquals(1, opened.size)
+        assertEquals("\"Quote\" not opened: its last copy is still open in another program; close it and try again", model.editError)
+        hooks.failRemove = null
+        model.openAttachment(file)
+        settle(model)
+        assertContentEquals("quote".encodeToByteArray(), blobs.bytes(path))
     }
 }

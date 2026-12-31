@@ -142,11 +142,14 @@ private class FileDrop(private val model: AppModel) : DragAndDropTarget {
  * The paths of dropped files' URIs. Paths.get reads every form the system
  * gives, a Windows share's (file://server/share/a.pdf) included; where it
  * can't (a share's URI on Linux), the share keeps its server: //server/share/a.pdf.
+ * A "localhost" server is this computer.
  * URIs that aren't files are left out. Folders stay in: attaching says they can't be attached.
  */
 fun dropPaths(uris: List<String>): List<String> = uris.mapNotNull { text ->
-    val uri = runCatching { URI(text) }.getOrNull() ?: return@mapNotNull null
+    var uri = runCatching { URI(text) }.getOrNull() ?: return@mapNotNull null
     if (uri.scheme?.lowercase() != "file") return@mapNotNull null
+    // file://localhost/a.pdf is this computer's /a.pdf.
+    if (uri.authority.equals("localhost", ignoreCase = true)) uri = runCatching { URI("file", null, uri.path, null) }.getOrNull() ?: return@mapNotNull null
     runCatching { Paths.get(uri).toString() }.getOrNull()
         ?: uri.path?.let { path -> uri.authority?.takeIf { it.isNotEmpty() }?.let { "//$it$path" } ?: path }
 }

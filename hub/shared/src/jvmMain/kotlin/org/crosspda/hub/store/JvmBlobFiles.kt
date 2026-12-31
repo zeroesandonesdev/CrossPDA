@@ -78,7 +78,7 @@ class JvmBlobFiles : BlobFiles {
 
     override fun move(from: String, to: String): Boolean = try {
         val target = File(to).toPath()
-        Files.move(File(from).toPath(), target, StandardCopyOption.REPLACE_EXISTING)
+        replaceFile(File(from).toPath(), target)
         syncDir(target.parent)
         true
     } catch (_: IOException) {
@@ -102,11 +102,35 @@ class JvmBlobFiles : BlobFiles {
     }
 
     // An opened copy is read-only; on Windows a read-only file can't be deleted until that is cleared.
-    override fun remove(path: String): Boolean = File(path).let { f -> f.delete() || (f.isFile && f.setWritable(true) && f.delete()) }
+    override fun remove(path: String): Boolean {
+        val f = File(path)
+        if (f.delete()) return true
+        // A read-only file (an opened copy) can't be deleted on Windows until that is cleared.
+        if (!f.isFile || f.canWrite() || !f.setWritable(true)) return false
+        if (f.delete()) return true
+        f.setReadOnly() // still there (another program has it open): read-only again
+        return false
+    }
 
     override fun listDirs(dir: String): List<String>? = File(dir).listFiles()?.filter { it.isDirectory }?.map { it.name }
 
     override fun removeDir(dir: String): Boolean = File(dir).delete()
 
     override fun setReadOnly(path: String): Boolean = File(path).setReadOnly()
+
+    override fun state(path: String): FileState? = File(path).takeIf { it.isFile }?.let { FileState(it.length(), it.lastModified(), !it.canWrite()) }
+}
+
+/**
+ * Moves [from] over [to] in one step where the file system can (ATOMIC_MOVE:
+ * a rename, MoveFileEx with replace on Windows), so [to] is either the old
+ * file or the new one; a plain replacing move only where an atomic one isn't
+ * supported (another drive). Throws on failure, leaving [from] where it was.
+ */
+fun replaceFile(from: java.nio.file.Path, to: java.nio.file.Path) {
+    try {
+        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+        Files.move(from, to, StandardCopyOption.REPLACE_EXISTING)
+    }
 }

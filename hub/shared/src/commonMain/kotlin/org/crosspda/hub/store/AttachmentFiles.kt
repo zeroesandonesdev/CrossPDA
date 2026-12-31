@@ -44,7 +44,12 @@ interface BlobFiles {
     fun removeDir(dir: String): Boolean = false
     /** Marks [path] read-only (an opened copy, so editing it elsewhere is refused). */
     fun setReadOnly(path: String): Boolean = true
+    /** [path]'s size, last change and read-only flag, or null if there is no such file. */
+    fun state(path: String): FileState? = size(path)?.let { FileState(it, 0, true) }
 }
+
+/** What [BlobFiles.state] tells: an opened copy is used again only while all three are as it was left. */
+data class FileState(val size: Long, val modified: Long, val readOnly: Boolean)
 
 /** What the store holds for a file item's ID, for [AttachmentFiles.tidy]. */
 sealed class FileRecord {
@@ -235,6 +240,9 @@ class AttachmentFiles(private val fs: BlobFiles, storeDir: String, private val r
     /** Where [copyToOpen] puts file item [id] shown as [name]: `open/<id>/<name>` (made safe), so two files of one name never meet. */
     fun openPath(id: RecordId, name: String): String = "$openDir/${id.bytes().toHex()}/${safeName(name)}"
 
+    /** The copies [copyToOpen] left, as it left them (open/ is emptied at each start). */
+    private val opened = HashMap<String, FileState>()
+
     /** What [copyToOpen] did. */
     sealed class OpenCopy {
         data class Ready(val path: String) : OpenCopy()
@@ -251,7 +259,9 @@ class AttachmentFiles(private val fs: BlobFiles, storeDir: String, private val r
      */
     fun copyToOpen(id: RecordId, info: FileInfo, name: String = info.name): OpenCopy {
         val path = openPath(id, name)
-        if (fs.size(path) == info.size) return OpenCopy.Ready(path)
+        // Used again only as this hub left it: still read-only, the same size and the same change time.
+        val now = fs.state(path)
+        if (now != null && now.readOnly && now.size == info.size && synchronized(opened) { opened[path] } == now) return OpenCopy.Ready(path)
         val source = openRead(id, info) ?: return OpenCopy.Failed
         try {
             if (!fs.makeDirs(path.substringBeforeLast('/'))) return OpenCopy.Failed
@@ -268,6 +278,7 @@ class AttachmentFiles(private val fs: BlobFiles, storeDir: String, private val r
             }
             if (!sink.finish()) return OpenCopy.Failed
             fs.setReadOnly(path)
+            fs.state(path)?.let { st -> synchronized(opened) { opened[path] = st } }
             return OpenCopy.Ready(path)
         } finally {
             source.close()
@@ -297,28 +308,42 @@ class AttachmentFiles(private val fs: BlobFiles, storeDir: String, private val r
             return RecordId(hexToBytes(m.groupValues[1])!!) to m.groupValues[2]
         }
 
-        /** The longest name a copy gets, in characters, so the whole path stays well inside Windows' 260. */
-        private const val NAME_MAX = 120
+        /** The longest name a copy gets, in UTF-8 bytes, so the whole path stays well inside Windows' 260 characters. */
+        private const val NAME_MAX_BYTES = 200
 
-        /** Names Windows keeps for devices, with any extension. */
-        private val RESERVED = Regex("""(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?""")
+        /** Names Windows keeps for devices, with spaces and any extension after them. */
+        private val RESERVED = Regex("""(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00B9\u00B2\u00B3]|lpt[0-9\u00B9\u00B2\u00B3])\s*(\..*)?""", RegexOption.IGNORE_CASE)
 
         /**
          * [name] with path separators, characters Windows refuses and control
          * characters replaced, no trailing dots or spaces, a device name
-         * (CON, NUL.txt) given a leading "_", and a long name cut to
-         * [NAME_MAX] characters, keeping its extension.
+         * (CON, NUL.txt, COM1 .pdf) given a leading "_", and a long name cut to
+         * [NAME_MAX_BYTES] UTF-8 bytes on a character, keeping its extension.
          */
         internal fun safeName(name: String): String {
             var cleaned = name.map { c -> if (c < ' ' || c in "/\\:*?\"<>|") '_' else c }.joinToString("").trimEnd('.', ' ')
             if (cleaned.isEmpty()) return "file"
             if (RESERVED.matches(cleaned)) cleaned = "_$cleaned"
-            if (cleaned.length > NAME_MAX) {
+            if (cleaned.encodeToByteArray().size > NAME_MAX_BYTES) {
                 val dot = cleaned.lastIndexOf('.')
                 val ext = if (dot > 0 && cleaned.length - dot <= 9) cleaned.substring(dot) else ""
-                cleaned = cleaned.take(NAME_MAX - ext.length).trimEnd('.', ' ') + ext
+                cleaned = cutUtf8(cleaned.substring(0, cleaned.length - ext.length), NAME_MAX_BYTES - ext.encodeToByteArray().size).trimEnd('.', ' ') + ext
             }
             return cleaned
+        }
+
+        /** The longest start of [text] of at most [max] UTF-8 bytes that doesn't split a surrogate pair. */
+        private fun cutUtf8(text: String, max: Int): String {
+            var bytes = 0
+            var i = 0
+            while (i < text.length) {
+                val pair = text[i].isHighSurrogate() && i + 1 < text.length && text[i + 1].isLowSurrogate()
+                val n = if (pair) 4 else text.substring(i, i + 1).encodeToByteArray().size
+                if (bytes + n > max) break
+                bytes += n
+                i += if (pair) 2 else 1
+            }
+            return text.substring(0, i)
         }
     }
 }

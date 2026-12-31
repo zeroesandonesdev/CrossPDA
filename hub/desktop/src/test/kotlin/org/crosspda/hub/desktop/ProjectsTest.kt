@@ -862,4 +862,60 @@ class ProjectsTest {
         assertEquals(5, model.taskLines.size)
         assertDropDown("task-project", "All projects")
     }
+
+    // D17 gaps: a member subtask under a parent that isn't a member; a member three levels up is past the depth limit;
+    // a project ignores the notebook chosen while No project keeps it; Category and Look up narrow a project's tasks.
+    @Test
+    fun theProjectFilterWithTheOtherFilters() {
+        openStore()
+        val kitchen = project("Kitchen")
+        val plan = task("Plan the house")
+        val tiles = task("Order tiles")
+        assertTrue(store.addSubtask(plan, tiles))
+        join(tiles, kitchen)
+        val top = task("Renovate")
+        val a = task("Level a")
+        val b = task("Level b")
+        val c = task("Level c")
+        assertTrue(store.addSubtask(top, a))
+        assertTrue(store.addSubtask(a, b))
+        assertTrue(store.addSubtask(b, c))
+        join(top, kitchen)
+        assertTrue(store.tagItem(top, "Shop"))
+        val one = TaskView(project = ProjectFilter.One(kitchen))
+        fun titles(v: TaskView, root: RecordId? = null) = filteredTaskLines(store, v, P_TODAY, root).map { it.title }
+        // The member subtask is listed, its parent isn't; Level c (three below the member) is past the limit.
+        assertEquals(setOf("Order tiles", "Renovate", "Level a", "Level b"), titles(one).toSet())
+        assertTrue("Plan the house" !in titles(one))
+        assertTrue("Level c" !in titles(one))
+        // A chosen notebook: a project lists from every notebook; No project keeps to it.
+        val nb = store.createNotebook("Elsewhere")!!
+        assertEquals(titles(one), titles(one, nb))
+        assertEquals(taskLines(store, TaskView(), P_TODAY, nb).map { it.title }.filter { it == "Plan the house" || it == "Level c" },
+            titles(TaskView(project = ProjectFilter.None), nb).filter { it == "Plan the house" || it == "Level c" })
+        // Category and Look up still apply.
+        // Subtasks follow their task's category.
+        assertEquals(setOf("Renovate", "Level a", "Level b"), titles(one.copy(category = CategoryFilter.Named("Shop"))).toSet())
+        val looked = titles(one.copy(query = "level a"))
+        assertTrue("Level a" in looked && "Order tiles" !in looked, "$looked")
+    }
+
+    // D17: New task while a project is chosen joins it, as on the device.
+    @Test
+    fun aNewTaskJoinsTheChosenProject() = runSkikoComposeUiTest(size = P_NARROW) {
+        val model = model()
+        val kitchen = project("Kitchen")
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+        press(model, "section-Tasks")
+        model.showTasks(model.taskView.copy(project = ProjectFilter.One(kitchen)))
+        settle(model)
+        model.createItem(Role.TASK)
+        settle(model)
+        onNodeWithTag("project-chip-$kitchen").assertExists()
+        onNodeWithTag("task-title").performTextReplacement("Order grout")
+        press(model, "task-window-ok")
+        val made = store.itemsWithRole(Role.TASK).single()
+        assertEquals(listOf(kitchen), store.projectsOf(made))
+    }
 }

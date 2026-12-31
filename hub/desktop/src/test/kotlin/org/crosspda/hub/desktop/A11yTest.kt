@@ -158,10 +158,13 @@ class A11yTest {
                 "the Projects table's Target column on a selected row" to contrastRatio(c.text, selected),
                 "an attachment chip's name, size and \"not on this computer\"" to contrastRatio(c.text, c.background),
             )
+            // The narrow target flag on each fill it can sit on: the page, a picked entry, a picked Month day.
+            val pickedDay = c.accentSoft.compositeOver(c.background)
             val marks = mapOf(
                 "a narrow target marker's flag" to contrastRatio(legibleText(c.accent, c.background, c), c.background),
-                "a narrow target marker's flag, selected" to contrastRatio(legibleText(c.accent, c.selected, c), c.selected),
-                "a row's dividing line is decoration; its type mark" to contrastRatio(c.secondary, c.background),
+                "a narrow target marker's flag, picked" to contrastRatio(legibleText(c.accent, selected, c), selected),
+                "a narrow target marker's flag in a picked Month day" to contrastRatio(legibleText(c.accent, pickedDay, c), pickedDay),
+                "a project row's type icon" to contrastRatio(c.secondary, c.background),
             )
             for ((what, r) in text) if (r < TEXT_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1"
             for ((what, r) in marks) if (r < MARK_CONTRAST) problems += "${skin.name}: $what is ${"%.2f".format(r)}:1 (a mark)"

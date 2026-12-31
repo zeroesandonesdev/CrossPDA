@@ -637,7 +637,6 @@ class AppModel(
     /** Lets queued edits finish (a draft saved as the window closes), then stops the worker. */
     override fun close() {
         closing = true
-        cancelCopy = true
         fileWorker.shutdown()
         worker.shutdown()
         if (!worker.awaitTermination(5, TimeUnit.SECONDS)) {
@@ -851,8 +850,7 @@ class AppModel(
             return@post give("${target.name} already exists; choose it by its full name to replace it")
         }
         val inside = try {
-            val folder = java.io.File(store.dir).canonicalFile
-            generateSequence(target.absoluteFile.canonicalFile) { it.parentFile }.any { it == folder }
+            insideFolder(target, store.dir)
         } catch (e: Exception) {
             logError("Backup not saved", e)
             return@post give(e.message ?: e.toString())
@@ -890,16 +888,26 @@ class AppModel(
         }
     }
 
+    /** [bytes] to [target] through a `.part` file moved into place in one step; if the move fails and [target] is gone, the `.part` file is kept and named. */
     private fun writeFileSynced(target: java.io.File, bytes: ByteArray) {
         val part = java.io.File(target.absoluteFile.parentFile, target.name + ".part")
+        var keep = false
         try {
             java.io.FileOutputStream(part).use { out ->
                 out.write(bytes)
                 out.fd.sync()
             }
-            java.nio.file.Files.move(part.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            try {
+                org.crosspda.hub.store.replaceFile(part.toPath(), target.toPath())
+            } catch (e: java.io.IOException) {
+                if (!target.exists()) {
+                    keep = true
+                    throw java.io.IOException("it couldn't be put in place; it is kept as ${part.name}", e)
+                }
+                throw e
+            }
         } finally {
-            part.delete()
+            if (!keep) part.delete()
         }
     }
 
@@ -955,7 +963,10 @@ class AppModel(
             post {
                 synchronized(lock) {
                     val nb = wantNotebook?.takeIf { wantSection == Section.Tasks && store.notebook(it) != null } ?: RecordId.ZERO
-                    openDraft(store, WindowKind.Task, Item(roles = Role.TASK, notebook = nb))
+                    // The Project filter's project, as on the device (D17): the new task joins it.
+                    val joins = (wantTaskView.project as? ProjectFilter.One)?.id
+                        ?.takeIf { wantSection == Section.Tasks && projectFilterLive(store, wantTaskView.project) }
+                    openDraft(store, WindowKind.Task, Item(roles = Role.TASK, notebook = nb), projects = listOfNotNull(joins))
                 }
             }
             return
@@ -1079,19 +1090,29 @@ class AppModel(
 
     /** Copies of picked files run here, one at a time, so a large one never holds the store. */
     private val fileWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "hub-files").apply { isDaemon = true } }
-    /** Cancel stops the whole batch running (every file of one drop or Attach). */
-    @Volatile private var cancelCopy = false
+    /** Each batch (one drop, one Attach, one Open...) has a number; Cancel names the one it showed. */
+    private val batches = java.util.concurrent.atomic.AtomicInteger()
+    /** The batch running on the file thread, and the highest batch Cancel was pressed for. */
+    @Volatile private var runningBatch = 0
+    @Volatile private var cancelledBatch = 0
+    private val cancelCopy: Boolean get() = cancelledBatch == runningBatch
 
-    /** Stops the copy in progress and the rest of its batch; nothing of the file being copied is kept. */
-    fun cancelFileCopy() {
-        cancelCopy = true
+    /**
+     * Stops the copy of [batch] (the one the progress line showed) and the
+     * rest of that batch; nothing of the file being copied is kept. A batch
+     * that has ended meanwhile is left alone, as is the next one.
+     */
+    fun cancelFileCopy(batch: Int = fileCopy?.batch ?: 0) {
+        if (batch != 0) cancelledBatch = maxOf(cancelledBatch, batch)
     }
 
     /** Runs [work] as one batch on the file thread: Cancel applies to all of it. */
     private fun onFiles(work: () -> Unit) {
+        val batch = batches.incrementAndGet()
         try {
             fileWorker.execute {
-                cancelCopy = false
+                runningBatch = batch
+                if (closing) return@execute
                 try {
                     work()
                 } catch (e: Exception) {
@@ -1118,14 +1139,14 @@ class AppModel(
             ?: return CopyIn.Not(if (java.io.File(path).isDirectory) "folders can't be attached" else "it can't be read")
         val total = outside.size(path)
         var shown = -1L
-        Snapshot.withMutableSnapshot { fileCopy = FileCopy(name, 0, total) }
+        Snapshot.withMutableSnapshot { fileCopy = FileCopy(name, 0, total, runningBatch) }
         val r = try {
             files.copyIn(source, progress = { done ->
                 // About a hundred steps, so a large file doesn't flood the screen.
                 val step = maxOf(1L, (total ?: 0L) / 100)
                 if (done - shown >= step) {
                     shown = done
-                    Snapshot.withMutableSnapshot { fileCopy = FileCopy(name, done, total) }
+                    Snapshot.withMutableSnapshot { fileCopy = FileCopy(name, done, total, runningBatch) }
                 }
             }, cancelled = { cancelCopy || closing })
         } finally {
@@ -1173,6 +1194,9 @@ class AppModel(
      */
     fun attachFiles(note: RecordId, paths: List<String>) = onFiles {
         val missed = java.util.Collections.synchronizedList(ArrayList<String>())
+        // The notice waits for every edit's answer: an edit a running session queued answers when the session ends.
+        val waiting = java.util.concurrent.atomic.AtomicInteger(1)
+        val say = { if (waiting.decrementAndGet() == 0 && missed.isNotEmpty()) notice("Not attached: ${missed.joinToString("; ")}") }
         for ((i, path) in paths.withIndex()) {
             if (closing || cancelCopy) {
                 missed += paths.drop(i).map { "${fileNameOf(it)} (cancelled)" }
@@ -1183,19 +1207,15 @@ class AppModel(
                 is CopyIn.Not -> missed += "$name (${c.why})"
                 is CopyIn.Done -> {
                     val file = fileItemFor(name, c.copied)
-                    edit("Attachment \"$name\"", done = { why -> if (why != null) missed += "$name ($why)" }) { st -> attachCopied(st, note, file, name, c.copied) }
+                    waiting.incrementAndGet()
+                    edit("Attachment \"$name\"", done = { why ->
+                        if (why != null) missed += "$name ($why)"
+                        say()
+                    }) { st -> attachCopied(st, note, file, name, c.copied) }
                 }
             }
         }
-        // After the edits and their answers (each queued on the store's thread), so the one notice names them all.
-        post {
-            val say = { if (missed.isNotEmpty()) notice("Not attached: ${missed.joinToString("; ")}") }
-            try {
-                worker.execute(say)
-            } catch (_: RejectedExecutionException) {
-                say()
-            }
-        }
+        say()
     }
 
     /** Replace...: [path] becomes a new file item on [file]'s note, with [file]'s title, and [file] is deleted (D6). */
@@ -1238,11 +1258,38 @@ class AppModel(
         edit("Rename") { st -> notHidden(st, st.noteOf(id)) && changeItem(st, id) { f -> (f.title != clean).also { f.title = clean } } }
     }
 
-    /** The file fields of [id], read in the store lock; null (with a notice) if gone. */
+    /**
+     * The file fields of [id], read in the store lock; null (with a notice) if
+     * gone. File thread: bytes a sync brought back from `deleted/` move back
+     * first ([bringBackFiles]).
+     */
     private fun fileOf(id: RecordId): Pair<Item, FileInfo>? {
         val found = synchronized(lock) { store.item(id)?.let { f -> fileInfo(f)?.let { f to it } } }
-        if (found == null) notice("That file was removed")
+        if (found == null) notice("That file was removed") else bringBack(id, found.second)
         return found
+    }
+
+    /** Moves file [id]'s bytes back from `deleted/` if they are there and the store can be written (D8); true if it did. */
+    private fun bringBack(id: RecordId, info: FileInfo): Boolean {
+        val files = attachments ?: return false
+        if (!store.writable || files.has(id, info)) return false
+        return files.bringBack(id, info) && files.has(id, info)
+    }
+
+    /**
+     * The note's files shown as not on this computer: those whose bytes wait
+     * in `deleted/` (the file was deleted, then a sync brought it back) move
+     * back on the file thread, and the screen is read again if any did.
+     */
+    private fun bringBackFiles(missing: List<Pair<RecordId, FileInfo>>) {
+        if (missing.isEmpty() || attachments == null) return
+        try {
+            fileWorker.execute {
+                if (closing) return@execute
+                if (missing.count { (id, info) -> bringBack(id, info) } > 0) post {}
+            }
+        } catch (_: RejectedExecutionException) {
+        }
     }
 
     /**
@@ -1251,6 +1298,7 @@ class AppModel(
      * bytes; a copy already there is opened again.
      */
     fun openAttachment(id: RecordId) = onFiles {
+        if (closing) return@onFiles
         val (item, info) = fileOf(id) ?: return@onFiles
         val files = attachments ?: return@onFiles
         val path = when (val r = files.copyToOpen(id, info, shownFileName(item.title, info))) {
@@ -1265,11 +1313,12 @@ class AppModel(
         }
     }
 
-    /** [path] is in the store's folder (the log, files/, open/): Save a copy... never writes there. */
-    private fun inStoreFolder(path: String): Boolean {
-        val dir = runCatching { java.io.File(store.dir).canonicalPath }.getOrNull() ?: return false
-        val dest = runCatching { java.io.File(path).canonicalPath }.getOrNull() ?: return true
-        return dest == dir || dest.startsWith(dir + java.io.File.separator)
+    /** [path] is in the store's folder (the log, files/, open/), or that can't be worked out: Save a copy... never writes there. */
+    private fun inStoreFolder(path: String): Boolean = try {
+        insideFolder(java.io.File(path), store.dir)
+    } catch (e: Exception) {
+        logError("Store folder check", e)
+        true
     }
 
     /** Save a copy...: the bytes written beside [dest] under a temporary name, then moved into place, so a failure leaves [dest] as it was. */
@@ -1296,8 +1345,15 @@ class AppModel(
             source.close()
         }
         val moved = ok && outside.move(temp, dest)
-        if (ok && !moved) outside.remove(temp)
-        notice(if (moved) "Saved a copy as ${fileNameOf(dest)}" else "Copy of \"${item.title}\" not saved")
+        when {
+            moved -> notice("Saved a copy as ${fileNameOf(dest)}")
+            // The move failed part-way and the old file is gone: the copy is kept under its temporary name.
+            ok && !outside.exists(dest) -> notice("Copy of \"${item.title}\" not put in place: it is kept as ${fileNameOf(temp)}")
+            else -> {
+                outside.remove(temp)
+                notice("Copy of \"${item.title}\" not saved")
+            }
+        }
     }
 
     /** Locate file...: [path] is copied in as [id]'s bytes if its SHA-256 matches (D8). */
@@ -1322,12 +1378,15 @@ class AppModel(
     }
 
     /** Opens [item] (not in the store) as a new item's draft window; [tagNames] and [parent] start it. Worker, in the lock. */
-    private fun openDraft(st: PimStore, kind: WindowKind, item: Item, tagNames: List<String> = emptyList(), parent: RecordId = RecordId.ZERO) {
+    private fun openDraft(
+        st: PimStore, kind: WindowKind, item: Item, tagNames: List<String> = emptyList(), parent: RecordId = RecordId.ZERO,
+        projects: List<RecordId> = emptyList(),
+    ) {
         val tags = tagNames.mapNotNull { n -> st.tagNamed(n)?.let { TagRow(it, n) } }
         val p = st.item(parent)?.takeIf { !st.hiddenPrivate(it) }?.let { Row(it.id, displayTitle(it), "") }
         pendingNew = ItemWindowAt(
             kind, item, 0, tags, emptyList(), st.notebookOf(item), item.isPrivate, ++windowSeq,
-            parent = p, isNew = true, newParent = parent,
+            parent = p, isNew = true, newParent = parent, projects = projects,
         )
     }
 
@@ -2883,7 +2942,8 @@ class AppModel(
             taskView, tasks, contactCategory, contactQuery, contacts, noteQuery, notes,
             projectQuery, projects, item?.takeIf { s == Section.Projects && it.has(Role.PROJECT) }?.let { projectPage(store, it.id, today(), zone()) },
             projectLines(store, ""), item?.let { projectsInOrder(store, it.id) }.orEmpty(),
-            item?.takeIf { it.has(Role.NOTE) }?.let { attachmentLines(store, attachments, it) }.orEmpty(),
+            item?.takeIf { it.has(Role.NOTE) }?.let { attachmentLines(store, attachments, it) }.orEmpty()
+                .also { lines -> bringBackFiles(lines.filter { !it.here }.mapNotNull { l -> store.item(l.id)?.let(::fileInfo)?.let { l.id to it } }) },
         )
     }
 

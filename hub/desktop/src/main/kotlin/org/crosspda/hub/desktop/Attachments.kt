@@ -23,7 +23,7 @@ data class AttachmentLine(val id: RecordId, val title: String, val name: String,
 }
 
 /** A copy in progress: [name], [done] of [total] bytes (total null when unknown). */
-data class FileCopy(val name: String, val done: Long, val total: Long?)
+data class FileCopy(val name: String, val done: Long, val total: Long?, val batch: Int = 0)
 
 /** The extension of [fileName] with its dot (".pdf"), or "". */
 fun extensionOf(fileName: String): String {
@@ -55,16 +55,29 @@ fun sizeText(bytes: Long): String {
 /** The file name in a path ("C:\\a\\Quote.pdf" or "/a/Quote.pdf" give "Quote.pdf"). */
 fun fileNameOf(path: String): String = path.substringAfterLast('/').substringAfterLast('\\')
 
-/**
- * [note]'s attachments in the store's order (by ID), with whether [files]
- * has each one's bytes. A file a sync brought back finds its bytes in
- * `deleted/` and they move back (D8), so it isn't shown as missing.
- */
+/** [note]'s attachments in the store's order (by ID), with whether [files] has each one's bytes. Reads only. */
 fun attachmentLines(store: PimStore, files: AttachmentFiles?, note: Item): List<AttachmentLine> =
     store.attachmentsOf(note.id).mapNotNull { id ->
         val item = store.item(id) ?: return@mapNotNull null
         val info = fileInfo(item) ?: return@mapNotNull null
-        var here = files?.has(id, info) == true
-        if (!here && files != null && files.bringBack(id, info)) here = files.has(id, info)
-        AttachmentLine(id, item.title, shownFileName(item.title, info), info.size, here, info.addedOn)
+        AttachmentLine(id, item.title, shownFileName(item.title, info), info.size, files?.has(id, info) == true, info.addedOn)
     }
+
+/**
+ * A java.io.File [dest] that is, or would be, inside [folder]: the real path
+ * of [dest]'s nearest existing folder against [folder]'s real path, so links
+ * and other spellings of the same folder are caught. Throws if either can't
+ * be worked out; the caller refuses then.
+ */
+fun insideFolder(dest: java.io.File, folder: String): Boolean {
+    // A folder not on the disk (yet) has no real path: its spelling is compared.
+    if (!java.io.File(folder).exists()) {
+        return dest.toPath().toAbsolutePath().normalize().startsWith(java.io.File(folder).toPath().toAbsolutePath().normalize())
+    }
+    val root = java.io.File(folder).toPath().toRealPath()
+    var at: java.io.File? = dest.absoluteFile.parentFile
+    while (at != null && !at.exists()) at = at.parentFile
+    val real = (at ?: throw java.io.IOException("no folder of ${dest.path} exists")).toPath().toRealPath()
+    // A file there that is a link into the folder counts too.
+    return real.startsWith(root) || (dest.exists() && dest.toPath().toRealPath().startsWith(root))
+}

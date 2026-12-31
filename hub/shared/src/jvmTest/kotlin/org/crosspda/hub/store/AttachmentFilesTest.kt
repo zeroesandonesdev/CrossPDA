@@ -121,10 +121,19 @@ class AttachmentFilesTest {
         assertEquals("_nul.txt", AttachmentFiles.safeName("nul.txt"))
         assertEquals("_Com1.pdf", AttachmentFiles.safeName("Com1.pdf"))
         assertEquals("Console.pdf", AttachmentFiles.safeName("Console.pdf"))
-        // A long name is cut to 120 characters, keeping its extension.
+        assertEquals("_CONIN\$", AttachmentFiles.safeName("CONIN\$"))
+        assertEquals("_com\u00B9.txt", AttachmentFiles.safeName("com\u00B9.txt"))
+        assertEquals("_con .txt", AttachmentFiles.safeName("con .txt"))
+        assertEquals("LPT10.txt", AttachmentFiles.safeName("LPT10.txt"))
+        // A long name is cut to 200 UTF-8 bytes on a character, keeping its extension.
         val long = AttachmentFiles.safeName("a".repeat(300) + ".pdf")
-        assertEquals(120, long.length)
+        assertEquals(200, long.encodeToByteArray().size)
         assertTrue(long.endsWith("a.pdf"))
+        // Four-byte characters (a surrogate pair each) are never split.
+        val emoji = AttachmentFiles.safeName("\uD83D\uDCC4".repeat(80) + ".pdf")
+        assertTrue(emoji.encodeToByteArray().size <= 200)
+        assertEquals(emoji, emoji.encodeToByteArray().decodeToString())
+        assertTrue(emoji.removeSuffix(".pdf").chunked(2).all { it == "\uD83D\uDCC4" })
     }
 
     @Test
@@ -246,6 +255,45 @@ class AttachmentFilesTest {
             assertEquals(1, java.io.File(dir, "files/stray").list()!!.size)
             assertEquals(emptyList(), java.io.File(dir, "open").list()!!.toList())
         } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // On the disk: a move replaces the file there in one step and leaves no source; a read-only copy is removed; an
+    // opened copy that was made writable or changed is written again, not used as it is.
+    @Test
+    fun theDisksMovesAndOpenedCopies() {
+        val dir = Files.createTempDirectory("crosspda-moves").toFile()
+        try {
+            val disk = JvmBlobFiles()
+            val a = java.io.File(dir, "a.part").apply { writeText("new") }
+            val b = java.io.File(dir, "b.pdf").apply { writeText("old") }
+            assertTrue(disk.move(a.path, b.path))
+            assertEquals("new", b.readText())
+            assertTrue(!a.exists())
+            // A move that can't happen (no such folder) leaves the source where it was.
+            val c = java.io.File(dir, "c.part").apply { writeText("kept") }
+            assertTrue(!disk.move(c.path, java.io.File(dir, "none/c.pdf").path))
+            assertEquals("kept", c.readText())
+            assertTrue(disk.setReadOnly(c.path))
+            assertTrue(disk.remove(c.path))
+            assertTrue(!c.exists())
+
+            val files = AttachmentFiles(disk, dir.path, CountingRandom(9))
+            val data = generatedBytes(5_000)
+            val copied = assertIs<AttachmentFiles.CopyResult.Copied>(files.copyIn(byteSourceOf(data)))
+            val info = FileInfo("Plan.pdf", copied.size, copied.sha256, "", "")
+            assertTrue(files.keep(copied, id, info.name))
+            val path = assertIs<AttachmentFiles.OpenCopy.Ready>(files.copyToOpen(id, info)).path
+            val f = java.io.File(path)
+            assertTrue(f.setWritable(true))
+            f.writeBytes(ByteArray(5_000))
+            assertEquals(AttachmentFiles.OpenCopy.Ready(path), files.copyToOpen(id, info))
+            assertContentEquals(data, f.readBytes())
+            assertTrue(!f.canWrite())
+        } finally {
+            dir.setWritable(true)
+            dir.walkBottomUp().forEach { it.setWritable(true) }
             dir.deleteRecursively()
         }
     }

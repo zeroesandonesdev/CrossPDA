@@ -25,6 +25,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import org.crosspda.hub.desktop.ui.components.legibleText
@@ -171,7 +173,10 @@ private fun pickWith(data: CalendarData, actions: CalendarActions, day: CalDay, 
 
 /** One untimed entry, a task (with its box) or a line in a Month day. */
 @Composable
-private fun EntryChip(data: CalendarData, actions: CalendarActions, day: CalDay, index: Int, role: TextRole = TextRole.Small, narrow: Boolean = false) {
+private fun EntryChip(
+    data: CalendarData, actions: CalendarActions, day: CalDay, index: Int, role: TextRole = TextRole.Small, narrow: Boolean = false,
+    box: Color? = null,
+) {
     val skin = LocalSkin.current
     val c = skin.colors
     val e = day.entries[index]
@@ -191,11 +196,15 @@ private fun EntryChip(data: CalendarData, actions: CalendarActions, day: CalDay,
             CalEntry.Kind.Target -> IconId.Target
             else -> null
         }
-        // The flag is the only sign of a target where the text is just the name: kept at 3:1 on the row's fill (6.7).
-        if (icon != null) SkinIcon(icon, legibleText(c.accent, if (on) c.selected else c.background, c), sizeDp = skin.type.small)
-        // In a narrow place (a Week column, a Month box) a target is its flag and the project's name (owner, 2026-12-30).
-        val text = if (narrow && e.kind == CalEntry.Kind.Target) e.title else e.text
-        Label(text, role, if (e.done) c.faint else c.text, maxLines = 1, modifier = Modifier.weight(1f))
+        // The flag is the only sign of a target where the text is just the name: kept at 3:1 on what is under it,
+        // the row's fill when picked, else the box's [box] (a picked Month day), else the page (6.7).
+        val under = if (on) c.selected.compositeOver(c.background) else box ?: c.background
+        if (icon != null) SkinIcon(icon, legibleText(c.accent, under, c), sizeDp = skin.type.small)
+        // In a narrow place (a Week column, a Month box) a target is its flag and the project's name (owner, 2026-12-30);
+        // the row says "Target: <name>" once, so the name isn't read twice.
+        val short = narrow && e.kind == CalEntry.Kind.Target
+        val text = if (short) e.title else e.text
+        Label(text, role, if (e.done) c.faint else c.text, maxLines = 1, modifier = Modifier.weight(1f).then(if (short) Modifier.clearAndSetSemantics {} else Modifier))
         if (e.locked) SkinIcon(IconId.Private, c.faint, sizeDp = skin.type.small)
     }
 }
@@ -345,7 +354,8 @@ private fun RowScope.MonthDay(data: CalendarData, actions: CalendarActions, day:
         verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp / 2),
     ) {
         Label("${day.date % 100}", TextRole.Small, if (isToday) c.today else if (inMonth) c.text else c.faint, bold = isToday)
-        for (i in 0 until minOf(MONTH_LINES, day.entries.size)) EntryChip(data, actions, day, i, TextRole.Caption, narrow = true)
+        val box = if (picked) c.accentSoft.compositeOver(c.background) else c.background
+        for (i in 0 until minOf(MONTH_LINES, day.entries.size)) EntryChip(data, actions, day, i, TextRole.Caption, narrow = true, box = box)
         if (day.entries.size > MONTH_LINES) Label("+${day.entries.size - MONTH_LINES} more", TextRole.Caption, c.faint, tag = "more-${day.date}")
     }
 }
