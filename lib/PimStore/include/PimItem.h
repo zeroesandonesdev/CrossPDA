@@ -32,6 +32,19 @@ enum Role : uint8_t {
 // Items with these roles are in no notebook: tag 6 is written as zeros and
 // ignored when read (design D4).
 constexpr uint8_t kNoNotebookRoles = kRoleProject | kRoleFile;
+// docs/pim-record-format.md, "Which items are in a notebook": notes,
+// contacts and plain events are; tasks, projects, files and items with no
+// known role are not, and readers ignore their tag 6.
+constexpr uint8_t kNotebookRoles = kRoleNote | kRoleContact;
+constexpr bool inNotebook(const uint8_t roles) {
+  return (roles & kNoNotebookRoles) == 0 &&
+         ((roles & kNotebookRoles) != 0 || (roles & (kRoleEvent | kRoleTask)) == kRoleEvent);
+}
+// Writers zero tag 6 of a task, project or file; an item with no known role
+// keeps its stored tag 6 (never edited).
+constexpr bool dropsNotebook(const uint8_t roles) {
+  return (roles & (kRoleTask | kNoNotebookRoles)) != 0 && !inNotebook(roles);
+}
 // A file item's fields (tags 1536-1540) are written once by the hub and kept
 // here as raw fields; the device never reads the hash, media type or added on.
 constexpr uint16_t kFileNameTag = 1536;
@@ -148,6 +161,7 @@ enum class ItemError : uint8_t {
   TooLarge,
   TargetBeforeStart,  // a project's target date before its start date
   FileChanged,        // file items are made by the hub; fields 1536-1540 and the role never change (D6)
+  TaskMixed,          // a task with the note or contact role (tasks-without-notebooks D2)
 };
 // Checks the rules a saved item must meet (spec pim-items).
 ItemError validateItem(const Item& item);

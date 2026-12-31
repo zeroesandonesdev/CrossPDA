@@ -45,12 +45,18 @@ TEST(PimSampleData, ClearKeepsTheUsersItems) {
   Device::Session session(device);
   Item mine = withRoles("Mine", kRoleNote);
   ASSERT_TRUE(session.store.createItem(mine));
+  Item myTask = withRoles("My task", kRoleTask);  // in no notebook, like the sample's tasks
+  ASSERT_TRUE(session.store.createItem(myTask));
 
   SampleSpec spec;
   spec.items = 50;
   spec.notebooks = 6;
   spec.today = kToday;
   ASSERT_EQ(50u, createSampleData(session.store, spec, nullptr).items);
+  // tasks-without-notebooks D6: the sample's tasks are in no notebook.
+  session.store.forEachItem([&](const pim::ItemSummary& item) {
+    if (item.has(kRoleTask)) EXPECT_TRUE(pim::isZeroId(item.notebook));
+  });
   // The user files a note of their own in a sample notebook.
   const RecordId sampleRoot = session.store.childNotebooks(RecordId{}).back();
   const RecordId deep = session.store.childNotebooks(session.store.childNotebooks(sampleRoot).front()).front();
@@ -60,14 +66,15 @@ TEST(PimSampleData, ClearKeepsTheUsersItems) {
 
   const SampleClearCounts cleared = clearSampleData(session.store, nullptr);
   EXPECT_EQ(50u, cleared.items);
-  EXPECT_EQ(1u, cleared.kept);
+  EXPECT_EQ(1u, cleared.kept);  // the user's task is kept but not counted: it is in no sample notebook
   EXPECT_EQ(0u, cleared.failed);
   // The kept note's notebook and those above it stay.
   EXPECT_EQ(4u, cleared.notebooks);
   EXPECT_NE(nullptr, session.store.summary(mine.id));
   EXPECT_NE(nullptr, session.store.summary(filed.id));
+  EXPECT_NE(nullptr, session.store.summary(myTask.id));
   EXPECT_NE(nullptr, session.store.notebook(deep));
-  EXPECT_EQ(2u, countRole(session.store, kRoleNote | kRoleTask | kRoleEvent | kRoleContact));
+  EXPECT_EQ(3u, countRole(session.store, kRoleNote | kRoleTask | kRoleEvent | kRoleContact));
 }
 
 TEST(PimSampleData, SameEachTime) {

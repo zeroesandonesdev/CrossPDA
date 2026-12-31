@@ -48,7 +48,7 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
 
 ## 3. Firmware store (`lib/PimStore`, `lib/PimUi`)
 
-- [ ] 3.1 The notebook rule and the refusal, with what depends on them:
+- [x] 3.1 The notebook rule and the refusal, with what depends on them:
   - `kNotebookRoles` and `inNotebook()` in `PimItem.h` (D1); `normaliseItem` (`PimItem.cpp:208`), `notebookOf` (`PimOrganise.cpp:58`) and `itemsInNotebook` (:181) use it; `kNoNotebookRoles` and `canBeMember` unchanged; `createItem` (`PimStore.cpp:309`) fills the default notebook only for an item in a notebook;
   - `ItemError::TaskMixed` in `validateItem`, from the saved item alone: task with note, or task with contact (D2);
   - `taskRows` lists tasks with no notebook: `TaskLister::listed()` (`PimList.cpp:143`) skips the notebook test for an item not in a notebook, and no notebook set is built for a zero root (D6);
@@ -56,7 +56,7 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
   - the Joplin import saves to-dos with no note role, no notebook and no category (`PimImportJoplin.cpp:103-133`; tags not applied at `PimImport.cpp:174` for to-dos): a due date only, or a due at local 00:00, gives a plain task; any other due time gives a task and event starting and ending at that time (D7).
 
   Verify host tests: D1 and the refusal for every role mix; `taskRows` lists a task with no notebook, a task and event, a subtask of one, and a task still in an old notebook; the sample clean-up removes a sample task and keeps a real one; a Joplin to-do imports as a task with no category, a date-only or midnight to-do as a plain task, and a timed to-do as one task and event at its time; the `pim-projects` tests unchanged; a notebook holding only old tasks can be deleted. Measure
-- [ ] 3.2 `tidyTasks` (D4):
+- [x] 3.2 `tidyTasks` (D4):
   - the work list first, in a PSRAM `PVector` of `{RecordId, kind}` (about 34 KB for 2,000 items), freed at the end; hidden private and trashed items included;
   - the split: X loses the task and event roles, Y takes task, and event if X had it, with the event fields, tags 9 and 10 and the type 3 links; trashed at copied; source fields (tags 32-36) copied;
   - Y's ID: worked out in a fixed order (XOR 0x01, 0x03, ...); a live task there is reused, its task fields replaced by X's, by a diff-stamped write; anything else is taken; the same for link IDs; no copy of a category or project link Y already has;
@@ -64,9 +64,12 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
   - the tag 6 clear through `clearNotebookField` (tag 4 untouched; items with no roles or only unknown roles left alone).
 
   Verify host tests with the fixtures of 2.1: the expected store, a cut after each write then a re-run, a second run that writes nothing, the old-firmware re-mix, the deletion-marker case; measure
+  - Built as `PimStore::tidyWork()`, `tidyStep()` and `clearNotebookField()` (`PimTidy.cpp`), tested by `test/pim_store/TidyTest.cpp` (the four `tidy/` cases, a power cut after each entry the C++ run appends, and a stored task with odd fields that only tag 6 changes on). Every split comes before the first tag 6 clear, so the count of writes doesn't depend on item order (record format and fixtures say so). The split re-encodes X and Y through `writeItem`; the tag 6 clear works on the stored entry.
 - [ ] 3.3 The hooks (D4): one hook in `src/main.cpp`'s first-loop-pass block (:1515-1539) after both branches, with a once-per-boot flag, after `runPendingBackup()` and `begin()`'s backup check, never on a recheck wake; in `PimService::checkStoreChanges()` after a sync session, before the reload; after a restore. The one plain "Updating tasks..." screen when the work list has more than 50 items, drawn under a `RenderLock` for that draw only; the store lock per item; the watchdog fed per item. Verify the emulator with the `card/` store, a sync that brings a mixed item, and the i18n and clipping gates for "Updating tasks..."; measure
-- [ ] 3.4 Joplin re-import and iCalendar (D7): Joplin's role mask becomes note or task (`PimImport.cpp:19-20`, used at :122-129); the role-aware source match in the sink (`PimImport.cpp:122-177`); iCalendar stops passing a notebook for VTODOs. Verify host tests: a re-import finds a plain-task to-do and makes no second one; a re-import after the tidy updates the task with the new due date and the note stays a note; measure
-- [ ] 3.5 **(device)** Time the tidy: copy the `card/` store to the card (after a backup), update, and record the first open's time, the log growth, peak PSRAM during the tidy, heap and the largest block
+  - Code done: `PimService::tidyIfDue()`, due after `begin()` and after every `reloadAfterStoreChange()` (sync and restore); `src/main.cpp` runs it right after `checkStoreChanges()` and after `begin()` in the first-loop-pass block. A backup first when there are splits; failed steps stay due (3 runs a boot); background sync waits while it is due; a full redraw after the wait screen (design D4). The i18n build gates, clipping selection and highlight checks, translation spacing and confirmation translation tests pass. **Not yet checked on the emulator.**
+- [x] 3.4 Joplin re-import and iCalendar (D7): Joplin's role mask becomes note or task (`PimImport.cpp:19-20`, used at :122-129); the role-aware source match in the sink (`PimImport.cpp:122-177`); iCalendar stops passing a notebook for VTODOs. Verify host tests: a re-import finds a plain-task to-do and makes no second one; a re-import after the tidy updates the task with the new due date and the note stays a note; measure
+  - Sizes for 3.1-3.4 (2026-12-31): X4 Pro flash 6,333,518 B (+7,384 B over 6,326,134 B; the tidy's own symbols 5,722 B, the rest the 3.1/3.4 import, list and sample changes and two strings); RAM 117,068 B, unchanged; no new internal-heap allocation (the work list is PSRAM). Default (X4/X3) build unchanged: 5,455,011 B, RAM 67,920 B, same symbols.
+- [ ] 3.5 **(device)** Time the tidy: copy the `card/` store to the card (after a backup), update, and record the first open's time, the log growth, peak PSRAM during the tidy, and the internal free heap and largest internal block before and after the tidy (the serial `Tasks tidy:` line gives the time)
 
 ## 4. Device UI (`src/activities/pim`, `lib/PimUi`; coordinated with `pim-projects` group 4)
 
@@ -80,6 +83,8 @@ starts. Group 6 starts after `hub-desktop-redesign` group 16.
 ## 5. Hub store (`hub/shared`)
 
 - [ ] 5.1 The `inNotebook` helper in `Store.kt` (`notebookOf` :368, `createItem` :171-176, the notebook queries) and in `Item.kt` `normaliseItem` (:158), which zeros tag 6 for an item not in a notebook, shared with `pim-projects` 5.1; the `TaskMixed` refusal in `createItem` and `saveItem` for the hub's own edits (D1, D2). Verify shared tests with the fixtures
+  - [ ] Regenerate the sync transcripts (`test/pim_fixtures/sync/`) and `projects/store.json` with tasks in no notebook (`python3 -I test/pim_fixtures/sync/make_sync_fixtures.py`)
+  - [ ] Then remove the firmware tests' stand-ins for them: `addInNotebook` in `test/pim_sync/SessionTest.cpp` and `writeAsReceived` uses that only stand in for the hub, and the `inNotebook` filters in `test/pim_store/ProjectsTest.cpp` `StoreFixtureReadsAsExpected`
 - [ ] 5.2 `tidyTasks` in Kotlin, at store open and at the end of every sync session, with the same rules as 3.2 and giving the same records as the C++ side apart from versions, times and fresh IDs; the tag 6 clear through a tag-6-only `Store.writeRecord` (`Store.kt:111`) with tag 4 unchanged; Inbox adoption skips items not in a notebook (D4). Verify shared tests with the fixtures of 2.1 and a `SyncHarness` test where a mixed item from old firmware is split at the end of the session
 
 ## 6. Hub UI (`hub/desktop`, after `hub-desktop-redesign` group 16)

@@ -109,18 +109,40 @@ TEST(Items, ClearingTheBodySavesItEmpty) {
   EXPECT_EQ(again.store.summary(big.id)->bodyLength, 0u);
 }
 
-TEST(Roles, ANoteBecomesATask) {
+// tasks-without-notebooks D2: a task is never a note or a contact.
+TEST(Roles, ANoteCannotBecomeATask) {
   Device d;
   Device::Session s(d);
   Item note = withRoles("Fencing ideas", pim::kRoleNote);
   note.body = "Use oak";
   ASSERT_TRUE(s.store.createItem(note));
   pim::addRole(note, pim::kRoleTask);
-  ASSERT_TRUE(s.store.saveItem(note));
+  EXPECT_FALSE(s.store.saveItem(note));
+  EXPECT_EQ(s.store.lastError(), pim::ItemError::TaskMixed);
   Item got = fetch(s.store, note.id);
-  EXPECT_TRUE(got.has(pim::kRoleNote));
-  EXPECT_TRUE(got.has(pim::kRoleTask));
+  EXPECT_EQ(got.roles, pim::kRoleNote);
   EXPECT_EQ(got.body, "Use oak");
+  Item contact = withRoles("Dave", pim::kRoleTask | pim::kRoleContact);
+  EXPECT_FALSE(s.store.createItem(contact));
+  EXPECT_EQ(s.store.lastError(), pim::ItemError::TaskMixed);
+  EXPECT_EQ(s.store.itemsWithRole(0xFF).size(), 1u);
+}
+
+// A task given a time stays one item (tasks-without-notebooks D3).
+TEST(Roles, ATaskWithATimeIsOneItem) {
+  Device d;
+  Device::Session s(d);
+  Item task = withRoles("Fix fence", pim::kRoleTask);
+  ASSERT_TRUE(s.store.createItem(task));
+  pim::addRole(task, pim::kRoleEvent);
+  task.startDate = 20270102;
+  task.startTime = 600;
+  ASSERT_TRUE(s.store.saveItem(task));
+  EXPECT_EQ(fetch(s.store, task.id).roles, pim::kRoleTask | pim::kRoleEvent);
+  EXPECT_TRUE(pim::isZeroId(fetch(s.store, task.id).notebook));
+  pim::removeRole(task, pim::kRoleEvent);
+  ASSERT_TRUE(s.store.saveItem(task));
+  EXPECT_EQ(fetch(s.store, task.id).roles, pim::kRoleTask);
   EXPECT_EQ(s.store.itemsWithRole(0xFF).size(), 1u);
 }
 
@@ -441,7 +463,7 @@ TEST(Store, DeletedItemLeavesAMarker) {
 TEST(Trash, TrashedItemsAreHiddenAndRestored) {
   Device d;
   Device::Session s(d);
-  Item task = withRoles("Fix fence", pim::kRoleTask | pim::kRoleNote);
+  Item task = withRoles("Fix fence", pim::kRoleTask);
   task.dueDate = 20270104;
   ASSERT_TRUE(s.store.createItem(task));
   ASSERT_TRUE(s.store.trashItem(task.id));

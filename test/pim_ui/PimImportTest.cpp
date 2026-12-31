@@ -254,7 +254,7 @@ TEST(PimImport, JoplinExport) {
   FixedOffsetTime local;
   const ImportCounts counts = importJoplin(s.store, local);
   EXPECT_EQ(counts.added, 4u);
-  EXPECT_EQ(counts.notebooks, 3u);
+  EXPECT_EQ(counts.notebooks, 2u);  // "Home" holds only to-dos, which are in no notebook
 
   const Item plan = find(s.store, "Session plan");
   EXPECT_TRUE(plan.has(kRoleNote));
@@ -276,12 +276,21 @@ TEST(PimImport, JoplinExport) {
   EXPECT_EQ(drills.body, PString("- Triangle\n- Square"));  // the repeated heading is dropped
   EXPECT_EQ(drills.notebook, path[0]);
 
+  // To-dos are plain tasks in no notebook (tasks-without-notebooks D7);
+  // a due at 23:30 makes a task and event at that time.
   const Item shopping = find(s.store, "Shopping");
-  EXPECT_TRUE(shopping.has(kRoleTask));
+  EXPECT_EQ(shopping.roles, kRoleTask | kRoleEvent);
   EXPECT_EQ(shopping.dueDate, 20261205u);
+  EXPECT_EQ(shopping.startDate, 20261205u);
+  EXPECT_EQ(shopping.startTime, uint16_t{23 * 60 + 30});
+  EXPECT_EQ(shopping.endTime, uint16_t{23 * 60 + 30});
+  EXPECT_FALSE(shopping.allDay);
   EXPECT_FALSE(shopping.done);
-  EXPECT_TRUE(find(s.store, "Paid gas bill").done);
-  EXPECT_EQ(s.store.notebook(s.store.notebookPath(shopping.notebook)[0])->name, PString("Home"));
+  EXPECT_TRUE(isZeroId(shopping.notebook));
+  const Item gas = find(s.store, "Paid gas bill");
+  EXPECT_EQ(gas.roles, kRoleTask);
+  EXPECT_TRUE(gas.done);
+  EXPECT_TRUE(isZeroId(gas.notebook));
 }
 
 // Spec "Importing twice": nothing is duplicated, changes are updated.
@@ -547,4 +556,66 @@ TEST(PimImport, CountIncludesTheStart) {
                            "RRULE:FREQ=WEEKLY;BYDAY=MO;COUNT=3\nEND:VEVENT\n",
                            "Count", local);
   EXPECT_EQ(e.repeatRule, PString("FREQ=WEEKLY;BYDAY=MO;UNTIL=20261214"));
+}
+
+// tasks-without-notebooks D7: a to-do has no category, and a due that is a
+// date only, or local midnight, gives a plain task.
+TEST(PimImport, JoplinToDoForms) {
+  store_test::Device d;
+  store_test::Device::Session s(d);
+  FixedOffsetTime local(60);  // UTC+1: 23:00Z is local midnight
+  const char* head = "---\ncompleted?: no\ntags:\n  - home\n";
+  const Item dated = importOne(s.store, ImportFormat::Joplin,
+                               std::string(head) + "title: Dated\ndue: 2026-12-05\n---\n\nText\n", "Dated", local);
+  EXPECT_EQ(dated.roles, kRoleTask);
+  EXPECT_EQ(dated.dueDate, 20261205u);
+  EXPECT_TRUE(isZeroId(dated.notebook));
+  EXPECT_TRUE(tagNames(s.store, dated.id).empty());
+  const Item midnight =
+      importOne(s.store, ImportFormat::Joplin, std::string(head) + "title: Midnight\ndue: 2026-12-05 23:00:00Z\n---\n",
+                "Midnight", local);
+  EXPECT_EQ(midnight.roles, kRoleTask);
+  EXPECT_EQ(midnight.dueDate, 20261206u);
+  const Item timed = importOne(s.store, ImportFormat::Joplin,
+                               std::string(head) + "title: Timed\ndue: 2026-12-05 08:15:00Z\n---\n", "Timed", local);
+  EXPECT_EQ(timed.roles, kRoleTask | kRoleEvent);
+  EXPECT_EQ(timed.dueDate, 20261205u);
+  EXPECT_EQ(timed.startDate, 20261205u);
+  EXPECT_EQ(timed.startTime, uint16_t{9 * 60 + 15});
+  EXPECT_EQ(timed.endTime, uint16_t{9 * 60 + 15});
+}
+
+// tasks-without-notebooks D7: after the tidy split an old note-and-task
+// to-do, a re-import updates the task and leaves the note a note.
+TEST(PimImport, JoplinReimportAfterTheTidy) {
+  store_test::Device d;
+  store_test::Device::Session s(d);
+  FixedOffsetTime local;
+  const std::string first = "---\ntitle: Fence\ncompleted?: no\ndue: 2026-12-05\n---\n\nPosts\n";
+  Item todo = importOne(s.store, ImportFormat::Joplin, first, "Fence", local);
+  ASSERT_EQ(todo.roles, kRoleTask);
+  // As older firmware imported it: a note and task in a notebook.
+  todo.roles |= kRoleNote;
+  todo.notebook = s.store.defaultNotebook();
+  store_test::writeAsReceived(s.store, d.random, d.clock.now, todo);
+  ASSERT_EQ(s.store.tidyTasks(), 0u);
+  ASSERT_EQ(s.store.itemCount(), 2u);
+
+  Importer importer(s.store, ImportFormat::Joplin, local);
+  importText(importer, "/Import/one", "---\ntitle: Fence\ncompleted?: no\ndue: 2026-12-09\n---\n\nPosts\n");
+  EXPECT_EQ(importer.counts().added, 0u);
+  EXPECT_EQ(importer.counts().updated, 1u);
+  EXPECT_EQ(s.store.itemCount(), 2u);
+  const Item note = store_test::fetch(s.store, todo.id);
+  EXPECT_EQ(note.roles, kRoleNote);
+  EXPECT_EQ(note.body, PString("Posts"));
+  bool found = false;
+  s.store.forEachItem([&](const pim::ItemSummary& item) {
+    if (item.id == todo.id) return;
+    found = true;
+    const Item task = store_test::fetch(s.store, item.id);
+    EXPECT_EQ(task.roles, kRoleTask);
+    EXPECT_EQ(task.dueDate, 20261209u);
+  });
+  EXPECT_TRUE(found);
 }

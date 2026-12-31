@@ -204,17 +204,32 @@ pass over the in-memory summaries and writes nothing, so it can run often.
 
 **When it runs:**
 
-- **Device, at boot [M7]:** one hook in `src/main.cpp`'s first-loop-pass
-  block (:1515-1539), after both branches (the `pimOpenPending` branch that
-  calls `begin()`, and the `runPendingBackup()` branch after an early
-  open), guarded by a once-per-boot flag. It runs after the backup check,
-  so the newest backup was taken before the tidy. It never runs on a timer
-  recheck wake (:973), which must sleep again quickly.
-- **Device, after a sync [M2]:** from `PimService::checkStoreChanges()`
-  (`PimService.cpp:102`), when a sync session has changed the store, before
-  `reloadAfterStoreChange`.
-- **Device, after a restore:** the restore path calls it once the store is
-  open again.
+- **Device: a "tidy due" flag** in `PimService` (`tidyDue`), set by
+  `begin()` and by every `reloadAfterStoreChange()`, so after the store
+  opens, after a sync session changed the store [M2] (`checkStoreChanges()`)
+  and after a restore (the restore screen calls `reloadAfterStoreChange()`).
+  `PimService::tidyIfDue()` runs the tidy when the flag is set, nothing
+  while a foreground sync holds the store.
+- **Device, where [M7]:** `src/main.cpp` calls it right after
+  `checkStoreChanges()` at the start of each loop pass, before any screen
+  reads the store again, and in the first-loop-pass block after both
+  branches (`begin()`, or `runPendingBackup()` after an early open), so a
+  boot's tidy runs right after the open and its backup check. The flag is
+  set only once the store is open, after the first frame. It never runs on
+  a timer recheck wake that sleeps again (`begin()` is called, but the loop
+  is never reached), nor on the way to sleep: a sync stopped for sleep
+  leaves the flag for the next boot's open, which sets it anyway.
+- **Device, backup first:** when the work list has splits, the device
+  writes a backup first, whatever the 7-day rule says, once a boot. It is an
+  update backup (`-update.log`, as the tidy follows an update), so it never
+  shares a name with the regular backup the same boot may have just written.
+  If it fails (clock not set, or the write failed), the tidy waits for the
+  next open, logged. A tag 6 clear alone needs no backup.
+- **Device, a failed step** stays due: the flag is set again, and the tidy
+  runs at most 3 times a boot (`kTidyTries`); after that it waits for the
+  next open, logged.
+- **Device, background sync** waits while the tidy is due
+  (`tidyPending()` pauses it), so no session reads a mixed item.
 - **Hub:** when the store opens, and at the end of every sync session [M2].
 
 **Work list first [M10].** The summaries change while the tidy writes, so it
@@ -265,7 +280,8 @@ The order is: write Y; write the new link; re-point the subtask and
 occurrence links; write the tag and project copies; last, save X without
 the task and event roles and their fields.
 
-- **Writes [M4]:** the tidy writes Y and X with `writeItem(item, /*validate=*/false)`
+- **Writes [M4]:** the split decodes X (and a reused Y) and encodes them
+  again; the tag 6 clear does not (see part 2). The tidy writes Y and X with `writeItem(item, /*validate=*/false)`
   (`PimStore.cpp`, private), as the store does for its own managed changes,
   and logs any failure and goes on with the next item. `writeItem` ends in
   `appendStamped`, which stamps only the fields that differ from the stored
@@ -314,7 +330,11 @@ with only unknown roles, are left alone [M2 of the first review].
 
 - **The write:** a store-internal `clearNotebookField(id)` reads the stored
   entry, sets tag 6 to the all-zero ID and appends it through
-  `appendStamped`. Only tag 6 differs, so only tag 6 is stamped. Tag 4 is
+  `appendStamped`, then zeros the summary's notebook. The entry is never
+  decoded into an `Item` and encoded again, which would drop wrong-size
+  fields, retired tags, fields of roles the item lacks and default values
+  written out (priority 1), and stamp those changes. Only tag 6 differs, so
+  only tag 6 is stamped. Tag 4 is
   not touched, so "changed" times and lists sorted by them stay. It does not
   use `saveItem`, which sets tag 4 and runs the save hooks. The hub uses its
   `Store.writeRecord` (`Store.kt:111`) the same way, with tag 4 unchanged
@@ -328,7 +348,11 @@ Arduino loop task, which owns the store; the store lock
 than 50 items, it first draws one plain screen, "Updating tasks... This
 happens once, after an update.", under a `RenderLock` for that draw only,
 then works with the watchdog fed per item, then the current screen is drawn
-again. There is no count. A store of 2,000 tasks in notebooks needs about
+again in full (`ActivityManager::requestFullRedraw()`, through the screen's
+own `requestUpdate()`, so a status-strip tick can't make it a partial push
+that leaves the wait screen showing). A frame already asked for is drawn
+first (`requestUpdateAndWait()`), so it can't land on top of the wait
+screen. There is no count. A store of 2,000 tasks in notebooks needs about
 10-30 s once (one read and one log append per task, at an estimated 5-15 ms
 each). The hub needs no screen.
 

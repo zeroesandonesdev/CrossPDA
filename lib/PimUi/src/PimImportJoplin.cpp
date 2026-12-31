@@ -101,15 +101,19 @@ class JoplinParser final : public Parser {
       title = dot == PString::npos ? file : file.substr(0, dot);
     }
     Item note;
-    note.roles = kRoleNote;
     note.title = title;
     note.body = noteBody();
-    const RecordId folder = notebookFor(slash == PString::npos ? PString() : relPath.substr(0, slash));
-    note.notebook = folder;
     DateValue when;
     if (!created.empty() && parseDateValue(created, when) && !when.isDate) note.sourceDate = toMs(when);
-    if (todo) {
-      note.roles |= kRoleTask;
+    if (!todo) {
+      note.roles = kRoleNote;
+      note.notebook = notebookFor(slash == PString::npos ? PString() : relPath.substr(0, slash));
+    } else {
+      // A plain task in no notebook and with no category; a due with a time
+      // other than midnight makes it a task and event at that time
+      // (tasks-without-notebooks D7).
+      note.roles = kRoleTask;
+      tags.clear();
       if (!due.empty() && parseDateValue(due, when)) {
         if (when.isDate) {
           note.dueDate = when.date;
@@ -118,6 +122,11 @@ class JoplinParser final : public Parser {
           uint16_t minute = 0;
           local.split(toMs(when), date, minute);
           note.dueDate = date;
+          if (minute != 0) {
+            note.roles |= kRoleEvent;
+            note.startDate = date;
+            note.startTime = note.endTime = minute;
+          }
         }
       }
       if (done) {

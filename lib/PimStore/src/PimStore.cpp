@@ -327,7 +327,7 @@ bool PimStore::createItem(Item& item, const Item* copiedFrom) {
   item.id = newRecordId(random);
   item.created = item.changed = now();
   item.trashedAt.reset();
-  if (isZeroId(item.notebook)) item.notebook = defaultNotebook();
+  if (isZeroId(item.notebook) && inNotebook(item.roles)) item.notebook = defaultNotebook();
   if (item.has(kRoleNote) && item.notePosition == 0) item.notePosition = nextNotePosition(item.notebook);
   if (writeItem(item, true)) {
     if (itemSaved) itemSaved(copiedFrom, item);

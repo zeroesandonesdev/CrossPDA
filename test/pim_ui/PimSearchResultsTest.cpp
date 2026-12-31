@@ -58,7 +58,7 @@ TEST(PimSearchResults, FirstRoleTrashAndLimit) {
   store_test::Device::Session s(device);
   Item note = store_test::withRoles("Fence note", kRoleNote);
   Item contact = store_test::withRoles("Fence Ltd", kRoleContact);
-  Item both = store_test::withRoles("Fence task", kRoleTask | kRoleNote);
+  Item both = store_test::withRoles("Fence task", kRoleTask);
   Item gone = store_test::withRoles("Fence gone", kRoleNote);
   ASSERT_TRUE(s.store.createItem(note));
   ASSERT_TRUE(s.store.createItem(contact));

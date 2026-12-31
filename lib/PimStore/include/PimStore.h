@@ -478,6 +478,25 @@ class PimStore {
   // Completes or skips the missed occurrence if there is one, else the next.
   bool handleTaskOccurrence(const RecordId& task, uint32_t today, bool completed);
 
+  // The one-time tidy of tasks-without-notebooks (design D4; record format
+  // "The one-time tidy"): splits note-and-task and task-and-contact items
+  // into the item and a linked task, and zeros tag 6 of tasks, projects and
+  // files. tidyWork() lists what is to do (PSRAM, 17 bytes a step; empty
+  // when nothing is), over every item, trashed and hidden ones too; the
+  // caller then runs tidyStep() on each, so it can take the store lock and
+  // feed the watchdog per step. A step writes only what differs, its item
+  // last, so a cut-off run is finished by the next. False: a write failed
+  // (lastError()) and the item is left for the next run. tidyTasks() does
+  // it all and returns the failed steps.
+  struct TidyStep {
+    enum Kind : uint8_t { Split, ClearNotebook };
+    RecordId id{};
+    Kind kind = Split;
+  };
+  PVector<TidyStep> tidyWork() const;
+  bool tidyStep(const TidyStep& step);
+  uint32_t tidyTasks();
+
   // Compacts if the log's thresholds say so (D2). Returns true if it ran.
   bool compactIfNeeded(int64_t* tookMs = nullptr);
   // Compacts now, whatever the thresholds say (the debug sample command).
@@ -519,6 +538,16 @@ class PimStore {
   bool appendRecord(Entry& entry);
   bool writeNotebook(const Notebook& notebook);
   bool writeLink(const Link& link);
+  // The tidy's IDs: `base` with byte 0 XOR first, first + 2, ... up to 255;
+  // the first that is free or holds what can be reused (a task, or a link of
+  // `linkType` to `linkTo`). Zero if all are taken.
+  RecordId workedOutId(const RecordId& base, unsigned first, uint8_t type, const RecordId& linkTo,
+                       uint8_t linkType) const;
+  // The tidy's tag 6 clear: tag 6 of the stored entry set to zero, the rest
+  // kept byte for byte (design D4). True if there was nothing to do.
+  bool clearNotebookField(const RecordId& id);
+  // Writes `link` at its worked-out ID unless the same link is there.
+  bool writeTidyLink(Link& link, const RecordId& base, unsigned first);
   void rememberLink(const Link& link);
   void forgetLink(const RecordId& id);
   bool deleteLink(const RecordId& id, const RecordId* deletedWith = nullptr);

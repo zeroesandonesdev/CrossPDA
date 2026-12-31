@@ -71,9 +71,32 @@ struct Copy {
     item.title = title;
     item.roles = roles;
     item.body.assign(bodyBytes, 'x');
-    EXPECT_TRUE(store->createItem(item));
+    if ((roles & kRoleTask) != 0) {
+      addInNotebook(item);
+    } else {
+      EXPECT_TRUE(store->createItem(item));
+    }
     clock.now += 1000;
     return item.id;
+  }
+  // A task as firmware before tasks-without-notebooks wrote it, with the
+  // default notebook in tag 6, so the shared transcripts stay as they were:
+  // the same ID, version and stamps createItem gave, written as received.
+  void addInNotebook(Item& item) {
+    item.id = newRecordId(random);
+    item.created = item.changed = clock.now;
+    item.notebook = store->defaultNotebook();
+    Entry entry;
+    ASSERT_TRUE(encodeItem(item, entry));
+    const uint64_t now = static_cast<uint64_t>(clock.now) << 16;
+    entry.origin = store->copyId();
+    entry.version = std::max(now, store->ownVersion() + 1);
+    stampEntry(entry, nullptr, nullptr);
+    std::vector<uint8_t> bytes;
+    ASSERT_TRUE(encodeEntry(entry, bytes));
+    KnowledgeVector vector;
+    ASSERT_EQ(store->applyBatch(bytes.data(), bytes.size(), clock.now, PVector<uint8_t>{1, 13}, vector),
+              PimStore::ApplyStatus::Ok);
   }
 };
 

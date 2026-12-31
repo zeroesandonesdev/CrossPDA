@@ -225,9 +225,9 @@ Shared cases for tasks without notebooks (`openspec/changes/tasks-without-notebo
 design D1, D2, D4 and D12; `docs/pim-record-format.md`, *Which items are in a
 notebook*, *Which roles combine* and *The one-time tidy*).
 `sync/make_sync_fixtures.py` writes them (`write_tasks`), with the same hex
-entries, summaries, copies and versions as `sync/`. No test reads them yet:
-the firmware's store tests will from tasks-without-notebooks 3.2, and the
-hub's shared tests from 5.2. The folder sits outside `logs/` and `sync/` so
+entries, summaries, copies and versions as `sync/`. The firmware's
+`test/pim_store/TidyTest.cpp` reads them; the hub's shared tests will from
+tasks-without-notebooks 5.2. The folder sits outside `logs/` and `sync/` so
 the existing scans don't pick it up.
 
 - `rules.json`: for each roles value (item tag 5: the 64 mixes of the six
@@ -238,9 +238,9 @@ the existing scans don't pick it up.
   runs the tidy once.
   - `before`: the store as read before the tidy: `mixed`, the items with the
     task role and the note or contact role; `inNotebook`, the items in each
-    notebook by D1, that notebook only, sorted by ID.
-  - `expect.writes`: the number of entries the run appends. A second run
-    appends none.
+    notebook by D1, that notebook only, sorted by ID (trashed items don't count).
+  - `expect.writes`: the number of entries the run appends, with every
+    split done before the tag 6 clears. A second run appends none.
   - `expect.items` and `expect.links`: every live item and link after the
     run, sorted by ID, with every field as `[tag, hex]` in tag order (the
     stamps field, tag 65520, left out; links list their fields other than
@@ -251,19 +251,23 @@ the existing scans don't pick it up.
   - `expect.inNotebook`: as `before`, after the run.
   - `expect.restamped`: for each item that was there before and was
     written, the tags whose field stamp changed (a removed field counts).
-    A tag 6 clear changes tag 6 only.
+    A tag 6 clear changes tag 6 only: it works on the stored entry and
+    keeps every other field as it is (the store's project "Bathroom
+    renovation" has no tag 4, and keeps none).
   - `referenceWrites`: the entries this reference appends, in order. Not
     compared byte for byte: another writer may order its writes or encode
     its fields differently. When `cutAfterEachWrite` is true, the store
     followed by the first *k* of them, for every *k* short of all, must
     give the same `expect.items` and `expect.links` when tidied (a power
     cut after write *k*, then the next open); the generator checks that.
+    Another writer checks the same with its own writes, in its own order.
 
 | Tidy case | Shows |
 | --- | --- |
 | `store` | The splits: a note and task with a subtask, a category, a project, a file and Joplin source fields; a task and contact; a trashed one; a private one; a note, task and project, whose note ends in no notebook; a repeating note, task and event with a changed occurrence. The tag 6 clear on tasks, a task and event and a project. Items left alone: a task already in no notebook, a note, an event, a file, an item with only an unknown role and one with no roles |
 | `remix` | A split item that older firmware gave the task role again with a new due date, and whose task it saved with the default notebook: the existing task gets the due date, no second task |
 | `marker` | The first worked-out task ID holds a deletion marker and the next a note: both are taken, and the task is written at the third |
+| `reuse` | The first worked-out task ID holds a task with its own repeat and due date, and the note and task has a repeat but no due date or event: the task is reused, takes X's task fields (no due date) and keeps its own repeat |
 
 - **A large store, not committed.** `python3 -I
   test/pim_fixtures/sync/make_sync_fixtures.py --card DIR` writes only

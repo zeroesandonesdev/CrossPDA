@@ -1164,6 +1164,8 @@ STR_PIM_RESTORE_CONFIRM_BACKUP: "Replace the organiser with this backup? The cur
 STR_PIM_RESTORE_CONFIRM_LATEST: "Bring back items deleted since this backup? The current data is saved as a backup first."
 STR_PIM_RESTORING: "Restoring..."
 STR_PIM_RESTORE_DONE: "Restored. Paired computers get the change at the next sync."
+STR_PIM_TIDY_TITLE: "Updating tasks..."
+STR_PIM_TIDY_ONCE: "This happens once, after an update."
 STR_PIM_RESTORE_REFUSED: "Not restored: the backup is damaged, or the safety backup failed."
 STR_PIM_RESTORE_UNFINISHED: "The restore stopped part way. Restore again to finish."
 STR_PIM_RESTORE_UNCOMPACTED: "Restored. The device could not tidy the store and tries again at the next start."

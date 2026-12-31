@@ -128,13 +128,13 @@ TEST(Notebooks, MovingAnItemKeepsItsLinks) {
   RecordId task = makeItem(s.store, "Fix fence", pim::kRoleTask);
   RecordId note = makeItem(s.store, "Fencing ideas", pim::kRoleNote);
   ASSERT_TRUE(s.store.attach(task, note));
-  Item edit = fetch(s.store, task);
+  Item edit = fetch(s.store, note);
   edit.notebook = home;
   ASSERT_TRUE(s.store.saveItem(edit));
-  EXPECT_EQ(s.store.itemsInNotebook(home), ids({task}));
-  EXPECT_TRUE(s.store.itemsInNotebook(s.store.defaultNotebook(), pim::kRoleTask).empty());
-  ASSERT_EQ(s.store.linksOf(task).size(), 1u);
-  EXPECT_EQ(s.store.linksOf(task)[0].other, note);
+  EXPECT_EQ(s.store.itemsInNotebook(home), ids({note}));
+  EXPECT_TRUE(s.store.itemsInNotebook(s.store.defaultNotebook(), pim::kRoleNote).empty());
+  ASSERT_EQ(s.store.linksOf(note).size(), 1u);
+  EXPECT_EQ(s.store.linksOf(note)[0].other, task);
 }
 
 TEST(Notebooks, ParentIncludesChildrenAndFiltersByRole) {
@@ -144,12 +144,14 @@ TEST(Notebooks, ParentIncludesChildrenAndFiltersByRole) {
   RecordId computers = makeNotebook(s.store, "Computers", tech);
   RecordId server = makeNotebook(s.store, "Server", computers);
   RecordId note = makeItem(s.store, "Note", pim::kRoleNote, tech);
-  RecordId task = makeItem(s.store, "Task", pim::kRoleTask, server);
+  RecordId contact = makeItem(s.store, "Contact", pim::kRoleContact, server);
+  makeItem(s.store, "Task", pim::kRoleTask, server);  // in no notebook (tasks-without-notebooks D1)
   pim::PVector<RecordId> all = s.store.itemsInNotebook(tech);
   EXPECT_EQ(all.size(), 2u);
   EXPECT_TRUE(contains(all, note));
-  EXPECT_TRUE(contains(all, task));
-  EXPECT_EQ(s.store.itemsInNotebook(tech, pim::kRoleTask), ids({task}));
+  EXPECT_TRUE(contains(all, contact));
+  EXPECT_EQ(s.store.itemsInNotebook(tech, pim::kRoleContact), ids({contact}));
+  EXPECT_TRUE(s.store.itemsInNotebook(tech, pim::kRoleTask).empty());
   EXPECT_EQ(s.store.itemsInNotebook(tech, 0xFF, true), ids({note}));
 }
 
@@ -158,8 +160,43 @@ TEST(Notebooks, QuickCaptureGoesToTheDefault) {
   Device::Session s(d);
   RecordId inbox = makeNotebook(s.store, "01 INBOX");
   ASSERT_TRUE(s.store.setDefaultNotebook(inbox));
-  RecordId item = makeItem(s.store, "Call Bob", pim::kRoleTask);
+  RecordId item = makeItem(s.store, "Call Bob", pim::kRoleNote);
   EXPECT_EQ(s.store.summary(item)->notebook, inbox);
+  // A new task is in no notebook (tasks-without-notebooks D1).
+  RecordId task = makeItem(s.store, "Pay tax", pim::kRoleTask, inbox);
+  EXPECT_TRUE(pim::isZeroId(s.store.summary(task)->notebook));
+  EXPECT_TRUE(pim::isZeroId(s.store.notebookOf(*s.store.summary(task))));
+}
+
+// tasks-without-notebooks D1, every role mix against the shared rules.
+TEST(Notebooks, WhichItemsAreInANotebook) {
+  for (unsigned roles = 0; roles < 64; ++roles) {
+    const uint8_t r = static_cast<uint8_t>(roles);
+    const bool task = (r & pim::kRoleTask) != 0;
+    const bool expected = (r & pim::kNoNotebookRoles) == 0 &&
+                          ((r & (pim::kRoleNote | pim::kRoleContact)) != 0 || (!task && (r & pim::kRoleEvent) != 0));
+    EXPECT_EQ(pim::inNotebook(r), expected) << roles;
+    Item item = withRoles("x", r);
+    EXPECT_EQ(pim::validateItem(item) == pim::ItemError::TaskMixed,
+              task && (r & (pim::kRoleNote | pim::kRoleContact)) != 0)
+        << roles;
+  }
+  EXPECT_FALSE(pim::inNotebook(64));
+  EXPECT_TRUE(pim::inNotebook(64 | pim::kRoleNote));
+}
+
+// A notebook holding only tasks saved by older firmware can be deleted.
+TEST(Notebooks, OldTasksBlockNoNotebook) {
+  Device d;
+  Device::Session s(d);
+  RecordId old = makeNotebook(s.store, "Old jobs");
+  Item task = withRoles("Paint shed", pim::kRoleTask);
+  task.notebook = old;
+  writeAsReceived(s.store, d.random, d.clock.now, task);
+  EXPECT_EQ(s.store.summary(task.id)->notebook, old);  // held as received
+  EXPECT_TRUE(s.store.itemsInNotebook(old, 0xFF, true, PimStore::Hidden::Include).empty());
+  EXPECT_TRUE(s.store.deleteNotebook(old));
+  EXPECT_NE(s.store.summary(task.id), nullptr);
 }
 
 TEST(Notebooks, OnlyEmptyNonDefaultNotebooksCanBeDeleted) {

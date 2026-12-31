@@ -22,6 +22,7 @@
 #include "PimDeviceTime.h"
 #include "activities/RenderLock.h"
 #include "util/Dictionary.h"
+#include "util/TaskWatchdog.h"
 
 namespace {
 // Lock and PIN wait state (design D16). RTC_NOINIT_ATTR, not RTC_DATA_ATTR:
@@ -149,6 +150,7 @@ void PimService::begin(const bool backupLater) {
   if (!pimStore.ensureDefaultNotebook(pim::PString(tr(STR_PIM_INBOX)))) {
     LOG_ERR("PIM", "No default notebook");
   }
+  tidyDue = true;
   if (backupLater) {
     backupPending = true;
   } else {
@@ -178,6 +180,59 @@ void PimService::reloadAfterStoreChange(const bool keepLearnedWords) {
   if (pimStore.writable() && !pimStore.ensureDefaultNotebook(pim::PString(tr(STR_PIM_INBOX)))) {
     LOG_ERR("PIM", "No default notebook");
   }
+  tidyDue = true;  // a sync or restore can bring back mixed items
+}
+
+bool PimService::tidyIfDue(void (*showWait)()) {
+  if (!tidyDue || !opened || syncHold.load()) return false;
+  tidyDue = false;
+  if (!pimStore.writable()) return false;
+  const unsigned long start = millis();
+  // In PSRAM: 17 bytes a step, allocated once at its size and freed on
+  // return; empty once the store is tidy.
+  const pim::PVector<pim::PimStore::TidyStep> work = pimStore.tidyWork();
+  if (work.empty()) return false;
+  if (tidyRuns >= kTidyTries) {
+    LOG_ERR("PIM", "Tasks tidy: %u steps left for the next open", static_cast<unsigned>(work.size()));
+    return false;
+  }
+  ++tidyRuns;
+  if (work.size() > kTidyWaitSteps && showWait != nullptr) showWait();
+  // A split rewrites items: a backup first, whatever the 7-day rule says,
+  // once a boot. An update backup (the tidy follows an update), so it never
+  // shares a name with this boot's regular one.
+  if (work.front().kind == pim::PimStore::TidyStep::Split && !tidyBackedUp) {
+    uint32_t date = 0;
+    uint32_t seconds = 0;
+    if (!localNow(date, seconds) || !pimStore.backupNow(date, seconds, pim::PimStore::BackupKind::BeforeUpdate)) {
+      LOG_ERR("PIM", "Tasks tidy waits for the next open: no backup (clock not set, or the write failed)");
+      return work.size() > kTidyWaitSteps;  // the wait screen is replaced
+    }
+    tidyBackedUp = true;
+    LOG_INF("PIM", "Backup before the tasks tidy took %lu ms", millis() - start);
+  }
+  uint32_t failed = 0;
+  unsigned long yieldedAt = millis();
+  for (const pim::PimStore::TidyStep& step : work) {
+    // Recursive: the loop pass holds it already. Taken per step so the
+    // gate's rule (no store write without it) holds here too.
+    gate.lock().take(UINT32_MAX);
+    if (!pimStore.tidyStep(step)) ++failed;
+    gate.lock().give();
+    resetTaskWatchdogIfSubscribed();
+    if (millis() - yieldedAt > 500) {
+      delay(1);  // a long run still lets the idle task run
+      yieldedAt = millis();
+    }
+  }
+  LOG_INF("PIM", "Tasks tidy: %u steps in %lu ms, %u failed", static_cast<unsigned>(work.size()), millis() - start,
+          static_cast<unsigned>(failed));
+  if (failed != 0) {
+    LOG_ERR("PIM", "Tasks tidy: %u items not tidied, tried again", static_cast<unsigned>(failed));
+    tidyDue = true;
+  }
+  ++rowsVersion;
+  return true;
 }
 
 void PimService::runPendingBackup() {

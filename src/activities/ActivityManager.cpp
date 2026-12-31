@@ -579,6 +579,16 @@ void ActivityManager::requestUpdate(bool immediate) {
     requestedUpdate = true;
   }
 }
+#if CROSSPDA_PIM
+void ActivityManager::requestFullRedraw(const bool immediate) {
+  if (currentActivity) {
+    currentActivity->requestUpdate(immediate);
+  } else {
+    requestUpdate(immediate);
+  }
+}
+#endif
+
 void ActivityManager::requestUpdateAndWait() {
   if (!renderTaskHandle) {
     return;

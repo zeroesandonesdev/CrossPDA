@@ -8,6 +8,7 @@
 
 #include "MemoryFileSystem.h"
 #include "PimStore.h"
+#include "PimSync.h"
 
 using pim::Item;
 using pim::PimStore;
@@ -67,6 +68,24 @@ inline Item fetch(PimStore& store, const RecordId& id) {
   Item out;
   EXPECT_TRUE(store.getItem(id, out));
   return out;
+}
+
+// Writes `item` as a received record, unchecked and unnormalised, as older
+// firmware or a sync could leave it: a note and task, or a task with a
+// notebook (tasks-without-notebooks). A zero ID gets a new one.
+inline void writeAsReceived(PimStore& store, pim::RandomSource& random, int64_t nowMs, Item& item) {
+  if (pim::isZeroId(item.id)) item.id = pim::newRecordId(random);
+  if (item.created == 0) item.created = item.changed = nowMs;
+  pim::Entry entry;
+  ASSERT_TRUE(pim::encodeItem(item, entry));
+  entry.origin = store.copyId();
+  entry.version = std::max(static_cast<uint64_t>(nowMs) << 16, store.ownVersion() + 1);
+  pim::stampEntry(entry, nullptr, nullptr);
+  std::vector<uint8_t> bytes;
+  ASSERT_TRUE(pim::encodeEntry(entry, bytes));
+  pim::KnowledgeVector vector;
+  ASSERT_EQ(store.applyBatch(bytes.data(), bytes.size(), nowMs, pim::PVector<uint8_t>{1, 13}, vector),
+            PimStore::ApplyStatus::Ok);
 }
 
 }  // namespace store_test

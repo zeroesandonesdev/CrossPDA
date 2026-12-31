@@ -1172,7 +1172,7 @@ void serviceBackground() {
   in.usb = usbPlugged;
   in.paused = activityManager.isReaderActivity() || activityManager.requiresExclusiveStorageLoop() ||
               radioTakers.load() > 0 || syncScreenOpen.load() || !PIM_SERVICE.isOpen() ||
-              !PIM_SERVICE.store().writable();
+              !PIM_SERVICE.store().writable() || PIM_SERVICE.tidyPending();
   bool soft = pim_weather::busy() || PimService::locked();
 #if CROSSPDA_NEWS
   soft = soft || news_fetch::busy();

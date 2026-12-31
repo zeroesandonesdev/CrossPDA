@@ -19,7 +19,7 @@ uint8_t rolesOf(const ImportFormat format) {
     case ImportFormat::ICalendar:
       return kRoleEvent | kRoleTask;
     case ImportFormat::Joplin:
-      return kRoleNote;
+      return kRoleNote | kRoleTask;  // to-dos are plain tasks (tasks-without-notebooks D7)
   }
   return 0;
 }
@@ -133,14 +133,15 @@ Sink::Sink(PimStore& store, const uint8_t roleMask, ImportCounts& counts) : stor
     Item item;
     if (!store.getItem(id, item)) continue;
     if (item.sourceKind != static_cast<uint8_t>(SourceKind::Import) || item.sourceReference.empty()) continue;
-    refs.emplace(std::move(item.sourceReference), id);
+    (item.has(kRoleTask) ? taskRefs : refs).emplace(std::move(item.sourceReference), id);
   }
 }
 
 RecordId Sink::save(Item& parsed, const PVector<PString>& tags) {
   const uint64_t hash = fileHash(parsed, tags);
-  const auto found = refs.find(parsed.sourceReference);
-  const ItemSummary* s = found == refs.end() ? nullptr : store.summary(found->second);
+  PStringMap<RecordId>& known = parsed.has(kRoleTask) ? taskRefs : refs;
+  const auto found = known.find(parsed.sourceReference);
+  const ItemSummary* s = found == known.end() ? nullptr : store.summary(found->second);
   Item existing;
   RecordId id{};
   if (s != nullptr && !s->is(ItemSummary::kTrashed) && store.getItem(found->second, existing)) {
@@ -174,7 +175,7 @@ RecordId Sink::save(Item& parsed, const PVector<PString>& tags) {
     }
     ++counts.added;
     id = parsed.id;
-    refs[parsed.sourceReference] = id;
+    known[parsed.sourceReference] = id;
   }
   for (const PString& tag : tags) store.tagItem(id, tag);
   return id;

@@ -67,8 +67,8 @@ class PimService {
   // The loop task's hold on the store for one loop pass: taken at the start,
   // released before the pass's delay and at every return. Skipped while a
   // foreground sync holds the store (syncHeld): the loop leaves the store
-  // alone then. A pass that wrote items counts as a device edit for
-  // background sync.
+  // alone then. A pass that wrote items (the tasks tidy too) counts as a
+  // device edit for background sync.
   class LoopPass {
    public:
     LoopPass();
@@ -91,6 +91,20 @@ class PimService {
   // the store (the next pass after it does it).
   void checkStoreChanges();
   uint32_t storeRows() const { return rowsVersion; }
+  // The one-time tasks tidy (tasks-without-notebooks D4), due after the
+  // store opens and after every reloadAfterStoreChange() (a sync wrote
+  // records, or a restore). loop() runs it after checkStoreChanges() and
+  // after begin(), so never on the way to sleep; nothing while a foreground
+  // sync holds the store. A tidy with splits writes a backup first; if that
+  // fails it waits for the next open. Steps that fail stay due, up to
+  // kTidyTries runs a boot. `showWait` draws the wait screen when there are
+  // more than kTidyWaitSteps steps. True if it wrote anything (screens
+  // redraw in full). Loop task.
+  static constexpr size_t kTidyWaitSteps = 50;
+  static constexpr uint8_t kTidyTries = 3;
+  bool tidyIfDue(void (*showWait)());
+  // Background sync waits while it is due, so no session reads a mixed item.
+  bool tidyPending() const { return tidyDue; }
   // Check isOpen() first, and writable() before offering edits.
   pim::PimStore& store() { return pimStore; }
   // Defaults until the store has opened (design D13). Change settings only
@@ -309,6 +323,9 @@ class PimService {
   pim::ui::PimSettings currentSettings;
   bool opened = false;
   bool backupPending = false;
+  bool tidyDue = false;
+  uint8_t tidyRuns = 0;  // this boot's runs that had work
+  bool tidyBackedUp = false;
   std::atomic<uint8_t> marks{0};
   std::atomic<bool> syncHold{false};
   pim::ui::RefreshPolicy policy;

@@ -44,7 +44,7 @@ TEST(PimLinks, TasksComeBeforeNotes) {
   store_test::Device device;
   store_test::Device::Session s(device);
   Item note = store_test::withRoles("A note", kRoleNote);
-  Item task = store_test::withRoles("Z task", kRoleTask | kRoleNote);
+  Item task = store_test::withRoles("Z task", kRoleTask);
   Item centre = store_test::withRoles("Centre", kRoleNote);
   ASSERT_TRUE(s.store.createItem(note));
   ASSERT_TRUE(s.store.createItem(task));
@@ -131,7 +131,8 @@ TEST(PimLinks, LinkableItemsOfAnyRole) {
   device.clock.now += store_test::kDay;
   Item doneNote = store_test::withRoles("Done note", kRoleTask | kRoleNote);
   doneNote.done = true;
-  ASSERT_TRUE(s.store.createItem(doneNote));
+  // As older firmware left it (tasks-without-notebooks D2).
+  store_test::writeAsReceived(s.store, device.random, device.clock.now, doneNote);
   device.clock.now += store_test::kDay;
   ASSERT_TRUE(s.store.createItem(open));
   const PVector<RecordId> any = linkableItems(s.store, bob.id, 0, 10);

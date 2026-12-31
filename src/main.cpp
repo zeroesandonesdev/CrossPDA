@@ -744,6 +744,26 @@ void enterDeepSleep(bool fromTimeout = false) {
 }
 
 #if CROSSPDA_PIM
+// The tasks tidy's wait screen (tasks-without-notebooks 3.3): plain text, no
+// PIM data, so it may show over the lock screen. A pending frame lands
+// first, so it can't paint over this one; the full redraw after replaces it.
+static void showTasksTidyScreen() {
+  activityManager.requestUpdateAndWait();
+  RenderLock lock;
+  renderer.clearScreen();
+  const int line = renderer.getLineHeight(UI_12_FONT_ID);
+  const int y = renderer.getScreenHeight() / 2 - line;
+  renderer.drawCenteredText(UI_12_FONT_ID, y, tr(STR_PIM_TIDY_TITLE), true, EpdFontFamily::BOLD);
+  renderer.drawCenteredText(UI_10_FONT_ID, y + line * 3 / 2, tr(STR_PIM_TIDY_ONCE));
+  renderer.displayBuffer();
+}
+
+// Before screens read the store again: after checkStoreChanges(), and after
+// begin() on the first pass.
+static void tidyTasksIfDue() {
+  if (PIM_SERVICE.isOpen() && PIM_SERVICE.tidyIfDue(showTasksTidyScreen)) activityManager.requestFullRedraw(true);
+}
+
 // Opens the store before the first screen, its backup check left for after
 // it; true if the lock screen must come first.
 static bool openStoreForLock() {
@@ -1247,6 +1267,7 @@ void loop() {
 #if CROSSPDA_PIM
   // What a sync worker wrote since the last pass, before any screen reads it.
   if (PIM_SERVICE.isOpen()) PIM_SERVICE.checkStoreChanges();
+  tidyTasksIfDue();
 #endif
 
   // After the exclusive-storage return: it saves settings to the SD card.
@@ -1536,6 +1557,7 @@ void loop() {
     } else {
       PIM_SERVICE.runPendingBackup();  // after an early open
     }
+    tidyTasksIfDue();
     lastActivityTime += millis() - pimStart;  // not idle time
   }
 #endif

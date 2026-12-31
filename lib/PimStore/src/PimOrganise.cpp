@@ -55,7 +55,7 @@ const Notebook* PimStore::notebook(const RecordId& id) const {
 RecordId PimStore::notebookOf(const ItemSummary& item) const { return notebookOf(item, defaultNotebook()); }
 
 RecordId PimStore::notebookOf(const ItemSummary& item, const RecordId& fallback) const {
-  if ((item.roles & kNoNotebookRoles) != 0) return RecordId{};
+  if (!inNotebook(item.roles)) return RecordId{};
   return notebooks.count(item.notebook) != 0 ? item.notebook : fallback;
 }
 
@@ -178,7 +178,7 @@ PVector<RecordId> PimStore::itemsInNotebook(const RecordId& id, uint8_t roleMask
   PVector<RecordId> out;
   forEachItem(
       [&](const ItemSummary& s) {
-        if ((s.roles & roleMask) == 0 || (s.roles & kNoNotebookRoles) != 0) return;
+        if ((s.roles & roleMask) == 0 || !inNotebook(s.roles)) return;
         if (std::find(wanted.begin(), wanted.end(), notebookOf(s, fallback)) != wanted.end()) out.push_back(s.id);
       },
       hidden);

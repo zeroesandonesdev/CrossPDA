@@ -1611,12 +1611,11 @@ class TidyStore:
 
     def tidy(self):
         """Design D4. The work list first, then each item read again."""
-        work = []
-        for r in self.live(ITEM):
-            if task_mixed(r.roles()):
-                work.append((r.id, "split"))
-            elif needs_clear(r):
-                work.append((r.id, "clear"))
+        # Splits first: a split's task gets tag 6 zero in its own write, so
+        # the count of writes doesn't depend on the order of the items.
+        items = self.live(ITEM)
+        work = [(r.id, "split") for r in items if task_mixed(r.roles())]
+        work += [(r.id, "clear") for r in items if not task_mixed(r.roles()) and needs_clear(r)]
         for id_, kind in work:
             r = self.current(id_)
             if r is None or r.marker or r.type != ITEM:
@@ -1654,15 +1653,18 @@ class TidyStore:
             # there gets X's task fields in place of its own, and X's event
             # fields and repeat if X has the event role.
             y_roles = prev.roles() | ROLE_TASK | (ROLE_EVENT if has_event else 0)
+            # Without X's event, X's repeat goes over only if the task has a
+            # start for it (its event, or X's due date); else it keeps its own.
+            take_repeat = has_event or (repeat_f and (y_roles & ROLE_EVENT or 512 in xf))
             drop = set(TASK_TAGS) | {5, 6}
             if has_event:
-                drop |= set(EVENT_TAGS) | set(REPEAT_TAGS)
-            elif repeat_f:
+                drop |= set(EVENT_TAGS)
+            if take_repeat:
                 drop |= set(REPEAT_TAGS)
             f = [(t, b) for t, b in prev.fields if t not in drop] + [(5, u8(y_roles)), (6, NONE_ID)] + task_f
             if has_event:
-                f += event_f + repeat_f
-            elif repeat_f and (y_roles & ROLE_EVENT or 512 in xf):
+                f += event_f
+            if take_repeat:
                 f += repeat_f
             self.write_item(yid, sorted(f, key=lambda p: p[0]))
 
@@ -1726,12 +1728,13 @@ def tasks_view(store, before):
 
 
 def notebooks_view(store):
-    """Design D1 read: the items in each notebook, that notebook only."""
+    """Design D1 read: the items in each notebook, that notebook only;
+    trashed items don't count."""
     out = {}
     for nb in store.live(NOTEBOOK):
         out[nb.id.hex()] = []
     for r in store.live(ITEM):
-        if in_notebook(r.roles()) and r.values(6) and r.values(6)[-1].hex() in out:
+        if in_notebook(r.roles()) and not r.values(8) and r.values(6) and r.values(6)[-1].hex() in out:
             out[r.values(6)[-1].hex()].append(r.id.hex())
     return {k: sorted(v) for k, v in sorted(out.items())}
 
@@ -1856,6 +1859,22 @@ def remix_case():
         old.log, cuts=True)
 
 
+def reuse_case():
+    inbox, home, recs = tasks_base()
+    plan = rid("garden plan")
+    task = titem("garden task", DEV, v(9), "Garden plan", ROLE_TASK, NONE_ID,
+                 [(9, text("FREQ=MONTHLY")), (10, date(20270201)), (512, date(20270104))])
+    task.id = flip(plan, 0x01)
+    recs += [titem("garden plan", DEV, v(10), "Garden plan", ROLE_NOTE | ROLE_TASK, home,
+                   [(9, text("FREQ=WEEKLY"))], body="Beds by the fence."), task]
+    return tidy_case(
+        "A note and task with a repeat rule but no due date or event, whose first worked-out task ID (XOR 0x01) "
+        "holds a task with its own repeat and due date. The task is reused: X's task fields replace its own, so "
+        "it loses its due date, and it keeps its own repeat (tags 9 and 10), as X's repeat has no start on it. "
+        "The note ends a plain note.",
+        recs, cuts=True)
+
+
 def marker_case():
     inbox, home, recs = tasks_base()
     shed = rid("paint shed")
@@ -1920,6 +1939,7 @@ def write_tasks():
     dump(TASKS / "tidy" / "store.json", tidy_store_case())
     dump(TASKS / "tidy" / "remix.json", remix_case())
     dump(TASKS / "tidy" / "marker.json", marker_case())
+    dump(TASKS / "tidy" / "reuse.json", reuse_case())
 
 
 def write_card(folder):

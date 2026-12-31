@@ -377,7 +377,7 @@ class ICalendarParser final : public Parser {
     }
     if (!item.url.empty()) appendBodyLine(out.body, "URL", item.url);
     if (!item.rrule.empty()) repeat(out);
-    out.notebook = options.notebook;
+    if (kind == Kind::Event) out.notebook = options.notebook;  // tasks are in no notebook
     out.sourceKind = static_cast<uint8_t>(SourceKind::Import);
     out.sourceFrom = fileName.c_str();
     if (item.uid.empty()) {

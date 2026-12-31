@@ -159,15 +159,24 @@ SampleClearCounts clearSampleData(PimStore& store, const SampleProgress& progres
     for (const RecordId& child : store.childNotebooks(tree[at])) tree.push_back(child);
   }
 
+  // Tasks are in no notebook (tasks-without-notebooks D1): found by their
+  // source, after the notebooks' items.
+  PVector<RecordId> loose;
+  store.forEachItem(
+      [&](const ItemSummary& s) {
+        if (!inNotebook(s.roles)) loose.push_back(s.id);
+      },
+      PimStore::Hidden::Include);
   uint32_t done = 0;
-  for (const RecordId& notebook : tree) {
-    const PVector<RecordId> items = store.itemsInNotebook(notebook, 0xFF, /*onlyThis=*/true, PimStore::Hidden::Include);
+  for (size_t at = 0; at <= tree.size(); ++at) {
+    const PVector<RecordId> items =
+        at < tree.size() ? store.itemsInNotebook(tree[at], 0xFF, /*onlyThis=*/true, PimStore::Hidden::Include) : loose;
     for (const RecordId& id : items) {
       Item item;
       const bool sample = store.getItem(id, item) && item.sourceKind == static_cast<uint8_t>(SourceKind::Other) &&
                           item.sourceReference == kSampleReference;
       if (!sample) {
-        ++counts.kept;
+        if (at < tree.size()) ++counts.kept;  // the user's own tasks aren't counted
       } else if (store.deleteItem(id)) {
         ++counts.items;
       } else {

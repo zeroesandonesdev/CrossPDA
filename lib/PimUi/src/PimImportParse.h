@@ -43,7 +43,11 @@ class Sink {
   ImportCounts& counts;
 
  private:
-  PStringMap<RecordId> refs;  // PSRAM: one entry per item imported before (D17)
+  // PSRAM: one entry per item imported before (D17). A split note and its
+  // task carry the same source (tasks-without-notebooks D4), so tasks are
+  // matched only with tasks and other items only with other items.
+  PStringMap<RecordId> refs;
+  PStringMap<RecordId> taskRefs;
 };
 
 // One format's reader, fed whole lines. `truncated`: the line was longer

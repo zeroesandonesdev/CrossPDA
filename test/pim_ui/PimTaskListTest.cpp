@@ -103,7 +103,7 @@ TEST(PimTaskList, RepeatingTaskShowsLatestMissedAndNext) {
   EXPECT_EQ(rows[0].due, 20270126u);
 }
 
-TEST(PimTaskList, NotebookFilterAndOrphanedSubtasks) {
+TEST(PimTaskList, TasksInNoNotebookAndOrphanedSubtasks) {
   store_test::Device device;
   store_test::Device::Session s(device);
   RecordId home;
@@ -118,13 +118,16 @@ TEST(PimTaskList, NotebookFilterAndOrphanedSubtasks) {
   ASSERT_TRUE(s.store.createItem(child));
   ASSERT_TRUE(s.store.addSubtask(parent.id, child.id, RecordId{}));
 
-  PVector<TaskRow> rows = taskRows(s.store, home, TaskShow::All, TaskSort::Priority, 20270101);
-  ASSERT_EQ(rows.size(), 2u);  // a subtask shows under its parent, whatever its notebook
-  EXPECT_EQ(rows[1].depth, 1);
-  rows = taskRows(s.store, work, TaskShow::All, TaskSort::Priority, 20270101);
-  ASSERT_EQ(rows.size(), 1u);  // its parent is not listed here: top level
-  EXPECT_EQ(rows[0].id, child.id);
-  EXPECT_EQ(rows[0].depth, 0);
+  // Tasks are in no notebook (tasks-without-notebooks D1): the notebooks
+  // given are ignored, and each notebook's list has them.
+  EXPECT_TRUE(isZeroId(s.store.summary(parent.id)->notebook));
+  for (const RecordId& root : {RecordId{}, home, work}) {
+    const PVector<TaskRow> rows = taskRows(s.store, root, TaskShow::All, TaskSort::Priority, 20270101);
+    ASSERT_EQ(rows.size(), 2u);
+    EXPECT_EQ(rows[0].id, parent.id);
+    EXPECT_EQ(rows[1].depth, 1);  // a subtask shows under its parent
+  }
+  PVector<TaskRow> rows;
 
   Item stored;
   ASSERT_TRUE(s.store.getItem(parent.id, stored));
@@ -133,6 +136,32 @@ TEST(PimTaskList, NotebookFilterAndOrphanedSubtasks) {
   rows = taskRows(s.store, RecordId{}, TaskShow::Open, TaskSort::Priority, 20270101);
   ASSERT_EQ(rows.size(), 1u);  // an open subtask of a done parent stays in sight
   EXPECT_EQ(rows[0].id, child.id);
+}
+
+// tasks-without-notebooks D6: the Tasks list (zero root) lists a task and
+// event, its subtask, and a task older firmware left in a notebook.
+TEST(PimTaskList, ListsTasksInNoNotebook) {
+  store_test::Device device;
+  store_test::Device::Session s(device);
+  RecordId old;
+  ASSERT_TRUE(s.store.createNotebook("Old", RecordId{}, old));
+  Item timed = store_test::withRoles("Fix fence", kRoleTask | kRoleEvent);
+  timed.startDate = 20270102;
+  timed.startTime = 600;
+  ASSERT_TRUE(s.store.createItem(timed));
+  Item sub = store_test::withRoles("Buy posts", kRoleTask);
+  ASSERT_TRUE(s.store.createItem(sub));
+  ASSERT_TRUE(s.store.addSubtask(timed.id, sub.id, RecordId{}));
+  Item stale = store_test::withRoles("Paint shed", kRoleTask);
+  stale.notebook = old;
+  store_test::writeAsReceived(s.store, device.random, device.clock.now, stale);
+  ASSERT_TRUE(s.store.deleteNotebook(old));  // its tag 6 now names no notebook
+  const PVector<TaskRow> rows = taskRows(s.store, RecordId{}, TaskShow::All, TaskSort::Priority, 20270101);
+  ASSERT_EQ(rows.size(), 3u);
+  EXPECT_EQ(rows[0].id, timed.id);
+  EXPECT_EQ(rows[1].id, sub.id);
+  EXPECT_EQ(rows[1].depth, 1);
+  EXPECT_EQ(rows[2].id, stale.id);
 }
 
 // Spec pim-item-screens "Last subtask done".

@@ -111,6 +111,10 @@ class ActivityManager {
 #if CROSSPDA_PIM
   // An organiser screen is in front.
   bool isOrganiserShown() const;
+  // The current screen redraws in full, through its own requestUpdate(),
+  // after something else was drawn on the panel (the tasks tidy's wait
+  // screen), so no partial push leaves part of it showing. Loop task.
+  void requestFullRedraw(bool immediate);
 #if CROSSPDA_PIM
   // An activity change is queued for the next loop (loop task).
   bool hasPendingChange() const { return pendingAction != PendingAction::None; }

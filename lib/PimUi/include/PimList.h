@@ -70,7 +70,8 @@ struct TaskRow {
 };
 
 // The tasks in `root` and every notebook below it (all zeros = every
-// notebook), top-level tasks sorted by `sort`, each followed by its
+// task), with tasks in no notebook in every list (tasks-without-notebooks
+// D1), top-level tasks sorted by `sort`, each followed by its
 // subtasks in their order, two levels deep. A subtask whose parent is not
 // listed (another notebook, or done with Open) is listed at the top level,
 // and so are tasks in a loop of parents (synced copies can make one).

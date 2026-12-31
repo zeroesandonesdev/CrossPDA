@@ -361,7 +361,7 @@ the tidy below at the next open, or at the end of the sync session.
 it at the next open, and after every sync session (and, on the device, after
 a restore). It reads every item, hidden private and trashed ones included.
 When nothing needs doing it writes nothing, so running it again is safe. It
-does two things.
+does two things, every split before the first clear.
 
 1. **Split note-and-task and task-and-contact items.** An item X with the
    task role and the note or contact role becomes a note (or contact) X and

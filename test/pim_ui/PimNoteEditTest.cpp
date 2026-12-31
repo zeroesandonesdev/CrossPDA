@@ -190,7 +190,8 @@ TEST(PimNoteEdit, ATrashedPrivateNoteKeepsItsMarkAndNotebookOnlyInTheCopy) {
   note.isPrivate = true;
   note.notebook = garden;
   note.dueDate = 20261230;
-  ASSERT_TRUE(s.store.createItem(note));
+  // A note and task as older firmware left it (tasks-without-notebooks D2).
+  store_test::writeAsReceived(s.store, device.random, device.clock.now, note);
   ASSERT_TRUE(s.store.trashItem(note.id));
   const std::string typed = "Seeds\nb";
   Item saved;

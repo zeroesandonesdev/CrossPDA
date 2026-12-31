@@ -199,7 +199,7 @@ void normaliseItem(Item& item) {
     item.repeatRule.clear();
     item.excludedDates.clear();
   }
-  if ((item.roles & kNoNotebookRoles) != 0) item.notebook = RecordId{};
+  if (dropsNotebook(item.roles)) item.notebook = RecordId{};
 }
 
 void setDone(Item& item, bool done, int64_t now) {
@@ -220,6 +220,7 @@ const RawField* rawField(const Item& item, uint16_t tag) {
 }
 
 ItemError validateItem(const Item& item) {
+  if (item.has(kRoleTask) && (item.roles & kNotebookRoles) != 0) return ItemError::TaskMixed;
   for (uint32_t d : item.excludedDates) {
     if (!isValidDate(d)) return ItemError::BadDate;
   }
