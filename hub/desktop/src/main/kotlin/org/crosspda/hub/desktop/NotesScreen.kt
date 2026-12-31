@@ -4,6 +4,8 @@ import org.crosspda.hub.desktop.ui.components.ActionLink
 import org.crosspda.hub.desktop.ui.components.MessageBar
 import org.crosspda.hub.desktop.ui.components.MessageKind
 import org.crosspda.hub.desktop.ui.components.NoticeBar
+import java.net.URI
+import java.nio.file.Paths
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -129,9 +131,22 @@ private class FileDrop(private val model: AppModel) : DragAndDropTarget {
     override fun onDrop(event: DragAndDropEvent): Boolean {
         val id = note ?: return false
         val files = event.dragData() as? DragData.FilesList ?: return false
-        val paths = files.readFiles().mapNotNull { uri -> runCatching { java.io.File(java.net.URI(uri)).path }.getOrNull() }
+        val paths = dropPaths(files.readFiles())
         if (paths.isEmpty()) return false
         model.attachFiles(id, paths)
         return true
     }
+}
+
+/**
+ * The paths of dropped files' URIs. Paths.get reads every form the system
+ * gives, a Windows share's (file://server/share/a.pdf) included; where it
+ * can't (a share's URI on Linux), the share keeps its server: //server/share/a.pdf.
+ * URIs that aren't files are left out. Folders stay in: attaching says they can't be attached.
+ */
+fun dropPaths(uris: List<String>): List<String> = uris.mapNotNull { text ->
+    val uri = runCatching { URI(text) }.getOrNull() ?: return@mapNotNull null
+    if (uri.scheme?.lowercase() != "file") return@mapNotNull null
+    runCatching { Paths.get(uri).toString() }.getOrNull()
+        ?: uri.path?.let { path -> uri.authority?.takeIf { it.isNotEmpty() }?.let { "//$it$path" } ?: path }
 }

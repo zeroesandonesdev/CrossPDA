@@ -194,7 +194,8 @@ private fun NoteFiles(model: AppModel, item: Item, editable: Boolean) {
     val chooser = LocalFileChooser.current
     val gap = Arrangement.spacedBy(skin.metrics.sDp)
     FlowRow(Modifier.fillMaxWidth().testTag("note-files"), horizontalArrangement = gap, verticalArrangement = gap, itemVerticalAlignment = Alignment.CenterVertically) {
-        for (line in model.noteFiles) FileChip(model, line, editable, chooser)
+        // Keyed by the file, so a file added meanwhile can't move an open menu or question onto another chip.
+        for (line in model.noteFiles) key(line.id) { FileChip(model, line, editable, chooser) }
     }
     model.fileCopy?.let { copy ->
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = gap) {
@@ -214,7 +215,7 @@ private fun FileChip(model: AppModel, line: AttachmentLine, editable: Boolean, c
     var renaming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf(line.title) }
-    val tag = "file-${line.name}"
+    val tag = "file-${line.id}"
     Box {
         val text = if (line.here) line.chipText else "${line.chipText} \u00B7 not on this computer"
         Chip(text, tag, ChipKind.Input, icon = IconId.File) {
@@ -225,7 +226,7 @@ private fun FileChip(model: AppModel, line: AttachmentLine, editable: Boolean, c
         }
         if (open) {
             val close = { open = false }
-            Flyout("$tag-menu", close) {
+            Flyout("$tag-menu", close, name = line.name) {
                 Column(Modifier.padding(skin.metrics.sDp).widthIn(max = FILE_PANEL_WIDTH.dp), verticalArrangement = Arrangement.spacedBy(skin.metrics.xsDp)) {
                     when {
                         renaming -> {
@@ -249,8 +250,10 @@ private fun FileChip(model: AppModel, line: AttachmentLine, editable: Boolean, c
                             }
                         }
                         line.here -> {
-                            MenuRow("Open", "file-open", true) { model.openAttachment(line.id); open = false }
-                            MenuRow("Save a copy\u2026", "file-save", chooser != null) {
+                            // Reads wait while a copy runs (the file thread does one thing at a time).
+                            val idle = model.fileCopy == null
+                            MenuRow("Open", "file-open", idle) { model.openAttachment(line.id); open = false }
+                            MenuRow("Save a copy\u2026", "file-save", chooser != null && idle) {
                                 open = false
                                 chooser?.saveCopy(line.name)?.let { model.saveAttachmentCopy(line.id, it.path) }
                             }

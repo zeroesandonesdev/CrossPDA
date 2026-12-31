@@ -36,7 +36,14 @@ interface BlobFiles {
     fun create(path: String): ByteSink?
     /** Moves [from] to [to], replacing [to]. */
     fun move(from: String, to: String): Boolean
+    /** Removes a file, read-only or not. */
     fun remove(path: String): Boolean
+    /** The folders in [dir] (names), or null if it can't be listed. */
+    fun listDirs(dir: String): List<String>? = emptyList()
+    /** Removes the empty folder [dir]. */
+    fun removeDir(dir: String): Boolean = false
+    /** Marks [path] read-only (an opened copy, so editing it elsewhere is refused). */
+    fun setReadOnly(path: String): Boolean = true
 }
 
 /** What the store holds for a file item's ID, for [AttachmentFiles.tidy]. */
@@ -216,30 +223,52 @@ class AttachmentFiles(private val fs: BlobFiles, storeDir: String, private val r
             }
         }
         for (name in fs.list(openDir).orEmpty()) if (fs.remove("$openDir/$name")) n++
+        // Each opened copy is in its own folder (copyToOpen); read-only copies go too.
+        for (sub in fs.listDirs(openDir).orEmpty()) {
+            val d = "$openDir/$sub"
+            for (name in fs.list(d).orEmpty()) if (fs.remove("$d/$name")) n++
+            fs.removeDir(d)
+        }
         return n
     }
 
+    /** Where [copyToOpen] puts file item [id] shown as [name]: `open/<id>/<name>` (made safe), so two files of one name never meet. */
+    fun openPath(id: RecordId, name: String): String = "$openDir/${id.bytes().toHex()}/${safeName(name)}"
+
+    /** What [copyToOpen] did. */
+    sealed class OpenCopy {
+        data class Ready(val path: String) : OpenCopy()
+        /** A copy is there but can't be replaced: another program has it open. */
+        data class Busy(val path: String) : OpenCopy()
+        data object Failed : OpenCopy()
+    }
+
     /**
-     * Copies the bytes of file item [id] to `open/` under its original name
-     * (made safe for a file name), for the system to open, so editing the
-     * copy can't change the stored bytes. Returns the copy's path, or null.
+     * Copies the bytes of file item [id] to [openPath] under [name] (its
+     * title with the original extension) for the system to open, marked
+     * read-only, so editing the copy can't change the stored bytes. A copy
+     * already there of the right size is used again, not rewritten.
      */
-    fun copyToOpen(id: RecordId, info: FileInfo): String? {
-        val source = openRead(id, info) ?: return null
+    fun copyToOpen(id: RecordId, info: FileInfo, name: String = info.name): OpenCopy {
+        val path = openPath(id, name)
+        if (fs.size(path) == info.size) return OpenCopy.Ready(path)
+        val source = openRead(id, info) ?: return OpenCopy.Failed
         try {
-            if (!fs.makeDirs(openDir)) return null
-            val path = "$openDir/${safeName(info.name)}"
-            val sink = fs.create(path) ?: return null
+            if (!fs.makeDirs(path.substringBeforeLast('/'))) return OpenCopy.Failed
+            if (fs.exists(path) && !fs.remove(path)) return OpenCopy.Busy(path)
+            val sink = fs.create(path) ?: return if (fs.exists(path)) OpenCopy.Busy(path) else OpenCopy.Failed
             val buffer = ByteArray(BLOCK)
             while (true) {
                 val n = source.read(buffer, 0, buffer.size)
                 if (n == ByteSource.END) break
                 if (n < 0 || !sink.write(buffer, 0, n)) {
                     sink.abandon()
-                    return null
+                    return OpenCopy.Failed
                 }
             }
-            return if (sink.finish()) path else null
+            if (!sink.finish()) return OpenCopy.Failed
+            fs.setReadOnly(path)
+            return OpenCopy.Ready(path)
         } finally {
             source.close()
         }
@@ -268,10 +297,28 @@ class AttachmentFiles(private val fs: BlobFiles, storeDir: String, private val r
             return RecordId(hexToBytes(m.groupValues[1])!!) to m.groupValues[2]
         }
 
-        /** [name] with path separators, characters Windows refuses and control characters replaced, and no trailing dots or spaces. */
+        /** The longest name a copy gets, in characters, so the whole path stays well inside Windows' 260. */
+        private const val NAME_MAX = 120
+
+        /** Names Windows keeps for devices, with any extension. */
+        private val RESERVED = Regex("""(?i)(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?""")
+
+        /**
+         * [name] with path separators, characters Windows refuses and control
+         * characters replaced, no trailing dots or spaces, a device name
+         * (CON, NUL.txt) given a leading "_", and a long name cut to
+         * [NAME_MAX] characters, keeping its extension.
+         */
         internal fun safeName(name: String): String {
-            val cleaned = name.map { c -> if (c < ' ' || c in "/\\:*?\"<>|") '_' else c }.joinToString("").trimEnd('.', ' ')
-            return cleaned.ifEmpty { "file" }
+            var cleaned = name.map { c -> if (c < ' ' || c in "/\\:*?\"<>|") '_' else c }.joinToString("").trimEnd('.', ' ')
+            if (cleaned.isEmpty()) return "file"
+            if (RESERVED.matches(cleaned)) cleaned = "_$cleaned"
+            if (cleaned.length > NAME_MAX) {
+                val dot = cleaned.lastIndexOf('.')
+                val ext = if (dot > 0 && cleaned.length - dot <= 9) cleaned.substring(dot) else ""
+                cleaned = cleaned.take(NAME_MAX - ext.length).trimEnd('.', ' ') + ext
+            }
+            return cleaned
         }
     }
 }
@@ -367,6 +414,19 @@ class MemoryBlobFiles : BlobFiles {
     }
 
     override fun remove(path: String) = files.remove(path) != null
+
+    override fun listDirs(dir: String): List<String>? {
+        val d = dir.trimEnd('/')
+        if (d !in dirs) return null
+        val prefix = "$d/"
+        return dirs.filter { it.startsWith(prefix) && '/' !in it.substring(prefix.length) }.map { it.substring(prefix.length) }.sorted()
+    }
+
+    override fun removeDir(dir: String): Boolean {
+        val d = dir.trimEnd('/')
+        if (files.keys.any { it.startsWith("$d/") }) return false
+        return dirs.remove(d)
+    }
 }
 
 /** A [ByteSource] over [data]. */

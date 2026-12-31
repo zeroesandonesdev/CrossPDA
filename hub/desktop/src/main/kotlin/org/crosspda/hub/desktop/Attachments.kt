@@ -55,10 +55,16 @@ fun sizeText(bytes: Long): String {
 /** The file name in a path ("C:\\a\\Quote.pdf" or "/a/Quote.pdf" give "Quote.pdf"). */
 fun fileNameOf(path: String): String = path.substringAfterLast('/').substringAfterLast('\\')
 
-/** [note]'s attachments in the store's order (by ID), with whether [files] has each one's bytes. */
+/**
+ * [note]'s attachments in the store's order (by ID), with whether [files]
+ * has each one's bytes. A file a sync brought back finds its bytes in
+ * `deleted/` and they move back (D8), so it isn't shown as missing.
+ */
 fun attachmentLines(store: PimStore, files: AttachmentFiles?, note: Item): List<AttachmentLine> =
     store.attachmentsOf(note.id).mapNotNull { id ->
         val item = store.item(id) ?: return@mapNotNull null
         val info = fileInfo(item) ?: return@mapNotNull null
-        AttachmentLine(id, item.title, shownFileName(item.title, info), info.size, files?.has(id, info) == true, info.addedOn)
+        var here = files?.has(id, info) == true
+        if (!here && files != null && files.bringBack(id, info)) here = files.has(id, info)
+        AttachmentLine(id, item.title, shownFileName(item.title, info), info.size, here, info.addedOn)
     }

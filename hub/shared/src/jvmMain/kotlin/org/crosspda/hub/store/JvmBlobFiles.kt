@@ -101,5 +101,12 @@ class JvmBlobFiles : BlobFiles {
         }
     }
 
-    override fun remove(path: String): Boolean = File(path).delete()
+    // An opened copy is read-only; on Windows a read-only file can't be deleted until that is cleared.
+    override fun remove(path: String): Boolean = File(path).let { f -> f.delete() || (f.isFile && f.setWritable(true) && f.delete()) }
+
+    override fun listDirs(dir: String): List<String>? = File(dir).listFiles()?.filter { it.isDirectory }?.map { it.name }
+
+    override fun removeDir(dir: String): Boolean = File(dir).delete()
+
+    override fun setReadOnly(path: String): Boolean = File(path).setReadOnly()
 }

@@ -37,7 +37,38 @@ data class TaskView(
     val category: CategoryFilter = CategoryFilter.All,
     /** Look up (redesign 16.12): only tasks whose title or note has this text, with the parents of those that do. */
     val query: String = "",
+    /** The Project filter (pim-projects 6.8, D17). */
+    val project: ProjectFilter = ProjectFilter.All,
 )
+
+/** The Tasks screen's Project filter, as the device's Show... Project row. */
+sealed class ProjectFilter {
+    data object All : ProjectFilter()
+    /** Tasks in no project ([inProjectTasks] false for every project's members). */
+    data object None : ProjectFilter()
+    /** The tasks of project [id]. */
+    data class One(val id: RecordId) : ProjectFilter()
+}
+
+/**
+ * The Tasks table for [view] with its Project filter, as TasksListScreen:
+ * a project lists its tasks from every notebook ([root] is not used); No
+ * project lists, in [root], the tasks in no project; a project gone (or
+ * hidden) reads as All.
+ */
+fun filteredTaskLines(store: PimStore, view: TaskView, today: Int, root: RecordId?): List<TaskLine> = when (val p = view.project) {
+    ProjectFilter.All -> taskLines(store, view, today, root)
+    ProjectFilter.None -> {
+        val members = HashSet<RecordId>()
+        for (project in store.itemsWithRole(Role.PROJECT)) members += store.membersOf(project)
+        taskLines(store, view, today, root, members, excludeMembers = true)
+    }
+    is ProjectFilter.One -> taskLines(store, view, today, null, store.membersOf(p.id).toHashSet())
+}
+
+/** [filter] still names a listed project (or isn't one): else the screen goes back to All projects. */
+fun projectFilterLive(store: PimStore, filter: ProjectFilter): Boolean =
+    filter !is ProjectFilter.One || store.item(filter.id)?.let { it.has(Role.PROJECT) && it.trashedAt == null && !store.hiddenPrivate(it) } == true
 
 /**
  * One table row. A repeating task gives a row for its latest missed date and

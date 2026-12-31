@@ -346,12 +346,15 @@ new PC without its `files\` folder.
 - **Showing:** the note shows an Attachments row of chips (icon, name, size)
   under the info strip. Each chip has Open, Save a copy..., Rename and
   Remove.
-- **Opening:** the hub copies the file to `<store folder>/open/` under its
-  original name and asks the system to open the copy. The folder is emptied
+- **Opening:** the hub copies the file to `<store folder>/open/<id>/` under
+  its title with the original extension (so a rename shows in the copy's
+  name), marks the copy read-only, and asks the system to open it; a copy
+  already there of the same size is opened again rather than rewritten. The folder is emptied
   when the hub starts. Editing the copy in another program can't change the
   stored bytes.
 - **"Not on this computer":** a file record whose bytes the hub lacks is
-  shown as a dimmed chip with a "not here" mark. Clicking it opens a small
+  shown as a chip marked "not on this computer" (the text says it, so the
+  chip need not be dimmed). Clicking it opens a small
   panel: "This file isn't on this computer. It was added on BEN-PC. Files
   don't move between computers yet." It offers **Locate file...**: the user
   picks a file on disk, and if its SHA-256 matches, it is copied in and

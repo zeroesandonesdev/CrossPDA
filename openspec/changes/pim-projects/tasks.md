@@ -147,8 +147,8 @@ here (design, "Later").
 - [x] 6.5 Attachments on notes: the chip row, Attach file..., drag and drop, Open through `open/`, Save a copy..., Rename, Remove, and replacing a file. The "not on this computer" chip and panel, with Locate file... (hash check) and Remove (D8). Verify desktop tests with a fake file system, including a record without bytes
 - [x] 6.6 Target markers in the hub's Agenda and every Calendar view (D10), for every project not in the trash (no Done, D18). Verify desktop tests
   - As built 6.5-6.6 (2026-12-31): Attachments.kt and NoteStrip chips (Open via open/, Save a copy..., Rename, Replace, Remove, Locate file... by hash; Attach file... in the strip's More menu; drop onto the note pane), copies on a hub-files thread with progress and Cancel; AttachmentFiles.tidyAfterOpen at start in HubService. Target markers in the Agenda (after birthdays) and both Calendar modes (flag + name in Week and Month). Also the 6.3-6.4 review fixes (repeating-event scope, dates checked before writing, Move to Trash keeps the dialog, project chips show target and lock). Desktop 579 -> 590. Owner to check: drag and drop from Explorer, Open with the default program.
-- [ ] 6.7 An accessibility pass on the new screens: names, focus order, and contrast as in hub-desktop-redesign 15.11. Verify `A11yTest`
-- [ ] 6.8 (D17) The Tasks filter row's Project drop-down beside Category, with the device's member and subtask rule. Verify desktop tests
+- [x] 6.7 An accessibility pass on the new screens: names, focus order, and contrast as in hub-desktop-redesign 15.11. Verify `A11yTest`
+- [x] 6.8 (D17) The Tasks filter row's Project drop-down beside Category, with the device's member and subtask rule. Verify desktop tests
 
 ## 7. Wrap-up
 

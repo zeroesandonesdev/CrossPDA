@@ -8,7 +8,7 @@ attachments on notes, and target markers.
 ## ADDED Requirements
 
 ### Requirement: Tasks filtered by project in the hub
-The hub's Tasks filter row SHALL have a Project drop-down beside Category, offering All projects, No project and every project by name, with the same rule as the device: a task is shown when it, or any task above it (up to the subtask depth limit), is in the chosen project; No project leaves out those tasks.
+The hub's Tasks filter row SHALL have a Project drop-down (after Sort by, so the other filters keep their places), offering All projects, No project and every project by name, with the same rule as the device: a task is shown when it, or any task above it (up to the subtask depth limit), is in the chosen project; No project leaves out those tasks.
 
 #### Scenario: Filtering by project
 - **WHEN** Project, Kitchen is chosen in the Tasks filter row
@@ -61,7 +61,7 @@ Every task, event, note and contact dialog's Organise group SHALL have a Project
 - **THEN** "Order tiles" is not in "Kitchen"
 
 ### Requirement: Attachments on notes in the hub
-A note SHALL show its attachments as a row of chips (name and size) under the info strip, each offering Open, Save a copy..., Rename and Remove. Files SHALL be attached with Attach file... or by dropping them on the note, with no size limit.
+A note SHALL show its attachments as a row of chips (name and size) under the info strip, each offering Open, Save a copy..., Rename, Replace... and Remove; Open opens a read-only copy named by the file's title and original extension. Files SHALL be attached with Attach file... or by dropping them on the note, with no size limit.
 
 #### Scenario: Dropping a PDF on a note
 - **WHEN** "Quote - tiler.pdf" is dropped on note "Tile sizes"

@@ -1079,16 +1079,19 @@ class AppModel(
 
     /** Copies of picked files run here, one at a time, so a large one never holds the store. */
     private val fileWorker = Executors.newSingleThreadExecutor { r -> Thread(r, "hub-files").apply { isDaemon = true } }
+    /** Cancel stops the whole batch running (every file of one drop or Attach). */
     @Volatile private var cancelCopy = false
 
-    /** Stops the copy in progress; nothing of it is kept. */
+    /** Stops the copy in progress and the rest of its batch; nothing of the file being copied is kept. */
     fun cancelFileCopy() {
         cancelCopy = true
     }
 
+    /** Runs [work] as one batch on the file thread: Cancel applies to all of it. */
     private fun onFiles(work: () -> Unit) {
         try {
             fileWorker.execute {
+                cancelCopy = false
                 try {
                     work()
                 } catch (e: Exception) {
@@ -1101,12 +1104,18 @@ class AppModel(
         }
     }
 
-    /** Copies [path] into `files/` with the progress line; null (with a notice) if it was cancelled or failed. */
-    private fun copyIn(path: String, verb: String): AttachmentFiles.CopyResult.Copied? {
-        val files = attachments ?: return null.also { notice("$verb not done: attachments can't be kept here") }
+    /** What [copyIn] gave: the copy, or why there is none. */
+    private sealed class CopyIn {
+        class Done(val copied: AttachmentFiles.CopyResult.Copied) : CopyIn()
+        class Not(val why: String) : CopyIn()
+    }
+
+    /** Copies [path] into `files/` with the progress line. */
+    private fun copyIn(path: String): CopyIn {
+        val files = attachments ?: return CopyIn.Not("attachments can't be kept here")
         val name = fileNameOf(path)
-        val source = outside.openRead(path) ?: return null.also { notice("\"$name\" not attached: it can't be read") }
-        cancelCopy = false
+        val source = outside.openRead(path)
+            ?: return CopyIn.Not(if (java.io.File(path).isDirectory) "folders can't be attached" else "it can't be read")
         val total = outside.size(path)
         var shown = -1L
         Snapshot.withMutableSnapshot { fileCopy = FileCopy(name, 0, total) }
@@ -1118,14 +1127,14 @@ class AppModel(
                     shown = done
                     Snapshot.withMutableSnapshot { fileCopy = FileCopy(name, done, total) }
                 }
-            }, cancelled = { cancelCopy })
+            }, cancelled = { cancelCopy || closing })
         } finally {
             Snapshot.withMutableSnapshot { fileCopy = null }
         }
         return when (r) {
-            is AttachmentFiles.CopyResult.Copied -> r
-            AttachmentFiles.CopyResult.Cancelled -> null.also { notice("$verb \"$name\" cancelled") }
-            AttachmentFiles.CopyResult.Failed -> null.also { notice("$verb \"$name\" not done: it couldn't be copied") }
+            is AttachmentFiles.CopyResult.Copied -> CopyIn.Done(r)
+            AttachmentFiles.CopyResult.Cancelled -> CopyIn.Not("cancelled")
+            AttachmentFiles.CopyResult.Failed -> CopyIn.Not("it couldn't be copied")
         }
     }
 
@@ -1157,30 +1166,57 @@ class AppModel(
         return true
     }
 
-    /** Attach file... or a drop: each of [paths] copied in and attached to [note], one after another. */
+    /**
+     * Attach file... or a drop: each of [paths] copied in and attached to
+     * [note], one after another. Cancel or closing stops the rest; the files
+     * not attached are named in one notice.
+     */
     fun attachFiles(note: RecordId, paths: List<String>) = onFiles {
-        for (path in paths) {
-            val copied = copyIn(path, "Attaching") ?: continue
+        val missed = java.util.Collections.synchronizedList(ArrayList<String>())
+        for ((i, path) in paths.withIndex()) {
+            if (closing || cancelCopy) {
+                missed += paths.drop(i).map { "${fileNameOf(it)} (cancelled)" }
+                break
+            }
             val name = fileNameOf(path)
-            val file = fileItemFor(name, copied)
-            edit("Attachment \"$name\"") { st -> attachCopied(st, note, file, name, copied) }
+            when (val c = copyIn(path)) {
+                is CopyIn.Not -> missed += "$name (${c.why})"
+                is CopyIn.Done -> {
+                    val file = fileItemFor(name, c.copied)
+                    edit("Attachment \"$name\"", done = { why -> if (why != null) missed += "$name ($why)" }) { st -> attachCopied(st, note, file, name, c.copied) }
+                }
+            }
+        }
+        // After the edits and their answers (each queued on the store's thread), so the one notice names them all.
+        post {
+            val say = { if (missed.isNotEmpty()) notice("Not attached: ${missed.joinToString("; ")}") }
+            try {
+                worker.execute(say)
+            } catch (_: RejectedExecutionException) {
+                say()
+            }
         }
     }
 
     /** Replace...: [path] becomes a new file item on [file]'s note, with [file]'s title, and [file] is deleted (D6). */
     fun replaceAttachment(file: RecordId, path: String) = onFiles {
-        val copied = copyIn(path, "Replacing") ?: return@onFiles
         val name = fileNameOf(path)
+        val copied = when (val c = copyIn(path)) {
+            is CopyIn.Not -> return@onFiles notice("\"$name\" not used: ${c.why}")
+            is CopyIn.Done -> c.copied
+        }
         val made = fileItemFor(name, copied)
         edit("Replacement \"$name\"") { st ->
             val old = st.item(file)
             val note = st.noteOf(file)
             if (old == null || note.isZero) {
                 attachments?.discard(copied)
-                throw Refused("the file was removed")
+                throw Refused("the file it replaces was removed")
             }
             made.title = old.title
-            attachCopied(st, note, made, name, copied) && deleteFile(st, file)
+            if (!attachCopied(st, note, made, name, copied)) return@edit false
+            if (!deleteFile(st, file)) throw Made("\"$name\" attached, but the file it replaces couldn't be removed: ${storeWhy(st)}")
+            true
         }
     }
 
@@ -1209,12 +1245,19 @@ class AppModel(
         return found
     }
 
-    /** Open: a copy in `open/` under its name, opened by the system, so editing it can't change the kept bytes. */
+    /**
+     * Open: a read-only copy in `open/<id>/` named by its title and
+     * extension, opened by the system, so editing it can't change the kept
+     * bytes; a copy already there is opened again.
+     */
     fun openAttachment(id: RecordId) = onFiles {
         val (item, info) = fileOf(id) ?: return@onFiles
         val files = attachments ?: return@onFiles
-        val path = files.copyToOpen(id, info.copy(name = shownFileName(item.title, info)))
-            ?: return@onFiles notice("\"${item.title}\" not opened: its copy couldn't be made")
+        val path = when (val r = files.copyToOpen(id, info, shownFileName(item.title, info))) {
+            is AttachmentFiles.OpenCopy.Ready -> r.path
+            is AttachmentFiles.OpenCopy.Busy -> return@onFiles notice("\"${item.title}\" not opened: its last copy is still open in another program; close it and try again")
+            AttachmentFiles.OpenCopy.Failed -> return@onFiles notice("\"${item.title}\" not opened: its copy couldn't be made")
+        }
         try {
             openPath(path)
         } catch (e: Exception) {
@@ -1222,34 +1265,48 @@ class AppModel(
         }
     }
 
-    /** Save a copy...: the bytes written to [dest]. */
+    /** [path] is in the store's folder (the log, files/, open/): Save a copy... never writes there. */
+    private fun inStoreFolder(path: String): Boolean {
+        val dir = runCatching { java.io.File(store.dir).canonicalPath }.getOrNull() ?: return false
+        val dest = runCatching { java.io.File(path).canonicalPath }.getOrNull() ?: return true
+        return dest == dir || dest.startsWith(dir + java.io.File.separator)
+    }
+
+    /** Save a copy...: the bytes written beside [dest] under a temporary name, then moved into place, so a failure leaves [dest] as it was. */
     fun saveAttachmentCopy(id: RecordId, dest: String) = onFiles {
         val (item, info) = fileOf(id) ?: return@onFiles
+        if (inStoreFolder(dest)) return@onFiles notice("Copy of \"${item.title}\" not saved: pick a folder outside the hub's own")
         val source = attachments?.openRead(id, info) ?: return@onFiles notice("\"${item.title}\" not saved: it isn't on this computer")
+        val temp = "$dest.${random.nextInt().toUInt().toString(16)}.part"
         val ok = try {
-            val sink = outside.create(dest)
+            val sink = outside.create(temp)
             if (sink == null) {
                 false
             } else {
                 val buffer = ByteArray(64 * 1024)
                 var good = true
-                while (good) {
+                while (good && !closing) {
                     val n = source.read(buffer, 0, buffer.size)
                     if (n == ByteSource.END) break
                     good = n >= 0 && sink.write(buffer, 0, n)
                 }
-                if (good) sink.finish() else false.also { sink.abandon() }
+                if (good && !closing) sink.finish() else false.also { sink.abandon() }
             }
         } finally {
             source.close()
         }
-        notice(if (ok) "Saved a copy as ${fileNameOf(dest)}" else "Copy of \"${item.title}\" not saved")
+        val moved = ok && outside.move(temp, dest)
+        if (ok && !moved) outside.remove(temp)
+        notice(if (moved) "Saved a copy as ${fileNameOf(dest)}" else "Copy of \"${item.title}\" not saved")
     }
 
     /** Locate file...: [path] is copied in as [id]'s bytes if its SHA-256 matches (D8). */
     fun locateAttachment(id: RecordId, path: String) = onFiles {
         val (_, info) = fileOf(id) ?: return@onFiles
-        val copied = copyIn(path, "Locating") ?: return@onFiles
+        val copied = when (val c = copyIn(path)) {
+            is CopyIn.Not -> return@onFiles notice("\"${fileNameOf(path)}\" not used: ${c.why}")
+            is CopyIn.Done -> c.copied
+        }
         val files = attachments ?: return@onFiles
         if (!copied.sha256.contentEquals(info.sha256)) {
             files.discard(copied)
@@ -2742,10 +2799,12 @@ class AppModel(
         val s = wantSection
         // Notes and Tasks are filtered by notebook (the device's taskRows root).
         val nb = wantNotebook?.takeIf { store.notebook(it) != null && (s == Section.Notes || s == Section.Tasks) }
+        // The chosen project went (deleted, trashed, hidden): All projects, as the device's chosenProjectOrReset.
+        if (!projectFilterLive(store, wantTaskView.project)) wantTaskView = wantTaskView.copy(project = ProjectFilter.All)
         val taskView = wantTaskView
         val contactCategory = wantContactCategory
         val contactQuery = wantContactQuery
-        val tasks = if (s == Section.Tasks) taskLines(store, taskView, today(), nb) else null
+        val tasks = if (s == Section.Tasks) filteredTaskLines(store, taskView, today(), nb) else null
         val contacts = if (s == Section.Contacts) contactLines(store, contactCategory, contactQuery) else null
         val noteQuery = wantNoteQuery
         val notes = if (s == Section.Notes) noteLines(store, nb, noteQuery, zone()) else null

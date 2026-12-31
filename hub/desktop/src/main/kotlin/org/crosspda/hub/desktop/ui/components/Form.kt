@@ -77,6 +77,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -429,9 +430,12 @@ private object WholeWindow : PopupPositionProvider {
  * [onKey] sees the other keys first. It lies on a clear layer over the whole
  * window: a press or a wheel turn outside the panel closes it and goes no
  * further, so it never also presses what is under it (as the menus, 14.5).
+ * [name], if given, is what a screen reader says on reaching the panel.
  */
 @Composable
-internal fun BoxScope.FieldPopup(tag: String, onClose: () -> Unit, onKey: (KeyEvent) -> Boolean = { false }, content: @Composable ColumnScope.() -> Unit) {
+internal fun BoxScope.FieldPopup(
+    tag: String, onClose: () -> Unit, onKey: (KeyEvent) -> Boolean = { false }, name: String? = null, content: @Composable ColumnScope.() -> Unit,
+) {
     val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
     // The box's place in the window, measured where the popup is called.
     var anchor by remember { mutableStateOf(IntRect.Zero) }
@@ -463,7 +467,7 @@ internal fun BoxScope.FieldPopup(tag: String, onClose: () -> Unit, onKey: (KeyEv
                                 else -> onKey(e)
                             }
                         }
-                        .focusable().testTag(tag),
+                        .focusable().then(if (name != null) Modifier.semantics { paneTitle = name } else Modifier).testTag(tag),
                 ) {
                     // A popup's boxes are named by themselves, not by the field row it opened from.
                     val scope = this

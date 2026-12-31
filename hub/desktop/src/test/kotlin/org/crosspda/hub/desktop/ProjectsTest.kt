@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -785,5 +786,80 @@ class ProjectsTest {
         settle(model)
         onNodeWithTag("project-chip-$secret").assertExists()
         assertTrue(model.allProjects.single { it.id == secret }.locked)
+    }
+
+    // --- 6.7 accessibility ---
+
+    // Every control on the list, the page and the dialog has a role and a name; rows say their detail and "private";
+    // Tab goes from the Look up through the list to Link, Edit... and the rows; no button label is cut at 960 x 600.
+    @Test
+    fun theProjectScreensAreNamedAndReachedByKeyboard() = runSkikoComposeUiTest(size = P_NARROW) {
+        val model = model()
+        val p = project("Kitchen", target = 20270301)
+        join(task("Order tiles", due = 20270120), p)
+        join(make(Item(title = "Budget", roles = Role.NOTE, isPrivate = true)), p)
+        projects(model)
+        for (part in listOf("project-list", "project-page")) {
+            val check = controlProblems(part)
+            assertTrue(check.visited >= 1 && check.problems.isEmpty(), "$part (${check.visited}): " + check.problems.joinToString())
+        }
+        onNodeWithTag("member-Order tiles").assertContentDescriptionContains("priority 3, 20 Jan", substring = true)
+        onNodeWithTag("member-Budget").assertContentDescriptionContains("private", substring = true)
+        assertEquals(emptyList(), cutButtonLabels(), "the project page")
+        onNodeWithTag("project-lookup").performClick()
+        tabTo("project-list")
+        tabTo("project-link", limit = 6)
+        tab()
+        assertEquals("project-edit", focusedTag())
+        tabTo("member-Order tiles", limit = 3)
+        tab()
+        assertEquals("member-check-Order tiles", focusedTag())
+
+        press(model, "project-edit")
+        val check = controlProblems("project-window")
+        assertTrue(check.visited >= 6 && check.problems.isEmpty(), "project-window: " + check.problems.joinToString())
+        assertEquals(emptyList(), cutButtonLabels(), "the Project dialog")
+        press(model, "project-window-cancel")
+    }
+
+    // --- 6.8 the Tasks screen's Project filter ---
+
+    // D17: All projects, No project and each project; a project lists its tasks with their subtasks by the device's rule,
+    // from every notebook; No project leaves out every task in a project; a project trashed goes back to All projects.
+    @Test
+    fun theTasksProjectFilterUsesTheDevicesRule() = runSkikoComposeUiTest(size = P_NARROW) {
+        val model = model()
+        val kitchen = project("Kitchen")
+        val garden = project("Garden")
+        val tiles = task("Order tiles")
+        val grout = task("Buy grout")
+        assertTrue(store.addSubtask(tiles, grout))
+        val sealer = task("Buy sealer")
+        assertTrue(store.addSubtask(grout, sealer))
+        join(tiles, kitchen)
+        val dig = task("Dig beds")
+        join(dig, garden)
+        val other = task("Pay bills")
+        setContent { HubTheme { HubApp(model) {} } }
+        settle(model)
+        press(model, "section-Tasks")
+        onNodeWithTag("task-project").assertTextContains("All projects", substring = true)
+        assertEquals(5, model.taskLines.size)
+        press(model, "task-project")
+        press(model, "task-project-$kitchen")
+        assertEquals(listOf(tiles, grout, sealer), model.taskLines.map { it.id })
+        assertEquals(listOf(0, 1, 2), model.taskLines.map { it.depth })
+        press(model, "task-project")
+        press(model, "task-project-none")
+        assertEquals(listOf(other), model.taskLines.map { it.id })
+        press(model, "task-project")
+        press(model, "task-project-$garden")
+        assertEquals(listOf(dig), model.taskLines.map { it.id })
+        assertTrue(store.trashItem(garden))
+        model.reload()
+        settle(model)
+        assertEquals(ProjectFilter.All, model.taskView.project)
+        assertEquals(5, model.taskLines.size)
+        assertDropDown("task-project", "All projects")
     }
 }

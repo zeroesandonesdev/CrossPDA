@@ -45,11 +45,14 @@ fun ComposeUiTest.controlProblems(root: String): ControlCheck {
                 cfg.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(),
                 cfg.getOrNull(SemanticsProperties.Text)?.joinToString { it.text },
                 if (typed) cfg.getOrNull(SemanticsProperties.EditableText)?.text else null,
+                cfg.getOrNull(SemanticsProperties.PaneTitle),
             ).joinToString().trim()
             val group = SemanticsProperties.SelectableGroup in cfg
             // A slider (a pane divider, 16.6): Compose has no slider role; its range and setProgress say it.
             val slider = SemanticsProperties.ProgressBarRangeInfo in cfg && SemanticsActions.SetProgress in cfg
-            if (role == null && !typed && !group && !slider) out += "$tag: no role"
+            // A popup panel takes the focus to catch Escape; it is a named pane, its rows carry the roles.
+            val pane = SemanticsProperties.PaneTitle in cfg
+            if (role == null && !typed && !group && !slider && !pane) out += "$tag: no role"
             if (name.isEmpty()) out += "$tag: no name"
         }
         for (k in n.children) walk(k)

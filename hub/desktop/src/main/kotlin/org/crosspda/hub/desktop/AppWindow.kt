@@ -617,7 +617,7 @@ private fun TasksScreen(model: AppModel, frame: FrameActions, filters: Modifier,
     }
     val data = TasksData(
         lines = model.taskLines, view = model.taskView, categories = model.tagNames, selection = model.taskSelection,
-        editable = model.editable, notice = model.editNotice, offer = model.parentOffer,
+        editable = model.editable, notice = model.editNotice, offer = model.parentOffer, projects = model.allProjects,
     )
     val actions = TasksActions(
         select = { keys ->

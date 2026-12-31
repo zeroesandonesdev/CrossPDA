@@ -3,17 +3,25 @@ package org.crosspda.hub.desktop
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.v2.runSkikoComposeUiTest
 import org.crosspda.hub.desktop.ui.skin.HubTheme
 import org.crosspda.hub.store.AttachmentFiles
+import org.crosspda.hub.store.BlobFiles
+import org.crosspda.hub.store.ByteSource
 import org.crosspda.hub.store.FileInfo
 import org.crosspda.hub.store.Item
 import org.crosspda.hub.store.JvmFiles
@@ -46,6 +54,28 @@ private const val F_TODAY = 20270105
 private val F_ZONE: ZoneId = ZoneId.of("UTC")
 private val F_WINDOW = Size(1200f, 800f)
 
+/** The PC's files with hooks: [onRead] runs as a picked file is first read; [failMove] makes a move fail (keep, Save a copy). */
+private class HookBlobs(val inner: MemoryBlobFiles) : BlobFiles by inner {
+    var onRead: ((String) -> Unit)? = null
+    var failMove: ((String) -> Boolean)? = null
+    override fun openRead(path: String): ByteSource? {
+        val source = inner.openRead(path) ?: return null
+        val hook = onRead ?: return source
+        return object : ByteSource {
+            var first = true
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (first) {
+                    first = false
+                    hook(path)
+                }
+                return source.read(buffer, offset, length)
+            }
+            override fun close() = source.close()
+        }
+    }
+    override fun move(from: String, to: String): Boolean = if (failMove?.invoke(to) == true) false else inner.move(from, to)
+}
+
 /** The file dialogs as tests answer them: each gives its set path, or null (cancelled). */
 private class FakeChooser : FileChooser {
     var attach: String? = null
@@ -70,6 +100,7 @@ class ProjectFilesTest {
     private lateinit var store: PimStore
     private val clock = FilesClock()
     private val blobs = MemoryBlobFiles()
+    private val hooks = HookBlobs(blobs)
     private val chooser = FakeChooser()
     private val opened = ArrayList<String>()
     private lateinit var files: AttachmentFiles
@@ -85,10 +116,10 @@ class ProjectFilesTest {
         store = PimStore(JvmFiles(), clock, SecureRandomSource, dir.path).also {
             assertNotEquals(Log.OpenStatus.Failed, it.open().log.status)
         }
-        files = AttachmentFiles(blobs, dir.path, SecureRandomSource)
+        files = AttachmentFiles(hooks, dir.path, SecureRandomSource)
         return AppModel(
             store, Any(), null, today = { F_TODAY }, nowMs = { clock.now }, zone = { F_ZONE }, start = start,
-            attachments = files, outside = blobs, computerName = "TEST-PC", openPath = { opened += it },
+            attachments = files, outside = hooks, computerName = "TEST-PC", openPath = { opened += it },
         ).also { models += it }
     }
 
@@ -132,8 +163,8 @@ class ProjectFilesTest {
         onNodeWithTag("note-files").assertDoesNotExist() // no row until there is a file
         press(model, "note-more")
         press(model, "file-attach")
-        onNodeWithTag("file-Quote - tiler.pdf").assertTextContains("Quote - tiler.pdf 1.2 MB", substring = true)
         val file = store.attachmentsOf(note).single()
+        onNodeWithTag("file-$file").assertTextContains("Quote - tiler.pdf 1.2 MB", substring = true)
         val item = store.item(file)!!
         assertEquals("Quote - tiler", item.title)
         val info = fileInfo(item)!!
@@ -141,30 +172,36 @@ class ProjectFilesTest {
         assertEquals("application/pdf", info.mediaType)
         assertTrue(files.has(file, info))
 
-        // Open: a copy in open/ under its name, which the system opens.
-        press(model, "file-Quote - tiler.pdf")
+        // Open: a copy in open/<id>/ under its name, which the system opens.
+        press(model, "file-$file")
         press(model, "file-open")
-        assertEquals("${files.openDir}/Quote - tiler.pdf", opened.single())
+        assertEquals(files.openPath(file, "Quote - tiler.pdf"), opened.single())
         assertContentEquals(quote, blobs.bytes(opened.single()))
 
         chooser.save = "/pc/copy.pdf"
-        press(model, "file-Quote - tiler.pdf")
+        press(model, "file-$file")
+        val check = controlProblems("file-$file-menu")
+        assertTrue(check.visited >= 5 && check.problems.isEmpty(), "file menu (${check.visited}): " + check.problems.joinToString())
         press(model, "file-save")
         assertContentEquals(quote, blobs.bytes("/pc/copy.pdf"))
 
         // Rename changes the title only; the chip keeps the extension.
-        press(model, "file-Quote - tiler.pdf")
+        press(model, "file-$file")
         press(model, "file-rename")
         onNodeWithTag("file-rename-box").performTextReplacement("Tiler quote")
         press(model, "file-rename-ok")
         assertEquals("Tiler quote", store.item(file)!!.title)
-        onNodeWithTag("file-Tiler quote.pdf").assertExists()
+        onNodeWithTag("file-$file").assertTextContains("Tiler quote.pdf", substring = true)
+        // A rename shows in the opened copy's name.
+        press(model, "file-$file")
+        press(model, "file-open")
+        assertEquals(files.openPath(file, "Tiler quote.pdf"), opened.last())
 
         // Replace: a new file item on the note with the title kept; the old one is deleted and its bytes kept aside.
         val v2 = "second".encodeToByteArray()
         blobs.put("/pc/Quote v2.pdf", v2)
         chooser.attach = "/pc/Quote v2.pdf"
-        press(model, "file-Tiler quote.pdf")
+        press(model, "file-$file")
         press(model, "file-replace")
         val replaced = store.attachmentsOf(note).single()
         assertNotEquals(file, replaced)
@@ -173,7 +210,7 @@ class ProjectFilesTest {
         assertTrue(blobs.exists("${files.deletedDir}/${AttachmentFiles.nameFor(file, info.sha256, info.name)}"))
 
         // Remove asks, then deletes it for good.
-        press(model, "file-Tiler quote.pdf")
+        press(model, "file-$replaced")
         press(model, "file-remove")
         onNodeWithTag("file-remove-ask").assertExists()
         press(model, "file-remove-yes")
@@ -181,7 +218,7 @@ class ProjectFilesTest {
         assertNull(store.item(replaced))
     }
 
-    // D8: a file record whose bytes are elsewhere: a dimmed chip, the reason, and Locate file... with the hash check.
+    // D8: a file record whose bytes are elsewhere: a chip marked "not on this computer", the reason, and Locate file... with the hash check.
     @Test
     fun aFileNotOnThisComputerIsLocatedByItsHash() = runSkikoComposeUiTest(size = F_WINDOW) {
         val model = model()
@@ -193,9 +230,12 @@ class ProjectFilesTest {
         show(model)
         model.openItem(note)
         settle(model)
-        onNodeWithTag("file-Quote.pdf").assertTextContains("not on this computer", substring = true)
-        press(model, "file-Quote.pdf")
+        onNodeWithTag("file-${f.id}").assertTextContains("not on this computer", substring = true)
+        press(model, "file-${f.id}")
         onNodeWithTag("file-missing").assertTextContains("It was added on OTHER-PC.", substring = true)
+        // 6.7: every control in the menu has a role and a name.
+        val check = controlProblems("file-${f.id}-menu")
+        assertTrue(check.visited >= 2 && check.problems.isEmpty(), "file menu (${check.visited}): " + check.problems.joinToString())
         onNodeWithTag("file-open").assertDoesNotExist()
         blobs.put("/pc/wrong.pdf", "other bytes".encodeToByteArray())
         chooser.locate = "/pc/wrong.pdf"
@@ -204,10 +244,10 @@ class ProjectFilesTest {
         assertTrue(!files.has(f.id, info))
         blobs.put("/pc/Quote.pdf", bytes)
         chooser.locate = "/pc/Quote.pdf"
-        press(model, "file-Quote.pdf")
+        press(model, "file-${f.id}")
         press(model, "file-locate")
         assertTrue(files.has(f.id, info))
-        onNodeWithTag("file-Quote.pdf").assertTextEquals("Quote.pdf 9 bytes")
+        onNodeWithTag("file-${f.id}").assertTextEquals("Quote.pdf 9 bytes")
     }
 
     // --- Target markers (6.6) ---
@@ -267,5 +307,213 @@ class ProjectFilesTest {
         onNodeWithTag(tag).performMouseInput { doubleClick() }
         settle(model)
         assertEquals(Section.Projects, model.section)
+    }
+
+    // --- Review of 6.5 ---
+
+    /** A note with an attachment "Quote.pdf" (bytes [data]) made through the model; the note and the file. */
+    private fun ComposeUiTest.noteWithFile(model: AppModel, data: ByteArray = "quote".encodeToByteArray(), name: String = "Quote.pdf"): Pair<RecordId, RecordId> {
+        val note = make(Item(title = "Tile sizes", roles = Role.NOTE))
+        blobs.put("/pc/$name", data)
+        model.attachFiles(note, listOf("/pc/$name"))
+        settle(model)
+        return note to store.attachmentsOf(note).last()
+    }
+
+    // Cancel during the first of three files stops the whole batch: nothing is attached and one notice names all three.
+    @Test
+    fun cancelStopsTheWholeBatch() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val note = make(Item(title = "Tile sizes", roles = Role.NOTE))
+        for (n in listOf("a", "b", "c")) blobs.put("/pc/$n.pdf", ByteArray(200_000) { 1 })
+        hooks.onRead = { model.cancelFileCopy() }
+        model.attachFiles(note, listOf("/pc/a.pdf", "/pc/b.pdf", "/pc/c.pdf"))
+        settle(model)
+        assertTrue(store.attachmentsOf(note).isEmpty())
+        assertEquals("Not attached: a.pdf (cancelled); b.pdf (cancelled); c.pdf (cancelled)", model.editError)
+        assertTrue(blobs.list(files.filesDir).orEmpty().none { it.endsWith(".part") })
+        // The next batch starts afresh.
+        hooks.onRead = null
+        model.attachFiles(note, listOf("/pc/a.pdf"))
+        settle(model)
+        assertEquals(1, store.attachmentsOf(note).size)
+    }
+
+    // Closing during a copy stops it and the rest of the batch; nothing is attached.
+    @Test
+    fun closingDuringACopyStopsTheBatch() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val note = make(Item(title = "Tile sizes", roles = Role.NOTE))
+        for (n in listOf("a", "b")) blobs.put("/pc/$n.pdf", ByteArray(200_000) { 1 })
+        hooks.onRead = { model.close() }
+        model.attachFiles(note, listOf("/pc/a.pdf", "/pc/b.pdf"))
+        val deadline = System.currentTimeMillis() + 10_000
+        while (model.fileCopy != null || blobs.list(files.filesDir).orEmpty().any { it.endsWith(".part") }) {
+            assertTrue(System.currentTimeMillis() < deadline, "the copy stopped")
+            Thread.sleep(20)
+        }
+        Thread.sleep(100)
+        assertTrue(store.attachmentsOf(note).isEmpty())
+    }
+
+    // The record is written but the bytes can't be moved into files/: the file is attached and the notice says how to fix it.
+    @Test
+    fun aCopyThatCantBeKeptIsSaidSo() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        hooks.failMove = { it.startsWith(files.filesDir) }
+        val (_, file) = noteWithFile(model)
+        assertEquals("\"Quote.pdf\" attached, but its copy couldn't be kept: Locate file... adds it", model.editError)
+        assertTrue(!files.has(file, fileInfo(store.item(file)!!)!!))
+    }
+
+    // A note trashed while its file is copied: no file item, the copy dropped, and the reason shown.
+    @Test
+    fun aNoteTrashedDuringACopyGetsNoFile() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val note = make(Item(title = "Tile sizes", roles = Role.NOTE))
+        blobs.put("/pc/Quote.pdf", "quote".encodeToByteArray())
+        hooks.onRead = { assertTrue(store.trashItem(note)) }
+        model.attachFiles(note, listOf("/pc/Quote.pdf"))
+        settle(model)
+        assertTrue(store.attachmentsOf(note).isEmpty())
+        assertTrue(store.itemsWithRole(Role.FILE).isEmpty())
+        assertTrue(model.editError.orEmpty().contains("the note was deleted"), "${model.editError}")
+        assertTrue(blobs.list(files.filesDir).orEmpty().none { it.endsWith(".part") })
+    }
+
+    // Replace when the old file went meanwhile: refused, nothing attached.
+    @Test
+    fun replacingAFileThatWentIsRefused() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val (note, file) = noteWithFile(model)
+        assertTrue(store.deleteItem(file))
+        blobs.put("/pc/v2.pdf", "second".encodeToByteArray())
+        model.replaceAttachment(file, "/pc/v2.pdf")
+        settle(model)
+        assertTrue(model.editError.orEmpty().contains("the file it replaces was removed"), "${model.editError}")
+        assertTrue(store.attachmentsOf(note).isEmpty())
+    }
+
+    // A drop's URIs: a local path, a Windows share keeping its server, and no web links; a folder and a missing file
+    // are named in one notice.
+    @Test
+    fun dropsReadSharesAndRefuseFolders() = runSkikoComposeUiTest(size = F_WINDOW) {
+        assertEquals(
+            listOf("/home/me/a b.pdf", "//server/share/q.pdf"),
+            dropPaths(listOf("file:///home/me/a%20b.pdf", "file://server/share/q.pdf", "https://example.com/x.pdf", "not a uri ::")),
+        )
+        val model = model()
+        val note = make(Item(title = "Tile sizes", roles = Role.NOTE))
+        val folder = Files.createTempDirectory("hub-drop").toFile().also { folders += it }
+        blobs.put("/pc/ok.pdf", "ok".encodeToByteArray())
+        model.attachFiles(note, listOf(folder.path, "/pc/ok.pdf", "/pc/gone.pdf"))
+        settle(model)
+        assertEquals(1, store.attachmentsOf(note).size)
+        assertEquals("Not attached: ${folder.name} (folders can't be attached); gone.pdf (it can't be read)", model.editError)
+    }
+
+    // Save a copy... over a file there: a failed move leaves it as it was, with no temporary file; the store's folder is refused.
+    @Test
+    fun saveACopyNeverHarmsTheFileThere() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val (_, file) = noteWithFile(model)
+        blobs.put("/pc/old.pdf", "keep me".encodeToByteArray())
+        hooks.failMove = { it == "/pc/old.pdf" }
+        model.saveAttachmentCopy(file, "/pc/old.pdf")
+        settle(model)
+        assertEquals("Copy of \"Quote\" not saved", model.editError)
+        assertContentEquals("keep me".encodeToByteArray(), blobs.bytes("/pc/old.pdf"))
+        assertEquals(listOf("Quote.pdf", "old.pdf"), blobs.list("/pc").orEmpty().sorted())
+        hooks.failMove = null
+        model.saveAttachmentCopy(file, "${store.dir}/files/x.pdf")
+        settle(model)
+        assertEquals("Copy of \"Quote\" not saved: pick a folder outside the hub's own", model.editError)
+        model.saveAttachmentCopy(file, "/pc/old.pdf")
+        settle(model)
+        assertContentEquals("quote".encodeToByteArray(), blobs.bytes("/pc/old.pdf"))
+    }
+
+    // Two files of one name open as two copies; Open, Save a copy and Locate wait while a copy runs.
+    @Test
+    fun twoFilesOfOneNameOpenApart() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val (note, first) = noteWithFile(model, "one".encodeToByteArray())
+        blobs.put("/pc/other/Quote.pdf", "two".encodeToByteArray())
+        model.attachFiles(note, listOf("/pc/other/Quote.pdf"))
+        settle(model)
+        val second = store.attachmentsOf(note).single { it != first }
+        model.openAttachment(first)
+        model.openAttachment(second)
+        settle(model)
+        assertEquals(2, opened.toSet().size)
+        assertContentEquals("one".encodeToByteArray(), blobs.bytes(opened[0]))
+        assertContentEquals("two".encodeToByteArray(), blobs.bytes(opened[1]))
+        // Opened again: the same copy.
+        model.openAttachment(first)
+        settle(model)
+        assertEquals(opened[0], opened[2])
+
+        show(model)
+        model.openItem(note)
+        settle(model)
+        val gate = java.util.concurrent.CountDownLatch(1)
+        blobs.put("/pc/big.pdf", ByteArray(100_000) { 2 })
+        hooks.onRead = { gate.await(10, java.util.concurrent.TimeUnit.SECONDS) }
+        model.attachFiles(note, listOf("/pc/big.pdf"))
+        val deadline = System.currentTimeMillis() + 10_000
+        while (model.fileCopy == null) {
+            assertTrue(System.currentTimeMillis() < deadline)
+            Thread.sleep(10)
+        }
+        waitForIdle()
+        onNodeWithTag("file-$first").performClick()
+        waitForIdle()
+        onNodeWithTag("file-open").assertIsNotEnabled()
+        onNodeWithTag("file-save").assertIsNotEnabled()
+        gate.countDown()
+        settle(model)
+    }
+
+    // A file brought back (by a sync) finds its bytes in deleted/ and isn't shown as missing.
+    @Test
+    fun aFileBroughtBackFindsItsBytes() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val (note, file) = noteWithFile(model)
+        val info = fileInfo(store.item(file)!!)!!
+        assertTrue(files.delete(file, info))
+        assertTrue(!files.has(file, info))
+        val line = attachmentLines(store, files, store.item(note)!!).single()
+        assertTrue(line.here)
+        assertTrue(files.has(file, info))
+    }
+
+    // A private project's target is hidden with private items.
+    @Test
+    fun aPrivateProjectsMarkerHidesWithIt() {
+        model()
+        make(Item(title = "Surprise", roles = Role.PROJECT, projectTarget = 20270129, isPrivate = true))
+        store.privateShown = false
+        assertTrue(buildAgendaDay(store, AgendaFilter(), 20270129, F_TODAY, 0, F_ZONE).isEmpty())
+        assertTrue(calendarDays(store, 20270125, 20270131, F_TODAY, CalendarMode.Events, F_ZONE) { "" }.all { it.entries.isEmpty() })
+        store.privateShown = true
+        assertEquals(1, buildAgendaDay(store, AgendaFilter(), 20270129, F_TODAY, 0, F_ZONE).size)
+    }
+
+    // In the Week grid the marker is the flag and the name (read out as "Target: ..."); Delete on it says to open the project.
+    @Test
+    fun theWeekMarkerIsNarrowAndDeleteIsRefused() = runSkikoComposeUiTest(size = F_WINDOW) {
+        val model = model()
+        val bath = make(Item(title = "Bathroom renovation", roles = Role.PROJECT, projectTarget = 20270129))
+        show(model)
+        model.showCalendar(view = CalendarView.Week, date = 20270129)
+        press(model, "section-Calendar")
+        val tag = "entry-20270129-Target: Bathroom renovation"
+        onNodeWithTag(tag).assertContentDescriptionEquals("Target: Bathroom renovation")
+        onNodeWithText("Target: Bathroom renovation", useUnmergedTree = true).assertDoesNotExist()
+        press(model, tag)
+        onRoot().performKeyInput { pressKey(Key.Delete) }
+        settle(model)
+        assertEquals(TARGET_DELETE, model.editError)
+        assertNull(store.item(bath)!!.trashedAt)
     }
 }

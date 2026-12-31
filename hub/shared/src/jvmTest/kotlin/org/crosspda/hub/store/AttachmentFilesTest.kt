@@ -116,6 +116,15 @@ class AttachmentFilesTest {
         assertEquals("c79085b40d129e5913457b1c7a2d2a4b-abababab.7z", AttachmentFiles.nameFor(id, h, "a.b.7z"))
         assertEquals("a_b_c_.txt", AttachmentFiles.safeName("a/b\\c:.txt"))
         assertEquals("file", AttachmentFiles.safeName(" . "))
+        // Windows device names, with or without an extension, and in any case (review of 6.5).
+        assertEquals("_CON", AttachmentFiles.safeName("CON"))
+        assertEquals("_nul.txt", AttachmentFiles.safeName("nul.txt"))
+        assertEquals("_Com1.pdf", AttachmentFiles.safeName("Com1.pdf"))
+        assertEquals("Console.pdf", AttachmentFiles.safeName("Console.pdf"))
+        // A long name is cut to 120 characters, keeping its extension.
+        val long = AttachmentFiles.safeName("a".repeat(300) + ".pdf")
+        assertEquals(120, long.length)
+        assertTrue(long.endsWith("a.pdf"))
     }
 
     @Test
@@ -152,6 +161,7 @@ class AttachmentFilesTest {
         fs.put("/CrossPDA/files/mine.part", byteArrayOf(1))
         fs.put("/CrossPDA/files/notes.txt", byteArrayOf(1))
         fs.put("/CrossPDA/open/Quote.pdf", byteArrayOf(1))
+        fs.put("/CrossPDA/open/$live/Quote.pdf", byteArrayOf(1))
         val info = FileInfo("Quote.pdf", 1, hash, "", "")
         val records = mapOf(
             live to FileRecord.Live(info), liveOldName to FileRecord.Live(info), deleted to FileRecord.Deleted,
@@ -164,6 +174,7 @@ class AttachmentFilesTest {
         )
         assertEquals(listOf("$deleted-12121212.pdf"), fs.list("/CrossPDA/files/deleted"))
         assertEquals(emptyList(), fs.list("/CrossPDA/open"))
+        assertEquals(emptyList(), fs.listDirs("/CrossPDA/open")) // an opened copy's folder goes too
         // No readable record: kept aside in stray/, never deleted (a damaged log may have lost it).
         assertEquals(listOf("$gone-12121212.pdf", "$gone-abcdefab.pdf"), fs.list("/CrossPDA/files/stray")!!.sorted())
         // Once the marker is gone, the bytes are kept aside too.
@@ -218,9 +229,15 @@ class AttachmentFilesTest {
             val info = FileInfo("Quote: tiler.pdf", c.size, c.sha256, "", "")
             assertTrue(disk.keep(c, id, info.name))
             assertTrue(disk.has(id, info))
-            val opened = assertNotNull(disk.copyToOpen(id, info))
+            val opened = assertIs<AttachmentFiles.OpenCopy.Ready>(disk.copyToOpen(id, info)).path
             assertEquals("Quote_ tiler.pdf", java.io.File(opened).name)
+            assertEquals(id.bytes().toHex(), java.io.File(opened).parentFile.name)
             assertContentEquals(data, java.io.File(opened).readBytes())
+            // Read-only, and opened again as it is rather than rewritten.
+            assertTrue(!java.io.File(opened).canWrite())
+            val stamp = java.io.File(opened).lastModified()
+            assertEquals(AttachmentFiles.OpenCopy.Ready(opened), disk.copyToOpen(id, info))
+            assertEquals(stamp, java.io.File(opened).lastModified())
             assertTrue(disk.delete(id, info))
             assertNull(disk.openRead(id, info))
             assertEquals(1, disk.list().count { it.deleted })

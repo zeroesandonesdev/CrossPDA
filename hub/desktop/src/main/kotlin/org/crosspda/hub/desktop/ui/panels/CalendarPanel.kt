@@ -25,6 +25,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import org.crosspda.hub.desktop.ui.components.legibleText
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -176,7 +179,9 @@ private fun EntryChip(data: CalendarData, actions: CalendarActions, day: CalDay,
     Row(
         Modifier.fillMaxWidth().background(if (on) c.selected else if (e.kind == CalEntry.Kind.Event) c.event else Color.Transparent)
             .clicks({ pickWith(data, actions, day, e) }, { actions.open(e) })
-            .padding(horizontal = skin.metrics.xsDp, vertical = skin.metrics.xsDp / 2).testTag(entryTag(day, index)),
+            .padding(horizontal = skin.metrics.xsDp, vertical = skin.metrics.xsDp / 2).testTag(entryTag(day, index))
+            // A narrow target shows its flag and name; a screen reader says "Target: <name>" (6.7).
+            .then(if (narrow && e.kind == CalEntry.Kind.Target) Modifier.semantics { contentDescription = e.text } else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(skin.metrics.xsDp),
     ) {
@@ -186,7 +191,8 @@ private fun EntryChip(data: CalendarData, actions: CalendarActions, day: CalDay,
             CalEntry.Kind.Target -> IconId.Target
             else -> null
         }
-        if (icon != null) SkinIcon(icon, c.accent, sizeDp = skin.type.small)
+        // The flag is the only sign of a target where the text is just the name: kept at 3:1 on the row's fill (6.7).
+        if (icon != null) SkinIcon(icon, legibleText(c.accent, if (on) c.selected else c.background, c), sizeDp = skin.type.small)
         // In a narrow place (a Week column, a Month box) a target is its flag and the project's name (owner, 2026-12-30).
         val text = if (narrow && e.kind == CalEntry.Kind.Target) e.title else e.text
         Label(text, role, if (e.done) c.faint else c.text, maxLines = 1, modifier = Modifier.weight(1f))

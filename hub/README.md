@@ -352,7 +352,8 @@ from the base:
   256 KB each): `agenda.svg`, `calendar.svg`, `contacts.svg`, `tasks.svg`,
   `notes.svg`, `sync.svg`, `new.svg`, `delete.svg`, `cut.svg`, `copy.svg`,
   `paste.svg`, `find.svg`, `private.svg`, `event.svg`, `task.svg`, `note.svg`,
-  `contact.svg`, `birthday.svg`. Built-in icons take the skin's colours; an
+  `contact.svg`, `birthday.svg`, `projects.svg`, `project.svg`,
+  `target.svg`, `file.svg`. Built-in icons take the skin's colours; an
   SVG icon keeps its own. Each SVG is checked and drawn once, when the skin
   loads: no DOCTYPE, no `<image>`, `<filter>`, `<pattern>`, `<script>`,
   `<style>` or links to other files (every `url()` must be a local `#id`), at most 2000 elements nested 32 deep, at most 8

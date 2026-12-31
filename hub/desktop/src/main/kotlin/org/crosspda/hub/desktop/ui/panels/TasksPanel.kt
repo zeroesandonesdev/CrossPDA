@@ -32,6 +32,8 @@ import org.crosspda.hub.desktop.TaskOrder
 import org.crosspda.hub.desktop.TaskRange
 import org.crosspda.hub.desktop.TaskShow
 import org.crosspda.hub.desktop.TaskView
+import org.crosspda.hub.desktop.ProjectFilter
+import org.crosspda.hub.desktop.ProjectLine
 import org.crosspda.hub.desktop.parentLines
 import org.crosspda.hub.desktop.shortDate
 import org.crosspda.hub.desktop.visibleLines
@@ -72,6 +74,8 @@ class TasksData(
     val notice: String?,
     /** The parent offered after its last subtask was ticked, or null. */
     val offer: ItemRow?,
+    /** Every project, for the Project filter (pim-projects 6.8). */
+    val projects: List<ProjectLine> = emptyList(),
 )
 
 class TasksActions(
@@ -101,6 +105,25 @@ private const val TASK_LOOKUP_WIDTH = 200f
 /** The header columns that sort, by column index. */
 private val SORT_COLUMNS = listOf(TaskColumn.Done, TaskColumn.Priority, TaskColumn.Title, TaskColumn.Due, TaskColumn.Category)
 
+/** The Project filter's drop-down: All projects, No project, then every project by name ("task-project-<id>"). */
+@Composable
+private fun ProjectChooser(current: ProjectFilter, projects: List<ProjectLine>, onPick: (ProjectFilter) -> Unit) {
+    val choices = listOf(ProjectFilter.All, ProjectFilter.None) + projects.map { ProjectFilter.One(it.id) }
+    fun label(f: ProjectFilter) = when (f) {
+        ProjectFilter.All -> "All projects"
+        ProjectFilter.None -> "No project"
+        is ProjectFilter.One -> projects.firstOrNull { it.id == f.id }?.title ?: "All projects"
+    }
+    val tags = choices.map { f ->
+        when (f) {
+            ProjectFilter.All -> "task-project-all"
+            ProjectFilter.None -> "task-project-none"
+            is ProjectFilter.One -> "task-project-${f.id}"
+        }
+    }
+    DropDown(choices.map(::label), choices.indexOf(current), "task-project", { onPick(choices[it]) }, shown = label(current), itemTags = tags)
+}
+
 /** A row's tag ("row-<title>", "-missed" for a repeating task's missed date), so tests and tools find it by title. */
 fun taskRowTag(line: TaskLine): String = "row-${line.title}" + if (line.missed) "-missed" else ""
 
@@ -125,6 +148,9 @@ fun TasksPanel(data: TasksData, actions: TasksActions, modifier: Modifier = Modi
             Switch(TaskRange.entries.map { it.label }, view.range.ordinal, "task-range") { actions.view(view.copy(range = TaskRange.entries[it])) }
             Label("Sort by", TextRole.Detail, c.secondary)
             SortChooser(view) { actions.view(view.copy(order = it, header = null)) }
+            // After Sort by, so the filters already there keep their places (D17: a filter beside Category on the device).
+            Label("Project", TextRole.Detail, c.secondary)
+            ProjectChooser(view.project, data.projects) { actions.view(view.copy(project = it)) }
             // Starts from the model's text, so the box and the table agree when the screen comes back.
             var query by remember { mutableStateOf(view.query) }
             TextBox(

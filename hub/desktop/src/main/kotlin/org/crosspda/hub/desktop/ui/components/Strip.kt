@@ -159,11 +159,12 @@ fun WrapRow(
 
 /**
  * A panel under the box it is called in, as a dropdown's list: a press
- * outside or Escape closes it ([onClose]). Tagged [tag]; [width] at least.
+ * outside or Escape closes it ([onClose]). Tagged [tag]; [width] at least;
+ * [name] is what a screen reader says on reaching it.
  */
 @Composable
-fun BoxScope.Flyout(tag: String, onClose: () -> Unit, width: Dp = 220.dp, content: @Composable ColumnScope.() -> Unit) {
-    FieldPopup(tag, onClose) {
+fun BoxScope.Flyout(tag: String, onClose: () -> Unit, width: Dp = 220.dp, name: String? = null, content: @Composable ColumnScope.() -> Unit) {
+    FieldPopup(tag, onClose, name = name) {
         androidx.compose.foundation.layout.Column(Modifier.widthIn(min = width)) { content() }
     }
 }
