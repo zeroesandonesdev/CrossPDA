@@ -179,9 +179,10 @@ class PimScreen : public Activity, protected UiAppHost {
   // `parent` if given, with its category; with `attachTo`, joining that
   // project or attached to that item, as `link` says),
   // opened in its view in this screen's app. A top-level task made in Tasks
-  // takes the list's category.
+  // with no `attachTo`, or with `fromList` (the Tasks list's New joining
+  // its chosen project, pim-projects D17), takes the list's category.
   void newTask(const pim::RecordId& notebook, const pim::RecordId& parent = pim::RecordId{},
-               const pim::RecordId& attachTo = pim::RecordId{}, NewLink link = NewLink::Attach);
+               const pim::RecordId& attachTo = pim::RecordId{}, NewLink link = NewLink::Attach, bool fromList = false);
   // New contact (design D29): the first name, then the last name (either
   // may be empty, not both), in `notebook` (made in Contacts, with the list's
   // category); then `onCreated` with its id.

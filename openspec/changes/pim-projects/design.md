@@ -696,13 +696,16 @@ category, and chose to keep the category in the title bar and put the
 project in Show... (option B of three; one picker with both groups, and
 two rows in the title picker, were turned down).
 
-- **Show...** gets a fourth row, "Project: All". Tapping it lists All
-  projects, No project, then every project by name (Done ones too, so old
-  work can still be found). It is kept like the other Show... choices.
-- **Which tasks:** a task is listed when it is a member (link type 5), or
-  when the task it is a subtask of is a member, so a project's subtasks
-  stay with their parent. No project lists tasks for which neither is true.
-  The filter combines with the category, status and due range.
+- **Show...** gets a fourth row, "Project: All projects". Tapping it lists
+  All projects, No project, then every project by name (Done ones too, so
+  old work can still be found; superseded by D18: there is no Done). It is
+  kept like the other Show... choices.
+- **Which tasks:** a task is in a project when it, or any task above it, is
+  a member (link type 5), so a project's subtasks stay with their parent.
+  A project lists its tasks; No project lists the tasks in no project. The
+  device and the hub share this rule (`pim::ui::inProjectTasks`, which looks
+  up to the two subtask levels the lists show). The filter combines with the
+  category, status and due range.
 - **Title:** with a project chosen, the title reads the category label, a
   middle dot and the project name, such as "Work · Kitchen", cut with "..."
   when long, so the filter in use is always visible.
@@ -712,7 +715,7 @@ two rows in the title picker, were turned down).
   sorted member list from `pim::ui::projectMembers` that the Tasks tab uses
   (4.3), and `memberTaskRows` lists from it (`TaskLister` searches it);
   nothing is read from the card per page.
-  Estimated 1.5 KB of flash, inside D13.
+  Estimated 1.5 KB of flash, inside D13; measured about 3 KB (task 4.7).
 - **Hub:** the Tasks filter row gets a Project drop-down beside Category,
   with the same choices and the same rule.
 - Superseded in part by D18 (2026-12-31): the project choices are every

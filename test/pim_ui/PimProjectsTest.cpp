@@ -5,6 +5,7 @@
 // Agenda and the Calendar (task 4.5).
 #include <PimAgenda.h>
 #include <PimCalendar.h>
+#include <PimCategories.h>
 #include <PimContacts.h>
 #include <PimEventTime.h>
 #include <PimLinks.h>
@@ -1018,4 +1019,111 @@ TEST(PimProjects, LinkSearchLeavesOutMembers) {
   ASSERT_TRUE(c.s.store.createItem(other_project));
   EXPECT_FALSE(store_test::contains(linkableItems(c.s.store, c.project, kRoleNote, 20), other_project.id));
   EXPECT_TRUE(store_test::contains(linkableItems(c.s.store, other, kRoleTask, 20), member));
+}
+
+namespace {
+
+std::vector<std::string> taskTitles(const PimStore& store, const PVector<TaskRow>& rows) {
+  std::vector<std::string> out;
+  for (const TaskRow& row : rows) out.push_back(std::string(row.depth, '-') + store.summary(row.id)->title.c_str());
+  return out;
+}
+
+RecordId categoryTag(PimStore& store, const char* name) {
+  for (const RecordId& tag : categories(store)) {
+    if (store.tag(tag)->name == name) return tag;
+  }
+  return RecordId{};
+}
+
+}  // namespace
+
+// Spec "Tasks filtered by project" (D17): the project's tasks and their
+// subtasks, combined with the title bar's category.
+TEST(PimProjects, TasksListByProjectAndCategory) {
+  ProjectCase c;  // "Bathroom renovation" stands for Kitchen
+  PimStore& store = c.s.store;
+  const RecordId order = c.task("Order tiles", 0);
+  const RecordId paint = c.task("Paint door", 0);
+  const RecordId invoice = c.add(store_test::withRoles("Send invoice", kRoleTask), false);
+  const RecordId measure = c.add(store_test::withRoles("Measure floor", kRoleTask), false);
+  ASSERT_TRUE(store.addSubtask(order, measure, RecordId{}));
+  ASSERT_TRUE(setCategory(store, order, PString("Work")));
+  ASSERT_TRUE(setCategory(store, paint, PString("Home")));
+  ASSERT_TRUE(setCategory(store, invoice, PString("Work")));
+  const CategoryFilter work{CategoryFilter::Kind::Category, categoryTag(store, "Work")};
+  const PVector<RecordId> members = projectMembers(store, c.project);
+  EXPECT_EQ(taskTitles(store, memberTaskRows(store, members, TaskShow::Open, TaskSort::DueDate, kToday, work)),
+            (Titles{"Order tiles", "-Measure floor"}));
+  EXPECT_EQ(taskTitles(store, memberTaskRows(store, members, TaskShow::Open, TaskSort::DueDate, kToday)),
+            (Titles{"Order tiles", "-Measure floor", "Paint door"}));
+}
+
+// Review note (4.3): in member mode the category is matched on the topmost
+// parent, so a member under a parent that is not one takes the parent's.
+TEST(PimProjects, MemberModeMatchesTheCategoryOnTheTopParent) {
+  ProjectCase c;
+  PimStore& store = c.s.store;
+  const RecordId fence = c.add(store_test::withRoles("Fence", kRoleTask), false);
+  const RecordId posts = c.task("Posts", 0);  // a member, under a parent that is not
+  ASSERT_TRUE(store.addSubtask(fence, posts, RecordId{}));
+  ASSERT_TRUE(setCategory(store, fence, PString("House")));
+  ASSERT_TRUE(setCategory(store, posts, PString("Garden")));
+  const PVector<RecordId> members = projectMembers(store, c.project);
+  const auto shown = [&](const char* category) {
+    const CategoryFilter filter{CategoryFilter::Kind::Category, categoryTag(store, category)};
+    return taskTitles(store, memberTaskRows(store, members, TaskShow::Open, TaskSort::DueDate, kToday, filter));
+  };
+  EXPECT_EQ(shown("House"), Titles{"Posts"});
+  EXPECT_TRUE(shown("Garden").empty());
+}
+
+// No project (D17, inProjectTasks()): a task is in a project when it or a
+// task above it is a member, so M > S > G leaves out all three; a member is
+// left out under any parent; a trashed project's members, and a hidden
+// private project's, count as in no project; the category still applies.
+TEST(PimProjects, TasksListNoProject) {
+  ProjectCase c;
+  PimStore& store = c.s.store;
+  const RecordId order = c.task("Order tiles", 0);
+  const RecordId measure = c.add(store_test::withRoles("Measure floor", kRoleTask), false);
+  ASSERT_TRUE(store.addSubtask(order, measure, RecordId{}));
+  const RecordId tape = c.add(store_test::withRoles("Buy tape", kRoleTask), false);
+  ASSERT_TRUE(store.addSubtask(measure, tape, RecordId{}));
+  const RecordId invoice = c.add(store_test::withRoles("Send invoice", kRoleTask), false);
+  const RecordId fix = c.add(store_test::withRoles("Fix tap", kRoleTask), false);
+  const RecordId washer = c.task("Buy washer", 0);
+  ASSERT_TRUE(store.addSubtask(fix, washer, RecordId{}));
+  Item old = store_test::withRoles("Old flat", kRoleProject);
+  ASSERT_TRUE(store.createItem(old));
+  Item hall = store_test::withRoles("Paint hall", kRoleTask);
+  ASSERT_TRUE(store.createItem(hall));
+  ASSERT_TRUE(store.addToProject(hall.id, old.id));
+  ASSERT_TRUE(store.trashItem(old.id));
+  Item secret = store_test::withRoles("Surprise party", kRoleProject);
+  secret.isPrivate = true;
+  ASSERT_TRUE(store.createItem(secret));
+  const RecordId cake = c.add(store_test::withRoles("Order cake", kRoleTask), false);
+  ASSERT_TRUE(store.addToProject(cake, secret.id));
+
+  store.setPrivateShown(false);
+  const PVector<RecordId> any = anyProjectMembers(store);
+  EXPECT_TRUE(std::is_sorted(any.begin(), any.end()));
+  EXPECT_TRUE(inProjectTasks(store, any, tape));
+  EXPECT_FALSE(inProjectTasks(store, any, fix));
+  EXPECT_EQ(taskTitles(store, nonMemberTaskRows(store, any, TaskShow::Open, TaskSort::DueDate, kToday)),
+            (Titles{"Fix tap", "Order cake", "Paint hall", "Send invoice"}));
+  // Fix tap's progress counts only the subtasks No project keeps.
+  for (const TaskRow& row : nonMemberTaskRows(store, any, TaskShow::Open, TaskSort::DueDate, kToday)) {
+    if (row.id == fix) EXPECT_EQ(row.progress.subtasks, 0);
+  }
+  ASSERT_TRUE(setCategory(store, invoice, PString("Work")));
+  ASSERT_TRUE(setCategory(store, fix, PString("Home")));
+  const CategoryFilter work{CategoryFilter::Kind::Category, categoryTag(store, "Work")};
+  EXPECT_EQ(taskTitles(store, nonMemberTaskRows(store, any, TaskShow::Open, TaskSort::DueDate, kToday, work)),
+            Titles{"Send invoice"});
+  store.setPrivateShown(true);
+  EXPECT_EQ(
+      taskTitles(store, nonMemberTaskRows(store, anyProjectMembers(store), TaskShow::Open, TaskSort::DueDate, kToday)),
+      (Titles{"Fix tap", "Paint hall", "Send invoice"}));
 }

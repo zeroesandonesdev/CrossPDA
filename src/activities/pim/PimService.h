@@ -170,6 +170,10 @@ class PimService {
   pim::ui::TaskShow taskShow = pim::ui::TaskShow::Open;
   pim::ui::TaskSort taskSort = pim::ui::TaskSort::Priority;
   pim::ui::TaskRange taskRange = pim::ui::TaskRange::Any;
+  // The Tasks list's Show..., Project (pim-projects D17), the same way.
+  enum class TaskProjectShow : uint8_t { All, None, Project };
+  TaskProjectShow taskProjectShow = TaskProjectShow::All;
+  pim::RecordId taskProject{};  // with Project
 
   // The status strip's marks (pim::ui::markBit). Any task; screens redraw the
   // strip within a second of a change.

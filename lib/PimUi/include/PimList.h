@@ -83,14 +83,27 @@ struct TaskRow {
 PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, TaskShow show, TaskSort sort, uint32_t today,
                           const CategoryFilter& category = CategoryFilter{}, TaskRange range = TaskRange::Any);
 
+// The project rule of the Tasks list (pim-projects D17), also the hub's
+// Project filter: a task is in a project when it, or a task up to
+// kMaxTaskDepth above it, is in `members` (sorted by ID). With a project's
+// members, its tasks; with every project's (anyProjectMembers()), No project
+// is the tasks for which this is false.
+bool inProjectTasks(const PimStore& store, const PVector<RecordId>& members, const RecordId& task);
+
 // A project's tasks (pim-projects D17), listed as taskRows() lists them:
-// each task in `members` and each task whose parent is in it, so a member's
-// subtasks stay under it. A member that only the depth limit would hide is
-// listed at the top level, so every open member is listed. `members` must
-// be sorted by ID (it is searched), as projectMembers() gives it.
+// each task inProjectTasks() finds, so a member's subtasks stay under it. A member that only the depth limit would hide
+// is listed at the top level, so every open member is listed. `members` must be sorted by ID (it is searched), as
+// projectMembers() gives it.
 PVector<TaskRow> memberTaskRows(const PimStore& store, const PVector<RecordId>& members, TaskShow show, TaskSort sort,
                                 uint32_t today, const CategoryFilter& category = CategoryFilter{},
                                 TaskRange range = TaskRange::Any);
+// The Tasks list's No project (D17): every task, as taskRows() lists them,
+// but those inProjectTasks() finds: members are left out even as subtasks,
+// and so is every task under a member. `members` must be sorted by ID
+// (anyProjectMembers() in PimProjects.h).
+PVector<TaskRow> nonMemberTaskRows(const PimStore& store, const PVector<RecordId>& members, TaskShow show,
+                                   TaskSort sort, uint32_t today, const CategoryFilter& category = CategoryFilter{},
+                                   TaskRange range = TaskRange::Any);
 
 // The subtasks of `parent` for its detail screen (spec "Subtasks are shown
 // two levels deep"): done ones included, in their order, each followed by

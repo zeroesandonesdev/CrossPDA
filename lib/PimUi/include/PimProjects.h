@@ -108,5 +108,9 @@ struct ProjectChoice {
 PVector<ProjectChoice> projectChoices(const PimStore& store, const RecordId& item);
 // Whether `member` is in `project` (an "in project" link).
 bool inProject(const PimStore& store, const RecordId& member, const RecordId& project);
+// Every item in a listed project (none trashed; private ones only while
+// shown), sorted by ID, once each: what the Tasks list's No project leaves
+// out (D17). A trashed project's members count as in no project.
+PVector<RecordId> anyProjectMembers(const PimStore& store);
 
 }  // namespace pim::ui

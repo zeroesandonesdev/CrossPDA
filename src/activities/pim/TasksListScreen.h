@@ -11,7 +11,9 @@
 // repeating task's latest missed and next dates. The rows are drawn here, as
 // an SDK list row has one value and one tap area (design D1). The title bar
 // has the category filter ("Categories in every app"), and every notebook is
-// shown.
+// shown. Show..., Project lists one project's tasks and their subtasks, or
+// those in no project (pim-projects D17); the title bar then reads
+// "Work · Kitchen".
 class TasksListScreen final : public PimListScreen {
  public:
   TasksListScreen(GfxRenderer& renderer, MappedInputManager& mappedInput);
@@ -22,7 +24,7 @@ class TasksListScreen final : public PimListScreen {
   const char* actionLabel(uint8_t index) const override;
   void onAction(uint8_t index) override;
   // New: the keyboard, then the task in the default notebook, in the shown
-  // category.
+  // category and project.
   void newTopTask();
   void onEnterScreen() override;
   void onNotebookChanged() override;
@@ -44,15 +46,17 @@ class TasksListScreen final : public PimListScreen {
   void tick(uint32_t index);
   static void onBoxEvent(const freeink::ui::ActionEvent& event, void* user);
   // Show: the status and due-date choices (owner 2026-12-18), each its own
-  // popup, and the sort swap.
+  // popup, the sort swap, and the project (pim-projects D17).
   void pickTaskShow();
   void pickTaskRange();
+  void pickTaskProject();
   void showChanged();
 
   // Read by the render task under RenderLock.
   pim::PVector<TaskRowView> rows;
   pim::ui::TaskShow shownStatus = pim::ui::TaskShow::Open;
   pim::ui::TaskRange shownRange = pim::ui::TaskRange::Any;
+  char pickerText[96] = "";  // "Work · Kitchen" with a project chosen, else empty (the category alone)
 };
 
 #endif  // CROSSPDA_PIM

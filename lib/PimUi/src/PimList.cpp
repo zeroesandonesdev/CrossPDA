@@ -113,13 +113,21 @@ using DueMap = std::unordered_map<RecordId, PimStore::TaskDue, RecordIdHash, std
 
 constexpr uint32_t kNoDue = 0xFFFFFFFF;  // sorts after every date
 
+// A project filter (pim-projects D17): with `members` (sorted), the tasks
+// in the project (inProjectTasks()) in place of `notebooks`; with `exclude`
+// too, the tasks in `notebooks` that are not (No project).
+struct ProjectFilter {
+  const PVector<RecordId>* members = nullptr;
+  bool exclude = false;
+};
+
 struct TaskLister {
   const PimStore& store;
   TaskShow show;
   const DueMap& due;
   const TreeOrder& notebooks;
-  const PVector<RecordId>* members;  // sorted; in place of `notebooks` when set (D17)
-  uint32_t today;                    // 0 = unknown
+  ProjectFilter filter;
+  uint32_t today;  // 0 = unknown
   TaskRange range;
   IdSet placed;  // each task once, even if synced copies made a loop
   PVector<TaskRow> rows;
@@ -144,12 +152,17 @@ struct TaskLister {
     if (show == TaskShow::Completed && open(task)) return false;
     return anyRowInRange(task);
   }
-  bool member(const RecordId& id) const { return std::binary_search(members->begin(), members->end(), id); }
-  // A project's list: a member, or a subtask of one (D17).
-  bool inList(const ItemSummary& task) const {
-    if (members == nullptr) return notebooks.count(store.notebookOf(task)) != 0;
-    return member(task.id) || member(store.parentOf(task.id));
+  bool member(const RecordId& id) const {
+    return std::binary_search(filter.members->begin(), filter.members->end(), id);
   }
+  bool inList(const ItemSummary& task) const {
+    if (filter.members == nullptr) return notebooks.count(store.notebookOf(task)) != 0;
+    const bool in = inProjectTasks(store, *filter.members, task.id);
+    return filter.exclude ? notebooks.count(store.notebookOf(task)) != 0 && !in : in;
+  }
+  // No project leaves a member out even as a subtask (with it, every task
+  // below it, which add() reaches only through it).
+  bool keptChild(const RecordId& child) const { return !(filter.exclude && member(child)); }
   bool listed(const ItemSummary& task) const { return shown(task) && inList(task); }
 
   void add(const ItemSummary& task, const uint8_t depth) {
@@ -164,7 +177,7 @@ struct TaskLister {
     kids.reserve(children.size());
     for (const RecordId& childId : children) {
       const ItemSummary* child = store.summary(childId);
-      if (child == nullptr) continue;
+      if (child == nullptr || !keptChild(childId)) continue;
       kids.push_back(child);
       ++row.progress.subtasks;
       if (child->is(ItemSummary::kDone)) ++row.progress.done;
@@ -249,6 +262,16 @@ IdSet taggedItems(const PimStore& store, const CategoryFilter& category) {
 
 }  // namespace
 
+bool inProjectTasks(const PimStore& store, const PVector<RecordId>& members, const RecordId& task) {
+  RecordId id = task;
+  // The depth limit also ends a loop of parents.
+  for (int level = 0; level <= kMaxTaskDepth && !isZeroId(id); ++level) {
+    if (std::binary_search(members.begin(), members.end(), id)) return true;
+    id = store.parentOf(id);
+  }
+  return false;
+}
+
 bool dueInRange(const uint32_t due, const TaskRange range, const uint32_t today) {
   if (due == 0 || today == 0) return true;
   switch (range) {
@@ -273,9 +296,10 @@ void addDueBelow(const PimStore& store, const RecordId& id, const uint32_t today
   for (const RecordId& child : store.subtasks(id)) addDueBelow(store, child, today, levels - 1, due);
 }
 
-PVector<TaskRow> listTasks(const PimStore& store, const TreeOrder& notebooks, const PVector<RecordId>* members,
+PVector<TaskRow> listTasks(const PimStore& store, const TreeOrder& notebooks, const ProjectFilter filter,
                            const TaskShow show, const TaskSort sort, const uint32_t today,
                            const CategoryFilter& category, const TaskRange range) {
+  const PVector<RecordId>* members = filter.exclude ? nullptr : filter.members;  // a project's own list
   DueMap due;
   if (members == nullptr) {
     for (const PimStore::RepeatingTask& r : store.repeatingTasksDue(today)) due.emplace(r.task, r.due);
@@ -284,7 +308,7 @@ PVector<TaskRow> listTasks(const PimStore& store, const TreeOrder& notebooks, co
     // task shows two levels below it.
     for (const RecordId& id : *members) addDueBelow(store, id, today, 1 + kMaxTaskDepth, due);
   }
-  TaskLister lister{store, show, due, notebooks, members, today, range, {}, {}};
+  TaskLister lister{store, show, due, notebooks, filter, today, range, {}, {}};
   lister.rows.reserve(members != nullptr ? members->size() : store.itemCount());
 
   // Top level: listed tasks whose parent is not listed. A task under a
@@ -368,13 +392,21 @@ PVector<TaskRow> taskRows(const PimStore& store, const RecordId& root, const Tas
   TreeOrder notebooks;
   if (root != RecordId{}) notebooks.emplace(root, 0);
   addTree(store, root, notebooks);
-  return listTasks(store, notebooks, nullptr, show, sort, today, category, range);
+  return listTasks(store, notebooks, ProjectFilter{}, show, sort, today, category, range);
 }
 
 PVector<TaskRow> memberTaskRows(const PimStore& store, const PVector<RecordId>& members, const TaskShow show,
                                 const TaskSort sort, const uint32_t today, const CategoryFilter& category,
                                 const TaskRange range) {
-  return listTasks(store, TreeOrder{}, &members, show, sort, today, category, range);
+  return listTasks(store, TreeOrder{}, ProjectFilter{&members, false}, show, sort, today, category, range);
+}
+
+PVector<TaskRow> nonMemberTaskRows(const PimStore& store, const PVector<RecordId>& members, const TaskShow show,
+                                   const TaskSort sort, const uint32_t today, const CategoryFilter& category,
+                                   const TaskRange range) {
+  TreeOrder notebooks;
+  addTree(store, RecordId{}, notebooks);
+  return listTasks(store, notebooks, ProjectFilter{&members, true}, show, sort, today, category, range);
 }
 
 PVector<TaskRow> subtaskRows(const PimStore& store, const RecordId& parent, const uint32_t today) {
@@ -388,7 +420,7 @@ PVector<TaskRow> subtaskRows(const PimStore& store, const RecordId& parent, cons
     addDue(child);
     for (const RecordId& grandchild : store.subtasks(child)) addDue(grandchild);
   }
-  TaskLister lister{store, TaskShow::All, due, notebooks, nullptr, today, TaskRange::Any, {}, {}};
+  TaskLister lister{store, TaskShow::All, due, notebooks, ProjectFilter{}, today, TaskRange::Any, {}, {}};
   lister.placed.insert(parent);  // a loop back to the parent stops there
   for (const RecordId& id : store.subtasks(parent)) {
     const ItemSummary* child = store.summary(id);

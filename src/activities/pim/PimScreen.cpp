@@ -435,7 +435,7 @@ void PimScreen::startSearch(const uint8_t firstRole, const bool again, const boo
 }
 
 void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& parent, const pim::RecordId& attachTo,
-                        const NewLink link) {
+                        const NewLink link, const bool fromList) {
   if (!PIM_SERVICE.isOpen()) return;
   const bool subtask = !pim::isZeroId(parent);
   auto keyboard = makeUniqueNoThrow<PimEditorActivity>(renderer, mappedInput,
@@ -450,7 +450,7 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
   keyboard->editsItem(pim::RecordId{}, parentSummary != nullptr && PIM_SERVICE.store().privateItem(*parentSummary));
   app.clearTapFlash();
   startActivityForResult(
-      std::move(keyboard), [this, notebook, parent, subtask, attachTo, link](const ActivityResult& result) {
+      std::move(keyboard), [this, notebook, parent, subtask, attachTo, link, fromList](const ActivityResult& result) {
         if (result.isCancelled) return;
         const std::string& text = std::get<KeyboardResult>(result.data).text;
         pim::Item task;
@@ -468,14 +468,15 @@ void PimScreen::newTask(const pim::RecordId& notebook, const pim::RecordId& pare
         // Last among the subtasks. If the parent went meanwhile, the new one stays a plain task.
         if (subtask && !store.addSubtask(parent, task.id, pim::RecordId{})) LOG_ERR("PIM", "Not made a subtask");
         // Spec "Subtask takes the category"; a top-level task made in Tasks
-        // takes the list's (spec "Creating inside a filter").
+        // takes the list's (spec "Creating inside a filter"), also from the
+        // list's New joining its project (pim-projects D17).
         if (subtask) {
           const pim::RecordId tag = pim::ui::categoryOf(store, parent);
           const pim::Tag* category = pim::isZeroId(tag) ? nullptr : store.tag(tag);
           // A copy: setting it can change the store's tags.
           const pim::PString name = category ? category->name : pim::PString();
           if (category && !pim::ui::setCategory(store, task.id, name)) LOG_ERR("PIM", "Category not set");
-        } else if (pim::isZeroId(attachTo) && appSlot() == AppSlot::Tasks) {
+        } else if (fromList || (pim::isZeroId(attachTo) && appSlot() == AppSlot::Tasks)) {
           takeFilterCategory(task.id);
         }
         if (!pim::isZeroId(attachTo) && !linkNewItem(store, attachTo, task.id, link == NewLink::JoinProject)) {

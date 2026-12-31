@@ -184,6 +184,17 @@ bool inProject(const PimStore& store, const RecordId& member, const RecordId& pr
   return std::find(projects.begin(), projects.end(), project) != projects.end();
 }
 
+PVector<RecordId> anyProjectMembers(const PimStore& store) {
+  PVector<RecordId> out;
+  for (const RecordId& project : store.itemsWithRole(kRoleProject)) {
+    const PVector<RecordId> members = store.membersOf(project);
+    out.insert(out.end(), members.begin(), members.end());
+  }
+  std::sort(out.begin(), out.end());
+  out.erase(std::unique(out.begin(), out.end()), out.end());
+  return out;
+}
+
 namespace {
 
 // The first group from `from` on with rows, or kProjectGroupCount.
